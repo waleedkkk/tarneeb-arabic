@@ -25,23 +25,11 @@ export const SpeechBubble = memo(function SpeechBubble({
     return () => clearTimeout(timer);
   }, [text, onDismiss]);
 
-  // حساب أبعاد ديناميكية مريحة تمنح النص مساحة كافية للتمدد أفقياً على سطر أو سطرين دون التقيد بـ 66px
-  const textLen = (text || "").length;
-  const minBubbleWidth =
-    textLen <= 5
-      ? 76
-      : textLen <= 12
-      ? 135
-      : textLen <= 22
-      ? 165
-      : 190;
-
+  // حساب أبعاد ديناميكية مريحة مع التماسك حول النص بهامش جانبي ضيق (~1 مم)
   const maxBubbleWidth =
     position === "top"
-      ? Math.min(180, Math.round(screenWidth * 0.44))
-      : Math.min(215, Math.max(minBubbleWidth, Math.round(screenWidth * 0.5)));
-
-  const effectiveMinWidth = Math.min(minBubbleWidth, maxBubbleWidth);
+      ? Math.min(170, Math.round(screenWidth * 0.44))
+      : Math.min(200, Math.round(screenWidth * 0.5));
 
   const positionStyle =
     position === "top"
@@ -52,14 +40,21 @@ export const SpeechBubble = memo(function SpeechBubble({
       ? styles.bubbleRight
       : styles.bubbleBottom;
 
+  const alignStyle =
+    position === "right"
+      ? styles.alignRight
+      : position === "bottom"
+      ? styles.alignCenter
+      : styles.alignLeft;
+
   return (
     <Animated.View
       entering={FadeIn.duration(180)}
       exiting={FadeOut.duration(180)}
       pointerEvents="none"
-      style={[styles.bubbleContainer, positionStyle, { width: maxBubbleWidth }]}
+      style={[styles.bubbleContainer, positionStyle, { maxWidth: maxBubbleWidth }]}
     >
-      <View style={[styles.bubbleBox, { minWidth: effectiveMinWidth, maxWidth: maxBubbleWidth }]}>
+      <View style={[styles.bubbleBox, alignStyle, { maxWidth: maxBubbleWidth }]}>
         <Text style={styles.bubbleText}>
           {emoji ? <Text style={styles.bubbleEmoji}>{emoji} </Text> : null}
           {text}
@@ -101,20 +96,28 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     alignItems: "center",
   },
+  alignLeft: {
+    alignSelf: "flex-start",
+  },
+  alignRight: {
+    alignSelf: "flex-end",
+  },
+  alignCenter: {
+    alignSelf: "center",
+  },
   bubbleBox: {
-    // لا نستخدم flexDirection: "row-reverse" حتى لا تتقلص الفقاعة في فلكسبوكس إلى عرض الكلمة الواحدة
     backgroundColor: "#FFFDF6",
     borderWidth: 1.4,
     borderColor: "#D4AF37",
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    minWidth: 54,
+    borderRadius: 10,
+    paddingHorizontal: 5, // ~1 مم بين النص وحافة الفقاعة
+    paddingVertical: 4,
+    minWidth: 32,
     shadowColor: "#000",
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 9,
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 8,
     position: "relative",
   },
   bubbleEmoji: {
@@ -124,7 +127,7 @@ const styles = StyleSheet.create({
     // لون داكن ناصع عالي التباين على الخلفية العاجية
     color: "#163426",
     fontSize: 12,
-    lineHeight: 18,
+    lineHeight: 17,
     fontWeight: "800",
     textAlign: "center",
     writingDirection: "rtl",
