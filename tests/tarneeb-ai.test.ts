@@ -228,4 +228,52 @@ describe("ذكاء خصوم طرنيب", () => {
     expect(estimateOpponentTrumpRisk(base, 1, "hearts", "spades")).toBe(0);
     expect(estimateOpponentTrumpRisk(withOpponentVoid, 1, "hearts", "spades")).toBeGreaterThan(0);
   });
+
+  it("لا يضحي الشريك بورقة طرنيب صغيرة عندما يكون شريكه هو صاحب الطلب ولديه ألوان أخرى", () => {
+    const round = createRound(createHomeState(), true);
+    // Human player (0) is the bidder with trump spades
+    // Seat 2 (Partner AI) has small trump (spades 4) and non-trump (hearts 13, clubs 10)
+    const state = withAiHand({
+      ...round,
+      phase: "playing",
+      bidding: { ...round.bidding, highestBidder: 0, highestBid: 8, trumpSuit: "spades" },
+      trick: { leaderId: 2, leadSuit: null, plays: [] },
+    }, 2, [card("spades", 4), card("hearts", 13), card("clubs", 10)]);
+
+    const chosen = chooseAiCard(state, 2, "خبير", "متوازن", "walid");
+    // Partner must NOT sacrifice spades 4! Must lead non-trump
+    expect(chosen.suit).not.toBe("spades");
+  });
+
+  it("لا يضحي الشريك بورقة طرنيب صغيرة عندما يكون الخصم هو صاحب الطلب ما دامت لديه ألوان جانبية", () => {
+    const round = createRound(createHomeState(), true);
+    // Seat 1 (Opponent) is the bidder with trump spades
+    // Seat 2 (Partner) has small trump (spades 5) and non-trump (diamonds 9, clubs 8)
+    const state = withAiHand({
+      ...round,
+      phase: "playing",
+      bidding: { ...round.bidding, highestBidder: 1, highestBid: 8, trumpSuit: "spades" },
+      trick: { leaderId: 2, leadSuit: null, plays: [] },
+    }, 2, [card("spades", 5), card("diamonds", 9), card("clubs", 8)]);
+
+    const chosen = chooseAiCard(state, 2, "خبير", "متوازن", "walid");
+    // Defender must NOT lead trump to help the opponent bidder!
+    expect(chosen.suit).not.toBe("spades");
+  });
+
+  it("يقود الشريك طرنيباً صغيراً لتسليم اللعب لشريكه صاحب الطلب فقط إذا لم يعد لديه ألوان جانبية", () => {
+    const round = createRound(createHomeState(), true);
+    // Human player (0) is bidder with trump spades
+    // Partner (2) has ONLY trumps left
+    const state = withAiHand({
+      ...round,
+      phase: "playing",
+      bidding: { ...round.bidding, highestBidder: 0, highestBid: 8, trumpSuit: "spades" },
+      trick: { leaderId: 2, leadSuit: null, plays: [] },
+    }, 2, [card("spades", 3), card("spades", 6)]);
+
+    const chosen = chooseAiCard(state, 2, "خبير", "متوازن", "walid");
+    // Only trumps left, leads trump to deliver to partner
+    expect(chosen.suit).toBe("spades");
+  });
 });

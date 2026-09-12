@@ -11,6 +11,7 @@ import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
 import { enableRTL } from "@/lib/rtl";
 import { DiagnosticErrorBoundary } from "@/components/diagnostic-error-boundary";
 import { installGlobalDiagnosticHandler } from "@/lib/tarneeb/diagnostics";
+import "@/lib/_core/nativewind-pressable";
 
 // تفعيل RTL على مستوى native فور تحميل الملف، قبل أي رندر.
 // في APK يأخذ React Native الاتجاه من I18nManager لا من dir="rtl" في الويب.

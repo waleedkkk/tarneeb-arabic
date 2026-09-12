@@ -50,8 +50,8 @@ describe("محرك طرنيب", () => {
     const afterTrick = cards.reduce<import("../lib/tarneeb/types").MatchState>((current, item, playerId) => playCard(current, playerId as 0 | 1 | 2 | 3, item.id), playingState);
 
     expect(afterTrick.matchLog.tricks).toHaveLength(1);
-    expect(afterTrick.matchLog.tricks[0]).toMatchObject({ trickNumber: 1, winnerId: 2, winnerName: "فارس" });
-    expect(afterTrick.matchLog.tricks[0].plays.map((play) => play.playerName)).toEqual(["أنت", "ليان", "فارس", "سامر"]);
+    expect(afterTrick.matchLog.tricks[0]).toMatchObject({ trickNumber: 1, winnerId: 2, winnerName: "وليد" });
+    expect(afterTrick.matchLog.tricks[0].plays.map((play) => play.playerName)).toEqual(["أنت", "ليان", "وليد", "جهاد"]);
   });
 
   it("يعيد بدء المباراة بجولة مزايدة جديدة مع تصفير النقاط واللمم", () => {
@@ -81,7 +81,7 @@ describe("محرك طرنيب", () => {
   });
 
   it("يضبط تفضيلات العرض الافتراضية بصورة آمنة", () => {
-    expect(DEFAULT_SETTINGS.showStrengthIndicator).toBe(true);
+    expect(DEFAULT_SETTINGS.showStrengthIndicator).toBe(false);
     expect(DEFAULT_SETTINGS.cardFanCurve).toBe("balanced");
     expect(DEFAULT_SETTINGS.cardBackPattern).toBe("royal");
     expect(DEFAULT_SETTINGS.tableTextSize).toBe("normal");

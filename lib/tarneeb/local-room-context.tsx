@@ -1,5 +1,4 @@
 import * as Network from "expo-network";
-import { Platform } from "react-native";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type Socket from "react-native-tcp-socket/lib/types/Socket";
 
@@ -383,7 +382,17 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       setError("يلزم اتصال لاعبين بشريين على الأقل قبل بدء المباراة.");
       return;
     }
+    setError(null);
     game.startNetworkMatch(toNetworkPlayerConfig(membersRef.current));
+    // Ensure the initial state is broadcast promptly after React commits the update
+    setTimeout(() => {
+      if (hostRef.current && game.state.phase !== "home") {
+        sessionsRef.current.forEach((seat, socket) => {
+          hostRef.current?.send(socket, { type: "state", state: stateForViewer(game.state, seat) });
+        });
+        setStatus("playing");
+      }
+    }, 50);
   }, [game, role]);
 
   const leaveRoom = useCallback(async () => {

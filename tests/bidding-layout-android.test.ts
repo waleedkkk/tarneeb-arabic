@@ -25,6 +25,8 @@ const indexPath = join(process.cwd(), "app/(tabs)/index.tsx");
 const src = readFileSync(indexPath, "utf8");
 const settingsPath = join(process.cwd(), "app/(tabs)/settings.tsx");
 const settingsSrc = readFileSync(settingsPath, "utf8");
+const rulesPath = join(process.cwd(), "app/(tabs)/rules.tsx");
+const rulesSrc = readFileSync(rulesPath, "utf8");
 
 describe("Android SafeArea layout for bidding screens", () => {
   it("تطبيق الحافة السفلية على SafeAreaView يقصّ المحتوى أسفل شريط التبويب", () => {
@@ -46,6 +48,8 @@ describe("Android SafeArea layout for bidding screens", () => {
     expect(src).toContain("getTabScreenBottomPadding(insets.bottom, 24)");
     expect(settingsSrc).toContain("edges={TAB_SCREEN_SAFE_EDGES}");
     expect(settingsSrc).toContain("getTabScreenBottomPadding(insets.bottom, 40)");
+    expect(rulesSrc).toContain("edges={TAB_SCREEN_SAFE_EDGES}");
+    expect(rulesSrc).toContain("getTabScreenBottomPadding(insets.bottom, 40)");
     // تبقى الحافة السفلية للطاولة والشاشة الرئيسية فقط، لأنهما لا يمران تحت شريط التبويب.
     const remaining = src.match(/edges={\["top", "left", "right", "bottom"\]}/g) ?? [];
     expect(remaining.length).toBe(2);
@@ -65,5 +69,10 @@ describe("Android SafeArea layout for bidding screens", () => {
     expect(src).toContain('formScroll: { flex: 1 }');
     expect(src).toContain('scrollContent: { flexGrow: 1, padding: 20, paddingBottom: 34 }');
     expect(src).toContain('resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 }');
+  });
+
+  it("شاشة القواعد تستخدم اتجاه ltr للحاوية الآمنة وتتجنب انحياز flex-end المعكوس", () => {
+    expect(rulesSrc).toContain('safe: { flex: 1, backgroundColor: "#0E3B2E", direction: "ltr" }');
+    expect(rulesSrc).not.toContain('alignItems: "flex-end"');
   });
 });

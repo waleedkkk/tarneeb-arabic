@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGame } from "@/lib/tarneeb/game-context";
@@ -7,11 +7,11 @@ import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { cardLabel, hasCompletePlayerSeats, legalCards, suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
 import type { MatchState, Suit } from "@/lib/tarneeb/types";
-import { GameTable, LastTrickBanner } from "@/components/tarneeb/table";
+import { GameTable } from "@/components/tarneeb/table";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
 import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 
-const SUITS: Suit[] = ["spades", "hearts", "diamonds", "clubs"];
+const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 
 export default function GameScreen() {
   const game = useGame();
@@ -71,7 +71,7 @@ function TrickResultOverlay({ state, onNext, canAdvance }: { state: MatchState; 
     return () => clearTimeout(timer);
   }, [canAdvance, onNext, trickKey]);
 
-  return <View style={styles.resultOverlay}><LastTrickBanner state={state} /><Text style={styles.collectionWait}>{canAdvance ? (isAdvancing ? "تبدأ اللمّة التالية…" : "تبدأ اللمّة التالية تلقائيًا…") : "بانتظار المضيف لبدء اللمّة التالية…"}</Text></View>;
+  return <View style={styles.resultOverlay}><Text style={styles.collectionWait}>{canAdvance ? (isAdvancing ? "تبدأ اللطش التالية…" : "تبدأ اللطش التالية تلقائيًا…") : "بانتظار المضيف لبدء اللطش التالية…"}</Text></View>;
 }
 
 function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }) {
@@ -89,7 +89,7 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
         </View>
         <View style={styles.homeSpacer} />
         <PrimaryButton label="ابدأ مباراة جديدة" onPress={onStart} large />
-        <Pressable onPress={onLocal} style={({ pressed }) => [styles.localMatchButton, pressed && styles.buttonPressed]}><Text style={styles.localMatchButtonText}>لعب محلي عبر الشبكة</Text><Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text></Pressable>
+        <TouchableOpacity activeOpacity={0.82} onPress={onLocal} style={styles.localMatchButton}><Text style={styles.localMatchButtonText}>لعب محلي عبر الشبكة</Text><Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text></TouchableOpacity>
         <Text style={styles.homeFootnote}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Text>
       </View>
     </SafeAreaView>
@@ -127,7 +127,7 @@ function MatchActions() {
     game.exitMatch();
   };
 
-  return <><Pressable accessibilityRole="button" accessibilityLabel="خيارات المباراة" hitSlop={8} onPress={() => setVisible(true)} style={({ pressed }) => [styles.matchActionsButton, pressed && styles.matchActionsButtonPressed]}><Text style={styles.matchActionsButtonText}>⋮</Text></Pressable><Modal transparent visible={visible} animationType="fade" onRequestClose={close}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق خيارات المباراة" style={styles.gameMenuBackdrop} onPress={() => confirmation ? setConfirmation(null) : close()} />{confirmation ? <View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>{isRestartConfirmation ? "إعادة بدء المباراة؟" : "العودة للرئيسية؟"}</Text><Text style={styles.gameMenuDescription}>{isRestartConfirmation ? (isRoomMatch ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر." : "سيجري توزيع أوراق جديدة وستعود نقاط الفريقين إلى الصفر.") : (isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة.")}</Text><View style={styles.confirmationButtons}><Pressable onPress={() => setConfirmation(null)} style={({ pressed }) => [styles.confirmationCancel, pressed && styles.buttonPressed]}><Text style={styles.confirmationCancelText}>إلغاء</Text></Pressable><Pressable onPress={isRestartConfirmation ? restart : exit} style={({ pressed }) => [styles.confirmationDestructive, pressed && styles.buttonPressed]}><Text style={styles.confirmationDestructiveText}>{isRestartConfirmation ? "إعادة البدء" : "إنهاء المباراة"}</Text></Pressable></View></View> : <View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>خيارات المباراة</Text><Text style={styles.gameMenuDescription}>تحكم في المباراة الحالية من دون مغادرة الطاولة.</Text>{canRestart ? <Pressable accessibilityRole="button" accessibilityLabel="إعادة بدء المباراة" onPress={() => setConfirmation("restart")} style={({ pressed }) => [styles.matchAction, styles.matchActionRestart, pressed && styles.buttonPressed]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>توزيع جديد وتصفير النقاط</Text></View></Pressable> : <View style={[styles.matchAction, styles.matchActionDisabled]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>متاح للمضيف فقط</Text></View></View>}<Pressable accessibilityRole="button" accessibilityLabel="إنهاء المباراة والعودة للرئيسية" onPress={() => setConfirmation("exit")} style={({ pressed }) => [styles.matchAction, styles.matchActionExit, pressed && styles.buttonPressed]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>⌂</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إنهاء المباراة</Text><Text style={styles.matchActionSubtitle}>العودة إلى الشاشة الرئيسية</Text></View></Pressable><Pressable onPress={close} style={({ pressed }) => [styles.gameMenuCancel, pressed && styles.buttonPressed]}><Text style={styles.gameMenuCancelText}>إلغاء</Text></Pressable></View>}</View></Modal></>;
+  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="خيارات المباراة" hitSlop={8} activeOpacity={0.82} onPress={() => setVisible(true)} style={styles.matchActionsButton}><Text style={styles.matchActionsButtonText}>⋮</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={close}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق خيارات المباراة" style={styles.gameMenuBackdrop} onPress={() => confirmation ? setConfirmation(null) : close()} />{confirmation ? <View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>{isRestartConfirmation ? "إعادة بدء المباراة؟" : "العودة للرئيسية؟"}</Text><Text style={styles.gameMenuDescription}>{isRestartConfirmation ? (isRoomMatch ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر." : "سيجري توزيع أوراق جديدة وستعود نقاط الفريقين إلى الصفر.") : (isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة.")}</Text><View style={styles.confirmationButtons}><TouchableOpacity activeOpacity={0.82} onPress={() => setConfirmation(null)} style={styles.confirmationCancel}><Text style={styles.confirmationCancelText}>إلغاء</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={isRestartConfirmation ? restart : exit} style={styles.confirmationDestructive}><Text style={styles.confirmationDestructiveText}>{isRestartConfirmation ? "إعادة البدء" : "إنهاء المباراة"}</Text></TouchableOpacity></View></View> : <View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>خيارات المباراة</Text><Text style={styles.gameMenuDescription}>تحكم في المباراة الحالية من دون مغادرة الطاولة.</Text>{canRestart ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة بدء المباراة" activeOpacity={0.82} onPress={() => setConfirmation("restart")} style={[styles.matchAction, styles.matchActionRestart]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>توزيع جديد وتصفير النقاط</Text></View></TouchableOpacity> : <View style={[styles.matchAction, styles.matchActionDisabled]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>متاح للمضيف فقط</Text></View></View>}<TouchableOpacity accessibilityRole="button" accessibilityLabel="إنهاء المباراة والعودة للرئيسية" activeOpacity={0.82} onPress={() => setConfirmation("exit")} style={[styles.matchAction, styles.matchActionExit]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>⌂</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إنهاء المباراة</Text><Text style={styles.matchActionSubtitle}>العودة إلى الشاشة الرئيسية</Text></View></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={close} style={styles.gameMenuCancel}><Text style={styles.gameMenuCancelText}>إلغاء</Text></TouchableOpacity></View>}</View></Modal></>;
 }
 
 function MatchLogButton({ compact = false }: { compact?: boolean }) {
@@ -137,7 +137,7 @@ function MatchLogButton({ compact = false }: { compact?: boolean }) {
   const bids = state.matchLog?.bids ?? legacyBids;
   const tricks = state.matchLog?.tricks ?? [];
 
-  return <><Pressable accessibilityRole="button" accessibilityLabel="عرض سجل المزايدات واللمم" onPress={() => setVisible(true)} style={({ pressed }) => [styles.matchLogButton, compact && styles.matchLogButtonCompact, pressed && styles.matchLogButtonPressed]}><Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact]}>{compact ? "☷" : "سجل المزايدات واللمم"}</Text></Pressable><Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق سجل المباراة" style={styles.gameMenuBackdrop} onPress={() => setVisible(false)} /><View style={styles.logSheet}><View style={styles.gameMenuHandle} /><View style={styles.logSheetHeader}><View><Text style={styles.logSheetTitle}>سجل المباراة</Text><Text style={styles.logSheetSubtitle}>الجولة {state.round} · المزايدات واللمم المحسومة</Text></View><Pressable accessibilityLabel="إغلاق" onPress={() => setVisible(false)} style={({ pressed }) => [styles.logCloseButton, pressed && styles.buttonPressed]}><Text style={styles.logCloseButtonText}>×</Text></Pressable></View><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}><Text style={styles.logSectionTitle}>المزايدات</Text>{bids.length === 0 ? <Text style={styles.logEmpty}>لم تُسجّل مزايدات بعد.</Text> : bids.map((entry, index) => <View key={`${entry.playerId}-${index}`} style={styles.logBidRow}><Text style={styles.logPlayer}>{entry.playerName}</Text><Text style={[styles.logBidValue, entry.bid === null && styles.logPassValue]}>{entry.bid === null ? "مرّر" : `طلب ${entry.bid}`}</Text></View>)}<Text style={[styles.logSectionTitle, styles.logTricksTitle]}>اللمم</Text>{tricks.length === 0 ? <Text style={styles.logEmpty}>ستظهر كل لمّة فور حسمها.</Text> : [...tricks].reverse().map((entry) => <View key={entry.trickNumber} style={styles.logTrickCard}><Text style={styles.logTrickWinner}>اللمّة {entry.trickNumber} · فاز {entry.winnerName}</Text><Text style={styles.logTrickPlays}>{entry.plays.map((play) => `${play.playerName}: ${cardLabel(play.card)}`).join(" · ")}</Text></View>)}</ScrollView><Pressable onPress={() => setVisible(false)} style={({ pressed }) => [styles.logDoneButton, pressed && styles.buttonPressed]}><Text style={styles.logDoneButtonText}>العودة للمباراة</Text></Pressable></View></View></Modal></>;
+  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="عرض سجل المزايدات واللطوش" activeOpacity={0.82} onPress={() => setVisible(true)} style={[styles.matchLogButton, compact && styles.matchLogButtonCompact]}><Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact]}>{compact ? "☷" : "سجل المزايدات واللطوش"}</Text></TouchableOpacity><Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق سجل المباراة" style={styles.gameMenuBackdrop} onPress={() => setVisible(false)} /><View style={styles.logSheet}><View style={styles.gameMenuHandle} /><View style={styles.logSheetHeader}><View><Text style={styles.logSheetTitle}>سجل المباراة</Text><Text style={styles.logSheetSubtitle}>الجولة {state.round} · المزايدات واللطوش المحسومة</Text></View><TouchableOpacity accessibilityLabel="إغلاق" activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.logCloseButton}><Text style={styles.logCloseButtonText}>×</Text></TouchableOpacity></View><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}><Text style={styles.logSectionTitle}>المزايدات</Text>{bids.length === 0 ? <Text style={styles.logEmpty}>لم تُسجّل مزايدات بعد.</Text> : bids.map((entry, index) => <View key={`${entry.playerId}-${index}`} style={styles.logBidRow}><Text style={styles.logPlayer}>{entry.playerName}</Text><Text style={[styles.logBidValue, entry.bid === null && styles.logPassValue]}>{entry.bid === null ? "مرّر" : `طلب ${entry.bid}`}</Text></View>)}<Text style={[styles.logSectionTitle, styles.logTricksTitle]}>اللطوش</Text>{tricks.length === 0 ? <Text style={styles.logEmpty}>ستظهر كل لطش فور حسمها.</Text> : [...tricks].reverse().map((entry) => <View key={entry.trickNumber} style={styles.logTrickCard}><Text style={styles.logTrickWinner}>اللطش {entry.trickNumber} · فاز {entry.winnerName}</Text><Text style={styles.logTrickPlays}>{entry.plays.map((play) => `${play.playerName}: ${cardLabel(play.card)}`).join(" · ")}</Text></View>)}</ScrollView><TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.logDoneButton}><Text style={styles.logDoneButtonText}>العودة للمباراة</Text></TouchableOpacity></View></View></Modal></>;
 }
 
 function Feature({ label, text }: { label: string; text: string }) {
@@ -158,24 +158,114 @@ function Bidding() {
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView style={styles.formScroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 34) }]}>
         <RoundHeader round={state.round} label="المزايدة" action={<View style={styles.headerActionRow}><MatchLogButton compact /><MatchActions /></View>} />
-        <View style={styles.panel}>
-          <Text style={styles.panelEyebrow}>العرض الأعلى</Text>
-          <Text style={styles.bidValue}>{highest ?? "—"}</Text>
-          <Text style={styles.panelText}>{highest === null ? "لم يُسجل عرض بعد" : `صاحب الطلب: ${state.players[state.bidding.highestBidder!].name}`}</Text>
+        <View style={styles.biddingStatusCard}>
+          <View style={styles.biddingStatusRow}>
+            <View style={styles.highestBidBox}>
+              <Text style={styles.highestBidLabel}>العرض الأعلى</Text>
+              <Text style={styles.highestBidNumber}>{highest ?? "—"}</Text>
+              <Text style={styles.highestBidOwner} numberOfLines={1}>
+                {highest === null ? "لا يوجد عرض" : state.players[state.bidding.highestBidder!].name}
+              </Text>
+            </View>
+            <View style={styles.biddingPlayersList}>
+              {state.players.map((player) => (
+                <View
+                  key={player.id}
+                  style={[
+                    styles.playerChipCompact,
+                    state.bidding.currentPlayer === player.id && styles.playerChipActive,
+                    !state.bidding.activeSeats[player.id] && styles.playerChipPassed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.playerChipText,
+                      state.bidding.currentPlayer === player.id && styles.playerChipTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {player.name}
+                  </Text>
+                  <Text style={styles.playerChipSub}>
+                    {state.bidding.activeSeats[player.id]
+                      ? state.bidding.currentPlayer === player.id
+                        ? "دوره"
+                        : "انتظار"
+                      : "مرّ"}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
         </View>
-        <View style={styles.playerStrip}>{state.players.map((player) => <View key={player.id} style={[styles.playerChip, state.bidding.currentPlayer === player.id && styles.playerChipActive, !state.bidding.activeSeats[player.id] && styles.playerChipPassed]}><Text style={styles.playerChipText}>{player.name}</Text><Text style={styles.playerChipSub}>{state.bidding.activeSeats[player.id] ? (state.bidding.currentPlayer === player.id ? "دوره" : "بالانتظار") : "مرّ"}</Text></View>)}</View>
         <View style={styles.biddingHand} accessibilityLabel="أوراقك الحالية للمزايدة">
-          <View style={styles.biddingHandHeader}><View><Text style={styles.biddingHandTitle}>أوراقك</Text><Text style={styles.biddingHandHint}>اسحب لمراجعة جميع الأوراق قبل الطلب</Text></View><Text style={styles.biddingHandCount}>{state.players[0].hand.length} ورقة</Text></View>
-          <CurvedCardHand cards={state.players[0].hand} curveStrength={game.settings.cardFanCurve} cardBackPattern={game.settings.cardBackPattern} cardFaceTheme={game.settings.cardFaceTheme} animationSpeed={game.settings.animationSpeed} accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ للمزايدة" />
+          <View style={styles.biddingHandHeader}>
+            <View>
+              <Text style={styles.biddingHandTitle}>أوراقك للمزايدة</Text>
+              <Text style={styles.biddingHandHint}>اسحب لمراجعة أوراقك</Text>
+            </View>
+            <Text style={styles.biddingHandCount}>{state.players[0].hand.length} ورقة</Text>
+          </View>
+          <CurvedCardHand
+            cards={state.players[0].hand}
+            compactLayout
+            curveStrength={game.settings.cardFanCurve}
+            cardBackPattern={game.settings.cardBackPattern}
+            cardFaceTheme={game.settings.cardFaceTheme}
+            animationSpeed={game.settings.animationSpeed}
+            accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ للمزايدة"
+          />
         </View>
-        {game.settings.showStrengthIndicator && <View style={styles.strengthPanel} accessibilityLabel="مؤشر قوة أنواع أوراقك">
-          <View style={styles.strengthHeader}><View><View style={styles.strengthTitleRow}><Text style={styles.strengthTitle}>قوة الأنواع</Text><StrengthInfoButton /></View><Text style={styles.strengthDescription}>تُحسب من عدد الأوراق وA وK وQ وJ و10</Text></View><Text style={styles.strengthSuggestion}>الأقوى: {suitName(strongest.suit)}</Text></View>
-          <View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} {...strength} />)}</View>
-        </View>}
-        <Text style={styles.sectionTitle}>{isHumanTurn ? "اختر عرضك" : "يفكر الخصوم في المزايدة…"}</Text>
-        <Text style={styles.sectionText}>{isHumanTurn ? `يمكنك طلب ${minBid} أو أكثر.` : "ستظهر نتيجتهم بعد لحظات."}</Text>
-        <View style={styles.bidGrid}>{Array.from({ length: 13 - minBid + 1 }, (_, index) => minBid + index).map((bid) => <NumberButton key={bid} label={String(bid)} disabled={!isHumanTurn} onPress={() => state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid)} />)}</View>
-        <Pressable disabled={!isHumanTurn} onPress={() => state.matchMode === "localRoom" ? room.requestBid(null) : game.submitHumanBid(null)} style={({ pressed }) => [styles.secondaryButton, pressed && isHumanTurn && styles.buttonPressed, !isHumanTurn && styles.buttonDisabled]}><Text style={styles.secondaryButtonText}>مرّر</Text></Pressable>
+        <View style={styles.biddingActionPanel}>
+          <Text style={styles.sectionTitle}>{isHumanTurn ? "اختر طلبك" : `دور ${state.players[state.bidding.currentPlayer]?.name ?? "الخصم"}`}</Text>
+          <Text style={styles.sectionText}>
+            {isHumanTurn
+              ? minBid <= 13
+                ? `يمكنك المزايدة من ${minBid} إلى 13 أو التمرير:`
+                : "وصل العرض إلى الحد الأقصى (13)"
+              : "يفكر الخصم في المزايدة…"}
+          </Text>
+          <View style={styles.bidGrid}>
+            {Array.from({ length: Math.max(0, 13 - minBid + 1) }, (_, index) => minBid + index).map((bid) => (
+              <NumberButton
+                key={bid}
+                label={String(bid)}
+                disabled={!isHumanTurn}
+                onPress={() => (state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid))}
+              />
+            ))}
+          </View>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            disabled={!isHumanTurn}
+            onPress={() => (state.matchMode === "localRoom" ? room.requestBid(null) : game.submitHumanBid(null))}
+            style={[
+              styles.secondaryButton,
+              !isHumanTurn && styles.buttonDisabled,
+            ]}
+          >
+            <Text style={styles.secondaryButtonText}>مرّر (تمرير الدور)</Text>
+          </TouchableOpacity>
+        </View>
+        {game.settings.showStrengthIndicator && (
+          <View style={styles.strengthPanel} accessibilityLabel="مؤشر قوة أنواع أوراقك">
+            <View style={styles.strengthHeader}>
+              <View>
+                <View style={styles.strengthTitleRow}>
+                  <Text style={styles.strengthTitle}>قوة الأنواع</Text>
+                  <StrengthInfoButton />
+                </View>
+                <Text style={styles.strengthDescription}>تُحسب من عدد الأوراق وA وK وQ وJ و10</Text>
+              </View>
+              <Text style={styles.strengthSuggestion}>الأقوى: {suitName(strongest.suit)}</Text>
+            </View>
+            <View style={styles.strengthGrid}>
+              {strengths.map((strength) => (
+                <SuitStrengthCard key={strength.suit} {...strength} />
+              ))}
+            </View>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -196,7 +286,7 @@ function TrumpSelection() {
         <Text style={styles.pageTitle}>{humanIsBidder ? "اختر الطرنيب" : "يختار الخصم الطرنيب"}</Text>
         <Text style={styles.pageSubtitle}>{humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللمم." : `${state.players[state.bidding.highestBidder!].name} يراجع أوراقه…`}</Text>
         {humanIsBidder && game.settings.showStrengthIndicator && <View style={styles.trumpStrengthPanel}><View style={styles.strengthTitleRow}><Text style={styles.trumpStrengthTitle}>مؤشر قوة أوراقك</Text><StrengthInfoButton /></View><View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} {...strength} />)}</View></View>}
-        <View style={styles.suitGrid}>{SUITS.map((suit) => <Pressable key={suit} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={({ pressed }) => [styles.suitButton, pressed && humanIsBidder && styles.buttonPressed, !humanIsBidder && styles.buttonDisabled]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></Pressable>)}</View>
+        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, !humanIsBidder && styles.buttonDisabled]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -234,11 +324,11 @@ function RoundResult() {
         <View style={styles.roundLogRow}><MatchLogButton /></View>
         {!matchWinner && (isRoomMatch && room.role !== "host" ? <Text style={styles.collectionWait}>بانتظار المضيف للمتابعة</Text> : <PrimaryButton label="الجولة التالية" onPress={isRoomMatch ? room.requestNextRound : game.nextRound} />)}
         <View style={styles.roundShortcutRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel="إعادة اللعب مباشرة" disabled={!canRestart} onPress={restart} style={({ pressed }) => [styles.roundShortcut, styles.roundShortcutReplay, pressed && canRestart && styles.buttonPressed, !canRestart && styles.roundShortcutDisabled]}><Text style={styles.roundShortcutIcon}>↻</Text><View><Text style={styles.roundShortcutTitle}>إعادة اللعب</Text><Text style={styles.roundShortcutHint}>{canRestart ? "مباراة جديدة فورًا" : "للمضيف فقط"}</Text></View></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="خروج سريع من المباراة" onPress={() => setExitConfirmationVisible(true)} style={({ pressed }) => [styles.roundShortcut, styles.roundShortcutExit, pressed && styles.buttonPressed]}><Text style={styles.roundShortcutIcon}>⌂</Text><View><Text style={styles.roundShortcutTitle}>خروج سريع</Text><Text style={styles.roundShortcutHint}>العودة للرئيسية</Text></View></Pressable>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة اللعب مباشرة" activeOpacity={0.82} disabled={!canRestart} onPress={restart} style={[styles.roundShortcut, styles.roundShortcutReplay, !canRestart && styles.roundShortcutDisabled]}><Text style={styles.roundShortcutIcon}>↻</Text><View><Text style={styles.roundShortcutTitle}>إعادة اللعب</Text><Text style={styles.roundShortcutHint}>{canRestart ? "مباراة جديدة فورًا" : "للمضيف فقط"}</Text></View></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="خروج سريع من المباراة" activeOpacity={0.82} onPress={() => setExitConfirmationVisible(true)} style={[styles.roundShortcut, styles.roundShortcutExit]}><Text style={styles.roundShortcutIcon}>⌂</Text><View><Text style={styles.roundShortcutTitle}>خروج سريع</Text><Text style={styles.roundShortcutHint}>العودة للرئيسية</Text></View></TouchableOpacity>
         </View>
       </ScrollView>
-      <Modal transparent visible={exitConfirmationVisible} animationType="fade" onRequestClose={() => setExitConfirmationVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} /><View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>إنهاء المباراة؟</Text><Text style={styles.gameMenuDescription}>{isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}</Text><View style={styles.confirmationButtons}><Pressable onPress={() => setExitConfirmationVisible(false)} style={({ pressed }) => [styles.confirmationCancel, pressed && styles.buttonPressed]}><Text style={styles.confirmationCancelText}>إلغاء</Text></Pressable><Pressable onPress={exit} style={({ pressed }) => [styles.confirmationDestructive, pressed && styles.buttonPressed]}><Text style={styles.confirmationDestructiveText}>إنهاء المباراة</Text></Pressable></View></View></View></Modal>
+      <Modal transparent visible={exitConfirmationVisible} animationType="fade" onRequestClose={() => setExitConfirmationVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} /><View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>إنهاء المباراة؟</Text><Text style={styles.gameMenuDescription}>{isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}</Text><View style={styles.confirmationButtons}><TouchableOpacity activeOpacity={0.82} onPress={() => setExitConfirmationVisible(false)} style={styles.confirmationCancel}><Text style={styles.confirmationCancelText}>إلغاء</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={exit} style={styles.confirmationDestructive}><Text style={styles.confirmationDestructiveText}>إنهاء المباراة</Text></TouchableOpacity></View></View></View></Modal>
     </SafeAreaView>
   );
 }
@@ -252,16 +342,29 @@ function ScoreBlock({ label, score, change }: { label: string; score: number; ch
 }
 
 function PrimaryButton({ label, onPress, large = false }: { label: string; onPress: () => void; large?: boolean }) {
-  return <Pressable onPress={onPress} style={({ pressed }) => [styles.primaryButton, large && styles.primaryButtonLarge, pressed && styles.buttonPressed]}><Text style={styles.primaryButtonText}>{label}</Text></Pressable>;
+  return <TouchableOpacity activeOpacity={0.82} onPress={onPress} style={[styles.primaryButton, large && styles.primaryButtonLarge]}><Text style={styles.primaryButtonText}>{label}</Text></TouchableOpacity>;
 }
 
 function NumberButton({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
-  return <Pressable disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.numberButton, pressed && !disabled && styles.buttonPressed, disabled && styles.buttonDisabled]}><Text style={styles.numberText}>{label}</Text></Pressable>;
+  return (
+    <TouchableOpacity
+      activeOpacity={0.82}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        styles.numberButton,
+        disabled && styles.numberButtonDisabled,
+        disabled && styles.buttonDisabled,
+      ]}
+    >
+      <Text style={[styles.numberText, disabled && styles.numberTextDisabled]}>{label}</Text>
+    </TouchableOpacity>
+  );
 }
 
 function StrengthInfoButton() {
   const [visible, setVisible] = useState(false);
-  return <><Pressable accessibilityRole="button" accessibilityLabel="شرح احتساب قوة الأنواع" onPress={() => setVisible(true)} style={({ pressed }) => [styles.infoButton, pressed && styles.infoButtonPressed]}><Text style={styles.infoButtonText}>i</Text></Pressable><Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}><View style={styles.infoModal}><Pressable accessibilityLabel="إغلاق الشرح" style={styles.infoBackdrop} onPress={() => setVisible(false)} /><View style={styles.infoSheet}><View style={styles.infoSheetHeader}><View><Text style={styles.infoTitle}>كيف نحسب قوة النوع؟</Text><Text style={styles.infoIntro}>هذا مؤشر إرشادي يساعدك على مقارنة أنواع يدك قبل اختيار الطرنيب.</Text></View><Pressable accessibilityLabel="إغلاق" onPress={() => setVisible(false)} style={styles.infoClose}><Text style={styles.infoCloseText}>×</Text></Pressable></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>أولًا: عدد الأوراق</Text><Text style={styles.infoBody}>كل ورقة من النوع تضيف نقطتين. ويُضاف +2 عند امتلاك 5 أو 6 أوراق، و+4 عند امتلاك 7 أوراق أو أكثر.</Text></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>ثانيًا: الأوراق العالية</Text><View style={styles.rankPoints}><Text style={styles.rankPoint}>A = 5</Text><Text style={styles.rankPoint}>K = 4</Text><Text style={styles.rankPoint}>Q = 3</Text><Text style={styles.rankPoint}>J = 2</Text><Text style={styles.rankPoint}>10 = 1</Text></View></View><View style={styles.infoLevels}><Text style={styles.infoLevelsTitle}>المستويات</Text><Text style={styles.infoLevel}>محدود: أقل من 10</Text><Text style={styles.infoLevel}>متوسط: من 10 إلى 17</Text><Text style={styles.infoLevel}>قوي: 18 فأكثر</Text></View><Text style={styles.infoFootnote}>الأشرطة الخمسة تلخص إجمالي القوة بصريًا؛ وهي ليست ضمانًا للفوز، بل أداة للمقارنة بين الأنواع.</Text><Pressable onPress={() => setVisible(false)} style={({ pressed }) => [styles.infoDone, pressed && styles.buttonPressed]}><Text style={styles.infoDoneText}>فهمت</Text></Pressable></View></View></Modal></>;
+  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="شرح احتساب قوة الأنواع" activeOpacity={0.82} onPress={() => setVisible(true)} style={styles.infoButton}><Text style={styles.infoButtonText}>i</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}><View style={styles.infoModal}><Pressable accessibilityLabel="إغلاق الشرح" style={styles.infoBackdrop} onPress={() => setVisible(false)} /><View style={styles.infoSheet}><View style={styles.infoSheetHeader}><View><Text style={styles.infoTitle}>كيف نحسب قوة النوع؟</Text><Text style={styles.infoIntro}>هذا مؤشر إرشادي يساعدك على مقارنة أنواع يدك قبل اختيار الطرنيب.</Text></View><TouchableOpacity accessibilityLabel="إغلاق" activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.infoClose}><Text style={styles.infoCloseText}>×</Text></TouchableOpacity></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>أولًا: عدد الأوراق</Text><Text style={styles.infoBody}>كل ورقة من النوع تضيف نقطتين. ويُضاف +2 عند امتلاك 5 أو 6 أوراق، و+4 عند امتلاك 7 أوراق أو أكثر.</Text></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>ثانيًا: الأوراق العالية</Text><View style={styles.rankPoints}><Text style={styles.rankPoint}>A = 5</Text><Text style={styles.rankPoint}>K = 4</Text><Text style={styles.rankPoint}>Q = 3</Text><Text style={styles.rankPoint}>J = 2</Text><Text style={styles.rankPoint}>10 = 1</Text></View></View><View style={styles.infoLevels}><Text style={styles.infoLevelsTitle}>المستويات</Text><Text style={styles.infoLevel}>محدود: أقل من 10</Text><Text style={styles.infoLevel}>متوسط: من 10 إلى 17</Text><Text style={styles.infoLevel}>قوي: 18 فأكثر</Text></View><Text style={styles.infoFootnote}>الأشرطة الخمسة تلخص إجمالي القوة بصريًا؛ وهي ليست ضمانًا للفوز، بل أداة للمقارنة بين الأنواع.</Text><TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.infoDone}><Text style={styles.infoDoneText}>فهمت</Text></TouchableOpacity></View></View></Modal></>;
 }
 
 function SuitStrengthCard({ suit, count, highCount, bars, label }: ReturnType<typeof suitStrength>) {
@@ -305,20 +408,29 @@ const styles = StyleSheet.create({
   roundBrand: { color: "#E3B341", fontSize: 25, fontWeight: "900", writingDirection: "rtl" },
   roundNumber: { color: "#FFF8E7", textAlign: "right", fontWeight: "800", writingDirection: "rtl" },
   roundLabel: { color: "#B4D6C7", textAlign: "right", fontSize: 12, writingDirection: "rtl" },
+  biddingStatusCard: { backgroundColor: "rgba(255,248,231,0.09)", borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", padding: 10, marginBottom: 10 },
+  biddingStatusRow: { flexDirection: arabicRow(), alignItems: "center", gap: 8 },
+  highestBidBox: { width: 96, borderRadius: 14, backgroundColor: "#FFF8E7", paddingVertical: 8, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", elevation: 3, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 3 },
+  highestBidLabel: { color: "#52635C", fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  highestBidNumber: { color: "#0E3B2E", fontSize: 32, fontWeight: "900", lineHeight: 36, marginVertical: 1 },
+  highestBidOwner: { color: "#16624A", fontSize: 11, fontWeight: "800", textAlign: "center", writingDirection: "rtl" },
+  biddingPlayersList: { flex: 1, flexDirection: arabicRow(), flexWrap: "wrap", gap: 5, justifyContent: "flex-end" },
+  playerChipCompact: { width: "47%", minHeight: 38, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 10, backgroundColor: "#16624A", borderWidth: 1, borderColor: "transparent", alignItems: "center", justifyContent: "center" },
+  playerChipTextActive: { color: "#38BDF8" },
   panel: { backgroundColor: "#FFF8E7", borderRadius: 24, padding: 22, alignItems: "center" },
   panelEyebrow: { color: "#52635C", fontSize: 13, writingDirection: "rtl" },
   bidValue: { color: "#0E3B2E", fontSize: 58, fontWeight: "900", lineHeight: 64, marginVertical: 4 },
   panelText: { color: "#52635C", fontSize: 14, writingDirection: "rtl" },
-  playerStrip: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8, marginTop: 16, justifyContent: "center" },
-  playerChip: { width: "47%", minHeight: 58, padding: 8, borderRadius: 14, backgroundColor: "#16624A", borderWidth: 1, borderColor: "transparent", alignItems: "center" },
+  playerStrip: { flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 16, justifyContent: "center" },
+  playerChip: { width: "46%", minHeight: 58, padding: 8, borderRadius: 14, backgroundColor: "#16624A", borderWidth: 1, borderColor: "transparent", alignItems: "center", margin: 4 },
   playerChipActive: { borderColor: "#38BDF8", backgroundColor: "#1A7358" },
   playerChipPassed: { opacity: 0.45 },
   playerChipText: { color: "#FFF8E7", fontWeight: "800", writingDirection: "rtl" },
   playerChipSub: { color: "#B4D6C7", fontSize: 11, marginTop: 2, writingDirection: "rtl" },
-  biddingHand: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", borderRadius: 20, marginTop: 18, paddingVertical: 12 },
-  biddingHandHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, marginBottom: 9 },
-  biddingHandTitle: { color: "#FFF8E7", fontSize: 16, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  biddingHandHint: { color: "#B4D6C7", fontSize: 11, marginTop: 2, textAlign: "right", writingDirection: "rtl" },
+  biddingHand: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", borderRadius: 18, marginTop: 10, paddingVertical: 8 },
+  biddingHandHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, marginBottom: 6 },
+  biddingHandTitle: { color: "#FFF8E7", fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  biddingHandHint: { color: "#B4D6C7", fontSize: 11, textAlign: "right", writingDirection: "rtl" },
   biddingHandCount: { color: "#F5D889", fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
   strengthPanel: { backgroundColor: "rgba(56,189,248,0.09)", borderWidth: 1, borderColor: "rgba(56,189,248,0.28)", borderRadius: 20, marginTop: 14, padding: 14 },
   strengthHeader: { flexDirection: arabicRow(), alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 12 },
@@ -326,8 +438,8 @@ const styles = StyleSheet.create({
   strengthTitle: { color: "#FFF8E7", fontSize: 16, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   strengthDescription: { color: "#B4D6C7", fontSize: 10, marginTop: 3, textAlign: "right", writingDirection: "rtl" },
   strengthSuggestion: { color: "#8DDBFF", backgroundColor: "rgba(56,189,248,0.15)", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5, fontSize: 11, fontWeight: "800", textAlign: "center", writingDirection: "rtl" },
-  strengthGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
-  strengthCard: { width: "48%", backgroundColor: "rgba(14,59,46,0.48)", borderRadius: 13, padding: 9, borderWidth: 1, borderColor: "rgba(255,248,231,0.11)" },
+  strengthGrid: { flexDirection: arabicRow(), flexWrap: "wrap" },
+  strengthCard: { width: "47%", backgroundColor: "rgba(14,59,46,0.48)", borderRadius: 13, padding: 9, borderWidth: 1, borderColor: "rgba(255,248,231,0.11)", margin: 4 },
   strengthCardTop: { flexDirection: arabicRow(), alignItems: "center", gap: 5 },
   strengthSuit: { color: "#FFF8E7", fontSize: 18, fontWeight: "900" },
   strengthSuitRed: { color: "#F59892" },
@@ -353,31 +465,34 @@ const styles = StyleSheet.create({
   infoSection: { borderTopWidth: 1, borderTopColor: "#E7E0CE", paddingTop: 12, marginTop: 12 },
   infoSectionTitle: { color: "#0E3B2E", fontSize: 14, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   infoBody: { color: "#52635C", fontSize: 12, lineHeight: 19, textAlign: "right", marginTop: 4, writingDirection: "rtl" },
-  rankPoints: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 6, marginTop: 8 },
-  rankPoint: { color: "#0E3B2E", backgroundColor: "#E6F4FE", borderRadius: 9, paddingHorizontal: 8, paddingVertical: 4, fontSize: 12, fontWeight: "800" },
-  infoLevels: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 6, alignItems: "center", borderTopWidth: 1, borderTopColor: "#E7E0CE", paddingTop: 12, marginTop: 12 },
+  rankPoints: { flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 8 },
+  rankPoint: { color: "#0E3B2E", backgroundColor: "#E6F4FE", borderRadius: 9, paddingHorizontal: 8, paddingVertical: 4, fontSize: 12, fontWeight: "800", margin: 3 },
+  infoLevels: { flexDirection: arabicRow(), flexWrap: "wrap", alignItems: "center", borderTopWidth: 1, borderTopColor: "#E7E0CE", paddingTop: 12, marginTop: 12 },
   infoLevelsTitle: { color: "#0E3B2E", fontSize: 13, fontWeight: "900", writingDirection: "rtl", marginLeft: 2 },
-  infoLevel: { color: "#52635C", backgroundColor: "#F2ECDD", borderRadius: 9, paddingHorizontal: 7, paddingVertical: 4, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
+  infoLevel: { color: "#52635C", backgroundColor: "#F2ECDD", borderRadius: 9, paddingHorizontal: 7, paddingVertical: 4, fontSize: 10, fontWeight: "800", writingDirection: "rtl", margin: 3 },
   infoFootnote: { color: "#52635C", fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 14, writingDirection: "rtl" },
   infoDone: { minHeight: 44, borderRadius: 13, backgroundColor: "#0E3B2E", marginTop: 16, alignItems: "center", justifyContent: "center" },
   infoDoneText: { color: "#FFF8E7", fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
-  sectionTitle: { color: "#FFF8E7", fontSize: 22, fontWeight: "900", textAlign: "right", marginTop: 28, writingDirection: "rtl" },
-  sectionText: { color: "#B4D6C7", textAlign: "right", fontSize: 13, marginTop: 4, writingDirection: "rtl" },
-  bidGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 9, marginTop: 18, justifyContent: "center" },
-  numberButton: { width: 59, height: 52, borderRadius: 14, backgroundColor: "#FFF8E7", alignItems: "center", justifyContent: "center" },
-  numberText: { color: "#0E3B2E", fontSize: 21, fontWeight: "900" },
-  secondaryButton: { minHeight: 50, borderRadius: 14, borderWidth: 1, borderColor: "#B4D6C7", alignItems: "center", justifyContent: "center", marginTop: 16 },
-  secondaryButtonText: { color: "#FFF8E7", fontSize: 15, fontWeight: "800", writingDirection: "rtl" },
+  biddingActionPanel: { backgroundColor: "rgba(22,98,74,0.45)", borderRadius: 18, borderWidth: 1.5, borderColor: "rgba(227,179,65,0.45)", padding: 12, marginTop: 12, width: "100%", alignSelf: "stretch" },
+  sectionTitle: { color: "#FFF8E7", fontSize: 18, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  sectionText: { color: "#B4D6C7", textAlign: "right", fontSize: 12, marginTop: 2, writingDirection: "rtl" },
+  bidGrid: { width: "100%", alignSelf: "stretch", flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 10, justifyContent: "center" },
+  numberButton: { width: 56, height: 48, borderRadius: 13, backgroundColor: "#FFF8E7", alignItems: "center", justifyContent: "center", margin: 4, borderWidth: 1.5, borderColor: "#E3B341", elevation: 4, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
+  numberButtonDisabled: { backgroundColor: "rgba(255,248,231,0.2)", borderColor: "rgba(255,248,231,0.25)", elevation: 0 },
+  numberText: { color: "#0E3B2E", fontSize: 21, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
+  numberTextDisabled: { color: "#8EAB9E" },
+  secondaryButton: { minHeight: 48, borderRadius: 13, borderWidth: 1.5, borderColor: "#E3B341", backgroundColor: "rgba(227,179,65,0.18)", alignItems: "center", justifyContent: "center", marginTop: 10, paddingHorizontal: 16, elevation: 2, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 2 },
+  secondaryButtonText: { color: "#F5D889", fontSize: 15, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   centerPage: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   trumpContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 24 },
   kicker: { color: "#E3B341", fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
   pageTitle: { color: "#FFF8E7", fontSize: 31, fontWeight: "900", marginTop: 10, textAlign: "center", writingDirection: "rtl" },
   pageSubtitle: { color: "#B4D6C7", fontSize: 15, lineHeight: 23, textAlign: "center", marginTop: 8, writingDirection: "rtl" },
-  suitGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 12, marginTop: 34, justifyContent: "center" },
+  suitGrid: { flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 34, justifyContent: "center" },
   trumpStrengthPanel: { alignSelf: "stretch", backgroundColor: "rgba(56,189,248,0.09)", borderWidth: 1, borderColor: "rgba(56,189,248,0.28)", borderRadius: 20, padding: 14, marginTop: 18 },
   trumpStrengthTitle: { color: "#FFF8E7", fontSize: 15, fontWeight: "900", textAlign: "right", marginBottom: 10, writingDirection: "rtl" },
-  suitButton: { width: 134, height: 124, borderRadius: 22, backgroundColor: "#FFF8E7", alignItems: "center", justifyContent: "center" },
+  suitButton: { width: 134, height: 124, borderRadius: 22, backgroundColor: "#FFF8E7", alignItems: "center", justifyContent: "center", margin: 6 },
   suitSymbol: { color: "#17211D", fontSize: 44, fontWeight: "900", lineHeight: 48 },
   suitRed: { color: "#C9413A" },
   suitName: { color: "#52635C", marginTop: 3, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },

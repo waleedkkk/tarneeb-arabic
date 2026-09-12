@@ -18,8 +18,8 @@ export function getOpponentCardFanLayout(cards: number, position: OpponentSeatPo
 
   const isTop = position === "top";
   const densityScale = density === "compact" ? 0.78 : density === "spacious" ? 1.18 : 1;
-  const span = 66 * densityScale;
-  const maxStep = (isTop ? 19 : 15) * densityScale;
+  const span = (isTop ? 66 : 34) * densityScale;
+  const maxStep = (isTop ? 19 : 3.8) * densityScale;
   const step = count === 1 ? 0 : Math.min(maxStep, span / (count - 1));
   const center = (count - 1) / 2;
   const rotationStep = 0;

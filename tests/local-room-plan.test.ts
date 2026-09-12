@@ -25,10 +25,10 @@ describe("تشكيل الغرفة المحلية المرنة", () => {
     expect(config).toMatchObject({
       0: { name: "أحمد", isHuman: true },
       1: { name: "سارة", isHuman: true },
-      2: { name: "نادر", isHuman: false, personaId: "nader" },
+      2: { name: "عبد السلام", isHuman: false, personaId: "nader" },
       3: { isHuman: false },
     });
-    expect(round.players[2]).toMatchObject({ isHuman: false, personaId: "nader", name: "نادر" });
+    expect(round.players[2]).toMatchObject({ isHuman: false, personaId: "nader", name: "عبد السلام" });
   });
 
   it("يضيف لاعبًا افتراضيًا واحدًا تلقائيًا عند اتصال ثلاثة بشر", () => {
@@ -61,6 +61,6 @@ describe("تشكيل الغرفة المحلية المرنة", () => {
   it("يثبت الشراكة في المقاعد المتقابلة ويحتفظ بالشخصية الافتراضية المختارة", () => {
     expect(partnerSeat(0)).toBe(2);
     expect(partnerSeat(1)).toBe(3);
-    expect(virtualMember(3, "nader")).toMatchObject({ isVirtual: true, personaId: "nader", name: "نادر" });
+    expect(virtualMember(3, "nader")).toMatchObject({ isVirtual: true, personaId: "nader", name: "عبد السلام" });
   });
 });

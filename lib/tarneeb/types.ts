@@ -16,8 +16,8 @@ export type AiLevel = "مبتدئ" | "متوازن" | "خبير";
 /** نزعة مستقلة تغيّر المخاطرة بعد اختيار مستوى المهارة. */
 export type AiStyle = "حذر" | "متوازن" | "مبادر";
 /** ميول شخصية تغيّر القرار فوق مستوى المهارة ونمط اللعب العام. */
-export type AiPersonaId = "layaan" | "faris" | "samar" | "rania" | "nader";
-export type AiPersonaTendency = "تحفّظ" | "دعم" | "ضغط" | "استدراج" | "تحكّم";
+export type AiPersonaId = "layaan" | "hassan" | "jihad" | "rania" | "abdulsalam" | "walid" | "humam" | "faris" | "samar" | "nader";
+export type AiPersonaTendency = "تحفّظ" | "دعم" | "ضغط" | "استدراج" | "تحكّم" | "توازن" | "مباغتة" | "مغامرة";
 export type OpponentPersonaAssignments = Record<1 | 2 | 3, AiPersonaId>;
 export type TableTheme = "emerald" | "midnight" | "sand";
 export type CardFaceTheme = "ivory" | "parchment" | "midnight";

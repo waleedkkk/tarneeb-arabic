@@ -17,7 +17,7 @@ import { DEFAULT_OPPONENT_PERSONAS, getAiPersona } from "./personas";
 
 const RANKS: Rank[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const SEATS: Seat[] = [0, 1, 2, 3];
-const SUIT_ORDER: Record<Suit, number> = { clubs: 0, diamonds: 1, hearts: 2, spades: 3 };
+const SUIT_ORDER: Record<Suit, number> = { spades: 0, hearts: 1, clubs: 2, diamonds: 3 };
 const HIGH_CARD_WEIGHTS: Partial<Record<Rank, number>> = { 10: 1, 11: 2, 12: 3, 13: 4, 14: 5 };
 
 /** يتحقق من أن الحالة القابلة للعب تملك المقاعد الأربعة وأيديها قبل عرض الطاولة. */
@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   animationSpeed: "متوازنة",
   hapticsEnabled: true,
   soundEnabled: true,
-  showStrengthIndicator: true,
+  showStrengthIndicator: false,
   showOpponentProfileCards: true,
   cardFanCurve: "balanced",
   cardBackPattern: "royal",

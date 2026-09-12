@@ -83,13 +83,87 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   const knowledge = buildAiVisibleKnowledge(state, playerId);
   const posture = getAiContractPosture(state, playerId);
   const distribution = estimateAiDistribution(state, playerId);
-  const candidates = playable.filter((card) => card.suit !== trump);
+  const isBidder = state.bidding.highestBidder === playerId;
+  const partnerSeat = team === 0 ? (playerId === 0 ? 2 : 0) : (playerId === 1 ? 3 : 1);
+  const partnerIsBidder = state.bidding.highestBidder === partnerSeat;
+  const opponentIsBidder = !isBidder && !partnerIsBidder;
+  const trumpsInHand = playable.filter((card) => card.suit === trump);
+  const nonTrumpCandidates = playable.filter((card) => card.suit !== trump);
+  const opponentsHaveCards = state.players.filter((p) => teamOf(p.id) !== team).some((p) => p.handCount > 0);
+
+  // 1. صاحب الطلب (المزايد): يسحب طرنيب الخصوم بأعلى ورقة طرنيب لديه لضمان استنزاف طرنيبهم
+  if (isBidder && trumpsInHand.length > 0 && opponentsHaveCards) {
+    const highestTrump = [...trumpsInHand].sort(byHighestRank)[0];
+    const opponentTrumpVoids = countShownVoids(knowledge, opposingTeam, trump);
+    if (opponentTrumpVoids < 2 && (highestTrump.rank >= 12 || trumpsInHand.length >= 4 || persona.tendency === "مغامرة")) {
+      return highestTrump;
+    }
+  }
+
+  // 2. فحص إمكانية تسليم اللعب للشريك صاحب الطلب عبر الألوان الجانبية:
+  // الشريك يسلّم اللعب لصاحب الطلب بورقة جانبية (سواء ورقة عالية رابحة كالآص، أو لون يستطيع الشريك قطعه بالطرنيب، أو لون يدعمه الشريك)
+  let canDeliverToPartnerOnSideSuit = false;
+  if (partnerIsBidder && nonTrumpCandidates.length > 0) {
+    const deliverableCards = nonTrumpCandidates.filter((card) => {
+      // ورقة عالية رابحة مباشرة
+      if (card.rank === 14) return true;
+      // إذا كان الشريك صاحب الطلب خالياً من هذا اللون ويملك طرنيباً، فيستطيع قطعه وتولي القيادة
+      const partnerVoid = knowledge.voidSuitsBySeat[partnerSeat]?.includes(card.suit);
+      if (partnerVoid) return true;
+      // لون لا يتربص فيه الخصوم بالقطع ويحتمل وجوده لدى الشريك
+      const oppVoidCount = countShownVoids(knowledge, opposingTeam, card.suit);
+      const partnerSupport = distribution ? estimatePartnerSuitSupport(state, playerId, card.suit, distribution) : 0.5;
+      return oppVoidCount < 2 && partnerSupport > 0.2;
+    });
+
+    canDeliverToPartnerOnSideSuit = deliverableCards.length > 0;
+
+    // إذا كان خبيراً ويملك الآص المضمون في الطرنيب، يمكن أن يقوده لمساعدة شريكه بسحب دورة آمنة
+    if (canDeliverToPartnerOnSideSuit) {
+      const masterTrump = trumpsInHand.find((c) => c.rank === 14);
+      if (masterTrump && level === "خبير" && Math.random() < 0.35) {
+        return masterTrump;
+      }
+    }
+  }
+
+  // 3. تحديد الأوراق المؤهلة للقيادة (Candidates Pool):
+  // - حالة الخصم صاحب الطلب (الدفاع): يُمنع منعاً باتاً قيادة طرنيب صغير ما دامت هناك ألوان جانبية في اليد
+  // - حالة الشريك صاحب الطلب: الأولوية لتسليمه اللعب بلون جانبي، والتضحية بطرنيب صغير مستبعدة تماماً
+  //   إلا إذا لم يكن هناك أي لون جانبي يمكن تسليمه اللعب عليه
+  let candidates: Card[];
+  if (opponentIsBidder) {
+    candidates = nonTrumpCandidates.length > 0 ? nonTrumpCandidates : playable;
+  } else if (partnerIsBidder) {
+    if (canDeliverToPartnerOnSideSuit) {
+      candidates = nonTrumpCandidates;
+    } else {
+      // استثناء وحيد: لا توجد ألوان جانبية صالحة لتسليمه اللعب، فيقود طرنيباً صغيراً لتسليم اليد لشريكه
+      candidates = playable;
+    }
+  } else {
+    candidates = nonTrumpCandidates.length > 0 ? nonTrumpCandidates : playable;
+  }
+
+  // مباغتة: حسن يفضّل قيادة نوع غير متوقع (الأضعف) لخلط حسابات الخصوم
+  if (persona.tendency === "مباغتة" && candidates.length > 1) {
+    const suitStrengths = [...new Set(candidates.map((card) => card.suit))].map((suit) => ({
+      suit,
+      strength: aiSuitStrength(state.players[playerId].hand, suit),
+      count: cardsOfSuit(state.players[playerId].hand, suit).length,
+    }));
+    const weakest = suitStrengths.filter((entry) => entry.count > 0).sort((left, right) => left.strength - right.strength)[0];
+    if (weakest) {
+      const surpriseCandidates = candidates.filter((card) => card.suit === weakest.suit);
+      if (surpriseCandidates.length > 0) return [...surpriseCandidates].sort(byLowestRank)[0];
+    }
+  }
   const pool = candidates.length > 0 ? candidates : playable;
   const scored = pool.map((card) => {
     const suitCards = cardsOfSuit(state.players[playerId].hand, card.suit);
     const opponentVoidCount = countShownVoids(knowledge, opposingTeam, card.suit);
     // لا يقود الخبير نوعًا ثبت أن خصومه خالون منه إلا عند الضرورة؛ فقد يتحول إلى فرصة ترنيب لهم.
-    const exposedVoidPenalty = level === "خبير" && card.suit !== trump ? opponentVoidCount * (4 + (persona.tendency === "تحكّم" ? 1.2 : 0)) : 0;
+    const exposedVoidPenalty = level === "خبير" && card.suit !== trump ? opponentVoidCount * (4 + (persona.tendency === "تحكّم" ? 1.2 : persona.tendency === "مباغتة" ? -1.5 : 0)) : 0;
     const controlBonus = isKnownSuitControl(card, knowledge)
       ? posture === "urgent-attack" || posture === "make-contract" ? 2.6 : 1.1
       : 0;
@@ -103,6 +177,14 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
       : 0;
     const partnershipWeight = posture === "make-contract" || posture === "urgent-attack" ? 1.8 : 1.15;
     const rankIntent = (style === "مبادر" ? card.rank * 0.12 : style === "حذر" ? -card.rank * 0.04 : 0) + card.rank * persona.leadRankBias;
+    // تسليم اللعب للشريك صاحب الطلب: أفضلية لقيادة لون يملكه الشريك أو لون خالٍ منه يستطيع قطعه بطرنيبه
+    const deliverToPartnerBonus = partnerIsBidder && card.suit !== trump
+      ? (card.rank === 14 ? 3.2 : (partnerSupport > 0.5 ? 1.8 : 0))
+      : 0;
+    const partnerVoidCutBonus = partnerIsBidder && card.suit !== trump && knowledge.voidSuitsBySeat[partnerSeat]?.includes(card.suit)
+      ? 2.6
+      : 0;
+
     return {
       card,
       score: aiSuitStrength(state.players[playerId].hand, card.suit)
@@ -110,6 +192,8 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
         + rankIntent
         + controlBonus
         + partnerSupport * partnershipWeight
+        + deliverToPartnerBonus
+        + partnerVoidCutBonus
         - trumpRisk * 3.2
         - exposedVoidPenalty,
     };
@@ -144,6 +228,15 @@ export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLe
     return [...(nonTrump.length > 0 ? nonTrump : playable)].sort(byLowestRank)[0];
   }
   if (winningOptions.length > 0) {
+    // تكتيك استرداد اللطش بالقطع الفوقي (Over-trumping):
+    // إذا كان الخصم يتقدم بلطش مقطوع بالطرنيب، واللاعب يملك طرنيباً أعلى، يقطع بأقل طرنيب رابح لاسترداد اللطش
+    if (!partnerIsWinning && winner.card.suit === trumpSuit && leadSuit !== trumpSuit) {
+      const overTrumpOptions = winningOptions.filter((card) => card.suit === trumpSuit);
+      if (overTrumpOptions.length > 0) {
+        return [...overTrumpOptions].sort(byLowestRank)[0];
+      }
+    }
+
     // عند الحاجة إلى العقد أو إسقاطه، يضمن اللمّة بأقل ورقة رابحة ممكنة ويحفظ السيطرة للجولات التالية.
     const mustSecureThisTrick = posture === "urgent-attack" || posture === "make-contract" || posture === "set-pressure";
     const ordered = [...winningOptions].sort(mustSecureThisTrick || !((style === "مبادر" && level !== "مبتدئ") || persona.preferWinningPressure) ? byLowestRank : byHighestRank);
@@ -153,7 +246,7 @@ export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLe
     // عند عدم الإمكان، يتخلص الخبير من أعلى ورقة غير رابحة مع الحفاظ على الطرنيب ما استطاع.
     const discardPool = playable.filter((card) => card.suit !== trumpSuit);
     const preserveFutureControls = posture === "urgent-attack" || posture === "make-contract";
-    return [...(discardPool.length > 0 ? discardPool : playable)].sort(preserveFutureControls || style === "حذر" || persona.tendency === "استدراج" ? byLowestRank : byHighestRank)[0];
+    return [...(discardPool.length > 0 ? discardPool : playable)].sort(preserveFutureControls || style === "حذر" || persona.tendency === "استدراج" || persona.tendency === "مباغتة" ? byLowestRank : byHighestRank)[0];
   }
   return [...playable].sort(byLowestRank)[0];
 }

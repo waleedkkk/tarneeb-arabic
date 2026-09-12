@@ -58,7 +58,7 @@ export function getFanEdgeHitSlop(index: number, total: number, compact: boolean
 
 /** Minimum upward movement that intentionally releases a card toward the table. */
 export function getCardDragDropThreshold(compact: boolean) {
-  return compact ? 54 : 66;
+  return compact ? 8 : 12;
 }
 
 /** Whether an upward drag deliberately reaches the table drop zone. */
@@ -90,9 +90,9 @@ export function getBalancedFanCardPosition(
     : (usableWidth - spreadWidth) / 2 + progress * spreadWidth;
   const baseline = compact ? 2 : 4;
   const curve = {
-    gentle: { lift: 10, rotation: 6 },
-    balanced: { lift: 16, rotation: 10 },
-    deep: { lift: 22, rotation: 14 },
+    gentle: { lift: 4, rotation: 2 },
+    balanced: { lift: 10, rotation: 5 },
+    deep: { lift: 18, rotation: 9 },
   }[curveStrength];
   const compactScale = compact ? 0.7 : 1;
   const curveLift = curve.lift * compactScale;

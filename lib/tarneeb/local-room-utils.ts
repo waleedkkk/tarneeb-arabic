@@ -55,6 +55,14 @@ export function stateForViewer(source: MatchState, viewerSeat: Seat): MatchState
     tricksWon: { 0: source.tricksWon[viewerTeam], 1: source.tricksWon[viewerTeam === 0 ? 1 : 0] },
     scores: { 0: source.scores[viewerTeam], 1: source.scores[viewerTeam === 0 ? 1 : 0] },
     roundSummary: source.roundSummary ? { ...source.roundSummary, bidderTeam: remapTeam(source.roundSummary.bidderTeam), roundTricks: { 0: source.roundSummary.roundTricks[viewerTeam], 1: source.roundSummary.roundTricks[viewerTeam === 0 ? 1 : 0] }, scoreChange: { 0: source.roundSummary.scoreChange[viewerTeam], 1: source.roundSummary.scoreChange[viewerTeam === 0 ? 1 : 0] } } : null,
+    matchLog: {
+      bids: source.matchLog.bids.map((bid) => ({ ...bid, playerId: remapSeat(bid.playerId) })),
+      tricks: source.matchLog.tricks.map((trick) => ({
+        ...trick,
+        winnerId: remapSeat(trick.winnerId),
+        plays: trick.plays.map((play) => ({ ...play, playerId: remapSeat(play.playerId) })),
+      })),
+    },
   };
 }
 

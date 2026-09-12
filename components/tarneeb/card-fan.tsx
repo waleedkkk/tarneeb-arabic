@@ -115,6 +115,8 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
       { scale: 1 + dragLift.value * 0.06 + departure.value * 0.08 },
       { rotate: `${position.rotation * (1 - departure.value * 0.55)}deg` },
     ],
+    zIndex: dragLift.value > 0.01 ? 9999 : (disabled ? position.zIndex : position.zIndex + 100),
+    elevation: dragLift.value > 0.01 ? 60 : (disabled ? 2 : 8),
   }));
   const drag = Gesture.Pan()
     .enabled(Boolean(onPlay) && dragEnabled && !disabled && !departing)
@@ -134,14 +136,16 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
       // "Object is not a function" on Android when the gesture completes.
       const reachesTable = event.translationY <= -dropThreshold;
       if (reachesTable) {
-        dragX.value = withTiming(event.translationX * 0.25, { duration: 110 * motion, easing: Easing.out(Easing.cubic) });
-        dragY.value = withTiming(-dropThreshold - 28, { duration: 110 * motion, easing: Easing.out(Easing.cubic) });
-        dragLift.value = withTiming(0, { duration: 110 * motion, easing: Easing.out(Easing.cubic) });
+        // عند إفلات البطاقة في الطاولة، تستمر بحركتها الطبيعية للأمام من مكان إفلاتها دون أي ارتداد للوراء
+        const forwardGlide = Math.min(24, Math.abs(event.translationY) * 0.1);
+        dragX.value = withTiming(event.translationX * 0.85, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
+        dragY.value = withTiming(event.translationY - forwardGlide, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
+        dragLift.value = withTiming(0, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
         runOnJS(playCard)();
       } else {
-        dragX.value = withTiming(0, { duration: 170 * motion, easing: Easing.out(Easing.cubic) });
-        dragY.value = withTiming(0, { duration: 170 * motion, easing: Easing.out(Easing.cubic) });
-        dragLift.value = withTiming(0, { duration: 130 * motion, easing: Easing.out(Easing.cubic) });
+        dragX.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
+        dragY.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
+        dragLift.value = withTiming(0, { duration: 70, easing: Easing.out(Easing.cubic) });
       }
       if (dragProgress) dragProgress.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) });
       if (onDragStateChange) runOnJS(notifyDragState)(false);
@@ -165,7 +169,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   const composedGesture = Gesture.Race(drag, tap);
 
   return (
-    <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: position.zIndex }, departureStyle]}>
+    <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, departureStyle]}>
       <GestureDetector gesture={composedGesture}>
         <View collapsable={false}>
           <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled || departing} edgeFeedback={edgeFeedback} pressSignal={pressTick} />
@@ -176,6 +180,6 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
 });
 
 const styles = StyleSheet.create({
-  fan: { position: "relative", alignSelf: "center" },
-  cardSlot: { position: "absolute" },
+  fan: { position: "relative", alignSelf: "center", overflow: "visible" },
+  cardSlot: { position: "absolute", overflow: "visible" },
 });

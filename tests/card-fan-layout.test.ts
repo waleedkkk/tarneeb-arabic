@@ -90,11 +90,11 @@ describe("balanced card hand layout", () => {
   });
 
   it("uses an achievable upward release threshold for card drag and drop", () => {
-    expect(getCardDragDropThreshold(true)).toBe(54);
-    expect(getCardDragDropThreshold(false)).toBe(66);
-    expect(isCardDragDrop(-54, true)).toBe(true);
-    expect(isCardDragDrop(-53, true)).toBe(false);
-    expect(isCardDragDrop(-66, false)).toBe(true);
-    expect(isCardDragDrop(-65, false)).toBe(false);
+    expect(getCardDragDropThreshold(true)).toBe(8);
+    expect(getCardDragDropThreshold(false)).toBe(12);
+    expect(isCardDragDrop(-8, true)).toBe(true);
+    expect(isCardDragDrop(-7, true)).toBe(false);
+    expect(isCardDragDrop(-12, false)).toBe(true);
+    expect(isCardDragDrop(-11, false)).toBe(false);
   });
 });

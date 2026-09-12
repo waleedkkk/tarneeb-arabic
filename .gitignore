@@ -59,6 +59,7 @@ Thumbs.db
 # Build files
 *.tgz
 *.tar.gz
+*.apk
 .cache/
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)

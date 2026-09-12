@@ -76,13 +76,30 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
     // showEdgeFeedback يعتمد على قيم العرض الحالية؛ تتغير الإشارة فقط عند النقر.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pressSignal]);
+
   const content = (
     <Animated.View style={[styles.cardStage, compact && styles.compactCardStage, revealStyle]}>
       <Animated.View style={[styles.card, styles.cardFace, faceTheme.card, compact && styles.compactCard, selected && styles.selectedCard, disabled && styles.disabledCard, faceFlipStyle]}>
         {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, edgeGlowStyle]} />}
-        <Text style={[styles.rank, compact && styles.compactRank, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{rankLabel(card.rank)}</Text>
-        <Text style={[styles.suit, compact && styles.compactSuit, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{suitSymbol(card.suit)}</Text>
-        {!compact && <Text style={[styles.centerSuit, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{suitSymbol(card.suit)}</Text>}
+        
+        {/* Top-left corner index */}
+        <View style={styles.cornerIndex}>
+          <Text style={[styles.rank, compact && styles.compactRank, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{rankLabel(card.rank)}</Text>
+          <Text style={[styles.suit, compact && styles.compactSuit, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{suitSymbol(card.suit)}</Text>
+        </View>
+
+        {/* Center: Large Crisp Suit Emblem */}
+        <View style={styles.centerEmblem} pointerEvents="none">
+          <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{suitSymbol(card.suit)}</Text>
+        </View>
+
+        {/* Bottom-right inverted corner index */}
+        {!compact && (
+          <View style={[styles.cornerIndex, styles.bottomRightCorner]}>
+            <Text style={[styles.rank, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{rankLabel(card.rank)}</Text>
+            <Text style={[styles.suit, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{suitSymbol(card.suit)}</Text>
+          </View>
+        )}
       </Animated.View>
       {dealFlip && <Animated.View pointerEvents="none" style={[styles.cardBackFace, backFlipStyle]}><CardBack compact={compact} pattern={cardBackPattern} size="card" /></Animated.View>}
     </Animated.View>
@@ -103,20 +120,75 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   );
 });
 
-export const CardBack = memo(function CardBack({ compact = false, pattern = "royal", size = "seat" }: { compact?: boolean; pattern?: CardBackPattern; size?: "seat" | "card" }) {
+export const CardBack = memo(function CardBack({ compact = false, horizontal = false, pattern = "emerald", size = "seat" }: { compact?: boolean; horizontal?: boolean; pattern?: CardBackPattern; size?: "seat" | "card" }) {
   const theme = CARD_BACK_THEMES[pattern];
   return (
-    <View style={[styles.back, compact && styles.compactBack, size === "card" && styles.fullCardBack, size === "card" && compact && styles.compactFullCardBack]}>
+    <View style={[
+      styles.back,
+      compact && styles.compactBack,
+      horizontal && styles.horizontalBack,
+      size === "card" && styles.fullCardBack,
+      size === "card" && compact && styles.compactFullCardBack
+    ]}>
       <View style={[styles.backFrame, theme.frame]}>
         <View style={[styles.backInner, theme.inner]}>
           <BackPattern pattern={pattern} colorStyle={theme.pattern} />
-          <View style={[styles.backMedallion, theme.medallion]}>
+          <View style={[styles.backMedallion, theme.medallion, horizontal && styles.horizontalMedallion]}>
             <View style={[styles.backMedallionInner, theme.medallionInner]}>
               <Text style={[styles.backMark, theme.mark, compact && styles.compactBackMark]}>ط</Text>
             </View>
           </View>
         </View>
       </View>
+    </View>
+  );
+});
+
+export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, pattern = "emerald", showCountBadge = false }: { count?: number; pattern?: CardBackPattern; showCountBadge?: boolean }) {
+  if (count <= 0) return null;
+  const layers = Math.min(4, Math.max(1, Math.ceil(count / 3.5)));
+  return (
+    <View style={styles.deckStackRoot}>
+      <CardBack compact pattern={pattern} horizontal />
+      {Array.from({ length: layers }).map((_, i) => (
+        <View
+          key={i}
+          style={[
+            styles.deckEdgeLayer,
+            {
+              top: 24 + (i + 1) * 2,
+              width: 38 - i * 1.5,
+              zIndex: -(i + 1),
+            },
+          ]}
+        />
+      ))}
+      {showCountBadge && (
+        <View style={styles.deckCountBadge}>
+          <Text style={styles.deckCountText}>{count}</Text>
+        </View>
+      )}
+    </View>
+  );
+});
+
+export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", showCountBadge = false }: { count?: number; pattern?: CardBackPattern; showCountBadge?: boolean }) {
+  if (count <= 0) return null;
+  const displayCount = Math.min(5, Math.max(1, Math.min(count, 5)));
+  return (
+    <View style={styles.topFanContainer}>
+      <View style={styles.topFanRow}>
+        {Array.from({ length: displayCount }).map((_, i) => (
+          <View key={i} style={[styles.topFanCard, { marginLeft: i === 0 ? 0 : -14, zIndex: i }]}>
+            <CardBack compact pattern={pattern} />
+          </View>
+        ))}
+      </View>
+      {showCountBadge && (
+        <View style={styles.topFanBadge}>
+          <Text style={styles.deckCountText}>{count}</Text>
+        </View>
+      )}
     </View>
   );
 });
@@ -154,20 +226,24 @@ const styles = StyleSheet.create({
   pressed: { transform: [{ translateY: -8 }], opacity: 0.9 },
   cardStage: { width: 68, height: 102 },
   compactCardStage: { width: 54, height: 78 },
-  card: { width: 68, height: 102, borderRadius: 11, backgroundColor: "#FFF8E7", borderWidth: 1, borderColor: "#D8CDAF", padding: 7, justifyContent: "space-between", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 4, elevation: 3 },
-  compactCard: { width: 54, height: 78, borderRadius: 9, padding: 5 },
+  card: { width: 68, height: 102, borderRadius: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D5CFBF", padding: 5, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 4, elevation: 3, position: "relative" },
+  compactCard: { width: 54, height: 78, borderRadius: 8, padding: 4 },
+  cornerIndex: { position: "absolute", top: 1, left: 2, alignItems: "center", minWidth: 14 },
+  bottomRightCorner: { top: undefined, left: undefined, bottom: 1, right: 2, transform: [{ rotate: "180deg" }] },
+  centerEmblem: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", paddingTop: 18 },
   cardFace: { position: "absolute", backfaceVisibility: "hidden" },
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
-  edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 11, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: "#E3B341", borderWidth: 2 },
+  edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: "#E3B341", borderWidth: 2 },
   selectedCard: { borderWidth: 2.5, borderColor: "#38BDF8" },
-  disabledCard: { opacity: 0.42 },
-  rank: { fontSize: 21, fontWeight: "800", lineHeight: 24 },
-  compactRank: { fontSize: 17, lineHeight: 20 },
-  suit: { fontSize: 20, fontWeight: "800", lineHeight: 23 },
-  compactSuit: { fontSize: 17, lineHeight: 20 },
-  centerSuit: { alignSelf: "center", fontSize: 38, fontWeight: "700", lineHeight: 42 },
-  red: { color: "#C9413A" },
-  black: { color: "#17211D" },
+  disabledCard: { opacity: 0.68 },
+  rank: { fontSize: 15, fontWeight: "900", lineHeight: 17 },
+  compactRank: { fontSize: 13, fontWeight: "900", lineHeight: 15 },
+  suit: { fontSize: 13, fontWeight: "900", lineHeight: 15 },
+  compactSuit: { fontSize: 11, fontWeight: "900", lineHeight: 13 },
+  centerSuit: { alignSelf: "center", fontSize: 34, fontWeight: "800", lineHeight: 38, opacity: 0.82 },
+  compactCenterSuit: { fontSize: 22, lineHeight: 26 },
+  red: { color: "#D32F2F" },
+  black: { color: "#1A1A1A" },
   back: { width: 35, height: 50, padding: 2, borderRadius: 7, backgroundColor: "#FFF8E7", borderWidth: 1, borderColor: "#D8CDAF", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, elevation: 2 },
   compactBack: { width: 27, height: 38, borderRadius: 6 },
   fullCardBack: { width: 68, height: 102, borderRadius: 11, padding: 4 },
@@ -209,12 +285,22 @@ const styles = StyleSheet.create({
   navyMedallion: { backgroundColor: "#102B46", borderColor: "#D9EBF6" },
   navyMedallionInner: { backgroundColor: "#245177", borderColor: "#9FC5DD" },
   navyMark: { color: "#EFF8FF" },
-  emeraldFrame: { backgroundColor: "#E2E7D0", borderColor: "#295B44" },
-  emeraldInner: { backgroundColor: "#1F674D", borderColor: "#F1F4DF" },
-  emeraldPattern: { backgroundColor: "#D4DD9A", borderColor: "#D4DD9A" },
-  emeraldMedallion: { backgroundColor: "#16513D", borderColor: "#EDF0C8" },
-  emeraldMedallionInner: { backgroundColor: "#2E795A", borderColor: "#D4DD9A" },
-  emeraldMark: { color: "#FFFFE6" },
+  horizontalBack: { width: 40, height: 26, borderRadius: 5, padding: 1.5 },
+  horizontalMedallion: { width: 14, height: 14, borderRadius: 7 },
+  deckStackRoot: { width: 44, height: 34, alignItems: "center", justifyContent: "flex-start", marginTop: 4 },
+  deckEdgeLayer: { position: "absolute", height: 1.8, backgroundColor: "#EDE8DB", borderRadius: 1, borderWidth: 0.5, borderColor: "#C2B79E" },
+  deckCountBadge: { position: "absolute", bottom: -5, backgroundColor: "rgba(10, 38, 29, 0.92)", borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: "#E3B341", zIndex: 10 },
+  deckCountText: { color: "#FFF8E7", fontSize: 9, fontWeight: "900", lineHeight: 11 },
+  topFanContainer: { alignItems: "center", justifyContent: "center", marginTop: 4 },
+  topFanRow: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
+  topFanCard: { shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, elevation: 2 },
+  topFanBadge: { marginTop: 3, backgroundColor: "rgba(10, 38, 29, 0.92)", borderRadius: 7, paddingHorizontal: 6, paddingVertical: 1, borderWidth: 1, borderColor: "#E3B341" },
+  emeraldFrame: { backgroundColor: "#0A2D21", borderColor: "#D4AF37" },
+  emeraldInner: { backgroundColor: "#0D3C2D", borderColor: "#F3DB92" },
+  emeraldPattern: { backgroundColor: "#D4AF37" },
+  emeraldMedallion: { backgroundColor: "#0A281E", borderColor: "#F5D889" },
+  emeraldMedallionInner: { backgroundColor: "#124B38", borderColor: "#D4AF37" },
+  emeraldMark: { color: "#FFF8E7" },
   parchmentCard: { backgroundColor: "#F1E3C1", borderColor: "#B8955D" },
   parchmentBlack: { color: "#3B2B1B" },
   parchmentRed: { color: "#AA3B32" },
