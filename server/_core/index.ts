@@ -7,6 +7,9 @@ import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { RoomManager } from "../game/room-manager";
+import { MatchManager } from "../game/match-manager";
+import { WsTransport } from "../game/ws-transport";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -27,9 +30,16 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
   throw new Error(`No available port found starting from ${startPort}`);
 }
 
+// Singleton managers (shared across all connections)
+const roomManager = new RoomManager();
+const matchManager = new MatchManager();
+
 async function startServer() {
   const app = express();
   const server = createServer(app);
+
+  // WebSocket transport (attached to same HTTP server, path: /ws)
+  const _wsTransport = new WsTransport(server, roomManager, matchManager, "/ws");
 
   // Enable CORS for all routes - reflect the request origin to support credentials
   app.use((req, res, next) => {
@@ -79,6 +89,7 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`[api] server listening on port ${port}`);
+    console.log(`[ws]  WebSocket endpoint: ws://localhost:${port}/ws`);
   });
 }
 

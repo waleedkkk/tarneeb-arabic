@@ -57,6 +57,8 @@ function makeMatchState(hand: Card[]): MatchState {
     trumpSuit: "spades",
   };
   return {
+    matchId: "probe-match",
+    status: "active",
     matchMode: "solo" as MatchMode,
     phase: "playing",
     round: 1,
@@ -66,6 +68,11 @@ function makeMatchState(hand: Card[]): MatchState {
     lastTrick: null,
     tricksWon: { 0: 0, 1: 0 } as Record<Team, number>,
     scores: { 0: 0, 1: 0 } as Record<Team, number>,
+    targetScore: 31,
+    ruleset: "tarneeb31",
+    turnStartedAt: null,
+    turnDeadline: null,
+    sequence: 1,
     roundSummary: null,
     matchLog: { bids: [], tricks: [] } as never,
   };

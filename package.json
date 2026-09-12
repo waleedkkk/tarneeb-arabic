@@ -28,6 +28,7 @@
     "@trpc/client": "11.7.2",
     "@trpc/react-query": "11.7.2",
     "@trpc/server": "11.7.2",
+    "@types/ws": "^8.18.1",
     "axios": "^1.13.2",
     "clsx": "^2.1.1",
     "cookie": "^1.1.1",
@@ -74,6 +75,7 @@
     "react-native-zeroconf": "^0.14.0",
     "superjson": "^1.13.3",
     "tailwind-merge": "^2.6.0",
+    "ws": "^8.21.3",
     "zod": "^4.2.1"
   },
   "devDependencies": {

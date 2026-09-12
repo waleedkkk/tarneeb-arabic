@@ -3,12 +3,14 @@ import type {
   Card,
   GameSettings,
   MatchState,
+  MatchStatus,
   NetworkPlayerConfig,
   Player,
   Rank,
   ResolvedTrick,
   Seat,
   Suit,
+  TarneebRuleset,
   Team,
   Trick,
 } from "./types";
@@ -129,10 +131,14 @@ function emptyTrick(leaderId: Seat): Trick {
   return { leaderId, leadSuit: null, plays: [] };
 }
 
-export function createHomeState(): MatchState {
+export function createHomeState(options?: { targetScore?: 31 | 41 | 61; ruleset?: TarneebRuleset; matchId?: string }): MatchState {
+  const targetScore = options?.targetScore ?? 31;
+  const ruleset = options?.ruleset ?? (`tarneeb${targetScore}` as TarneebRuleset);
   return {
+    matchId: options?.matchId ?? "match-home",
     matchMode: "solo",
     phase: "home",
+    status: "waiting",
     round: 0,
     players: [],
     bidding: emptyBidding(),
@@ -140,15 +146,30 @@ export function createHomeState(): MatchState {
     lastTrick: null,
     tricksWon: { 0: 0, 1: 0 },
     scores: { 0: 0, 1: 0 },
+    targetScore,
+    ruleset,
+    turnStartedAt: null,
+    turnDeadline: null,
+    sequence: 0,
     roundSummary: null,
     matchLog: { bids: [], tricks: [] },
   };
 }
 
-export function createRound(previous: MatchState, resetScores = false, personas = DEFAULT_OPPONENT_PERSONAS): MatchState {
+export function createRound(
+  previous: MatchState,
+  resetScores = false,
+  personas = DEFAULT_OPPONENT_PERSONAS,
+  options?: { targetScore?: 31 | 41 | 61; ruleset?: TarneebRuleset; matchId?: string; roomId?: string },
+): MatchState {
+  const targetScore = options?.targetScore ?? previous.targetScore ?? 31;
+  const ruleset = options?.ruleset ?? previous.ruleset ?? (`tarneeb${targetScore}` as TarneebRuleset);
   return {
-    matchMode: "solo",
+    matchId: options?.matchId ?? previous.matchId ?? `match-${Date.now()}`,
+    roomId: options?.roomId ?? previous.roomId,
+    matchMode: previous.matchMode ?? "solo",
     phase: "bidding",
+    status: "active",
     round: previous.round + 1,
     players: dealPlayers(personas),
     bidding: emptyBidding(),
@@ -156,17 +177,28 @@ export function createRound(previous: MatchState, resetScores = false, personas 
     lastTrick: null,
     tricksWon: { 0: 0, 1: 0 },
     scores: resetScores ? { 0: 0, 1: 0 } : previous.scores,
+    targetScore,
+    ruleset,
+    turnStartedAt: Date.now(),
+    turnDeadline: null,
+    sequence: (previous.sequence ?? 0) + 1,
     roundSummary: null,
     matchLog: { bids: [], tricks: [] },
   };
 }
 
 /** ينشئ جولة شبكة محلية مع الإبقاء على توزيع وحسم القواعد داخل المحرك نفسه. */
-export function createNetworkRound(previous: MatchState, playerConfig: Record<Seat, NetworkPlayerConfig>, resetScores = false): MatchState {
-  const round = createRound(previous, resetScores);
+export function createNetworkRound(
+  previous: MatchState,
+  playerConfig: Record<Seat, NetworkPlayerConfig>,
+  resetScores = false,
+  options?: { targetScore?: 31 | 41 | 61; ruleset?: TarneebRuleset; matchId?: string; roomId?: string },
+): MatchState {
+  const round = createRound(previous, resetScores, DEFAULT_OPPONENT_PERSONAS, options);
   return {
     ...round,
     matchMode: "localRoom",
+    roomId: options?.roomId ?? previous.roomId,
     players: round.players.map((player) => ({
       ...player,
       name: playerConfig[player.id].name,
@@ -236,11 +268,11 @@ export function submitBid(state: MatchState, playerId: Seat, proposedBid: number
   }
 
   if (bidding.highestBidder !== null && activeCount(bidding) === 1) {
-    return { ...state, phase: "trump", bidding, matchLog };
+    return { ...state, phase: "trump", bidding, matchLog, sequence: (state.sequence ?? 0) + 1, turnStartedAt: Date.now() };
   }
 
   bidding.currentPlayer = nextActiveSeat(bidding, playerId);
-  return { ...state, bidding, matchLog };
+  return { ...state, bidding, matchLog, sequence: (state.sequence ?? 0) + 1, turnStartedAt: Date.now() };
 }
 
 export function selectTrump(state: MatchState, playerId: Seat, trumpSuit: Suit): MatchState {
@@ -252,6 +284,8 @@ export function selectTrump(state: MatchState, playerId: Seat, trumpSuit: Suit):
     bidding,
     trick: emptyTrick(playerId),
     lastTrick: null,
+    sequence: (state.sequence ?? 0) + 1,
+    turnStartedAt: Date.now(),
   };
 }
 
@@ -268,14 +302,20 @@ function scoreRound(state: MatchState, nextTricks: Record<Team, number>): MatchS
   };
   scoreChange[bidderTeam] = madeContract ? nextTricks[bidderTeam] : -bid;
   scoreChange[opponentTeam] = nextTricks[opponentTeam];
+  const newScores = {
+    0: state.scores[0] + scoreChange[0],
+    1: state.scores[1] + scoreChange[1],
+  };
+  const target = state.targetScore ?? 31;
+  const matchCompleted = newScores[0] >= target || newScores[1] >= target;
+
   return {
     ...state,
     phase: "roundResult",
+    status: matchCompleted ? "completed" : "roundResult",
     tricksWon: nextTricks,
-    scores: {
-      0: state.scores[0] + scoreChange[0],
-      1: state.scores[1] + scoreChange[1],
-    },
+    scores: newScores,
+    sequence: (state.sequence ?? 0) + 1,
     roundSummary: { bid, bidderTeam, madeContract, roundTricks: nextTricks, scoreChange },
   };
 }
@@ -300,7 +340,9 @@ export function playCard(state: MatchState, playerId: Seat, cardId: string): Mat
     plays: [...state.trick.plays, { playerId, card }],
   };
 
-  if (trick.plays.length < 4) return { ...state, players, trick };
+  if (trick.plays.length < 4) {
+    return { ...state, players, trick, sequence: (state.sequence ?? 0) + 1, turnStartedAt: Date.now() };
+  }
 
   const resolved = resolveTrick(trick, state.bidding.trumpSuit!);
   const winnerTeam = teamOf(resolved.winnerId);
@@ -323,6 +365,7 @@ export function playCard(state: MatchState, playerId: Seat, cardId: string): Mat
     trick,
     lastTrick: resolved,
     tricksWon: nextTricks,
+    sequence: (state.sequence ?? 0) + 1,
     matchLog: { ...state.matchLog, tricks: [...state.matchLog.tricks, trickEntry] },
   };
   return completed === 13 ? scoreRound(withResult, nextTricks) : withResult;
@@ -335,5 +378,7 @@ export function advanceTrick(state: MatchState): MatchState {
     phase: "playing",
     trick: emptyTrick(state.lastTrick.winnerId),
     lastTrick: null,
+    sequence: (state.sequence ?? 0) + 1,
+    turnStartedAt: Date.now(),
   };
 }

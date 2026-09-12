@@ -17,10 +17,14 @@ import {
   type DiscoveredLocalRoom,
   type LocalRoomSocketMessage,
 } from "./local-room-transport";
-import type { AiPersonaId, LocalRoomMember, MatchState, Seat, Suit } from "./types";
+import type { AiPersonaId, LocalRoomMember, MatchState, PlayerSession, Seat, Suit } from "./types";
+import {
+  normalizeClientMessage,
+  normalizeServerMessage,
+  PROTOCOL_VERSION,
+} from "./network-protocol";
 
 const SEATS = LOCAL_ROOM_SEATS;
-const PROTOCOL_VERSION = 1;
 
 export type LocalRoomStatus = "idle" | "hosting" | "joining" | "ready" | "playing" | "error";
 export type LocalRoomRole = "host" | "client" | null;
@@ -71,7 +75,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const clientRef = useRef<LocalRoomClient | null>(null);
   const stopPublishingRef = useRef<(() => void) | null>(null);
   const stopDiscoveringRef = useRef<(() => void) | null>(null);
-  const sessionsRef = useRef(new Map<Socket, Seat>());
+  const playerSessionsRef = useRef(new Map<Seat, PlayerSession>());
+  const socketToSeatRef = useRef(new Map<Socket, Seat>());
+  const sessionCredentialsRef = useRef<{ playerId: string; reconnectToken: string; seat: Seat } | null>(null);
   const membersRef = useRef<RoomMember[]>([]);
   const roomRef = useRef<RoomConnectionDetails | null>(null);
   const hostNameRef = useRef("");
@@ -101,33 +107,73 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const broadcastLobby = useCallback(() => {
-    hostRef.current?.broadcast({ type: "lobby", members: membersRef.current });
-  }, []);
+    const members = membersRef.current;
+    const canStart = canStartFlexibleRoom(members);
+    hostRef.current?.broadcast({
+      type: "room_state",
+      sequence: game.state.sequence,
+      roomId: roomRef.current?.roomId ?? "",
+      members,
+      canStart,
+    });
+    // Legacy fallback
+    hostRef.current?.broadcast({ type: "lobby", members });
+  }, [game.state.sequence]);
 
   const dispatchHostIntent = useCallback((seat: Seat, message: LocalRoomSocketMessage) => {
-    if (message.type !== "intent" || typeof message.intent !== "string") return;
-    if (message.intent === "bid" && (typeof message.bid === "number" || message.bid === null)) {
-      game.submitNetworkBid(seat, message.bid as number | null);
+    let intentKind = "";
+    let bidVal: number | null = null;
+    let suitVal: Suit | null = null;
+    let cardIdVal: string | null = null;
+    let personaIdVal: AiPersonaId | null = null;
+
+    if (message.type === "intent") {
+      if (typeof message.intent === "object" && message.intent !== null) {
+        const intentObj = message.intent as Record<string, unknown>;
+        intentKind = String(intentObj.type);
+        if (intentKind === "bid") bidVal = (intentObj.bid as number | null) ?? null;
+        if (intentKind === "trump") suitVal = intentObj.suit as Suit;
+        if (intentKind === "playCard" || intentKind === "card") cardIdVal = intentObj.cardId as string;
+        if (intentKind === "virtualPersona") personaIdVal = intentObj.personaId as AiPersonaId;
+      } else if (typeof message.intent === "string") {
+        intentKind = message.intent;
+        if (intentKind === "bid") bidVal = (message.bid as number | null) ?? null;
+        if (intentKind === "trump") suitVal = message.suit as Suit;
+        if (intentKind === "card" || intentKind === "playCard") cardIdVal = message.cardId as string;
+        if (intentKind === "virtualPersona") personaIdVal = message.personaId as AiPersonaId;
+      }
     }
-    if (message.intent === "trump" && typeof message.suit === "string" && ["spades", "hearts", "diamonds", "clubs"].includes(message.suit)) {
-      game.selectNetworkTrump(seat, message.suit as Suit);
+
+    if (intentKind === "bid" && (typeof bidVal === "number" || bidVal === null)) {
+      game.submitNetworkBid(seat, bidVal);
     }
-    if (message.intent === "card" && typeof message.cardId === "string") {
-      game.playNetworkCard(seat, message.cardId);
+    if (intentKind === "trump" && suitVal && ["spades", "hearts", "diamonds", "clubs"].includes(suitVal)) {
+      game.selectNetworkTrump(seat, suitVal);
     }
-    if (message.intent === "virtualPersona" && typeof message.personaId === "string" && ["layaan", "faris", "samar", "rania", "nader"].includes(message.personaId)) {
+    if ((intentKind === "card" || intentKind === "playCard") && typeof cardIdVal === "string") {
+      game.playNetworkCard(seat, cardIdVal);
+    }
+    if (intentKind === "virtualPersona" && personaIdVal && ["layaan", "faris", "samar", "rania", "nader"].includes(personaIdVal)) {
       const virtualSeat = partnerSeat(seat);
       const selected = membersRef.current.find((member) => member.seat === virtualSeat);
       if (!selected?.isVirtual || game.state.phase !== "home") return;
-      setMemberList(membersRef.current.map((member) => member.seat === virtualSeat ? virtualMember(virtualSeat, message.personaId as AiPersonaId) : member));
+      setMemberList(membersRef.current.map((member) => member.seat === virtualSeat ? virtualMember(virtualSeat, personaIdVal!) : member));
       broadcastLobby();
     }
   }, [broadcastLobby, game, setMemberList]);
 
   const updateHostMembersForDisconnect = useCallback((socket: Socket) => {
-    const seat = sessionsRef.current.get(socket);
-    sessionsRef.current.delete(socket);
+    const seat = socketToSeatRef.current.get(socket);
+    socketToSeatRef.current.delete(socket);
     if (seat === undefined) return;
+
+    const session = playerSessionsRef.current.get(seat);
+    if (session) {
+      session.connected = false;
+      session.lastSeen = Date.now();
+      session.reconnectDeadline = Date.now() + 30_000;
+    }
+
     setMemberList(membersRef.current.map((member) => {
       if (member.seat !== seat) return member;
       return game.state.phase === "home" ? virtualMember(seat, member.personaId) : { ...member, connected: false };
@@ -157,6 +203,15 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       setRole("host");
       setLocalSeat(0);
       setMemberList(createFlexibleLobby(hostName));
+      playerSessionsRef.current.set(0, {
+        playerId: "host-seat-0",
+        reconnectToken: randomToken(16),
+        seat: 0,
+        name: hostName,
+        connected: true,
+        lastSeen: Date.now(),
+        reconnectDeadline: null,
+      });
       const host = new LocalRoomHost({
         onConnect: () => undefined,
         onClose: updateHostMembersForDisconnect,
@@ -165,31 +220,119 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           setError(error);
           void recordDiagnostic({ kind: "network", message: error });
         },
-        onMessage: (message, socket) => {
+        onMessage: (rawMessage, socket) => {
           const detailsNow = roomRef.current;
           if (!detailsNow) return;
+          const message = normalizeClientMessage(rawMessage) ?? (rawMessage as any);
+
           if (message.type === "hello") {
             const nameValue = typeof message.name === "string" ? message.name.trim().slice(0, 20) : "";
-            if (message.protocol !== PROTOCOL_VERSION || message.roomId !== detailsNow.roomId || message.key !== detailsNow.key || !nameValue) {
-              host.send(socket, { type: "error", message: "بيانات الغرفة غير صالحة." });
+            const keyMatches = message.key === detailsNow.key;
+            const roomMatches = message.roomId === detailsNow.roomId;
+            if (!keyMatches || !roomMatches || !nameValue) {
+              host.send(socket, { type: "error", code: "INVALID_CREDENTIALS", message: "بيانات الغرفة غير صالحة." });
               socket.destroy();
               return;
             }
-            const existingSeat = sessionsRef.current.get(socket);
+
+            // Check reconnect with token
+            if (message.reconnectToken) {
+              const matchedEntry = Array.from(playerSessionsRef.current.entries()).find(
+                ([_, sess]) => sess.reconnectToken === message.reconnectToken,
+              );
+              if (matchedEntry) {
+                const [seat, session] = matchedEntry;
+                socketToSeatRef.current.set(socket, seat);
+                session.connected = true;
+                session.lastSeen = Date.now();
+                session.reconnectDeadline = null;
+                setMemberList(membersRef.current.map((m) => m.seat === seat ? { ...m, connected: true } : m));
+                host.send(socket, {
+                  type: "welcome",
+                  sequence: game.state.sequence,
+                  seat,
+                  playerId: session.playerId,
+                  reconnectToken: session.reconnectToken,
+                  roomId: detailsNow.roomId,
+                });
+                if (game.state.phase !== "home") {
+                  const viewer = stateForViewer(game.state, seat);
+                  host.send(socket, { type: "game_state", sequence: game.state.sequence, state: viewer });
+                  host.send(socket, { type: "state", state: viewer });
+                }
+                broadcastLobby();
+                return;
+              }
+            }
+
+            const existingSeat = socketToSeatRef.current.get(socket);
             const availableSeat = SEATS.find((seat) => seat !== 0 && membersRef.current.some((member) => member.seat === seat && member.isVirtual));
             const seat = existingSeat ?? availableSeat;
             if (seat === undefined || game.state.phase !== "home") {
-              host.send(socket, { type: "error", message: game.state.phase === "home" ? "الغرفة مكتملة." : "بدأت المباراة بالفعل." });
+              host.send(socket, { type: "error", code: "ROOM_FULL", message: game.state.phase === "home" ? "الغرفة مكتملة." : "بدأت المباراة بالفعل." });
               socket.destroy();
               return;
             }
-            sessionsRef.current.set(socket, seat);
+
+            const reconnectToken = randomToken(16);
+            const playerId = `player-${seat}-${randomToken(6)}`;
+            playerSessionsRef.current.set(seat, {
+              playerId,
+              reconnectToken,
+              seat,
+              name: nameValue,
+              connected: true,
+              lastSeen: Date.now(),
+              reconnectDeadline: null,
+            });
+            socketToSeatRef.current.set(socket, seat);
             setMemberList(membersRef.current.map((member) => member.seat === seat ? { seat, name: nameValue, connected: true, isVirtual: false } : member));
-            host.send(socket, { type: "welcome", seat, roomId: detailsNow.roomId });
+            host.send(socket, {
+              type: "welcome",
+              sequence: game.state.sequence,
+              seat,
+              playerId,
+              reconnectToken,
+              roomId: detailsNow.roomId,
+            });
             broadcastLobby();
             return;
           }
-          const seat = sessionsRef.current.get(socket);
+
+          if (message.type === "reconnect") {
+            const matchedEntry = Array.from(playerSessionsRef.current.entries()).find(
+              ([_, sess]) => sess.reconnectToken === message.reconnectToken && sess.playerId === message.playerId,
+            );
+            if (matchedEntry) {
+              const [seat, session] = matchedEntry;
+              socketToSeatRef.current.set(socket, seat);
+              session.connected = true;
+              session.lastSeen = Date.now();
+              session.reconnectDeadline = null;
+              setMemberList(membersRef.current.map((m) => m.seat === seat ? { ...m, connected: true } : m));
+              host.send(socket, {
+                type: "welcome",
+                sequence: game.state.sequence,
+                seat,
+                playerId: session.playerId,
+                reconnectToken: session.reconnectToken,
+                roomId: detailsNow.roomId,
+              });
+              if (game.state.phase !== "home") {
+                const viewer = stateForViewer(game.state, seat);
+                host.send(socket, { type: "game_state", sequence: game.state.sequence, state: viewer });
+                host.send(socket, { type: "state", state: viewer });
+              }
+              broadcastLobby();
+              return;
+            } else {
+              host.send(socket, { type: "error", code: "RECONNECT_FAILED", message: "تعذر إعادة الاتصال. الرمز غير صالح أو منتهي." });
+              socket.destroy();
+              return;
+            }
+          }
+
+          const seat = socketToSeatRef.current.get(socket);
           if (seat === undefined) return;
           dispatchHostIntent(seat, message);
         },
@@ -206,7 +349,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       setRoomDetails(null);
       roomRef.current = null;
     }
-  }, [broadcastLobby, dispatchHostIntent, game.state.phase, nativeSupported, setMemberList, updateHostMembersForDisconnect]);
+  }, [broadcastLobby, dispatchHostIntent, game.state.phase, game.state.sequence, nativeSupported, setMemberList, updateHostMembersForDisconnect]);
 
   const joinRoom = useCallback(async (details: RoomConnectionDetails, name: string) => {
     const playerName = name.trim() || "لاعب";
@@ -231,7 +374,18 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       let client: LocalRoomClient;
       let rejectedByHost = false;
       client = new LocalRoomClient({
-        onConnect: () => client.send({ type: "hello", protocol: PROTOCOL_VERSION, roomId: details.roomId, key: details.key, name: playerName }),
+        onConnect: () => {
+          const creds = sessionCredentialsRef.current;
+          client.send({
+            type: "hello",
+            version: PROTOCOL_VERSION,
+            protocol: PROTOCOL_VERSION,
+            roomId: details.roomId,
+            key: details.key,
+            name: playerName,
+            reconnectToken: creds?.reconnectToken,
+          });
+        },
         onClose: () => {
           clearJoinTimeout();
           if (!closingRoomRef.current && !rejectedByHost && !timedOut) {
@@ -249,7 +403,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           setError(error);
           void recordDiagnostic({ kind: "network", message: error });
         },
-        onMessage: (message) => {
+        onMessage: (rawMessage) => {
+          const message = normalizeServerMessage(rawMessage) ?? (rawMessage as any);
           if (message.type === "error" && typeof message.message === "string") {
             clearJoinTimeout();
             rejectedByHost = true;
@@ -261,16 +416,23 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           if (message.type === "welcome" && typeof message.seat === "number" && SEATS.includes(message.seat as Seat)) {
             clearJoinTimeout();
             setLocalSeat(message.seat as Seat);
+            if (message.reconnectToken) {
+              sessionCredentialsRef.current = {
+                playerId: message.playerId ?? `player-${message.seat}`,
+                reconnectToken: message.reconnectToken,
+                seat: message.seat as Seat,
+              };
+            }
             setStatus("ready");
             return;
           }
-          if (message.type === "lobby" && Array.isArray(message.members)) {
+          if ((message.type === "room_state" || message.type === "lobby") && Array.isArray(message.members)) {
             const parsedMembers = message.members.filter(isRoomMember);
             setMemberList(parsedMembers);
             if (canStartFlexibleRoom(parsedMembers)) setStatus("ready");
             return;
           }
-          if (message.type === "state" && isMatchState(message.state)) {
+          if ((message.type === "game_state" || message.type === "state") && isMatchState(message.state)) {
             game.applyNetworkState(message.state);
             setStatus("playing");
           }
@@ -304,8 +466,17 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
   const broadcastGameState = useCallback(() => {
     if (role !== "host" || !hostRef.current || game.state.phase === "home") return;
-    sessionsRef.current.forEach((seat, socket) => {
-      hostRef.current?.send(socket, { type: "state", state: stateForViewer(game.state, seat) });
+    socketToSeatRef.current.forEach((seat, socket) => {
+      const viewerState = stateForViewer(game.state, seat);
+      hostRef.current?.send(socket, {
+        type: "game_state",
+        sequence: game.state.sequence,
+        state: viewerState,
+      });
+      hostRef.current?.send(socket, {
+        type: "state",
+        state: viewerState,
+      });
     });
     setStatus("playing");
   }, [game.state, role]);
@@ -334,7 +505,11 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (role === "client" && seat === partnerSeat(localSeat)) {
-      sendIntent({ type: "intent", intent: "virtualPersona", personaId });
+      sendIntent({
+        type: "intent",
+        requestId: randomToken(8),
+        intent: { type: "virtualPersona", personaId },
+      });
     }
   }, [broadcastLobby, game.state.phase, localSeat, role, sendIntent, setMemberList]);
 
@@ -387,8 +562,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     // Ensure the initial state is broadcast promptly after React commits the update
     setTimeout(() => {
       if (hostRef.current && game.state.phase !== "home") {
-        sessionsRef.current.forEach((seat, socket) => {
-          hostRef.current?.send(socket, { type: "state", state: stateForViewer(game.state, seat) });
+        socketToSeatRef.current.forEach((seat, socket) => {
+          const viewerState = stateForViewer(game.state, seat);
+          hostRef.current?.send(socket, { type: "game_state", sequence: game.state.sequence, state: viewerState });
+          hostRef.current?.send(socket, { type: "state", state: viewerState });
         });
         setStatus("playing");
       }
@@ -406,7 +583,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     clientRef.current = null;
     await hostRef.current?.stop();
     hostRef.current = null;
-    sessionsRef.current.clear();
+    socketToSeatRef.current.clear();
+    playerSessionsRef.current.clear();
+    sessionCredentialsRef.current = null;
     roomRef.current = null;
     setRole(null);
     setStatus("idle");
@@ -432,17 +611,17 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
   const requestBid = useCallback((bid: number | null) => {
     if (role === "host") game.submitNetworkBid(0, bid);
-    else sendIntent({ type: "intent", intent: "bid", bid });
+    else sendIntent({ type: "intent", requestId: randomToken(8), intent: { type: "bid", bid } });
   }, [game, role, sendIntent]);
 
   const requestTrump = useCallback((suit: Suit) => {
     if (role === "host") game.selectNetworkTrump(0, suit);
-    else sendIntent({ type: "intent", intent: "trump", suit });
+    else sendIntent({ type: "intent", requestId: randomToken(8), intent: { type: "trump", suit } });
   }, [game, role, sendIntent]);
 
   const requestCard = useCallback((cardId: string) => {
     if (role === "host") game.playNetworkCard(0, cardId);
-    else sendIntent({ type: "intent", intent: "card", cardId });
+    else sendIntent({ type: "intent", requestId: randomToken(8), intent: { type: "playCard", cardId } });
   }, [game, role, sendIntent]);
 
   const requestNextTrick = useCallback(() => {

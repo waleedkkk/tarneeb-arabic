@@ -146,9 +146,15 @@ export interface GameSettings {
   turnTimerSeconds: TurnTimerSeconds;
 }
 
+export type TarneebRuleset = "tarneeb31" | "tarneeb41" | "tarneeb61";
+export type MatchStatus = "waiting" | "active" | "roundResult" | "completed";
+
 export interface MatchState {
+  matchId: string;
+  roomId?: string;
   matchMode: MatchMode;
   phase: GamePhase;
+  status: MatchStatus;
   round: number;
   players: Player[];
   bidding: BiddingState;
@@ -156,6 +162,45 @@ export interface MatchState {
   lastTrick: ResolvedTrick | null;
   tricksWon: Record<Team, number>;
   scores: Record<Team, number>;
+  targetScore: 31 | 41 | 61;
+  ruleset: TarneebRuleset;
+  turnStartedAt: number | null;
+  turnDeadline: number | null;
+  sequence: number;
   roundSummary: RoundSummary | null;
   matchLog: MatchLog;
+}
+
+/** جلسة اللاعب المتصلة بمقعد محدد مع رمز إعادة الاتصال. */
+export interface PlayerSession {
+  playerId: string;
+  reconnectToken: string;
+  seat: Seat;
+  name: string;
+  connected: boolean;
+  lastSeen: number;
+  reconnectDeadline: number | null;
+}
+
+export type MatchEventType =
+  | "match_created"
+  | "player_joined"
+  | "player_reconnected"
+  | "player_disconnected"
+  | "match_started"
+  | "bid_submitted"
+  | "trump_selected"
+  | "card_played"
+  | "trick_completed"
+  | "round_completed"
+  | "match_completed"
+  | "turn_timeout";
+
+export interface MatchEvent {
+  sequence: number;
+  timestamp: number;
+  matchId: string;
+  playerId?: string | Seat;
+  eventType: MatchEventType;
+  payload: Record<string, unknown>;
 }
