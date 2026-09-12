@@ -1,5 +1,5 @@
 import { createHomeState, createNetworkRound } from "../lib/tarneeb/engine";
-import { LOCAL_ROOM_JOIN_TIMEOUT_MS, parseRoomQrData, roomConnectionCountdownCopy, roomDetailsToQrData, stateForViewer, validateRoomQrData } from "../lib/tarneeb/local-room-utils";
+import { generateNumericRoomCode, LOCAL_ROOM_JOIN_TIMEOUT_MS, normalizeRoomCodeInput, parseRoomQrData, resolveRoomInput, roomConnectionCountdownCopy, roomDetailsToQrData, stateForViewer, validateRoomQrData } from "../lib/tarneeb/local-room-utils";
 import { describe, expect, it } from "vitest";
 
 describe("الغرفة المحلية", () => {
@@ -44,5 +44,53 @@ describe("الغرفة المحلية", () => {
     expect(roomConnectionCountdownCopy(12_000)).toContain("12");
     expect(roomConnectionCountdownCopy(1)).toContain("1");
     expect(roomConnectionCountdownCopy(0)).toContain("انتهت");
+  });
+
+  it("يولد كود غرفة رقمي مكون من ٦ أرقام فقط ويعكس عنوان IP المضيف", () => {
+    const code = generateNumericRoomCode("192.168.1.45");
+    expect(code).toMatch(/^\d{6}$/);
+    expect(code.startsWith("045")).toBe(true);
+
+    const hotspotCode = generateNumericRoomCode("192.168.43.1");
+    expect(hotspotCode).toMatch(/^\d{6}$/);
+    expect(hotspotCode.startsWith("001")).toBe(true);
+  });
+
+  it("يحول الأرقام العربية/الفارسية ويزيل المسافات والرموز من كود الغرفة", () => {
+    expect(normalizeRoomCodeInput("٠٤٥ ٨٢١")).toBe("045821");
+    expect(normalizeRoomCodeInput("045-821")).toBe("045821");
+    expect(normalizeRoomCodeInput("  ۰۴۵۸۲۱  ")).toBe("045821");
+    expect(normalizeRoomCodeInput("tarneeb://local?host=1.1.1.1&port=42872&room=1&key=1")).toContain("tarneeb://local");
+  });
+
+  it("يحلل كود الغرفة المكون من ٦ أرقام ويربطه بعنوان IP المضيف الصحيح عبر شبكة العميل", () => {
+    const resolved = resolveRoomInput("045821", { clientIp: "192.168.1.102" });
+    expect(resolved.details).toEqual({
+      host: "192.168.1.45",
+      port: 42872,
+      roomId: "045821",
+      key: "045821",
+    });
+    expect(resolved.message).toBeNull();
+  });
+
+  it("يدعم الانضمام بنقطة اتصال الهاتف (Hotspot) حتى دون توفر IP العميل مسبقًا", () => {
+    const resolved = resolveRoomInput("001452");
+    expect(resolved.details?.host).toBe("192.168.43.1");
+    expect(resolved.details?.port).toBe(42872);
+  });
+
+  it("يطابق الغرفة المكتشفة تلقائياً عبر الشبكة عند إدخال الكود", () => {
+    const resolved = resolveRoomInput("123456", {
+      discoveredRooms: [{ name: "غرفة أحمد", roomId: "123456", host: "10.0.0.5", port: 42872 }],
+    });
+    expect(resolved.details?.host).toBe("10.0.0.5");
+    expect(resolved.details?.roomId).toBe("123456");
+  });
+
+  it("يرفض المدخلات غير الصالحة برسالة توضيحية بالعربية تطلب ٦ أرقام", () => {
+    expect(resolveRoomInput("").message).toContain("أدخل رمز الغرفة");
+    expect(resolveRoomInput("12").message).toContain("٦ أرقام");
+    expect(resolveRoomInput("INVALID").message).toContain("٦ أرقام");
   });
 });

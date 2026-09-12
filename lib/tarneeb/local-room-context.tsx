@@ -5,7 +5,7 @@ import type Socket from "react-native-tcp-socket/lib/types/Socket";
 import { useGame } from "./game-context";
 import { recordDiagnostic } from "./diagnostics";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
-import { LOCAL_ROOM_JOIN_TIMEOUT_MS, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
+import { LOCAL_ROOM_JOIN_TIMEOUT_MS, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
 import { canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, toNetworkPlayerConfig, virtualMember } from "./local-room-plan";
 import {
   LOCAL_ROOM_PORT,
@@ -42,7 +42,7 @@ interface LocalRoomContextValue {
   discoveredRooms: DiscoveredLocalRoom[];
   nativeSupported: boolean;
   createRoom: (name: string) => Promise<void>;
-  joinRoom: (details: RoomConnectionDetails, name: string) => Promise<void>;
+  joinRoom: (details: RoomConnectionDetails | string, name: string) => Promise<void>;
   startRoomMatch: () => void;
   setVirtualPersona: (seat: Seat, personaId: AiPersonaId) => void;
   leaveRoom: () => Promise<void>;
@@ -194,9 +194,12 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     setStatus("hosting");
     try {
-      const address = await Network.getIpAddressAsync();
-      if (!address || address === "0.0.0.0") throw new Error("تعذر معرفة عنوان الشبكة. اتصل بشبكة Wi‑Fi أو نقطة اتصال أولًا.");
-      const details: RoomConnectionDetails = { host: address, port: LOCAL_ROOM_PORT, roomId: randomToken(6), key: randomToken(12) };
+      let address = await Network.getIpAddressAsync();
+      if (!address || address === "0.0.0.0") {
+        address = "192.168.43.1";
+      }
+      const roomId = generateNumericRoomCode(address);
+      const details: RoomConnectionDetails = { host: address, port: LOCAL_ROOM_PORT, roomId, key: roomId };
       roomRef.current = details;
       hostNameRef.current = hostName;
       setRoomDetails(details);
@@ -227,8 +230,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
           if (message.type === "hello") {
             const nameValue = typeof message.name === "string" ? message.name.trim().slice(0, 20) : "";
-            const keyMatches = message.key === detailsNow.key;
-            const roomMatches = message.roomId === detailsNow.roomId;
+            const roomMatches = message.roomId === detailsNow.roomId || message.roomId === "direct";
+            const keyMatches = !detailsNow.key || message.key === detailsNow.key || message.key === detailsNow.roomId || message.roomId === detailsNow.roomId;
             if (!keyMatches || !roomMatches || !nameValue) {
               host.send(socket, { type: "error", code: "INVALID_CREDENTIALS", message: "بيانات الغرفة غير صالحة." });
               socket.destroy();
@@ -351,7 +354,29 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     }
   }, [broadcastLobby, dispatchHostIntent, game.state.phase, game.state.sequence, nativeSupported, setMemberList, updateHostMembersForDisconnect]);
 
-  const joinRoom = useCallback(async (details: RoomConnectionDetails, name: string) => {
+  const joinRoom = useCallback(async (target: RoomConnectionDetails | string, name: string) => {
+    let details: RoomConnectionDetails;
+    if (typeof target === "string") {
+      let clientIp: string | null = null;
+      try {
+        clientIp = await Network.getIpAddressAsync();
+      } catch {
+        // ignore
+      }
+      const resolved = resolveRoomInput(target, {
+        discoveredRooms,
+        clientIp,
+      });
+      if (!resolved.details) {
+        setError(resolved.message);
+        setStatus("error");
+        return;
+      }
+      details = resolved.details;
+    } else {
+      details = target;
+    }
+
     const playerName = name.trim() || "لاعب";
     closingRoomRef.current = false;
     clearJoinTimeout();

@@ -91,3 +91,135 @@ export function validateRoomQrData(value: string): RoomQrValidation {
 export function parseRoomQrData(value: string): RoomConnectionDetails | null {
   return validateRoomQrData(value).details;
 }
+
+/**
+ * تحويل الأرقام العربية/الفارسية إلى لاتينية وإزالة المسافات والشرطات.
+ */
+export function normalizeRoomCodeInput(input: string): string {
+  if (!input) return "";
+  const trimmed = input.trim();
+  if (trimmed.startsWith("tarneeb://")) return trimmed;
+  return trimmed
+    .replace(/[٠-٩]/g, (d) => "0123456789"["٠١٢٣٤٥٦٧٨٩".indexOf(d)])
+    .replace(/[۰-۹]/g, (d) => "0123456789"["۰۱۲۳۴۵۶۷۸۹".indexOf(d)])
+    .replace(/[\s\-_]/g, "");
+}
+
+/**
+ * توليد كود غرفة مكون من ٦ أرقام فقط:
+ * أول ٣ أرقام تمثل الجزء الأخير من عنوان IP الخاص بالمضيف (padded to 3 digits)،
+ * وآخر ٣ أرقام تمثل PIN عشوائي لتأكيد فرادة الكود.
+ */
+export function generateNumericRoomCode(hostIp: string): string {
+  const parts = hostIp.trim().split(".");
+  if (parts.length === 4) {
+    const lastOctet = parseInt(parts[3], 10);
+    if (!isNaN(lastOctet) && lastOctet >= 0 && lastOctet <= 255) {
+      const octetPart = String(lastOctet).padStart(3, "0");
+      const pinPart = String(Math.floor(100 + Math.random() * 900));
+      return `${octetPart}${pinPart}`;
+    }
+  }
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export interface DiscoveredRoomCandidate {
+  name: string;
+  roomId: string;
+  host: string;
+  port: number;
+}
+
+/**
+ * يحلل مدخلات رمز الغرفة (سواء كان كود ٦ أرقام، أو رابط QR، أو عنوان IP، أو مطابقة مع غرفة مكتشفة).
+ */
+export function resolveRoomInput(
+  rawInput: string,
+  options?: {
+    discoveredRooms?: DiscoveredRoomCandidate[];
+    clientIp?: string | null;
+  },
+): RoomQrValidation {
+  const normalized = normalizeRoomCodeInput(rawInput);
+  if (!normalized) {
+    return { details: null, message: "أدخل رمز الغرفة المكون من ٦ أرقام أو امسح رمز QR." };
+  }
+
+  // 1. رابط QR كامل
+  if (normalized.startsWith("tarneeb://local?")) {
+    return validateRoomQrData(normalized);
+  }
+
+  // 2. مطابقة مع الغرف المكتشفة تلقائياً عبر الشبكة
+  const discoveredRooms = options?.discoveredRooms ?? [];
+  const matchedDiscovered = discoveredRooms.find((r) => r.roomId === normalized);
+  if (matchedDiscovered) {
+    return {
+      details: {
+        host: matchedDiscovered.host,
+        port: matchedDiscovered.port,
+        roomId: matchedDiscovered.roomId,
+        key: matchedDiscovered.roomId,
+      },
+      message: null,
+    };
+  }
+
+  // 3. كود مكون من ٦ أرقام
+  if (/^\d{6}$/.test(normalized)) {
+    const octetPart = parseInt(normalized.slice(0, 3), 10);
+    if (octetPart >= 0 && octetPart <= 255) {
+      let hostIp: string | null = null;
+      if (options?.clientIp) {
+        const clientParts = options.clientIp.trim().split(".");
+        if (clientParts.length === 4) {
+          const subnet = clientParts.slice(0, 3).join(".");
+          hostIp = `${subnet}.${octetPart}`;
+        }
+      }
+      if (!hostIp) {
+        // إذا كان المضيف هو نقطة اتصال هاتف (Hotspot)
+        if (octetPart === 1) {
+          hostIp = "192.168.43.1";
+        } else {
+          hostIp = `192.168.1.${octetPart}`;
+        }
+      }
+
+      return {
+        details: {
+          host: hostIp,
+          port: 42872,
+          roomId: normalized,
+          key: normalized,
+        },
+        message: null,
+      };
+    }
+  }
+
+  // 4. إدخال عنوان IP مباشر (اختياري مع منفذ)
+  const ipMatch = normalized.match(/^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d+))?$/);
+  if (ipMatch) {
+    const host = ipMatch[1];
+    const port = ipMatch[2] ? Number(ipMatch[2]) : 42872;
+    const validIpv4 = host.split(".").every((part) => Number(part) <= 255);
+    if (validIpv4) {
+      return {
+        details: {
+          host,
+          port,
+          roomId: "direct",
+          key: "direct",
+        },
+        message: null,
+      };
+    }
+  }
+
+  return {
+    details: null,
+    message: "رمز الغرفة يجب أن يتكون من ٦ أرقام (مثال: 045821) كما يظهر على شاشة المضيف.",
+  };
+}
+
