@@ -1,0 +1,431 @@
+import React from "react";
+import {
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { arabicRow } from "@/lib/rtl-style";
+import type { Card, Seat, Suit, TrickLogEntry } from "@/lib/tarneeb/types";
+
+interface TrickHistoryModalProps {
+  visible: boolean;
+  onClose: () => void;
+  tricks: TrickLogEntry[];
+  trumpSuit: Suit | null;
+  currentRound: number;
+}
+
+const SUIT_SYMBOLS: Record<Suit, string> = {
+  spades: "♠",
+  hearts: "♥",
+  diamonds: "♦",
+  clubs: "♣",
+};
+
+const SUIT_NAMES: Record<Suit, string> = {
+  spades: "كبة (Spades)",
+  hearts: "ديناري (Hearts)",
+  diamonds: "هاص (Diamonds)",
+  clubs: "سبيت (Clubs)",
+};
+
+const SUIT_COLORS: Record<Suit, string> = {
+  spades: "#1A1A1A",
+  hearts: "#D32F2F",
+  diamonds: "#D32F2F",
+  clubs: "#1A1A1A",
+};
+
+const SEAT_LABELS: Record<Seat, string> = {
+  0: "أنت (جنوب)",
+  1: "اليمين (شرق)",
+  2: "الشريك (شمال)",
+  3: "اليسار (غرب)",
+};
+
+function MiniCard({
+  card,
+  isWinner,
+  isTrump,
+}: {
+  card: Card;
+  isWinner: boolean;
+  isTrump: boolean;
+}) {
+  const symbol = SUIT_SYMBOLS[card.suit];
+  const color = SUIT_COLORS[card.suit];
+
+  return (
+    <View style={[styles.miniCard, isWinner && styles.miniCardWinner]}>
+      {isWinner && (
+        <View style={styles.winnerBadge}>
+          <Text style={styles.winnerBadgeIcon}>👑</Text>
+        </View>
+      )}
+      <Text style={[styles.miniCardRank, { color }]}>{card.rank}</Text>
+      <Text style={[styles.miniCardSuit, { color }]}>{symbol}</Text>
+      {isTrump && <View style={styles.trumpPip} />}
+    </View>
+  );
+}
+
+export function TrickHistoryModal({
+  visible,
+  onClose,
+  tricks,
+  trumpSuit,
+  currentRound,
+}: TrickHistoryModalProps) {
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={styles.overlay}>
+        <View style={styles.modalCard}>
+          {/* Header */}
+          <View style={styles.header}>
+            <View style={styles.headerTitles}>
+              <Text style={styles.title}>سجل لطوش الجولة {currentRound}</Text>
+              {trumpSuit && (
+                <Text style={styles.trumpSubtitle}>
+                  الطرنيب:{" "}
+                  <Text style={{ color: SUIT_COLORS[trumpSuit], fontWeight: "900" }}>
+                    {SUIT_SYMBOLS[trumpSuit]} {SUIT_NAMES[trumpSuit]}
+                  </Text>
+                </Text>
+              )}
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={onClose}
+              style={styles.closeBtn}
+              accessibilityLabel="إغلاق سجل اللطوش"
+            >
+              <Text style={styles.closeBtnText}>×</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Body */}
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={styles.bodyContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {tricks.length === 0 ? (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyIcon}>🃏</Text>
+                <Text style={styles.emptyTitle}>لا توجد لطوش مكتملة بعد</Text>
+                <Text style={styles.emptyText}>
+                  ستُسجل الأوراق الملعوبة والفائز في كل لطش هنا بمجرد اكتمال أول لطش في هذه الجولة.
+                </Text>
+              </View>
+            ) : (
+              tricks.map((trick, index) => {
+                const winnerIsTeam0 = trick.winnerId === 0 || trick.winnerId === 2;
+                return (
+                  <View key={`trick-${trick.trickNumber || index}`} style={styles.trickRowCard}>
+                    <View style={styles.trickRowHeader}>
+                      <View style={styles.trickNumberBadge}>
+                        <Text style={styles.trickNumberText}>
+                          اللطش {trick.trickNumber || index + 1}
+                        </Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.winnerPill,
+                          winnerIsTeam0 ? styles.winnerPillTeam0 : styles.winnerPillTeam1,
+                        ]}
+                      >
+                        <Text style={styles.winnerPillText}>
+                          الفائز: {trick.winnerName} ({winnerIsTeam0 ? "فريقك" : "الخصم"})
+                        </Text>
+                      </View>
+                    </View>
+
+                    {/* Plays */}
+                    <View style={styles.playsRow}>
+                      {trick.plays.map((play, pIdx) => {
+                        const isWinnerCard = play.playerId === trick.winnerId;
+                        const isTrump = Boolean(trumpSuit && play.card.suit === trumpSuit);
+                        const seatLabel = SEAT_LABELS[play.playerId as Seat] ?? play.playerName;
+
+                        return (
+                          <View key={`play-${pIdx}`} style={styles.playSlot}>
+                            <MiniCard
+                              card={play.card}
+                              isWinner={isWinnerCard}
+                              isTrump={isTrump}
+                            />
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                styles.playPlayerName,
+                                isWinnerCard && styles.playPlayerNameWinner,
+                              ]}
+                            >
+                              {play.playerName}
+                            </Text>
+                            <Text style={styles.playSeatLabel}>
+                              {seatLabel.split(" ")[0]}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })
+            )}
+          </ScrollView>
+
+          {/* Footer */}
+          <View style={styles.footer}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={onClose}
+              style={styles.doneBtn}
+            >
+              <Text style={styles.doneBtnText}>العودة للمباراة</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.72)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 440,
+    maxHeight: "82%",
+    backgroundColor: "#0E3B2E",
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: "rgba(227, 179, 65, 0.45)",
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
+    elevation: 24,
+  },
+  header: {
+    flexDirection: arabicRow(),
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderColor: "rgba(255, 248, 231, 0.14)",
+    backgroundColor: "#134939",
+  },
+  headerTitles: {
+    flex: 1,
+    alignItems: "flex-start",
+  },
+  title: {
+    color: "#FFF8E7",
+    fontSize: 18,
+    fontWeight: "900",
+    writingDirection: "rtl",
+  },
+  trumpSubtitle: {
+    color: "#D9EEE4",
+    fontSize: 12,
+    marginTop: 3,
+    writingDirection: "rtl",
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeBtnText: {
+    color: "#FFF8E7",
+    fontSize: 22,
+    lineHeight: 25,
+    fontWeight: "700",
+  },
+  body: {
+    flex: 1,
+  },
+  bodyContent: {
+    padding: 14,
+    gap: 12,
+  },
+  emptyState: {
+    paddingVertical: 36,
+    alignItems: "center",
+    gap: 8,
+  },
+  emptyIcon: {
+    fontSize: 42,
+  },
+  emptyTitle: {
+    color: "#F5D889",
+    fontSize: 17,
+    fontWeight: "900",
+    writingDirection: "rtl",
+  },
+  emptyText: {
+    color: "#B4D6C7",
+    fontSize: 12,
+    textAlign: "center",
+    lineHeight: 18,
+    paddingHorizontal: 20,
+    writingDirection: "rtl",
+  },
+  trickRowCard: {
+    backgroundColor: "rgba(255, 255, 255, 0.07)",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(255, 248, 231, 0.12)",
+    padding: 10,
+    gap: 10,
+  },
+  trickRowHeader: {
+    flexDirection: arabicRow(),
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  trickNumberBadge: {
+    backgroundColor: "#E3B341",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  trickNumberText: {
+    color: "#173C2F",
+    fontWeight: "900",
+    fontSize: 12,
+  },
+  winnerPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  winnerPillTeam0: {
+    backgroundColor: "rgba(88, 214, 141, 0.18)",
+    borderColor: "#58D68D",
+  },
+  winnerPillTeam1: {
+    backgroundColor: "rgba(248, 113, 113, 0.18)",
+    borderColor: "#F87171",
+  },
+  winnerPillText: {
+    color: "#FFF8E7",
+    fontSize: 11,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  playsRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "flex-end",
+    paddingTop: 4,
+  },
+  playSlot: {
+    alignItems: "center",
+    width: 66,
+  },
+  miniCard: {
+    width: 44,
+    height: 60,
+    backgroundColor: "#FFFDF6",
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: "#D2D6DC",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 4,
+    position: "relative",
+  },
+  miniCardWinner: {
+    borderColor: "#E3B341",
+    borderWidth: 2,
+    backgroundColor: "#FFFFF0",
+    shadowColor: "#E3B341",
+    shadowOpacity: 0.6,
+    shadowRadius: 6,
+    elevation: 8,
+  },
+  winnerBadge: {
+    position: "absolute",
+    top: -10,
+    alignSelf: "center",
+  },
+  winnerBadgeIcon: {
+    fontSize: 12,
+  },
+  miniCardRank: {
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  miniCardSuit: {
+    fontSize: 16,
+    marginTop: -2,
+  },
+  trumpPip: {
+    position: "absolute",
+    bottom: 2,
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: "#E3B341",
+  },
+  playPlayerName: {
+    color: "#D9EEE4",
+    fontSize: 10,
+    fontWeight: "700",
+    marginTop: 4,
+    textAlign: "center",
+  },
+  playPlayerNameWinner: {
+    color: "#F5D889",
+    fontWeight: "900",
+  },
+  playSeatLabel: {
+    color: "#8FA69A",
+    fontSize: 9,
+    marginTop: 1,
+    textAlign: "center",
+  },
+  footer: {
+    padding: 12,
+    borderTopWidth: 1,
+    borderColor: "rgba(255, 248, 231, 0.12)",
+    backgroundColor: "#134939",
+  },
+  doneBtn: {
+    backgroundColor: "#E3B341",
+    paddingVertical: 10,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  doneBtnText: {
+    color: "#173C2F",
+    fontWeight: "900",
+    fontSize: 14,
+  },
+});

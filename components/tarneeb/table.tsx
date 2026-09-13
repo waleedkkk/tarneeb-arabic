@@ -6,7 +6,9 @@ import { cardLabel, legalCards, suitName, suitSymbol } from "@/lib/tarneeb/engin
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { getTrickComment, getBiddingComment, getRoundTeamStatus, type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
-import { useTurnTimer } from "@/lib/tarneeb/game-context";
+import { useGame, useTurnTimer } from "@/lib/tarneeb/game-context";
+import { useVoiceLines } from "@/lib/tarneeb/use-voice-lines";
+import { TrickHistoryModal } from "./trick-history-modal";
 import type { AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize, TableTheme } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -42,7 +44,27 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [activeReaction, setActiveReaction] = useState<PersonaReaction | null>(null);
   const [showEmotePicker, setShowEmotePicker] = useState(false);
   const [isChatMuted, setIsChatMuted] = useState(false);
+  const [showTrickHistory, setShowTrickHistory] = useState(false);
   const partnerResponseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  let voiceLinesSetting = true;
+  let soundEnabledSetting = true;
+  try {
+    const game = useGame();
+    voiceLinesSetting = game.settings.voiceLinesEnabled ?? true;
+    soundEnabledSetting = game.settings.soundEnabled ?? true;
+  } catch {
+    // Fallback if rendered outside GameContext
+  }
+  const isVoiceEnabled = Boolean(soundEnabledSetting && voiceLinesSetting && !isChatMuted);
+  const { speak: speakVoiceLine } = useVoiceLines(isVoiceEnabled);
+
+  useEffect(() => {
+    if (!activeReaction || isChatMuted) return;
+    const player = state.players?.[activeReaction.playerId];
+    const personaId = player?.isHuman ? "human" : player?.personaId;
+    speakVoiceLine(activeReaction.text, personaId);
+  }, [activeReaction, isChatMuted, speakVoiceLine, state.players]);
 
   useEffect(() => {
     return () => {
@@ -101,7 +123,24 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} />
           <TeamScorePod label="الخصم" score={state.scores[1]} largeText={largeText} />
         </View>
-        <View style={styles.topHudActionSlotPlaceholder} />
+        <View style={styles.topHudActionSlotPlaceholder}>
+          {state.phase !== "home" && (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setShowTrickHistory(true)}
+              style={styles.trickHistoryBtn}
+              accessibilityRole="button"
+              accessibilityLabel="سجل لطوش الجولة"
+            >
+              <Text style={styles.trickHistoryBtnIcon}>🃏</Text>
+              {(state.matchLog?.tricks?.length ?? 0) > 0 && (
+                <View style={styles.trickHistoryCountBadge}>
+                  <Text style={styles.trickHistoryCountText}>{state.matchLog.tricks.length}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       <View style={styles.tableWoodFrame}>
@@ -186,6 +225,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={false} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} />
       </View>
       <PersonaInfoCard persona={showOpponentProfileCards ? selectedPersona : null} onClose={() => setSelectedPersona(null)} />
+      <TrickHistoryModal
+        visible={showTrickHistory}
+        onClose={() => setShowTrickHistory(false)}
+        tricks={state.matchLog?.tricks ?? []}
+        trumpSuit={state.bidding?.trumpSuit ?? null}
+        currentRound={state.round}
+      />
     </View>
   );
 });
@@ -438,7 +484,38 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#0E3B2E", paddingHorizontal: 10, direction: "ltr" },
   topHudContainer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, minHeight: 46, zIndex: 10 },
   topHudActionSlot: { width: 76, alignItems: "flex-start", justifyContent: "center" },
-  topHudActionSlotPlaceholder: { width: 76 },
+  topHudActionSlotPlaceholder: { width: 76, alignItems: "flex-end", justifyContent: "center" },
+  trickHistoryBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(14, 59, 46, 0.75)",
+    borderWidth: 1.2,
+    borderColor: "rgba(227, 179, 65, 0.6)",
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+    shadowColor: "#000",
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  trickHistoryBtnIcon: { fontSize: 18 },
+  trickHistoryCountBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    backgroundColor: "#E3B341",
+    borderRadius: 9,
+    minWidth: 17,
+    height: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+    borderWidth: 1,
+    borderColor: "#0E3B2E",
+  },
+  trickHistoryCountText: { color: "#0E3B2E", fontSize: 10, fontWeight: "900" },
   topHudScoreGroup: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   statusRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 8, gap: 8, position: "relative" },
   hudActionFloating: { position: "absolute", left: 0, top: 4, zIndex: 10 },
