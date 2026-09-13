@@ -297,6 +297,8 @@ function TurnTimerBadge() {
   return <View style={[styles.timerBadge, isWarning && styles.timerBadgeWarning, isUrgent && styles.timerBadgeUrgent]}><Text style={styles.timerLabel}>{timer.isExpired ? "انتهى الوقت" : `وقت الدور ${timer.remainingSeconds} ث`}</Text><View style={styles.timerTrack}><View style={[styles.timerFill, isWarning && styles.timerFillWarning, isUrgent && styles.timerFillUrgent, { width: `${progress}%` }]} /></View></View>;
 }
 
+// DropTarget كان مخططًا له بصريًا فوق الطاولة. أبقيناه كـ no-op stub حتى
+// لا تكسر مرجعيات type في GameTable، وسيُعاد تفعيله لاحقًا ضمن شريط drag&drop.
 function DropTarget(_props: { visible: boolean; progress: SharedValue<number> }) {
   return null;
 }
