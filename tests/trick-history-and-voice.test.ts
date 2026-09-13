@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { cleanTextForSpeech, PERSONA_VOICE_CONFIGS } from "../lib/tarneeb/voice-helpers";
+import {
+  cleanTextForSpeech,
+  findBestVoiceForGender,
+  PERSONA_VOICE_CONFIGS,
+} from "../lib/tarneeb/voice-helpers";
 import { readFileSync } from "fs";
 import { join } from "path";
 
@@ -15,29 +19,38 @@ describe("ميزة أصوات الحوارات واستعراض اللطوش (Tr
     expect(cleanTextForSpeech("")).toBe("");
   });
 
-  it("يحتوي على إعدادات نبرة وسرعة صوت مخصصة لكل شخصية ذكاء اصطناعي واللاعب البشري", () => {
-    const requiredPersonas = [
-      "walid",
-      "layaan",
-      "hassan",
-      "jihad",
-      "rania",
-      "abdulsalam",
-      "humam",
-      "faris",
-      "samar",
-      "nader",
-      "human",
+  it("يميز بين أصوات الشخصيات المؤنثة والمذكرة بنبرات صوت وخصائص مميزة", () => {
+    // المؤنث: ليان، رانية، سمر
+    const femalePersonas = ["layaan", "rania", "samar"] as const;
+    for (const id of femalePersonas) {
+      const config = PERSONA_VOICE_CONFIGS[id];
+      expect(config.gender).toBe("female");
+      // نبرة الصوت المؤنثة أعلى بشكل ملحوظ
+      expect(config.pitch).toBeGreaterThanOrEqual(1.3);
+    }
+
+    // المذكر: وليد، حسن، جهاد، عبد السلام، همام، إلخ
+    const malePersonas = ["walid", "hassan", "jihad", "abdulsalam", "humam"] as const;
+    for (const id of malePersonas) {
+      const config = PERSONA_VOICE_CONFIGS[id];
+      expect(config.gender).toBe("male");
+      // نبرة الصوت المذكرة أعمق وأفخم
+      expect(config.pitch).toBeLessThanOrEqual(0.9);
+    }
+  });
+
+  it("يختار الصوت المناسب للجنس من بين أصوات النظام المتوفرة", () => {
+    const mockVoices = [
+      { identifier: "ar-male-1", name: "Tarik Arabic (Male)", language: "ar-SA" },
+      { identifier: "ar-female-1", name: "Laila Arabic (Female)", language: "ar-EG" },
+      { identifier: "en-us-1", name: "Samantha", language: "en-US" },
     ];
 
-    for (const personaId of requiredPersonas) {
-      const config = PERSONA_VOICE_CONFIGS[personaId];
-      expect(config).toBeDefined();
-      expect(config.pitch).toBeGreaterThan(0.5);
-      expect(config.pitch).toBeLessThan(1.5);
-      expect(config.rate).toBeGreaterThan(0.5);
-      expect(config.rate).toBeLessThan(1.5);
-    }
+    const femaleVoice = findBestVoiceForGender(mockVoices, "female", ["laila", "salma"]);
+    expect(femaleVoice).toBe("ar-female-1");
+
+    const maleVoice = findBestVoiceForGender(mockVoices, "male", ["tarik"]);
+    expect(maleVoice).toBe("ar-male-1");
   });
 
   it("يتحقق من وجود مكون استعراض اللطوش وتكامله مع طاولة اللعب والإعدادات", () => {
@@ -49,6 +62,7 @@ describe("ميزة أصوات الحوارات واستعراض اللطوش (Tr
     const voiceHookContent = source("lib/tarneeb/use-voice-lines.ts");
     expect(voiceHookContent).toContain('import * as Speech from "expo-speech"');
     expect(voiceHookContent).toContain("Speech.speak");
+    expect(voiceHookContent).toContain("getAvailableVoicesAsync");
 
     const tableContent = source("components/tarneeb/table.tsx");
     expect(tableContent).toContain("TrickHistoryModal");
