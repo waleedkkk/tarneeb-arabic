@@ -1,0 +1,31 @@
+# AGENTS.md — Tarneeb Arabic (طرنيب)
+
+Arabic 4-player Tarneeb card game (2 vs 2). Expo SDK 54 + React Native 0.81 + React 19 + TypeScript.
+UI language is Arabic (RTL). Portrait 9:16 table game: bidding (7–13) → trump selection → 13 tricks → scoring.
+
+## Commands (pnpm only — `packageManager: pnpm@9.12.0`, `pnpm-lock.yaml` is the single lockfile)
+
+- `pnpm check` — `tsc --noEmit`, must be clean
+- `pnpm test` — `vitest run`, all tests must pass
+- `pnpm lint` — `expo lint`
+- `pnpm dev` — server + Metro web preview (port 8081)
+
+## Structure
+
+- `app/(tabs)/` — screens: home, settings, rules, stats; `app/_layout.tsx` (RTL enabled via `lib/rtl.ts` before first render)
+- `lib/tarneeb/engine.ts` — rules source of truth: deck, deal, bidding, legal cards, trick resolution, scoring
+- `lib/tarneeb/ai.ts` + `ai-knowledge.ts` + `ai-probability.ts` + `ai-endgame.ts` — AI (bid/trump/lead/follow logic, Monte-Carlo endgame)
+- `lib/tarneeb/personas.ts` — 10 AI personas (Arabic names, bid/trump biases)
+- `lib/tarneeb/network-protocol.ts` + `local-room-transport.ts` — LAN rooms (host-authoritative TCP + QR join, JSON-lines messages)
+- `lib/rtl.ts` + `lib/rtl-style.ts` — single source of truth for RTL (`arabicRow()`); `components/tarneeb/table.tsx` is intentionally an isolated `ltr` island
+- `components/tarneeb/` — table, card fan, bidding UI
+- `tests/` — vitest suites (engine, AI fairness, endgame, Android layouts 360×800 & 412×915, RTL, network protocol)
+
+## Conventions
+
+- Arabic UI strings, RTL-first. Never break `hasCompletePlayerSeats` guard in `engine.ts` (prevents `reading 'hand'` crashes).
+- AI fairness invariant: AI decides from visible knowledge only (played cards, inferred voids, bidding) — never from opponents' hidden hands. Keep the no-cheating tests green.
+- Suit order: spades (بستوني) → hearts (كبة) → clubs (سباتي) → diamonds (ديناري). Do not rename suits.
+- Styling: NativeWind + StyleSheet; dynamic biddable buttons use StyleSheet (not pursuable CSS classes).
+- Versioning: bump `version` + `android.versionCode` in `app.config.ts` for each release APK.
+- Commits: conventional commits in English (`fix:`, `feat:`, `chore:`). Never commit secrets, tokens, or room codes.
