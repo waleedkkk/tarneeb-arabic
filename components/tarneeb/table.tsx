@@ -58,13 +58,30 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   }
   const isVoiceEnabled = Boolean(soundEnabledSetting && voiceLinesSetting && !isChatMuted);
   const { speak: speakVoiceLine } = useVoiceLines(isVoiceEnabled);
+  const lastSpokenReactionRef = useRef<{ playerId: number; text: string; time: number } | null>(null);
 
   useEffect(() => {
     if (!activeReaction || isChatMuted) return;
+    const now = Date.now();
+    const last = lastSpokenReactionRef.current;
+    if (
+      last &&
+      last.playerId === activeReaction.playerId &&
+      last.text === activeReaction.text &&
+      now - last.time < 3500
+    ) {
+      return;
+    }
+    lastSpokenReactionRef.current = {
+      playerId: activeReaction.playerId,
+      text: activeReaction.text,
+      time: now,
+    };
+
     const player = state.players?.[activeReaction.playerId];
     const personaId = player?.isHuman ? "human" : player?.personaId;
     speakVoiceLine(activeReaction.text, personaId);
-  }, [activeReaction, isChatMuted, speakVoiceLine, state.players]);
+  }, [activeReaction, isChatMuted, speakVoiceLine]);
 
   useEffect(() => {
     return () => {
