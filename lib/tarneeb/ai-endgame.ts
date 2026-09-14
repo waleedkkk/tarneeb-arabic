@@ -151,6 +151,7 @@ function simulateFromCard(
   playerId: Seat,
   firstCard: Card,
   rngBase: number,
+  maxTricks?: number,
 ): number {
   const trumpSuit = state.bidding.trumpSuit!;
   const team = teamOf(playerId);
@@ -214,7 +215,8 @@ function simulateFromCard(
   // نهاية الجولة الحقيقية تبقى بعدد أوراق الذكاء المتبقي تقريبًا؛ محاكاة 13 لمّة
   // بأيدٍ افتراضية طويلة تظلم أوراق الذكاء وتفسد المقارنة. نحصر المحاكاة على
   // عدد لمم بقية أيدي البقية الفعلية (متوسط handCount) + الورقة الأولى.
-  const remainingRounds = Math.max(
+  // يمكن حصر العمق أكثر عبر maxTricks (لفة تكتيكية قصيرة للأدوار المتوسطة).
+  const fullRounds = Math.max(
     simHands.hands[playerId].length,
     Math.max(
       state.players[0].handCount,
@@ -223,6 +225,7 @@ function simulateFromCard(
       state.players[3].handCount,
     ),
   );
+  const remainingRounds = maxTricks !== undefined ? Math.min(fullRounds, maxTricks) : fullRounds;
 
   let tricksDiff = 0;
   let leader: Seat = winningPlay ? winningPlay.seat : currentLeader;
@@ -395,5 +398,67 @@ export function solveEndgame(
 
   scores.sort((left, right) => right.expectedTricksDiff - left.expectedTricksDiff || right.card.rank - left.card.rank);
   if (scores[0].expectedTricksDiff === -Infinity) { return null; }
+  return { card: scores[0].card, expectedTricksDiff: scores[0].expectedTricksDiff };
+}
+
+export interface MidgameRolloutOptions {
+  /** عدد التوزيعات الافتراضية المتسقة (15-25 افتراضيًا 16 للأداء). */
+  sampleCount?: number;
+  /** عمق اللفة التكتيكية باللمم (افتراضي 3). */
+  maxDepth?: number;
+}
+
+/**
+ * AI 4.0 المرحلة 3 — لفة مونت كارلو للأدوار المتوسطة (PIMC مخفف).
+ *
+ * من اللمّة 6 فصاعدًا، عندما يقود الخبير ولا يحسم التقييم الساكن الفارق بين
+ * أفضل المرشحين، يولّد 15-25 توزيعة افتراضية متسقة مع كل ما ظهر على الطاولة
+ * (اليد الخاصة + سجل اللمم + عدد أوراق المقاعد فقط — دون قراءة أي يد مخفية)
+ * ويختار الورقة ذات أعلى متوسط فوز إحصائي في لفة قصيرة (3 لمم).
+ * يعيد null خارج شروطه (غير خبير، ليس قائدًا، مبكرًا، أو يد خارج 5-8).
+ */
+export function solveMidgameRollout(
+  state: MatchState,
+  playerId: Seat,
+  candidates: Card[],
+  level: AiLevel,
+  options: MidgameRolloutOptions = {},
+): EndgameDecision | null {
+  if (level !== "خبير") return null;
+  if (state.phase !== "playing" || !state.bidding.trumpSuit) return null;
+  if (state.trick.plays.length !== 0) return null;
+  if (state.matchLog.tricks.length < 5) return null;
+  const hand = state.players[playerId].hand;
+  if (hand.length < 5 || hand.length > 8) return null;
+  const playableIds = new Set(legalCards(hand, state.trick).map((card) => card.id));
+  const valid = candidates.filter((card) => playableIds.has(card.id));
+  if (valid.length < 2) return null;
+
+  const sampleCount = options.sampleCount ?? 16;
+  const maxDepth = options.maxDepth ?? 3;
+  const knownKeys = new Set(hand.map((card) => `${card.suit}-${card.rank}`));
+  state.matchLog.tricks.forEach((entry) =>
+    entry.plays.forEach((play) => knownKeys.add(`${play.card.suit}-${play.card.rank}`)),
+  );
+  const unseen = createDeck().filter((card) => !knownKeys.has(`${card.suit}-${card.rank}`));
+
+  const sceneKey = ["mid", state.round, state.matchLog.tricks.length, state.bidding.highestBid ?? 0].join(",");
+  const sceneHash = Array.from(sceneKey).reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 2654435761);
+
+  const scores = valid.map((card) => {
+    let totalDiff = 0;
+    let validSamples = 0;
+    for (let sample = 0; sample < sampleCount; sample += 1) {
+      const simHands = sampleHands(state, playerId, hand, unseen, (sceneHash * 37 + sample * 137) >>> 0);
+      if (simHands === null) continue;
+      validSamples += 1;
+      totalDiff += simulateFromCard(simHands, state, playerId, card, (sceneHash * 73 + sample * 211) >>> 0, maxDepth);
+    }
+    if (validSamples === 0) return { card, expectedTricksDiff: -Infinity };
+    return { card, expectedTricksDiff: totalDiff / validSamples };
+  });
+
+  scores.sort((left, right) => right.expectedTricksDiff - left.expectedTricksDiff || right.card.rank - left.card.rank);
+  if (scores[0].expectedTricksDiff === -Infinity) return null;
   return { card: scores[0].card, expectedTricksDiff: scores[0].expectedTricksDiff };
 }
