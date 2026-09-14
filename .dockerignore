@@ -1,0 +1,11 @@
+node_modules
+.pnpm-store
+.expo
+dist
+.git
+.gitignore
+.tarneeb-dev.log
+*.log
+.env
+.env.*
+.DS_Store

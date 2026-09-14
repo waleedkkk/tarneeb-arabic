@@ -98,3 +98,30 @@ export function contractTeamOf(state: MatchState): Team | null {
 export function emptySuitMemory(): Record<Suit, number> {
   return Object.fromEntries(SUITS.map((suit) => [suit, 0])) as Record<Suit, number>;
 }
+
+/**
+ * الورقة الآمرة الحية لنوع ما: أعلى رتبة لم تظهر بعد على الطاولة.
+ * تُبنى من الأوراق الظاهرة فقط (سجل اللمم واللمّة الجارية)، فتبقى عادلة
+ * ولا تكشف أي يد مخفية. ترجع 1 عندما تكون كل أوراق النوع قد لُعبت.
+ */
+export function getActiveBossCard(seenCards: Card[], suit: Suit): number {
+  const seenRanks = new Set(seenCards.filter((seen) => seen.suit === suit).map((seen) => seen.rank));
+  for (let rank = 14; rank >= 2; rank -= 1) {
+    if (!seenRanks.has(rank as Card["rank"])) return rank;
+  }
+  return 1;
+}
+
+/** الورقة الآمرة الحية لكل نوع دفعة واحدة، للاستعمال في تقييم القيادة. */
+export function getActiveBossCards(seenCards: Card[]): Record<Suit, number> {
+  return Object.fromEntries(SUITS.map((suit) => [suit, getActiveBossCard(seenCards, suit)])) as Record<Suit, number>;
+}
+
+/**
+ * هل الورقة هي الأعلى المتبقية في نوعها من منظور الخصم؟
+ * تتحقق فقط مما يعرفه الخصم: كل رتبة أعلى إما خرجت (ظاهرة للجميع)
+ * أو في يده الخاصة. لا تقرأ أي يد مخفية.
+ */
+export function isBossCard(card: Card, knowledge: AiVisibleKnowledge): boolean {
+  return isKnownSuitControl(card, knowledge);
+}
