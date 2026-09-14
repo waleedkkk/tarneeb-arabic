@@ -1,6 +1,6 @@
 import { cardBeats, legalCards, teamOf } from "./engine";
-import { buildAiVisibleKnowledge, countShownVoids, getAiContractPosture, isKnownSuitControl } from "./ai-knowledge";
-import { estimateAiDistribution, estimateOpponentTrumpRisk, estimatePartnerSuitSupport } from "./ai-probability";
+import { buildAiVisibleKnowledge, countShownVoids, getAiContractPosture, isBossCard, isKnownSuitControl } from "./ai-knowledge";
+import { estimateAiDistribution, estimateOpponentTrumpRisk, estimatePartnerSuitSupport, inferBiddingConstraints } from "./ai-probability";
 import { solveEndgame } from "./ai-endgame";
 import { getAiPersona } from "./personas";
 import type { AiLevel, AiPersonaId, AiStyle, Card, MatchState, Seat, Suit } from "./types";
@@ -72,6 +72,78 @@ function currentWinningPlay(state: MatchState) {
   const leadSuit = state.trick.leadSuit!;
   const trumpSuit = state.bidding.trumpSuit!;
   return state.trick.plays.reduce((winner, play) => cardBeats(play.card, winner.card, leadSuit, trumpSuit) ? play : winner);
+}
+
+/** موقع اللاعب في اللمّة الجارية: 1 قائد، 2 ثانٍ، 3 ثالث، 4 رابع. */
+export type TrickSeatPosition = 1 | 2 | 3 | 4;
+
+export function seatPositionInTrick(state: MatchState): TrickSeatPosition {
+  return Math.min(4, Math.max(1, state.trick.plays.length + 1)) as TrickSeatPosition;
+}
+
+/** مقاعد اللمّة بالترتيب من القائد، لتحديد من سيتصرف بعد اللاعب الحالي. */
+function trickOrderSeats(state: MatchState): Seat[] {
+  const order: Seat[] = [state.trick.leaderId];
+  for (let step = 1; step < 4; step += 1) {
+    order.push(((order[step - 1] + 1) % 4) as Seat);
+  }
+  return order;
+}
+
+/** هل صاحب الطلب سيتصرف بعد اللاعب الحالي في هذه اللمّة؟ (فخ الاستدراج ممكن) */
+export function bidderActsAfter(state: MatchState, playerId: Seat): boolean {
+  const bidder = state.bidding.highestBidder ?? inferBiddingConstraints(state).bidder;
+  if (bidder === null || bidder === playerId) return false;
+  const order = trickOrderSeats(state);
+  const currentIndex = order.indexOf(playerId);
+  if (currentIndex < 0) return false;
+  return order.slice(currentIndex + 1).includes(bidder);
+}
+
+/**
+ * اليد الثانية تلعب واطي (AI 4.0 المرحلة 2):
+ * عندما يكون الذكاء ثاني من يتصرف ولا يحتاج لحسم فوري، يتجنب إهدار الآص أو
+ * الورقة الآمرة إذا كان يملك ورقة خاسرة صغيرة، ليترك الفرصة للشريك (اليد الرابعة)
+ * أو يجبر اليد الثالثة على استهلاك ورقتها الرابحة.
+ * يعتمد فقط على المعرفة الظاهرة (isBossCard) فلا يكشف أي يد مخفية.
+ * يرجع الورقة الواطية المقترحة أو null عندما لا ينطبق التكتيك.
+ */
+export function secondHandLowCard(
+  state: MatchState,
+  playerId: Seat,
+  playable: Card[],
+  winningOptions: Card[],
+): Card | null {
+  if (seatPositionInTrick(state) !== 2 || winningOptions.length === 0) return null;
+  const losingOptions = playable.filter((card) => !winningOptions.some((win) => win.id === card.id));
+  if (losingOptions.length === 0) return null;
+  const knowledge = buildAiVisibleKnowledge(state, playerId);
+  const cheapestWin = [...winningOptions].sort(byLowestRank)[0];
+  const costsHighOrBoss = cheapestWin.rank >= 11 || isBossCard(cheapestWin, knowledge) || isKnownSuitControl(cheapestWin, knowledge);
+  if (!costsHighOrBoss && !bidderActsAfter(state, playerId)) return null;
+  return [...losingOptions].sort(byLowestRank)[0];
+}
+
+/**
+ * اليد الثالثة تلعب عالي (AI 4.0 المرحلة 2):
+ * عندما يكون الذكاء ثالث من يتصرف واللمّة ليست محسومة لشريكه، يضغط بأعلى ورقة
+ * مناسبة من النوع المقاد لضمان اللمّة لفريقه أو لإجبار اليد الرابعة على دفع أكبر.
+ * عند القطع بالطرنيب يكتفي بأقل طرنيب رابح حفاظًا على الطرنيب العالي.
+ * يرجع الورقة العالية المقترحة أو null عندما لا ينطبق التكتيك.
+ */
+export function thirdHandHighCard(
+  state: MatchState,
+  playable: Card[],
+  winningOptions: Card[],
+  partnerIsWinning: boolean,
+  mustSecureThisTrick: boolean,
+): Card | null {
+  if (seatPositionInTrick(state) !== 3 || partnerIsWinning || mustSecureThisTrick || winningOptions.length === 0) return null;
+  const leadSuit = state.trick.leadSuit!;
+  const leadWins = winningOptions.filter((card) => card.suit === leadSuit);
+  if (leadWins.length > 0) return [...leadWins].sort(byHighestRank)[0];
+  void playable;
+  return [...winningOptions].sort(byLowestRank)[0];
 }
 
 function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId) {
@@ -239,6 +311,21 @@ export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLe
 
     // عند الحاجة إلى العقد أو إسقاطه، يضمن اللمّة بأقل ورقة رابحة ممكنة ويحفظ السيطرة للجولات التالية.
     const mustSecureThisTrick = posture === "urgent-attack" || posture === "make-contract" || posture === "set-pressure";
+    // AI 4.0 المرحلة 2 — تكتيكات موقعية من المعرفة الظاهرة فقط:
+    if (level !== "مبتدئ" && !partnerIsWinning) {
+      // اليد الثانية تلعب واطي: الشخصيات الضاغطة تستمر بالضغط العالي عادة،
+      // لكن فخ الاستدراج خلف صاحب الطلب يتجاوز الضغط للحفاظ على الآمرة.
+      if (seatPositionInTrick(state) === 2 && !mustSecureThisTrick) {
+        const isPressure = style === "مبادر" || persona.preferWinningPressure;
+        if (!isPressure || bidderActsAfter(state, playerId)) {
+          const duck = secondHandLowCard(state, playerId, playable, winningOptions);
+          if (duck) return duck;
+        }
+      }
+      // اليد الثالثة تلعب عالي: تضغط بالأعلى من النوع المقاد أو تجبر الرابعة على الدفع.
+      const thirdHigh = thirdHandHighCard(state, playable, winningOptions, partnerIsWinning, mustSecureThisTrick);
+      if (thirdHigh) return thirdHigh;
+    }
     const ordered = [...winningOptions].sort(mustSecureThisTrick || !((style === "مبادر" && level !== "مبتدئ") || persona.preferWinningPressure) ? byLowestRank : byHighestRank);
     return ordered[0];
   }
