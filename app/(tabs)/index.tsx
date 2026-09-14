@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGame } from "@/lib/tarneeb/game-context";
@@ -10,6 +10,7 @@ import type { MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
 import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
+import { getBidGridLayout, getStrengthColumns, getSuitButtonSize } from "@/lib/tarneeb/responsive-layout";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 
@@ -154,6 +155,8 @@ function Bidding() {
   const strengths = SUITS.map((suit) => suitStrength(state.players[0].hand, suit));
   const strongest = [...strengths].sort((a, b) => b.score - a.score)[0];
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const bidLayout = getBidGridLayout(width);
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView style={styles.formScroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 34) }]}>
@@ -230,6 +233,7 @@ function Bidding() {
               <NumberButton
                 key={bid}
                 label={String(bid)}
+                width={bidLayout.buttonWidth}
                 disabled={!isHumanTurn}
                 onPress={() => (state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid))}
               />
@@ -278,6 +282,8 @@ function TrumpSelection() {
   const humanIsBidder = state.bidding.highestBidder === 0;
   const strengths = SUITS.map((suit) => suitStrength(state.players[0].hand, suit));
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const suitSize = getSuitButtonSize(width);
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView style={styles.formScroll} contentContainerStyle={[styles.trumpContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>
@@ -286,7 +292,7 @@ function TrumpSelection() {
         <Text style={styles.pageTitle}>{humanIsBidder ? "اختر الطرنيب" : "يختار الخصم الطرنيب"}</Text>
         <Text style={styles.pageSubtitle}>{humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللمم." : `${state.players[state.bidding.highestBidder!].name} يراجع أوراقه…`}</Text>
         {humanIsBidder && game.settings.showStrengthIndicator && <View style={styles.trumpStrengthPanel}><View style={styles.strengthTitleRow}><Text style={styles.trumpStrengthTitle}>مؤشر قوة أوراقك</Text><StrengthInfoButton /></View><View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} {...strength} />)}</View></View>}
-        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, !humanIsBidder && styles.buttonDisabled]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
+        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && styles.buttonDisabled]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -345,7 +351,7 @@ function PrimaryButton({ label, onPress, large = false }: { label: string; onPre
   return <TouchableOpacity activeOpacity={0.82} onPress={onPress} style={[styles.primaryButton, large && styles.primaryButtonLarge]}><Text style={styles.primaryButtonText}>{label}</Text></TouchableOpacity>;
 }
 
-function NumberButton({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
+function NumberButton({ label, disabled, onPress, width }: { label: string; disabled: boolean; onPress: () => void; width?: number }) {
   return (
     <TouchableOpacity
       activeOpacity={0.82}
@@ -353,6 +359,7 @@ function NumberButton({ label, disabled, onPress }: { label: string; disabled: b
       onPress={onPress}
       style={[
         styles.numberButton,
+        width !== undefined && { width },
         disabled && styles.numberButtonDisabled,
         disabled && styles.buttonDisabled,
       ]}
@@ -369,7 +376,9 @@ function StrengthInfoButton() {
 
 function SuitStrengthCard({ suit, count, highCount, bars, label }: ReturnType<typeof suitStrength>) {
   const red = suit === "hearts" || suit === "diamonds";
-  return <View style={styles.strengthCard}><View style={styles.strengthCardTop}><Text style={[styles.strengthSuit, red && styles.strengthSuitRed]}>{suitSymbol(suit)}</Text><Text style={styles.strengthSuitName}>{suitName(suit)}</Text><Text style={[styles.strengthLabel, label === "قوي" && styles.strengthLabelStrong, label === "محدود" && styles.strengthLabelLow]}>{label}</Text></View><View style={styles.strengthBars}>{Array.from({ length: 5 }, (_, index) => <View key={index} style={[styles.strengthBar, index < bars && styles.strengthBarActive]} />)}</View><Text style={styles.strengthDetail}>{count} أوراق · {highCount} عالية</Text></View>;
+  const { width } = useWindowDimensions();
+  const columns = getStrengthColumns(width);
+  return <View style={[styles.strengthCard, { flexBasis: columns === 2 ? "47%" : "100%", flexGrow: 1 }]}><View style={styles.strengthCardTop}><Text style={[styles.strengthSuit, red && styles.strengthSuitRed]}>{suitSymbol(suit)}</Text><Text style={styles.strengthSuitName}>{suitName(suit)}</Text><Text style={[styles.strengthLabel, label === "قوي" && styles.strengthLabelStrong, label === "محدود" && styles.strengthLabelLow]}>{label}</Text></View><View style={styles.strengthBars}>{Array.from({ length: 5 }, (_, index) => <View key={index} style={[styles.strengthBar, index < bars && styles.strengthBarActive]} />)}</View><Text style={styles.strengthDetail}>{count} أوراق · {highCount} عالية</Text></View>;
 }
 
 const styles = StyleSheet.create({
@@ -438,8 +447,8 @@ const styles = StyleSheet.create({
   strengthTitle: { color: "#FFF8E7", fontSize: 16, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   strengthDescription: { color: "#B4D6C7", fontSize: 10, marginTop: 3, textAlign: "right", writingDirection: "rtl" },
   strengthSuggestion: { color: "#8DDBFF", backgroundColor: "rgba(56,189,248,0.15)", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5, fontSize: 11, fontWeight: "800", textAlign: "center", writingDirection: "rtl" },
-  strengthGrid: { flexDirection: arabicRow(), flexWrap: "wrap" },
-  strengthCard: { width: "47%", backgroundColor: "rgba(14,59,46,0.48)", borderRadius: 13, padding: 9, borderWidth: 1, borderColor: "rgba(255,248,231,0.11)", margin: 4 },
+  strengthGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
+  strengthCard: { backgroundColor: "rgba(14,59,46,0.48)", borderRadius: 13, padding: 9, borderWidth: 1, borderColor: "rgba(255,248,231,0.11)" },
   strengthCardTop: { flexDirection: arabicRow(), alignItems: "center", gap: 5 },
   strengthSuit: { color: "#FFF8E7", fontSize: 18, fontWeight: "900" },
   strengthSuitRed: { color: "#F59892" },
@@ -476,8 +485,8 @@ const styles = StyleSheet.create({
   biddingActionPanel: { backgroundColor: "rgba(22,98,74,0.45)", borderRadius: 18, borderWidth: 1.5, borderColor: "rgba(227,179,65,0.45)", padding: 12, marginTop: 12, width: "100%", alignSelf: "stretch" },
   sectionTitle: { color: "#FFF8E7", fontSize: 18, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   sectionText: { color: "#B4D6C7", textAlign: "right", fontSize: 12, marginTop: 2, writingDirection: "rtl" },
-  bidGrid: { width: "100%", alignSelf: "stretch", flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 10, justifyContent: "center" },
-  numberButton: { width: 56, height: 48, borderRadius: 13, backgroundColor: "#FFF8E7", alignItems: "center", justifyContent: "center", margin: 4, borderWidth: 1.5, borderColor: "#E3B341", elevation: 4, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
+  bidGrid: { width: "100%", alignSelf: "stretch", flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 10, justifyContent: "center", gap: 8 },
+  numberButton: { width: 56, height: 48, borderRadius: 13, backgroundColor: "#FFF8E7", alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: "#E3B341", elevation: 4, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
   numberButtonDisabled: { backgroundColor: "rgba(255,248,231,0.2)", borderColor: "rgba(255,248,231,0.25)", elevation: 0 },
   numberText: { color: "#0E3B2E", fontSize: 21, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   numberTextDisabled: { color: "#8EAB9E" },
@@ -489,10 +498,10 @@ const styles = StyleSheet.create({
   kicker: { color: "#E3B341", fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
   pageTitle: { color: "#FFF8E7", fontSize: 31, fontWeight: "900", marginTop: 10, textAlign: "center", writingDirection: "rtl" },
   pageSubtitle: { color: "#B4D6C7", fontSize: 15, lineHeight: 23, textAlign: "center", marginTop: 8, writingDirection: "rtl" },
-  suitGrid: { flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 34, justifyContent: "center" },
+  suitGrid: { flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 34, justifyContent: "center", gap: 12 },
   trumpStrengthPanel: { alignSelf: "stretch", backgroundColor: "rgba(56,189,248,0.09)", borderWidth: 1, borderColor: "rgba(56,189,248,0.28)", borderRadius: 20, padding: 14, marginTop: 18 },
   trumpStrengthTitle: { color: "#FFF8E7", fontSize: 15, fontWeight: "900", textAlign: "right", marginBottom: 10, writingDirection: "rtl" },
-  suitButton: { width: 134, height: 124, borderRadius: 22, backgroundColor: "#FFF8E7", alignItems: "center", justifyContent: "center", margin: 6 },
+  suitButton: { width: 134, height: 124, borderRadius: 22, backgroundColor: "#FFF8E7", alignItems: "center", justifyContent: "center" },
   suitSymbol: { color: "#17211D", fontSize: 44, fontWeight: "900", lineHeight: 48 },
   suitRed: { color: "#C9413A" },
   suitName: { color: "#52635C", marginTop: 3, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
