@@ -125,3 +125,53 @@ export function getActiveBossCards(seenCards: Card[]): Record<Suit, number> {
 export function isBossCard(card: Card, knowledge: AiVisibleKnowledge): boolean {
   return isKnownSuitControl(card, knowledge);
 }
+
+/** إشارة الشريك من التطفيش في نوع واحد: تشجيع على القيادة أو تجنبها أو حياد. */
+export type PartnerSuitSignal = "encourage" | "avoid" | "neutral";
+
+export interface PartnerDiscardSignals {
+  /** أنواع رمى فيها الشريك ورقة متوسطة/عالية (يملك تحكمًا — شجّع القيادة له). */
+  encourage: Suit[];
+  /** أنواع رمى فيها الشريك ورقة منخفضة جدًا (ضعيف — تجنّب القيادة له). */
+  avoid: Suit[];
+  /** الإشارة لكل نوع دفعة واحدة. */
+  bySuit: Record<Suit, PartnerSuitSignal>;
+}
+
+/**
+ * قراءة إشارات الشريك عند التطفيش (AI 4.0 المرحلة 3):
+ * عندما يعجز الشريك عن اتباع النوع المقاد ولا يقطع بالطرنيب، بل يرمي ورقة من
+ * نوع آخر، تُقرأ نيته من رتبتها: ورقة منخفضة جدًا (2-4) تعني ضعفًا في ذلك
+ * النوع وعدم رغبة في قيادته له، وورقة متوسطة/عالية (10+) تعني تحكمًا فيه.
+ * تُبنى من سجل اللمم العام والطرنيب المعلن فقط — لا تكشف أي يد مخفية.
+ * عند تعدد التطفيش في النوع نفسه، تُعتمد الأحدث (النية الأخيرة).
+ */
+export function getPartnerDiscardSignals(state: MatchState, playerId: Seat): PartnerDiscardSignals {
+  const partner = ((playerId + 2) % 4) as Seat;
+  const trump = state.bidding.trumpSuit;
+  const lastDiscardRankBySuit = new Map<Suit, number>();
+
+  state.matchLog.tricks.forEach((entry) => {
+    const leadSuit = entry.plays[0]?.card.suit ?? null;
+    if (!leadSuit) return;
+    const partnerPlay = entry.plays.find((play) => play.playerId === partner);
+    if (!partnerPlay) return;
+    const discard = partnerPlay.card;
+    // التطفيش فقط: لا اتباع للنوع المقاد ولا قطع بالطرنيب.
+    if (discard.suit === leadSuit) return;
+    if (trump !== null && discard.suit === trump) return;
+    lastDiscardRankBySuit.set(discard.suit, discard.rank);
+  });
+
+  const bySuit = Object.fromEntries(SUITS.map((suit) => {
+    const rank = lastDiscardRankBySuit.get(suit);
+    const signal: PartnerSuitSignal = rank === undefined ? "neutral" : rank <= 4 ? "avoid" : rank >= 10 ? "encourage" : "neutral";
+    return [suit, signal];
+  })) as Record<Suit, PartnerSuitSignal>;
+
+  return {
+    encourage: SUITS.filter((suit) => bySuit[suit] === "encourage"),
+    avoid: SUITS.filter((suit) => bySuit[suit] === "avoid"),
+    bySuit,
+  };
+}

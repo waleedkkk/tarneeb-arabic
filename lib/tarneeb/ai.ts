@@ -1,7 +1,7 @@
 import { cardBeats, legalCards, teamOf } from "./engine";
-import { buildAiVisibleKnowledge, countShownVoids, getAiContractPosture, isBossCard, isKnownSuitControl } from "./ai-knowledge";
+import { buildAiVisibleKnowledge, countShownVoids, getAiContractPosture, getPartnerDiscardSignals, isBossCard, isKnownSuitControl } from "./ai-knowledge";
 import { estimateAiDistribution, estimateOpponentTrumpRisk, estimatePartnerSuitSupport, inferBiddingConstraints } from "./ai-probability";
-import { solveEndgame } from "./ai-endgame";
+import { solveEndgame, solveMidgameRollout } from "./ai-endgame";
 import { getAiPersona } from "./personas";
 import type { AiLevel, AiPersonaId, AiStyle, Card, MatchState, Seat, Suit } from "./types";
 import { SUITS } from "./types";
@@ -231,6 +231,11 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
     }
   }
   const pool = candidates.length > 0 ? candidates : playable;
+  // AI 4.0 المرحلة 3 — إشارات الشريك عند التطفيش (من سجل اللمم العام فقط):
+  // شجّع قيادة نوع طفّش فيه الشريك بورقة عالية (يملك تحكمًا)، وتجنّب نوع
+  // طفّش فيه بورقة منخفضة جدًا (ضعيف ولا يريد قيادته له).
+  // (المبتدئ عاد مبكرًا أعلاه، فالمستوى هنا متوازن أو خبير دائمًا.)
+  const partnerSignals = getPartnerDiscardSignals(state, playerId);
   const scored = pool.map((card) => {
     const suitCards = cardsOfSuit(state.players[playerId].hand, card.suit);
     const opponentVoidCount = countShownVoids(knowledge, opposingTeam, card.suit);
@@ -256,6 +261,10 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
     const partnerVoidCutBonus = partnerIsBidder && card.suit !== trump && knowledge.voidSuitsBySeat[partnerSeat]?.includes(card.suit)
       ? 2.6
       : 0;
+    // إشارة التطفيش (المرحلة 3): تشجيع +1.6 للتحكم، وتجنّب -2.2 للضعف (غير الطرنيب فقط).
+    const discardSignalBonus = card.suit !== trump
+      ? partnerSignals.bySuit[card.suit] === "encourage" ? 1.6 : partnerSignals.bySuit[card.suit] === "avoid" ? -2.2 : 0
+      : 0;
 
     return {
       card,
@@ -266,11 +275,26 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
         + partnerSupport * partnershipWeight
         + deliverToPartnerBonus
         + partnerVoidCutBonus
+        + discardSignalBonus
         - trumpRisk * 3.2
         - exposedVoidPenalty,
     };
   });
   const bestScore = Math.max(...scored.map((entry) => entry.score));
+  // المرحلة 3 — لفة PIMC للأدوار المتوسطة: عند تقارب أفضل المرشحين (ضمن 1.2)
+  // من اللمّة 6 فصاعدًا، تحسم اللفة الإحصائية التعادل بدل التخمين.
+  if (level === "خبير" && scored.length >= 2 && state.matchLog.tricks.length >= 5) {
+    const ranked = [...scored].sort((left, right) => right.score - left.score);
+    if (ranked[0].score - ranked[1].score <= 1.2) {
+      const rollout = solveMidgameRollout(
+        state,
+        playerId,
+        ranked.slice(0, 3).map((entry) => entry.card),
+        level,
+      );
+      if (rollout && pool.some((card) => card.id === rollout.card.id)) return rollout.card;
+    }
+  }
   const bestSuitCards = scored.filter((entry) => entry.score === bestScore).map((entry) => entry.card);
   return [...bestSuitCards].sort(style === "مبادر" || persona.preferWinningPressure ? byHighestRank : byLowestRank)[0];
 }
