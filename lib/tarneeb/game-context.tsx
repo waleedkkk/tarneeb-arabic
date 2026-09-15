@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { InteractionManager } from "react-native";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
-import type { Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
-import { appendRoundRecord, loadStoredMatch, loadStoredSettings, saveStoredMatch, saveStoredSettings } from "./storage";
+import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
+import { appendRoundRecord, loadEvolvedPersonas, loadStoredMatch, loadStoredSettings, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
+import { applyStoredGenomesToRegistry, runEvolutionGeneration } from "./persona-evolution";
 import { useGameSounds } from "./use-game-sounds";
 
 type Action =
@@ -111,6 +113,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       if (storedSettings) setSettings(storedSettings);
       setHydrated(true);
     });
+    // الجينومات المتطورة للذاكرة لتعمل بها المباريات الحقيقية فورًا (المرجع الثابت احتياطي).
+    void loadEvolvedPersonas().then((stored) => applyStoredGenomesToRegistry(stored));
     return () => { mounted = false; };
   }, []);
 
@@ -154,6 +158,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     };
     recordedRoundKey.current = recordKey;
     void appendRoundRecord(record);
+    // جيل تطوري واحد بصمت بعد كل جولة حقيقية، دون تجميد الواجهة.
+    const tablePersonaIds = ([1, 2, 3] as const)
+      .map((seat) => state.players.find((player) => player.id === seat)?.personaId)
+      .filter((personaId): personaId is AiPersonaId => typeof personaId === "string");
+    InteractionManager.runAfterInteractions(() => {
+      void runEvolutionGeneration({ tablePersonaIds, load: loadEvolvedPersonas, save: saveEvolvedPersonas }).catch(() => undefined);
+    });
   }, [hydrated, state]);
 
   useEffect(() => {

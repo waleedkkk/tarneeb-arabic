@@ -1,11 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { GameSettings, MatchState, RoundRecord } from "./types";
-import { AI_PERSONAS, DEFAULT_OPPONENT_PERSONAS } from "./personas";
+import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
 
 const MATCH_KEY = "tarneeb.match.v1";
 const SETTINGS_KEY = "tarneeb.settings.v1";
 export const STATS_KEY = "tarneeb.stats.v1";
+export const EVOLVED_PERSONAS_KEY = "tarneeb.evolvedPersonas.v1";
 
 export async function loadStoredMatch(): Promise<MatchState | null> {
   try {
@@ -117,5 +118,72 @@ export async function clearStoredStats(): Promise<void> {
     await AsyncStorage.removeItem(STATS_KEY);
   } catch {
     // لا نعرض خطأ يقطع شاشة الإحصاءات عند تعذر مسح التخزين.
+  }
+}
+
+export interface EvolvedPersonaRecord {
+  genome: PersonaGenome;
+  generation: number;
+  lastFitness: number;
+  stagnantGenerations: number;
+  stabilizedAtGeneration: number | null;
+  updatedAt: number;
+}
+
+export type EvolvedPersonaMap = Partial<Record<string, EvolvedPersonaRecord>>;
+
+function isValidEvolvedRecord(value: unknown): value is EvolvedPersonaRecord {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  const genome = record.genome as Record<string, unknown> | undefined;
+  return (
+    typeof record.generation === "number" &&
+    typeof record.lastFitness === "number" &&
+    typeof record.stagnantGenerations === "number" &&
+    (record.stabilizedAtGeneration === null || typeof record.stabilizedAtGeneration === "number") &&
+    typeof record.updatedAt === "number" &&
+    !!genome &&
+    typeof genome.bidBias === "number" &&
+    typeof genome.trumpLengthBias === "number" &&
+    typeof genome.trumpHonorBias === "number" &&
+    typeof genome.leadRankBias === "number" &&
+    typeof genome.preserveTrump === "boolean" &&
+    typeof genome.preferWinningPressure === "boolean"
+  );
+}
+
+/** يقرأ الجينومات المتطورة المحفوظة (للشخصيات المتاحة فقط)، أو كائنًا فارغًا. */
+export async function loadEvolvedPersonas(): Promise<EvolvedPersonaMap> {
+  try {
+    const raw = await AsyncStorage.getItem(EVOLVED_PERSONAS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as EvolvedPersonaMap;
+    if (!parsed || typeof parsed !== "object") return {};
+    const result: EvolvedPersonaMap = {};
+    for (const personaId of AVAILABLE_AI_PERSONA_IDS) {
+      const record = parsed[personaId];
+      if (isValidEvolvedRecord(record)) {
+        result[personaId] = {
+          ...record,
+          genome: clampGenome({ ...genomeFromPersona(AI_PERSONAS[personaId]), ...record.genome }),
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export async function saveEvolvedPersonas(map: EvolvedPersonaMap): Promise<void> {
+  try {
+    const sanitized: EvolvedPersonaMap = {};
+    for (const personaId of AVAILABLE_AI_PERSONA_IDS) {
+      const record = map[personaId];
+      if (isValidEvolvedRecord(record)) sanitized[personaId] = record;
+    }
+    await AsyncStorage.setItem(EVOLVED_PERSONAS_KEY, JSON.stringify(sanitized));
+  } catch {
+    // فشل حفظ التطور لا يوقف اللعب — يُعاد حسابه لاحقًا.
   }
 }

@@ -1,0 +1,289 @@
+import { advanceTrick, createHomeState, createRound, playCard, selectTrump, submitBid, teamOf } from "./engine";
+import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+import {
+  AI_PERSONAS,
+  AVAILABLE_AI_PERSONA_IDS,
+  EVOLVABLE_PERSONA_IDS,
+  clampGenome,
+  genomeFromPersona,
+  setPersonaGenomeOverride,
+  type PersonaGenome,
+} from "./personas";
+import type { EvolvedPersonaMap, EvolvedPersonaRecord } from "./storage";
+import type { AiLevel, AiPersonaId, AiStyle, MatchState, Seat } from "./types";
+
+/**
+ * نظام التطور الذاتي للشخصيات (self-play): بعد كل مباراة حقيقية تتطور
+ * الحقول الرقمية الستة لكل شخصية عبر طفرات تُقيَّم بمحاكاة بوت-ضد-بوت
+ * أمام المرجع الثابت (anchor) لمنع الانجراف الذاتي.
+ *
+ * حدود صارمة: لا يمس طبقة AI 4.0 الحتمية إطلاقًا — التطور يغيّر فقط
+ * الجينومات المقروءة عبر getAiPersona، ومنطق القرار نفسه ثابت.
+ * بلا أي واجهة: يعمل بصمت في الخلفية. (انظر notes/persona-evolution.md)
+ */
+export const EVOLUTION_CONFIG = {
+  mutationsPerGeneration: 3,
+  /** أيدي المحاكاة للمشاركين الفعليين في المباراة (ضمن 50-100). */
+  fullRateHands: 60,
+  /** المعدل الأبطأ لغير المشاركين: نصف عدد الأدوار (قرار موثق). */
+  halfRateHands: 30,
+  /** نسبة التحوير ±10% بحد أدنى مطلق للحقول القريبة من الصفر. */
+  mutationRate: 0.1,
+  minAbsStep: 0.02,
+  booleanFlipProbability: 0.25,
+  /** أجيال الركود المتتالية قبل التجميد المؤقت. */
+  stagnantLimit: 3,
+  /** مستوى المحاكاة ثابت: يُمرّن الحقول الستة كلها دون مسارات مونت كارلو الثقيلة. */
+  simLevel: "متوازن" as AiLevel,
+  simStyle: "متوازن" as AiStyle,
+  /** مقعد الاختبار الثابت في كل الأيدي الوهمية. */
+  testSeat: 1 as Seat,
+} as const;
+
+export type EvolutionRng = () => number;
+
+const EPS = 1e-9;
+const NUMERIC_GENOME_KEYS = ["bidBias", "trumpLengthBias", "trumpHonorBias", "leadRankBias"] as const;
+
+export function mutateGenome(genome: PersonaGenome, rng: EvolutionRng = Math.random): PersonaGenome {
+  const mutated: PersonaGenome = { ...genome };
+  for (const key of NUMERIC_GENOME_KEYS) {
+    const magnitude = Math.max(Math.abs(mutated[key]) * EVOLUTION_CONFIG.mutationRate, EVOLUTION_CONFIG.minAbsStep);
+    mutated[key] += (rng() * 2 - 1) * magnitude;
+  }
+  if (rng() < EVOLUTION_CONFIG.booleanFlipProbability) mutated.preserveTrump = !mutated.preserveTrump;
+  if (rng() < EVOLUTION_CONFIG.booleanFlipProbability) mutated.preferWinningPressure = !mutated.preferWinningPressure;
+  return clampGenome(mutated);
+}
+
+export function createMutations(genome: PersonaGenome, count: number, rng: EvolutionRng = Math.random): PersonaGenome[] {
+  return Array.from({ length: Math.max(0, count) }, () => mutateGenome(genome, rng));
+}
+
+function restoreRegistryOverride(personaId: AiPersonaId, stored: EvolvedPersonaMap): void {
+  const record = stored[personaId];
+  setPersonaGenomeOverride(personaId, record ? { ...record.genome } : null);
+}
+
+/** يطبق الجينومات المخزنة على السجل الحي لتستخدمها المباريات الحقيقية. */
+export function applyStoredGenomesToRegistry(stored: EvolvedPersonaMap): void {
+  for (const personaId of EVOLVABLE_PERSONA_IDS) restoreRegistryOverride(personaId, stored);
+}
+
+function personaOfSeat(seat: Seat, subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPersonaId>): AiPersonaId {
+  return seat === EVOLUTION_CONFIG.testSeat ? subjectId : seatPersonas[seat];
+}
+
+/** يد وهمية كاملة (توزيع + مزايدة + طرنيب + 13 لمّة) ببوتات فقط، بلا UI. */
+function simulateHand(subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPersonaId>): number | null {
+  try {
+    let state: MatchState = createRound(createHomeState(), true, {
+      1: seatPersonas[1],
+      2: seatPersonas[2],
+      3: seatPersonas[3],
+    });
+    state = {
+      ...state,
+      players: state.players.map((player) => ({
+        ...player,
+        isHuman: false,
+        personaId: player.id === EVOLUTION_CONFIG.testSeat ? subjectId : seatPersonas[player.id as Seat],
+      })),
+    };
+
+    let guard = 0;
+    while (state.phase === "bidding" && guard++ < 24) {
+      const seat = state.bidding.currentPlayer;
+      const hand = state.players[seat].hand;
+      const bid = chooseAiBid(hand, state.bidding.highestBid, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(seat, subjectId, seatPersonas));
+      const next = submitBid(state, seat, bid);
+      if (next === state) return null;
+      state = next;
+    }
+    if (state.phase !== "trump" || state.bidding.highestBidder === null) return null;
+    const bidder = state.bidding.highestBidder;
+    const trump = chooseAiTrump(state.players[bidder].hand, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(bidder, subjectId, seatPersonas));
+    state = selectTrump(state, bidder, trump);
+    if (state.phase !== "playing") return null;
+
+    guard = 0;
+    while (state.phase !== "roundResult" && guard++ < 260) {
+      if (state.phase === "playing") {
+        const seat: Seat = state.trick.plays.length === 0
+          ? state.trick.leaderId
+          : (((state.trick.plays.at(-1)!.playerId + 1) % 4) as Seat);
+        const card = chooseAiCard(state, seat as 1 | 2 | 3, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(seat, subjectId, seatPersonas));
+        const next = playCard(state, seat, card.id);
+        if (next === state) return null;
+        state = next;
+      } else if (state.phase === "trickResult") {
+        state = advanceTrick(state);
+      } else {
+        return null;
+      }
+    }
+    const summary = state.phase === "roundResult" ? state.roundSummary : null;
+    if (!summary || state.bidding.highestBid === null) return null;
+    const myTeam = teamOf(EVOLUTION_CONFIG.testSeat);
+    const trickShare = (state.tricksWon[myTeam] ?? 0) / 13;
+    const contractAccuracy = summary.bidderTeam === myTeam
+      ? (summary.madeContract ? 1 : 0)
+      : (summary.madeContract ? 0 : 1);
+    return 0.5 * trickShare + 0.5 * contractAccuracy;
+  } catch {
+    return null;
+  }
+}
+
+export interface CandidateEvaluation {
+  fitness: number;
+  handsPlayed: number;
+}
+
+/** يقيّم مرشحًا بعدد من الأيدي على طاولة مرجعية ثابتة (anchor) لمنع الانجراف. */
+export async function evaluateCandidate(
+  genome: PersonaGenome,
+  subjectId: AiPersonaId,
+  stored: EvolvedPersonaMap,
+  hands: number,
+): Promise<CandidateEvaluation> {
+  const fillers = AVAILABLE_AI_PERSONA_IDS.filter((id) => id !== subjectId).slice(0, 3);
+  const seatPersonas: Record<Seat, AiPersonaId> = {
+    0: fillers[0],
+    1: subjectId,
+    2: fillers[1],
+    3: fillers[2],
+  };
+  let total = 0;
+  let played = 0;
+  try {
+    setPersonaGenomeOverride(subjectId, genome);
+    for (const filler of fillers) {
+      setPersonaGenomeOverride(filler, genomeFromPersona(AI_PERSONAS[filler]));
+    }
+    for (let hand = 0; hand < hands; hand++) {
+      const fitness = simulateHand(subjectId, seatPersonas);
+      if (fitness !== null) {
+        total += fitness;
+        played++;
+      }
+      // تنازل تعاوني دوري حتى لا تتجمد الواجهة أثناء الدفعات الطويلة
+      if (hand % 15 === 14) await yieldToUI();
+    }
+  } finally {
+    restoreRegistryOverride(subjectId, stored);
+    for (const filler of fillers) restoreRegistryOverride(filler, stored);
+  }
+  return { fitness: played > 0 ? total / played : 0, handsPlayed: played };
+}
+
+export interface SinglePersonaResult {
+  record: EvolvedPersonaRecord;
+  adopted: boolean;
+  adoptedFrom: PersonaGenome;
+  parentFitness: number;
+  bestFitness: number;
+}
+
+const now = () => Date.now();
+
+/** جيل واحد لشخصية واحدة: يُبنى حتمًا على الجينوم المحفوظ (تراكمي)، لا على الأصل. */
+export async function evolveOnePersona(
+  personaId: AiPersonaId,
+  current: EvolvedPersonaRecord | null,
+  stored: EvolvedPersonaMap,
+  options?: { mutations?: number; hands?: number; rng?: EvolutionRng },
+): Promise<SinglePersonaResult> {
+  const rng = options?.rng ?? Math.random;
+  const parentGenome: PersonaGenome = current ? { ...current.genome } : genomeFromPersona(AI_PERSONAS[personaId]);
+  const parentGeneration = current ? current.generation : 0;
+  const candidates = [parentGenome, ...createMutations(parentGenome, options?.mutations ?? EVOLUTION_CONFIG.mutationsPerGeneration, rng)];
+  const hands = options?.hands ?? EVOLUTION_CONFIG.fullRateHands;
+
+  let bestIndex = 0;
+  let bestFitness = -Infinity;
+  let parentFitness = 0;
+  for (let index = 0; index < candidates.length; index++) {
+    const { fitness } = await evaluateCandidate(candidates[index], personaId, stored, hands);
+    if (index === 0) parentFitness = fitness;
+    if (fitness > bestFitness + EPS) {
+      bestFitness = fitness;
+      bestIndex = index;
+    }
+  }
+
+  const adopted = bestIndex > 0;
+  const stagnantGenerations = adopted ? 0 : (current?.stagnantGenerations ?? 0) + 1;
+  const stabilizedAtGeneration = current?.stabilizedAtGeneration
+    ?? (stagnantGenerations >= EVOLUTION_CONFIG.stagnantLimit ? parentGeneration : null);
+  return {
+    record: {
+      genome: adopted ? { ...candidates[bestIndex] } : parentGenome,
+      generation: adopted ? parentGeneration + 1 : parentGeneration,
+      lastFitness: adopted ? bestFitness : parentFitness,
+      stagnantGenerations,
+      stabilizedAtGeneration,
+      updatedAt: now(),
+    },
+    adopted,
+    adoptedFrom: parentGenome,
+    parentFitness,
+    bestFitness,
+  };
+}
+
+export interface GenerationOptions {
+  tablePersonaIds: AiPersonaId[];
+  load: () => Promise<EvolvedPersonaMap>;
+  save: (map: EvolvedPersonaMap) => Promise<void>;
+  handsFull?: number;
+  handsHalf?: number;
+  mutations?: number;
+  rng?: EvolutionRng;
+}
+
+export type GenerationResults = Partial<Record<AiPersonaId, SinglePersonaResult & { skipped: boolean }>>;
+
+const yieldToUI = () => new Promise<void>((resolve) => {
+  const scheduler = (globalThis as { setImmediate?: (fn: () => void) => void }).setImmediate;
+  if (typeof scheduler === "function") scheduler(resolve);
+  else setTimeout(resolve, 0);
+});
+
+/**
+ * جيل تطوري واحد لكل الشخصيات القابلة للتطور: المشاركون في المباراة
+ * بالمعدل الكامل، والبقية بنصف عدد الأدوار. المجمدة (stabilized) تُتخطى.
+ */
+export async function runEvolutionGeneration(options: GenerationOptions): Promise<GenerationResults> {
+  const rng = options.rng ?? Math.random;
+  const stored = await options.load();
+  const results: GenerationResults = {};
+  for (const personaId of EVOLVABLE_PERSONA_IDS) {
+    const current = stored[personaId] ?? null;
+    if (current?.stabilizedAtGeneration !== null && current?.stabilizedAtGeneration !== undefined) {
+      results[personaId] = {
+        record: current,
+        adopted: false,
+        adoptedFrom: { ...current.genome },
+        parentFitness: current.lastFitness,
+        bestFitness: current.lastFitness,
+        skipped: true,
+      };
+      continue;
+    }
+    const onTable = options.tablePersonaIds.includes(personaId);
+    const outcome = await evolveOnePersona(personaId, current, stored, {
+      mutations: options.mutations,
+      hands: onTable
+        ? (options.handsFull ?? EVOLUTION_CONFIG.fullRateHands)
+        : (options.handsHalf ?? EVOLUTION_CONFIG.halfRateHands),
+      rng,
+    });
+    stored[personaId] = outcome.record;
+    results[personaId] = { ...outcome, skipped: false };
+    await yieldToUI();
+  }
+  await options.save(stored);
+  applyStoredGenomesToRegistry(stored);
+  return results;
+}

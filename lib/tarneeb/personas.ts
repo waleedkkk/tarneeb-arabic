@@ -113,10 +113,85 @@ export const DEFAULT_OPPONENT_PERSONAS: OpponentPersonaAssignments = { 1: "layaa
 export const AVAILABLE_AI_PERSONA_IDS: AiPersonaId[] = ["layaan", "walid", "jihad", "rania", "abdulsalam", "hassan", "humam"];
 export const AVAILABLE_AI_PERSONAS: AiPersona[] = AVAILABLE_AI_PERSONA_IDS.map((id) => AI_PERSONAS[id]);
 
-export function getAiPersona(personaId: AiPersonaId | undefined): AiPersona {
+/**
+ * الجينوم القابل للتطور: الحقول الرقمية/المنطقية الستة فقط من AiPersona.
+ * الحقول الوصفية (id/name/title/description/avatar/tendency) ثابتة ولا تتطور أبدًا.
+ * AI_PERSONAS أعلاه هو المرجع الثابت (anchor) — لا يُعدَّل إطلاقًا.
+ */
+export interface PersonaGenome {
+  bidBias: number;
+  trumpLengthBias: number;
+  trumpHonorBias: number;
+  leadRankBias: number;
+  preserveTrump: boolean;
+  preferWinningPressure: boolean;
+}
+
+/** الشخصيات القابلة للتطور: المتاحة فقط. الأسماء المستعارة للتوافق الرجعي
+ * (faris/samar/nader) مستبعدة عمدًا — ليست قابلة للاختيار ولا تتطور
+ * (انظر notes/persona-evolution.md لقرار التصميم). */
+export const EVOLVABLE_PERSONA_IDS: AiPersonaId[] = [...AVAILABLE_AI_PERSONA_IDS];
+
+/** النطاق الآمن لكل حقل رقمي، مشتق من القيم الحالية بهامش (انظر notes/persona-evolution.md). */
+export const GENOME_BOUNDS: Record<"bidBias" | "trumpLengthBias" | "trumpHonorBias" | "leadRankBias", { min: number; max: number }> = {
+  bidBias: { min: -1, max: 1.2 },
+  trumpLengthBias: { min: 0, max: 1.2 },
+  trumpHonorBias: { min: 0, max: 1.2 },
+  leadRankBias: { min: -0.5, max: 0.5 },
+};
+
+export function clampGenome(genome: PersonaGenome): PersonaGenome {
+  const clamp = (value: number, bounds: { min: number; max: number }) =>
+    Math.min(bounds.max, Math.max(bounds.min, value));
+  return {
+    bidBias: clamp(genome.bidBias, GENOME_BOUNDS.bidBias),
+    trumpLengthBias: clamp(genome.trumpLengthBias, GENOME_BOUNDS.trumpLengthBias),
+    trumpHonorBias: clamp(genome.trumpHonorBias, GENOME_BOUNDS.trumpHonorBias),
+    leadRankBias: clamp(genome.leadRankBias, GENOME_BOUNDS.leadRankBias),
+    preserveTrump: genome.preserveTrump === true,
+    preferWinningPressure: genome.preferWinningPressure === true,
+  };
+}
+
+export function genomeFromPersona(persona: AiPersona): PersonaGenome {
+  return {
+    bidBias: persona.bidBias,
+    trumpLengthBias: persona.trumpLengthBias,
+    trumpHonorBias: persona.trumpHonorBias,
+    leadRankBias: persona.leadRankBias,
+    preserveTrump: persona.preserveTrump,
+    preferWinningPressure: persona.preferWinningPressure,
+  };
+}
+
+/**
+ * سجل تجاوز الجينوم (في الذاكرة فقط): يتيح لنظام التطور الذاتي تقييم طفرات
+ * مرشحة عبر ai.ts دون تغيير توقيعاته — getAiPersona يدمج التجاوز تلقائيًا.
+ * يُملأ عند الإقلاع من التخزين (الجينومات المتطورة) ويُستخدم مؤقتًا أثناء
+ * المحاكاة الخلفية، ثم يُستعاد. طبقة AI 4.0 الحتمية لا تُمس إطلاقًا.
+ */
+const genomeOverrides = new Map<AiPersonaId, PersonaGenome>();
+
+export function setPersonaGenomeOverride(personaId: AiPersonaId, genome: PersonaGenome | null): void {
+  if (genome === null) genomeOverrides.delete(personaId);
+  else genomeOverrides.set(personaId, { ...genome });
+}
+
+export function clearPersonaGenomeOverrides(): void {
+  genomeOverrides.clear();
+}
+
+/** الشخصية الفعالة: الوصف الثابت من المرجع + الجينوم المتطور إن وُجد. */
+export function getEffectivePersona(personaId: AiPersonaId | undefined): AiPersona {
   const persona = AI_PERSONAS[personaId ?? "walid"];
+  const override = personaId ? genomeOverrides.get(personaId) : undefined;
   return {
     ...persona,
+    ...(override ? { ...override } : null),
     avatarSource: getPersonaAvatarSource(persona.avatarUri),
   };
+}
+
+export function getAiPersona(personaId: AiPersonaId | undefined): AiPersona {
+  return getEffectivePersona(personaId);
 }
