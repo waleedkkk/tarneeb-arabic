@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { Alert, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useEffect, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -542,36 +542,43 @@ function DiagnosticPanel() {
 
 function DataResetSection() {
   const [notice, setNotice] = useState<string | null>(null);
-  const confirmReset = () => {
-    Alert.alert(
-      "تصفير بيانات اللعبة؟",
-      "سيحذف المباراة المحفوظة والإعدادات والإحصاءات وتطور الشخصيات نهائيًا من هذا الجهاز.",
-      [
-        { text: "إلغاء", style: "cancel" },
-        {
-          text: "تصفير",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              try {
-                await clearAllGameData();
-                clearPersonaGenomeOverrides();
-                setNotice("تم التصفير. أعد تحميل اللعبة لبدء حالة جديدة تمامًا.");
-              } catch {
-                setNotice("تعذر التصفير على هذا الجهاز.");
-              }
-            })();
-          },
-        },
-      ],
-    );
+  const [confirming, setConfirming] = useState(false);
+  // تأكيد داخلي: نوافذ النظام المنبثقة لا تظهر على متصفح الهاتف
+  const executeReset = () => {
+    void (async () => {
+      try {
+        await clearAllGameData();
+        clearPersonaGenomeOverrides();
+        setConfirming(false);
+        setNotice("تم التصفير. أعد تحميل اللعبة لبدء حالة جديدة تمامًا.");
+      } catch {
+        setNotice("تعذر التصفير على هذا الجهاز.");
+      }
+    })();
   };
   return (
     <Section title="تصفير البيانات">
       <Text style={styles.curveDescription}>
         يحذف كل بيانات طرنيب من هذا الجهاز: المباراة والإعدادات والإحصاءات وتطور الشخصيات.
       </Text>
-      <DiagnosticAction label="تصفير بيانات اللعبة" destructive onPress={confirmReset} />
+      {confirming ? (
+        <>
+          <Text style={styles.curveDescription}>متأكد؟ سيُحذف كل شيء نهائيًا ولا يمكن التراجع.</Text>
+          <View style={diagnosticStyles.actions}>
+            <DiagnosticAction label="إلغاء" onPress={() => setConfirming(false)} />
+            <DiagnosticAction label="تأكيد التصفير" destructive onPress={executeReset} />
+          </View>
+        </>
+      ) : (
+        <DiagnosticAction
+          label="تصفير بيانات اللعبة"
+          destructive
+          onPress={() => {
+            setNotice(null);
+            setConfirming(true);
+          }}
+        />
+      )}
       {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
     </Section>
   );

@@ -15,11 +15,12 @@ describe("تصفير بيانات اللعبة", () => {
     expect(content).toContain("multiRemove([MATCH_KEY, SETTINGS_KEY, STATS_KEY, EVOLVED_PERSONAS_KEY])");
   });
 
-  it("شاشة الإعدادات تعرض زر تصفير بتأكيد وتعيد السجل للأصل", () => {
+  it("شاشة الإعدادات تعرض زر تصفير بتأكيد داخلي (يعمل على المتصفح) وتعيد السجل للأصل", () => {
     const content = source("app/(tabs)/settings.tsx");
-    expect(content).toContain("تصفير بيانات اللعبة؟");
+    expect(content).toContain("تأكيد التصفير");
     expect(content).toContain("clearAllGameData");
     expect(content).toContain("clearPersonaGenomeOverrides");
     expect(content).toContain("DataResetSection");
+    expect(content).not.toContain("Alert.alert");
   });
 });
