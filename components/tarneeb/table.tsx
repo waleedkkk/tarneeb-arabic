@@ -1,8 +1,8 @@
 import { Image, Modal, Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
-import { CardBack, PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
+import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
-import { cardLabel, legalCards, suitName, suitSymbol } from "@/lib/tarneeb/engine";
+import { cardLabel, legalCards, suitSymbol } from "@/lib/tarneeb/engine";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { getTrickComment, getBiddingComment, getRoundTeamStatus, type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
@@ -12,7 +12,7 @@ import { TrickHistoryModal } from "./trick-history-modal";
 import type { AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize, TableTheme } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { Easing, FadeIn, FadeOut, LinearTransition, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
 export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, cardBackPattern, cardFaceTheme, tableTheme, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; cardBackPattern: CardBackPattern; cardFaceTheme: CardFaceTheme; tableTheme: TableTheme; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean }) {
   const { width, height: windowHeight } = useWindowDimensions();
@@ -46,6 +46,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [isChatMuted, setIsChatMuted] = useState(false);
   const [showTrickHistory, setShowTrickHistory] = useState(false);
   const partnerResponseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Latest-state refs: voice/reaction effects must re-run only on their own
+  // triggers (not on every match-state update), so they read via refs.
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   let voiceLinesSetting = true;
   let soundEnabledSetting = true;
@@ -78,7 +82,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       time: now,
     };
 
-    const player = state.players?.[activeReaction.playerId];
+    const player = stateRef.current.players?.[activeReaction.playerId];
     const personaId = player?.isHuman ? "human" : player?.personaId;
     speakVoiceLine(activeReaction.text, personaId);
   }, [activeReaction, isChatMuted, speakVoiceLine]);
@@ -90,9 +94,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   }, []);
 
   useEffect(() => {
-    if (isChatMuted || !state.lastTrick || !state.players || state.players.length < 4) return;
+    const current = stateRef.current;
+    if (isChatMuted || !current.lastTrick || !current.players || current.players.length < 4) return;
     try {
-      const comment = getTrickComment(state, state.lastTrick);
+      const comment = getTrickComment(current, current.lastTrick);
       if (comment) setActiveReaction(comment);
     } catch {
       // safe fallback
@@ -100,10 +105,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   }, [state.lastTrick, isChatMuted]);
 
   const lastBid = state.bidding?.bids?.at(-1);
+  const lastBidRef = useRef(lastBid);
+  lastBidRef.current = lastBid;
   useEffect(() => {
-    if (isChatMuted || !lastBid || lastBid.bid === null || !state.players || state.players.length < 4) return;
+    const bid = lastBidRef.current;
+    const current = stateRef.current;
+    if (isChatMuted || !bid || bid.bid === null || !current.players || current.players.length < 4) return;
     try {
-      const comment = getBiddingComment(lastBid.playerId, lastBid.bid, state);
+      const comment = getBiddingComment(bid.playerId, bid.bid, current);
       if (comment) setActiveReaction(comment);
     } catch {
       // safe fallback

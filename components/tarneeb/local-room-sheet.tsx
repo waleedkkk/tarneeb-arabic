@@ -2,13 +2,13 @@ import { arabicRow } from "@/lib/rtl-style";
 import { CameraView, type BarcodeScanningResult, useCameraPermissions } from "expo-camera";
 import QRCode from "react-native-qrcode-svg";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import * as Network from "expo-network";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
-import { LOCAL_ROOM_JOIN_TIMEOUT_MS, resolveRoomInput, roomConnectionCountdownCopy, validateRoomQrData } from "@/lib/tarneeb/local-room-utils";
+import { LOCAL_ROOM_JOIN_TIMEOUT_MS, resolveRoomInput, roomConnectionCountdownCopy } from "@/lib/tarneeb/local-room-utils";
 import { partnerSeat } from "@/lib/tarneeb/local-room-plan";
 import { AI_PERSONAS } from "@/lib/tarneeb/personas";
 import type { AiPersonaId, Seat } from "@/lib/tarneeb/types";
