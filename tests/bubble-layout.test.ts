@@ -50,6 +50,10 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(content).toContain("paddingHorizontal: 3");
     expect(content).toContain("measure(");
     expect(content).toContain("clampBubbleShift");
+    expect(content).toContain("translateX: shift");
+    // ذيل بطبقتين (إطار ذهبي + أبيض) بدل المثلث الصغير غير المرئي
+    expect(content).toContain("tailDownOuter");
+    expect(content).toContain("tailSideRightOuter");
     // المقعد العلوي يسار الصورة، والجانبيان يمتدان للخارج لا فوق الأوراق
     expect(content).toContain("right: 72");
     expect(content).toContain("right: 33");

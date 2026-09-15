@@ -69,13 +69,16 @@ export const SpeechBubble = memo(function SpeechBubble({
       ? bubbleWidth - 10
       : (bubbleWidth - 12) / 2;
   const tailLeft = getBubbleTailLeft(tailBase, shift, bubbleWidth);
+  const isSideTail = position === "top";
 
   return (
     <Animated.View
       entering={FadeIn.duration(180)}
       exiting={FadeOut.duration(180)}
       pointerEvents="none"
-      style={[styles.bubbleContainer, positionStyle, { marginLeft: shift }]}
+      // الإزاحة عبر transform (لا marginLeft): الهوامش لا تحرك العنصر المثبت
+      // بـ right/left في Yoga فكانت الفقاعة تبقى خارج الشاشة
+      style={[styles.bubbleContainer, positionStyle, { transform: [{ translateX: shift }] }]}
     >
       <View
         ref={boxRef}
@@ -86,10 +89,16 @@ export const SpeechBubble = memo(function SpeechBubble({
           {emoji ? <Text style={styles.bubbleEmoji}>{emoji} </Text> : null}
           {text}
         </Text>
-        {position === "top" ? (
-          <View style={[styles.tailSideRight, { left: tailLeft }]} />
+        {isSideTail ? (
+          <>
+            <View style={[styles.tailSideRightOuter, { left: tailLeft }]} />
+            <View style={[styles.tailSideRightInner, { left: tailLeft + 2.5 }]} />
+          </>
         ) : (
-          <View style={[styles.tailDown, { left: tailLeft }]} />
+          <>
+            <View style={[styles.tailDownOuter, { left: tailLeft - 1.5 }]} />
+            <View style={[styles.tailDownInner, { left: tailLeft }]} />
+          </>
         )}
       </View>
     </Animated.View>
@@ -151,27 +160,52 @@ const styles = StyleSheet.create({
     textAlign: "center",
     writingDirection: "rtl",
   },
-  tailDown: {
+  tailDownOuter: {
+    position: "absolute",
+    bottom: -9,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 9,
+    borderRightWidth: 9,
+    borderTopWidth: 9,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderTopColor: "#D4AF37",
+  },
+  tailDownInner: {
     position: "absolute",
     bottom: -6,
     width: 0,
     height: 0,
-    borderLeftWidth: 6,
-    borderRightWidth: 6,
-    borderTopWidth: 6,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderTopWidth: 7,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
     borderTopColor: "#FFFDF6",
   },
-  tailSideRight: {
+  tailSideRightOuter: {
     position: "absolute",
     top: "50%",
-    marginTop: -5,
+    marginTop: -8,
     width: 0,
     height: 0,
-    borderTopWidth: 5,
-    borderBottomWidth: 5,
-    borderLeftWidth: 6,
+    borderTopWidth: 8,
+    borderBottomWidth: 8,
+    borderLeftWidth: 10,
+    borderTopColor: "transparent",
+    borderBottomColor: "transparent",
+    borderLeftColor: "#D4AF37",
+  },
+  tailSideRightInner: {
+    position: "absolute",
+    top: "50%",
+    marginTop: -6,
+    width: 0,
+    height: 0,
+    borderTopWidth: 6,
+    borderBottomWidth: 6,
+    borderLeftWidth: 7,
     borderTopColor: "transparent",
     borderBottomColor: "transparent",
     borderLeftColor: "#FFFDF6",
