@@ -121,6 +121,16 @@ export async function clearStoredStats(): Promise<void> {
   }
 }
 
+/** تصفير شامل: مباراة + إعدادات + إحصاءات + جينومات متطورة (حالة تثبيت جديد). */
+export async function clearAllGameData(): Promise<void> {
+  try {
+    await AsyncStorage.multiRemove([MATCH_KEY, SETTINGS_KEY, STATS_KEY, EVOLVED_PERSONAS_KEY]);
+  } catch {
+    // يُبلَّغ الفشل من الواجهة عند الحاجة بدل كتمه هنا.
+    throw new Error("clearAllGameData failed");
+  }
+}
+
 export interface EvolvedPersonaRecord {
   genome: PersonaGenome;
   generation: number;

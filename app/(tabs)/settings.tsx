@@ -1,13 +1,14 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useEffect, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
+import { clearAllGameData } from "@/lib/tarneeb/storage";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
-import { AVAILABLE_AI_PERSONAS, getAiPersona } from "@/lib/tarneeb/personas";
+import { AVAILABLE_AI_PERSONAS, clearPersonaGenomeOverrides, getAiPersona } from "@/lib/tarneeb/personas";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TableTheme, TurnTimerSeconds } from "@/lib/tarneeb/types";
 
@@ -383,6 +384,8 @@ export default function SettingsScreen() {
 
             <DiagnosticPanel />
 
+            <DataResetSection />
+
             <View style={styles.note}>
               <Text style={styles.noteTitle}>اللعب الجماعي</Text>
               <Text style={styles.noteText}>
@@ -532,6 +535,43 @@ function DiagnosticPanel() {
       {entries.length > 0 && (
         <DiagnosticAction label="مسح السجل" destructive onPress={() => { void clear(); }} />
       )}
+      {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
+    </Section>
+  );
+}
+
+function DataResetSection() {
+  const [notice, setNotice] = useState<string | null>(null);
+  const confirmReset = () => {
+    Alert.alert(
+      "تصفير بيانات اللعبة؟",
+      "سيحذف المباراة المحفوظة والإعدادات والإحصاءات وتطور الشخصيات نهائيًا من هذا الجهاز.",
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "تصفير",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              try {
+                await clearAllGameData();
+                clearPersonaGenomeOverrides();
+                setNotice("تم التصفير. أعد تحميل اللعبة لبدء حالة جديدة تمامًا.");
+              } catch {
+                setNotice("تعذر التصفير على هذا الجهاز.");
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+  return (
+    <Section title="تصفير البيانات">
+      <Text style={styles.curveDescription}>
+        يحذف كل بيانات طرنيب من هذا الجهاز: المباراة والإعدادات والإحصاءات وتطور الشخصيات.
+      </Text>
+      <DiagnosticAction label="تصفير بيانات اللعبة" destructive onPress={confirmReset} />
       {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
     </Section>
   );
