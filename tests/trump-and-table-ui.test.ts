@@ -40,4 +40,21 @@ describe("تحسينات واجهة الطرنيب والطاولة", () => {
     expect(Number.isFinite(trickZ)).toBe(true);
     expect(trickZ).toBeGreaterThan(seatZ);
   });
+
+  it("يباعد مقاعد الخصوم عن الوسط ويقرّب أوراق اللمّة من بعضها", () => {
+    const content = source("components/tarneeb/table.tsx");
+    // المقعد العلوي ملاصق للحافة العليا والجانبيان مدفوعان للخارج
+    expect(content).toContain("top: { top: 0,");
+    expect(content).toContain("left: { left: -8,");
+    expect(content).toContain("right: { right: -8,");
+    // أوراق اللمّة الأربع مشدودة نحو الوسط (أبعد عن الحواف من القيم السابقة 26/6/10)
+    const playTop = Number(content.match(/playTop:\s*\{\s*top:\s*(\d+)/)?.[1]);
+    const playBottom = Number(content.match(/playBottom:\s*\{\s*bottom:\s*(\d+)/)?.[1]);
+    const playLeft = Number(content.match(/playLeft:\s*\{\s*left:\s*(\d+)/)?.[1]);
+    const playRight = Number(content.match(/playRight:\s*\{\s*right:\s*(\d+)/)?.[1]);
+    expect(playTop).toBeGreaterThan(26);
+    expect(playBottom).toBeGreaterThan(6);
+    expect(playLeft).toBeGreaterThan(10);
+    expect(playRight).toBeGreaterThan(10);
+  });
 });
