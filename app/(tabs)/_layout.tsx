@@ -7,7 +7,7 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
   return (
-    <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: "#E3B341", tabBarInactiveTintColor: "#B4D6C7", tabBarStyle: { height: 58 + bottomPadding, paddingTop: 7, paddingBottom: bottomPadding, backgroundColor: "#0E3B2E", borderTopColor: "#16624A" }, tabBarLabelStyle: { fontSize: 11, fontWeight: "700" } }}>
+    <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: "#E3B341", tabBarInactiveTintColor: "#B4D6C7", tabBarStyle: { height: 58 + bottomPadding, paddingTop: 7, paddingBottom: bottomPadding, backgroundColor: "#0E3B2E", borderTopColor: "#16624A", direction: "rtl" }, tabBarLabelStyle: { fontSize: 11, fontWeight: "700" } }}>
       <Tabs.Screen name="index" options={{ title: "اللعبة", tabBarIcon: ({ color }) => <TabIcon name="cards" color={color} /> }} />
       <Tabs.Screen name="stats" options={{ title: "الإحصاءات", tabBarIcon: ({ color }) => <TabIcon name="chart" color={color} /> }} />
       <Tabs.Screen name="rules" options={{ title: "القواعد", tabBarIcon: ({ color }) => <TabIcon name="book" color={color} /> }} />

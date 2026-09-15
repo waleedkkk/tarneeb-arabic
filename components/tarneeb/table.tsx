@@ -205,7 +205,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               <Text style={styles.emoteButtonText}>{isChatMuted ? "🔇" : "🔊"}</Text>
             </TouchableOpacity>
             <View style={styles.cardCountPill}>
-              <Text style={styles.cardCountText}>🏆 {tricksBySeat[0]}</Text>
+              <Text style={styles.cardCountText}>{tricksBySeat[0]}</Text>
             </View>
             <TurnTimerBadge />
             {humanTurn && <Text style={[styles.handHint, largeText && styles.handHintLarge]}>دورك للعب</Text>}
@@ -401,7 +401,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           </Text>
         </View>
         <View style={styles.cardCountPill}>
-          <Text style={styles.cardCountText}>🏆 {tricksWon}</Text>
+          <Text style={styles.cardCountText}>{tricksWon}</Text>
         </View>
       </View>
 
@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
   crestSuitRed: { color: "#EF4444" },
   crestBidText: { color: "#F5D889", fontSize: 10, fontWeight: "900", marginTop: 1, writingDirection: "rtl" },
   crestBidTextLarge: { fontSize: 11 },
-  crestBidderText: { color: "#B4D6C7", fontSize: 8, fontWeight: "700", marginTop: 1, writingDirection: "rtl" },
+  crestBidderText: { color: "#B4D6C7", fontSize: 10, fontWeight: "700", marginTop: 1, writingDirection: "rtl" },
   scorePod: { flex: 1, flexShrink: 1, minWidth: 62, maxWidth: 90, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(14, 59, 46, 0.65)", borderRadius: 13, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.32)", paddingVertical: 4, paddingHorizontal: 6 },
   scorePodLabel: { color: "#D4AF37", fontSize: 11, fontWeight: "800", writingDirection: "rtl", marginBottom: 2 },
   scorePodLabelLarge: { fontSize: 12 },
@@ -550,8 +550,8 @@ const styles = StyleSheet.create({
   nameRow: { alignItems: "center", justifyContent: "center", paddingHorizontal: 7, paddingVertical: 1.5, backgroundColor: "rgba(10, 38, 29, 0.9)", borderRadius: 8, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   playerName: { color: "#FFF8E7", fontWeight: "800", fontSize: 10, writingDirection: "rtl", textAlign: "center" },
   playerNameLarge: { fontSize: 11 },
-  cardCountPill: { paddingHorizontal: 5, paddingVertical: 1.5, backgroundColor: "#E3B341", borderRadius: 7 },
-  cardCountText: { color: "#173C2F", fontSize: 9, fontWeight: "900" },
+  cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: "#E3B341", borderRadius: 7, alignItems: "center", justifyContent: "center" },
+  cardCountText: { color: "#173C2F", fontSize: 12, fontWeight: "900" },
   compassRing: { position: "absolute", width: 190, height: 190, alignItems: "center", justifyContent: "center" },
   compassCircle: { position: "absolute", width: 180, height: 180, borderRadius: 90, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(227, 179, 65, 0.25)" },
   compassPoint: { position: "absolute", fontSize: 10, fontWeight: "800", color: "rgba(227, 179, 65, 0.5)" },

@@ -34,4 +34,12 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
       expect(icons).toContain(`name === "${name}"`);
     }
   });
+
+  it("يثبّت اتجاه RTL لشريط التبويب مركزيًا (اللعبة أقصى اليمين)", () => {
+    const layout = source("app/(tabs)/_layout.tsx");
+    expect(layout).toContain('direction: "rtl"');
+    // الترتيب المعلن ثابت: اللعبة أولًا (تظهر أقصى اليمين مع RTL)
+    const order = ["index", "stats", "rules", "settings"].map((name) => layout.indexOf(`name="${name}"`));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
 });

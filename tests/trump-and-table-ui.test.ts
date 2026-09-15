@@ -32,8 +32,7 @@ describe("تحسينات واجهة الطرنيب والطاولة", () => {
     expect(trumpSection).toContain("MatchLogButton");
   });
 
-  it("يرسم منطقة اللمّة فوق مقاعد الخصوم حتى لا تغطي رزمهم الأوراق الملعوبة", () => {
-    const content = source("components/tarneeb/table.tsx");
+  it("يرسم منطقة اللمّة فوق مقاعد الخصوم حتى لا تغطي رزمهم الأوراق الملعوبة", () => {    const content = source("components/tarneeb/table.tsx");
     const seatZ = Number(content.match(/playerSeat:\s*\{[\s\S]*?zIndex:\s*(\d+)/)?.[1]);
     const trickZ = Number(content.match(/trickArea:\s*\{[\s\S]*?zIndex:\s*(\d+)/)?.[1]);
     expect(Number.isFinite(seatZ)).toBe(true);
@@ -56,5 +55,12 @@ describe("تحسينات واجهة الطرنيب والطاولة", () => {
     expect(playBottom).toBeGreaterThan(6);
     expect(playLeft).toBeGreaterThan(10);
     expect(playRight).toBeGreaterThan(10);
+  });
+
+  it("يكبّر اسم صاحب الطلب وعدادات اللمم بلا إيموجي", () => {
+    const content = source("components/tarneeb/table.tsx");
+    expect(content).toContain('crestBidderText: { color: "#B4D6C7", fontSize: 10,');
+    expect(content).not.toContain("🏆");
+    expect(content).toContain('cardCountText: { color: "#173C2F", fontSize: 12,');
   });
 });
