@@ -6,8 +6,7 @@ import { cardLabel, legalCards, suitSymbol } from "@/lib/tarneeb/engine";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { getTrickComment, getBiddingComment, getRoundTeamStatus, type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
-import { useGame, useTurnTimer } from "@/lib/tarneeb/game-context";
-import { useVoiceLines } from "@/lib/tarneeb/use-voice-lines";
+import { useTurnTimer } from "@/lib/tarneeb/game-context";
 import { TrickHistoryModal } from "./trick-history-modal";
 import type { AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize, TableTheme } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
@@ -46,46 +45,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [isChatMuted, setIsChatMuted] = useState(false);
   const [showTrickHistory, setShowTrickHistory] = useState(false);
   const partnerResponseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Latest-state refs: voice/reaction effects must re-run only on their own
-  // triggers (not on every match-state update), so they read via refs.
+  // Latest-state ref: reaction effects must re-run only on their own
+  // triggers (not on every match-state update), so they read via ref.
   const stateRef = useRef(state);
   stateRef.current = state;
-
-  let voiceLinesSetting = true;
-  let soundEnabledSetting = true;
-  try {
-    const game = useGame();
-    voiceLinesSetting = game.settings.voiceLinesEnabled ?? true;
-    soundEnabledSetting = game.settings.soundEnabled ?? true;
-  } catch {
-    // Fallback if rendered outside GameContext
-  }
-  const isVoiceEnabled = Boolean(soundEnabledSetting && voiceLinesSetting && !isChatMuted);
-  const { speak: speakVoiceLine } = useVoiceLines(isVoiceEnabled);
-  const lastSpokenReactionRef = useRef<{ playerId: number; text: string; time: number } | null>(null);
-
-  useEffect(() => {
-    if (!activeReaction || isChatMuted) return;
-    const now = Date.now();
-    const last = lastSpokenReactionRef.current;
-    if (
-      last &&
-      last.playerId === activeReaction.playerId &&
-      last.text === activeReaction.text &&
-      now - last.time < 3500
-    ) {
-      return;
-    }
-    lastSpokenReactionRef.current = {
-      playerId: activeReaction.playerId,
-      text: activeReaction.text,
-      time: now,
-    };
-
-    const player = stateRef.current.players?.[activeReaction.playerId];
-    const personaId = player?.isHuman ? "human" : player?.personaId;
-    speakVoiceLine(activeReaction.text, personaId);
-  }, [activeReaction, isChatMuted, speakVoiceLine]);
 
   useEffect(() => {
     return () => {

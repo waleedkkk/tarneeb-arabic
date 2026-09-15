@@ -144,7 +144,6 @@ export interface GameSettings {
   tableTextSize: TableTextSize;
   opponentCardDensity: OpponentCardDensity;
   turnTimerSeconds: TurnTimerSeconds;
-  voiceLinesEnabled: boolean;
 }
 
 export type TarneebRuleset = "tarneeb31" | "tarneeb41" | "tarneeb61";

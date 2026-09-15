@@ -331,12 +331,6 @@ export default function SettingsScreen() {
                 value={settings.soundEnabled}
                 onChange={(soundEnabled) => updateSettings({ soundEnabled })}
               />
-              <ToggleRow
-                label="أصوات الحوارات التعبيرية (Voice Lines)"
-                description="نطق صوتي تفاعلي لكل شخصية ذكاء اصطناعي وتفاعلات اللاعب."
-                value={settings.voiceLinesEnabled ?? true}
-                onChange={(voiceLinesEnabled) => updateSettings({ voiceLinesEnabled })}
-              />
             </Section>
 
             <Section title="صوت اللعبة">
