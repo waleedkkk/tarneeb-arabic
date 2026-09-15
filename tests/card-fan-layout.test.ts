@@ -45,17 +45,24 @@ describe("balanced card hand layout", () => {
     expect(left.rotation).toBe(-right.rotation);
   });
 
-  it("centers a smaller hand while allowing a full hand to use the available fan width", () => {
+  it("spreads any hand size across the same full fan width", () => {
     const fewFirst = getBalancedFanCardPosition(0, 5, 340);
     const fewLast = getBalancedFanCardPosition(4, 5, 340);
     const fullFirst = getBalancedFanCardPosition(0, 13, 340);
     const fullLast = getBalancedFanCardPosition(12, 13, 340);
+    const single = getBalancedFanCardPosition(0, 1, 340);
 
-    expect(fewFirst.left).toBeGreaterThan(0);
-    expect(fewLast.left + 72).toBeLessThan(340);
-    expect(fewFirst.left).toBe(340 - (fewLast.left + 72));
+    // أي عدد أوراق يغطي نفس العرض الكامل من الطرف إلى الطرف
+    expect(fewFirst.left).toBe(0);
+    expect(fewLast.left + 72).toBe(340);
     expect(fullFirst.left).toBe(0);
     expect(fullLast.left + 72).toBe(340);
+    // الورقة الوحيدة المتبقية في الوسط
+    expect(single.left).toBe((340 - 72) / 2);
+    // الخطوة تكبر كلما قل العدد: لا تتقارب الأوراق بعد كل رمية
+    const fewStep = (fewLast.left - fewFirst.left) / 4;
+    const fullStep = (fullLast.left - fullFirst.left) / 12;
+    expect(fewStep).toBeGreaterThan(fullStep);
   });
 
   it("reserves room for larger readable cards while keeping a full hand inside both fan sizes", () => {
@@ -89,8 +96,13 @@ describe("balanced card hand layout", () => {
     expect(getFanEdgeHitSlop(0, 13, false)).toBeUndefined();
   });
 
-  it("uses an achievable upward release threshold for card drag and drop", () => {
-    expect(getCardDragDropThreshold(true)).toBe(8);
+  it("spans the full viewport width without a cap on wide screens", () => {
+    expect(getResponsiveFanMetrics(500)).toMatchObject({ fanWidth: 456, compact: false });
+    expect(getResponsiveFanMetrics(412, true)).toMatchObject({ fanWidth: 388, compact: true });
+    expect(getResponsiveFanMetrics(360, true)).toMatchObject({ fanWidth: 336, compact: true });
+  });
+
+  it("uses an achievable upward release threshold for card drag and drop", () => {    expect(getCardDragDropThreshold(true)).toBe(8);
     expect(getCardDragDropThreshold(false)).toBe(12);
     expect(isCardDragDrop(-8, true)).toBe(true);
     expect(isCardDragDrop(-7, true)).toBe(false);

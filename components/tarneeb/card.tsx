@@ -35,7 +35,10 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
     flip.value = dealFlip ? 0 : 1;
     reveal.value = withDelay(entranceDelay, withTiming(1, { duration: (compact ? 190 : 260) * motion, easing: Easing.out(Easing.cubic) }));
     if (dealFlip) flip.value = withDelay(entranceDelay + 45 * motion, withTiming(1, { duration: (compact ? 210 : 270) * motion, easing: Easing.inOut(Easing.cubic) }));
-  }, [animationSpeed, compact, dealFlip, entranceDelay, flip, motion, reveal]);
+    // يعمل عند التركيب فقط: بعد لعب ورقة تتغير فهارس البطاقات المتبقية
+    // (ومنها entranceDelay) ويجب ألا يعيد ذلك تشغيل الظهور لها.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     lift.value = withTiming(selected ? -8 : 0, { duration: 150 * motion, easing: Easing.out(Easing.cubic) });

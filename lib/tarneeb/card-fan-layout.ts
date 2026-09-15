@@ -9,7 +9,6 @@ export interface FanCardPosition {
 
 const STANDARD_CARD_FOOTPRINT = 72;
 const COMPACT_CARD_FOOTPRINT = 58;
-const MAX_FAN_WIDTH = 340;
 
 export interface ResponsiveFanMetrics {
   fanWidth: number;
@@ -19,16 +18,14 @@ export interface ResponsiveFanMetrics {
 }
 
 /**
- * Keeps the complete hand within narrow phone screens. Compact cards retain a
- * 54px visual width plus their touch margin, while regular cards are used when
- * there is room for the full 68px card treatment.
+ * The fan always spans the full available width edge to edge. Callers pass the
+ * viewport width and the metrics derive everything from it — no width cap.
  */
 export function getResponsiveFanMetrics(viewportWidth: number, compactLayout = false): ResponsiveFanMetrics {
   const compact = compactLayout || viewportWidth < 344;
   const cardFootprint = compact ? COMPACT_CARD_FOOTPRINT : STANDARD_CARD_FOOTPRINT;
   const horizontalInset = compact ? 24 : 44;
-  const availableWidth = Math.max(viewportWidth - horizontalInset, cardFootprint);
-  const fanWidth = Math.min(availableWidth, MAX_FAN_WIDTH);
+  const fanWidth = Math.max(viewportWidth - horizontalInset, cardFootprint);
 
   return {
     fanWidth,
@@ -67,9 +64,12 @@ export function isCardDragDrop(translationY: number, compact: boolean) {
 }
 
 /**
- * Returns a balanced fan: both sides begin at the same baseline, while the
- * center rises gently to form an even arc. Cards retain symmetric rotation
- * and left-to-right stacking so their exposed edges stay easy to select.
+ * Returns a full-width fan: cards always spread across the entire usable width
+ * edge to edge, whatever the current hand size is. The step between cards is
+ * recomputed from the live card count, so 13, 10, 5 or a single remaining card
+ * all cover the same full width instead of clustering toward the center.
+ * Touch targets follow the same geometry: each card's exposed strip maps
+ * exactly to its slot, so taps never land on a neighbor.
  */
 export function getBalancedFanCardPosition(
   index: number,
@@ -83,11 +83,9 @@ export function getBalancedFanCardPosition(
   const safeIndex = Math.min(Math.max(index, 0), cardCount - 1);
   const progress = cardCount === 1 ? 0.5 : safeIndex / (cardCount - 1);
   const usableWidth = Math.max(fanWidth - cardFootprint, 0);
-  const naturalStep = compact ? 20 : 28;
-  const spreadWidth = Math.min(usableWidth, Math.max(0, (cardCount - 1) * naturalStep));
   const left = cardCount === 1
     ? usableWidth / 2
-    : (usableWidth - spreadWidth) / 2 + progress * spreadWidth;
+    : progress * usableWidth;
   const baseline = compact ? 2 : 4;
   const curve = {
     gentle: { lift: 4, rotation: 2 },

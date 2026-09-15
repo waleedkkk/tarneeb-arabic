@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { PlayingCard } from "./card";
 import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics } from "@/lib/tarneeb/card-fan-layout";
@@ -82,44 +82,32 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   onDragStateChange?: (dragging: boolean) => void;
   onPlay?: () => void;
 }) {
-  const departure = useSharedValue(0);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
   const dragLift = useSharedValue(0);
-  const [departing, setDeparting] = useState(false);
   const [pressTick, setPressTick] = useState(0);
   const dropThreshold = getCardDragDropThreshold(compact);
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
 
-  const finishDeparture = () => {
-    setDeparting(false);
-    onPlay?.();
-  };
+  // اللعب فوري بلا مؤثر مغادرة: الورقة تختفي من اليد وتظهر على الطاولة مباشرة.
   const playCard = () => {
-    if (!onPlay || departing) return;
-    setDeparting(true);
-    departure.value = withSequence(
-      withTiming(0.34, { duration: 95 * motion, easing: Easing.out(Easing.cubic) }),
-      withTiming(1, { duration: 190 * motion, easing: Easing.in(Easing.cubic) }, (finished) => {
-        if (finished) runOnJS(finishDeparture)();
-      }),
-    );
+    onPlay?.();
   };
   const notifyDragState = (dragging: boolean) => onDragStateChange?.(dragging);
   const bumpPressSignal = () => setPressTick((tick) => tick + 1);
-  const departureStyle = useAnimatedStyle(() => ({
-    opacity: 1 - departure.value * 0.62,
+  const dragStyle = useAnimatedStyle(() => ({
+    opacity: 1,
     transform: [
-      { translateX: dragX.value + position.rotation * departure.value * 0.45 },
-      { translateY: dragY.value - 20 * Math.min(departure.value / 0.34, 1) - 38 * departure.value },
-      { scale: 1 + dragLift.value * 0.06 + departure.value * 0.08 },
-      { rotate: `${position.rotation * (1 - departure.value * 0.55)}deg` },
+      { translateX: dragX.value },
+      { translateY: dragY.value },
+      { scale: 1 + dragLift.value * 0.06 },
+      { rotate: `${position.rotation}deg` },
     ],
     zIndex: dragLift.value > 0.01 ? 9999 : (disabled ? position.zIndex : position.zIndex + 100),
     elevation: dragLift.value > 0.01 ? 60 : (disabled ? 2 : 8),
   }));
   const drag = Gesture.Pan()
-    .enabled(Boolean(onPlay) && dragEnabled && !disabled && !departing)
+    .enabled(Boolean(onPlay) && dragEnabled && !disabled)
     .activeOffsetY([-8, 8])
     .onBegin(() => {
       dragLift.value = withTiming(1, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
@@ -157,7 +145,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   // يُدار النقر والسحب عبر GestureDetector واحد. لا نمرر onPress إلى
   // PlayingCard كي لا تختلط Pressable الداخلية مع RNGH على Android الحقيقي.
   const tap = Gesture.Tap()
-    .enabled(Boolean(onPlay) && !disabled && !departing)
+    .enabled(Boolean(onPlay) && !disabled)
     .maxDuration(400)
     .hitSlop(hitSlop)
     .onBegin(() => {
@@ -169,10 +157,10 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   const composedGesture = Gesture.Race(drag, tap);
 
   return (
-    <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, departureStyle]}>
+    <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, dragStyle]}>
       <GestureDetector gesture={composedGesture}>
         <View collapsable={false}>
-          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled || departing} edgeFeedback={edgeFeedback} pressSignal={pressTick} />
+          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} />
         </View>
       </GestureDetector>
     </Animated.View>

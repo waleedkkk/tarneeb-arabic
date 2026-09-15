@@ -54,7 +54,7 @@ export const SpeechBubble = memo(function SpeechBubble({
       pointerEvents="none"
       style={[styles.bubbleContainer, positionStyle, { maxWidth: maxBubbleWidth }]}
     >
-      <View style={[styles.bubbleBox, alignStyle, { maxWidth: maxBubbleWidth }]}>
+      <View style={[styles.bubbleBox, alignStyle, { width: maxBubbleWidth }]}>
         <Text style={styles.bubbleText}>
           {emoji ? <Text style={styles.bubbleEmoji}>{emoji} </Text> : null}
           {text}
