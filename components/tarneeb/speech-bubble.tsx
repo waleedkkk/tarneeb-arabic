@@ -69,6 +69,9 @@ export const SpeechBubble = memo(function SpeechBubble({
       ? bubbleWidth - 10
       : (bubbleWidth - 12) / 2;
   const tailLeft = getBubbleTailLeft(tailBase, shift, bubbleWidth);
+  // ذيل الشريك الجانبي يبرز خارج حافة الصندوق (مثل ذيول الأسفل) وإلا اندمج
+  // مع الحافة ولم يُرَ؛ يُثبّت قرب الحافة اليمنى مع تعويض الإزاحة
+  const sideTailLeft = Math.min(bubbleWidth - 4, Math.max(10, bubbleWidth - 4 - shift));
   const isSideTail = position === "top";
 
   return (
@@ -91,8 +94,8 @@ export const SpeechBubble = memo(function SpeechBubble({
         </Text>
         {isSideTail ? (
           <>
-            <View style={[styles.tailSideRightOuter, { left: tailLeft }]} />
-            <View style={[styles.tailSideRightInner, { left: tailLeft + 2.5 }]} />
+            <View style={[styles.tailSideRightOuter, { left: sideTailLeft }]} />
+            <View style={[styles.tailSideRightInner, { left: sideTailLeft + 3 }]} />
           </>
         ) : (
           <>
@@ -113,7 +116,7 @@ const styles = StyleSheet.create({
   bubbleTop: {
     // يسار صورة الشريك (زاوية فارغة فوق الطاولة) بدل التمدد فوق الأوراق
     top: 8,
-    right: 72,
+    right: 64,
     alignItems: "flex-start",
   },
   bubbleLeft: {
@@ -187,12 +190,12 @@ const styles = StyleSheet.create({
   tailSideRightOuter: {
     position: "absolute",
     top: "50%",
-    marginTop: -8,
+    marginTop: -9,
     width: 0,
     height: 0,
-    borderTopWidth: 8,
-    borderBottomWidth: 8,
-    borderLeftWidth: 10,
+    borderTopWidth: 9,
+    borderBottomWidth: 9,
+    borderLeftWidth: 12,
     borderTopColor: "transparent",
     borderBottomColor: "transparent",
     borderLeftColor: "#D4AF37",
@@ -200,12 +203,12 @@ const styles = StyleSheet.create({
   tailSideRightInner: {
     position: "absolute",
     top: "50%",
-    marginTop: -6,
+    marginTop: -6.5,
     width: 0,
     height: 0,
-    borderTopWidth: 6,
-    borderBottomWidth: 6,
-    borderLeftWidth: 7,
+    borderTopWidth: 6.5,
+    borderBottomWidth: 6.5,
+    borderLeftWidth: 8.5,
     borderTopColor: "transparent",
     borderBottomColor: "transparent",
     borderLeftColor: "#FFFDF6",

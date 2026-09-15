@@ -55,8 +55,10 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(content).toContain("tailDownOuter");
     expect(content).toContain("tailSideRightOuter");
     // المقعد العلوي يسار الصورة، والجانبيان يمتدان للخارج لا فوق الأوراق
-    expect(content).toContain("right: 72");
+    expect(content).toContain("right: 64");
     expect(content).toContain("right: 33");
     expect(content).toContain("left: 33");
+    // ذيل الشريك الجانبي يبرز خارج الحافة ليُرى
+    expect(content).toContain("sideTailLeft");
   });
 });
