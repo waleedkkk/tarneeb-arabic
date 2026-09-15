@@ -45,21 +45,23 @@ describe("balanced card hand layout", () => {
     expect(left.rotation).toBe(-right.rotation);
   });
 
-  it("spreads any hand size across the same full fan width", () => {
+  it("clusters a small hand in the center while a full hand spans the fan", () => {
     const fewFirst = getBalancedFanCardPosition(0, 5, 340);
     const fewLast = getBalancedFanCardPosition(4, 5, 340);
     const fullFirst = getBalancedFanCardPosition(0, 13, 340);
     const fullLast = getBalancedFanCardPosition(12, 13, 340);
     const single = getBalancedFanCardPosition(0, 1, 340);
 
-    // أي عدد أوراق يغطي نفس العرض الكامل من الطرف إلى الطرف
-    expect(fewFirst.left).toBe(0);
-    expect(fewLast.left + 72).toBe(340);
+    // اليد الكاملة تغطي العرض الكامل من الطرف إلى الطرف
     expect(fullFirst.left).toBe(0);
     expect(fullLast.left + 72).toBe(340);
+    // الأوراق القليلة تتجمع في الوسط بمسافات صغيرة بدل التفرق
+    expect(fewFirst.left).toBeGreaterThan(0);
+    expect(fewLast.left + 72).toBeLessThan(340);
+    expect(fewFirst.left).toBe(340 - (fewLast.left + 72));
     // الورقة الوحيدة المتبقية في الوسط
     expect(single.left).toBe((340 - 72) / 2);
-    // الخطوة تكبر كلما قل العدد: لا تتقارب الأوراق بعد كل رمية
+    // خطوة الأوراق القليلة أوسع (أسهل لمسًا) دون تفرق زائد
     const fewStep = (fewLast.left - fewFirst.left) / 4;
     const fullStep = (fullLast.left - fullFirst.left) / 12;
     expect(fewStep).toBeGreaterThan(fullStep);

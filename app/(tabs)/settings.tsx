@@ -3,7 +3,6 @@ import { ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } f
 import { useEffect, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
@@ -16,14 +15,14 @@ type SettingsTabId = "game" | "appearance" | "audio" | "advanced";
 interface SettingsTabConfig {
   id: SettingsTabId;
   label: string;
-  icon: keyof typeof MaterialIcons.glyphMap;
+  icon: string;
 }
 
 const SETTINGS_TABS: SettingsTabConfig[] = [
-  { id: "game", label: "اللعب والخصوم", icon: "group" },
-  { id: "appearance", label: "المظهر والطاولة", icon: "palette" },
-  { id: "audio", label: "الصوت والحركة", icon: "volume-up" },
-  { id: "advanced", label: "متقدم ونظام", icon: "tune" },
+  { id: "game", label: "اللعب والخصوم", icon: "👥" },
+  { id: "appearance", label: "المظهر والطاولة", icon: "🎨" },
+  { id: "audio", label: "الصوت والحركة", icon: "🔊" },
+  { id: "advanced", label: "متقدم ونظام", icon: "🧰" },
 ];
 
 const CARD_FAN_CURVES: { value: CardFanCurve; label: string }[] = [
@@ -119,11 +118,7 @@ export default function SettingsScreen() {
                 onPress={() => setActiveTab(tab.id)}
                 style={[styles.tabButton, isActive && styles.tabButtonActive]}
               >
-                <MaterialIcons
-                  name={tab.icon}
-                  size={18}
-                  color={isActive ? "#17211D" : "#B4D6C7"}
-                />
+                <Text style={styles.settingsTabIcon}>{tab.icon}</Text>
                 <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
                   {tab.label}
                 </Text>
@@ -597,6 +592,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     writingDirection: "rtl",
+  },
+  settingsTabIcon: {
+    fontSize: 18,
+    lineHeight: 22,
   },
   tabTextActive: {
     color: "#17211D",

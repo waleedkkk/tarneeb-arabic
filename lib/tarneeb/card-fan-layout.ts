@@ -64,10 +64,11 @@ export function isCardDragDrop(translationY: number, compact: boolean) {
 }
 
 /**
- * Returns a full-width fan: cards always spread across the entire usable width
- * edge to edge, whatever the current hand size is. The step between cards is
- * recomputed from the live card count, so 13, 10, 5 or a single remaining card
- * all cover the same full width instead of clustering toward the center.
+ * Returns a hybrid fan: a full hand spreads across the entire usable width edge
+ * to edge (maximum spacing, minimum overlap for accurate taps), while a small
+ * remaining hand stays clustered in the center with a tight fixed step instead
+ * of stretching apart. The step is recomputed from the live card count on every
+ * render, capped so few cards never drift wide.
  * Touch targets follow the same geometry: each card's exposed strip maps
  * exactly to its slot, so taps never land on a neighbor.
  */
@@ -83,9 +84,12 @@ export function getBalancedFanCardPosition(
   const safeIndex = Math.min(Math.max(index, 0), cardCount - 1);
   const progress = cardCount === 1 ? 0.5 : safeIndex / (cardCount - 1);
   const usableWidth = Math.max(fanWidth - cardFootprint, 0);
+  // خطوة قصوى ثابتة: اليد الكاملة تأخذ العرض المتاح كله، والقليلة تتجمع وسطًا.
+  const maxStep = compact ? 24 : 32;
+  const spreadWidth = Math.min(usableWidth, Math.max(0, (cardCount - 1) * maxStep));
   const left = cardCount === 1
     ? usableWidth / 2
-    : progress * usableWidth;
+    : (usableWidth - spreadWidth) / 2 + progress * spreadWidth;
   const baseline = compact ? 2 : 4;
   const curve = {
     gentle: { lift: 4, rotation: 2 },
