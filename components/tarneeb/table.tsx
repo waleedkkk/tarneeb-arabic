@@ -7,6 +7,8 @@ import { getAiPersona } from "@/lib/tarneeb/personas";
 import { getTrickComment, getBiddingComment, getRoundTeamStatus, type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
+import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
+import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
 import type { AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize, TableTheme } from "@/lib/tarneeb/types";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -420,6 +422,23 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
 });
 
 function PersonaInfoCard({ persona, onClose }: { persona: ReturnType<typeof getAiPersona> | null; onClose: () => void }) {
+  const [evolution, setEvolution] = useState<EvolvedPersonaRecord | null | undefined>(undefined);
+  useEffect(() => {
+    let mounted = true;
+    setEvolution(undefined);
+    if (!persona) return;
+    loadEvolvedPersonas()
+      .then((stored) => {
+        if (mounted) setEvolution(stored[persona.id] ?? null);
+      })
+      .catch(() => {
+        if (mounted) setEvolution(null);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [persona]);
+  const summary = evolution === undefined ? null : formatEvolutionSummary(evolution);
   return (
     <Modal visible={persona !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.personaModal}>
@@ -434,6 +453,13 @@ function PersonaInfoCard({ persona, onClose }: { persona: ReturnType<typeof getA
               </View>
             </View>
             <View style={styles.personaTendencyPill}><Text style={styles.personaTendencyText}>أسلوب اللعب: {persona.tendency}</Text></View>
+            {summary && (
+              <View style={styles.evolutionSection}>
+                <Text style={styles.evolutionTitle}>التطور الذاتي</Text>
+                <Text style={styles.evolutionLine}>{summary.generationLine}{summary.fitnessLine ? ` · ${summary.fitnessLine}` : ""}</Text>
+                {summary.statusLine && <Text style={styles.evolutionLine}>{summary.statusLine}</Text>}
+              </View>
+            )}
             <Text style={styles.personaCardDescription}>{persona.description}</Text>
             <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إغلاق بطاقة تعريف الخصم" onPress={onClose} style={styles.personaCloseButton}>
               <Text style={styles.personaCloseText}>إغلاق</Text>
@@ -606,6 +632,9 @@ const styles = StyleSheet.create({
   personaCardTitle: { color: "#0E3B2E", fontSize: 18, lineHeight: 24, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   personaTendencyPill: { alignSelf: "flex-end", marginTop: 14, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: "#D9EEE4" },
   personaTendencyText: { color: "#0E3B2E", fontSize: 12, lineHeight: 16, fontWeight: "800", writingDirection: "rtl" },
+  evolutionSection: { alignSelf: "stretch", marginTop: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: "#D9EEE4" },
+  evolutionTitle: { color: "#6F5A22", fontSize: 11, lineHeight: 14, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  evolutionLine: { color: "#0E3B2E", fontSize: 13, lineHeight: 18, fontWeight: "800", textAlign: "right", writingDirection: "rtl", marginTop: 2 },
   personaCardDescription: { marginTop: 12, color: "#40544B", fontSize: 14, lineHeight: 21, textAlign: "right", writingDirection: "rtl" },
   personaCloseButton: { alignSelf: "stretch", alignItems: "center", marginTop: 18, paddingVertical: 11, borderRadius: 13, backgroundColor: "#0E3B2E" },
   personaCloseButtonPressed: { opacity: 0.84, transform: [{ scale: 0.98 }] },
