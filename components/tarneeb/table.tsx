@@ -9,7 +9,7 @@ import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
 import { TrickHistoryModal } from "./trick-history-modal";
 import type { AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize, TableTheme } from "@/lib/tarneeb/types";
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
@@ -44,6 +44,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [showEmotePicker, setShowEmotePicker] = useState(false);
   const [isChatMuted, setIsChatMuted] = useState(false);
   const [showTrickHistory, setShowTrickHistory] = useState(false);
+  // دالة إغلاق ثابتة: توليد دالة جديدة كل رسم كان يُعيد تشغيل مؤقت الفقاعة
+  // ويُعيد رسم المقاعد بلا داعٍ مع كل تحديث للمؤقت أو اللعب
+  const dismissReaction = useCallback(() => setActiveReaction(null), []);
   const partnerResponseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest-state ref: reaction effects must re-run only on their own
   // triggers (not on every match-state update), so they read via ref.
@@ -137,9 +140,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           <View style={[styles.tableFelt, { backgroundColor: theme.table }]}>
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={() => setActiveReaction(null)} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={() => setActiveReaction(null)} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={() => setActiveReaction(null)} />
+            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
 
             <View style={styles.trickArea}>
               <View style={styles.compassRing} pointerEvents="none">
@@ -167,7 +170,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             text={activeReaction.text}
             emoji={activeReaction.emoji}
             position="bottom"
-            onDismiss={() => setActiveReaction(null)}
+            onDismiss={dismissReaction}
           />
         )}
         {showEmotePicker && (

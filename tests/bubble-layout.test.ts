@@ -61,4 +61,13 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     // ذيل الشريك الجانبي يبرز خارج الحافة ليُرى
     expect(content).toContain("sideTailLeft");
   });
+
+  it("مؤقت الإخفاء يعتمد على النص فقط فلا تُصفّره إعادة رسم الطاولة", () => {
+    const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
+    expect(content).toContain("dismissRef");
+    expect(content).toContain("}, [text]);");
+    const table = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(table).toContain("dismissReaction = useCallback(() => setActiveReaction(null), [])");
+    expect(table).not.toContain("onDismissReaction={() => setActiveReaction(null)}");
+  });
 });

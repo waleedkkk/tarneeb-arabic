@@ -21,14 +21,18 @@ export const SpeechBubble = memo(function SpeechBubble({
   const { width: screenWidth } = useWindowDimensions();
   const [shift, setShift] = useState(0);
   const boxRef = useRef<View>(null);
+  // مرجع ثابت للدالة: إعادة رسم الطاولة (كل ورقة/ثانية مؤقت) كانت تولّد
+  // onDismiss جديدة فتُصفّر مؤقت الإخفاء ولا تختفي الفقاعة أبدًا
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
 
   useEffect(() => {
     // إخفاء الفقاعة بعد 3.2 ثانية لمنح وقت كافٍ ومريح للقراءة
     const timer = setTimeout(() => {
-      onDismiss?.();
+      dismissRef.current?.();
     }, 3200);
     return () => clearTimeout(timer);
-  }, [text, onDismiss]);
+  }, [text]);
 
   useEffect(() => {
     setShift(0);
