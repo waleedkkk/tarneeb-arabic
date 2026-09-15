@@ -6,6 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
+import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
 import { AVAILABLE_AI_PERSONAS, getAiPersona } from "@/lib/tarneeb/personas";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TableTheme, TurnTimerSeconds } from "@/lib/tarneeb/types";
@@ -15,14 +16,14 @@ type SettingsTabId = "game" | "appearance" | "audio" | "advanced";
 interface SettingsTabConfig {
   id: SettingsTabId;
   label: string;
-  icon: string;
+  icon: TabIconName;
 }
 
 const SETTINGS_TABS: SettingsTabConfig[] = [
-  { id: "game", label: "اللعب والخصوم", icon: "👥" },
-  { id: "appearance", label: "المظهر والطاولة", icon: "🎨" },
-  { id: "audio", label: "الصوت والحركة", icon: "🔊" },
-  { id: "advanced", label: "متقدم ونظام", icon: "🧰" },
+  { id: "game", label: "اللعب والخصوم", icon: "people" },
+  { id: "appearance", label: "المظهر والطاولة", icon: "image" },
+  { id: "audio", label: "الصوت والحركة", icon: "sound" },
+  { id: "advanced", label: "متقدم ونظام", icon: "sliders" },
 ];
 
 const CARD_FAN_CURVES: { value: CardFanCurve; label: string }[] = [
@@ -118,7 +119,7 @@ export default function SettingsScreen() {
                 onPress={() => setActiveTab(tab.id)}
                 style={[styles.tabButton, isActive && styles.tabButtonActive]}
               >
-                <Text style={styles.settingsTabIcon}>{tab.icon}</Text>
+                <TabIcon name={tab.icon} size={18} color={isActive ? "#17211D" : "#B4D6C7"} />
                 <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
                   {tab.label}
                 </Text>
@@ -592,10 +593,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     writingDirection: "rtl",
-  },
-  settingsTabIcon: {
-    fontSize: 18,
-    lineHeight: 22,
   },
   tabTextActive: {
     color: "#17211D",
