@@ -60,6 +60,7 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(content).toContain("left: 33");
     // ذيل الشريك الجانبي يبرز خارج الحافة ليُرى
     expect(content).toContain("sideTailLeft");
+    expect(content).toContain("bubbleWidth - 2 - shift");
   });
 
   it("مؤقت الإخفاء يعتمد على النص فقط فلا تُصفّره إعادة رسم الطاولة", () => {

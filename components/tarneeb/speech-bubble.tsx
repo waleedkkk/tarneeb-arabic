@@ -74,8 +74,9 @@ export const SpeechBubble = memo(function SpeechBubble({
       : (bubbleWidth - 12) / 2;
   const tailLeft = getBubbleTailLeft(tailBase, shift, bubbleWidth);
   // ذيل الشريك الجانبي يبرز خارج حافة الصندوق (مثل ذيول الأسفل) وإلا اندمج
-  // مع الحافة ولم يُرَ؛ يُثبّت قرب الحافة اليمنى مع تعويض الإزاحة
-  const sideTailLeft = Math.min(bubbleWidth - 4, Math.max(10, bubbleWidth - 4 - shift));
+  // مع الحافة ولم يُرَ؛ قاعدته عند الحافة تمامًا والأبيض يتداخل داخلها
+  // ليبدو مندمجًا بلا فاصل ذهبي داخل الفقاعة
+  const sideTailLeft = Math.min(bubbleWidth - 2, Math.max(10, bubbleWidth - 2 - shift));
   const isSideTail = position === "top";
 
   return (
@@ -99,7 +100,7 @@ export const SpeechBubble = memo(function SpeechBubble({
         {isSideTail ? (
           <>
             <View style={[styles.tailSideRightOuter, { left: sideTailLeft }]} />
-            <View style={[styles.tailSideRightInner, { left: sideTailLeft + 3 }]} />
+            <View style={[styles.tailSideRightInner, { left: sideTailLeft - 2 }]} />
           </>
         ) : (
           <>
