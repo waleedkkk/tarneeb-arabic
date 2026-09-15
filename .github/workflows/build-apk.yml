@@ -27,9 +27,11 @@ jobs:
       - name: Prebuild Android shell
         run: npx expo prebuild --platform android
       - name: Build debug APK
+        # bundleInDebug=true: تضمين حزمة JS داخل الـ APK حتى يعمل مستقلًا
+        # دون سيرفر Metro (بدونه يُثبَّت التطبيق لكن يغلق عند الفتح).
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon -x lint
+          ./gradlew assembleDebug --no-daemon -x lint -PbundleInDebug=true
         working-directory: android
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk tarneeb-${{ inputs.version }}-debug.apk
