@@ -474,7 +474,7 @@ export function LastTrickBanner({ state }: { state: MatchState }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#0E3B2E", paddingHorizontal: 10, direction: "ltr" },
   topHudContainer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, minHeight: 46, zIndex: 10 },
-  topHudActionSlot: { width: 76, alignItems: "flex-start", justifyContent: "center" },
+  topHudActionSlot: { width: 44, alignItems: "flex-start", justifyContent: "center" },
   topHudActionSlotPlaceholder: { width: 44, alignItems: "flex-end", justifyContent: "center" },
   trickHistoryBtn: {
     width: 36,
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
   compassS: { bottom: 2 },
   compassE: { right: 4 },
   compassW: { left: 4 },
-  trickArea: { position: "absolute", width: 220, height: 230, alignSelf: "center", top: "26%", left: "50%", transform: [{ translateX: -110 }], alignItems: "center", justifyContent: "center", zIndex: 15 },
+  trickArea: { position: "absolute", width: 220, height: 230, alignSelf: "center", top: "26%", left: "50%", transform: [{ translateX: -110 }], alignItems: "center", justifyContent: "center", zIndex: 25 },
   dropTarget: { position: "absolute", top: 60, left: 24, right: 24, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#E3B341", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
   dropTargetText: { color: "#FFF8E7", fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   playSlot: { position: "absolute", shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },

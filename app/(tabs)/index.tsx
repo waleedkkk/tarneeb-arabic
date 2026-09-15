@@ -21,7 +21,7 @@ export default function GameScreen() {
   const [roomSheetVisible, setRoomSheetVisible] = useState(false);
   const isNetworkMatch = state.matchMode === "localRoom";
   const hasPlayableSeats = state.phase === "home" || hasCompletePlayerSeats(state);
-  const tableAction = useMemo(() => <View style={styles.tableActionRow}><MatchLogButton compact /><MatchActions /></View>, []);
+  const tableAction = useMemo(() => <View style={styles.tableActionRow}><MatchActions /></View>, []);
   const handleCardPress = useCallback((cardId: string) => {
     const localPlayer = state.players[0];
     if (!localPlayer || !Array.isArray(localPlayer.hand)) return;
@@ -291,6 +291,24 @@ function TrumpSelection() {
         <Text style={styles.kicker}>الطلب {state.bidding.highestBid}</Text>
         <Text style={styles.pageTitle}>{humanIsBidder ? "اختر الطرنيب" : "يختار الخصم الطرنيب"}</Text>
         <Text style={styles.pageSubtitle}>{humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللمم." : `${state.players[state.bidding.highestBidder!].name} يراجع أوراقه…`}</Text>
+        <View style={styles.biddingHand} accessibilityLabel="أوراقك لاختيار الطرنيب">
+          <View style={styles.biddingHandHeader}>
+            <View>
+              <Text style={styles.biddingHandTitle}>أوراقك</Text>
+              <Text style={styles.biddingHandHint}>راجع أوراقك قبل اختيار النوع</Text>
+            </View>
+            <Text style={styles.biddingHandCount}>{state.players[0].hand.length} ورقة</Text>
+          </View>
+          <CurvedCardHand
+            cards={state.players[0].hand}
+            compactLayout
+            curveStrength={game.settings.cardFanCurve}
+            cardBackPattern={game.settings.cardBackPattern}
+            cardFaceTheme={game.settings.cardFaceTheme}
+            animationSpeed={game.settings.animationSpeed}
+            accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ لاختيار الطرنيب"
+          />
+        </View>
         {humanIsBidder && game.settings.showStrengthIndicator && <View style={styles.trumpStrengthPanel}><View style={styles.strengthTitleRow}><Text style={styles.trumpStrengthTitle}>مؤشر قوة أوراقك</Text><StrengthInfoButton /></View><View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} {...strength} />)}</View></View>}
         <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && styles.buttonDisabled]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
       </ScrollView>
