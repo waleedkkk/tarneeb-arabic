@@ -149,7 +149,6 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
-        <AccountSection />
         {/* تبويب 1: اللعب والخصوم */}
         {activeTab === "game" && (
           <>
@@ -418,7 +417,7 @@ export default function SettingsScreen() {
   );
 }
 
-function AccountSection() {
+export function AccountSection() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<PlayerProfileData | null>(null);
   const [name, setName] = useState("");

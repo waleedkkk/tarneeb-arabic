@@ -6,6 +6,7 @@ export type TabIconName =
   | "chart"
   | "book"
   | "gear"
+  | "profile"
   | "people"
   | "image"
   | "sound"
@@ -57,6 +58,12 @@ export const TabIcon = memo(function TabIcon({ name, color, size = 23 }: TabIcon
               strokeWidth={2.2}
             />
           ))}
+        </G>
+      )}
+      {name === "profile" && (
+        <G>
+          <Circle cx="12" cy="8" r="3.6" />
+          <Path d="M5 20c.8-3.6 3.6-5.4 7-5.4s6.2 1.8 7 5.4" />
         </G>
       )}
       {name === "people" && (

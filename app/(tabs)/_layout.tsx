@@ -12,6 +12,7 @@ export default function TabLayout() {
       <Tabs.Screen name="stats" options={{ title: "الإحصاءات", tabBarIcon: ({ color }) => <TabIcon name="chart" color={color} /> }} />
       <Tabs.Screen name="rules" options={{ title: "القواعد", tabBarIcon: ({ color }) => <TabIcon name="book" color={color} /> }} />
       <Tabs.Screen name="settings" options={{ title: "الإعدادات", tabBarIcon: ({ color }) => <TabIcon name="gear" color={color} /> }} />
+      <Tabs.Screen name="account" options={{ title: "حسابي", tabBarIcon: ({ color }) => <TabIcon name="profile" color={color} /> }} />
     </Tabs>
   );
 }

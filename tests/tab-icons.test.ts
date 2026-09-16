@@ -30,7 +30,7 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
       expect(settings).toContain(name);
     }
     const icons = source("components/ui/tab-icons.tsx");
-    for (const name of ["cards", "chart", "book", "gear", "people", "image", "sound", "sliders"]) {
+    for (const name of ["cards", "chart", "book", "gear", "profile", "people", "image", "sound", "sliders"]) {
       expect(icons).toContain(`name === "${name}"`);
     }
   });
@@ -38,8 +38,18 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
   it("يثبّت اتجاه RTL لشريط التبويب مركزيًا (اللعبة أقصى اليمين)", () => {
     const layout = source("app/(tabs)/_layout.tsx");
     expect(layout).toContain('direction: "rtl"');
-    // الترتيب المعلن ثابت: اللعبة أولًا (تظهر أقصى اليمين مع RTL)
-    const order = ["index", "stats", "rules", "settings"].map((name) => layout.indexOf(`name="${name}"`));
+    // الترتيب المعلن ثابت: اللعبة أولًا (تظهر أقصى اليمين مع RTL) وحسابي أخيرًا
+    const order = ["index", "stats", "rules", "settings", "account"].map((name) => layout.indexOf(`name="${name}"`));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("شاشة حسابي تجمع البروفايل والشركاء وإحصاءات التطور", () => {
+    const screen = source("app/(tabs)/account.tsx");
+    expect(screen).toContain("AccountSection");
+    expect(screen).toContain("EvolutionSection");
+    expect(screen).toContain("formatEvolutionSummary");
+    expect(screen).toContain("AVAILABLE_AI_PERSONAS");
+    const settings = source("app/(tabs)/settings.tsx");
+    expect(settings).toContain("export function AccountSection");
   });
 });
