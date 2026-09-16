@@ -65,6 +65,7 @@ describe("صور البروفايل والشريك: افتراضية ومخصص�
       savePartner: async (input: Record<string, unknown>) => {
         sent = input;
       },
+      deletePartner: async () => undefined,
     };
     const partner: CustomPartnerData = {
       id: "p1",

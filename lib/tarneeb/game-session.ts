@@ -1,6 +1,7 @@
 import { advanceTrick, createDeck, createHomeState, createNetworkRound, legalCards, selectTrump, submitBid, playCard, teamOf } from "./engine";
 import { randomInt } from "node:crypto";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+import { toStrictPersonaId } from "./personas";
 import { stateForViewer } from "./local-room-utils";
 import type { IntentPayload } from "./network-protocol";
 import type {
@@ -314,7 +315,7 @@ export class GameSession {
           return { success: false, error: "الجولة لم تنتهِ بعد." };
         }
         const playerConfig = this._state.players.reduce<Record<Seat, NetworkPlayerConfig>>((config, player) => {
-          config[player.id] = { name: player.name, isHuman: player.isHuman, personaId: player.personaId };
+          config[player.id] = { name: player.name, isHuman: player.isHuman, personaId: toStrictPersonaId(player.personaId) };
           return config;
         }, {} as Record<Seat, NetworkPlayerConfig>);
 

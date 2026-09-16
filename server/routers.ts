@@ -2,7 +2,7 @@ import { COOKIE_NAME } from "../shared/const.js";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { getCustomPartners, getPlayerProfile, upsertCustomPartner, upsertPlayerProfile } from "./db";
+import { deleteCustomPartner, getCustomPartners, getPlayerProfile, upsertCustomPartner, upsertPlayerProfile } from "./db";
 import { z } from "zod";
 
 export const appRouter = router({
@@ -32,6 +32,9 @@ export const appRouter = router({
       .input(z.object({ name: z.string().min(1).max(30), avatarKey: z.string().min(1).max(64) }))
       .mutation(({ ctx, input }) => upsertPlayerProfile({ userId: ctx.user.id, ...input })),
     listCustomPartners: protectedProcedure.query(({ ctx }) => getCustomPartners(ctx.user.id)),
+    deleteCustomPartner: protectedProcedure
+      .input(z.object({ id: z.string().min(1).max(36) }))
+      .mutation(({ ctx, input }) => deleteCustomPartner(ctx.user.id, input.id)),
     saveCustomPartner: protectedProcedure
       .input(z.object({
         id: z.string().min(1).max(36),

@@ -33,7 +33,7 @@ function styleOffset(style: AiStyle) {
 }
 
 /** يعيد تقديرًا مُقيَّدًا من 7 إلى 13 قبل مقارنته بالطلب الحالي. */
-export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId): number {
+export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string): number {
   const persona = getAiPersona(personaId);
   const suitScores = SUITS.map((suit) => aiSuitStrength(hand, suit));
   const strongestSuit = Math.max(...suitScores);
@@ -45,7 +45,7 @@ export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, pers
   return Math.max(7, Math.min(13, raw));
 }
 
-export function chooseAiBid(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId): number | null {
+export function chooseAiBid(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string): number | null {
   const estimate = estimateAiBid(hand, level, style, personaId);
   if (highestBid === null) {
     // المبتدئ يفضّل عدم فتح مزايدة من يد ضعيفة؛ الخصم الخبير يثق بتقديره عندما تكون اليد متماسكة.
@@ -56,7 +56,7 @@ export function chooseAiBid(hand: Card[], highestBid: number | null, level: AiLe
   return estimate >= highestBid + requiredMargin ? estimate : null;
 }
 
-export function chooseAiTrump(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId): Suit {
+export function chooseAiTrump(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string): Suit {
   const persona = getAiPersona(personaId);
   return [...SUITS].sort((left, right) => {
     const leftCards = cardsOfSuit(hand, left);
@@ -146,7 +146,7 @@ export function thirdHandHighCard(
   return [...winningOptions].sort(byLowestRank)[0];
 }
 
-function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId) {
+function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string) {
   const persona = getAiPersona(personaId);
   if (level === "مبتدئ") return [...playable].sort(persona.leadRankBias > 0.1 ? byHighestRank : byLowestRank)[0];
   const trump = state.bidding.trumpSuit!;
@@ -299,7 +299,7 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   return [...bestSuitCards].sort(style === "مبادر" || persona.preferWinningPressure ? byHighestRank : byLowestRank)[0];
 }
 
-export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId): Card {
+export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string): Card {
   const persona = getAiPersona(personaId);
   const hand = state.players[playerId].hand;
   const playable = legalCards(hand, state.trick);

@@ -160,7 +160,7 @@ function pickRandom<T>(items: T[]): T {
   return items[Math.floor(Math.random() * items.length)];
 }
 
-function getPersonaLines(personaId?: AiPersonaId) {
+function getPersonaLines(personaId?: AiPersonaId | string) {
   const key = personaId ? String(personaId).toLowerCase() : "walid";
   return PERSONA_LINES[key] ?? PERSONA_LINES.walid;
 }

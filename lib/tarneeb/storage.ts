@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { GameSettings, MatchState, RoundRecord } from "./types";
+import type { AiPersonaId, GameSettings, MatchState, RoundRecord } from "./types";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
 
@@ -23,7 +23,12 @@ export async function loadStoredMatch(): Promise<MatchState | null> {
     const players = parsed.players.map((player) => ({
       ...player,
       handCount: typeof player.handCount === "number" ? player.handCount : player.hand.length,
-      personaId: player.isHuman ? undefined : (player.personaId && player.personaId in AI_PERSONAS ? player.personaId : DEFAULT_OPPONENT_PERSONAS[player.id as 1 | 2 | 3]),
+      // تُقبل المعرفات المخصصة (uuid الشركاء) كما هي؛ الفارغ فقط يعود للافتراضي.
+      personaId: player.isHuman
+        ? undefined
+        : (typeof player.personaId === "string" && player.personaId.length > 0
+          ? player.personaId
+          : DEFAULT_OPPONENT_PERSONAS[player.id as 1 | 2 | 3]),
     }));
     const legacyBids = parsed.bidding?.bids?.map((entry) => ({
       ...entry,
@@ -76,7 +81,10 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const storedPersonas = parsed.opponentPersonas;
     const personaFor = (seat: 1 | 2 | 3) => storedPersonas?.[seat] && storedPersonas[seat] in AI_PERSONAS ? storedPersonas[seat] : DEFAULT_OPPONENT_PERSONAS[seat];
     const opponentPersonas = { 1: personaFor(1), 2: personaFor(2), 3: personaFor(3) };
-    return { ...parsed, aiLevel, aiStyle, tableTheme, cardFaceTheme, soundProfile, animationSpeed, showOpponentProfileCards, opponentPersonas };
+    const activePartnerId = typeof parsed.activePartnerId === "string" && parsed.activePartnerId.length > 0
+      ? parsed.activePartnerId
+      : null;
+    return { ...parsed, aiLevel, aiStyle, tableTheme, cardFaceTheme, soundProfile, animationSpeed, showOpponentProfileCards, opponentPersonas, activePartnerId };
   } catch {
     return null;
   }
@@ -147,6 +155,8 @@ export interface CustomPartnerData {
   name: string;
   avatarKey: string;
   avatarUri?: string;
+  /** قالب الأسلوب الأصلي (للوصف والميول) — اختياري للتوافق الرجعي. */
+  templateId?: AiPersonaId;
   genome: PersonaGenome;
   generation: number;
   stagnantGenerations: number;
@@ -190,6 +200,9 @@ function sanitizePartner(value: unknown): CustomPartnerData | null {
     name: partner.name.trim(),
     avatarKey: isValidAvatarKey(partner.avatarKey) || partner.avatarKey === "male" || partner.avatarKey === "female" ? String(partner.avatarKey) : "male",
     avatarUri: sanitizeAvatarUri(partner.avatarUri),
+    templateId: typeof partner.templateId === "string" && (AVAILABLE_AI_PERSONA_IDS as readonly string[]).includes(partner.templateId)
+      ? (partner.templateId as AiPersonaId)
+      : undefined,
     genome,
     generation: Math.max(0, Math.floor(partner.generation)),
     stagnantGenerations: Math.max(0, Math.floor(partner.stagnantGenerations)),

@@ -1,4 +1,5 @@
-import type { AiPersonaId, AiPersonaTendency, OpponentPersonaAssignments } from "./types";
+import type { AiPersonaId, AiPersonaTendency, OpponentPersonaAssignments, PersonaRef } from "./types";
+import type { CustomPartnerData } from "./storage";
 
 export interface AiPersona {
   id: AiPersonaId;
@@ -220,9 +221,14 @@ export function clearPersonaGenomeOverrides(): void {
 }
 
 /** الشخصية الفعالة: الوصف الثابت من المرجع + الجينوم المتطور إن وُجد. */
-export function getEffectivePersona(personaId: AiPersonaId | undefined): AiPersona {
-  const persona = AI_PERSONAS[personaId ?? "walid"];
-  const override = personaId ? genomeOverrides.get(personaId) : undefined;
+export function getEffectivePersona(personaId: AiPersonaId | string | undefined): AiPersona {
+  if (typeof personaId === "string") {
+    const custom = customPersonaRegistry.get(personaId);
+    if (custom) return buildCustomPersona(personaId, custom);
+    if (!(personaId in AI_PERSONAS)) return getAiPersona("walid");
+  }
+  const persona = AI_PERSONAS[(personaId as AiPersonaId | undefined) ?? "walid"];
+  const override = typeof personaId === "string" ? genomeOverrides.get(personaId as AiPersonaId) : undefined;
   return {
     ...persona,
     ...(override ? { ...override } : null),
@@ -230,6 +236,64 @@ export function getEffectivePersona(personaId: AiPersonaId | undefined): AiPerso
   };
 }
 
-export function getAiPersona(personaId: AiPersonaId | undefined): AiPersona {
+export function getAiPersona(personaId: AiPersonaId | string | undefined): AiPersona {
   return getEffectivePersona(personaId);
+}
+
+/**
+ * سجل الشركاء المخصصين (في الذاكرة): يُملأ عند الإقلاع من التخزين وعند كل
+ * حفظ جديد، فيقرأه بدء المباراة ومنطق القرار تزامنيًا بلا انتظار شبكة.
+ * الجينوم المخصص ثابت لا يتطور (v1) — موثق بقرار التصميم.
+ */
+const customPersonaRegistry = new Map<string, CustomPartnerData>();
+
+export function registerCustomPersona(partner: CustomPartnerData): void {
+  customPersonaRegistry.set(partner.id, { ...partner, genome: { ...partner.genome } });
+}
+
+export function unregisterCustomPersona(partnerId: string): void {
+  customPersonaRegistry.delete(partnerId);
+}
+
+export function clearCustomPersonas(): void {
+  customPersonaRegistry.clear();
+}
+
+export function getCustomPersona(partnerId: string | null | undefined): CustomPartnerData | undefined {
+  if (!partnerId) return undefined;
+  return customPersonaRegistry.get(partnerId);
+}
+
+export function loadCustomPersonasIntoRegistry(partners: CustomPartnerData[]): void {
+  clearCustomPersonas();
+  for (const partner of partners) registerCustomPersona(partner);
+}
+
+function buildCustomPersona(personaId: string, partner: CustomPartnerData): AiPersona {
+  const anchor = partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId] : null;
+  const customUri = partner.avatarUri && isValidCustomAvatarUri(partner.avatarUri) ? partner.avatarUri : null;
+  const avatarUri = customUri ?? avatarUriForKey(partner.avatarKey);
+  return {
+    id: personaId as AiPersonaId,
+    name: partner.name,
+    title: anchor?.title ?? "شريك مخصص",
+    description: anchor?.description ?? "شريك من اختيارك يلعب بأسلوبه المحفوظ.",
+    avatarUri,
+    avatarSource: customUri ? { uri: customUri } : getPersonaAvatarSource(avatarUri),
+    tendency: anchor?.tendency ?? "دعم",
+    ...partner.genome,
+  };
+}
+
+/** يعيد المعرف لعشيرة الثابتة إن كان معروفًا، وإلا undefined (لمسارات الشبكة solo-only). */
+export function toStrictPersonaId(personaId: AiPersonaId | string | null | undefined): AiPersonaId | undefined {
+  return typeof personaId === "string" && personaId in AI_PERSONAS ? (personaId as AiPersonaId) : undefined;
+}
+/** تشكيل مقاعد مباراة solo: الشريك النشط (إن وُجد مسجلًا) يحتل المقعد 2. */
+export function composeMatchPersonas(
+  base: OpponentPersonaAssignments,
+  activePartnerId: string | null | undefined,
+): OpponentPersonaAssignments {
+  if (!activePartnerId || !customPersonaRegistry.has(activePartnerId)) return base;
+  return { ...base, 2: activePartnerId };
 }

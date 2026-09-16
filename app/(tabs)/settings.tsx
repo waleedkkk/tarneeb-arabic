@@ -10,13 +10,14 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 import { CardBack } from "@/components/tarneeb/card";
 import { clearAllGameData } from "@/lib/tarneeb/storage";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
-import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, clearPersonaGenomeOverrides, genomeFromPersona, getAiPersona, getPersonaAvatarSource, isDefaultAvatarKey, isValidCustomAvatarUri, resolveAvatarSource, type DefaultProfileAvatar } from "@/lib/tarneeb/personas";
+import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, clearPersonaGenomeOverrides, genomeFromPersona, getAiPersona, getPersonaAvatarSource, isDefaultAvatarKey, isValidCustomAvatarUri, registerCustomPersona, resolveAvatarSource, unregisterCustomPersona, type DefaultProfileAvatar } from "@/lib/tarneeb/personas";
 import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
 import { clearUserInfo, getSessionToken, getUserInfo, type User } from "@/lib/_core/auth";
 import { getApiBaseUrl, startOAuthLogin } from "@/constants/oauth";
 import {
   createSyncTransport,
   pullAccountData,
+  pushPartnerDeletionToCloud,
   pushPartnerToCloud,
   pushProfileToCloud,
 } from "@/lib/tarneeb/account-sync";
@@ -423,6 +424,7 @@ export default function SettingsScreen() {
 }
 
 export function AccountSection() {
+  const { settings, updateSettings } = useGame();
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<PlayerProfileData | null>(null);
   const [name, setName] = useState("");
@@ -430,6 +432,9 @@ export function AccountSection() {
   const [avatarUri, setAvatarUri] = useState<string | undefined>(undefined);
   const [partners, setPartners] = useState<CustomPartnerData[]>([]);
   const [partnerName, setPartnerName] = useState("");
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const [partnerAvatarKey, setPartnerAvatarKey] = useState<string>("male");
   const [partnerAvatarUri, setPartnerAvatarUri] = useState<string | undefined>(undefined);
   const [partnerTemplate, setPartnerTemplate] = useState<AiPersonaId>("walid");
@@ -531,6 +536,7 @@ export function AccountSection() {
         name: clean,
         avatarKey: isDefaultAvatarKey(partnerAvatarKey) ? partnerAvatarKey : "male",
         avatarUri: isValidCustomAvatarUri(partnerAvatarUri) ? partnerAvatarUri : undefined,
+        templateId: partnerTemplate,
         genome: snapshot ? { ...snapshot.genome } : genomeFromPersona(AI_PERSONAS[partnerTemplate]),
         generation: snapshot?.generation ?? 0,
         stagnantGenerations: 0,
@@ -539,11 +545,56 @@ export function AccountSection() {
       };
       const next = [partner, ...partners];
       await saveCustomPartners(next);
+      registerCustomPersona(partner);
       setPartners(next);
       setPartnerName("");
       setPartnerAvatarUri(undefined);
       await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, partner);
       setNotice("تم إنشاء الشريك المخصص.");
+    })();
+  };
+
+  const playWithPartner = (partnerId: string) => {
+    updateSettings({ activePartnerId: partnerId });
+    setNotice("سيلعب هذا الشريك معك بدءًا من المباراة القادمة.");
+  };
+
+  const stopUsingPartner = () => {
+    updateSettings({ activePartnerId: null });
+  };
+
+  const deletePartner = (partnerId: string) => {
+    void (async () => {
+      const next = partners.filter((entry) => entry.id !== partnerId);
+      await saveCustomPartners(next);
+      unregisterCustomPersona(partnerId);
+      setPartners(next);
+      if (settings.activePartnerId === partnerId) updateSettings({ activePartnerId: null });
+      setConfirmingDeleteId(null);
+      await pushPartnerDeletionToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, partnerId);
+      setNotice("تم حذف الشريك.");
+    })();
+  };
+
+  const saveRename = (partnerId: string) => {
+    void (async () => {
+      const clean = renameDraft.trim().slice(0, 30);
+      if (!clean) {
+        setNotice("أدخل اسمًا أولًا.");
+        return;
+      }
+      const next = partners.map((entry) =>
+        entry.id === partnerId ? { ...entry, name: clean, updatedAt: Date.now() } : entry,
+      );
+      await saveCustomPartners(next);
+      const updated = next.find((entry) => entry.id === partnerId);
+      if (updated) {
+        registerCustomPersona(updated);
+        await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, updated);
+      }
+      setPartners(next);
+      setRenamingId(null);
+      setNotice("تمت إعادة التسمية.");
     })();
   };
 
@@ -583,15 +634,81 @@ export function AccountSection() {
       </View>
       <DiagnosticAction label="حفظ البروفايل" onPress={saveProfile} />
       <Text style={styles.accountSubtitle}>شريك مخصص ({partners.length})</Text>
-      {partners.map((partner) => (
-        <View key={partner.id} style={styles.partnerRow}>
-          <Image source={resolveAvatarSource(partner)} style={styles.partnerAvatar} />
-          <View style={styles.partnerInfo}>
-            <Text style={styles.partnerName}>{partner.name}</Text>
-            <Text style={styles.partnerMeta}>الجيل {partner.generation}</Text>
+      {partners.map((partner) => {
+        const isActive = settings.activePartnerId === partner.id;
+        const isConfirmingDelete = confirmingDeleteId === partner.id;
+        const isRenaming = renamingId === partner.id;
+        return (
+          <View key={partner.id} style={[styles.partnerRow, isActive && styles.partnerRowActive]}>
+            <Image source={resolveAvatarSource(partner)} style={styles.partnerAvatar} />
+            <View style={styles.partnerInfo}>
+              {isRenaming ? (
+                <TextInput
+                  value={renameDraft}
+                  onChangeText={setRenameDraft}
+                  maxLength={30}
+                  placeholder="الاسم الجديد"
+                  placeholderTextColor="#7A8B84"
+                  style={styles.renameInput}
+                />
+              ) : (
+                <Text style={styles.partnerName}>{partner.name}</Text>
+              )}
+              <Text style={styles.partnerMeta}>
+                الجيل {partner.generation}{isActive ? " · يلعب معك" : ""}
+              </Text>
+              <View style={styles.partnerActions}>
+                {isRenaming ? (
+                  <>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حفظ الاسم" onPress={() => saveRename(partner.id)} style={styles.partnerAction}>
+                      <Text style={styles.partnerActionText}>حفظ</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء التسمية" onPress={() => setRenamingId(null)} style={styles.partnerAction}>
+                      <Text style={styles.partnerActionText}>إلغاء</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : isConfirmingDelete ? (
+                  <>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="تأكيد الحذف" onPress={() => deletePartner(partner.id)} style={[styles.partnerAction, styles.partnerActionDanger]}>
+                      <Text style={styles.partnerActionText}>تأكيد الحذف</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء الحذف" onPress={() => setConfirmingDeleteId(null)} style={styles.partnerAction}>
+                      <Text style={styles.partnerActionText}>إلغاء</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    {isActive ? (
+                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إيقاف اللعب بهذا الشريك" onPress={stopUsingPartner} style={styles.partnerAction}>
+                        <Text style={styles.partnerActionText}>إيقاف</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`العب مع ${partner.name}`} onPress={() => playWithPartner(partner.id)} style={[styles.partnerAction, styles.partnerActionPrimary]}>
+                        <Text style={styles.partnerActionText}>العب معه</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      activeOpacity={0.82}
+                      accessibilityRole="button"
+                      accessibilityLabel="إعادة تسمية"
+                      onPress={() => {
+                        setRenameDraft(partner.name);
+                        setRenamingId(partner.id);
+                      }}
+                      style={styles.partnerAction}
+                    >
+                      <Text style={styles.partnerActionText}>تسمية</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حذف الشريك" onPress={() => setConfirmingDeleteId(partner.id)} style={styles.partnerAction}>
+                      <Text style={styles.partnerActionText}>حذف</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
+            </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
       <Text style={styles.accountSubtitle}>صورة الشريك الجديد</Text>
       <View style={styles.avatarRow}>
         <AvatarPicker
@@ -715,7 +832,7 @@ function CardBackChoice({ value, label, active, onPress }: { value: CardBackPatt
   );
 }
 
-function OpponentPersonaPicker({ seat, value, onSelect }: { seat: 1 | 2 | 3; value: AiPersonaId; onSelect: (personaId: AiPersonaId) => void }) {
+function OpponentPersonaPicker({ seat, value, onSelect }: { seat: 1 | 2 | 3; value: AiPersonaId | string; onSelect: (personaId: AiPersonaId) => void }) {
   const persona = getAiPersona(value);
   const seatLabel = seat === 2 ? "شريكك" : seat === 1 ? "الخصم الأيمن" : "الخصم الأيسر";
   return (
@@ -948,11 +1065,17 @@ const styles = StyleSheet.create({
   avatarUpload: { backgroundColor: "rgba(255,248,231,0.08)", borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
   avatarUploadText: { color: APP_COLORS.gold, fontSize: 20, fontWeight: "900", lineHeight: 22 },
   avatarImage: { width: "100%", height: "100%" },
-  partnerRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10, marginBottom: 8 },
-  partnerAvatar: { width: 34, height: 34, borderRadius: 17 },
+  partnerRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10, marginBottom: 8 },  partnerAvatar: { width: 34, height: 34, borderRadius: 17 },
   partnerInfo: { flex: 1, alignItems: "flex-end" },
   partnerName: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
   partnerMeta: { color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" },
+  partnerRowActive: { borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, padding: 6 },
+  partnerActions: { flexDirection: arabicRow(), gap: 6, marginTop: 6, flexWrap: "wrap" },
+  partnerAction: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 9, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)" },
+  partnerActionPrimary: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
+  partnerActionDanger: { borderColor: APP_COLORS.dangerSoft },
+  partnerActionText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  renameInput: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", borderRadius: 9, paddingHorizontal: 8, paddingVertical: 5, color: APP_COLORS.cream, fontSize: 13, textAlign: "right", writingDirection: "rtl", minWidth: 120 },
   personaPicker: { borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.14)", paddingTop: 13, marginTop: 13 },
   personaHeading: { flexDirection: arabicRow(), alignItems: "center", gap: 9 },
   personaAvatar: { width: 31, height: 31, borderRadius: 16, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },

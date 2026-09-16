@@ -4,8 +4,9 @@ import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
-import { appendRoundRecord, loadEvolvedPersonas, loadStoredMatch, loadStoredSettings, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
+import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadStoredMatch, loadStoredSettings, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
 import { applyStoredGenomesToRegistry, runEvolutionGeneration } from "./persona-evolution";
+import { composeMatchPersonas, loadCustomPersonasIntoRegistry, toStrictPersonaId } from "./personas";
 import { useGameSounds } from "./use-game-sounds";
 
 type Action =
@@ -46,7 +47,7 @@ function reducer(state: MatchState, action: Action): MatchState {
       return createNetworkRound(createHomeState(), action.playerConfig, true);
     case "NEXT_NETWORK_ROUND": {
       const playerConfig = state.players.reduce<Record<Seat, NetworkPlayerConfig>>((config, player) => {
-        config[player.id] = { name: player.name, isHuman: player.isHuman, personaId: player.personaId };
+        config[player.id] = { name: player.name, isHuman: player.isHuman, personaId: toStrictPersonaId(player.personaId) };
         return config;
       }, {} as Record<Seat, NetworkPlayerConfig>);
       return createNetworkRound(state, playerConfig);
@@ -113,8 +114,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       if (storedSettings) setSettings(storedSettings);
       setHydrated(true);
     });
-    // الجينومات المتطورة للذاكرة لتعمل بها المباريات الحقيقية فورًا (المرجع الثابت احتياطي).
+    // الجينومات المتطورة والشركاء المخصصون للذاكرة لتعمل بهم المباريات فورًا.
     void loadEvolvedPersonas().then((stored) => applyStoredGenomesToRegistry(stored));
+    void loadCustomPartners().then((partners) => loadCustomPersonasIntoRegistry(partners));
     return () => { mounted = false; };
   }, []);
 
@@ -260,7 +262,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       startMatch: () => {
         feedback();
         sounds.playShuffle();
-        dispatch({ type: "START_MATCH", personas: settings.opponentPersonas });
+        dispatch({ type: "START_MATCH", personas: composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId) });
       },
       submitHumanBid: (bid) => {
         feedback();
@@ -282,7 +284,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       nextRound: () => {
         feedback("success");
         sounds.playShuffle();
-        dispatch({ type: "NEXT_ROUND", personas: settings.opponentPersonas });
+        dispatch({ type: "NEXT_ROUND", personas: composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId) });
       },
       exitMatch: () => dispatch({ type: "EXIT" }),
       updateSettings: (patch) => {

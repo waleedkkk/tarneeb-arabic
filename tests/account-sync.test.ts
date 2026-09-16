@@ -62,6 +62,9 @@ function mockTransport() {
       savePartner: async () => {
         calls.push("savePartner");
       },
+      deletePartner: async () => {
+        calls.push("deletePartner");
+      },
     },
   };
 }
@@ -107,6 +110,9 @@ describe("بوابة المزامنة: بلا جلسة صفر شبكة", () => {
         throw new Error("offline");
       },
       savePartner: async () => {
+        throw new Error("offline");
+      },
+      deletePartner: async () => {
         throw new Error("offline");
       },
     };

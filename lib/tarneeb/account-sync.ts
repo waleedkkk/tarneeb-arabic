@@ -18,6 +18,7 @@ import type { CustomPartnerData, PlayerProfileData } from "./storage";
 
 export interface SyncTransport {
   logout: () => Promise<unknown>;
+  deletePartner: (id: string) => Promise<unknown>;
   getProfile: () => Promise<{ name: string; avatarKey: string; updatedAt: number | Date } | null | undefined>;
   listPartners: () => Promise<Array<{ id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number; createdAt: number | Date; updatedAt: number | Date }>>;
   saveProfile: (input: { name: string; avatarKey: string }) => Promise<unknown>;
@@ -45,6 +46,7 @@ export function createSyncTransport(options: { apiBaseUrl: string; getToken: () 
   };
   return {
     logout: () => proxy().auth.logout.mutate(),
+    deletePartner: (id: string) => proxy().tarneeb.deleteCustomPartner.mutate({ id }),
     getProfile: () => proxy().tarneeb.getProfile.query(),
     listPartners: () => proxy().tarneeb.listCustomPartners.query(),
     saveProfile: (input) => proxy().tarneeb.saveProfile.mutate(input),
@@ -194,7 +196,24 @@ export async function pushProfileToCloud(deps: Pick<SyncDeps, "sessionToken" | "
   }
 }
 
-export async function pushPartnerToCloud(deps: Pick<SyncDeps, "sessionToken" | "transport">, partner: CustomPartnerData): Promise<void> {
+/** حذف سحابي صامت (حتى لا يعود المحذوف من السحابة عند السحب التالي). */
+export async function pushPartnerDeletionToCloud(
+  deps: Pick<SyncDeps, "sessionToken" | "transport">,
+  partnerId: string,
+): Promise<void> {
+  if (!shouldSync(deps.sessionToken)) return;
+  try {
+    await deps.transport.deletePartner(partnerId);
+  } catch {
+    // فشل الشبكة لا يوقف اللعب.
+  }
+}
+
+/** رفع شريك محلي للسحابة (بدون صورة مخصصة — محلية فقط). */
+export async function pushPartnerToCloud(
+  deps: Pick<SyncDeps, "sessionToken" | "transport">,
+  partner: CustomPartnerData,
+): Promise<void> {
   if (!shouldSync(deps.sessionToken)) return;
   try {
     await deps.transport.savePartner({

@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   tableTextSize: "normal",
   opponentCardDensity: "balanced",
   turnTimerSeconds: 0,
+  activePartnerId: null,
 };
 
 export function teamOf(seat: Seat): Team {

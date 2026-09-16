@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { customPartners, InsertCustomPartner, InsertPlayerProfile, InsertUser, playerProfiles, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -127,6 +127,20 @@ export async function getCustomPartners(userId: number) {
     return [];
   }
   return db.select().from(customPartners).where(eq(customPartners.userId, userId));
+}
+
+export async function deleteCustomPartner(userId: number, partnerId: string): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot delete custom partner: database not available");
+    return;
+  }
+  try {
+    await db.delete(customPartners).where(and(eq(customPartners.userId, userId), eq(customPartners.id, partnerId)));
+  } catch (error) {
+    console.error("[Database] Failed to delete custom partner:", error);
+    throw error;
+  }
 }
 
 export async function upsertCustomPartner(partner: InsertCustomPartner): Promise<void> {

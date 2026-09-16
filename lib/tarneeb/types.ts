@@ -18,7 +18,10 @@ export type AiStyle = "حذر" | "متوازن" | "مبادر";
 /** ميول شخصية تغيّر القرار فوق مستوى المهارة ونمط اللعب العام. */
 export type AiPersonaId = "layaan" | "hassan" | "jihad" | "rania" | "abdulsalam" | "walid" | "humam" | "faris" | "samar" | "nader";
 export type AiPersonaTendency = "تحفّظ" | "دعم" | "ضغط" | "استدراج" | "تحكّم" | "توازن" | "مباغتة" | "مغامرة";
-export type OpponentPersonaAssignments = Record<1 | 2 | 3, AiPersonaId>;
+
+/** معرف شخصية: أحد العشرة الثابتة أو معرف شريك مخصص (uuid نصي). */
+export type PersonaRef = AiPersonaId | string;
+export type OpponentPersonaAssignments = Record<1 | 2 | 3, PersonaRef>;
 export type TableTheme = "emerald" | "midnight" | "sand";
 export type CardFaceTheme = "ivory" | "parchment" | "midnight";
 export type SoundProfile = "هادئة" | "متوازنة" | "بارزة";
@@ -40,7 +43,7 @@ export interface Player {
   handCount: number;
   isHuman: boolean;
   /** ملف سلوكي محفوظ للخصم الآلي؛ لا يُستخدم في الغرفة المحلية. */
-  personaId?: AiPersonaId;
+  personaId?: PersonaRef;
 }
 
 /** توصيف المقعد الذي يبنيه مضيف الغرفة قبل بدء مباراة شبكة مختلطة. */
@@ -131,6 +134,8 @@ export interface GameSettings {
   aiLevel: AiLevel;
   aiStyle: AiStyle;
   opponentPersonas: OpponentPersonaAssignments;
+  /** معرف الشريك المخصص النشط للمقعد 2 (solo فقط) — null يعني شخصية الإعدادات. */
+  activePartnerId: string | null;
   tableTheme: TableTheme;
   cardFaceTheme: CardFaceTheme;
   soundProfile: SoundProfile;
