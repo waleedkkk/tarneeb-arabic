@@ -1,4 +1,5 @@
 import { advanceTrick, createDeck, createHomeState, createNetworkRound, legalCards, selectTrump, submitBid, playCard, teamOf } from "./engine";
+import { randomInt } from "node:crypto";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { stateForViewer } from "./local-room-utils";
 import type { IntentPayload } from "./network-protocol";
@@ -30,7 +31,7 @@ function generateRandomToken(length = 16): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let token = "";
   for (let i = 0; i < length; i++) {
-    token += chars.charAt(Math.floor(Math.random() * chars.length));
+    token += chars.charAt(randomInt(chars.length));
   }
   return token;
 }
