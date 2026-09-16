@@ -1,7 +1,18 @@
-import { useCallback, useState } from "react";
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { AccountSection } from "./settings";
 import { useGame } from "@/lib/tarneeb/game-context";
@@ -73,27 +84,31 @@ function ProfileHero() {
       void load();
     }, [load]),
   );
+  const reduceMotion = useReduceMotion();
 
   return (
     <View>
       <View style={styles.miniHeroTop}>
-        <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.heroAvatar} />
+        <View style={styles.avatarFrame}>
+          <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.heroAvatar} />
+        </View>
         <View style={styles.heroInfo}>
           <Text style={styles.heroName}>{profile?.name ?? "لاعب طرنيب"}</Text>
           <Text style={styles.heroSub}>{user ? `مسجّل دخول${user.name ? ` · ${user.name}` : ""}` : "وضع ضيف"}</Text>
+          <Text style={styles.levelBadge}>{levelBadge(rounds)}</Text>
         </View>
       </View>
       <View style={styles.heroStats}>
         <View style={styles.heroStat}>
-          <Text style={styles.heroStatNum}>{rounds}</Text>
+          <AnimatedNumber value={rounds} reduceMotion={reduceMotion} />
           <Text style={styles.heroStatLabel}>جولة</Text>
         </View>
         <View style={styles.heroStat}>
-          <Text style={styles.heroStatNum}>{partnerCount}</Text>
+          <AnimatedNumber value={partnerCount} reduceMotion={reduceMotion} />
           <Text style={styles.heroStatLabel}>شريك</Text>
         </View>
         <View style={styles.heroStat}>
-          <Text style={styles.heroStatNum}>{maxGeneration}</Text>
+          <AnimatedNumber value={maxGeneration} reduceMotion={reduceMotion} />
           <Text style={styles.heroStatLabel}>أعلى جيل</Text>
         </View>
       </View>
@@ -127,7 +142,9 @@ function PartnerHero() {
   return (
     <View>
       <View style={styles.miniHeroTop}>
-        <Image source={resolveAvatarSource(partner)} style={styles.heroAvatar} />
+        <View style={styles.avatarFrame}>
+          <Image source={resolveAvatarSource(partner)} style={styles.heroAvatar} />
+        </View>
         <View style={styles.heroInfo}>
           <Text style={styles.heroName}>{partner.name}</Text>
           <Text style={styles.heroSub}>شريكك{template ? ` · ${template.tendency}` : ""}</Text>
@@ -152,6 +169,92 @@ function PartnerHero() {
   );
 }
 
+/** يلتقط تفضيل تقليل الحركة بالنظام لتعطيل الحركات الزائدة. */
+function useReduceMotion() {
+  const [reduceMotion, setReduceMotion] = useState(false);
+  useEffect(() => {
+    AccessibilityInfo.isReduceMotionEnabled?.()
+      .then(setReduceMotion)
+      .catch(() => undefined);
+  }, []);
+  return reduceMotion;
+}
+
+/** رقم يعدّ تصاعديًا عند الظهور (يقفر للقيمة مع تقليل الحركة). */
+function AnimatedNumber({ value, reduceMotion }: { value: number; reduceMotion: boolean }) {
+  const [display, setDisplay] = useState(value);
+  useEffect(() => {
+    if (reduceMotion) {
+      setDisplay(value);
+      return;
+    }
+    setDisplay(0);
+    const steps = 12;
+    let step = 0;
+    const timer = setInterval(() => {
+      step++;
+      if (step >= steps) {
+        setDisplay(value);
+        clearInterval(timer);
+      } else {
+        setDisplay(Math.round((value * step) / steps));
+      }
+    }, 50);
+    return () => clearInterval(timer);
+  }, [value, reduceMotion]);
+  return <Text style={styles.heroStatNum}>{display}</Text>;
+}
+
+/** زر (i) يفتح شرحًا منبثقًا — نفس نمط أزرار الشرح بالمزايدة. */
+function InfoTip({ label, text }: { label: string; text: string }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <>
+      <TouchableOpacity
+        activeOpacity={0.82}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        hitSlop={10}
+        onPress={() => setVisible(true)}
+        style={styles.infoButton}
+      >
+        <Text style={styles.infoButtonText}>i</Text>
+      </TouchableOpacity>
+      <Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
+        <View style={styles.tipModal}>
+          <Pressable accessibilityLabel="إغلاق الشرح" style={styles.tipBackdrop} onPress={() => setVisible(false)} />
+          <View style={styles.tipSheet}>
+            <Text style={styles.tipText}>{text}</Text>
+            <TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.tipClose}>
+              <Text style={styles.tipCloseText}>فهمت</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+/** شريط لياقة يمتلئ تدريجيًا (فوري مع تقليل الحركة). */
+function FitnessBar({ percent, reduceMotion }: { percent: number; reduceMotion: boolean }) {
+  const width = useSharedValue(0);
+  useEffect(() => {
+    width.value = reduceMotion ? percent : withTiming(percent, { duration: 600 });
+  }, [percent, reduceMotion, width]);
+  const barStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }));
+  return (
+    <View style={styles.barTrack}>
+      <Animated.View style={[styles.barFill, barStyle]} />
+    </View>
+  );
+}
+
+function levelBadge(rounds: number): string {
+  if (rounds >= 50) return "أسطورة";
+  if (rounds >= 10) return "مخضرم";
+  return "مبتدئ";
+}
+
 function EvolutionSection() {
   const [records, setRecords] = useState<EvolvedPersonaMap>({});
   const load = useCallback(async () => {
@@ -162,11 +265,22 @@ function EvolutionSection() {
       void load();
     }, [load]),
   );
+  const reduceMotion = useReduceMotion();
+  const hasAnyEvolution = Object.keys(records).length > 0;
 
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>إحصاءات التطور</Text>
+      <View style={styles.sectionTitleRow}>
+        <Text style={styles.sectionTitle}>إحصاءات التطور</Text>
+        <InfoTip
+          label="شرح اللياقة والجيل"
+          text="الجيل رقم النسخة المتطورة. اللياقة أداؤها بمحاكاة بوت-ضد-بوت (لمم + عقود). 50% هي نقطة التوازن الطبيعية."
+        />
+      </View>
       <Text style={styles.sectionHint}>أجيال الشخصيات السبع من المحاكاة الذاتية بعد مبارياتك.</Text>
+      {!hasAnyEvolution && (
+        <Text style={styles.emptyHint}>العب جولة كاملة أولًا ليبدأ التطور وتظهر الأرقام هنا.</Text>
+      )}
       {AVAILABLE_AI_PERSONAS.map((persona) => {
         const full = getAiPersona(persona.id);
         const record = records[persona.id] ?? null;
@@ -181,11 +295,9 @@ function EvolutionSection() {
                 {summary.generationLine}
                 {summary.fitnessLine ? ` · ${summary.fitnessLine}` : ""}
               </Text>
-              {record && (
-                <View style={styles.barTrack}>
-                  <View style={[styles.barFill, { width: `${fitnessPct}%` }]} />
-                </View>
-              )}
+              {record ? (
+                <FitnessBar percent={fitnessPct} reduceMotion={reduceMotion} />
+              ) : null}
             </View>
             {summary.statusLine && <Text style={styles.status}>{summary.statusLine}</Text>}
           </View>
@@ -204,7 +316,7 @@ const styles = StyleSheet.create({
   miniHeroTop: { flexDirection: "row-reverse", alignItems: "center", gap: 10 },
   heroStop: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", alignItems: "center", justifyContent: "center" },
   heroStopText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  heroAvatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: APP_COLORS.gold, backgroundColor: APP_COLORS.pine },
+  heroAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: APP_COLORS.pine },
   heroInfo: { flex: 1, alignItems: "flex-end" },
   heroName: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   heroSub: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
@@ -216,11 +328,22 @@ const styles = StyleSheet.create({
   sectionTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   sectionHint: { color: APP_COLORS.mint, fontSize: 11, marginTop: 4, marginBottom: 10, textAlign: "right", writingDirection: "rtl" },
   row: { flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.14)" },
-  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: APP_COLORS.pine },
-  info: { flex: 1, alignItems: "flex-end" },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: APP_COLORS.pine },  info: { flex: 1, alignItems: "flex-end" },
   name: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   meta: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
   status: { color: APP_COLORS.gold, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   barTrack: { alignSelf: "stretch", height: 5, borderRadius: 3, marginTop: 5, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden" },
   barFill: { height: "100%", borderRadius: 3, backgroundColor: APP_COLORS.gold },
+  avatarFrame: { padding: 2, borderRadius: 32, borderWidth: 2, borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.15)" },
+  levelBadge: { alignSelf: "flex-end", marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: APP_COLORS.gold, color: APP_COLORS.night, fontSize: 10, fontWeight: "900", writingDirection: "rtl", overflow: "hidden" },
+  sectionTitleRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
+  infoButton: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: APP_COLORS.info, backgroundColor: "rgba(56,189,248,0.13)", alignItems: "center", justifyContent: "center" },
+  infoButtonText: { color: APP_COLORS.info, fontSize: 13, fontWeight: "900", lineHeight: 16 },
+  emptyHint: { color: APP_COLORS.goldPale, fontSize: 12, marginBottom: 8, textAlign: "right", writingDirection: "rtl" },
+  tipModal: { flex: 1, justifyContent: "center", paddingHorizontal: 32 },
+  tipBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(5, 25, 18, 0.72)" },
+  tipSheet: { borderRadius: 18, padding: 16, backgroundColor: APP_COLORS.cream },
+  tipText: { color: APP_COLORS.ink, fontSize: 14, lineHeight: 22, textAlign: "right", writingDirection: "rtl" },
+  tipClose: { alignSelf: "stretch", alignItems: "center", marginTop: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: APP_COLORS.ink },
+  tipCloseText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
 });

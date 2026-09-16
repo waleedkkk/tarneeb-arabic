@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, ScrollView, Share, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
@@ -8,6 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
+import { haptic } from "@/lib/haptics";
 import { clearAllGameData } from "@/lib/tarneeb/storage";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, clearPersonaGenomeOverrides, genomeFromPersona, getAiPersona, getPersonaAvatarSource, isDefaultAvatarKey, isValidCustomAvatarUri, registerCustomPersona, resolveAvatarSource, unregisterCustomPersona, type DefaultProfileAvatar } from "@/lib/tarneeb/personas";
@@ -435,6 +436,7 @@ export function AccountSection() {
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const [saving, setSaving] = useState(false);
   const [partnerAvatarKey, setPartnerAvatarKey] = useState<string>("male");
   const [partnerAvatarUri, setPartnerAvatarUri] = useState<string | undefined>(undefined);
   const [partnerTemplate, setPartnerTemplate] = useState<AiPersonaId>("walid");
@@ -503,32 +505,42 @@ export function AccountSection() {
   };
 
   const saveProfile = () => {
+    if (saving) return;
     void (async () => {
       const clean = name.trim().slice(0, 30);
       if (!clean) {
         setNotice("أدخل اسمًا للبروفايل أولًا.");
         return;
       }
-      const next: PlayerProfileData = {
-        name: clean,
-        avatarKey: isDefaultAvatarKey(avatarKey) ? avatarKey : "male",
-        avatarUri: isValidCustomAvatarUri(avatarUri) ? avatarUri : undefined,
-        updatedAt: Date.now(),
-      };
-      await savePlayerProfile(next);
-      setProfile(next);
-      await pushProfileToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, next);
-      setNotice("تم حفظ البروفايل.");
+      setSaving(true);
+      try {
+        const next: PlayerProfileData = {
+          name: clean,
+          avatarKey: isDefaultAvatarKey(avatarKey) ? avatarKey : "male",
+          avatarUri: isValidCustomAvatarUri(avatarUri) ? avatarUri : undefined,
+          updatedAt: Date.now(),
+        };
+        await savePlayerProfile(next);
+        setProfile(next);
+        await pushProfileToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, next);
+        haptic.success();
+        setNotice("تم حفظ البروفايل.");
+      } finally {
+        setSaving(false);
+      }
     })();
   };
 
   const createPartner = () => {
+    if (saving) return;
     void (async () => {
       const clean = partnerName.trim().slice(0, 30);
       if (!clean) {
         setNotice("أدخل اسمًا للشريك المخصص.");
         return;
       }
+      setSaving(true);
+      try {
       const evolved = await loadEvolvedPersonas().catch(() => ({} as Record<string, { genome: CustomPartnerData["genome"]; generation: number } | undefined>));
       const snapshot = (evolved as Record<string, { genome: CustomPartnerData["genome"]; generation: number } | undefined>)[partnerTemplate];
       const partner: CustomPartnerData = {
@@ -550,12 +562,17 @@ export function AccountSection() {
       setPartnerName("");
       setPartnerAvatarUri(undefined);
       await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, partner);
+      haptic.success();
       setNotice("تم إنشاء الشريك المخصص.");
+      } finally {
+        setSaving(false);
+      }
     })();
   };
 
   const playWithPartner = (partnerId: string) => {
     updateSettings({ activePartnerId: partnerId });
+    haptic.light();
     setNotice("سيلعب هذا الشريك معك بدءًا من المباراة القادمة.");
   };
 
@@ -632,8 +649,11 @@ export function AccountSection() {
           onNotice={setNotice}
         />
       </View>
-      <DiagnosticAction label="حفظ البروفايل" onPress={saveProfile} />
+      <DiagnosticAction label={saving ? "جارٍ الحفظ…" : "حفظ البروفايل"} disabled={saving} onPress={saveProfile} />
       <Text style={styles.accountSubtitle}>شريك مخصص ({partners.length})</Text>
+      {partners.length === 0 && (
+        <Text style={styles.curveDescription}>لا شركاء بعد — اختر اسمًا وأسلوبًا وصورة بالأسفل لإنشاء شريكك الأول.</Text>
+      )}
       {partners.map((partner) => {
         const isActive = settings.activePartnerId === partner.id;
         const isConfirmingDelete = confirmingDeleteId === partner.id;
@@ -660,30 +680,30 @@ export function AccountSection() {
               <View style={styles.partnerActions}>
                 {isRenaming ? (
                   <>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حفظ الاسم" onPress={() => saveRename(partner.id)} style={styles.partnerAction}>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حفظ الاسم" hitSlop={TOUCH_SLOP} onPress={() => saveRename(partner.id)} style={styles.partnerAction}>
                       <Text style={styles.partnerActionText}>حفظ</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء التسمية" onPress={() => setRenamingId(null)} style={styles.partnerAction}>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء التسمية" hitSlop={TOUCH_SLOP} onPress={() => setRenamingId(null)} style={styles.partnerAction}>
                       <Text style={styles.partnerActionText}>إلغاء</Text>
                     </TouchableOpacity>
                   </>
                 ) : isConfirmingDelete ? (
                   <>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="تأكيد الحذف" onPress={() => deletePartner(partner.id)} style={[styles.partnerAction, styles.partnerActionDanger]}>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="تأكيد الحذف" hitSlop={TOUCH_SLOP} onPress={() => deletePartner(partner.id)} style={[styles.partnerAction, styles.partnerActionDanger]}>
                       <Text style={styles.partnerActionText}>تأكيد الحذف</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء الحذف" onPress={() => setConfirmingDeleteId(null)} style={styles.partnerAction}>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء الحذف" hitSlop={TOUCH_SLOP} onPress={() => setConfirmingDeleteId(null)} style={styles.partnerAction}>
                       <Text style={styles.partnerActionText}>إلغاء</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
                   <>
                     {isActive ? (
-                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إيقاف اللعب بهذا الشريك" onPress={stopUsingPartner} style={styles.partnerAction}>
+                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إيقاف اللعب بهذا الشريك" hitSlop={TOUCH_SLOP} onPress={stopUsingPartner} style={styles.partnerAction}>
                         <Text style={styles.partnerActionText}>إيقاف</Text>
                       </TouchableOpacity>
                     ) : (
-                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`العب مع ${partner.name}`} onPress={() => playWithPartner(partner.id)} style={[styles.partnerAction, styles.partnerActionPrimary]}>
+                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`العب مع ${partner.name}`} hitSlop={TOUCH_SLOP} onPress={() => playWithPartner(partner.id)} style={[styles.partnerAction, styles.partnerActionPrimary]}>
                         <Text style={styles.partnerActionText}>العب معه</Text>
                       </TouchableOpacity>
                     )}
@@ -691,6 +711,7 @@ export function AccountSection() {
                       activeOpacity={0.82}
                       accessibilityRole="button"
                       accessibilityLabel="إعادة تسمية"
+                      hitSlop={TOUCH_SLOP}
                       onPress={() => {
                         setRenameDraft(partner.name);
                         setRenamingId(partner.id);
@@ -699,7 +720,7 @@ export function AccountSection() {
                     >
                       <Text style={styles.partnerActionText}>تسمية</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حذف الشريك" onPress={() => setConfirmingDeleteId(partner.id)} style={styles.partnerAction}>
+                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حذف الشريك" hitSlop={TOUCH_SLOP} onPress={() => setConfirmingDeleteId(partner.id)} style={styles.partnerAction}>
                       <Text style={styles.partnerActionText}>حذف</Text>
                     </TouchableOpacity>
                   </>
@@ -736,7 +757,7 @@ export function AccountSection() {
         ))}
       </View>
       <Text style={styles.curveDescription}>اختر أسلوب اللعب الذي سيبدأ به شريكك — الاسم تختاره أنت أعلاه.</Text>
-      <DiagnosticAction label="إنشاء شريك مخصص" onPress={createPartner} />
+      <DiagnosticAction label={saving ? "جارٍ الإنشاء…" : "إنشاء شريك مخصص"} disabled={saving} onPress={createPartner} />
       {profile && <Text style={styles.curveDescription}>البروفايل الحالي: {profile.name}</Text>}
       {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
     </Section>
@@ -981,14 +1002,16 @@ function DataResetSection() {
   );
 }
 
-function DiagnosticAction({ label, destructive = false, onPress }: { label: string; destructive?: boolean; onPress: () => void }) {
+function DiagnosticAction({ label, destructive = false, disabled = false, onPress }: { label: string; destructive?: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
       activeOpacity={0.82}
+      disabled={disabled}
       onPress={onPress}
-      style={[diagnosticStyles.action, destructive && diagnosticStyles.destructiveAction]}
+      style={[diagnosticStyles.action, destructive && diagnosticStyles.destructiveAction, disabled && diagnosticStyles.disabledAction]}
     >
       <Text style={[diagnosticStyles.actionText, destructive && diagnosticStyles.destructiveText]}>{label}</Text>
     </TouchableOpacity>
@@ -1107,5 +1130,6 @@ const diagnosticStyles = StyleSheet.create({
   actionText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   destructiveAction: { borderColor: "rgba(245,152,146,0.62)", marginTop: 8, alignSelf: "flex-end", paddingHorizontal: 16 },
   destructiveText: { color: APP_COLORS.dangerSoft },
+  disabledAction: { opacity: 0.45 },
   notice: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
 });

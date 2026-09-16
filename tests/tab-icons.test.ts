@@ -52,7 +52,17 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
     expect(screen).toContain("HeroesRow");
     expect(screen).toContain("PartnerHero");
     expect(screen).toContain("بدون شريك");
+    expect(screen).toContain("AnimatedNumber");
+    expect(screen).toContain("FitnessBar");
+    expect(screen).toContain("InfoTip");
+    expect(screen).toContain("useReduceMotion");
+    expect(screen).toContain("avatarFrame");
+    expect(screen).toContain("levelBadge");
     const settings = source("app/(tabs)/settings.tsx");
     expect(settings).toContain("export function AccountSection");
+    expect(settings).toContain("haptic.success()");
+    expect(settings).toContain("جارٍ الحفظ…");
+    expect(settings).toContain("جارٍ الإنشاء…");
+    expect(settings).toContain("hitSlop={TOUCH_SLOP}");
   });
 });
