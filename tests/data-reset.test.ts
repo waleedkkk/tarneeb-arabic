@@ -6,13 +6,13 @@ const root = process.cwd();
 const source = (filePath: string) => readFileSync(join(root, filePath), "utf8");
 
 describe("تصفير بيانات اللعبة", () => {
-  it("دالة التصفير الشامل تحذف المفاتيح الأربعة", () => {
+  it("دالة التصفير الشامل تحذف كل المفاتيح الستة", () => {
     const content = source("lib/tarneeb/storage.ts");
     expect(content).toContain("clearAllGameData");
-    for (const key of ["MATCH_KEY", "SETTINGS_KEY", "STATS_KEY", "EVOLVED_PERSONAS_KEY"]) {
+    for (const key of ["MATCH_KEY", "SETTINGS_KEY", "STATS_KEY", "EVOLVED_PERSONAS_KEY", "PROFILE_KEY", "CUSTOM_PARTNERS_KEY"]) {
       expect(content).toContain(key);
     }
-    expect(content).toContain("multiRemove([MATCH_KEY, SETTINGS_KEY, STATS_KEY, EVOLVED_PERSONAS_KEY])");
+    expect(content).toContain("multiRemove([MATCH_KEY, SETTINGS_KEY, STATS_KEY, EVOLVED_PERSONAS_KEY, PROFILE_KEY, CUSTOM_PARTNERS_KEY])");
   });
 
   it("شاشة الإعدادات تعرض زر تصفير بتأكيد داخلي (يعمل على المتصفح) وتعيد السجل للأصل", () => {

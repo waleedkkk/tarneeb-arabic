@@ -26,3 +26,34 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
 // TODO: Add your tables here
+
+/**
+ * بروفايل لاعب طرنيب الدائم (صف واحد لكل مستخدم).
+ */
+export const playerProfiles = mysqlTable("player_profiles", {
+  userId: int("userId").notNull().primaryKey(),
+  name: varchar("name", { length: 30 }).notNull(),
+  avatarKey: varchar("avatarKey", { length: 64 }).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PlayerProfile = typeof playerProfiles.$inferSelect;
+export type InsertPlayerProfile = typeof playerProfiles.$inferInsert;
+
+/**
+ * شركاء مخصصون يحفظهم اللاعب بحسابه (genome كنص JSON لكائن PersonaGenome).
+ */
+export const customPartners = mysqlTable("custom_partners", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: int("userId").notNull(),
+  name: varchar("name", { length: 30 }).notNull(),
+  avatarKey: varchar("avatarKey", { length: 64 }).notNull(),
+  genome: text("genome").notNull(),
+  generation: int("generation").default(0).notNull(),
+  stagnantGenerations: int("stagnantGenerations").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type CustomPartner = typeof customPartners.$inferSelect;
+export type InsertCustomPartner = typeof customPartners.$inferInsert;

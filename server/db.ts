@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { customPartners, InsertCustomPartner, InsertPlayerProfile, InsertUser, playerProfiles, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -90,3 +90,66 @@ export async function getUserByOpenId(openId: string) {
 }
 
 // TODO: add feature queries here as your schema grows.
+
+export async function getPlayerProfile(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get player profile: database not available");
+    return undefined;
+  }
+  const result = await db.select().from(playerProfiles).where(eq(playerProfiles.userId, userId)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function upsertPlayerProfile(profile: InsertPlayerProfile): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot upsert player profile: database not available");
+    return;
+  }
+  try {
+    await db
+      .insert(playerProfiles)
+      .values(profile)
+      .onDuplicateKeyUpdate({
+        set: { name: profile.name, avatarKey: profile.avatarKey },
+      });
+  } catch (error) {
+    console.error("[Database] Failed to upsert player profile:", error);
+    throw error;
+  }
+}
+
+export async function getCustomPartners(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot list custom partners: database not available");
+    return [];
+  }
+  return db.select().from(customPartners).where(eq(customPartners.userId, userId));
+}
+
+export async function upsertCustomPartner(partner: InsertCustomPartner): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot upsert custom partner: database not available");
+    return;
+  }
+  try {
+    await db
+      .insert(customPartners)
+      .values(partner)
+      .onDuplicateKeyUpdate({
+        set: {
+          name: partner.name,
+          avatarKey: partner.avatarKey,
+          genome: partner.genome,
+          generation: partner.generation,
+          stagnantGenerations: partner.stagnantGenerations,
+        },
+      });
+  } catch (error) {
+    console.error("[Database] Failed to upsert custom partner:", error);
+    throw error;
+  }
+}

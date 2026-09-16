@@ -1,6 +1,7 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
-import { useEffect, useState } from "react";
+import { Image, ScrollView, Share, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGame } from "@/lib/tarneeb/game-context";
@@ -8,7 +9,24 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 import { CardBack } from "@/components/tarneeb/card";
 import { clearAllGameData } from "@/lib/tarneeb/storage";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
-import { AVAILABLE_AI_PERSONAS, clearPersonaGenomeOverrides, getAiPersona } from "@/lib/tarneeb/personas";
+import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, avatarUriForKey, clearPersonaGenomeOverrides, genomeFromPersona, getAiPersona, getPersonaAvatarSource, isValidAvatarKey, PROFILE_AVATAR_KEYS } from "@/lib/tarneeb/personas";
+import { clearUserInfo, getSessionToken, getUserInfo, type User } from "@/lib/_core/auth";
+import { getApiBaseUrl, startOAuthLogin } from "@/constants/oauth";
+import {
+  createSyncTransport,
+  pullAccountData,
+  pushPartnerToCloud,
+  pushProfileToCloud,
+} from "@/lib/tarneeb/account-sync";
+import {
+  loadCustomPartners,
+  loadEvolvedPersonas,
+  loadPlayerProfile,
+  saveCustomPartners,
+  savePlayerProfile,
+  type CustomPartnerData,
+  type PlayerProfileData,
+} from "@/lib/tarneeb/storage";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TableTheme, TurnTimerSeconds } from "@/lib/tarneeb/types";
 
@@ -131,6 +149,7 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
+        <AccountSection />
         {/* تبويب 1: اللعب والخصوم */}
         {activeTab === "game" && (
           <>
@@ -399,6 +418,190 @@ export default function SettingsScreen() {
   );
 }
 
+function AccountSection() {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<PlayerProfileData | null>(null);
+  const [name, setName] = useState("");
+  const [avatarKey, setAvatarKey] = useState<string>("walid");
+  const [partners, setPartners] = useState<CustomPartnerData[]>([]);
+  const [partnerName, setPartnerName] = useState("");
+  const [partnerTemplate, setPartnerTemplate] = useState<AiPersonaId>("walid");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const transport = useMemo(
+    () => createSyncTransport({ apiBaseUrl: getApiBaseUrl(), getToken: () => getSessionToken().catch(() => null) }),
+    [],
+  );
+
+  const refresh = useCallback(async () => {
+    const [sessionUser, storedProfile, storedPartners] = await Promise.all([
+      getUserInfo().catch(() => null),
+      loadPlayerProfile(),
+      loadCustomPartners(),
+    ]);
+    setUser(sessionUser);
+    setProfile(storedProfile);
+    if (storedProfile) {
+      setName(storedProfile.name);
+      setAvatarKey(storedProfile.avatarKey);
+    }
+    setPartners(storedPartners);
+    if (sessionUser) {
+      const { pulled } = await pullAccountData({
+        sessionToken: await getSessionToken().catch(() => null),
+        transport,
+        loadProfile: loadPlayerProfile,
+        loadPartners: loadCustomPartners,
+        saveProfile: savePlayerProfile,
+        savePartners: saveCustomPartners,
+      });
+      if (pulled) {
+        const [freshProfile, freshPartners] = await Promise.all([loadPlayerProfile(), loadCustomPartners()]);
+        setProfile(freshProfile);
+        if (freshProfile) {
+          setName(freshProfile.name);
+          setAvatarKey(freshProfile.avatarKey);
+        }
+        setPartners(freshPartners);
+      }
+    }
+  }, [transport]);
+
+  useFocusEffect(useCallback(() => {
+    void refresh();
+  }, [refresh]));
+
+  const login = () => {
+    void startOAuthLogin().catch(() => setNotice("تعذر فتح صفحة تسجيل الدخول."));
+  };
+
+  const logout = () => {
+    void (async () => {
+      try {
+        await transport.logout();
+      } catch {
+        // الخروج المحلي يكفي حتى لو تعذر إبطال الجلسة بالسيرفر.
+      }
+      await clearUserInfo();
+      setUser(null);
+      setNotice("تم تسجيل الخروج. بياناتك المحلية باقية على هذا الجهاز.");
+    })();
+  };
+
+  const saveProfile = () => {
+    void (async () => {
+      const clean = name.trim().slice(0, 30);
+      if (!clean) {
+        setNotice("أدخل اسمًا للبروفايل أولًا.");
+        return;
+      }
+      const next: PlayerProfileData = {
+        name: clean,
+        avatarKey: isValidAvatarKey(avatarKey) ? avatarKey : "walid",
+        updatedAt: Date.now(),
+      };
+      await savePlayerProfile(next);
+      setProfile(next);
+      await pushProfileToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, next);
+      setNotice("تم حفظ البروفايل.");
+    })();
+  };
+
+  const createPartner = () => {
+    void (async () => {
+      const clean = partnerName.trim().slice(0, 30);
+      if (!clean) {
+        setNotice("أدخل اسمًا للشريك المخصص.");
+        return;
+      }
+      const evolved = await loadEvolvedPersonas().catch(() => ({} as Record<string, { genome: CustomPartnerData["genome"]; generation: number } | undefined>));
+      const snapshot = (evolved as Record<string, { genome: CustomPartnerData["genome"]; generation: number } | undefined>)[partnerTemplate];
+      const partner: CustomPartnerData = {
+        id: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
+        name: clean,
+        avatarKey: partnerTemplate,
+        genome: snapshot ? { ...snapshot.genome } : genomeFromPersona(AI_PERSONAS[partnerTemplate]),
+        generation: snapshot?.generation ?? 0,
+        stagnantGenerations: 0,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      const next = [partner, ...partners];
+      await saveCustomPartners(next);
+      setPartners(next);
+      setPartnerName("");
+      await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, partner);
+      setNotice("تم إنشاء الشريك المخصص.");
+    })();
+  };
+
+  return (
+    <Section title="حسابي">
+      {user ? (
+        <>
+          <Text style={styles.curveDescription}>مسجّل دخول باسم {user.name ?? "لاعب طرنيب"}</Text>
+          <DiagnosticAction label="تسجيل الخروج" onPress={logout} />
+        </>
+      ) : (
+        <>
+          <Text style={styles.curveDescription}>سجّل دخول لبروفايل دائم يتبعك بكل الأجهزة. اللعب يبقى متاحًا بدون دخول.</Text>
+          <DiagnosticAction label="تسجيل الدخول" onPress={login} />
+        </>
+      )}
+      <Text style={styles.accountSubtitle}>البروفايل المحلي</Text>
+      <TextInput
+        value={name}
+        onChangeText={setName}
+        maxLength={30}
+        placeholder="اسم اللاعب"
+        placeholderTextColor="#7A8B84"
+        style={styles.accountInput}
+      />
+      <View style={styles.avatarRow}>
+        {PROFILE_AVATAR_KEYS.map((key) => (
+          <TouchableOpacity
+            key={key}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel={`صورة ${key}`}
+            onPress={() => setAvatarKey(key)}
+            style={[styles.avatarChoice, avatarKey === key && styles.avatarChoiceActive]}
+          >
+            <Image source={getPersonaAvatarSource(avatarUriForKey(key))} style={styles.avatarImage} />
+          </TouchableOpacity>
+        ))}
+      </View>
+      <DiagnosticAction label="حفظ البروفايل" onPress={saveProfile} />
+      <Text style={styles.accountSubtitle}>شريك مخصص ({partners.length})</Text>
+      {partners.map((partner) => (
+        <View key={partner.id} style={styles.partnerRow}>
+          <Image source={getPersonaAvatarSource(avatarUriForKey(partner.avatarKey))} style={styles.partnerAvatar} />
+          <View style={styles.partnerInfo}>
+            <Text style={styles.partnerName}>{partner.name}</Text>
+            <Text style={styles.partnerMeta}>الجيل {partner.generation}</Text>
+          </View>
+        </View>
+      ))}
+      <TextInput
+        value={partnerName}
+        onChangeText={setPartnerName}
+        maxLength={30}
+        placeholder="اسم الشريك الجديد"
+        placeholderTextColor="#7A8B84"
+        style={styles.accountInput}
+      />
+      <View style={styles.choiceRow}>
+        {AVAILABLE_AI_PERSONAS.map((persona) => (
+          <Choice key={persona.id} label={persona.name} active={partnerTemplate === persona.id} onPress={() => setPartnerTemplate(persona.id)} />
+        ))}
+      </View>
+      <DiagnosticAction label="إنشاء شريك مخصص" onPress={createPartner} />
+      {profile && <Text style={styles.curveDescription}>البروفايل الحالي: {profile.name}</Text>}
+      {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
+    </Section>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
@@ -658,6 +861,17 @@ const styles = StyleSheet.create({
   choiceText: { color: "#D9EEE4", fontWeight: "700", fontSize: 12, writingDirection: "rtl" },
   choiceTextActive: { color: "#17211D" },
   curveDescription: { color: "#B4D6C7", fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
+  accountSubtitle: { color: "#FFF8E7", fontSize: 13, fontWeight: "900", textAlign: "right", marginTop: 14, marginBottom: 6, writingDirection: "rtl" },
+  accountInput: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#FFF8E7", fontSize: 14, textAlign: "right", writingDirection: "rtl" },
+  avatarRow: { flexDirection: arabicRow(), gap: 8, marginVertical: 10, flexWrap: "wrap" },
+  avatarChoice: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: "transparent", overflow: "hidden" },
+  avatarChoiceActive: { borderColor: "#E3B341" },
+  avatarImage: { width: "100%", height: "100%" },
+  partnerRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10, marginBottom: 8 },
+  partnerAvatar: { width: 34, height: 34, borderRadius: 17 },
+  partnerInfo: { flex: 1, alignItems: "flex-end" },
+  partnerName: { color: "#FFF8E7", fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+  partnerMeta: { color: "#B4D6C7", fontSize: 11, writingDirection: "rtl" },
   personaPicker: { borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.14)", paddingTop: 13, marginTop: 13 },
   personaHeading: { flexDirection: arabicRow(), alignItems: "center", gap: 9 },
   personaAvatar: { width: 31, height: 31, borderRadius: 16, backgroundColor: "#E3B341", alignItems: "center", justifyContent: "center" },

@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { GameSettings, MatchState, RoundRecord } from "./types";
-import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, type PersonaGenome } from "./personas";
+import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
 
 const MATCH_KEY = "tarneeb.match.v1";
@@ -124,12 +124,121 @@ export async function clearStoredStats(): Promise<void> {
 /** تصفير شامل: مباراة + إعدادات + إحصاءات + جينومات متطورة (حالة تثبيت جديد). */
 export async function clearAllGameData(): Promise<void> {
   try {
-    await AsyncStorage.multiRemove([MATCH_KEY, SETTINGS_KEY, STATS_KEY, EVOLVED_PERSONAS_KEY]);
+    await AsyncStorage.multiRemove([MATCH_KEY, SETTINGS_KEY, STATS_KEY, EVOLVED_PERSONAS_KEY, PROFILE_KEY, CUSTOM_PARTNERS_KEY]);
   } catch {
     // يُبلَّغ الفشل من الواجهة عند الحاجة بدل كتمه هنا.
     throw new Error("clearAllGameData failed");
   }
 }
+
+const PROFILE_KEY = "tarneeb.playerProfile.v1";
+const CUSTOM_PARTNERS_KEY = "tarneeb.customPartners.v1";
+
+export interface PlayerProfileData {
+  name: string;
+  avatarKey: string;
+  updatedAt: number;
+}
+
+export interface CustomPartnerData {
+  id: string;
+  name: string;
+  avatarKey: string;
+  genome: PersonaGenome;
+  generation: number;
+  stagnantGenerations: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+function sanitizeProfile(value: unknown): PlayerProfileData | null {
+  if (!value || typeof value !== "object") return null;
+  const profile = value as Record<string, unknown>;
+  if (typeof profile.name !== "string" || profile.name.trim().length === 0 || profile.name.length > 30) return null;
+  if (typeof profile.updatedAt !== "number") return null;
+  return {
+    name: profile.name.trim(),
+    avatarKey: isValidAvatarKey(profile.avatarKey) ? profile.avatarKey : "walid",
+    updatedAt: profile.updatedAt,
+  };
+}
+
+function sanitizePartner(value: unknown): CustomPartnerData | null {
+  if (!value || typeof value !== "object") return null;
+  const partner = value as Record<string, unknown>;
+  if (typeof partner.id !== "string" || partner.id.length === 0 || partner.id.length > 36) return null;
+  if (typeof partner.name !== "string" || partner.name.trim().length === 0 || partner.name.length > 30) return null;
+  if (typeof partner.createdAt !== "number" || typeof partner.updatedAt !== "number") return null;
+  if (typeof partner.generation !== "number" || typeof partner.stagnantGenerations !== "number") return null;
+  let genome: PersonaGenome;
+  try {
+    const parsed = typeof partner.genome === "string" ? JSON.parse(partner.genome) : partner.genome;
+    genome = clampGenome({ ...genomeFromPersona(AI_PERSONAS.walid), ...(parsed as object) });
+  } catch {
+    return null;
+  }
+  return {
+    id: partner.id,
+    name: partner.name.trim(),
+    avatarKey: isValidAvatarKey(partner.avatarKey) ? partner.avatarKey : "walid",
+    genome,
+    generation: Math.max(0, Math.floor(partner.generation)),
+    stagnantGenerations: Math.max(0, Math.floor(partner.stagnantGenerations)),
+    createdAt: partner.createdAt,
+    updatedAt: partner.updatedAt,
+  };
+}
+
+export async function loadPlayerProfile(): Promise<PlayerProfileData | null> {
+  try {
+    const raw = await AsyncStorage.getItem(PROFILE_KEY);
+    return raw ? sanitizeProfile(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function savePlayerProfile(profile: PlayerProfileData): Promise<void> {
+  try {
+    const sanitized = sanitizeProfile(profile);
+    if (!sanitized) return;
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(sanitized));
+  } catch {
+    // فشل الحفظ لا يوقف الواجهة.
+  }
+}
+
+export async function loadCustomPartners(): Promise<CustomPartnerData[]> {
+  try {
+    const raw = await AsyncStorage.getItem(CUSTOM_PARTNERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    return parsed
+      .map((entry) => sanitizePartner(entry))
+      .filter((entry): entry is CustomPartnerData => {
+        if (!entry || seen.has(entry.id)) return false;
+        seen.add(entry.id);
+        return true;
+      });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCustomPartners(partners: CustomPartnerData[]): Promise<void> {
+  try {
+    const sanitized = partners
+      .map((entry) => sanitizePartner(entry))
+      .filter((entry): entry is CustomPartnerData => entry !== null);
+    await AsyncStorage.setItem(CUSTOM_PARTNERS_KEY, JSON.stringify(sanitized));
+  } catch {
+    // فشل الحفظ لا يوقف الواجهة.
+  }
+}
+
+export { avatarUriForKey };
 
 export interface EvolvedPersonaRecord {
   genome: PersonaGenome;

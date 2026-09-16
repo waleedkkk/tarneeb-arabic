@@ -113,6 +113,18 @@ export const DEFAULT_OPPONENT_PERSONAS: OpponentPersonaAssignments = { 1: "layaa
 export const AVAILABLE_AI_PERSONA_IDS: AiPersonaId[] = ["layaan", "walid", "jihad", "rania", "abdulsalam", "hassan", "humam"];
 export const AVAILABLE_AI_PERSONAS: AiPersona[] = AVAILABLE_AI_PERSONA_IDS.map((id) => AI_PERSONAS[id]);
 
+/** مفاتيح الصور الرمزية الجاهزة للبروفايل والشريك المخصص (تطابق ملفات avatars). */
+export const PROFILE_AVATAR_KEYS = ["layaan", "rania", "hassan", "jihad", "abdulsalam", "walid", "humam"] as const;
+export type ProfileAvatarKey = (typeof PROFILE_AVATAR_KEYS)[number];
+
+export function isValidAvatarKey(value: unknown): value is ProfileAvatarKey {
+  return typeof value === "string" && (PROFILE_AVATAR_KEYS as readonly string[]).includes(value);
+}
+
+export function avatarUriForKey(key: string): string {
+  return isValidAvatarKey(key) ? `${key}.jpg` : "walid.jpg";
+}
+
 /**
  * الجينوم القابل للتطور: الحقول الرقمية/المنطقية الستة فقط من AiPersona.
  * الحقول الوصفية (id/name/title/description/avatar/tendency) ثابتة ولا تتطور أبدًا.
