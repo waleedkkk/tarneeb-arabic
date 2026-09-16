@@ -595,9 +595,10 @@ export function AccountSection() {
       />
       <View style={styles.choiceRow}>
         {AVAILABLE_AI_PERSONAS.map((persona) => (
-          <Choice key={persona.id} label={persona.name} active={partnerTemplate === persona.id} onPress={() => setPartnerTemplate(persona.id)} />
+          <Choice key={persona.id} label={persona.tendency} active={partnerTemplate === persona.id} onPress={() => setPartnerTemplate(persona.id)} />
         ))}
       </View>
+      <Text style={styles.curveDescription}>اختر أسلوب اللعب الذي سيبدأ به شريكك — الاسم تختاره أنت أعلاه.</Text>
       <DiagnosticAction label="إنشاء شريك مخصص" onPress={createPartner} />
       {profile && <Text style={styles.curveDescription}>البروفايل الحالي: {profile.name}</Text>}
       {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}

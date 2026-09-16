@@ -242,6 +242,7 @@ describe("أسلاك الحساب: سكيمة وراوتر وواجهة", () => 
     expect(settings).toContain("تسجيل الخروج");
     expect(settings).toContain("حفظ البروفايل");
     expect(settings).toContain("إنشاء شريك مخصص");
+    expect(settings).toContain("label={persona.tendency}");
     expect(settings).not.toContain("OAUTH_PORTAL_URL");
   });
 
