@@ -1,17 +1,19 @@
 import { useCallback, useState } from "react";
-import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AccountSection } from "./settings";
+import { useGame } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { AVAILABLE_AI_PERSONAS, getAiPersona, resolveAvatarSource } from "@/lib/tarneeb/personas";
+import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, getAiPersona, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import {
   loadCustomPartners,
   loadEvolvedPersonas,
   loadPlayerProfile,
   loadStoredStats,
+  type CustomPartnerData,
   type EvolvedPersonaMap,
   type PlayerProfileData,
 } from "@/lib/tarneeb/storage";
@@ -23,11 +25,24 @@ export default function AccountScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
       <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
-        <ProfileHero />
+        <HeroesRow />
         <AccountSection />
         <EvolutionSection />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function HeroesRow() {
+  return (
+    <View style={styles.heroesRow}>
+      <View style={styles.heroCard}>
+        <ProfileHero />
+      </View>
+      <View style={styles.heroCard}>
+        <PartnerHero />
+      </View>
+    </View>
   );
 }
 
@@ -60,25 +75,78 @@ function ProfileHero() {
   );
 
   return (
-    <View style={styles.hero}>
-      <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.heroAvatar} />
-      <View style={styles.heroInfo}>
-        <Text style={styles.heroName}>{profile?.name ?? "لاعب طرنيب"}</Text>
-        <Text style={styles.heroSub}>{user ? `مسجّل دخول${user.name ? ` · ${user.name}` : ""}` : "وضع ضيف"}</Text>
-        <View style={styles.heroStats}>
-          <View style={styles.heroStat}>
-            <Text style={styles.heroStatNum}>{rounds}</Text>
-            <Text style={styles.heroStatLabel}>جولة</Text>
-          </View>
-          <View style={styles.heroStat}>
-            <Text style={styles.heroStatNum}>{partnerCount}</Text>
-            <Text style={styles.heroStatLabel}>شريك</Text>
-          </View>
-          <View style={styles.heroStat}>
-            <Text style={styles.heroStatNum}>{maxGeneration}</Text>
-            <Text style={styles.heroStatLabel}>أعلى جيل</Text>
-          </View>
+    <View>
+      <View style={styles.miniHeroTop}>
+        <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.heroAvatar} />
+        <View style={styles.heroInfo}>
+          <Text style={styles.heroName}>{profile?.name ?? "لاعب طرنيب"}</Text>
+          <Text style={styles.heroSub}>{user ? `مسجّل دخول${user.name ? ` · ${user.name}` : ""}` : "وضع ضيف"}</Text>
         </View>
+      </View>
+      <View style={styles.heroStats}>
+        <View style={styles.heroStat}>
+          <Text style={styles.heroStatNum}>{rounds}</Text>
+          <Text style={styles.heroStatLabel}>جولة</Text>
+        </View>
+        <View style={styles.heroStat}>
+          <Text style={styles.heroStatNum}>{partnerCount}</Text>
+          <Text style={styles.heroStatLabel}>شريك</Text>
+        </View>
+        <View style={styles.heroStat}>
+          <Text style={styles.heroStatNum}>{maxGeneration}</Text>
+          <Text style={styles.heroStatLabel}>أعلى جيل</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function PartnerHero() {
+  const { settings, updateSettings } = useGame();
+  const [partner, setPartner] = useState<CustomPartnerData | null>(null);
+  const load = useCallback(async () => {
+    const partners = await loadCustomPartners().catch(() => []);
+    const activeId = settings.activePartnerId;
+    setPartner(activeId ? partners.find((entry) => entry.id === activeId) ?? null : null);
+  }, [settings.activePartnerId]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  if (!partner) {
+    return (
+      <View>
+        <Text style={styles.heroName}>بدون شريك</Text>
+        <Text style={styles.heroSub}>اختر شريكًا من القائمة بالأسفل ليلعب معك</Text>
+      </View>
+    );
+  }
+  const template = partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId] : null;
+  return (
+    <View>
+      <View style={styles.miniHeroTop}>
+        <Image source={resolveAvatarSource(partner)} style={styles.heroAvatar} />
+        <View style={styles.heroInfo}>
+          <Text style={styles.heroName}>{partner.name}</Text>
+          <Text style={styles.heroSub}>شريكك{template ? ` · ${template.tendency}` : ""}</Text>
+        </View>
+      </View>
+      <View style={styles.heroStats}>
+        <View style={styles.heroStat}>
+          <Text style={styles.heroStatNum}>{partner.generation}</Text>
+          <Text style={styles.heroStatLabel}>الجيل</Text>
+        </View>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="إيقاف اللعب بهذا الشريك"
+          onPress={() => updateSettings({ activePartnerId: null })}
+          style={styles.heroStop}
+        >
+          <Text style={styles.heroStopText}>إيقاف</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -131,9 +199,14 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink },
   content: { paddingHorizontal: 22, paddingTop: 12 },
   hero: { flexDirection: "row-reverse", alignItems: "center", gap: 14, padding: 14, borderRadius: 18, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
-  heroAvatar: { width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderColor: APP_COLORS.gold, backgroundColor: APP_COLORS.pine },
+  heroesRow: { flexDirection: "row-reverse", gap: 10 },
+  heroCard: { flex: 1, padding: 12, borderRadius: 18, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
+  miniHeroTop: { flexDirection: "row-reverse", alignItems: "center", gap: 10 },
+  heroStop: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", alignItems: "center", justifyContent: "center" },
+  heroStopText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  heroAvatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: APP_COLORS.gold, backgroundColor: APP_COLORS.pine },
   heroInfo: { flex: 1, alignItems: "flex-end" },
-  heroName: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  heroName: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   heroSub: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
   heroStats: { flexDirection: "row-reverse", gap: 14, marginTop: 8 },
   heroStat: { alignItems: "center" },

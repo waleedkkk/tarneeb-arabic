@@ -49,6 +49,9 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
     expect(screen).toContain("EvolutionSection");
     expect(screen).toContain("formatEvolutionSummary");
     expect(screen).toContain("AVAILABLE_AI_PERSONAS");
+    expect(screen).toContain("HeroesRow");
+    expect(screen).toContain("PartnerHero");
+    expect(screen).toContain("بدون شريك");
     const settings = source("app/(tabs)/settings.tsx");
     expect(settings).toContain("export function AccountSection");
   });
