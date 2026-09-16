@@ -1,6 +1,8 @@
 # حاوية تطوير لمشروع طرنيب — تشغيل + معاينة حية مع Hot Reload
 # البناء: docker compose build | التشغيل: docker compose up -d
-FROM node:24-alpine
+# Node 22 (LTS): إصدار Expo SDK 54 المدعوم رسميًا — Node 24 سبب انهيارات
+# Metro المتكررة (خروج 7) وأخطاء pipeline عند تحديث المعاينة.
+FROM node:22-alpine
 
 WORKDIR /app
 
