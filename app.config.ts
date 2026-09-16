@@ -104,6 +104,12 @@ const config: ExpoConfig = {
       },
     ],
     [
+      "expo-image-picker",
+      {
+        photosPermission: "اسمح لـ $(PRODUCT_NAME) بالوصول إلى الصور لاختيار صورة للبروفايل والشريك المخصص.",
+      },
+    ],
+    [
       "expo-video",
       {
         supportsBackgroundPlayback: true,

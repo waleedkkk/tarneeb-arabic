@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { GameSettings, MatchState, RoundRecord } from "./types";
-import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, type PersonaGenome } from "./personas";
+import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
 
 const MATCH_KEY = "tarneeb.match.v1";
@@ -137,6 +137,8 @@ const CUSTOM_PARTNERS_KEY = "tarneeb.customPartners.v1";
 export interface PlayerProfileData {
   name: string;
   avatarKey: string;
+  /** صورة مخصصة محلية (لا تُزامن سحابيًا) — اختيارية. */
+  avatarUri?: string;
   updatedAt: number;
 }
 
@@ -144,11 +146,16 @@ export interface CustomPartnerData {
   id: string;
   name: string;
   avatarKey: string;
+  avatarUri?: string;
   genome: PersonaGenome;
   generation: number;
   stagnantGenerations: number;
   createdAt: number;
   updatedAt: number;
+}
+
+function sanitizeAvatarUri(value: unknown): string | undefined {
+  return isValidCustomAvatarUri(value) ? value : undefined;
 }
 
 function sanitizeProfile(value: unknown): PlayerProfileData | null {
@@ -158,7 +165,8 @@ function sanitizeProfile(value: unknown): PlayerProfileData | null {
   if (typeof profile.updatedAt !== "number") return null;
   return {
     name: profile.name.trim(),
-    avatarKey: isValidAvatarKey(profile.avatarKey) ? profile.avatarKey : "walid",
+    avatarKey: isValidAvatarKey(profile.avatarKey) || profile.avatarKey === "male" || profile.avatarKey === "female" ? String(profile.avatarKey) : "male",
+    avatarUri: sanitizeAvatarUri(profile.avatarUri),
     updatedAt: profile.updatedAt,
   };
 }
@@ -180,7 +188,8 @@ function sanitizePartner(value: unknown): CustomPartnerData | null {
   return {
     id: partner.id,
     name: partner.name.trim(),
-    avatarKey: isValidAvatarKey(partner.avatarKey) ? partner.avatarKey : "walid",
+    avatarKey: isValidAvatarKey(partner.avatarKey) || partner.avatarKey === "male" || partner.avatarKey === "female" ? String(partner.avatarKey) : "male",
+    avatarUri: sanitizeAvatarUri(partner.avatarUri),
     genome,
     generation: Math.max(0, Math.floor(partner.generation)),
     stagnantGenerations: Math.max(0, Math.floor(partner.stagnantGenerations)),

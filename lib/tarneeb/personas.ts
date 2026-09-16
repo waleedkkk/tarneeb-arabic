@@ -35,6 +35,10 @@ export function getPersonaAvatarSource(avatarUri: string): any {
       return require("../../assets/images/avatars/walid.jpg");
     case "humam.jpg":
       return require("../../assets/images/avatars/humam.jpg");
+    case "default-man.jpg":
+      return require("../../assets/images/avatars/default-man.jpg");
+    case "default-woman.jpg":
+      return require("../../assets/images/avatars/default-woman.jpg");
     default:
       return null;
   }
@@ -117,12 +121,34 @@ export const AVAILABLE_AI_PERSONAS: AiPersona[] = AVAILABLE_AI_PERSONA_IDS.map((
 export const PROFILE_AVATAR_KEYS = ["layaan", "rania", "hassan", "jihad", "abdulsalam", "walid", "humam"] as const;
 export type ProfileAvatarKey = (typeof PROFILE_AVATAR_KEYS)[number];
 
+/** الصورتان الافتراضيتان الجديدتان (رجل/امرأة) — بديل وجوه الخصوم. */
+export const DEFAULT_PROFILE_AVATARS = ["male", "female"] as const;
+export type DefaultProfileAvatar = (typeof DEFAULT_PROFILE_AVATARS)[number];
+
 export function isValidAvatarKey(value: unknown): value is ProfileAvatarKey {
   return typeof value === "string" && (PROFILE_AVATAR_KEYS as readonly string[]).includes(value);
 }
 
+export function isDefaultAvatarKey(value: unknown): value is DefaultProfileAvatar {
+  return value === "male" || value === "female";
+}
+
 export function avatarUriForKey(key: string): string {
-  return isValidAvatarKey(key) ? `${key}.jpg` : "walid.jpg";
+  if (key === "male") return "default-man.jpg";
+  if (key === "female") return "default-woman.jpg";
+  return isValidAvatarKey(key) ? `${key}.jpg` : "default-man.jpg";
+}
+
+/** صورة مخصصة مرفوعة من الجهاز (مسار محلي دائم) أم مفتاح جاهز؟ */
+export function isValidCustomAvatarUri(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 2000) return false;
+  return /^(file:\/\/|content:\/\/|https?:\/\/|blob:|data:image\/)/.test(value);
+}
+
+/** مصدر العرض الموحد: المخصصة أولًا ثم الجاهزة. */
+export function resolveAvatarSource(input: { avatarKey?: string; avatarUri?: string }): any {
+  if (input.avatarUri && isValidCustomAvatarUri(input.avatarUri)) return { uri: input.avatarUri };
+  return getPersonaAvatarSource(avatarUriForKey(input.avatarKey ?? "male"));
 }
 
 /**

@@ -1,6 +1,6 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { Image, ScrollView, Share, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Image, ScrollView, Share, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
@@ -10,7 +10,8 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 import { CardBack } from "@/components/tarneeb/card";
 import { clearAllGameData } from "@/lib/tarneeb/storage";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
-import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, avatarUriForKey, clearPersonaGenomeOverrides, genomeFromPersona, getAiPersona, getPersonaAvatarSource, isValidAvatarKey, PROFILE_AVATAR_KEYS } from "@/lib/tarneeb/personas";
+import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, clearPersonaGenomeOverrides, genomeFromPersona, getAiPersona, getPersonaAvatarSource, isDefaultAvatarKey, isValidCustomAvatarUri, resolveAvatarSource, type DefaultProfileAvatar } from "@/lib/tarneeb/personas";
+import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
 import { clearUserInfo, getSessionToken, getUserInfo, type User } from "@/lib/_core/auth";
 import { getApiBaseUrl, startOAuthLogin } from "@/constants/oauth";
 import {
@@ -425,9 +426,12 @@ export function AccountSection() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<PlayerProfileData | null>(null);
   const [name, setName] = useState("");
-  const [avatarKey, setAvatarKey] = useState<string>("walid");
+  const [avatarKey, setAvatarKey] = useState<string>("male");
+  const [avatarUri, setAvatarUri] = useState<string | undefined>(undefined);
   const [partners, setPartners] = useState<CustomPartnerData[]>([]);
   const [partnerName, setPartnerName] = useState("");
+  const [partnerAvatarKey, setPartnerAvatarKey] = useState<string>("male");
+  const [partnerAvatarUri, setPartnerAvatarUri] = useState<string | undefined>(undefined);
   const [partnerTemplate, setPartnerTemplate] = useState<AiPersonaId>("walid");
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -447,6 +451,7 @@ export function AccountSection() {
     if (storedProfile) {
       setName(storedProfile.name);
       setAvatarKey(storedProfile.avatarKey);
+      setAvatarUri(storedProfile.avatarUri);
     }
     setPartners(storedPartners);
     if (sessionUser) {
@@ -464,6 +469,7 @@ export function AccountSection() {
         if (freshProfile) {
           setName(freshProfile.name);
           setAvatarKey(freshProfile.avatarKey);
+          setAvatarUri(freshProfile.avatarUri);
         }
         setPartners(freshPartners);
       }
@@ -500,7 +506,8 @@ export function AccountSection() {
       }
       const next: PlayerProfileData = {
         name: clean,
-        avatarKey: isValidAvatarKey(avatarKey) ? avatarKey : "walid",
+        avatarKey: isDefaultAvatarKey(avatarKey) ? avatarKey : "male",
+        avatarUri: isValidCustomAvatarUri(avatarUri) ? avatarUri : undefined,
         updatedAt: Date.now(),
       };
       await savePlayerProfile(next);
@@ -522,7 +529,8 @@ export function AccountSection() {
       const partner: CustomPartnerData = {
         id: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
         name: clean,
-        avatarKey: partnerTemplate,
+        avatarKey: isDefaultAvatarKey(partnerAvatarKey) ? partnerAvatarKey : "male",
+        avatarUri: isValidCustomAvatarUri(partnerAvatarUri) ? partnerAvatarUri : undefined,
         genome: snapshot ? { ...snapshot.genome } : genomeFromPersona(AI_PERSONAS[partnerTemplate]),
         generation: snapshot?.generation ?? 0,
         stagnantGenerations: 0,
@@ -533,6 +541,7 @@ export function AccountSection() {
       await saveCustomPartners(next);
       setPartners(next);
       setPartnerName("");
+      setPartnerAvatarUri(undefined);
       await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, partner);
       setNotice("تم إنشاء الشريك المخصص.");
     })();
@@ -561,30 +570,41 @@ export function AccountSection() {
         style={styles.accountInput}
       />
       <View style={styles.avatarRow}>
-        {PROFILE_AVATAR_KEYS.map((key) => (
-          <TouchableOpacity
-            key={key}
-            activeOpacity={0.82}
-            accessibilityRole="button"
-            accessibilityLabel={`صورة ${key}`}
-            onPress={() => setAvatarKey(key)}
-            style={[styles.avatarChoice, avatarKey === key && styles.avatarChoiceActive]}
-          >
-            <Image source={getPersonaAvatarSource(avatarUriForKey(key))} style={styles.avatarImage} />
-          </TouchableOpacity>
-        ))}
+        <AvatarPicker
+          value={avatarKey}
+          customUri={avatarUri}
+          onSelect={(key) => {
+            setAvatarKey(key);
+            setAvatarUri(undefined);
+          }}
+          onUpload={(uri) => setAvatarUri(uri)}
+          onNotice={setNotice}
+        />
       </View>
       <DiagnosticAction label="حفظ البروفايل" onPress={saveProfile} />
       <Text style={styles.accountSubtitle}>شريك مخصص ({partners.length})</Text>
       {partners.map((partner) => (
         <View key={partner.id} style={styles.partnerRow}>
-          <Image source={getPersonaAvatarSource(avatarUriForKey(partner.avatarKey))} style={styles.partnerAvatar} />
+          <Image source={resolveAvatarSource(partner)} style={styles.partnerAvatar} />
           <View style={styles.partnerInfo}>
             <Text style={styles.partnerName}>{partner.name}</Text>
             <Text style={styles.partnerMeta}>الجيل {partner.generation}</Text>
           </View>
         </View>
       ))}
+      <Text style={styles.accountSubtitle}>صورة الشريك الجديد</Text>
+      <View style={styles.avatarRow}>
+        <AvatarPicker
+          value={partnerAvatarKey}
+          customUri={partnerAvatarUri}
+          onSelect={(key) => {
+            setPartnerAvatarKey(key);
+            setPartnerAvatarUri(undefined);
+          }}
+          onUpload={(uri) => setPartnerAvatarUri(uri)}
+          onNotice={setNotice}
+        />
+      </View>
       <TextInput
         value={partnerName}
         onChangeText={setPartnerName}
@@ -603,6 +623,59 @@ export function AccountSection() {
       {profile && <Text style={styles.curveDescription}>البروفايل الحالي: {profile.name}</Text>}
       {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
     </Section>
+  );
+}
+
+function AvatarPicker({ value, customUri, onSelect, onUpload, onNotice }: {
+  value: string;
+  customUri?: string;
+  onSelect: (key: DefaultProfileAvatar) => void;
+  onUpload: (uri: string) => void;
+  onNotice: (message: string) => void;
+}) {
+  const upload = () => {
+    void (async () => {
+      const uri = await pickCustomAvatar();
+      if (uri) onUpload(uri);
+      else onNotice("تعذر اختيار الصورة (تحقق من إذن المعرض).");
+    })();
+  };
+  const tiles: { key: string; label: string; source: ImageSourcePropType; active: boolean; onPress: () => void }[] = [
+    { key: "male", label: "رجل", source: getPersonaAvatarSource("default-man.jpg"), active: value === "male" && !customUri, onPress: () => onSelect("male") },
+    { key: "female", label: "امرأة", source: getPersonaAvatarSource("default-woman.jpg"), active: value === "female" && !customUri, onPress: () => onSelect("female") },
+  ];
+  if (customUri) {
+    tiles.push({ key: "custom", label: "صورتك", source: { uri: customUri }, active: true, onPress: () => undefined });
+  }
+  return (
+    <View style={styles.avatarRow}>
+      {tiles.map((tile) => (
+        <View key={tile.key} style={styles.avatarTile}>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel={tile.label}
+            onPress={tile.onPress}
+            style={[styles.avatarChoice, tile.active && styles.avatarChoiceActive]}
+          >
+            <Image source={tile.source} style={styles.avatarImage} />
+          </TouchableOpacity>
+          <Text style={styles.avatarLabel}>{tile.label}</Text>
+        </View>
+      ))}
+      <View style={styles.avatarTile}>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="رفع صورة مخصصة"
+          onPress={upload}
+          style={[styles.avatarChoice, styles.avatarUpload]}
+        >
+          <Text style={styles.avatarUploadText}>＋</Text>
+        </TouchableOpacity>
+        <Text style={styles.avatarLabel}>مخصصة</Text>
+      </View>
+    </View>
   );
 }
 
@@ -870,6 +943,10 @@ const styles = StyleSheet.create({
   avatarRow: { flexDirection: arabicRow(), gap: 8, marginVertical: 10, flexWrap: "wrap" },
   avatarChoice: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: "transparent", overflow: "hidden" },
   avatarChoiceActive: { borderColor: APP_COLORS.gold },
+  avatarTile: { alignItems: "center", gap: 3 },
+  avatarLabel: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", writingDirection: "rtl" },
+  avatarUpload: { backgroundColor: "rgba(255,248,231,0.08)", borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
+  avatarUploadText: { color: APP_COLORS.gold, fontSize: 20, fontWeight: "900", lineHeight: 22 },
   avatarImage: { width: "100%", height: "100%" },
   partnerRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10, marginBottom: 8 },
   partnerAvatar: { width: 34, height: 34, borderRadius: 17 },
