@@ -1,10 +1,9 @@
-import { copyAsync, documentDirectory } from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 
 /**
  * اختيار صورة مخصصة للبروفايل/الشريك من معرض الجهاز.
- * تُنسخ لملف دائم بمجلد المستندات (روابط الكاش تُمسح من النظام)،
- * وعلى الويب يُستخدم الرابط المباشر. ترجع null عند الإلغاء أو رفض الإذن.
+ * ترجع رابط الصورة المختارة مباشرة (يُحفظ نصًا مع البيانات).
+ * ترجع null عند الإلغاء أو رفض الإذن أو أي فشل.
  */
 export async function pickCustomAvatar(): Promise<string | null> {
   try {
@@ -17,13 +16,7 @@ export async function pickCustomAvatar(): Promise<string | null> {
       quality: 0.7,
     });
     if (result.canceled || !result.assets?.[0]?.uri) return null;
-    const uri = result.assets[0].uri;
-    if (uri.startsWith("file://") && documentDirectory) {
-      const destination = `${documentDirectory}avatar-${Date.now()}.jpg`;
-      await copyAsync({ from: uri, to: destination });
-      return destination;
-    }
-    return uri;
+    return result.assets[0].uri;
   } catch {
     return null;
   }

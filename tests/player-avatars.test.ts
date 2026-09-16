@@ -93,6 +93,6 @@ describe("صور البروفايل والشريك: افتراضية ومخصص�
     const upload = source("lib/tarneeb/avatar-upload.ts");
     expect(upload).toContain("requestMediaLibraryPermissionsAsync");
     expect(upload).toContain("launchImageLibraryAsync");
-    expect(upload).toContain("copyAsync");
+    expect(upload).not.toContain("expo-file-system");
   });
 });
