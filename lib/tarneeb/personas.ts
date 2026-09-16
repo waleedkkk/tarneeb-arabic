@@ -21,7 +21,8 @@ export function getPersonaAvatarSource(avatarUri: string): any {
   if (typeof process !== "undefined" && process.env?.NODE_ENV === "test") {
     return null;
   }
-  switch (avatarUri) {
+  try {
+    switch (avatarUri) {
     case "layaan.jpg":
       return require("../../assets/images/avatars/layaan.jpg");
     case "hassan.jpg":
@@ -42,6 +43,11 @@ export function getPersonaAvatarSource(avatarUri: string): any {
       return require("../../assets/images/avatars/default-woman.jpg");
     default:
       return null;
+    }
+  } catch {
+    // بيئة Node (السيرفر/الاختبارات خارج الاختبار) لا تحمّل الصور —
+    // تُرجع null ويستخدم المستدعون URI البديل. لا يؤثر على التطبيق.
+    return null;
   }
 }
 

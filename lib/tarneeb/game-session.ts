@@ -28,6 +28,17 @@ export interface GameSessionOptions {
   onEvent?: (event: MatchEvent) => void;
 }
 
+/**
+ * من يملك حق التقدم بالمباراة (nextTrick/nextRound). تُمرَّر من طبقة النقل
+ * التي تعرف المضيف؛ حركات bid/trump/playCard تبقى مربوطة بالدور لا بالمضيف.
+ */
+export interface IntentAuthority {
+  hostSeat: Seat | null;
+}
+
+/** حد ذاكرة منع تكرار الطلبات لكل مقعد (LRU بسيط بالإدخال). */
+const MAX_RECENT_REQUESTS_PER_SEAT = 50;
+
 function generateRandomToken(length = 16): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let token = "";
@@ -48,7 +59,19 @@ export class GameSession {
   private _state: MatchState;
   private readonly _sessions: Map<Seat, PlayerSession> = new Map();
   private readonly _events: MatchEvent[] = [];
+  /**
+   * تسلسل الحالة: يعكس engine sequence فقط (للمزامنة). مستقل تمامًا عن
+   * تسلسل الأحداث أدناه — لا يجوز الخلط بينهما.
+   */
   private _sequence = 0;
+  /** تسلسل الأحداث: عدّاد رتيب مستقل يزيد مع كل حدث مُسجَّل فقط. */
+  private _eventSequence = 0;
+  /**
+   * ذاكرة منع التكرار: آخر requestId لكل مقعد مع نتيجته. التكرار يُردّ
+   * بالنتيجة المحفوظة دون أي تغيير للحالة أو حدث جديد. محدودة الحجم
+   * حتى لا تتسرب الذاكرة (LRU بترتيب الإدخال).
+   */
+  private readonly _recentRequests = new Map<Seat, Map<string, { success: boolean; error?: string }>>();
   private _turnTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly _onStateChange?: (state: MatchState) => void;
   private readonly _onEvent?: (event: MatchEvent) => void;
@@ -92,6 +115,15 @@ export class GameSession {
 
   getSession(seat: Seat): PlayerSession | undefined {
     return this._sessions.get(seat);
+  }
+
+  /**
+   * هل انتهت مهلة إعادة اتصال مقعد منقطع؟ تُستخدم من طبقة النقل لإعادة
+   * المقعد المنتهي إلى حالته الاحتياطية (بوت) بدل إبقائه عالقًا.
+   */
+  isReconnectExpired(seat: Seat): boolean {
+    const session = this._sessions.get(seat);
+    return !!session && !session.connected && session.reconnectDeadline !== null && Date.now() > session.reconnectDeadline;
   }
 
   getAllSessions(): PlayerSession[] {
@@ -160,9 +192,14 @@ export class GameSession {
 
   /**
    * Starts a new network match using the given seat configurations.
+   * Idempotent guard: only a "home"-phase session may start; any other
+   * call is a no-op returning the current state (never resets a live match).
    */
   startMatch(playerConfigs: Record<Seat, NetworkPlayerConfig>): MatchState {
-    this._state = createNetworkRound(this._state, playerConfigs, true, {
+    if (this._state.phase !== "home") {
+      return this._state;
+    }
+    this._recentRequests.clear();    this._state = createNetworkRound(this._state, playerConfigs, true, {
       targetScore: this.targetScore,
       ruleset: this.ruleset,
       matchId: this.matchId,
@@ -176,13 +213,41 @@ export class GameSession {
   }
 
   /**
-   * Server-authoritative intent handler.
+   * Server-authoritative intent handler. Mutations advance only on fresh
+   * requestIds; repeats return the recorded outcome without re-executing.
    */
-  handleIntent(seat: Seat, intent: IntentPayload, requestId?: string): { success: boolean; error?: string; state?: MatchState } {
+  handleIntent(
+    seat: Seat,
+    intent: IntentPayload,
+    requestId?: string,
+    authority?: IntentAuthority,
+  ): { success: boolean; error?: string; state?: MatchState } {
     const session = this._sessions.get(seat);
     if (this._state.phase === "home") {
       return { success: false, error: "المباراة لم تبدأ بعد." };
     }
+
+    if (requestId) {
+      const cached = this._recentRequests.get(seat)?.get(requestId);
+      if (cached) {
+        return { ...cached, state: this._state };
+      }
+    }
+    const remember = (outcome: { success: boolean; error?: string }) => {
+      if (!requestId) return outcome;
+      let seatCache = this._recentRequests.get(seat);
+      if (!seatCache) {
+        seatCache = new Map();
+        this._recentRequests.set(seat, seatCache);
+      }
+      seatCache.set(requestId, outcome);
+      while (seatCache.size > MAX_RECENT_REQUESTS_PER_SEAT) {
+        const oldest = seatCache.keys().next();
+        if (oldest.done) break;
+        seatCache.delete(oldest.value);
+      }
+      return outcome;
+    };
 
     switch (intent.type) {
       case "bid": {
@@ -213,7 +278,7 @@ export class GameSession {
 
         this.armTurnTimer();
         this._onStateChange?.(this._state);
-        return { success: true, state: this._state };
+        return { ...remember({ success: true }), state: this._state };
       }
 
       case "trump": {
@@ -234,7 +299,7 @@ export class GameSession {
         this.recordEvent("trump_selected", session?.playerId, { seat, suit: intent.suit, requestId });
         this.armTurnTimer();
         this._onStateChange?.(this._state);
-        return { success: true, state: this._state };
+        return { ...remember({ success: true }), state: this._state };
       }
 
       case "playCard": {
@@ -275,8 +340,10 @@ export class GameSession {
         this.recordEvent("card_played", session?.playerId, { seat, cardId: intent.cardId, requestId });
 
         if (this._state.phase === "trickResult") {
+          const completedNumber = this._state.matchLog.tricks.at(-1)?.trickNumber
+            ?? this._state.tricksWon[0] + this._state.tricksWon[1];
           this.recordEvent("trick_completed", undefined, {
-            trickNumber: this._state.lastTrick ? 1 : 0,
+            trickNumber: completedNumber,
             winnerId: this._state.lastTrick?.winnerId,
           });
         }
@@ -296,23 +363,32 @@ export class GameSession {
 
         this.armTurnTimer();
         this._onStateChange?.(this._state);
-        return { success: true, state: this._state };
+        return { ...remember({ success: true }), state: this._state };
       }
 
       case "nextTrick": {
         if (this._state.phase !== "trickResult") {
           return { success: false, error: "اللمّة لم تنتهِ بعد." };
         }
+        if (!authority || authority.hostSeat === null || authority.hostSeat !== seat) {
+          return { success: false, error: "تقديم اللمّة من صلاحية المضيف فقط." };
+        }
         this._state = advanceTrick(this._state);
         this._sequence = this._state.sequence;
         this.armTurnTimer();
         this._onStateChange?.(this._state);
-        return { success: true, state: this._state };
+        return { ...remember({ success: true }), state: this._state };
       }
 
       case "nextRound": {
         if (this._state.phase !== "roundResult") {
           return { success: false, error: "الجولة لم تنتهِ بعد." };
+        }
+        if (this._state.status === "completed") {
+          return { success: false, error: "المباراة مكتملة ولا يمكن بدء جولة جديدة." };
+        }
+        if (!authority || authority.hostSeat === null || authority.hostSeat !== seat) {
+          return { success: false, error: "بدء الجولة من صلاحية المضيف فقط." };
         }
         const playerConfig = this._state.players.reduce<Record<Seat, NetworkPlayerConfig>>((config, player) => {
           config[player.id] = { name: player.name, isHuman: player.isHuman, personaId: toStrictPersonaId(player.personaId) };
@@ -325,11 +401,12 @@ export class GameSession {
           matchId: this.matchId,
           roomId: this.roomId,
         });
+        this._recentRequests.clear();
         this._sequence = this._state.sequence;
-        this.recordEvent("match_started", undefined, { round: this._state.round });
+        this.recordEvent("round_started", undefined, { round: this._state.round });
         this.armTurnTimer();
         this._onStateChange?.(this._state);
-        return { success: true, state: this._state };
+        return { ...remember({ success: true }), state: this._state };
       }
 
       default:
@@ -342,6 +419,10 @@ export class GameSession {
    * guaranteeing 0% card leakage for all opponents.
    */
   getViewerState(viewerSeat: Seat): MatchState {
+    // قبل بدء المباراة لا توجد أيدٍ أصلًا — تُرجع الحالة كما هي بأمان.
+    if (!this._state.players || this._state.players.length !== 4) {
+      return this._state;
+    }
     const projected = stateForViewer(this._state, viewerSeat);
     // Double safeguard: force opponent hand array to empty
     if (projected.players && projected.players.length === 4) {
@@ -423,7 +504,7 @@ export class GameSession {
 
   private recordEvent(eventType: MatchEventType, playerId?: string, payload: Record<string, unknown> = {}) {
     const event: MatchEvent = {
-      sequence: ++this._sequence,
+      sequence: ++this._eventSequence,
       timestamp: Date.now(),
       matchId: this.matchId,
       playerId,

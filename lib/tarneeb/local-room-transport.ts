@@ -28,6 +28,8 @@ export interface LocalClientHandlers {
 export interface DiscoveredLocalRoom {
   name: string;
   roomId: string;
+  /** سر الانضمام من إعلان mDNS (إن نشره مضيف محدث) — يُرسل كما هو للمضيف. */
+  key?: string;
   host: string;
   port: number;
 }
@@ -57,16 +59,46 @@ async function getTcp(): Promise<TcpModule | null> {
   return cachedTcp;
 }
 
-function parseChunk(
+/**
+ * حدود أحجام رسائل TCP المحلية: حمولات البروتوكول JSON صغيرة (حالة لعب
+ * كاملة بعشرات الكيلوبايت كحد أقصى)، فأي سطر يتجاوز الحد مرفوض، وأي
+ * مخزن متراكم بلا سطر جديد يُقطع الاتصال معه — لا اقتطاع صامت أبدًا.
+ * (تُقاس الأطوال بوحدات UTF-16 كهامش آمن أعلى من البايتات الفعلية.)
+ */
+export const LOCAL_ROOM_MAX_MESSAGE_BYTES = 256 * 1024;
+export const LOCAL_ROOM_MAX_BUFFER_BYTES = 1024 * 1024;
+
+export interface LocalRoomParseLimits {
+  maxMessageBytes: number;
+  maxBufferBytes: number;
+}
+
+const DEFAULT_PARSE_LIMITS: LocalRoomParseLimits = {
+  maxMessageBytes: LOCAL_ROOM_MAX_MESSAGE_BYTES,
+  maxBufferBytes: LOCAL_ROOM_MAX_BUFFER_BYTES,
+};
+
+export function parseChunk(
   chunk: unknown,
   pending: string,
   handle: (message: LocalRoomSocketMessage) => void,
-): string {
+  limits: LocalRoomParseLimits = DEFAULT_PARSE_LIMITS,
+): { remainder: string; violated: boolean } {
   const text = typeof chunk === "string" ? chunk : String(chunk);
-  const lines = `${pending}${text}`.split("\n");
+  const combined = `${pending}${text}`;
+  if (combined.length > limits.maxBufferBytes) {
+    return { remainder: "", violated: true };
+  }
+  const lines = combined.split("\n");
   const remainder = lines.pop() ?? "";
-  lines.forEach((line) => {
-    if (!line.trim()) return;
+  if (remainder.length > limits.maxBufferBytes) {
+    return { remainder: "", violated: true };
+  }
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    if (line.length > limits.maxMessageBytes) {
+      return { remainder: "", violated: true };
+    }
     try {
       const candidate: unknown = JSON.parse(line);
       if (candidate && typeof candidate === "object" && "type" in candidate) {
@@ -75,8 +107,8 @@ function parseChunk(
     } catch {
       // تتجاهل الرسائل غير الصالحة، ولا تسمح لها بإيقاف جلسة اللاعبين.
     }
-  });
-  return remainder;
+  }
+  return { remainder, violated: false };
 }
 
 export function sendLocalRoomMessage(socket: Socket, message: LocalRoomSocketMessage) {
@@ -104,7 +136,18 @@ export class LocalRoomHost {
         socket.setKeepAlive(true);
         socket.on("data", (chunk) => {
           const pending = this.buffers.get(socket) ?? "";
-          this.buffers.set(socket, parseChunk(chunk, pending, (message) => this.handlers.onMessage(message, socket)));
+          const parsed = parseChunk(chunk, pending, (message) => this.handlers.onMessage(message, socket));
+          if (parsed.violated) {
+            this.buffers.delete(socket);
+            this.clients.delete(socket);
+            try {
+              socket.destroy();
+            } catch {
+              // التجاهل آمن: المقبس المخالف يُغلق على أي حال.
+            }
+            return;
+          }
+          this.buffers.set(socket, parsed.remainder);
         });
         socket.on("error", (error: Error) => this.handlers.onError(error.message));
         socket.on("close", () => {
@@ -177,7 +220,14 @@ export class LocalRoomClient {
         });
         this.socket = socketRef;
         socketRef.on("data", (chunk: string | Uint8Array) => {
-          this.buffer = parseChunk(chunk, this.buffer, this.handlers.onMessage);
+          const parsed = parseChunk(chunk, this.buffer, this.handlers.onMessage);
+          if (parsed.violated) {
+            this.buffer = "";
+            this.handlers.onError("استُلمت بيانات أكبر من الحد المسموح؛ أُغلق الاتصال.");
+            this.disconnect();
+            return;
+          }
+          this.buffer = parsed.remainder;
         });
         socketRef.on("error", (error: Error) => {
           finishOnce(() => {
@@ -245,11 +295,11 @@ export async function getLocalRoomTransport(): Promise<{ tcp: TcpModule | null; 
   return { tcp, zeroconf };
 }
 
-export function publishLocalRoom(name: string, roomId: string, port: number): () => void {
+export function publishLocalRoom(name: string, roomId: string, port: number, key?: string): () => void {
   const Zeroconf = getZeroconf();
   if (!Zeroconf) return () => undefined;
   const zeroconf = new Zeroconf();
-  zeroconf.publishService("tarneeb", "tcp", "local.", name, port, { roomId, protocol: "1" }, "DNSSD");
+  zeroconf.publishService("tarneeb", "tcp", "local.", name, port, { roomId, ...(key ? { key } : null), protocol: "1" }, "DNSSD");
   return () => {
     zeroconf.unpublishService(name, "DNSSD");
     zeroconf.removeDeviceListeners();
@@ -265,7 +315,13 @@ export function discoverLocalRooms(onRoom: (room: DiscoveredLocalRoom) => void):
     const txt = service.txt && typeof service.txt === "object" ? service.txt as Record<string, unknown> : {};
     const host = addresses.find((address): address is string => typeof address === "string" && /^\d+\.\d+\.\d+\.\d+$/.test(address));
     if (!host || typeof service.name !== "string" || typeof service.port !== "number" || typeof txt.roomId !== "string" || txt.protocol !== "1") return;
-    onRoom({ name: service.name, roomId: txt.roomId, host, port: service.port });
+    onRoom({
+      name: service.name,
+      roomId: txt.roomId,
+      key: typeof txt.key === "string" ? txt.key : undefined,
+      host,
+      port: service.port,
+    });
   });
   zeroconf.scan("tarneeb", "tcp", "local.", "DNSSD");
   return () => {

@@ -4,6 +4,8 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { createHomeState, createRound } from "../lib/tarneeb/engine";
+import type { MatchState } from "../lib/tarneeb/types";
 import {
   normalizeClientMessage,
   normalizeServerMessage,
@@ -13,6 +15,8 @@ import {
 } from "../lib/tarneeb/network-protocol";
 
 describe("بروتوكول الشبكة - التحقق من الرسائل", () => {
+  /** حالة حقيقية كاملة من المحرك لاختبار قبول البنية الصحيحة. */
+  const minimalMatchState = (): MatchState => createRound(createHomeState(), true);
 
   // ─── ClientMessage ────────────────────────────────────────────────────────
 
@@ -189,9 +193,22 @@ describe("بروتوكول الشبكة - التحقق من الرسائل", () 
     const msg = normalizeServerMessage({
       type: "state",
       sequence: 5,
-      state: { phase: "bidding" },
+      state: minimalMatchState(),
     });
     expect(msg?.type).toBe("game_state");
+  });
+
+  it("يرفض رسالة state القديمة إذا كانت الحالة مشوهة البنية", () => {
+    expect(
+      normalizeServerMessage({ type: "state", sequence: 5, state: { phase: "bidding" } }),
+    ).toBeNull();
+    expect(
+      normalizeServerMessage({
+        type: "state",
+        sequence: 5,
+        state: { phase: "nope", status: "x", round: -1, players: [] },
+      }),
+    ).toBeNull();
   });
 
   it("يقبل رسالة error صالحة", () => {

@@ -18,6 +18,22 @@ export interface RoomConnectionDetails {
   key: string;
 }
 
+/**
+ * تحقق صارم من بيانات الغرفة: الهوية (roomId) والسر (key) معًا — لا يكفي
+ * أحدهما وحده أبدًا، ولا يُقبل مفتاح فارغ. تُستخدم في المضيف فقط.
+ */
+export function checkRoomCredentials(
+  message: { roomId?: unknown; key?: unknown },
+  details: RoomConnectionDetails,
+): boolean {
+  return (
+    message.roomId === details.roomId &&
+    typeof message.key === "string" &&
+    message.key.length > 0 &&
+    message.key === details.key
+  );
+}
+
 function rotateSeat(seat: Seat, viewerSeat: Seat): Seat {
   return ((seat - viewerSeat + 4) % 4) as Seat;
 }
@@ -126,6 +142,8 @@ export function generateNumericRoomCode(hostIp: string): string {
 export interface DiscoveredRoomCandidate {
   name: string;
   roomId: string;
+  /** سر الانضمام من إعلان mDNS (يغيب عند مضيف قديم). */
+  key?: string;
   host: string;
   port: number;
 }
@@ -159,7 +177,9 @@ export function resolveRoomInput(
         host: matchedDiscovered.host,
         port: matchedDiscovered.port,
         roomId: matchedDiscovered.roomId,
-        key: matchedDiscovered.roomId,
+        // السر من إعلان المضيف نفسه؛ غيابه (مضيف قديم) يعني رفض المضيف
+        // الجديد لاحقًا — لا يوجد بديل آمن.
+        key: matchedDiscovered.key ?? "",
       },
       message: null,
     };

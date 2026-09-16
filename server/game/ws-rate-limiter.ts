@@ -72,6 +72,30 @@ export class WsRateLimiter {
   }
 
   /**
+   * فحص مركب لمفاتيح متعددة (مقبس + IP + لاعب + غرفة) بحدود مختلفة لكل
+   * مفتاح. ينجح فقط إذا نجحت كلها؛ الفشل يسجل مخالفة على المفتاح المتجاوز
+   * دون غيره. الحدود المتساهلة تمنع الإساءة دون خنق اللعب الطبيعي.
+   */
+  checkScoped(entries: Array<{ key: string; maxMessages: number }>): boolean {
+    const now = Date.now();
+    let allowed = true;
+    for (const { key, maxMessages } of entries) {
+      let bucket = this.buckets.get(key);
+      if (!bucket || now - bucket.windowStart > this.windowMs) {
+        bucket = { count: 1, windowStart: now, violations: bucket?.violations ?? 0 };
+        this.buckets.set(key, bucket);
+        continue;
+      }
+      bucket.count += 1;
+      if (bucket.count > maxMessages) {
+        bucket.violations += 1;
+        allowed = false;
+      }
+    }
+    return allowed;
+  }
+
+  /**
    * Removes a socket's bucket (call on socket close).
    */
   remove(socketId: string): void {

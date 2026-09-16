@@ -171,6 +171,10 @@ export interface MatchState {
   ruleset: TarneebRuleset;
   turnStartedAt: number | null;
   turnDeadline: number | null;
+  /**
+   * تسلسل الحالة الموثوقة: يزيد فقط عندما تتغير حالة المباراة نفسها
+   * (يُدار بواسطة المحرك). لا يُستخدم لترتيب الأحداث — انظر MatchEvent.sequence.
+   */
   sequence: number;
   roundSummary: RoundSummary | null;
   matchLog: MatchLog;
@@ -193,6 +197,7 @@ export type MatchEventType =
   | "player_reconnected"
   | "player_disconnected"
   | "match_started"
+  | "round_started"
   | "bid_submitted"
   | "trump_selected"
   | "card_played"
@@ -202,6 +207,11 @@ export type MatchEventType =
   | "turn_timeout";
 
 export interface MatchEvent {
+  /**
+   * تسلسل الأحداث: عدّاد رتيب مستقل يزيد مع كل حدث مُسجَّل في الجلسة.
+   * مستقل تمامًا عن MatchState.sequence (تسلسل الحالة) — لا يجوز الخلط
+   * بينهما: الأول لترتيب/إعادة تشغيل الأحداث، والثاني للمزامنة.
+   */
   sequence: number;
   timestamp: number;
   matchId: string;

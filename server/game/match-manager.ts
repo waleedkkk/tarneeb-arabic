@@ -1,5 +1,5 @@
 import { GameSession } from "../../lib/tarneeb/game-session";
-import type { GameSessionOptions } from "../../lib/tarneeb/game-session";
+import type { GameSessionOptions, IntentAuthority } from "../../lib/tarneeb/game-session";
 import type { IntentPayload } from "../../lib/tarneeb/network-protocol";
 import type { MatchState, NetworkPlayerConfig, Seat, TarneebRuleset } from "../../lib/tarneeb/types";
 import type { GameRoom } from "./room-manager";
@@ -83,12 +83,13 @@ export class MatchManager {
     seat: Seat,
     intent: IntentPayload,
     requestId?: string,
+    authority?: IntentAuthority,
   ): { success: boolean; error?: string; state?: MatchState } {
     const session = this.sessions.get(roomId);
     if (!session) {
       return { success: false, error: "المباراة غير موجودة أو انتهت." };
     }
-    return session.handleIntent(seat, intent, requestId);
+    return session.handleIntent(seat, intent, requestId, authority);
   }
 
   reconnectPlayer(

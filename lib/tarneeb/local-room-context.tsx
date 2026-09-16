@@ -5,7 +5,7 @@ import type Socket from "react-native-tcp-socket/lib/types/Socket";
 import { useGame } from "./game-context";
 import { recordDiagnostic } from "./diagnostics";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
-import { LOCAL_ROOM_JOIN_TIMEOUT_MS, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
+import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
 import { canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, toNetworkPlayerConfig, virtualMember } from "./local-room-plan";
 import {
   LOCAL_ROOM_PORT,
@@ -120,7 +120,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     hostRef.current?.broadcast({ type: "lobby", members });
   }, [game.state.sequence]);
 
-  const dispatchHostIntent = useCallback((seat: Seat, message: LocalRoomSocketMessage) => {
+  const dispatchHostIntent = useCallback((seat: Seat, message: LocalRoomSocketMessage, socket?: Socket) => {
     let intentKind = "";
     let bidVal: number | null = null;
     let suitVal: Suit | null = null;
@@ -152,6 +152,14 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     }
     if ((intentKind === "card" || intentKind === "playCard") && typeof cardIdVal === "string") {
       game.playNetworkCard(seat, cardIdVal);
+    }
+    // تقديم اللمّة/الجولة قرار مضيف حصري: أي عميل يرسلهما يُرفض صراحة
+    // (العميل الشرعي لا يرسلهما أبدًا — أزراره معطلة بواجهته).
+    if (intentKind === "nextTrick" || intentKind === "nextRound") {
+      if (socket) {
+        hostRef.current?.send(socket, { type: "error", code: "NOT_HOST", message: "تقديم اللعب من صلاحية المضيف فقط." });
+      }
+      return;
     }
     if (intentKind === "virtualPersona" && personaIdVal && ["layaan", "faris", "samar", "rania", "nader"].includes(personaIdVal)) {
       const virtualSeat = partnerSeat(seat);
@@ -199,7 +207,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
         address = "192.168.43.1";
       }
       const roomId = generateNumericRoomCode(address);
-      const details: RoomConnectionDetails = { host: address, port: LOCAL_ROOM_PORT, roomId, key: roomId };
+      // سر مستقل عن المعرف: يُسلَّم عبر QR وإعلان الاكتشاف فقط، ولا يساوي roomId أبدًا.
+      const details: RoomConnectionDetails = { host: address, port: LOCAL_ROOM_PORT, roomId, key: randomToken(16) };
       roomRef.current = details;
       hostNameRef.current = hostName;
       setRoomDetails(details);
@@ -231,8 +240,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           if (message.type === "hello") {
             const nameValue = typeof message.name === "string" ? message.name.trim().slice(0, 20) : "";
             const roomMatches = message.roomId === detailsNow.roomId || message.roomId === "direct";
-            const keyMatches = !detailsNow.key || message.key === detailsNow.key || message.key === detailsNow.roomId || message.roomId === detailsNow.roomId;
-            if (!keyMatches || !roomMatches || !nameValue) {
+            // الهوية والسر معًا — معرفة رقم الغرفة وحده لا تكفي (يرفض الإدخال
+            // اليدوي بلا مفتاح؛ المسح والاكتشاف يحملان السر الكامل).
+            if (!roomMatches || !checkRoomCredentials(message, detailsNow) || !nameValue) {
               host.send(socket, { type: "error", code: "INVALID_CREDENTIALS", message: "بيانات الغرفة غير صالحة." });
               socket.destroy();
               return;
@@ -337,12 +347,12 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
           const seat = socketToSeatRef.current.get(socket);
           if (seat === undefined) return;
-          dispatchHostIntent(seat, message);
+          dispatchHostIntent(seat, message, socket);
         },
       });
       await host.start(details.port);
       hostRef.current = host;
-      stopPublishingRef.current = publishLocalRoom(`طرنيب ${details.roomId}`, details.roomId, details.port);
+      stopPublishingRef.current = publishLocalRoom(`طرنيب ${details.roomId}`, details.roomId, details.port, details.key);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "تعذر إنشاء الغرفة المحلية.";
       setStatus("error");

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AiPersonaId, MatchState, Seat, Suit } from "./types";
+import type { AiPersonaId, Seat, Suit } from "./types";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -132,10 +132,111 @@ export const RoomStateMessageSchema = z.object({
   canStart: z.boolean(),
 });
 
+// ── MatchState structural validation (transport boundary) ──────────────
+// سكيمة بنيوية حقيقية لحالة المباراة المنقولة: ترفض أي كائن مشوه بدل قبول
+// أي object. مقصودة لتكون رخيصة (لا تكرار، لا تحقق عميق مكلف).
+
+const RankSchema = z.union([
+  z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6),
+  z.literal(7), z.literal(8), z.literal(9), z.literal(10), z.literal(11),
+  z.literal(12), z.literal(13), z.literal(14),
+]);
+
+const TeamSchema = z.union([z.literal(0), z.literal(1)]);
+
+const CardSchema = z.object({
+  id: z.string().min(1),
+  suit: SuitSchema,
+  rank: RankSchema,
+});
+
+const PlayerSchema = z.object({
+  id: SeatSchema,
+  name: z.string(),
+  seat: SeatSchema,
+  team: TeamSchema,
+  hand: z.array(CardSchema),
+  handCount: z.number().int().nonnegative(),
+  isHuman: z.boolean(),
+  personaId: z.string().optional(),
+});
+
+const PlaySchema = z.object({
+  playerId: SeatSchema,
+  card: CardSchema,
+});
+
+const TrickSchema = z.object({
+  leaderId: SeatSchema,
+  leadSuit: SuitSchema.nullable(),
+  plays: z.array(PlaySchema).max(4),
+});
+
+const ResolvedTrickSchema = TrickSchema.extend({
+  winnerId: SeatSchema,
+});
+
+const BiddingSchema = z.object({
+  currentPlayer: SeatSchema,
+  highestBid: z.number().int().min(7).max(13).nullable(),
+  highestBidder: SeatSchema.nullable(),
+  activeSeats: z.object({
+    0: z.boolean(),
+    1: z.boolean(),
+    2: z.boolean(),
+    3: z.boolean(),
+  }),
+  bids: z.array(z.object({ playerId: SeatSchema, bid: z.number().int().nullable() })),
+  trumpSuit: SuitSchema.nullable(),
+});
+
+const TrickLogEntrySchema = z.object({
+  trickNumber: z.number().int().min(1).max(13),
+  winnerId: SeatSchema,
+  winnerName: z.string(),
+  plays: z.array(PlaySchema.extend({ playerName: z.string() })).max(4),
+});
+
+const MatchLogSchema = z.object({
+  bids: z.array(z.object({ playerId: SeatSchema, playerName: z.string(), bid: z.number().int().nullable() })),
+  tricks: z.array(TrickLogEntrySchema),
+});
+
+const RoundSummarySchema = z.object({
+  bid: z.number().int(),
+  bidderTeam: TeamSchema,
+  madeContract: z.boolean(),
+  roundTricks: z.object({ 0: z.number().int().nonnegative(), 1: z.number().int().nonnegative() }),
+  scoreChange: z.object({ 0: z.number().int(), 1: z.number().int() }),
+});
+
+export const MatchStateSchema = z.object({
+  matchId: z.string().min(1),
+  roomId: z.string().optional(),
+  matchMode: z.enum(["solo", "localRoom"]),
+  phase: z.enum(["home", "bidding", "trump", "playing", "trickResult", "roundResult"]),
+  status: z.enum(["waiting", "active", "roundResult", "completed"]),
+  round: z.number().int().nonnegative(),
+  players: z.array(PlayerSchema).length(4),
+  bidding: BiddingSchema,
+  trick: TrickSchema,
+  lastTrick: ResolvedTrickSchema.nullable(),
+  tricksWon: z.object({ 0: z.number().int().nonnegative(), 1: z.number().int().nonnegative() }),
+  scores: z.object({ 0: z.number().int(), 1: z.number().int() }),
+  targetScore: z.union([z.literal(31), z.literal(41), z.literal(61)]),
+  ruleset: z.enum(["tarneeb31", "tarneeb41", "tarneeb61"]),
+  turnStartedAt: z.number().nullable(),
+  turnDeadline: z.number().nullable(),
+  sequence: z.number().int().nonnegative(),
+  roundSummary: RoundSummarySchema.nullable(),
+  matchLog: MatchLogSchema,
+});
+export type ValidatedMatchState = z.infer<typeof MatchStateSchema>;
+
 export const GameStateMessageSchema = z.object({
   type: z.literal("game_state"),
   sequence: z.number().int().nonnegative(),
-  state: z.custom<MatchState>((val) => Boolean(val && typeof val === "object")),
+  state: MatchStateSchema,
 });
 
 export const PongMessageSchema = z.object({
@@ -149,6 +250,7 @@ export const ErrorMessageSchema = z.object({
   code: z.string().default("ERROR"),
   message: z.string(),
 });
+
 
 export const ServerMessageSchema = z.discriminatedUnion("type", [
   WelcomeMessageSchema,
@@ -258,13 +360,16 @@ export function normalizeServerMessage(raw: unknown): ServerMessage | null {
     };
   }
 
-  // Legacy translation: "state" -> "game_state"
+  // Legacy translation: "state" -> "game_state" (strictly validated: malformed
+  // state is rejected and never reaches the client state handler).
   if (obj.type === "state" && obj.state) {
-    return {
-      type: "game_state",
-      sequence: typeof obj.sequence === "number" ? obj.sequence : (obj.state as any)?.sequence ?? 0,
-      state: obj.state as MatchState,
+    const candidate = {
+      type: "game_state" as const,
+      sequence: typeof obj.sequence === "number" ? obj.sequence : (obj.state as { sequence?: unknown })?.sequence ?? 0,
+      state: obj.state,
     };
+    const parsed = GameStateMessageSchema.safeParse(candidate);
+    return parsed.success ? parsed.data : null;
   }
 
   // Legacy translation: "error"
