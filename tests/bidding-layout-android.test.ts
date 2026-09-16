@@ -72,7 +72,7 @@ describe("Android SafeArea layout for bidding screens", () => {
   });
 
   it("شاشة القواعد تستخدم اتجاه ltr للحاوية الآمنة وتتجنب انحياز flex-end المعكوس", () => {
-    expect(rulesSrc).toContain('safe: { flex: 1, backgroundColor: "#0E3B2E", direction: "ltr" }');
+    expect(rulesSrc).toContain('safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" }');
     expect(rulesSrc).not.toContain('alignItems: "flex-end"');
   });
 });

@@ -1,4 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
+import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { Image, ScrollView, Share, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
@@ -29,6 +30,9 @@ import {
 } from "@/lib/tarneeb/storage";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TableTheme, TurnTimerSeconds } from "@/lib/tarneeb/types";
+
+/** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
+const SWITCH_THUMB_COLOR = APP_COLORS.cream;
 
 type SettingsTabId = "game" | "appearance" | "audio" | "advanced";
 
@@ -138,7 +142,7 @@ export default function SettingsScreen() {
                 onPress={() => setActiveTab(tab.id)}
                 style={[styles.tabButton, isActive && styles.tabButtonActive]}
               >
-                <TabIcon name={tab.icon} size={18} color={isActive ? "#17211D" : "#B4D6C7"} />
+                <TabIcon name={tab.icon} size={18} color={isActive ? APP_COLORS.night : APP_COLORS.mint} />
                 <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
                   {tab.label}
                 </Text>
@@ -679,7 +683,7 @@ function ToggleRow({ label, description, value, onChange }: { label: string; des
         value={value}
         onValueChange={onChange}
         trackColor={{ false: "#365A4C", true: "#D39F28" }}
-        thumbColor="#FFF8E7"
+        thumbColor={SWITCH_THUMB_COLOR}
       />
       <View style={styles.toggleText}>
         <Text style={styles.toggleLabel}>{label}</Text>
@@ -801,17 +805,17 @@ function DiagnosticAction({ label, destructive = false, onPress }: { label: stri
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#0E3B2E", direction: "ltr" },
+  safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   header: {
     paddingHorizontal: 22,
     paddingTop: 18,
     paddingBottom: 12,
-    backgroundColor: "#0E3B2E",
+    backgroundColor: APP_COLORS.ink,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,248,231,0.08)",
   },
-  title: { color: "#FFF8E7", fontSize: 29, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  subtitle: { color: "#B4D6C7", fontSize: 13, lineHeight: 19, textAlign: "right", marginTop: 3, marginBottom: 14, writingDirection: "rtl" },
+  title: { color: APP_COLORS.cream, fontSize: 29, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  subtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 19, textAlign: "right", marginTop: 3, marginBottom: 14, writingDirection: "rtl" },
   tabBar: {
     flexDirection: arabicRow(),
     gap: 8,
@@ -829,8 +833,8 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,248,231,0.14)",
   },
   tabButtonActive: {
-    backgroundColor: "#E3B341",
-    borderColor: "#E3B341",
+    backgroundColor: APP_COLORS.gold,
+    borderColor: APP_COLORS.gold,
     shadowColor: "#000",
     shadowOpacity: 0.15,
     shadowOffset: { width: 0, height: 2 },
@@ -838,69 +842,69 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   tabText: {
-    color: "#D9EEE4",
+    color: APP_COLORS.mintPale,
     fontSize: 12,
     fontWeight: "700",
     writingDirection: "rtl",
   },
   tabTextActive: {
-    color: "#17211D",
+    color: APP_COLORS.night,
     fontWeight: "900",
   },
   content: { paddingHorizontal: 22, paddingTop: 6, paddingBottom: 40 },
-  section: { backgroundColor: "#16624A", borderRadius: 20, padding: 16, marginTop: 14 },
-  sectionTitle: { color: "#F5D889", fontSize: 15, fontWeight: "800", textAlign: "right", marginBottom: 13, writingDirection: "rtl" },
+  section: { backgroundColor: APP_COLORS.pine, borderRadius: 20, padding: 16, marginTop: 14 },
+  sectionTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", fontFamily: APP_FONTS.bold, textAlign: "right", marginBottom: 13, writingDirection: "rtl" },
   choiceRow: { flexDirection: arabicRow(), gap: 8 },
   timerChoiceRow: { flexDirection: arabicRow(), gap: 7 },
   choice: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", alignItems: "center", justifyContent: "center" },
-  choiceActive: { backgroundColor: "#E3B341", borderColor: "#E3B341" },
+  choiceActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
   patternRow: { flexDirection: arabicRow(), gap: 8 },
   patternChoice: { flex: 1, minHeight: 76, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 6 },
-  patternChoiceActive: { backgroundColor: "#E3B341", borderColor: "#E3B341" },
-  choiceText: { color: "#D9EEE4", fontWeight: "700", fontSize: 12, writingDirection: "rtl" },
-  choiceTextActive: { color: "#17211D" },
-  curveDescription: { color: "#B4D6C7", fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
-  accountSubtitle: { color: "#FFF8E7", fontSize: 13, fontWeight: "900", textAlign: "right", marginTop: 14, marginBottom: 6, writingDirection: "rtl" },
-  accountInput: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#FFF8E7", fontSize: 14, textAlign: "right", writingDirection: "rtl" },
+  patternChoiceActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
+  choiceText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 12, writingDirection: "rtl" },
+  choiceTextActive: { color: APP_COLORS.night },
+  curveDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
+  accountSubtitle: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900", textAlign: "right", marginTop: 14, marginBottom: 6, writingDirection: "rtl" },
+  accountInput: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: APP_COLORS.cream, fontSize: 14, textAlign: "right", writingDirection: "rtl" },
   avatarRow: { flexDirection: arabicRow(), gap: 8, marginVertical: 10, flexWrap: "wrap" },
   avatarChoice: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: "transparent", overflow: "hidden" },
-  avatarChoiceActive: { borderColor: "#E3B341" },
+  avatarChoiceActive: { borderColor: APP_COLORS.gold },
   avatarImage: { width: "100%", height: "100%" },
   partnerRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10, marginBottom: 8 },
   partnerAvatar: { width: 34, height: 34, borderRadius: 17 },
   partnerInfo: { flex: 1, alignItems: "flex-end" },
-  partnerName: { color: "#FFF8E7", fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
-  partnerMeta: { color: "#B4D6C7", fontSize: 11, writingDirection: "rtl" },
+  partnerName: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+  partnerMeta: { color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" },
   personaPicker: { borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.14)", paddingTop: 13, marginTop: 13 },
   personaHeading: { flexDirection: arabicRow(), alignItems: "center", gap: 9 },
-  personaAvatar: { width: 31, height: 31, borderRadius: 16, backgroundColor: "#E3B341", alignItems: "center", justifyContent: "center" },
-  personaAvatarText: { color: "#17211D", fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
+  personaAvatar: { width: 31, height: 31, borderRadius: 16, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
+  personaAvatarText: { color: APP_COLORS.night, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
   personaCopy: { flex: 1, alignItems: "flex-end" },
-  personaSeat: { color: "#FFF8E7", fontSize: 13, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
-  personaTitle: { color: "#F5D889", fontSize: 11, fontWeight: "700", textAlign: "right", writingDirection: "rtl", marginTop: 1 },
-  personaDescription: { color: "#B4D6C7", fontSize: 11, lineHeight: 16, textAlign: "right", marginTop: 6, writingDirection: "rtl" },
+  personaSeat: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  personaTitle: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "700", textAlign: "right", writingDirection: "rtl", marginTop: 1 },
+  personaDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 16, textAlign: "right", marginTop: 6, writingDirection: "rtl" },
   personaOptions: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 6, marginTop: 9 },
   personaOption: { minWidth: 54, minHeight: 32, paddingHorizontal: 9, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,248,231,0.24)", alignItems: "center", justifyContent: "center" },
-  personaOptionActive: { backgroundColor: "#E3B341", borderColor: "#E3B341" },
-  personaOptionText: { color: "#D9EEE4", fontWeight: "700", fontSize: 11, writingDirection: "rtl" },
-  personaOptionTextActive: { color: "#17211D" },
+  personaOptionActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
+  personaOptionText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 11, writingDirection: "rtl" },
+  personaOptionTextActive: { color: APP_COLORS.night },
   pressed: { transform: [{ scale: 0.965 }], opacity: 0.82, elevation: 1, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "rgba(255,248,231,0.12)" },
   toggleText: { flex: 1, alignItems: "flex-end" },
-  toggleLabel: { color: "#FFF8E7", fontSize: 14, fontWeight: "700", textAlign: "right", writingDirection: "rtl" },
-  toggleDescription: { color: "#B4D6C7", fontSize: 11, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
+  toggleLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "700", textAlign: "right", writingDirection: "rtl" },
+  toggleDescription: { color: APP_COLORS.mint, fontSize: 11, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
   note: { backgroundColor: "rgba(227,179,65,0.13)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", borderRadius: 18, padding: 15, marginTop: 16 },
-  noteTitle: { color: "#F5D889", fontSize: 15, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
-  noteText: { color: "#D9EEE4", fontSize: 13, lineHeight: 20, textAlign: "right", marginTop: 5, writingDirection: "rtl" },
+  noteTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  noteText: { color: APP_COLORS.mintPale, fontSize: 13, lineHeight: 20, textAlign: "right", marginTop: 5, writingDirection: "rtl" },
 });
 
 const diagnosticStyles = StyleSheet.create({
-  status: { color: "#F5D889", fontSize: 13, fontWeight: "800", textAlign: "right", marginTop: 12, writingDirection: "rtl" },
-  latest: { color: "#D9EEE4", fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 8, writingDirection: "rtl" },
+  status: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", textAlign: "right", marginTop: 12, writingDirection: "rtl" },
+  latest: { color: APP_COLORS.mintPale, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 8, writingDirection: "rtl" },
   actions: { flexDirection: arabicRow(), gap: 8, marginTop: 12 },
   action: { flex: 1, minHeight: 39, borderWidth: 1, borderColor: "rgba(255,248,231,0.28)", borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
-  actionText: { color: "#FFF8E7", fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  actionText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   destructiveAction: { borderColor: "rgba(245,152,146,0.62)", marginTop: 8, alignSelf: "flex-end", paddingHorizontal: 16 },
-  destructiveText: { color: "#F59892" },
-  notice: { color: "#B4D6C7", fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
+  destructiveText: { color: APP_COLORS.dangerSoft },
+  notice: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
 });

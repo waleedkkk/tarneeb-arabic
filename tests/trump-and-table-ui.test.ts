@@ -59,8 +59,8 @@ describe("تحسينات واجهة الطرنيب والطاولة", () => {
 
   it("يكبّر اسم صاحب الطلب وعدادات اللمم بلا إيموجي", () => {
     const content = source("components/tarneeb/table.tsx");
-    expect(content).toContain('crestBidderText: { color: "#B4D6C7", fontSize: 10,');
+    expect(content).toContain('crestBidderText: { color: APP_COLORS.mint, fontSize: 10,');
     expect(content).not.toContain("🏆");
-    expect(content).toContain('cardCountText: { color: "#173C2F", fontSize: 12,');
+    expect(content).toContain('cardCountText: { color: APP_COLORS.moss, fontSize: 12,');
   });
 });

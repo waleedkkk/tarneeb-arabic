@@ -7,6 +7,7 @@ import { getAiPersona } from "@/lib/tarneeb/personas";
 import { getTrickComment, getBiddingComment, getRoundTeamStatus, type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
+import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
@@ -122,6 +123,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => setShowTrickHistory(true)}
+              hitSlop={TOUCH_SLOP}
               style={styles.trickHistoryBtn}
               accessibilityRole="button"
               accessibilityLabel="سجل لطوش الجولة"
@@ -193,12 +195,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         )}
         <View style={styles.handHeader}>
           <View style={styles.handMeta}>
-            <TouchableOpacity activeOpacity={0.8} accessibilityLabel="ردود سريعة" onPress={() => setShowEmotePicker((p) => !p)} style={styles.emoteButton}>
+            <TouchableOpacity activeOpacity={0.8} accessibilityLabel="ردود سريعة" hitSlop={TOUCH_SLOP} onPress={() => setShowEmotePicker((p) => !p)} style={styles.emoteButton}>
               <Text style={styles.emoteButtonText}>💬</Text>
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.8}
               accessibilityLabel={isChatMuted ? "تشغيل المحادثات" : "كتم المحادثات"}
+              hitSlop={TOUCH_SLOP}
               onPress={() => {
                 setIsChatMuted((prev) => {
                   if (!prev) setActiveReaction(null);
@@ -341,7 +344,7 @@ const SWEEP_TO_WINNER = {
 } as const;
 
 const TABLE_THEMES = {
-  emerald: { screen: "#09221B", table: "#0E3F2F", border: "#D4AF37" },
+  emerald: { screen: APP_COLORS.deepGreen, table: "#0E3F2F", border: APP_COLORS.goldDeep },
   midnight: { screen: "#101D33", table: "#1D385C", border: "rgba(183,214,239,0.46)" },
   sand: { screen: "#583A21", table: "#80603B", border: "rgba(255,234,188,0.52)" },
 } as const;
@@ -501,7 +504,7 @@ export function LastTrickBanner({ state }: { state: MatchState }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#0E3B2E", paddingHorizontal: 10, direction: "ltr" },
+  screen: { flex: 1, backgroundColor: APP_COLORS.ink, paddingHorizontal: 10, direction: "ltr" },
   topHudContainer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, minHeight: 46, zIndex: 10 },
   topHudActionSlot: { width: 44, alignItems: "flex-start", justifyContent: "center" },
   topHudActionSlotPlaceholder: { width: 44, alignItems: "flex-end", justifyContent: "center" },
@@ -525,7 +528,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -4,
     right: -4,
-    backgroundColor: "#E3B341",
+    backgroundColor: APP_COLORS.gold,
     borderRadius: 9,
     minWidth: 17,
     height: 17,
@@ -533,33 +536,33 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 3,
     borderWidth: 1,
-    borderColor: "#0E3B2E",
+    borderColor: APP_COLORS.ink,
   },
-  trickHistoryCountText: { color: "#0E3B2E", fontSize: 10, fontWeight: "900" },
+  trickHistoryCountText: { color: APP_COLORS.ink, fontSize: 10, fontWeight: "900" },
   topHudScoreGroup: { flex: 1, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   statusRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 8, gap: 8, position: "relative" },
   hudActionFloating: { position: "absolute", left: 0, top: 4, zIndex: 10 },
   crestShield: { alignItems: "center", justifyContent: "center", minWidth: 60, flexShrink: 1, zIndex: 5 },
   crestCrown: { marginBottom: -3, zIndex: 6 },
   crestCrownText: { fontSize: 14, lineHeight: 15 },
-  crestBody: { alignItems: "center", justifyContent: "center", paddingHorizontal: 12, paddingVertical: 3, borderRadius: 13, backgroundColor: "rgba(12, 45, 35, 0.9)", borderWidth: 1.8, borderColor: "#D4AF37", shadowColor: "#D4AF37", shadowOpacity: 0.35, shadowRadius: 8, elevation: 6 },
-  crestBodyActive: { borderColor: "#FBBF24", backgroundColor: "rgba(100, 36, 14, 0.88)" },
-  crestSuitSymbol: { fontSize: 21, lineHeight: 23, color: "#FFF8E7", fontWeight: "900" },
+  crestBody: { alignItems: "center", justifyContent: "center", paddingHorizontal: 12, paddingVertical: 3, borderRadius: 13, backgroundColor: "rgba(12, 45, 35, 0.9)", borderWidth: 1.8, borderColor: APP_COLORS.goldDeep, shadowColor: APP_COLORS.goldDeep, shadowOpacity: 0.35, shadowRadius: 8, elevation: 6 },
+  crestBodyActive: { borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(100, 36, 14, 0.88)" },
+  crestSuitSymbol: { fontSize: 21, lineHeight: 23, color: APP_COLORS.cream, fontWeight: "900" },
   crestSuitRed: { color: "#EF4444" },
-  crestBidText: { color: "#F5D889", fontSize: 10, fontWeight: "900", marginTop: 1, writingDirection: "rtl" },
+  crestBidText: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 1, writingDirection: "rtl" },
   crestBidTextLarge: { fontSize: 11 },
-  crestBidderText: { color: "#B4D6C7", fontSize: 10, fontWeight: "700", marginTop: 1, writingDirection: "rtl" },
+  crestBidderText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", marginTop: 1, writingDirection: "rtl" },
   scorePod: { flex: 1, flexShrink: 1, minWidth: 62, maxWidth: 90, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(14, 59, 46, 0.65)", borderRadius: 13, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.32)", paddingVertical: 4, paddingHorizontal: 6 },
-  scorePodLabel: { color: "#D4AF37", fontSize: 11, fontWeight: "800", writingDirection: "rtl", marginBottom: 2 },
+  scorePodLabel: { color: APP_COLORS.goldDeep, fontSize: 11, fontWeight: "800", writingDirection: "rtl", marginBottom: 2 },
   scorePodLabelLarge: { fontSize: 12 },
   scorePodBox: { backgroundColor: "rgba(4, 18, 14, 0.72)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 2, minWidth: 50, alignItems: "center", justifyContent: "center", borderWidth: 0.5, borderColor: "rgba(227, 179, 65, 0.25)" },
-  scorePodScore: { color: "#FFF8E7", fontSize: 19, fontWeight: "900", lineHeight: 22 },
+  scorePodScore: { color: APP_COLORS.cream, fontSize: 19, fontWeight: "900", fontFamily: APP_FONTS.extraBold, lineHeight: 22 },
   scorePodScoreLarge: { fontSize: 21, lineHeight: 24 },
-  scorePodTricks: { flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#E3B341", borderRadius: 6, paddingHorizontal: 4, paddingVertical: 1, marginTop: 1 },
-  scorePodTricksNum: { color: "#173C2F", fontSize: 9, fontWeight: "900" },
-  scorePodTricksLabel: { color: "#173C2F", fontSize: 8, fontWeight: "800" },
+  scorePodTricks: { flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: APP_COLORS.gold, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 1, marginTop: 1 },
+  scorePodTricksNum: { color: APP_COLORS.moss, fontSize: 9, fontWeight: "900" },
+  scorePodTricksLabel: { color: APP_COLORS.moss, fontSize: 8, fontWeight: "800" },
   tableWoodFrame: { flex: 1, borderRadius: 180, backgroundColor: "#1D130C", borderWidth: 8, borderColor: "#2E1D13", padding: 3, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12, marginTop: 4, marginBottom: 2 },
-  tableGoldTrim: { flex: 1, borderRadius: 172, borderWidth: 3, borderColor: "#E3B341", padding: 2.5, backgroundColor: "#A6802E" },
+  tableGoldTrim: { flex: 1, borderRadius: 172, borderWidth: 3, borderColor: APP_COLORS.gold, padding: 2.5, backgroundColor: "#A6802E" },
   tableFelt: { flex: 1, borderRadius: 166, overflow: "visible", position: "relative" },
   feltOvalInlay: { position: "absolute", top: 8, bottom: 8, left: 8, right: 8, borderRadius: 158, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.22)" },
   playerSeat: { position: "absolute", alignItems: "center", zIndex: 20 },
@@ -568,19 +571,19 @@ const styles = StyleSheet.create({
   left: { left: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   right: { right: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   avatarWrapper: { alignItems: "center", justifyContent: "center", width: 66, height: 66, zIndex: 30 },
-  haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: "#E3B341", shadowColor: "#E3B341", shadowOpacity: 0.7, shadowRadius: 8, elevation: 6 },
-  turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: "#FBBF24", backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: "#FBBF24", shadowOpacity: 0.9, shadowRadius: 12, elevation: 9 },
-  avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: "#16624A", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#FFF8E7" },
-  avatarActive: { borderColor: "#FFF8E7", borderWidth: 2.5 },
+  haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8, elevation: 6 },
+  turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12, elevation: 9 },
+  avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream },
+  avatarActive: { borderColor: APP_COLORS.cream, borderWidth: 2.5 },
   avatarPressed: { opacity: 0.76, transform: [{ scale: 0.92 }] },
   avatarImage: { width: "100%", height: "100%" },
-  avatarText: { color: "#FFF8E7", fontWeight: "900", fontSize: 20 },
+  avatarText: { color: APP_COLORS.cream, fontWeight: "900", fontSize: 20 },
   seatInfoRow: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2, marginBottom: 2, zIndex: 25 },
   nameRow: { alignItems: "center", justifyContent: "center", paddingHorizontal: 7, paddingVertical: 1.5, backgroundColor: "rgba(10, 38, 29, 0.9)", borderRadius: 8, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
-  playerName: { color: "#FFF8E7", fontWeight: "800", fontSize: 10, writingDirection: "rtl", textAlign: "center" },
+  playerName: { color: APP_COLORS.cream, fontWeight: "800", fontSize: 10, writingDirection: "rtl", textAlign: "center" },
   playerNameLarge: { fontSize: 11 },
-  cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: "#E3B341", borderRadius: 7, alignItems: "center", justifyContent: "center" },
-  cardCountText: { color: "#173C2F", fontSize: 12, fontWeight: "900" },
+  cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: APP_COLORS.gold, borderRadius: 7, alignItems: "center", justifyContent: "center" },
+  cardCountText: { color: APP_COLORS.moss, fontSize: 12, fontWeight: "900" },
   compassRing: { position: "absolute", width: 190, height: 190, alignItems: "center", justifyContent: "center" },
   compassCircle: { position: "absolute", width: 180, height: 180, borderRadius: 90, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(227, 179, 65, 0.25)" },
   compassPoint: { position: "absolute", fontSize: 10, fontWeight: "800", color: "rgba(227, 179, 65, 0.5)" },
@@ -589,54 +592,54 @@ const styles = StyleSheet.create({
   compassE: { right: 4 },
   compassW: { left: 4 },
   trickArea: { position: "absolute", width: 220, height: 230, alignSelf: "center", top: "27%", left: "50%", transform: [{ translateX: -110 }], alignItems: "center", justifyContent: "center", zIndex: 25 },
-  dropTarget: { position: "absolute", top: 60, left: 24, right: 24, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#E3B341", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
-  dropTargetText: { color: "#FFF8E7", fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
+  dropTarget: { position: "absolute", top: 60, left: 24, right: 24, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
+  dropTargetText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   playSlot: { position: "absolute", shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
   playTop: { top: 38, left: 83 },
   playBottom: { bottom: 18, left: 83 },
   playLeft: { left: 22, top: 76 },
   playRight: { right: 22, top: 76 },
 
-  crestSuitGold: { color: "#F5D889" },
-  tableHint: { alignSelf: "center", marginTop: 92, color: "#D9EEE4", fontSize: 13, writingDirection: "rtl" },
+  crestSuitGold: { color: APP_COLORS.goldPale },
+  tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
   tableHintLarge: { fontSize: 15 },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
   handHeader: { alignSelf: "stretch", flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", paddingHorizontal: 4, marginBottom: 4 },
   handMeta: { flexDirection: "row", alignItems: "center", gap: 7 },
-  emoteButton: { width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: "#E3B341", alignItems: "center", justifyContent: "center" },
-  muteButtonActive: { backgroundColor: "rgba(196, 68, 58, 0.35)", borderColor: "#F59892" },
+  emoteButton: { width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
+  muteButtonActive: { backgroundColor: "rgba(196, 68, 58, 0.35)", borderColor: APP_COLORS.dangerSoft },
   emoteButtonText: { fontSize: 13 },
   emotePickerRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 4, zIndex: 120 },
-  emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: "#E3B341", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
-  emoteChipText: { color: "#FFF8E7", fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  handHint: { color: "#F5D889", fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
+  emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  emoteChipText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  handHint: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
   handHintLarge: { fontSize: 14 },
   timerBadge: { minWidth: 74, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 9, backgroundColor: "rgba(217,238,228,0.14)", borderWidth: 1, borderColor: "rgba(217,238,228,0.32)" },
-  timerBadgeWarning: { backgroundColor: "rgba(227,179,65,0.22)", borderColor: "#E3B341" },
-  timerBadgeUrgent: { backgroundColor: "rgba(196,68,58,0.28)", borderColor: "#F59892" },
-  timerLabel: { color: "#FFF8E7", fontSize: 9, lineHeight: 12, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
+  timerBadgeWarning: { backgroundColor: "rgba(227,179,65,0.22)", borderColor: APP_COLORS.gold },
+  timerBadgeUrgent: { backgroundColor: "rgba(196,68,58,0.28)", borderColor: APP_COLORS.dangerSoft },
+  timerLabel: { color: APP_COLORS.cream, fontSize: 9, lineHeight: 12, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   timerTrack: { height: 3, borderRadius: 3, marginTop: 3, overflow: "hidden", backgroundColor: "rgba(255,248,231,0.2)" },
   timerFill: { height: "100%", borderRadius: 3, backgroundColor: "#9EE0C6" },
-  timerFillWarning: { backgroundColor: "#E3B341" },
-  timerFillUrgent: { backgroundColor: "#F59892" },
-  lastTrick: { margin: 12, backgroundColor: "#FFF8E7", borderRadius: 18, padding: 14, alignItems: "center" },
-  lastTrickTitle: { color: "#0E3B2E", fontSize: 16, fontWeight: "900", writingDirection: "rtl" },
-  lastTrickDetail: { color: "#52635C", fontSize: 13, marginTop: 3, writingDirection: "rtl" },
+  timerFillWarning: { backgroundColor: APP_COLORS.gold },
+  timerFillUrgent: { backgroundColor: APP_COLORS.dangerSoft },
+  lastTrick: { margin: 12, backgroundColor: APP_COLORS.cream, borderRadius: 18, padding: 14, alignItems: "center" },
+  lastTrickTitle: { color: APP_COLORS.ink, fontSize: 16, fontWeight: "900", writingDirection: "rtl" },
+  lastTrickDetail: { color: APP_COLORS.slate, fontSize: 13, marginTop: 3, writingDirection: "rtl" },
   personaModal: { flex: 1, justifyContent: "center", paddingHorizontal: 24 },
   personaBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(5, 25, 18, 0.72)" },
-  personaCard: { borderRadius: 24, padding: 18, backgroundColor: "#FFF8E7", borderWidth: 1, borderColor: "#E3B341", shadowColor: "#000", shadowOpacity: 0.32, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
+  personaCard: { borderRadius: 24, padding: 18, backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: APP_COLORS.gold, shadowColor: "#000", shadowOpacity: 0.32, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
   personaCardHeader: { flexDirection: "row-reverse", alignItems: "center", gap: 12 },
-  personaCardAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: "#E3B341", borderWidth: 2, borderColor: "#0E3B2E" },
+  personaCardAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: APP_COLORS.gold, borderWidth: 2, borderColor: APP_COLORS.ink },
   personaCardTitleGroup: { flex: 1, alignItems: "flex-end" },
   personaCardEyebrow: { color: "#6F5A22", fontSize: 11, lineHeight: 14, fontWeight: "800", writingDirection: "rtl" },
-  personaCardTitle: { color: "#0E3B2E", fontSize: 18, lineHeight: 24, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  personaTendencyPill: { alignSelf: "flex-end", marginTop: 14, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: "#D9EEE4" },
-  personaTendencyText: { color: "#0E3B2E", fontSize: 12, lineHeight: 16, fontWeight: "800", writingDirection: "rtl" },
-  evolutionSection: { alignSelf: "stretch", marginTop: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: "#D9EEE4" },
+  personaCardTitle: { color: APP_COLORS.ink, fontSize: 18, lineHeight: 24, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  personaTendencyPill: { alignSelf: "flex-end", marginTop: 14, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: APP_COLORS.mintPale },
+  personaTendencyText: { color: APP_COLORS.ink, fontSize: 12, lineHeight: 16, fontWeight: "800", writingDirection: "rtl" },
+  evolutionSection: { alignSelf: "stretch", marginTop: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: APP_COLORS.mintPale },
   evolutionTitle: { color: "#6F5A22", fontSize: 11, lineHeight: 14, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
-  evolutionLine: { color: "#0E3B2E", fontSize: 13, lineHeight: 18, fontWeight: "800", textAlign: "right", writingDirection: "rtl", marginTop: 2 },
+  evolutionLine: { color: APP_COLORS.ink, fontSize: 13, lineHeight: 18, fontWeight: "800", textAlign: "right", writingDirection: "rtl", marginTop: 2 },
   personaCardDescription: { marginTop: 12, color: "#40544B", fontSize: 14, lineHeight: 21, textAlign: "right", writingDirection: "rtl" },
-  personaCloseButton: { alignSelf: "stretch", alignItems: "center", marginTop: 18, paddingVertical: 11, borderRadius: 13, backgroundColor: "#0E3B2E" },
+  personaCloseButton: { alignSelf: "stretch", alignItems: "center", marginTop: 18, paddingVertical: 11, borderRadius: 13, backgroundColor: APP_COLORS.ink },
   personaCloseButtonPressed: { opacity: 0.84, transform: [{ scale: 0.98 }] },
-  personaCloseText: { color: "#FFF8E7", fontSize: 14, lineHeight: 18, fontWeight: "900", writingDirection: "rtl" },
+  personaCloseText: { color: APP_COLORS.cream, fontSize: 14, lineHeight: 18, fontWeight: "900", writingDirection: "rtl" },
 });

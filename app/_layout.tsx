@@ -12,13 +12,33 @@ import { enableRTL } from "@/lib/rtl";
 import { DiagnosticErrorBoundary } from "@/components/diagnostic-error-boundary";
 import { installGlobalDiagnosticHandler } from "@/lib/tarneeb/diagnostics";
 import "@/lib/_core/nativewind-pressable";
+import * as SplashScreen from "expo-splash-screen";
+import {
+  useFonts,
+  NotoSansArabic_400Regular,
+  NotoSansArabic_700Bold,
+  NotoSansArabic_800ExtraBold,
+} from "@expo-google-fonts/noto-sans-arabic";
 
 // تفعيل RTL على مستوى native فور تحميل الملف، قبل أي رندر.
 // في APK يأخذ React Native الاتجاه من I18nManager لا من dir="rtl" في الويب.
 const rtlWasJustEnabled = enableRTL();
 installGlobalDiagnosticHandler();
+// إبقاء شاشة البداية حتى يجهز الخط العربي المدمج (يعمل دون إنترنت).
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    NotoSansArabic_400Regular,
+    NotoSansArabic_700Bold,
+    NotoSansArabic_800ExtraBold,
+  });
+  useEffect(() => {
+    // عند الفشل نكمل بخط النظام حتى لا تعلق الشاشة أبدًا.
+    if (fontsLoaded || fontError) {
+      void SplashScreen.hideAsync().catch(() => undefined);
+    }
+  }, [fontsLoaded, fontError]);
   // عند أول تشغيل بعد التثبيت أو بعد تفعيل RTL: إعادة تشغيل كاملة
   // لأن علم forceRTL يُقرأ مرة واحدة عند إنشاء Activity في Android.
   useEffect(() => {

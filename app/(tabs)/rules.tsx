@@ -1,4 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
+import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
@@ -39,17 +40,17 @@ export default function RulesScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#0E3B2E", direction: "ltr" },
+  safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   content: { padding: 22, paddingBottom: 40 },
-  title: { color: "#FFF8E7", fontSize: 29, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  intro: { color: "#B4D6C7", fontSize: 14, lineHeight: 22, textAlign: "right", marginTop: 8, marginBottom: 20, writingDirection: "rtl" },
-  rule: { flexDirection: arabicRow(), gap: 12, padding: 15, backgroundColor: "#16624A", borderRadius: 18, marginBottom: 10, alignItems: "flex-start" },
-  ruleNumber: { width: 30, height: 30, borderRadius: 15, backgroundColor: "#E3B341", alignItems: "center", justifyContent: "center" },
-  ruleNumberText: { color: "#17211D", fontSize: 14, fontWeight: "900" },
+  title: { color: APP_COLORS.cream, fontSize: 29, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  intro: { color: APP_COLORS.mint, fontSize: 14, lineHeight: 22, textAlign: "right", marginTop: 8, marginBottom: 20, writingDirection: "rtl" },
+  rule: { flexDirection: arabicRow(), gap: 12, padding: 15, backgroundColor: APP_COLORS.pine, borderRadius: 18, marginBottom: 10, alignItems: "flex-start" },
+  ruleNumber: { width: 30, height: 30, borderRadius: 15, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
+  ruleNumberText: { color: APP_COLORS.night, fontSize: 14, fontWeight: "900" },
   ruleCopy: { flex: 1 },
-  ruleTitle: { color: "#FFF8E7", fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  ruleText: { color: "#D9EEE4", fontSize: 13, lineHeight: 20, marginTop: 3, textAlign: "right", writingDirection: "rtl" },
-  tip: { backgroundColor: "#FFF8E7", borderRadius: 18, padding: 16, marginTop: 10 },
-  tipTitle: { color: "#0E3B2E", fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  tipText: { color: "#52635C", fontSize: 13, lineHeight: 20, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
+  ruleTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  ruleText: { color: APP_COLORS.mintPale, fontSize: 13, lineHeight: 20, marginTop: 3, textAlign: "right", writingDirection: "rtl" },
+  tip: { backgroundColor: APP_COLORS.cream, borderRadius: 18, padding: 16, marginTop: 10 },
+  tipTitle: { color: APP_COLORS.ink, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  tipText: { color: APP_COLORS.slate, fontSize: 13, lineHeight: 20, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
 });

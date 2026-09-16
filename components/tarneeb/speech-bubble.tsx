@@ -4,6 +4,7 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { clampBubbleShift, getBubbleMaxWidth, getBubbleTailLeft } from "@/lib/tarneeb/bubble-layout";
 import type { BubbleSeatPosition } from "@/lib/tarneeb/bubble-layout";
+import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 
 interface SpeechBubbleProps {
   text: string;
@@ -142,9 +143,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   bubbleBox: {
-    backgroundColor: "#FFFDF6",
+    backgroundColor: APP_COLORS.parchment,
     borderWidth: 1.4,
-    borderColor: "#D4AF37",
+    borderColor: APP_COLORS.goldDeep,
     borderRadius: 10,
     paddingHorizontal: 3,
     paddingVertical: 3,
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 9,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
-    borderTopColor: "#D4AF37",
+    borderTopColor: APP_COLORS.goldDeep,
   },
   tailDownInner: {
     position: "absolute",
@@ -190,7 +191,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 7,
     borderLeftColor: "transparent",
     borderRightColor: "transparent",
-    borderTopColor: "#FFFDF6",
+    borderTopColor: APP_COLORS.parchment,
   },
   tailSideRightOuter: {
     position: "absolute",
@@ -203,7 +204,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 12,
     borderTopColor: "transparent",
     borderBottomColor: "transparent",
-    borderLeftColor: "#D4AF37",
+    borderLeftColor: APP_COLORS.goldDeep,
   },
   tailSideRightInner: {
     position: "absolute",
@@ -216,6 +217,6 @@ const styles = StyleSheet.create({
     borderLeftWidth: 8.5,
     borderTopColor: "transparent",
     borderBottomColor: "transparent",
-    borderLeftColor: "#FFFDF6",
+    borderLeftColor: APP_COLORS.parchment,
   },
 });

@@ -1,4 +1,5 @@
 import React from "react";
+import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import {
   Modal,
   ScrollView,
@@ -34,8 +35,8 @@ const SUIT_NAMES: Record<Suit, string> = {
 
 const SUIT_COLORS: Record<Suit, string> = {
   spades: "#1A1A1A",
-  hearts: "#D32F2F",
-  diamonds: "#D32F2F",
+  hearts: APP_COLORS.danger,
+  diamonds: APP_COLORS.danger,
   clubs: "#1A1A1A",
 };
 
@@ -212,7 +213,7 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 440,
     maxHeight: "82%",
-    backgroundColor: "#0E3B2E",
+    backgroundColor: APP_COLORS.ink,
     borderRadius: 22,
     borderWidth: 1.5,
     borderColor: "rgba(227, 179, 65, 0.45)",
@@ -237,13 +238,13 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   title: {
-    color: "#FFF8E7",
+    color: APP_COLORS.cream,
     fontSize: 18,
     fontWeight: "900",
     writingDirection: "rtl",
   },
   trumpSubtitle: {
-    color: "#D9EEE4",
+    color: APP_COLORS.mintPale,
     fontSize: 12,
     marginTop: 3,
     writingDirection: "rtl",
@@ -257,7 +258,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   closeBtnText: {
-    color: "#FFF8E7",
+    color: APP_COLORS.cream,
     fontSize: 22,
     lineHeight: 25,
     fontWeight: "700",
@@ -278,13 +279,13 @@ const styles = StyleSheet.create({
     fontSize: 42,
   },
   emptyTitle: {
-    color: "#F5D889",
+    color: APP_COLORS.goldPale,
     fontSize: 17,
     fontWeight: "900",
     writingDirection: "rtl",
   },
   emptyText: {
-    color: "#B4D6C7",
+    color: APP_COLORS.mint,
     fontSize: 12,
     textAlign: "center",
     lineHeight: 18,
@@ -305,13 +306,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   trickNumberBadge: {
-    backgroundColor: "#E3B341",
+    backgroundColor: APP_COLORS.gold,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
   },
   trickNumberText: {
-    color: "#173C2F",
+    color: APP_COLORS.moss,
     fontWeight: "900",
     fontSize: 12,
   },
@@ -330,7 +331,7 @@ const styles = StyleSheet.create({
     borderColor: "#F87171",
   },
   winnerPillText: {
-    color: "#FFF8E7",
+    color: APP_COLORS.cream,
     fontSize: 11,
     fontWeight: "800",
     writingDirection: "rtl",
@@ -348,7 +349,7 @@ const styles = StyleSheet.create({
   miniCard: {
     width: 44,
     height: 60,
-    backgroundColor: "#FFFDF6",
+    backgroundColor: APP_COLORS.parchment,
     borderRadius: 7,
     borderWidth: 1,
     borderColor: "#D2D6DC",
@@ -362,10 +363,10 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   miniCardWinner: {
-    borderColor: "#E3B341",
+    borderColor: APP_COLORS.gold,
     borderWidth: 2,
     backgroundColor: "#FFFFF0",
-    shadowColor: "#E3B341",
+    shadowColor: APP_COLORS.gold,
     shadowOpacity: 0.6,
     shadowRadius: 6,
     elevation: 8,
@@ -392,17 +393,17 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 2.5,
-    backgroundColor: "#E3B341",
+    backgroundColor: APP_COLORS.gold,
   },
   playPlayerName: {
-    color: "#D9EEE4",
+    color: APP_COLORS.mintPale,
     fontSize: 10,
     fontWeight: "700",
     marginTop: 4,
     textAlign: "center",
   },
   playPlayerNameWinner: {
-    color: "#F5D889",
+    color: APP_COLORS.goldPale,
     fontWeight: "900",
   },
   playSeatLabel: {
@@ -418,13 +419,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#134939",
   },
   doneBtn: {
-    backgroundColor: "#E3B341",
+    backgroundColor: APP_COLORS.gold,
     paddingVertical: 10,
     borderRadius: 12,
     alignItems: "center",
   },
   doneBtnText: {
-    color: "#173C2F",
+    color: APP_COLORS.moss,
     fontWeight: "900",
     fontSize: 14,
   },

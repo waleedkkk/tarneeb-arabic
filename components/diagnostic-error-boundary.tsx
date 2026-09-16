@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { recordDiagnostic } from "@/lib/tarneeb/diagnostics";
+import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 
 export class DiagnosticErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -20,7 +21,7 @@ export class DiagnosticErrorBoundary extends Component<{ children: ReactNode }, 
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#0E3B2E", alignItems: "center", justifyContent: "center", padding: 28 },
-  title: { color: "#FFF8E7", fontSize: 20, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
-  copy: { color: "#D9EEE4", fontSize: 14, lineHeight: 22, marginTop: 12, textAlign: "center", writingDirection: "rtl" },
+  screen: { flex: 1, backgroundColor: APP_COLORS.ink, alignItems: "center", justifyContent: "center", padding: 28 },
+  title: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
+  copy: { color: APP_COLORS.mintPale, fontSize: 14, lineHeight: 22, marginTop: 12, textAlign: "center", writingDirection: "rtl" },
 });

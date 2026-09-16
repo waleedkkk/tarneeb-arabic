@@ -4,6 +4,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AccountSection } from "./settings";
+import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { AVAILABLE_AI_PERSONAS, getAiPersona } from "@/lib/tarneeb/personas";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { loadEvolvedPersonas, type EvolvedPersonaMap } from "@/lib/tarneeb/storage";
@@ -62,18 +63,18 @@ function EvolutionSection() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#0E3B2E" },
+  safe: { flex: 1, backgroundColor: APP_COLORS.ink },
   header: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 4 },
-  title: { color: "#FFF8E7", fontSize: 22, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  subtitle: { color: "#B4D6C7", fontSize: 12, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
+  title: { color: APP_COLORS.cream, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  subtitle: { color: APP_COLORS.mint, fontSize: 12, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
   content: { paddingHorizontal: 22, paddingTop: 6 },
   section: { marginTop: 18 },
-  sectionTitle: { color: "#FFF8E7", fontSize: 16, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  sectionHint: { color: "#B4D6C7", fontSize: 11, marginTop: 4, marginBottom: 10, textAlign: "right", writingDirection: "rtl" },
+  sectionTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  sectionHint: { color: APP_COLORS.mint, fontSize: 11, marginTop: 4, marginBottom: 10, textAlign: "right", writingDirection: "rtl" },
   row: { flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.14)" },
-  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#16624A" },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: APP_COLORS.pine },
   info: { flex: 1, alignItems: "flex-end" },
-  name: { color: "#FFF8E7", fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
-  meta: { color: "#B4D6C7", fontSize: 11, marginTop: 2, writingDirection: "rtl" },
-  status: { color: "#E3B341", fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  name: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
+  meta: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
+  status: { color: APP_COLORS.gold, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
 });

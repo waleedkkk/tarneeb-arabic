@@ -1,5 +1,6 @@
 import { memo } from "react";
 import Svg, { Circle, G, Line, Path, Rect } from "react-native-svg";
+import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 
 export type TabIconName =
   | "cards"
@@ -93,9 +94,9 @@ export const TabIcon = memo(function TabIcon({ name, color, size = 23 }: TabIcon
           <Line x1="4" y1="7" x2="20" y2="7" />
           <Line x1="4" y1="12" x2="20" y2="12" />
           <Line x1="4" y1="17" x2="20" y2="17" />
-          <Circle cx="9" cy="7" r="2.1" fill="#0E3B2E" />
-          <Circle cx="15" cy="12" r="2.1" fill="#0E3B2E" />
-          <Circle cx="8" cy="17" r="2.1" fill="#0E3B2E" />
+          <Circle cx="9" cy="7" r="2.1" fill={APP_COLORS.ink} />
+          <Circle cx="15" cy="12" r="2.1" fill={APP_COLORS.ink} />
+          <Circle cx="8" cy="17" r="2.1" fill={APP_COLORS.ink} />
         </G>
       )}
     </Svg>
