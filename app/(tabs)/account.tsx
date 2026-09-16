@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  AccessibilityInfo,
   Image,
   Modal,
   Pressable,
@@ -15,6 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { AccountSection } from "./settings";
+import { SectionCard, useReduceMotion } from "@/components/ui/section-card";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, getAiPersona, resolveAvatarSource } from "@/lib/tarneeb/personas";
@@ -169,17 +169,6 @@ function PartnerHero() {
   );
 }
 
-/** يلتقط تفضيل تقليل الحركة بالنظام لتعطيل الحركات الزائدة. */
-function useReduceMotion() {
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled?.()
-      .then(setReduceMotion)
-      .catch(() => undefined);
-  }, []);
-  return reduceMotion;
-}
-
 /** رقم يعدّ تصاعديًا عند الظهور (يقفر للقيمة مع تقليل الحركة). */
 function AnimatedNumber({ value, reduceMotion }: { value: number; reduceMotion: boolean }) {
   const [display, setDisplay] = useState(value);
@@ -269,15 +258,19 @@ function EvolutionSection() {
   const hasAnyEvolution = Object.keys(records).length > 0;
 
   return (
-    <View style={styles.section}>
-      <View style={styles.sectionTitleRow}>
-        <Text style={styles.sectionTitle}>إحصاءات التطور</Text>
+    <SectionCard
+      title="إحصاءات التطور"
+      hint="أجيال الشخصيات السبع من المحاكاة الذاتية بعد مبارياتك."
+      action={
         <InfoTip
           label="شرح اللياقة والجيل"
           text="الجيل رقم النسخة المتطورة. اللياقة أداؤها بمحاكاة بوت-ضد-بوت (لمم + عقود). 50% هي نقطة التوازن الطبيعية."
         />
-      </View>
-      <Text style={styles.sectionHint}>أجيال الشخصيات السبع من المحاكاة الذاتية بعد مبارياتك.</Text>
+      }
+    >
+      {!hasAnyEvolution && (
+        <Text style={styles.emptyHint}>العب جولة كاملة أولًا ليبدأ التطور وتظهر الأرقام هنا.</Text>
+      )}
       {!hasAnyEvolution && (
         <Text style={styles.emptyHint}>العب جولة كاملة أولًا ليبدأ التطور وتظهر الأرقام هنا.</Text>
       )}
@@ -303,7 +296,7 @@ function EvolutionSection() {
           </View>
         );
       })}
-    </View>
+    </SectionCard>
   );
 }
 

@@ -8,6 +8,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
+import { SectionCard } from "@/components/ui/section-card";
 import { haptic } from "@/lib/haptics";
 import { clearAllGameData } from "@/lib/tarneeb/storage";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
@@ -818,12 +819,7 @@ function AvatarPicker({ value, customUri, onSelect, onUpload, onNotice }: {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
-    </View>
-  );
+  return <SectionCard title={title}>{children}</SectionCard>;
 }
 
 function Choice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {

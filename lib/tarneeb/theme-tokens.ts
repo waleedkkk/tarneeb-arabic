@@ -36,3 +36,6 @@ export const APP_FONTS = {
 
 /** حد اللمس الأدنى (44pt) وهامش توسيع للأزرار الأيقونية الصغيرة. */
 export const TOUCH_SLOP = { top: 10, bottom: 10, left: 10, right: 10 } as const;
+
+/** إيقاع التباعد الموحد (مضاعفات 4/8) للحشوات والفجوات وهوامش الأقسام. */
+export const SPACING = { xs: 8, sm: 12, md: 16, lg: 24, xl: 32 } as const;

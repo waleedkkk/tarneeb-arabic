@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
 
-import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "../lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, SPACING, TOUCH_SLOP } from "../lib/tarneeb/theme-tokens";
 
 const root = process.cwd();
 const source = (filePath: string) => readFileSync(join(root, filePath), "utf8");
@@ -25,7 +25,23 @@ describe("نظام التصميم المركزي", () => {
         const relative = join(dir, entry.name);
         if (entry.isDirectory()) return walk(relative);
         return relative.endsWith(".tsx") || relative.endsWith(".ts") ? [relative] : [];
-      });
+  it("يوفر إيقاع تباعد موحد وبطاقة أقسام مشتركة", () => {
+    expect(SPACING).toMatchObject({ xs: 8, sm: 12, md: 16, lg: 24, xl: 32 });
+    const card = source("components/ui/section-card.tsx");
+    expect(card).toContain("export function SectionCard");
+    expect(card).toContain("export function useReduceMotion");
+    expect(card).toContain("FadeIn");
+    for (const file of [
+      "app/(tabs)/rules.tsx",
+      "app/(tabs)/stats.tsx",
+      "app/(tabs)/account.tsx",
+      "app/(tabs)/settings.tsx",
+    ]) {
+      expect(source(file)).toContain("SectionCard");
+    }
+    expect(source("app/(tabs)/account.tsx")).toContain("العب جولة كاملة أولًا");
+  });
+});
     const offenders: string[] = [];
     for (const file of [...walk("app"), ...walk("components"), ...walk("lib")]) {
       if (file.includes("theme-tokens")) continue;
