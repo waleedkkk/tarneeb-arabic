@@ -94,5 +94,7 @@ describe("صور البروفايل والشريك: افتراضية ومخصص�
     expect(upload).toContain("requestMediaLibraryPermissionsAsync");
     expect(upload).toContain("launchImageLibraryAsync");
     expect(upload).not.toContain("expo-file-system");
+    // روابط الويب المؤقتة تُحوَّل لثابتة حتى لا تختفي الصورة بعد التحديث
+    expect(upload).toContain("readAsDataURL");
   });
 });
