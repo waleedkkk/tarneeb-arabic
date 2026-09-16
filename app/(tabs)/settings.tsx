@@ -32,7 +32,7 @@ import {
   type CustomPartnerData,
   type PlayerProfileData,
 } from "@/lib/tarneeb/storage";
-import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
+import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, recordDiagnostic, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TableTheme, TurnTimerSeconds } from "@/lib/tarneeb/types";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
@@ -523,9 +523,22 @@ export function AccountSection() {
         };
         await savePlayerProfile(next);
         setProfile(next);
-        await pushProfileToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, next);
+        const push = await pushProfileToCloud(
+          {
+            sessionToken: await getSessionToken().catch(() => null),
+            transport,
+            onDiagnostic: (entry) => {
+              void recordDiagnostic({ kind: "network", message: entry.message });
+            },
+          },
+          next,
+        );
         haptic.success();
-        setNotice("تم حفظ البروفايل.");
+        setNotice(
+          push.substituted
+            ? "تم حفظ البروفايل. ملاحظة: الصورة المخصصة تبقى على هذا الجهاز فقط وسيُستخدم أفاتار افتراضي بحسابك السحابي."
+            : "تم حفظ البروفايل.",
+        );
       } finally {
         setSaving(false);
       }
@@ -562,9 +575,22 @@ export function AccountSection() {
       setPartners(next);
       setPartnerName("");
       setPartnerAvatarUri(undefined);
-      await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, partner);
+      const pushed = await pushPartnerToCloud(
+        {
+          sessionToken: await getSessionToken().catch(() => null),
+          transport,
+          onDiagnostic: (entry) => {
+            void recordDiagnostic({ kind: "network", message: entry.message });
+          },
+        },
+        partner,
+      );
       haptic.success();
-      setNotice("تم إنشاء الشريك المخصص.");
+      setNotice(
+        pushed.substituted
+          ? "تم إنشاء الشريك المخصص. ملاحظة: صورته المخصصة تبقى على هذا الجهاز فقط."
+          : "تم إنشاء الشريك المخصص.",
+      );
       } finally {
         setSaving(false);
       }

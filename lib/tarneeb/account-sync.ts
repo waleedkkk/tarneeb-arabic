@@ -59,6 +59,28 @@ export function shouldSync(sessionToken: string | null | undefined): boolean {
   return typeof sessionToken === "string" && sessionToken.length > 0;
 }
 
+/**
+ * شبكة أمان عمود avatarKey (varchar(64) بالقاعدة): أي قيمة أطول من الحد
+ * (أو فارغة) تُستبدل بمفتاح افتراضي آمن قبل لمس الشبكة — لا تصل القيمة
+ * الأصلية الطويلة لطبقة النقل أبدًا. القيمة المحلية المخزنة لا تُمس.
+ */
+export const SYNC_AVATAR_KEY_LIMIT = 60;
+
+export function sanitizeAvatarKeyForSync(
+  avatarKey: string,
+  fallback = "male",
+): { avatarKey: string; substituted: boolean } {
+  if (typeof avatarKey === "string" && avatarKey.length > 0 && avatarKey.length <= SYNC_AVATAR_KEY_LIMIT) {
+    return { avatarKey, substituted: false };
+  }
+  return { avatarKey: fallback, substituted: true };
+}
+
+export interface SyncDiagnostic {
+  kind: string;
+  message: string;
+}
+
 const toMs = (value: number | Date | string): number => {
   if (typeof value === "number") return value;
   const parsed = new Date(value).getTime();
@@ -166,15 +188,19 @@ export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean
     const profileMerge = mergeProfile(localProfile, remoteProfile);
     if (profileMerge.saveLocal && profileMerge.profile) await deps.saveProfile(profileMerge.profile);
     if (profileMerge.upload && profileMerge.profile) {
-      await deps.transport.saveProfile({ name: profileMerge.profile.name, avatarKey: profileMerge.profile.avatarKey }).catch(() => undefined);
+      const guarded = sanitizeAvatarKeyForSync(profileMerge.profile.avatarKey);
+      await deps.transport
+        .saveProfile({ name: profileMerge.profile.name, avatarKey: guarded.avatarKey })
+        .catch(() => undefined);
     }
     const partnersMerge = mergePartners(localPartners, remotePartners);
     if (partnersMerge.saveLocal) await deps.savePartners(partnersMerge.partners);
     for (const partner of partnersMerge.toUpload) {
+      const guarded = sanitizeAvatarKeyForSync(partner.avatarKey);
       await deps.transport.savePartner({
         id: partner.id,
         name: partner.name,
-        avatarKey: partner.avatarKey,
+        avatarKey: guarded.avatarKey,
         genome: JSON.stringify(partner.genome),
         generation: partner.generation,
         stagnantGenerations: partner.stagnantGenerations,
@@ -186,13 +212,30 @@ export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean
   }
 }
 
+export interface PushResult {
+  uploaded: boolean;
+  substituted: boolean;
+}
+
 /** رفع صامت بعد تعديل محلي: بلا جلسة يُتخطى، والفشل لا يرمي أبدًا. */
-export async function pushProfileToCloud(deps: Pick<SyncDeps, "sessionToken" | "transport">, profile: PlayerProfileData): Promise<void> {
-  if (!shouldSync(deps.sessionToken)) return;
+export async function pushProfileToCloud(
+  deps: Pick<SyncDeps, "sessionToken" | "transport"> & { onDiagnostic?: (entry: SyncDiagnostic) => void },
+  profile: PlayerProfileData,
+): Promise<PushResult> {
+  if (!shouldSync(deps.sessionToken)) return { uploaded: false, substituted: false };
+  const guarded = sanitizeAvatarKeyForSync(profile.avatarKey);
+  if (guarded.substituted) {
+    deps.onDiagnostic?.({
+      kind: "sync",
+      message: "profile avatarKey exceeded sync limit; uploaded default avatar instead (local photo kept on device)",
+    });
+  }
   try {
-    await deps.transport.saveProfile({ name: profile.name, avatarKey: profile.avatarKey });
+    await deps.transport.saveProfile({ name: profile.name, avatarKey: guarded.avatarKey });
+    return { uploaded: true, substituted: guarded.substituted };
   } catch {
     // فشل الشبكة لا يوقف اللعب.
+    return { uploaded: false, substituted: guarded.substituted };
   }
 }
 
@@ -211,20 +254,29 @@ export async function pushPartnerDeletionToCloud(
 
 /** رفع شريك محلي للسحابة (بدون صورة مخصصة — محلية فقط). */
 export async function pushPartnerToCloud(
-  deps: Pick<SyncDeps, "sessionToken" | "transport">,
+  deps: Pick<SyncDeps, "sessionToken" | "transport"> & { onDiagnostic?: (entry: SyncDiagnostic) => void },
   partner: CustomPartnerData,
-): Promise<void> {
-  if (!shouldSync(deps.sessionToken)) return;
+): Promise<PushResult> {
+  if (!shouldSync(deps.sessionToken)) return { uploaded: false, substituted: false };
+  const guarded = sanitizeAvatarKeyForSync(partner.avatarKey);
+  if (guarded.substituted) {
+    deps.onDiagnostic?.({
+      kind: "sync",
+      message: "partner avatarKey exceeded sync limit; uploaded default avatar instead (local photo kept on device)",
+    });
+  }
   try {
     await deps.transport.savePartner({
       id: partner.id,
       name: partner.name,
-      avatarKey: partner.avatarKey,
+      avatarKey: guarded.avatarKey,
       genome: JSON.stringify(partner.genome),
       generation: partner.generation,
       stagnantGenerations: partner.stagnantGenerations,
     });
+    return { uploaded: true, substituted: guarded.substituted };
   } catch {
     // فشل الشبكة لا يوقف اللعب.
+    return { uploaded: false, substituted: guarded.substituted };
   }
 }

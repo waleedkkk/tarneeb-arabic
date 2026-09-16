@@ -9,7 +9,9 @@ import {
   pullAccountData,
   pushPartnerToCloud,
   pushProfileToCloud,
+  sanitizeAvatarKeyForSync,
   shouldSync,
+  SYNC_AVATAR_KEY_LIMIT,
 } from "../lib/tarneeb/account-sync";
 import { getCustomPartners, getPlayerProfile } from "../server/db";
 import type { CustomPartnerData, PlayerProfileData } from "../lib/tarneeb/storage";
@@ -210,6 +212,106 @@ describe("السحب الكامل يدمج ويحفظ ويرفع الفائز ا
     expect(savedPartners.value.map((entry) => entry.id).sort()).toEqual(["mine", "r1"]);
     expect(calls).toContain("savePartner");
     expect(calls).not.toContain("saveProfile");
+  });
+});
+
+describe("حارس طول avatarKey قبل الشبكة (حماية عمود varchar(64))", () => {
+  it("القيم القصيرة تمر كما هي والحد 60 بهامش أمان", () => {
+    expect(SYNC_AVATAR_KEY_LIMIT).toBe(60);
+    expect(sanitizeAvatarKeyForSync("male")).toEqual({ avatarKey: "male", substituted: false });
+    expect(sanitizeAvatarKeyForSync("x".repeat(60))).toEqual({ avatarKey: "x".repeat(60), substituted: false });
+  });
+
+  it("الطويل والفارغ يُستبدلان بالافتراضي ولا يصل الأصل للشبكة", async () => {
+    expect(sanitizeAvatarKeyForSync("x".repeat(61))).toEqual({ avatarKey: "male", substituted: true });
+    expect(sanitizeAvatarKeyForSync("data:image/jpeg;base64,/9j/xxxx")).toEqual({
+      avatarKey: "data:image/jpeg;base64,/9j/xxxx",
+      substituted: false,
+    });
+    expect(sanitizeAvatarKeyForSync(`data:image/jpeg;base64,${"A".repeat(100)}`).substituted).toBe(true);
+    expect(sanitizeAvatarKeyForSync("")).toEqual({ avatarKey: "male", substituted: true });
+
+    const sent: Array<Record<string, unknown>> = [];
+    const diagnostics: string[] = [];
+    const transport = {
+      logout: async () => undefined,
+      getProfile: async () => null,
+      listPartners: async () => [],
+      saveProfile: async (input: Record<string, unknown>) => {
+        sent.push(input);
+      },
+      savePartner: async (input: Record<string, unknown>) => {
+        sent.push(input);
+      },
+      deletePartner: async () => undefined,
+    };
+    const deps = {
+      sessionToken: "tok",
+      transport,
+      onDiagnostic: (entry: { message: string }) => {
+        diagnostics.push(entry.message);
+      },
+    };
+    const longKey = "data:image/jpeg;base64," + "A".repeat(5000);
+    const profileResult = await pushProfileToCloud(deps, { name: "لاعب", avatarKey: longKey, updatedAt: 1 });
+    expect(profileResult).toEqual({ uploaded: true, substituted: true });
+    const partnerResult = await pushPartnerToCloud(
+      deps,
+      {
+        id: "p1",
+        name: "شريك",
+        avatarKey: longKey,
+        genome: {
+          bidBias: 0,
+          trumpLengthBias: 0,
+          trumpHonorBias: 0,
+          leadRankBias: 0,
+          preserveTrump: false,
+          preferWinningPressure: false,
+        },
+        generation: 0,
+        stagnantGenerations: 0,
+        createdAt: 1,
+        updatedAt: 2,
+      },
+    );
+    expect(partnerResult.substituted).toBe(true);
+    expect(sent).toHaveLength(2);
+    for (const input of sent) {
+      expect(typeof input.avatarKey).toBe("string");
+      expect((input.avatarKey as string).length).toBeLessThanOrEqual(SYNC_AVATAR_KEY_LIMIT);
+    }
+    expect(diagnostics).toHaveLength(2);
+  });
+
+  it("مسار الرفع في السحب يطبق نفس الحارس", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const transport = {
+      logout: async () => undefined,
+      getProfile: async () => null,
+      listPartners: async () => [],
+      saveProfile: async (input: Record<string, unknown>) => {
+        sent.push(input);
+      },
+      savePartner: async () => undefined,
+      deletePartner: async () => undefined,
+    };
+    const result = await pullAccountData({
+      sessionToken: "tok",
+      transport,
+      loadProfile: async () => ({ name: "محلي", avatarKey: "y".repeat(200), updatedAt: 50 }),
+      loadPartners: async () => [],
+      saveProfile: async () => undefined,
+      savePartners: async () => undefined,
+    });
+    expect(result).toEqual({ pulled: true });
+    expect(sent).toHaveLength(1);
+    expect((sent[0].avatarKey as string).length).toBeLessThanOrEqual(SYNC_AVATAR_KEY_LIMIT);
+  });
+
+  it("الواجهة تُعلم المستخدم عند الاستبدال", () => {
+    const settings = source("app/(tabs)/settings.tsx");
+    expect(settings).toContain("الصورة المخصصة تبقى على هذا الجهاز فقط");
   });
 });
 
