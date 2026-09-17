@@ -76,7 +76,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   // فقاعة اللاعب نفسه (إيموجي المستخدم) خارجها — فعل مستخدم لا قرار بوت.
   const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number }) => {
     const current = stateRef.current;
-    commitSpokenLine(decision.speaker, decision.category, decision.text);
+    commitSpokenLine(decision.speaker, decision.category, decision.text, current.round);
     registerSpokenTurn(decision.speaker, decision.category, decision.target, decision.intent, decision.importance, current);
     setActiveReaction({ playerId: decision.speaker, text: decision.text, emoji: decision.emoji });
     // سلسلة رد واحدة معلقة فقط — الأحدث يُبطل الأقدم (تذكرة واحدة حية).

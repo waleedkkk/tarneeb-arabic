@@ -47,6 +47,7 @@ export type DialogueIntent =
   | "DEFEND"
   | "AGREE"
   | "REMARK"
+  | "ENCOURAGE"
   | "IGNORE";
 
 export interface DialogueLine {
@@ -65,6 +66,11 @@ export interface DialogueLine {
   intent?: DialogueIntent;
   /** فئات الكلام السابق التي يصلح هذا السطر ردًا عليها (مع intent). */
   replyTo?: DialogueCategory[];
+  /**
+   * سطر استدعاء (callback): لا يُختار إلا وذاكرة موضوع حديثة نشطة —
+   * إحساس بأن البوتات تتذكر الكلام القريب.
+   */
+  isCallback?: true;
 }
 
 export type ChatLevel = "LOW" | "NORMAL" | "HIGH" | "EPIC";
@@ -144,9 +150,15 @@ export interface ConversationThread {
   topicCategory: DialogueCategory;
   lastCategory: DialogueCategory;
   lastSpeaker: number;
-  /** التالي المرشح للرد (مقعد AI دائمًا — البشري لا يُجبر على الرد). */
+  /**
+   * التالي المرشح للرد — بوت أو بشري. البشري لا يُجبر على الرد أبدًا:
+   * بوت آخر قد يلتقط الخيط (Bot A → Human → Bot B) أو يبقى الصمت.
+   */
   targetSeat: number;
   lastIntent: DialogueIntent | null;
   importance: number;
   startedClock: number;
+  round: number;
+  /** ساعة فقاعة الافتتاحية — أي فقاعة بعدها تمنع جدولة رد جديد. */
+  openedBubbleClock: number;
 }

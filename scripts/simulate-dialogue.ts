@@ -133,10 +133,14 @@ function humanEmoji(e: string, note: string): void {
     console.log(`   🚫 رد ملغي (سياق أحدث)`);
     return;
   }
-  commitSpokenLine(ticket.speaker, ticket.category, ticket.text);
+  commitSpokenLine(ticket.speaker, ticket.category, ticket.text, state.round);
   registerSpokenTurn(ticket.speaker, ticket.category, 0, ticket.intent, ticket.importance, state);
   showBubble(ticket.speaker, 0, ticket.text, `إيموجي`);
-  followUps("إيموجي");
+  const replies = followUps("إيموجي");
+  if (replies > 0) {
+    threads++;
+    console.log(`   🧵 خيط بعد إيموجي (${replies} ردود)`);
+  }
 }
 
 resetChatDirector();
@@ -215,5 +219,19 @@ trick(12, 3 as Seat, "لمّة عادية أخرى", [
   { playerId: 3 as Seat, card: card("t12b", "spades", 13) },
 ], "spades");
 humanEmoji("😅", "معوضة خير");
+
+// --- الجولة 2: سياق جديد (الخيوط القديمة ميتة) ---
+console.log("\n--- الجولة 2: توزيع جديد ---");
+state.round = 2;
+state.tricksWon = { 0: 0, 1: 0 };
+state.matchLog.tricks = [];
+state.bidding.highestBid = 8;
+state.bidding.highestBidder = 2 as Seat;
+state.bidding.trumpSuit = "clubs";
+trick(1, 2 as Seat, "وليد يفتتح بقص", [
+  { playerId: 3 as Seat, card: card("r1a", "diamonds", 9) },
+  { playerId: 2 as Seat, card: card("r1b", "clubs", 11) },
+], "diamonds");
+humanEmoji("👏", "كفو");
 
 console.log(`\n=== الإحصاء: ${bubbles} فقاعة بوت (من ~15 حدثًا) | خيوط: ${threads} | أقصى عمق: ${maxDepth} ===`);

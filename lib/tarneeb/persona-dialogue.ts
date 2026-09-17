@@ -96,6 +96,8 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "{name}، هيك بعرفك 👏", category: "partner", mood: "happy", minImportance: 30, maxImportance: 60, emoji: "👏", target: "partner" },
     { text: "خلص، إلك هاي 😅", category: "teasing", mood: "playful", minImportance: 15, maxImportance: 60, emoji: "😅", target: "opponent", intent: "DEFEND", replyTo: ["teasing", "opponent"] },
     { text: "لعيب والله 👏", category: "partner", mood: "happy", minImportance: 30, maxImportance: 70, emoji: "👏", target: "partner", intent: "PRAISE", replyTo: ["success", "partner", "contract"] },
+    { text: "ولا يهمك، بنعوضها.", category: "partner", mood: "calm", minImportance: 15, maxImportance: 60, target: "partner", intent: "ENCOURAGE", replyTo: ["failure", "mistake"] },
+    { text: "شفت كيف؟ قلتلك.", category: "humor", mood: "playful", minImportance: 40, maxImportance: 70, target: "table", isCallback: true },
   ],
   jihad: [
     { text: "يا رجل!", category: "humor", mood: "excited", minImportance: 20, maxImportance: 50, target: "table" },
@@ -114,6 +116,7 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "إنت اللي محظوظ، مش أنا 😂", category: "teasing", mood: "teasing", minImportance: 20, maxImportance: 75, emoji: "😂", target: "opponent", intent: "TEASE_BACK", replyTo: ["teasing", "opponent"] },
     { text: "استنى الدور الجاي 😏", category: "teasing", mood: "confident", minImportance: 30, maxImportance: 75, emoji: "😏", target: "opponent", intent: "CHALLENGE", replyTo: ["teasing", "opponent", "surprise"] },
     { text: "لعيب! كمل هيك.", category: "partner", mood: "excited", minImportance: 20, maxImportance: 70, target: "partner", intent: "PRAISE", replyTo: ["success", "partner", "contract"] },
+    { text: "شفت؟ قلتلك 😂", category: "humor", mood: "playful", minImportance: 40, maxImportance: 70, emoji: "😂", target: "table", isCallback: true },
     { text: "هههه، وصلت 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
     { text: "هههه يا رجل 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
     { text: "خلص خلص، ركز 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "partner" },
@@ -157,6 +160,7 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "محظوظ؟ شوف ورقك الأول 😏", category: "teasing", mood: "teasing", minImportance: 20, maxImportance: 75, emoji: "😏", target: "opponent", intent: "TEASE_BACK", replyTo: ["teasing", "opponent"] },
     { text: "هههه، قوية 😂", category: "humor", mood: "playful", minImportance: 15, maxImportance: 60, emoji: "😂", target: "table", intent: "LAUGH", replyTo: ["humor", "surprise", "social", "success", "contract"] },
     { text: "كفو، كمّل هيك 😂", category: "partner", mood: "playful", minImportance: 25, maxImportance: 70, emoji: "😂", target: "partner", intent: "PRAISE", replyTo: ["success", "partner", "contract"] },
+    { text: "مش قلتلك استنى؟ 😏", category: "humor", mood: "playful", minImportance: 40, maxImportance: 70, emoji: "😏", target: "table", isCallback: true },
   ],
   rania: [
     { text: "هاي ضحكتني 😂", category: "humor", mood: "playful", minImportance: 20, maxImportance: 50, emoji: "😂", target: "table" },
@@ -216,6 +220,8 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "مين المحظوظ هسا؟ 😂", category: "teasing", mood: "teasing", minImportance: 20, maxImportance: 75, emoji: "😂", target: "opponent", intent: "TEASE_BACK", replyTo: ["teasing", "opponent"] },
     { text: "ههههه قوية 😂", category: "humor", mood: "playful", minImportance: 15, maxImportance: 60, emoji: "😂", target: "table", intent: "LAUGH", replyTo: ["humor", "teasing", "surprise", "success", "contract"] },
     { text: "وحش! 🔥", category: "partner", mood: "excited", minImportance: 30, maxImportance: 75, emoji: "🔥", target: "partner", intent: "PRAISE", replyTo: ["success", "partner"] },
+    { text: "ولا يهمك يا وحش!", category: "partner", mood: "excited", minImportance: 20, maxImportance: 60, target: "partner", intent: "ENCOURAGE", replyTo: ["failure", "mistake"] },
+    { text: "قلتلك رح تصير! 😂", category: "humor", mood: "excited", minImportance: 40, maxImportance: 70, emoji: "😂", target: "table", isCallback: true },
   ],
 };
 

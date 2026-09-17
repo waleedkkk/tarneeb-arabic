@@ -366,16 +366,16 @@ describe("انعدام المسارات الجانبية", () => {
 });
 
 describe("المكتبة محفوظة", () => {
-  it("إجمالي الأسطر = 127 سياقية جديدة فقط (بلا قديم)", () => {
+  it("إجمالي الأسطر = 133 سياقية جديدة فقط (بلا قديم)", () => {
     const personas = ["walid", "jihad", "layaan", "hassan", "rania", "abdulsalam", "humam"];
     const total = personas.reduce((sum, p) => sum + getPersonaLibrary(p).length, 0);
-    expect(total).toBe(127);
+    expect(total).toBe(133);
   });
 
   it("خطوط الرد لا تتسرب لفقاعات اللعب المباشرة", () => {
     const personas = ["walid", "jihad", "layaan", "hassan", "rania", "abdulsalam", "humam"];
     const expected: Record<string, number> = {
-      walid: 2, jihad: 3, layaan: 2, hassan: 3, rania: 2, abdulsalam: 2, humam: 3,
+      walid: 3, jihad: 3, layaan: 2, hassan: 3, rania: 2, abdulsalam: 2, humam: 4,
     };
     for (const p of personas) {
       const replyLines = getPersonaLibrary(p).filter((l) => l.intent !== undefined);
