@@ -123,8 +123,8 @@ describe("طول الفقاعات", () => {
 });
 
 describe("حجم المكتبة بعد التعريب", () => {
-  it("280 سطرًا: بلا حذف، +4 اجتماعية فقط", () => {
+  it("283 سطرًا: بلا حذف، +4 اجتماعية و+3 ردود فقط منذ Phase E", () => {
     const total = PERSONAS.reduce((sum, p) => sum + getPersonaLibrary(p).length, 0);
-    expect(total).toBe(280);
+    expect(total).toBe(283);
   });
 });

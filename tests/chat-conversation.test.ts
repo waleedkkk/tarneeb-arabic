@@ -6,6 +6,8 @@ import {
   commitBanterReply,
   commitSpokenLine,
   deriveReplyIntent,
+  deriveReplyIntents,
+  evaluateBidMoment,
   evaluateEmojiMoment,
   evaluateTrickMoment,
   openerIntentFor,
@@ -189,6 +191,43 @@ describe("الرفض المشروع للرد", () => {
       deriveReplyIntent("humor", { teasing: 1, humor: 2, emotionality: 3, seriousness: 9 }, { teasing: 1, seriousness: 9 }),
     ).toBe("AGREE");
   });
+
+  it("النوايا البديلة مرتبة: العقد يقبل الموافقة ثم المدح ثم الضحك", () => {
+    const serious = { teasing: 2, humor: 2, emotionality: 3, seriousness: 9 };
+    expect(deriveReplyIntents("contract", serious, { teasing: 1, seriousness: 5 })).toEqual([
+      "AGREE",
+      "PRAISE",
+      "LAUGH",
+    ]);
+    expect(
+      deriveReplyIntents("success", { teasing: 6, humor: 5, emotionality: 7, seriousness: 4 }, { teasing: 1, seriousness: 5 })[0],
+    ).toBe("PRAISE");
+    expect(deriveReplyIntents("teasing", serious, { teasing: 1, seriousness: 9 })).toEqual([]);
+  });
+});
+
+describe("رد على افتتاحية عقد (مزايدة عالية)", () => {
+  it("طلب 10 يفتح خيطًا ويرد الشريك ضاحكًا", () => {
+    const state = baseState();
+    const opener = evaluateBidMoment({ state, bidderId: 1 as Seat, bid: 10 }, zero);
+    expect(opener.shouldSpeak).toBe(true);
+    expect(opener.category).toBe("contract");
+    registerSpokenTurn(opener.speaker!, opener.category!, opener.target, opener.intent, opener.importance, state);
+    const reply = scheduleBanterReply({ state }, zero);
+    expect(reply).not.toBeNull();
+    expect(reply!.speaker).toBe(1);
+    expect(reply!.target).toBe(3);
+    expect(reply!.text).toBe("هههه، قوية 😂");
+  });
+
+  it("صمت المزايدة يحمل الأهمية الحقيقية (لا صفرًا مضللًا)", () => {
+    const state = baseState();
+    const first = evaluateBidMoment({ state, bidderId: 1 as Seat, bid: 10 }, zero);
+    expect(first.shouldSpeak).toBe(true);
+    const second = evaluateBidMoment({ state, bidderId: 1 as Seat, bid: 12 }, zero);
+    expect(second.shouldSpeak).toBe(false);
+    expect(second.importance).toBe(60);
+  });
 });
 
 describe("نهاية الخيط", () => {
@@ -327,17 +366,20 @@ describe("انعدام المسارات الجانبية", () => {
 });
 
 describe("المكتبة محفوظة", () => {
-  it("إجمالي الأسطر = 194 أصلية + 86 مضافة (18 اجتماعية + 2 شريك + 14 رد + 52 مرحلة سابقة)", () => {
+  it("إجمالي الأسطر = 194 أصلية + 89 مضافة (18 اجتماعية + 2 شريك + 17 رد + 52 مرحلة سابقة)", () => {
     const personas = ["walid", "jihad", "layaan", "hassan", "rania", "abdulsalam", "humam"];
     const total = personas.reduce((sum, p) => sum + getPersonaLibrary(p).length, 0);
-    expect(total).toBe(280);
+    expect(total).toBe(283);
   });
 
   it("خطوط الرد لا تتسرب لفقاعات اللعب المباشرة", () => {
     const personas = ["walid", "jihad", "layaan", "hassan", "rania", "abdulsalam", "humam"];
+    const expected: Record<string, number> = {
+      walid: 2, jihad: 3, layaan: 2, hassan: 3, rania: 2, abdulsalam: 2, humam: 3,
+    };
     for (const p of personas) {
       const replyLines = getPersonaLibrary(p).filter((l) => l.intent !== undefined);
-      expect(replyLines.length).toBe(2);
+      expect(replyLines.length).toBe(expected[p]);
     }
     // مسار اللعب (نية null) لا يختار سطر رد أبدًا حتى باحتمال 1.
     const picked = selectDialogueLine({

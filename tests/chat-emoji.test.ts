@@ -88,7 +88,7 @@ function quietTrick(n: number): ResolvedTrick {
   ], "spades");
 }
 
-/** طاولة يتكلم فيها الإيموجي: شريك ثرثار + خسارة (عقد محقق للخصم) + مرحلة متأخرة = 32. */
+/** طاولة يتكلم فيها الإيموجي: شريك ثرثار + خسارة (عقد محقق للخصم) + مرحلة متأخرة = 38. */
 function speakingEmojiState(): MatchState {
   const state = baseState({
     bidding: {
@@ -115,12 +115,12 @@ beforeEach(() => {
 });
 
 describe("سياق الإيموجي وأهميته", () => {
-  it("أهمية اجتماعية محدودة (18-32) أدنى من أحداث اللعب", () => {
+  it("أهمية اجتماعية محدودة (24-38) أدنى من أحداث اللعب", () => {
     const ctx = buildEmojiContext(speakingEmojiState(), "😂", 0 as Seat);
     expect(ctx.social?.emoji).toBe("😂");
     expect(ctx.social?.senderTeam).toBe(0);
     const importance = calculateEmojiImportance(ctx);
-    expect(importance).toBe(32);
+    expect(importance).toBe(38);
     expect(importance).toBeLessThan(60);
   });
 

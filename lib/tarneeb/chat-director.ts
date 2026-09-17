@@ -549,9 +549,10 @@ export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math
     intent: null,
     text: null,
   };
+  const silentWith = (value: number): DirectorResult => ({ ...silent, importance: value });
   if (input.bid < 9) {
     memory.lastGameEvent = { clock: memory.clock, importance: 0 };
-    return silent;
+    return silentWith(0);
   }
   const importance = input.bid >= 12 ? 60 : input.bid >= 10 ? 45 : 35;
   memory.lastGameEvent = { clock: memory.clock, importance };
@@ -559,20 +560,20 @@ export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math
   const bidderTeam = teamOf(input.bidderId);
   const partnerSeat = bidderTeam === 0 ? (input.bidderId === 0 ? 2 : 0) : input.bidderId === 1 ? 3 : 1;
   const partner = input.state.players[partnerSeat];
-  if (!partner || partner.isHuman || !partner.personaId) return silent;
+  if (!partner || partner.isHuman || !partner.personaId) return silentWith(importance);
   const personaId = String(partner.personaId);
   const profile = getPersonalityProfile(personaId);
-  if (importance < speechThresholdFor(profile)) return silent;
+  if (importance < speechThresholdFor(profile)) return silentWith(importance);
   const isEpic = importance >= CHAT_TUNING.epicImportance;
-  if (!isEpic && memory.clock - memory.lastGlobalBubble < CHAT_TUNING.globalCooldownEvents) return silent;
+  if (!isEpic && memory.clock - memory.lastGlobalBubble < CHAT_TUNING.globalCooldownEvents) return silentWith(importance);
   if (memory.clock - (memory.lastSpeakerEvent[partnerSeat] ?? -1000) < CHAT_TUNING.speakerCooldownEvents && !isEpic) {
-    return silent;
+    return silentWith(importance);
   }
   const mood = pickMoodFor(profile, "contract", importance);
   const isTargetHuman = input.state.players[input.bidderId]?.isHuman === true;
   const speakerName = eligibleSpeakerName(isTargetHuman, input.humanName, rng, 0.35);
   const line = selectDialogueLine({ personaId, category: "contract", mood, importance, recentTexts: memory.recentTexts, rng, speakerName });
-  if (!line) return silent;
+  if (!line) return silentWith(importance);
   commitSpokenLine(partnerSeat, "contract", line.text);
   return {
     shouldSpeak: true,
@@ -621,6 +622,7 @@ const REPLYABLE_CATEGORIES: ReadonlySet<DialogueCategory> = new Set([
   "social",
   "success",
   "partner",
+  "contract",
 ]);
 
 /** فئات الرد المناسبة لكل فئة سابقة — بالترتيب، أول المتاح يفوز. */
@@ -670,38 +672,53 @@ export function deriveReplyIntent(
   responder: { teasing: number; humor: number; emotionality: number; seriousness: number },
   target: { teasing: number; seriousness: number },
 ): DialogueIntent | null {
+  const ranked = deriveReplyIntents(prevCategory, responder, target);
+  return ranked.length > 0 ? ranked[0] : null;
+}
+
+/**
+ * نوايا الرد مرتبة (أساسية + بدائل): تُجرَّب بالترتيب، وأول نية لها سطر
+ * مناسب تفوز — وإلا صمت. البدائل تمنع موت المحادثة لانعدام سطر واحد.
+ */
+export function deriveReplyIntents(
+  prevCategory: DialogueCategory,
+  responder: { teasing: number; humor: number; emotionality: number; seriousness: number },
+  target: { teasing: number; seriousness: number },
+): DialogueIntent[] {
+  const after = (primary: DialogueIntent | null, fallbacks: DialogueIntent[]): DialogueIntent[] =>
+    primary === null ? [] : [primary, ...fallbacks.filter((intent) => intent !== primary)];
   switch (prevCategory) {
     case "teasing":
     case "opponent":
       // هدف مستفز يستدرج التحدي؛ وإلا حسب طبع المستجيب.
-      if (target.teasing >= 7 && responder.teasing >= 4) return "CHALLENGE";
-      if (responder.teasing >= 5) {
-        return "TEASE_BACK";
+      if (target.teasing >= 7 && responder.teasing >= 4) {
+        return ["CHALLENGE", "TEASE_BACK", "LAUGH", "DEFEND"];
       }
-      if (responder.humor >= 5) return "LAUGH";
-      if (responder.emotionality >= 6) return "DEFEND";
-      return null;
+      if (responder.teasing >= 5) return after("TEASE_BACK", ["LAUGH", "DEFEND"]);
+      if (responder.humor >= 5) return after("LAUGH", ["DEFEND"]);
+      if (responder.emotionality >= 6) return after("DEFEND", []);
+      return [];
     case "humor":
     case "surprise":
     case "social":
-      if (responder.humor >= 5) return "LAUGH";
-      if (responder.seriousness >= 7) return "AGREE";
-      return null;
+      if (responder.humor >= 5) return after("LAUGH", ["AGREE"]);
+      if (responder.seriousness >= 7) return after("AGREE", []);
+      return [];
     case "success":
     case "partner":
-      if (responder.emotionality >= 4) return "PRAISE";
-      return "AGREE";
+      if (responder.emotionality >= 4) return after("PRAISE", ["AGREE", "LAUGH"]);
+      return after("AGREE", ["LAUGH"]);
     case "contract":
-      if (responder.seriousness >= 6) return "AGREE";
-      if (responder.humor >= 5) return "LAUGH";
-      return null;
+      if (responder.seriousness >= 6) return after("AGREE", ["PRAISE", "LAUGH"]);
+      if (responder.humor >= 5) return after("LAUGH", ["PRAISE"]);
+      return [];
     case "failure":
     case "mistake":
-      if (responder.emotionality >= 6) return "DEFEND";
-      if (responder.teasing >= 6) return "LAUGH";
-      return null;
+      if (responder.emotionality >= 6) return after("DEFEND", ["PRAISE"]);
+      if (responder.teasing >= 6) return after("LAUGH", []);
+      return [];
     default:
-      return null;
+      return after("LAUGH", ["AGREE"]);
   }
 }
 
@@ -836,14 +853,15 @@ export function buildEmojiContext(state: MatchState, emoji: string, senderId: Se
 }
 
 /**
- * أهمية اجتماعية 18-32 (LOW/NORMAL الدنيا): حدث اللعب العادي (30+) يعلوها
- * دائمًا. +8 لتعاطف الخسارة (مرآة مكافأة اللمّة)، +6 للمراحل المتأخرة.
+ * أهمية اجتماعية 24-38: حدث اللعب المهم (60+) يعلوها دائمًا، لكن منحنى
+ * الاستجابة متدرج — المرح يرد على الحزن/التأخر، الدافئ عند اجتماعهما،
+ * والجاد (40+) صامت دائمًا. +8 لتعاطف الخسارة، +6 للمراحل المتأخرة.
  */
 export function calculateEmojiImportance(ctx: ChatContext): number {
-  let score = 18;
+  let score = 24;
   if (ctx.roundEvent === "losing" || ctx.roundEvent === "crisis") score += 8;
   if (ctx.gamePhase === "late" || ctx.gamePhase === "decisive") score += 6;
-  return Math.max(0, Math.min(32, Math.round(score)));
+  return Math.max(0, Math.min(38, Math.round(score)));
 }
 
 /** مرشحو الرد الاجتماعي: شريك المرسل أولًا، ثم بقية مقاعد AI (لا رد ذاتي). */
@@ -1062,7 +1080,7 @@ export function scheduleBanterReply(
     return null;
   }
   const prevSpeaker = input.state.players[thread.lastSpeaker];
-  const intent = deriveReplyIntent(
+  const intents = deriveReplyIntents(
     thread.lastCategory,
     profile,
     {
@@ -1070,25 +1088,46 @@ export function scheduleBanterReply(
       seriousness: getPersonalityProfile(String(prevSpeaker?.personaId ?? "")).seriousness,
     },
   );
-  if (intent === null) {
+  if (intents.length === 0) {
     memory.thread = null;
     return null;
   }
   const personaId = String(responderPlayer.personaId);
-  for (const category of REPLY_CATEGORY_MAP[thread.lastCategory] ?? ["humor"]) {
-    const mood = pickMoodFor(profile, category, thread.importance);
-    const line = selectDialogueLine({
-      personaId,
-      category,
-      intent,
-      replyToCategory: thread.lastCategory,
-      mood,
-      importance: thread.importance,
-      recentTexts: memory.recentTexts,
-      rng,
-      speakerName: null,
-    });
-    if (!line) continue;
+  // الاختيار معكوس: النية أولًا من الشخصيتين، ثم الفئة تتبع السطر —
+  // وتُجرَّب النوايا البديلة بالترتيب قبل الصمت. الترتيب المفضل من الخريطة.
+  const order = REPLY_CATEGORY_MAP[thread.lastCategory] ?? ["humor"];
+  const rankOf = (category: DialogueCategory): number => {
+    const index = order.indexOf(category);
+    return index === -1 ? 99 : index;
+  };
+  const isRecent = (text: string): boolean => memory.recentTexts.includes(text);
+  const lineWeight = (line: DialogueLine): number =>
+    1 +
+    (profile.preferredCategories.includes(line.category) ? 1.5 : 0) +
+    (line.mood === pickMoodFor(profile, line.category, thread.importance) ? 1 : 0);
+  for (const intent of intents) {
+    const pool = getPersonaLibrary(personaId).filter(
+      (line) =>
+        line.intent === intent &&
+        !!line.replyTo &&
+        line.replyTo.includes(thread.lastCategory) &&
+        thread.importance >= line.minImportance &&
+        thread.importance <= line.maxImportance &&
+        !isRecent(line.text),
+    );
+    if (pool.length === 0) continue;
+    pool.sort((a, b) => rankOf(a.category) - rankOf(b.category) || lineWeight(b) - lineWeight(a));
+    const totalWeight = pool.reduce((sum, line) => sum + lineWeight(line), 0);
+    let roll = rng() * totalWeight;
+    let line = pool[pool.length - 1];
+    for (const candidate of pool) {
+      roll -= lineWeight(candidate);
+      if (roll <= 0) {
+        line = candidate;
+        break;
+      }
+    }
+    const mood = pickMoodFor(profile, line.category, thread.importance);
     memory.banterTicketSeq += 1;
     memory.latestBanterTicketId = memory.banterTicketSeq;
     return {
@@ -1100,7 +1139,7 @@ export function scheduleBanterReply(
       phase: input.state.phase,
       speaker: responder,
       target: thread.lastSpeaker,
-      category,
+      category: line.category,
       intent,
       text: line.text,
       emoji: line.emoji,
