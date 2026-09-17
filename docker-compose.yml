@@ -40,26 +40,3 @@ services:
       timeout: 5s
       retries: 3
       start_period: 120s
-
-  # بوابة HTTPS للنطاق (DuckDNS + Let's Encrypt تلقائيًا عبر Caddy).
-  # تخدم بناء الويب الساكن dist وتوكّل /api/* لسيرفر اللعبة.
-  caddy:
-    image: caddy:2-alpine
-    container_name: tarneeb-caddy
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./dist:/srv/web:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    environment:
-      DOMAIN: "${DOMAIN:?ضع نطاق DuckDNS في ملف .env}"
-    depends_on:
-      - tarneeb-app
-
-volumes:
-  caddy_data:
-  caddy_config:
