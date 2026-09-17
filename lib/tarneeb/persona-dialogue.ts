@@ -371,6 +371,8 @@ const NEW_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "يا سلام 😄", category: "success", mood: "happy", minImportance: 50, maxImportance: 80, emoji: "😄", target: "table" },
     { text: "ما توفقنا.", category: "failure", mood: "calm", minImportance: 20, maxImportance: 50, target: "self" },
     { text: "هاي إلنا 😏", category: "opponent", mood: "teasing", minImportance: 40, maxImportance: 70, emoji: "😏", target: "opponent" },
+    { text: "أضحك الله سنك 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
+    { text: "معك يا وحش 👏", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "👏", target: "partner" },
   ],
   jihad: [
     { text: "يا رجل!", category: "humor", mood: "excited", minImportance: 20, maxImportance: 50, target: "table" },
@@ -382,6 +384,8 @@ const NEW_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "هيك اللعب!", category: "success", mood: "excited", minImportance: 55, maxImportance: 85, target: "table" },
     { text: "يا خسارة.", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
     { text: "شكلك ما حسبتها.", category: "opponent", mood: "sarcastic", minImportance: 40, maxImportance: 70, target: "opponent" },
+    { text: "هههه يا رجل 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
+    { text: "خلص خلص، ركز 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "partner" },
   ],
   layaan: [
     { text: "هه، حلوة.", category: "humor", mood: "calm", minImportance: 15, maxImportance: 40, target: "table" },
@@ -392,6 +396,8 @@ const NEW_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "حلوة!", category: "success", mood: "calm", minImportance: 45, maxImportance: 75, target: "table" },
     { text: "مش لصالحنا.", category: "failure", mood: "serious", minImportance: 20, maxImportance: 50, target: "self" },
     { text: "واضح إنك كنت مخبيها.", category: "opponent", mood: "calm", minImportance: 40, maxImportance: 65, target: "opponent" },
+    { text: "هه.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "table" },
+    { text: "ماشي.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "partner" },
   ],
   hassan: [
     { text: "ههههه شو عملت؟ 😂", category: "humor", mood: "playful", minImportance: 25, maxImportance: 60, emoji: "😂", target: "table" },
@@ -403,6 +409,8 @@ const NEW_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "من وين طلعت هاي؟ 😂", category: "surprise", mood: "surprised", minImportance: 45, maxImportance: 75, emoji: "😂", target: "table" },
     { text: "خلصناها.", category: "success", mood: "confident", minImportance: 50, maxImportance: 80, target: "table" },
     { text: "هاي وجعت.", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "هههههه 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
+    { text: "يا ساتر عليك 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "partner" },
   ],
   rania: [
     { text: "هاي ضحكتني 😂", category: "humor", mood: "playful", minImportance: 20, maxImportance: 50, emoji: "😂", target: "table" },
@@ -413,6 +421,8 @@ const NEW_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "ما توقعتها!", category: "surprise", mood: "surprised", minImportance: 40, maxImportance: 70, target: "table" },
     { text: "يا عيني! 😄", category: "success", mood: "happy", minImportance: 50, maxImportance: 80, emoji: "😄", target: "table" },
     { text: "ضاعت من إيدينا.", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "هههه حلوة 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
+    { text: "تمام تمام 😌", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, emoji: "😌", target: "partner" },
   ],
   abdulsalam: [
     { text: "همم، مثير للاهتمام.", category: "humor", mood: "calm", minImportance: 15, maxImportance: 40, target: "table" },
@@ -422,6 +432,8 @@ const NEW_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "غير متوقع.", category: "surprise", mood: "calm", minImportance: 35, maxImportance: 60, target: "table" },
     { text: "نتيجة منطقية.", category: "success", mood: "calm", minImportance: 45, maxImportance: 70, target: "table" },
     { text: "الواقع يفرض نفسه.", category: "failure", mood: "serious", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "ملاحَظ.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "table" },
+    { text: "همم.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "partner" },
   ],
   humam: [
     { text: "والله قوية! 😂", category: "humor", mood: "excited", minImportance: 25, maxImportance: 55, emoji: "😂", target: "table" },
@@ -433,6 +445,8 @@ const NEW_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "النصر إلنا!", category: "success", mood: "excited", minImportance: 55, maxImportance: 85, target: "table" },
     { text: "راحت علينا!", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
     { text: "راحت عليكم.", category: "opponent", mood: "teasing", minImportance: 55, maxImportance: 80, target: "opponent" },
+    { text: "ههههه والله 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
+    { text: "أيوه كده! 🔥", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "🔥", target: "partner" },
   ],
 };
 

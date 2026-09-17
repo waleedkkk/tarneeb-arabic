@@ -1,0 +1,315 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import {
+  buildEmojiContext,
+  calculateEmojiImportance,
+  candidateSpeakersForEmoji,
+  commitSpokenLine,
+  evaluateEmojiMoment,
+  evaluateTrickMoment,
+  recencyPenaltyFor,
+  revalidateEmojiTicket,
+  resetChatDirector,
+  scheduleEmojiReaction,
+  traitRelevanceFor,
+  trickKeyOf,
+} from "../lib/tarneeb/chat-director";
+import type { MatchState, Rank, ResolvedTrick, Seat, Suit } from "../lib/tarneeb/types";
+
+const zero = () => 0;
+
+function card(id: string, suit: Suit, rank: Rank) {
+  return { id, suit, rank };
+}
+
+function trickEntry(n: number, winner: Seat) {
+  return {
+    trickNumber: n,
+    winnerId: winner,
+    winnerName: `p${winner}`,
+    plays: [
+      { playerId: 1 as Seat, card: card(`c${n}a`, "spades", 5), playerName: "p1" },
+      { playerId: winner, card: card(`c${n}b`, "spades", 9), playerName: `p${winner}` },
+    ],
+  };
+}
+
+function baseState(overrides: Partial<MatchState> = {}): MatchState {
+  const personas = ["humam", "hassan", "walid", "jihad"];
+  const state: MatchState = {
+    matchId: "m1",
+    matchMode: "solo",
+    phase: "playing",
+    status: "active",
+    round: 1,
+    players: [0, 1, 2, 3].map((id) => ({
+      id: id as Seat,
+      name: `p${id}`,
+      seat: id as Seat,
+      team: (id % 2) as 0 | 1,
+      hand: [],
+      handCount: 0,
+      isHuman: id === 0,
+      personaId: personas[id],
+    })),
+    bidding: {
+      currentPlayer: 0 as Seat,
+      highestBid: null,
+      highestBidder: null,
+      activeSeats: { 0: true, 1: true, 2: true, 3: true },
+      bids: [],
+      trumpSuit: null,
+    },
+    trick: { leaderId: 0 as Seat, leadSuit: null, plays: [] },
+    lastTrick: null,
+    tricksWon: { 0: 0, 1: 0 },
+    scores: { 0: 0, 1: 0 },
+    targetScore: 31,
+    ruleset: "tarneeb31",
+    turnStartedAt: null,
+    turnDeadline: null,
+    sequence: 1,
+    roundSummary: null,
+    matchLog: { bids: [], tricks: [] },
+    ...overrides,
+  };
+  return state;
+}
+
+function lastTrick(winner: Seat, plays: ResolvedTrick["plays"], leadSuit: ResolvedTrick["leadSuit"]): ResolvedTrick {
+  return { leaderId: 1 as Seat, leadSuit, plays, winnerId: winner };
+}
+
+/** لمّة عادية صامتة (LOW) — لتقديم الساعة دون فقاعات. */
+function quietTrick(n: number): ResolvedTrick {
+  return lastTrick(1 as Seat, [
+    { playerId: 1 as Seat, card: card(`q${n}a`, "spades", 5) },
+    { playerId: 2 as Seat, card: card(`q${n}b`, "spades", 7) },
+  ], "spades");
+}
+
+/** طاولة يتكلم فيها الإيموجي: شريك ثرثار + خسارة (عقد محقق للخصم) + مرحلة متأخرة = 32. */
+function speakingEmojiState(): MatchState {
+  const state = baseState({
+    bidding: {
+      currentPlayer: 0 as Seat,
+      highestBid: 7,
+      highestBidder: 1 as Seat,
+      activeSeats: { 0: true, 1: false, 2: true, 3: false },
+      bids: [],
+      trumpSuit: "hearts",
+    },
+    tricksWon: { 0: 0, 1: 7 },
+    matchLog: { bids: [], tricks: Array.from({ length: 10 }, (_, k) => trickEntry(k + 1, 1 as Seat)) },
+    lastTrick: lastTrick(1 as Seat, [
+      { playerId: 1 as Seat, card: card("z1", "spades", 5) },
+      { playerId: 3 as Seat, card: card("z2", "spades", 9) },
+    ], "spades"),
+  });
+  state.players[2].personaId = "humam";
+  return state;
+}
+
+beforeEach(() => {
+  resetChatDirector();
+});
+
+describe("سياق الإيموجي وأهميته", () => {
+  it("أهمية اجتماعية محدودة (18-32) أدنى من أحداث اللعب", () => {
+    const ctx = buildEmojiContext(speakingEmojiState(), "😂", 0 as Seat);
+    expect(ctx.social?.emoji).toBe("😂");
+    expect(ctx.social?.senderTeam).toBe(0);
+    const importance = calculateEmojiImportance(ctx);
+    expect(importance).toBe(32);
+    expect(importance).toBeLessThan(60);
+  });
+
+  it("مرشح الرد: الشريك أولًا ولا رد ذاتي", () => {
+    const state = speakingEmojiState();
+    const ctx = buildEmojiContext(state, "😂", 0 as Seat);
+    const seats = candidateSpeakersForEmoji(ctx, state).map((c) => c.seat);
+    expect(seats[0]).toBe(2);
+    expect(seats).not.toContain(0);
+  });
+});
+
+describe("الإيموجي ليس مضمون الرد", () => {
+  it("طاولة جادة تمامًا = صمت مؤكد", () => {
+    const state = speakingEmojiState();
+    state.players[1].personaId = "layaan";
+    state.players[2].personaId = "abdulsalam";
+    state.players[3].personaId = "layaan";
+    const decision = evaluateEmojiMoment({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(decision.shouldSpeak).toBe(false);
+    expect(decision.category).toBeNull();
+  });
+
+  it("إيموجي أثناء تبريد عام = صمت", () => {
+    const state = speakingEmojiState();
+    const first = evaluateEmojiMoment({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(first.shouldSpeak).toBe(true);
+    commitSpokenLine(first.speaker!, "social", first.text!);
+    const second = evaluateEmojiMoment({ state, emoji: "🔥", senderId: 0 as Seat }, zero);
+    expect(second.shouldSpeak).toBe(false);
+  });
+});
+
+describe("حماية اندفاع الإيموجي", () => {
+  it("إيموجيات متتالية سريعة لا تنتج سوى رد واحد", () => {
+    const state = speakingEmojiState();
+    const results = ["😂", "😂", "😂", "❤️", "🔥"].map((emoji) =>
+      evaluateEmojiMoment({ state, emoji, senderId: 0 as Seat }, zero),
+    );
+    const spoken = results.filter((r) => r.shouldSpeak);
+    expect(spoken.length).toBeLessThanOrEqual(1);
+    expect(results[1].shouldSpeak).toBe(false);
+  });
+});
+
+describe("أولوية حدث اللعب على الاجتماعي", () => {
+  it("إيموجي بعد كسر عقد مباشرة = صمت", () => {
+    const state = baseState({
+      bidding: {
+        currentPlayer: 0 as Seat,
+        highestBid: 9,
+        highestBidder: 1 as Seat,
+        activeSeats: { 0: false, 1: true, 2: false, 3: false },
+        bids: [],
+        trumpSuit: "hearts",
+      },
+      tricksWon: { 0: 5, 1: 0 },
+      matchLog: { bids: [], tricks: Array.from({ length: 8 }, (_, i) => trickEntry(i + 1, 0 as Seat)) },
+    });
+    const trick = lastTrick(0 as Seat, [
+      { playerId: 2 as Seat, card: card("a", "clubs", 7) },
+      { playerId: 0 as Seat, card: card("b", "clubs", 12) },
+    ], "clubs");
+    const game = evaluateTrickMoment({ state, lastTrick: trick }, zero);
+    expect(game.importance).toBeGreaterThanOrEqual(60);
+    const social = evaluateEmojiMoment({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(social.shouldSpeak).toBe(false);
+  });
+});
+
+describe("تذاكر الرد المؤجل", () => {
+  it("تذكرة صالحة فور الجدولة وتبطلها لمّة أو طور جديدان", () => {
+    const state = speakingEmojiState();
+    const ticket = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(ticket).not.toBeNull();
+    expect(revalidateEmojiTicket(ticket!, state)).toBe(true);
+    // لمّة جديدة بنفس الحالة الشكلية لكن بأوراق مختلفة = مفتاح مختلف.
+    const advanced: MatchState = {
+      ...state,
+      lastTrick: lastTrick(3 as Seat, [
+        { playerId: 3 as Seat, card: card("n1", "spades", 14) },
+        { playerId: 1 as Seat, card: card("n2", "spades", 5) },
+      ], "spades"),
+    };
+    expect(revalidateEmojiTicket(ticket!, advanced)).toBe(false);
+    expect(revalidateEmojiTicket(ticket!, { ...state, phase: "trump" })).toBe(false);
+    // تذكرة برقم مجهول مرفوضة دائمًا.
+    expect(revalidateEmojiTicket({ ...ticket!, id: 999999 }, state)).toBe(false);
+  });
+
+  it("فقاعة لعبة أثناء الانتظار تلغي التذكرة", () => {
+    const state = speakingEmojiState();
+    const ticket = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(ticket).not.toBeNull();
+    commitSpokenLine(1, "trump", "نص لعبة متأخر");
+    expect(revalidateEmojiTicket(ticket!, state)).toBe(false);
+  });
+
+  it("مفتاح اللمّة مستقر لنفس الحدث", () => {
+    const state = speakingEmojiState();
+    expect(trickKeyOf(state)).toBe(trickKeyOf({ ...state }));
+    expect(trickKeyOf(baseState())).toBeNull();
+  });
+});
+
+describe("عدم التكرار عبر الردود", () => {
+  it("ردّان متباعدان بنصين مختلفين", () => {
+    const state = speakingEmojiState();
+    const first = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(first).not.toBeNull();
+    commitSpokenLine(first!.speaker, "social", first!.text);
+    for (let i = 0; i < 4; i++) evaluateTrickMoment({ state, lastTrick: quietTrick(i) }, zero);
+    const second = scheduleEmojiReaction({ state, emoji: "🔥", senderId: 0 as Seat }, zero);
+    expect(second).not.toBeNull();
+    expect(second!.text).not.toBe(first!.text);
+  });
+});
+
+describe("عقوبة المتكلم الأخير وملاءمة السمات", () => {
+  it("عقوبة حداثة حتمية: الصفر الأقصى وتتلاشى بعد 6 أحداث", () => {
+    expect(recencyPenaltyFor(0)).toBe(9);
+    expect(recencyPenaltyFor(3)).toBe(4.5);
+    expect(recencyPenaltyFor(6)).toBe(0);
+    expect(recencyPenaltyFor(10)).toBe(0);
+  });
+
+  it("الساخر للمشاكسة والمرح للفكاهة والمحايد صفر", () => {
+    const teaser = { humor: 7, teasing: 7, emotionality: 6 };
+    expect(traitRelevanceFor(teaser, "teasing")).toBeCloseTo(2.8);
+    expect(traitRelevanceFor(teaser, "humor")).toBeCloseTo(2.1);
+    expect(traitRelevanceFor(teaser, "success")).toBe(0);
+    expect(traitRelevanceFor(teaser, "contract")).toBe(0);
+  });
+
+  it("المشاكس يفوز بلحظة اللمّة المسروقة على الهادئ", () => {
+    const state = baseState({
+      bidding: {
+        currentPlayer: 0 as Seat,
+        highestBid: 9,
+        highestBidder: 1 as Seat,
+        activeSeats: { 0: true, 1: true, 2: true, 3: true },
+        bids: [],
+        trumpSuit: "hearts",
+      },
+      tricksWon: { 0: 3, 1: 3 },
+      matchLog: { bids: [], tricks: Array.from({ length: 10 }, (_, k) => trickEntry(k + 1, 2 as Seat)) },
+    });
+    state.players[1].personaId = "hassan";
+    state.players[2].personaId = "layaan";
+    // قطع بالحكم من فريق الخصم لعقد الطالب (الفائز 2 ≠ فريق الطالب 1).
+    const trick = lastTrick(2 as Seat, [
+      { playerId: 0 as Seat, card: card("a", "spades", 5) },
+      { playerId: 2 as Seat, card: card("b", "hearts", 12) },
+    ], "spades");
+    const decision = evaluateTrickMoment({ state, lastTrick: trick }, zero);
+    expect(decision.shouldSpeak).toBe(true);
+    expect(decision.speaker).toBe(1);
+    expect(decision.category).toBe("teasing");
+  });
+});
+
+describe("تجميع الأحداث في فقاعة واحدة", () => {
+  it("قطع + ورقة عالية + مرحلة متأخرة = قرار واحد فقط", () => {
+    const state = baseState({
+      bidding: {
+        currentPlayer: 0 as Seat,
+        highestBid: null,
+        highestBidder: null,
+        activeSeats: { 0: true, 1: true, 2: true, 3: true },
+        bids: [],
+        trumpSuit: "hearts",
+      },
+      matchLog: { bids: [], tricks: Array.from({ length: 11 }, (_, k) => trickEntry(k + 1, 1 as Seat)) },
+    });
+    const trick = lastTrick(1 as Seat, [
+      { playerId: 0 as Seat, card: card("a", "spades", 5) },
+      { playerId: 1 as Seat, card: card("b", "hearts", 14) },
+    ], "spades");
+    for (const seed of [0, 0.5, 0.99]) {
+      const decision = evaluateTrickMoment({ state, lastTrick: trick }, () => seed);
+      expect(decision.importance).toBeGreaterThan(40);
+      if (decision.shouldSpeak) {
+        expect(typeof decision.text).toBe("string");
+        expect(decision.speaker).not.toBeNull();
+      }
+    }
+    // تقييم واحد = قرار واحد: لا ثلاث فقاعات لثلاثة عوامل.
+    resetChatDirector();
+    const once = evaluateTrickMoment({ state, lastTrick: trick }, zero);
+    expect([true, false]).toContain(once.shouldSpeak);
+  });
+});

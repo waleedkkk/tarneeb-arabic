@@ -4,8 +4,8 @@ import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { cardLabel, legalCards, suitSymbol } from "@/lib/tarneeb/engine";
 import { getAiPersona } from "@/lib/tarneeb/personas";
-import { getRoundTeamStatus, type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
-import { evaluateBidMoment, evaluateTrickMoment } from "@/lib/tarneeb/chat-director";
+import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
+import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, revalidateEmojiTicket, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat-director";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -63,9 +63,15 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     };
   }, []);
 
+  // مفتاح آخر لمّة قيّمها المخرج — يمنع إعادة التقييم على نفس الحدث عند rerender.
+  const lastEvaluatedTrickKey = useRef<string | null>(null);
+
   useEffect(() => {
     const current = stateRef.current;
     if (isChatMuted || !current.lastTrick || !current.players || current.players.length < 4) return;
+    const trickKey = trickKeyOf(current);
+    if (trickKey !== null && trickKey === lastEvaluatedTrickKey.current) return;
+    lastEvaluatedTrickKey.current = trickKey;
     try {
       const decision = evaluateTrickMoment({ state: current, lastTrick: current.lastTrick });
       if (decision.shouldSpeak && decision.speaker !== null && decision.text) {
@@ -94,19 +100,21 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   }, [lastBid?.playerId, lastBid?.bid, isChatMuted]);
 
   const triggerHumanEmote = (text: string, emoji: string) => {
+    // فقاعة اللاعب نفسه: فعل مستخدم مباشر، تُعرض فورًا (ليست قرار بوت).
     setActiveReaction({ playerId: 0, text, emoji });
     setShowEmotePicker(false);
-    const partner = state.players?.[2];
-    if (partner?.personaId && Math.random() < 0.65) {
-      if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
-      partnerResponseTimer.current = setTimeout(() => {
-        const status = getRoundTeamStatus(state, 0);
-        const replyText = status.isTeamLosingRound
-          ? "معوضة بالجايات يا شريك، ما قصرت! 🤝"
-          : "معك وسندك يا شريك! 💪";
-        setActiveReaction({ playerId: 2, text: replyText, emoji: "🤝" });
-      }, 1900);
-    }
+    if (isChatMuted) return;
+    // رد الشريك: عبر المخرج المركزي فقط — قرار جاف الآن، وإظهار بعد
+    // التأخير فقط إن بقي صالحًا (لا فقاعة/لمّة/طور/إيموجي أحدث).
+    const ticket = scheduleEmojiReaction({ state, emoji, senderId: 0 });
+    if (!ticket) return;
+    if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
+    partnerResponseTimer.current = setTimeout(() => {
+      const current = stateRef.current;
+      if (!revalidateEmojiTicket(ticket, current)) return;
+      commitSpokenLine(ticket.speaker, "social", ticket.text);
+      setActiveReaction({ playerId: ticket.speaker, text: ticket.text, emoji: ticket.emoji });
+    }, 1900);
   };
 
   return (

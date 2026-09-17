@@ -20,7 +20,8 @@ export type DialogueCategory =
   | "mistake"
   | "contract"
   | "round"
-  | "match";
+  | "match"
+  | "social";
 
 export type DialogueMood =
   | "calm"
@@ -80,6 +81,18 @@ export interface ChatContext {
     wasUnexpectedCut: boolean;
     highCardCaptured: boolean;
     winnerIsHuman: boolean;
+    /** قطع الخصم لعقد الطالب — حقيقة مرصودة من الحالة، لا استنتاج نية. */
+    stolenByOpponent?: boolean;
+  };
+  /**
+   * حدث اجتماعي (إيموجي اللاعب) — مستقل عن اللمّة. يُملأ فقط في هذا المسار،
+   * وأهميته تُحسب بدالة خاصة (دائمًا أدنى من أحداث اللعب المهمة).
+   */
+  social?: {
+    emoji: string;
+    senderSeat: Seat;
+    senderIsHuman: boolean;
+    senderTeam: 0 | 1;
   };
   gamePhase: "early" | "mid" | "late" | "decisive";
   relationship: {
