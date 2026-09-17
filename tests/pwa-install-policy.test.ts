@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  detectIos,
+  PWA_DISMISS_COOLDOWN_MS,
+  shouldShowInstallBanner,
+} from "../lib/pwa/install-policy";
+
+describe("PWA install policy", () => {
+  it("مثبت = لا بانر أبدًا", () => {
+    expect(
+      shouldShowInstallBanner({ isInstalled: true, canPrompt: true, isIos: false, dismissedAt: null, now: 1000 }),
+    ).toBe(false);
+  });
+
+  it("مرفوض حديثًا = مخفي حتى نهاية المهلة", () => {
+    const now = 10_000_000;
+    expect(
+      shouldShowInstallBanner({ isInstalled: false, canPrompt: true, isIos: false, dismissedAt: now - 1000, now }),
+    ).toBe(false);
+    expect(
+      shouldShowInstallBanner({
+        isInstalled: false,
+        canPrompt: true,
+        isIos: false,
+        dismissedAt: now - PWA_DISMISS_COOLDOWN_MS - 1,
+        now,
+      }),
+    ).toBe(true);
+  });
+
+  it("حدث التثبيت متاح = اعرض زر التثبيت", () => {
+    expect(
+      shouldShowInstallBanner({ isInstalled: false, canPrompt: true, isIos: false, dismissedAt: null, now: 0 }),
+    ).toBe(true);
+  });
+
+  it("iOS بلا حدث = اعرض التعليمات (وليس زرًا مكسورًا)", () => {
+    expect(
+      shouldShowInstallBanner({ isInstalled: false, canPrompt: false, isIos: true, dismissedAt: null, now: 0 }),
+    ).toBe(true);
+  });
+
+  it("متصفح بلا دعم وبلا iOS = لا UI مكسور", () => {
+    expect(
+      shouldShowInstallBanner({ isInstalled: false, canPrompt: false, isIos: false, dismissedAt: null, now: 0 }),
+    ).toBe(false);
+  });
+
+  it("كشف iOS من UA", () => {
+    expect(detectIos("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", false)).toBe(true);
+    expect(detectIos("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)", false)).toBe(true);
+    expect(detectIos("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", true)).toBe(true);
+    expect(detectIos("Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120", false)).toBe(false);
+    expect(detectIos("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120", false)).toBe(false);
+  });
+});

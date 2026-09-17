@@ -10,6 +10,7 @@ import { cardLabel, hasCompletePlayerSeats, legalCards, suitName, suitStrength, 
 import type { MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
+import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 import { getBidGridLayout, getStrengthColumns, getSuitButtonSize } from "@/lib/tarneeb/responsive-layout";
 
@@ -92,6 +93,7 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
         <View style={styles.homeSpacer} />
         <PrimaryButton label="ابدأ مباراة جديدة" onPress={onStart} large />
         <TouchableOpacity activeOpacity={0.82} onPress={onLocal} style={styles.localMatchButton}><Text style={styles.localMatchButtonText}>لعب محلي عبر الشبكة</Text><Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text></TouchableOpacity>
+        <PwaInstallBanner />
         <Text style={styles.homeFootnote}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Text>
       </View>
     </SafeAreaView>
