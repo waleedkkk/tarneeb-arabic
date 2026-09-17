@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  detectAndroid,
   detectInstalled,
   detectIos,
+  detectSwRegistered,
   readDismissedAt,
+  resolveBannerMode,
   shouldShowInstallBanner,
   writeDismissedAt,
+  type InstallBannerMode,
 } from "./install-policy";
 
 /** حدث التثبيت الأصلي (غير موجود في lib.dom الرسمية). */
@@ -14,11 +18,9 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export type PwaBannerMode = "prompt" | "ios";
-
 interface PwaInstall {
   visible: boolean;
-  mode: PwaBannerMode;
+  mode: InstallBannerMode;
   install: () => void;
   dismiss: () => void;
 }
@@ -26,49 +28,62 @@ interface PwaInstall {
 /**
  * التقاط beforeinstallprompt مرة واحدة + كشف التثبيت + سياسة عدم الإزعاج.
  * كل وصول للمتصفح داخل useEffect (آمن SSR) مع تنظيف المستمعات عند unmount.
+ * إن تأخر حدث كروم (يتطلب تفاعل المستخدم أولًا) نعرض وضع تعليمات القائمة
+ * على أندرويد متى كان الـSW مسجلًا — بلا زر ميت أبدًا.
  */
 export function usePwaInstall(): PwaInstall {
   const deferredRef = useRef<BeforeInstallPromptEvent | null>(null);
-  const [visible, setVisible] = useState(false);
-  const [mode, setMode] = useState<PwaBannerMode>("prompt");
+  const swRegisteredRef = useRef(false);
+  const [mode, setMode] = useState<InstallBannerMode | null>(null);
 
-  const recompute = useCallback((canPrompt: boolean) => {
-    const show = shouldShowInstallBanner({
+  const recompute = useCallback(() => {
+    const input = {
       isInstalled: detectInstalled(),
-      canPrompt,
+      canPrompt: deferredRef.current !== null,
       isIos: detectIos(),
+      isAndroid: detectAndroid(),
+      swRegistered: swRegisteredRef.current,
       dismissedAt: readDismissedAt(),
       now: Date.now(),
-    });
-    if (!show) {
-      setVisible(false);
-      return;
-    }
-    setMode(canPrompt ? "prompt" : "ios");
-    setVisible(true);
+    };
+    setMode(shouldShowInstallBanner(input) ? resolveBannerMode(input) : null);
   }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     let cancelled = false;
+    const safeRecompute = () => {
+      if (!cancelled) recompute();
+    };
+    const checkSw = () => {
+      void detectSwRegistered().then((registered) => {
+        swRegisteredRef.current = registered;
+        safeRecompute();
+      });
+    };
     const onBeforeInstall = (event: Event) => {
       // منع البانر التلقائي للمتصفح — التثبيت يبدأ فقط بزرنا الواضح.
       event.preventDefault();
       deferredRef.current = event as BeforeInstallPromptEvent;
-      if (!cancelled) recompute(true);
+      safeRecompute();
     };
     const onInstalled = () => {
       deferredRef.current = null;
-      if (!cancelled) setVisible(false);
+      if (!cancelled) setMode(null);
     };
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
+    window.addEventListener("load", checkSw);
+    // إعادة تقييم بعد التسجيل المحتمل للـSW (التسجيل يتم عند load).
+    const timer = setTimeout(checkSw, 3000);
     // التقييم الأولي (iOS بلا حدث: تعليمات مباشرة إن لم يُرفض).
-    recompute(deferredRef.current !== null);
+    recompute();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
+      window.removeEventListener("load", checkSw);
     };
   }, [recompute]);
 
@@ -81,19 +96,19 @@ export function usePwaInstall(): PwaInstall {
       .then(() => {
         // المرجع لمرة واحدة فقط — أي prompt قديم لا يُستخدم مجددًا.
         deferredRef.current = null;
-        setVisible(false);
+        setMode(null);
       })
       .catch(() => {
         // الإلغاء/الخطأ بلا كسر — يبقى البانر قابلًا للمحاولة لاحقًا.
         deferredRef.current = null;
-        setVisible(false);
+        setMode(null);
       });
   }, []);
 
   const dismiss = useCallback(() => {
     writeDismissedAt(Date.now());
-    setVisible(false);
+    setMode(null);
   }, []);
 
-  return { visible, mode, install, dismiss };
+  return { visible: mode !== null, mode: mode ?? "prompt", install, dismiss };
 }

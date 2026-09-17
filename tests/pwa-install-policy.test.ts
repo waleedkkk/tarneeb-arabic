@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  detectAndroid,
   detectIos,
   PWA_DISMISS_COOLDOWN_MS,
+  resolveBannerMode,
   shouldShowInstallBanner,
 } from "../lib/pwa/install-policy";
 
@@ -45,6 +47,33 @@ describe("PWA install policy", () => {
     expect(
       shouldShowInstallBanner({ isInstalled: false, canPrompt: false, isIos: false, dismissedAt: null, now: 0 }),
     ).toBe(false);
+  });
+
+  it("أندرويد + SW مسجل بلا حدث = وضع تعليمات القائمة (لا زر ميت)", () => {
+    expect(
+      resolveBannerMode({ isInstalled: false, canPrompt: false, isIos: false, isAndroid: true, swRegistered: true, dismissedAt: null, now: 0 }),
+    ).toBe("menu");
+    expect(
+      shouldShowInstallBanner({ isInstalled: false, canPrompt: false, isIos: false, isAndroid: true, swRegistered: true, dismissedAt: null, now: 0 }),
+    ).toBe(true);
+  });
+
+  it("أندرويد بلا SW مسجل = مخفي حتى يجهز (لا زر مكسور)", () => {
+    expect(
+      resolveBannerMode({ isInstalled: false, canPrompt: false, isIos: false, isAndroid: true, swRegistered: false, dismissedAt: null, now: 0 }),
+    ).toBeNull();
+  });
+
+  it("الحدث عند وصوله يتفوق على وضع القائمة", () => {
+    expect(
+      resolveBannerMode({ isInstalled: false, canPrompt: true, isIos: false, isAndroid: true, swRegistered: true, dismissedAt: null, now: 0 }),
+    ).toBe("prompt");
+  });
+
+  it("كشف أندرويد من UA", () => {
+    expect(detectAndroid("Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120")).toBe(true);
+    expect(detectAndroid("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(false);
+    expect(detectAndroid("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120")).toBe(false);
   });
 
   it("كشف iOS من UA", () => {

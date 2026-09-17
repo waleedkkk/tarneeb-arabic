@@ -22,9 +22,13 @@ export function PwaInstallBanner() {
           <Text style={styles.title}>ثبّت طرنيب على هاتفك</Text>
           {mode === "prompt" ? (
             <Text style={styles.body}>افتح اللعبة بسرعة من الشاشة الرئيسية مثل أي تطبيق.</Text>
-          ) : (
+          ) : mode === "ios" ? (
             <Text style={styles.body}>
               من زر المشاركة اختر «إضافة إلى الشاشة الرئيسية» لتظهر أيقونة طرنيب على هاتفك.
+            </Text>
+          ) : (
+            <Text style={styles.body}>
+              من قائمة المتصفح (⋮) اختر «تثبيت التطبيق» لتظهر أيقونة طرنيب على شاشتك الرئيسية.
             </Text>
           )}
         </View>
@@ -40,9 +44,13 @@ export function PwaInstallBanner() {
           >
             <Text style={styles.primaryText}>تثبيت</Text>
           </TouchableOpacity>
-        ) : (
+        ) : mode === "ios" ? (
           <View style={styles.primary} accessibilityElementsHidden>
             <Text style={styles.primaryText}>مشاركة ← إضافة للرئيسية</Text>
+          </View>
+        ) : (
+          <View style={styles.primary} accessibilityElementsHidden>
+            <Text style={styles.primaryText}>⋮ ← تثبيت التطبيق</Text>
           </View>
         )}
         <TouchableOpacity

@@ -14,22 +14,40 @@ export interface InstallBannerInput {
   canPrompt: boolean;
   /** جهاز iOS/iPadOS (بلا حدث تثبيت — تعليمات يدوية بدل الزر). */
   isIos: boolean;
+  /** أندرويد بلا حدث بعد (كروم يؤخره حتى تفاعل المستخدم). */
+  isAndroid?: boolean;
+  /** الـService Worker مسجل فعلًا — إشارة قابلية التثبيت الحقيقية. */
+  swRegistered?: boolean;
   dismissedAt: number | null;
   now: number;
 }
 
+export type InstallBannerMode = "prompt" | "ios" | "menu";
+
+/**
+ * أي وضع نعرض؟ null = مخفي.
+ * - prompt: حدث التثبيت متاح — زر تثبيت مباشر.
+ * - ios: تعليمات «مشاركة ← إضافة للرئيسية».
+ * - menu: أندرويد + SW مسجل لكن الحدث لم يصل بعد (كروم يؤجله لما بعد
+ *   التفاعل) — نرشد المستخدم لقائمة المتصفح ⋮ ← «تثبيت التطبيق» بدل زر ميت.
+ */
+export function resolveBannerMode(input: InstallBannerInput): InstallBannerMode | null {
+  if (input.isInstalled) return null;
+  if (input.canPrompt) return "prompt";
+  if (input.isIos) return "ios";
+  if (input.isAndroid === true && input.swRegistered === true) return "menu";
+  return null;
+}
+
 /** هل نعرض بانر التثبيت؟ لا إزعاج: مثبت أو مرفوض حديثًا = مخفي. */
 export function shouldShowInstallBanner(input: InstallBannerInput): boolean {
-  if (input.isInstalled) return false;
   if (
     input.dismissedAt !== null &&
     input.now - input.dismissedAt < PWA_DISMISS_COOLDOWN_MS
   ) {
     return false;
   }
-  if (input.canPrompt) return true;
-  if (input.isIos) return true;
-  return false;
+  return resolveBannerMode(input) !== null;
 }
 
 export function isBrowser(): boolean {
@@ -60,6 +78,24 @@ export function detectIos(userAgent?: string, hasTouch?: boolean): boolean {
     return true;
   }
   return false;
+}
+
+/** كشف أندرويد من UA. */
+export function detectAndroid(userAgent?: string): boolean {
+  const ua = (userAgent ?? (isBrowser() ? window.navigator.userAgent : "")).toLowerCase();
+  return /android/.test(ua);
+}
+
+/** هل الـService Worker مسجل؟ إشارة قابلية التثبيت عندما يتأخر حدث المتصفح. */
+export async function detectSwRegistered(): Promise<boolean> {
+  if (!isBrowser()) return false;
+  try {
+    if (!("serviceWorker" in window.navigator)) return false;
+    const registration = await window.navigator.serviceWorker.getRegistration();
+    return registration !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 export function readDismissedAt(): number | null {
