@@ -45,13 +45,25 @@ export function PwaInstallBanner() {
             <Text style={styles.primaryText}>تثبيت</Text>
           </TouchableOpacity>
         ) : mode === "ios" ? (
-          <View style={styles.primary} accessibilityElementsHidden>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="فهمت، إغلاق"
+            activeOpacity={0.82}
+            onPress={dismiss}
+            style={styles.primary}
+          >
             <Text style={styles.primaryText}>مشاركة ← إضافة للرئيسية</Text>
-          </View>
+          </TouchableOpacity>
         ) : (
-          <View style={styles.primary} accessibilityElementsHidden>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="فهمت، إغلاق"
+            activeOpacity={0.82}
+            onPress={dismiss}
+            style={styles.primary}
+          >
             <Text style={styles.primaryText}>⋮ ← تثبيت التطبيق</Text>
-          </View>
+          </TouchableOpacity>
         )}
         <TouchableOpacity
           accessibilityRole="button"

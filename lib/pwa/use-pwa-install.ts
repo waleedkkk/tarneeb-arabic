@@ -6,9 +6,11 @@ import {
   detectIos,
   detectSwRegistered,
   readDismissedAt,
+  readInstalledFlag,
   resolveBannerMode,
   shouldShowInstallBanner,
   writeDismissedAt,
+  writeInstalledFlag,
   type InstallBannerMode,
 } from "./install-policy";
 
@@ -39,6 +41,7 @@ export function usePwaInstall(): PwaInstall {
   const recompute = useCallback(() => {
     const input = {
       isInstalled: detectInstalled(),
+      hasInstalledFlag: readInstalledFlag(),
       canPrompt: deferredRef.current !== null,
       isIos: detectIos(),
       isAndroid: detectAndroid(),
@@ -69,6 +72,7 @@ export function usePwaInstall(): PwaInstall {
     };
     const onInstalled = () => {
       deferredRef.current = null;
+      writeInstalledFlag();
       if (!cancelled) setMode(null);
     };
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
@@ -90,20 +94,34 @@ export function usePwaInstall(): PwaInstall {
   const install = useCallback(() => {
     const deferred = deferredRef.current;
     if (!deferred) return;
-    void deferred
-      .prompt()
+    let prompted: Promise<unknown>;
+    try {
+      // prompt قد يرمي بشكل متزامن (حدث مستهلك/غير صالح) — نمسكه هنا.
+      prompted = deferred.prompt();
+    } catch {
+      deferredRef.current = null;
+      recompute();
+      return;
+    }
+    void Promise.resolve(prompted)
       .then(() => deferred.userChoice)
-      .then(() => {
+      .then((choice) => {
         // المرجع لمرة واحدة فقط — أي prompt قديم لا يُستخدم مجددًا.
         deferredRef.current = null;
+        if (choice?.outcome === "accepted") {
+          writeInstalledFlag();
+        } else {
+          // رفض النافذة الأصلية = رفض — مهلة عدم إزعاج بدل الظهور المتكرر.
+          writeDismissedAt(Date.now());
+        }
         setMode(null);
       })
       .catch(() => {
-        // الإلغاء/الخطأ بلا كسر — يبقى البانر قابلًا للمحاولة لاحقًا.
+        // الإلغاء/الخطأ بلا كسر — نعود لوضع القائمة بدل الاختفاء الصامت.
         deferredRef.current = null;
-        setMode(null);
+        recompute();
       });
-  }, []);
+  }, [recompute]);
 
   const dismiss = useCallback(() => {
     writeDismissedAt(Date.now());

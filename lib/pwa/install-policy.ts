@@ -5,11 +5,15 @@
  */
 
 export const PWA_DISMISS_KEY = "tarneeb_pwa_install_dismissed";
+/** يُكتب عند التثبيت المؤكد — بعده لا بانر أبدًا في تبويبات المتصفح. */
+export const PWA_INSTALLED_KEY = "tarneeb_pwa_installed";
 /** مهلة عدم الإزعاج بعد رفض المستخدم: 14 يومًا. */
 export const PWA_DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 
 export interface InstallBannerInput {
   isInstalled: boolean;
+  /** ثُبّت سابقًا (appinstalled أو قبول native) — يُخفي البانر دائمًا. */
+  hasInstalledFlag?: boolean;
   /** التُقط حدث beforeinstallprompt (Android/Chromium). */
   canPrompt: boolean;
   /** جهاز iOS/iPadOS (بلا حدث تثبيت — تعليمات يدوية بدل الزر). */
@@ -32,7 +36,7 @@ export type InstallBannerMode = "prompt" | "ios" | "menu";
  *   التفاعل) — نرشد المستخدم لقائمة المتصفح ⋮ ← «تثبيت التطبيق» بدل زر ميت.
  */
 export function resolveBannerMode(input: InstallBannerInput): InstallBannerMode | null {
-  if (input.isInstalled) return null;
+  if (input.isInstalled || input.hasInstalledFlag === true) return null;
   if (input.canPrompt) return "prompt";
   if (input.isIos) return "ios";
   if (input.isAndroid === true && input.swRegistered === true) return "menu";
@@ -95,6 +99,24 @@ export async function detectSwRegistered(): Promise<boolean> {
     return registration !== undefined;
   } catch {
     return false;
+  }
+}
+
+export function readInstalledFlag(): boolean {
+  if (!isBrowser()) return false;
+  try {
+    return window.localStorage.getItem(PWA_INSTALLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeInstalledFlag(): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.setItem(PWA_INSTALLED_KEY, "1");
+  } catch {
+    // بلا كسر — أسوأ الحالات عودة البانر فقط.
   }
 }
 

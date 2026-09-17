@@ -70,6 +70,12 @@ describe("PWA install policy", () => {
     ).toBe("prompt");
   });
 
+  it("مثبت سابقًا (علَم محفوظ) = لا بانر أبدًا حتى مع حدث متاح", () => {
+    const input = { isInstalled: false, hasInstalledFlag: true, canPrompt: true, isIos: false, isAndroid: true, swRegistered: true, dismissedAt: null, now: 0 };
+    expect(resolveBannerMode(input)).toBeNull();
+    expect(shouldShowInstallBanner(input)).toBe(false);
+  });
+
   it("كشف أندرويد من UA", () => {
     expect(detectAndroid("Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120")).toBe(true);
     expect(detectAndroid("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(false);
