@@ -85,6 +85,7 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
         <View style={styles.logoMark}><Text style={styles.logoMarkText}>ط</Text></View>
         <Text style={styles.title}>طرنيب</Text>
         <Text style={styles.subtitle}>اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
+        <PwaInstallBanner />
         <View style={styles.featureGrid}>
           <Feature label="4 لاعبين" text="فريقان متقابلان" />
           <Feature label="محلي" text="دون اتصال" />
@@ -93,7 +94,6 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
         <View style={styles.homeSpacer} />
         <PrimaryButton label="ابدأ مباراة جديدة" onPress={onStart} large />
         <TouchableOpacity activeOpacity={0.82} onPress={onLocal} style={styles.localMatchButton}><Text style={styles.localMatchButtonText}>لعب محلي عبر الشبكة</Text><Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text></TouchableOpacity>
-        <PwaInstallBanner />
         <Text style={styles.homeFootnote}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Text>
       </View>
     </SafeAreaView>
