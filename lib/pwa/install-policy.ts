@@ -7,8 +7,8 @@
 export const PWA_DISMISS_KEY = "tarneeb_pwa_install_dismissed";
 /** يُكتب عند التثبيت المؤكد — بعده لا بانر أبدًا في تبويبات المتصفح. */
 export const PWA_INSTALLED_KEY = "tarneeb_pwa_installed";
-/** مهلة عدم الإزعاج بعد رفض المستخدم: 14 يومًا. */
-export const PWA_DISMISS_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+/** مهلة عدم الإزعاج بعد رفض المستخدم: 3 أيام. */
+export const PWA_DISMISS_COOLDOWN_MS = 3 * 24 * 60 * 60 * 1000;
 
 export interface InstallBannerInput {
   isInstalled: boolean;
