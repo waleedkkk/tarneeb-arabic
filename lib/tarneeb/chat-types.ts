@@ -37,6 +37,18 @@ export type DialogueMood =
 
 export type DialogueTarget = "self" | "partner" | "opponent" | "table" | "none";
 
+/** نية الرد — كيف يرد المتكلم على الكلام السابق (يُشتق حتميًا، بلا تخمين). */
+export type DialogueIntent =
+  | "TEASE"
+  | "TEASE_BACK"
+  | "LAUGH"
+  | "PRAISE"
+  | "CHALLENGE"
+  | "DEFEND"
+  | "AGREE"
+  | "REMARK"
+  | "IGNORE";
+
 export interface DialogueLine {
   text: string;
   category: DialogueCategory;
@@ -46,6 +58,13 @@ export interface DialogueLine {
   maxImportance: number;
   emoji?: string;
   target: DialogueTarget;
+  /**
+   * نية السطر (لخطوط الرد فقط). سطر بنية محددة لا يُختار أبدًا كتعليق
+   * لعب مباشر — فقط كرد سياقي — وسطر بلا نية لا يُختار كرد أبدًا.
+   */
+  intent?: DialogueIntent;
+  /** فئات الكلام السابق التي يصلح هذا السطر ردًا عليها (مع intent). */
+  replyTo?: DialogueCategory[];
 }
 
 export type ChatLevel = "LOW" | "NORMAL" | "HIGH" | "EPIC";
@@ -111,4 +130,23 @@ export interface ChatDecision {
   category: DialogueCategory | null;
   mood: DialogueMood | null;
   speaker: number | null;
+  /** المخاطَب (مقعد) — بشري أو بوت — أو null لكلام الطاولة العام. */
+  target: number | null;
+  /** نية السطر المختار (لفتح/متابعة الخيوط) أو null. */
+  intent: DialogueIntent | null;
+}
+
+/** خيط محادثة قصير: مزاح متبادل بعمق وعمر محدودين. */
+export interface ConversationThread {
+  id: number;
+  /** 1 عند الافتتاحية، +1 لكل رد — الحد الأقصى MAX_THREAD_DEPTH. */
+  depth: number;
+  topicCategory: DialogueCategory;
+  lastCategory: DialogueCategory;
+  lastSpeaker: number;
+  /** التالي المرشح للرد (مقعد AI دائمًا — البشري لا يُجبر على الرد). */
+  targetSeat: number;
+  lastIntent: DialogueIntent | null;
+  importance: number;
+  startedClock: number;
 }

@@ -5,7 +5,8 @@ import { SpeechBubble } from "./speech-bubble";
 import { cardLabel, legalCards, suitSymbol } from "@/lib/tarneeb/engine";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
-import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, revalidateEmojiTicket, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat-director";
+import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat-director";
+import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -52,14 +53,58 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   // ويُعيد رسم المقاعد بلا داعٍ مع كل تحديث للمؤقت أو اللعب
   const dismissReaction = useCallback(() => setActiveReaction(null), []);
   const partnerResponseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const banterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // اسم حساب البشري للمخاطبة (يُحمّل مرة واحدة، وديناميكي دائمًا — لا ثابت).
+  const [profileName, setProfileName] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    loadPlayerProfile()
+      .then((profile) => {
+        if (!cancelled) setProfileName(profile?.name?.trim() ? profile.name.trim() : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // Latest-state ref: reaction effects must re-run only on their own
   // triggers (not on every match-state update), so they read via ref.
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  // البوابة المركزية الوحيدة لفقاعات البوت: توثيق + خيط + عرض + رد متابعة.
+  // فقاعة اللاعب نفسه (إيموجي المستخدم) خارجها — فعل مستخدم لا قرار بوت.
+  const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number }) => {
+    const current = stateRef.current;
+    commitSpokenLine(decision.speaker, decision.category, decision.text);
+    registerSpokenTurn(decision.speaker, decision.category, decision.target, decision.intent, decision.importance, current);
+    setActiveReaction({ playerId: decision.speaker, text: decision.text, emoji: decision.emoji });
+    // سلسلة رد واحدة معلقة فقط — الأحدث يُبطل الأقدم (تذكرة واحدة حية).
+    if (banterTimer.current) clearTimeout(banterTimer.current);
+    const ticket = scheduleBanterReply({ state: current });
+    if (!ticket) return;
+    banterTimer.current = setTimeout(() => {
+      const latest = stateRef.current;
+      if (!revalidateBanterTicket(ticket, latest)) return;
+      commitBanterReply(ticket);
+      setActiveReaction({ playerId: ticket.speaker, text: ticket.text, emoji: ticket.emoji });
+      // استمرار السلسلة (العمق الأقصى يوقفها حتميًا داخل المخرج).
+      if (banterTimer.current) clearTimeout(banterTimer.current);
+      const followUp = scheduleBanterReply({ state: stateRef.current });
+      if (!followUp) return;
+      banterTimer.current = setTimeout(() => {
+        const newest = stateRef.current;
+        if (!revalidateBanterTicket(followUp, newest)) return;
+        commitBanterReply(followUp);
+        setActiveReaction({ playerId: followUp.speaker, text: followUp.text, emoji: followUp.emoji });
+      }, 2200);
+    }, 2200);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
+      if (banterTimer.current) clearTimeout(banterTimer.current);
     };
   }, []);
 
@@ -73,14 +118,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     if (trickKey !== null && trickKey === lastEvaluatedTrickKey.current) return;
     lastEvaluatedTrickKey.current = trickKey;
     try {
-      const decision = evaluateTrickMoment({ state: current, lastTrick: current.lastTrick });
-      if (decision.shouldSpeak && decision.speaker !== null && decision.text) {
-        setActiveReaction({ playerId: decision.speaker, text: decision.text, emoji: decision.emoji });
+      const decision = evaluateTrickMoment({ state: current, lastTrick: current.lastTrick, humanName: profileName ?? undefined });
+      if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
+        emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
       }
     } catch {
       // safe fallback
     }
-  }, [state.lastTrick, isChatMuted]);
+  }, [state.lastTrick, isChatMuted, profileName, emitBotBubble]);
 
   const lastBid = state.bidding?.bids?.at(-1);
   const lastBidRef = useRef(lastBid);
@@ -90,14 +135,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     const current = stateRef.current;
     if (isChatMuted || !bid || bid.bid === null || !current.players || current.players.length < 4) return;
     try {
-      const decision = evaluateBidMoment({ state: current, bidderId: bid.playerId, bid: bid.bid });
-      if (decision.shouldSpeak && decision.speaker !== null && decision.text) {
-        setActiveReaction({ playerId: decision.speaker, text: decision.text, emoji: decision.emoji });
+      const decision = evaluateBidMoment({ state: current, bidderId: bid.playerId, bid: bid.bid, humanName: profileName ?? undefined });
+      if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
+        emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
       }
     } catch {
       // safe fallback
     }
-  }, [lastBid?.playerId, lastBid?.bid, isChatMuted]);
+  }, [lastBid?.playerId, lastBid?.bid, isChatMuted, profileName, emitBotBubble]);
 
   const triggerHumanEmote = (text: string, emoji: string) => {
     // فقاعة اللاعب نفسه: فعل مستخدم مباشر، تُعرض فورًا (ليست قرار بوت).
@@ -106,14 +151,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     if (isChatMuted) return;
     // رد الشريك: عبر المخرج المركزي فقط — قرار جاف الآن، وإظهار بعد
     // التأخير فقط إن بقي صالحًا (لا فقاعة/لمّة/طور/إيموجي أحدث).
-    const ticket = scheduleEmojiReaction({ state, emoji, senderId: 0 });
+    const ticket = scheduleEmojiReaction({ state, emoji, senderId: 0, humanName: profileName ?? undefined });
     if (!ticket) return;
     if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
     partnerResponseTimer.current = setTimeout(() => {
       const current = stateRef.current;
       if (!revalidateEmojiTicket(ticket, current)) return;
-      commitSpokenLine(ticket.speaker, "social", ticket.text);
-      setActiveReaction({ playerId: ticket.speaker, text: ticket.text, emoji: ticket.emoji });
+      emitBotBubble({ speaker: ticket.speaker, category: ticket.category, text: ticket.text, emoji: ticket.emoji, target: 0, intent: ticket.intent, importance: ticket.importance });
     }, 1900);
   };
 
