@@ -159,9 +159,9 @@ describe("Test 2 — لا نتيجة مخرج قديمة", () => {
 
 describe("Test 3 — فراغ الجديد = صمت لا قديم", () => {
   it("فئة بلا تغطية جديدة تعيد null بدل سطر قديم", () => {
-    // عبد السلام بلا سطور مشاكسة إطلاقًا في النظام الجديد.
+    // فئة greeting لا يستخدمها المخرج ولا تغطية لها — الفراغ = صمت.
     const picked = selectDialogueLine({
-      personaId: "abdulsalam", category: "teasing", mood: "calm", importance: 50,
+      personaId: "walid", category: "greeting", mood: "happy", importance: 50,
       recentTexts: [], rng: zero,
     });
     expect(picked).toBeNull();

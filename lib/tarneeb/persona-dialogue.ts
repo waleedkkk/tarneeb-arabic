@@ -98,11 +98,15 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "لعيب والله 👏", category: "partner", mood: "happy", minImportance: 30, maxImportance: 70, emoji: "👏", target: "partner", intent: "PRAISE", replyTo: ["success", "partner", "contract"] },
     { text: "ولا يهمك، بنعوضها.", category: "partner", mood: "calm", minImportance: 15, maxImportance: 60, target: "partner", intent: "ENCOURAGE", replyTo: ["failure", "mistake"] },
     { text: "شفت كيف؟ قلتلك.", category: "humor", mood: "playful", minImportance: 40, maxImportance: 70, target: "table", isCallback: true },
+    { text: "لطشة حلوة.", category: "trick", mood: "happy", minImportance: 20, maxImportance: 55, target: "table" },
+    { text: "شغل مرتب 👏", category: "success", mood: "happy", minImportance: 45, maxImportance: 80, emoji: "👏", target: "table" },
+    { text: "شغل مرتب يا {name} 👏", category: "success", mood: "happy", minImportance: 45, maxImportance: 80, emoji: "👏", target: "table" },
   ],
   jihad: [
     { text: "يا رجل!", category: "humor", mood: "excited", minImportance: 20, maxImportance: 50, target: "table" },
     { text: "مفكرها سهلة؟", category: "teasing", mood: "teasing", minImportance: 40, maxImportance: 70, target: "opponent" },
     { text: "شايف حالك اليوم؟ 😂", category: "teasing", mood: "playful", minImportance: 45, maxImportance: 75, emoji: "😂", target: "opponent" },
+    { text: "شايف حالك اليوم يا {name}؟ 😂", category: "teasing", mood: "playful", minImportance: 45, maxImportance: 75, emoji: "😂", target: "opponent" },
     { text: "أنقذتنا.", category: "partner", mood: "happy", minImportance: 40, maxImportance: 70, target: "partner" },
     { text: "أنا شو عملت؟ 😂", category: "mistake", mood: "surprised", minImportance: 20, maxImportance: 55, emoji: "😂", target: "self" },
     { text: "يا ساتر!", category: "surprise", mood: "surprised", minImportance: 40, maxImportance: 70, target: "table" },
@@ -117,6 +121,9 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "استنى الدور الجاي 😏", category: "teasing", mood: "confident", minImportance: 30, maxImportance: 75, emoji: "😏", target: "opponent", intent: "CHALLENGE", replyTo: ["teasing", "opponent", "surprise"] },
     { text: "لعيب! كمل هيك.", category: "partner", mood: "excited", minImportance: 20, maxImportance: 70, target: "partner", intent: "PRAISE", replyTo: ["success", "partner", "contract"] },
     { text: "شفت؟ قلتلك 😂", category: "humor", mood: "playful", minImportance: 40, maxImportance: 70, emoji: "😂", target: "table", isCallback: true },
+    { text: "نظيفة!", category: "trick", mood: "confident", minImportance: 20, maxImportance: 55, target: "table" },
+    { text: "كمل هيك يا وحش!", category: "partner", mood: "excited", minImportance: 30, maxImportance: 65, target: "partner" },
+    { text: "مين قدنا؟!", category: "success", mood: "excited", minImportance: 50, maxImportance: 85, target: "table" },
     { text: "هههه، وصلت 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
     { text: "هههه يا رجل 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
     { text: "خلص خلص، ركز 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "partner" },
@@ -136,6 +143,10 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "واضح إنك كنت مخبيها.", category: "opponent", mood: "calm", minImportance: 40, maxImportance: 65, target: "opponent" },
     { text: "هه، ماشي.", category: "humor", mood: "calm", minImportance: 10, maxImportance: 60, target: "table", intent: "AGREE", replyTo: ["humor", "surprise", "social"] },
     { text: "صح.", category: "partner", mood: "calm", minImportance: 10, maxImportance: 70, target: "partner", intent: "AGREE", replyTo: ["success", "partner", "contract"] },
+    { text: "ماشي الحال.", category: "trick", mood: "calm", minImportance: 15, maxImportance: 50, target: "table" },
+    { text: "منيح منك.", category: "partner", mood: "calm", minImportance: 25, maxImportance: 60, target: "partner" },
+    { text: "نتيجة مستحقة.", category: "success", mood: "calm", minImportance: 45, maxImportance: 75, target: "table" },
+    { text: "مضحكة.", category: "humor", mood: "calm", minImportance: 15, maxImportance: 45, target: "table" },
     { text: "همم.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "table" },
     { text: "هه.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "table" },
     { text: "ماشي.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "partner" },
@@ -148,6 +159,7 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "حلوة منك.", category: "partner", mood: "playful", minImportance: 25, maxImportance: 55, target: "partner" },
     { text: "هاي مش محسوبة.", category: "mistake", mood: "playful", minImportance: 20, maxImportance: 50, target: "self" },
     { text: "من وين طلعت هاي؟ 😂", category: "surprise", mood: "surprised", minImportance: 45, maxImportance: 75, emoji: "😂", target: "table" },
+    { text: "من وين طلعت هاي يا {name}؟ 😂", category: "surprise", mood: "surprised", minImportance: 45, maxImportance: 75, emoji: "😂", target: "table" },
     { text: "خلصناها.", category: "success", mood: "confident", minImportance: 50, maxImportance: 80, target: "table" },
     { text: "هاي وجعت.", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
     { text: "خطفناها 😏", category: "trick", mood: "playful", minImportance: 20, maxImportance: 55, emoji: "😏", target: "table" },
@@ -161,6 +173,9 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "هههه، قوية 😂", category: "humor", mood: "playful", minImportance: 15, maxImportance: 60, emoji: "😂", target: "table", intent: "LAUGH", replyTo: ["humor", "surprise", "social", "success", "contract"] },
     { text: "كفو، كمّل هيك 😂", category: "partner", mood: "playful", minImportance: 25, maxImportance: 70, emoji: "😂", target: "partner", intent: "PRAISE", replyTo: ["success", "partner", "contract"] },
     { text: "مش قلتلك استنى؟ 😏", category: "humor", mood: "playful", minImportance: 40, maxImportance: 70, emoji: "😏", target: "table", isCallback: true },
+    { text: "انخطفت 😏", category: "trick", mood: "playful", minImportance: 20, maxImportance: 55, emoji: "😏", target: "table" },
+    { text: "عجبتني 😂", category: "partner", mood: "playful", minImportance: 25, maxImportance: 60, emoji: "😂", target: "partner" },
+    { text: "قلتلكو 😏", category: "success", mood: "playful", minImportance: 45, maxImportance: 80, emoji: "😏", target: "table" },
   ],
   rania: [
     { text: "هاي ضحكتني 😂", category: "humor", mood: "playful", minImportance: 20, maxImportance: 50, emoji: "😂", target: "table" },
@@ -178,6 +193,10 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "حلوة 😄", category: "partner", mood: "happy", minImportance: 20, maxImportance: 70, emoji: "😄", target: "partner", intent: "PRAISE", replyTo: ["success", "partner", "contract"] },
     { text: "أكيد.", category: "contract", mood: "calm", minImportance: 10, maxImportance: 70, target: "table", intent: "AGREE", replyTo: ["contract", "success"] },
     { text: "ههه، فاهمة عليك 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
+    { text: "زي ما بدي.", category: "trick", mood: "calm", minImportance: 20, maxImportance: 55, target: "table" },
+    { text: "برافو عليك.", category: "partner", mood: "calm", minImportance: 30, maxImportance: 65, target: "partner" },
+    { text: "هيك اللعب الصح.", category: "success", mood: "calm", minImportance: 45, maxImportance: 75, target: "table" },
+    { text: "غلطتوا هالمرة.", category: "opponent", mood: "calm", minImportance: 40, maxImportance: 65, target: "opponent" },
     { text: "هههه حلوة 😂", category: "social", mood: "playful", minImportance: 10, maxImportance: 40, emoji: "😂", target: "table" },
     { text: "تمام تمام 😌", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, emoji: "😌", target: "partner" },
   ],
@@ -198,6 +217,11 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "واضح.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "table" },
     { text: "ملاحَظ.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "table" },
     { text: "طيب.", category: "social", mood: "calm", minImportance: 10, maxImportance: 40, target: "partner" },
+    { text: "متوقعة بالضبط.", category: "trick", mood: "calm", minImportance: 15, maxImportance: 50, target: "table" },
+    { text: "تصرف سليم.", category: "partner", mood: "calm", minImportance: 25, maxImportance: 60, target: "partner" },
+    { text: "وفق الخطة.", category: "success", mood: "calm", minImportance: 45, maxImportance: 75, target: "table" },
+    { text: "طريفة.", category: "humor", mood: "calm", minImportance: 15, maxImportance: 45, target: "table" },
+    { text: "الحظ ما بيدوم.", category: "teasing", mood: "sarcastic", minImportance: 30, maxImportance: 60, target: "opponent" },
   ],
   humam: [
     { text: "والله قوية! 😂", category: "humor", mood: "excited", minImportance: 25, maxImportance: 55, emoji: "😂", target: "table" },
@@ -207,6 +231,7 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "غلطتي، عليّ!", category: "mistake", mood: "frustrated", minImportance: 25, maxImportance: 55, target: "self" },
     { text: "أيووووه!", category: "surprise", mood: "excited", minImportance: 45, maxImportance: 75, target: "table" },
     { text: "النصر إلنا!", category: "success", mood: "excited", minImportance: 55, maxImportance: 85, target: "table" },
+    { text: "وحش يا {name}! 🔥", category: "success", mood: "excited", minImportance: 50, maxImportance: 85, emoji: "🔥", target: "table" },
     { text: "راحت علينا!", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
     { text: "هيك بنلعب! 🔥", category: "trick", mood: "excited", minImportance: 20, maxImportance: 60, emoji: "🔥", target: "table" },
     { text: "كبة ولا أروع! 🔥", category: "trump", mood: "excited", minImportance: 30, maxImportance: 65, emoji: "🔥", target: "table" },
@@ -222,6 +247,8 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "وحش! 🔥", category: "partner", mood: "excited", minImportance: 30, maxImportance: 75, emoji: "🔥", target: "partner", intent: "PRAISE", replyTo: ["success", "partner"] },
     { text: "ولا يهمك يا وحش!", category: "partner", mood: "excited", minImportance: 20, maxImportance: 60, target: "partner", intent: "ENCOURAGE", replyTo: ["failure", "mistake"] },
     { text: "قلتلك رح تصير! 😂", category: "humor", mood: "excited", minImportance: 40, maxImportance: 70, emoji: "😂", target: "table", isCallback: true },
+    { text: "ولا أحلى! 🔥", category: "trick", mood: "excited", minImportance: 20, maxImportance: 60, emoji: "🔥", target: "table" },
+    { text: "محدش قدنا! 🔥", category: "success", mood: "excited", minImportance: 50, maxImportance: 85, emoji: "🔥", target: "table" },
   ],
 };
 
@@ -253,5 +280,5 @@ export function getPersonalityProfile(personaId?: AiPersonaId | string): Persona
 
 /** عتبة الكلام من تردد الشخصية: الثرثار يتكلم بسهولة، المتحفظ يحتاج حدثًا أكبر. */
 export function speechThresholdFor(profile: PersonalityProfile): number {
-  return 46 - profile.chatFrequency * 2;
+  return 44 - profile.chatFrequency * 2;
 }

@@ -123,8 +123,8 @@ describe("طول الفقاعات", () => {
 });
 
 describe("حجم المكتبة بعد التعريب", () => {
-  it("133 سطرًا سياقيًا: بلا حذف من الجديدة", () => {
+  it("160 سطرًا سياقيًا: بلا حذف من الجديدة", () => {
     const total = PERSONAS.reduce((sum, p) => sum + getPersonaLibrary(p).length, 0);
-    expect(total).toBe(133);
+    expect(total).toBe(160);
   });
 });

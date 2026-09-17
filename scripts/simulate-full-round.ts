@@ -8,6 +8,7 @@ import {
   buildTrickContext,
   calculateImportance,
   commitBanterReply,
+  commitSpokenLine,
   evaluateBidMoment,
   evaluateTrickMoment,
   registerSpokenTurn,
@@ -34,6 +35,7 @@ import { getAiPersona } from "../lib/tarneeb/personas";
 import type { MatchState, Seat } from "../lib/tarneeb/types";
 
 const seed = Number(process.argv[2] ?? 7);
+const ROUNDS = Number(process.argv[3] ?? 3);
 function mulberry32(a: number): DirectorRng {
   return () => {
     a |= 0; a = (a + 0x6d2b79f5) | 0;
@@ -67,6 +69,7 @@ function showBubble(speaker: number, target: number | null, text: string, tag: s
   byCategory[tag.split(" ")[0]] = (byCategory[tag.split(" ")[0]] ?? 0) + 1;
   bySpeaker[nameOf(state, speaker)] = (bySpeaker[nameOf(state, speaker)] ?? 0) + 1;
   transcriptTexts.push(text);
+  seenTexts.set(text, (seenTexts.get(text) ?? 0) + 1);
   const to = target === null ? "عام" : nameOf(state, target);
   console.log(`   🗨️  ${nameOf(state, speaker)} ← ${to}: "${text}"  ${tag}`);
 }
@@ -120,8 +123,19 @@ function humanEmoji(e: string, note: string): void {
 }
 
 resetChatDirector();
-console.log(`=== جولة كاملة حقيقية (seed ${seed}) — كريم + حسن/وليد/جهاد ===`);
-console.log(`يد كريم: ${state.players[0].hand.map((c) => `${c.suit}${c.rank}`).join(" ")}`);
+console.log(`=== ${ROUNDS} جولات حقيقية (seed ${seed}) — كريم + حسن/وليد/جهاد ===`);
+
+const seenTexts = new Map<string, number>();
+const roundBubbles: number[] = [];
+
+for (let round = 1; round <= ROUNDS; round++) {
+  if (round > 1) {
+    state = createRound(state, false, { 1: "hassan", 2: "walid", 3: "jihad" } as never, {});
+    state.players[0].name = HUMAN;
+    console.log(`\n############ الجولة ${round} ############`);
+  }
+  const bubblesBefore = bubbles;
+  console.log(`يد كريم: ${state.players[0].hand.map((c) => `${c.suit}${c.rank}`).join(" ")}`);
 
 // --- المزايدة ---
 let guard = 0;
@@ -190,6 +204,11 @@ while (guard++ < 60) {
   state = advanceTrick(state);
 }
 console.log(`\n=== نهاية الجولة: لمّات ${JSON.stringify(state.tricksWon)} ===`);
-console.log(`=== فقاعات البوت: ${bubbles} | خيوط: ${threads} | أقصى عمق: ${maxDepth} | مخاطبة بالاسم: ${nameUses} ===`);
+roundBubbles.push(bubbles - roundBubbles.reduce((a, b) => a + b, 0));
+} // end rounds loop
+console.log(`\n=== فقاعات البوت: ${bubbles} | خيوط: ${threads} | أقصى عمق: ${maxDepth} | مخاطبة بالاسم: ${nameUses} ===`);
 console.log(`=== حسب الفئة: ${JSON.stringify(byCategory)} ===`);
+const repeats = [...seenTexts.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
+console.log(`=== فقاعات/جولة: ${roundBubbles.join(", ")} | نصوص متكررة عبر الجولات: ${repeats.length} ===`);
+for (const [text, n] of repeats.slice(0, 12)) console.log(`   ×${n} "${text}"`);
 console.log(`=== حسب المتكلم: ${JSON.stringify(bySpeaker)} ===`);

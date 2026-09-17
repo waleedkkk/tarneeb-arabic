@@ -88,7 +88,7 @@ function quietTrick(n: number): ResolvedTrick {
   ], "spades");
 }
 
-/** طاولة يتكلم فيها الإيموجي: شريك ثرثار + خسارة (عقد محقق للخصم) + مرحلة متأخرة = 38. */
+/** طاولة يتكلم فيها الإيموجي: شريك ثرثار + خسارة (عقد محقق للخصم) + مرحلة متأخرة = 42. */
 function speakingEmojiState(): MatchState {
   const state = baseState({
     bidding: {
@@ -115,12 +115,12 @@ beforeEach(() => {
 });
 
 describe("سياق الإيموجي وأهميته", () => {
-  it("أهمية اجتماعية محدودة (24-38) أدنى من أحداث اللعب", () => {
+  it("أهمية اجتماعية محدودة (28-42) أدنى من أحداث اللعب", () => {
     const ctx = buildEmojiContext(speakingEmojiState(), "😂", 0 as Seat);
     expect(ctx.social?.emoji).toBe("😂");
     expect(ctx.social?.senderTeam).toBe(0);
     const importance = calculateEmojiImportance(ctx);
-    expect(importance).toBe(38);
+    expect(importance).toBe(42);
     expect(importance).toBeLessThan(60);
   });
 
@@ -134,8 +134,10 @@ describe("سياق الإيموجي وأهميته", () => {
 });
 
 describe("الإيموجي ليس مضمون الرد", () => {
-  it("طاولة جادة تمامًا = صمت مؤكد", () => {
-    const state = speakingEmojiState();
+  it("طاولة جادة مبكرة = صمت مؤكد (28 دون كل العتبات)", () => {
+    const state = baseState({
+      matchLog: { bids: [], tricks: [trickEntry(1, 1 as Seat), trickEntry(2, 3 as Seat)] },
+    });
     state.players[1].personaId = "layaan";
     state.players[2].personaId = "abdulsalam";
     state.players[3].personaId = "layaan";

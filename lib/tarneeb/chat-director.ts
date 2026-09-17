@@ -134,7 +134,7 @@ function syncLifecycle(state: MatchState): void {
 export function levelForImportance(importance: number): ChatLevel {
   if (importance >= CHAT_TUNING.epicImportance) return "EPIC";
   if (importance >= 60) return "HIGH";
-  if (importance >= 30) return "NORMAL";
+  if (importance >= 25) return "NORMAL";
   return "LOW";
 }
 
@@ -233,6 +233,8 @@ export function calculateImportance(ctx: ChatContext): number {
   if (ctx.trick.wasTrumpCut) score += 25;
   if (ctx.trick.wasUnexpectedCut) score += 15;
   if (ctx.trick.highCardCaptured) score += 10;
+  // صلة اجتماعية: فوز البشري يستحق تعليق الشريك — يسمع اللاعب ردًا على لعبه.
+  if (ctx.trick.winnerIsHuman) score += 8;
   if (ctx.roundEvent === "contract-broken") {
     score += 60;
   } else {
@@ -959,15 +961,15 @@ export function buildEmojiContext(state: MatchState, emoji: string, senderId: Se
 }
 
 /**
- * أهمية اجتماعية 24-38: حدث اللعب المهم (60+) يعلوها دائمًا، لكن منحنى
- * الاستجابة متدرج — المرح يرد على الحزن/التأخر، الدافئ عند اجتماعهما،
- * والجاد (40+) صامت دائمًا. +8 لتعاطف الخسارة، +6 للمراحل المتأخرة.
+ * أهمية اجتماعية 28-42: حدث اللعب المهم (60+) يعلوها دائمًا، لكن منحنى
+ * الاستجابة متدرج — المرح يرد مبكرًا، الدافئ عند الخسارة، والجاد (38)
+ * فقط في أقسى لحظة. +8 لتعاطف الخسارة، +6 للمراحل المتأخرة.
  */
 export function calculateEmojiImportance(ctx: ChatContext): number {
-  let score = 24;
+  let score = 28;
   if (ctx.roundEvent === "losing" || ctx.roundEvent === "crisis") score += 8;
   if (ctx.gamePhase === "late" || ctx.gamePhase === "decisive") score += 6;
-  return Math.max(0, Math.min(38, Math.round(score)));
+  return Math.max(0, Math.min(42, Math.round(score)));
 }
 
 /** مرشحو الرد الاجتماعي: شريك المرسل أولًا، ثم بقية مقاعد AI (لا رد ذاتي). */
