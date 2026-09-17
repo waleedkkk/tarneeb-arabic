@@ -213,6 +213,7 @@ function Bidding() {
           <CurvedCardHand
             cards={state.players[0].hand}
             compactLayout
+            interactive={false}
             curveStrength={game.settings.cardFanCurve}
             cardBackPattern={game.settings.cardBackPattern}
             cardFaceTheme={game.settings.cardFaceTheme}
@@ -303,6 +304,7 @@ function TrumpSelection() {
           <CurvedCardHand
             cards={state.players[0].hand}
             compactLayout
+            interactive={false}
             curveStrength={game.settings.cardFanCurve}
             cardBackPattern={game.settings.cardBackPattern}
             cardFaceTheme={game.settings.cardFaceTheme}

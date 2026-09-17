@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -18,17 +18,26 @@ interface CurvedCardHandProps {
   animationSpeed?: AnimationSpeed;
   dealFlip?: boolean;
   compactLayout?: boolean;
+  /**
+   * وضع العرض فقط (المزايدة/الطرنيب): نفس الورق ونفس حركة الدخول،
+   * لكن بلا كاشفات إيماءات ولا قيم Reanimated لكل ورقة.
+   * شاشة اللعب تبقيه true.
+   */
+  interactive?: boolean;
   dragEnabled?: boolean;
   dragProgress?: SharedValue<number>;
   onCardDragStateChange?: (dragging: boolean) => void;
   onCardPress?: (cardId: string) => void;
 }
 
+/** مرجع ثابت مشترك كي لا يكسر المصفوفة الافتراضية مقارنة memo. */
+const NO_DISABLED_CARDS: string[] = [];
+
 /** A shared, balanced card fan used anywhere the player reviews their hand. */
 export const CurvedCardHand = memo(function CurvedCardHand({
   cards,
   accessibilityLabel,
-  disabledCardIds = [],
+  disabledCardIds = NO_DISABLED_CARDS,
   entranceStep = 22,
   curveStrength = "balanced",
   cardBackPattern = "royal",
@@ -36,6 +45,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
   animationSpeed = "متوازنة",
   dealFlip = true,
   compactLayout = false,
+  interactive = true,
   dragEnabled = false,
   dragProgress,
   onCardDragStateChange,
@@ -43,6 +53,50 @@ export const CurvedCardHand = memo(function CurvedCardHand({
 }: CurvedCardHandProps) {
   const { width } = useWindowDimensions();
   const metrics = getResponsiveFanMetrics(width, compactLayout);
+  const motionFactor = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+  // المواضع محسوبة مرة واحدة لكل عدد أوراق/عرض: مراجع مستقرة تحافظ على memo.
+  const layout = useMemo(
+    () => Array.from({ length: cards.length }, (_, index) => ({
+      position: getBalancedFanCardPosition(
+        index,
+        cards.length,
+        metrics.fanWidth,
+        metrics.cardFootprint,
+        metrics.compact,
+        curveStrength,
+      ),
+      hitSlop: getFanEdgeHitSlop(index, cards.length, metrics.compact),
+    })),
+    [cards.length, metrics.fanWidth, metrics.cardFootprint, metrics.compact, curveStrength],
+  );
+
+  if (!interactive) {
+    return (
+      <View
+        accessibilityLabel={accessibilityLabel}
+        style={[styles.fan, { width: metrics.fanWidth, height: metrics.fanHeight }]}
+      >
+        {cards.map((card, index) => (
+          <View
+            key={card.id}
+            style={[styles.cardSlot, { left: layout[index].position.left, bottom: layout[index].position.bottom, zIndex: layout[index].position.zIndex }]}
+          >
+            <PlayingCard
+              card={card}
+              compact={metrics.compact}
+              entranceDelay={index * entranceStep * motionFactor}
+              cardBackPattern={cardBackPattern}
+              cardFaceTheme={cardFaceTheme}
+              animationSpeed={animationSpeed}
+              dealFlip={dealFlip}
+              disabled={disabledCardIds.includes(card.id)}
+              edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)}
+            />
+          </View>
+        ))}
+      </View>
+    );
+  }
 
   return (
     <View
@@ -50,16 +104,8 @@ export const CurvedCardHand = memo(function CurvedCardHand({
       style={[styles.fan, { width: metrics.fanWidth, height: metrics.fanHeight }]}
     >
       {cards.map((card, index) => {
-        const position = getBalancedFanCardPosition(
-          index,
-          cards.length,
-          metrics.fanWidth,
-          metrics.cardFootprint,
-          metrics.compact,
-          curveStrength,
-        );
         const disabled = disabledCardIds.includes(card.id);
-        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * (animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1)} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={getFanEdgeHitSlop(index, cards.length, metrics.compact)} position={position} onDragStateChange={onCardDragStateChange} onPlay={onCardPress ? () => onCardPress(card.id) : undefined} />;
+        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} onPlay={onCardPress ? () => onCardPress(card.id) : undefined} />;
       })}
     </View>
   );
