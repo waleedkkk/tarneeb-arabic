@@ -4,7 +4,8 @@ import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { cardLabel, legalCards, suitSymbol } from "@/lib/tarneeb/engine";
 import { getAiPersona } from "@/lib/tarneeb/personas";
-import { getTrickComment, getBiddingComment, getRoundTeamStatus, type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
+import { getRoundTeamStatus, type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
+import { evaluateBidMoment, evaluateTrickMoment } from "@/lib/tarneeb/chat-director";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -66,8 +67,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     const current = stateRef.current;
     if (isChatMuted || !current.lastTrick || !current.players || current.players.length < 4) return;
     try {
-      const comment = getTrickComment(current, current.lastTrick);
-      if (comment) setActiveReaction(comment);
+      const decision = evaluateTrickMoment({ state: current, lastTrick: current.lastTrick });
+      if (decision.shouldSpeak && decision.speaker !== null && decision.text) {
+        setActiveReaction({ playerId: decision.speaker, text: decision.text, emoji: decision.emoji });
+      }
     } catch {
       // safe fallback
     }
@@ -81,8 +84,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     const current = stateRef.current;
     if (isChatMuted || !bid || bid.bid === null || !current.players || current.players.length < 4) return;
     try {
-      const comment = getBiddingComment(bid.playerId, bid.bid, current);
-      if (comment) setActiveReaction(comment);
+      const decision = evaluateBidMoment({ state: current, bidderId: bid.playerId, bid: bid.bid });
+      if (decision.shouldSpeak && decision.speaker !== null && decision.text) {
+        setActiveReaction({ playerId: decision.speaker, text: decision.text, emoji: decision.emoji });
+      }
     } catch {
       // safe fallback
     }

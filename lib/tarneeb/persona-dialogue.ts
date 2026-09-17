@@ -1,5 +1,12 @@
 import type { AiPersonaId, MatchState, ResolvedTrick, Seat } from "./types";
 import { teamOf } from "./engine";
+import type {
+  DialogueCategory,
+  DialogueLine,
+  DialogueMood,
+  DialogueTarget,
+  PersonalityProfile,
+} from "./chat-types";
 
 export interface PersonaReaction {
   playerId: number;
@@ -287,4 +294,195 @@ export function getBiddingComment(
     return { playerId: partnerSeat, text: pickRandom(lines.highBid), emoji: "💪" };
   }
   return null;
+}
+
+/* =====================================================================
+ * Phase D — طبقة البيانات الوصفية فوق المكتبة الأصلية.
+ * النصوص الأصلية أعلاه لم تُمس إطلاقًا (تُستخدم كما هي + تبقى دوال
+ * getTrickComment/getBiddingComment للتوافق). هنا نغلّف كل سطر قديم
+ * ببيانات وصفية ونضيف خطوطًا جديدة للأصناف الغائبة (مرح، مشاكسة،
+ * مفاجأة، اعتذار، banter) — كل شخصية بصوتها الخاص، بلا تكرار بينها.
+ * ===================================================================== */
+
+type LegacyCategory =
+  | "trumpWin"
+  | "partnerCheer"
+  | "highCardWin"
+  | "breakContract"
+  | "opponentCutReaction"
+  | "highBid"
+  | "generalCheer"
+  | "losingTrick"
+  | "losingPartnerCheer"
+  | "crisisCheer";
+
+interface LegacyCategoryMeta {
+  category: DialogueCategory;
+  defaultMood: DialogueMood;
+  minImportance: number;
+  maxImportance: number;
+  emoji?: string;
+  target: DialogueTarget;
+}
+
+const LEGACY_CATEGORY_META: Record<LegacyCategory, LegacyCategoryMeta> = {
+  trumpWin: { category: "trump", defaultMood: "excited", minImportance: 30, maxImportance: 65, emoji: "🔥", target: "table" },
+  partnerCheer: { category: "partner", defaultMood: "happy", minImportance: 20, maxImportance: 55, emoji: "👏", target: "partner" },
+  highCardWin: { category: "trick", defaultMood: "confident", minImportance: 20, maxImportance: 50, emoji: "👑", target: "table" },
+  breakContract: { category: "contract", defaultMood: "excited", minImportance: 70, maxImportance: 95, emoji: "🎯", target: "opponent" },
+  opponentCutReaction: { category: "opponent", defaultMood: "calm", minImportance: 25, maxImportance: 55, emoji: "👀", target: "opponent" },
+  highBid: { category: "contract", defaultMood: "confident", minImportance: 30, maxImportance: 60, emoji: "💪", target: "partner" },
+  generalCheer: { category: "success", defaultMood: "happy", minImportance: 10, maxImportance: 40, emoji: "👏", target: "table" },
+  losingTrick: { category: "failure", defaultMood: "frustrated", minImportance: 20, maxImportance: 60, emoji: "💔", target: "self" },
+  losingPartnerCheer: { category: "partner", defaultMood: "calm", minImportance: 20, maxImportance: 55, emoji: "🤝", target: "partner" },
+  crisisCheer: { category: "contract", defaultMood: "serious", minImportance: 55, maxImportance: 85, emoji: "⚡", target: "partner" },
+};
+
+/** مزاج كل شخصية لكل فئة قديمة — يحفظ الجادين جادين والمرحين مرحين. */
+const PERSONA_MOOD_STYLE: Record<string, Partial<Record<LegacyCategory, DialogueMood>>> = {
+  walid: { crisisCheer: "serious" },
+  jihad: { partnerCheer: "excited", generalCheer: "excited", opponentCutReaction: "confident", crisisCheer: "excited" },
+  layaan: {
+    trumpWin: "calm", partnerCheer: "calm", highCardWin: "calm", breakContract: "calm",
+    generalCheer: "calm", losingTrick: "serious", losingPartnerCheer: "calm", crisisCheer: "serious",
+  },
+  hassan: { trumpWin: "playful", partnerCheer: "playful", opponentCutReaction: "playful", generalCheer: "playful" },
+  rania: { trumpWin: "confident", partnerCheer: "calm", generalCheer: "calm", crisisCheer: "serious" },
+  abdulsalam: {
+    trumpWin: "calm", partnerCheer: "calm", highCardWin: "calm", breakContract: "serious",
+    generalCheer: "calm", losingTrick: "serious", losingPartnerCheer: "calm", crisisCheer: "serious",
+  },
+  humam: { partnerCheer: "excited", generalCheer: "excited", opponentCutReaction: "excited", highBid: "excited" },
+};
+
+function moodFor(personaId: string, legacy: LegacyCategory): DialogueMood {
+  return PERSONA_MOOD_STYLE[personaId]?.[legacy] ?? LEGACY_CATEGORY_META[legacy].defaultMood;
+}
+
+/** الخطوط الجديدة: مرصودة للأصناف الغائبة، بصوت كل شخصية، بلا تكرار بينها. */
+const NEW_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
+  walid: [
+    { text: "هههه، ما توقعتها منك 😂", category: "humor", mood: "playful", minImportance: 20, maxImportance: 50, emoji: "😂", target: "table" },
+    { text: "على مهلك يا بطل 😂", category: "teasing", mood: "playful", minImportance: 25, maxImportance: 55, emoji: "😂", target: "opponent" },
+    { text: "هيك بعرفك.", category: "partner", mood: "happy", minImportance: 30, maxImportance: 60, target: "partner" },
+    { text: "تمام عليك.", category: "partner", mood: "calm", minImportance: 15, maxImportance: 45, target: "partner" },
+    { text: "ما انتبهت لها.", category: "mistake", mood: "calm", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "أوووه 😳", category: "surprise", mood: "surprised", minImportance: 40, maxImportance: 70, emoji: "😳", target: "table" },
+    { text: "يا سلام 😄", category: "success", mood: "happy", minImportance: 50, maxImportance: 80, emoji: "😄", target: "table" },
+    { text: "ما توفقنا.", category: "failure", mood: "calm", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "هاي إلنا 😏", category: "opponent", mood: "teasing", minImportance: 40, maxImportance: 70, emoji: "😏", target: "opponent" },
+  ],
+  jihad: [
+    { text: "يا رجل!", category: "humor", mood: "excited", minImportance: 20, maxImportance: 50, target: "table" },
+    { text: "مفكرها سهلة؟", category: "teasing", mood: "teasing", minImportance: 40, maxImportance: 70, target: "opponent" },
+    { text: "شايف حالك اليوم؟ 😂", category: "teasing", mood: "playful", minImportance: 45, maxImportance: 75, emoji: "😂", target: "opponent" },
+    { text: "أنقذتنا.", category: "partner", mood: "happy", minImportance: 40, maxImportance: 70, target: "partner" },
+    { text: "أنا شو عملت؟ 😂", category: "mistake", mood: "surprised", minImportance: 20, maxImportance: 55, emoji: "😂", target: "self" },
+    { text: "يا ساتر!", category: "surprise", mood: "surprised", minImportance: 40, maxImportance: 70, target: "table" },
+    { text: "هيك اللعب!", category: "success", mood: "excited", minImportance: 55, maxImportance: 85, target: "table" },
+    { text: "يا خسارة.", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "شكلك ما حسبتها.", category: "opponent", mood: "sarcastic", minImportance: 40, maxImportance: 70, target: "opponent" },
+  ],
+  layaan: [
+    { text: "هه، حلوة.", category: "humor", mood: "calm", minImportance: 15, maxImportance: 40, target: "table" },
+    { text: "لا تتحمس كثير.", category: "teasing", mood: "calm", minImportance: 30, maxImportance: 55, target: "opponent" },
+    { text: "كنت مستنيها منك.", category: "partner", mood: "calm", minImportance: 35, maxImportance: 65, target: "partner" },
+    { text: "ما كان لازم.", category: "mistake", mood: "serious", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "معقول؟", category: "surprise", mood: "surprised", minImportance: 35, maxImportance: 60, target: "table" },
+    { text: "حلوة!", category: "success", mood: "calm", minImportance: 45, maxImportance: 75, target: "table" },
+    { text: "مش لصالحنا.", category: "failure", mood: "serious", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "واضح إنك كنت مخبيها.", category: "opponent", mood: "calm", minImportance: 40, maxImportance: 65, target: "opponent" },
+  ],
+  hassan: [
+    { text: "ههههه شو عملت؟ 😂", category: "humor", mood: "playful", minImportance: 25, maxImportance: 60, emoji: "😂", target: "table" },
+    { text: "لاااا 😂", category: "humor", mood: "playful", minImportance: 30, maxImportance: 60, emoji: "😂", target: "table" },
+    { text: "وين رايح؟ 😏", category: "teasing", mood: "teasing", minImportance: 40, maxImportance: 70, emoji: "😏", target: "opponent" },
+    { text: "طلب كبير... نتيجة صغيرة 😏", category: "opponent", mood: "sarcastic", minImportance: 60, maxImportance: 85, emoji: "😏", target: "opponent" },
+    { text: "حلوة منك.", category: "partner", mood: "playful", minImportance: 25, maxImportance: 55, target: "partner" },
+    { text: "هاي مش محسوبة.", category: "mistake", mood: "playful", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "من وين طلعت هاي؟ 😂", category: "surprise", mood: "surprised", minImportance: 45, maxImportance: 75, emoji: "😂", target: "table" },
+    { text: "خلصناها.", category: "success", mood: "confident", minImportance: 50, maxImportance: 80, target: "table" },
+    { text: "هاي وجعت.", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
+  ],
+  rania: [
+    { text: "هاي ضحكتني 😂", category: "humor", mood: "playful", minImportance: 20, maxImportance: 50, emoji: "😂", target: "table" },
+    { text: "ههه، لعيب!", category: "humor", mood: "playful", minImportance: 20, maxImportance: 45, target: "table" },
+    { text: "استنيت للوقت الصح، صح؟", category: "teasing", mood: "teasing", minImportance: 35, maxImportance: 60, target: "opponent" },
+    { text: "كنت واثقة فيك.", category: "partner", mood: "confident", minImportance: 35, maxImportance: 65, target: "partner" },
+    { text: "آه... لا تسأل.", category: "mistake", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "ما توقعتها!", category: "surprise", mood: "surprised", minImportance: 40, maxImportance: 70, target: "table" },
+    { text: "يا عيني! 😄", category: "success", mood: "happy", minImportance: 50, maxImportance: 80, emoji: "😄", target: "table" },
+    { text: "ضاعت من إيدينا.", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
+  ],
+  abdulsalam: [
+    { text: "همم، مثير للاهتمام.", category: "humor", mood: "calm", minImportance: 15, maxImportance: 40, target: "table" },
+    { text: "الأرقام حسمتها.", category: "opponent", mood: "sarcastic", minImportance: 60, maxImportance: 85, target: "opponent" },
+    { text: "قراءة سليمة منك.", category: "partner", mood: "calm", minImportance: 30, maxImportance: 55, target: "partner" },
+    { text: "خطأ في الحساب.", category: "mistake", mood: "serious", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "غير متوقع.", category: "surprise", mood: "calm", minImportance: 35, maxImportance: 60, target: "table" },
+    { text: "نتيجة منطقية.", category: "success", mood: "calm", minImportance: 45, maxImportance: 70, target: "table" },
+    { text: "الواقع يفرض نفسه.", category: "failure", mood: "serious", minImportance: 20, maxImportance: 50, target: "self" },
+  ],
+  humam: [
+    { text: "والله قوية! 😂", category: "humor", mood: "excited", minImportance: 25, maxImportance: 55, emoji: "😂", target: "table" },
+    { text: "أوف أوف أوف!", category: "humor", mood: "excited", minImportance: 20, maxImportance: 50, target: "table" },
+    { text: "مفكر حالك فزت؟ 😂", category: "teasing", mood: "teasing", minImportance: 45, maxImportance: 75, emoji: "😂", target: "opponent" },
+    { text: "إنت قدها!", category: "partner", mood: "excited", minImportance: 40, maxImportance: 70, target: "partner" },
+    { text: "غلطتي، عليّ!", category: "mistake", mood: "frustrated", minImportance: 25, maxImportance: 55, target: "self" },
+    { text: "أيووووه!", category: "surprise", mood: "excited", minImportance: 45, maxImportance: 75, target: "table" },
+    { text: "النصر إلنا!", category: "success", mood: "excited", minImportance: 55, maxImportance: 85, target: "table" },
+    { text: "راحت علينا!", category: "failure", mood: "frustrated", minImportance: 20, maxImportance: 50, target: "self" },
+    { text: "راحت عليكم.", category: "opponent", mood: "teasing", minImportance: 55, maxImportance: 80, target: "opponent" },
+  ],
+};
+
+/**
+ * مكتبة الشخصية الكاملة: كل سطر قديم ببياناته + الخطوط الجديدة.
+ * النصوص القديمة مطابقة حرفيًا للأصل — التغيير فقط في الغلاف.
+ */
+export function getPersonaLibrary(personaId?: AiPersonaId | string): DialogueLine[] {
+  const key = personaId ? String(personaId).toLowerCase() : "walid";
+  const raw = getPersonaLines(key);
+  const library: DialogueLine[] = [];
+  (Object.keys(LEGACY_CATEGORY_META) as LegacyCategory[]).forEach((legacy) => {
+    const meta = LEGACY_CATEGORY_META[legacy];
+    const mood = moodFor(key, legacy);
+    const texts = (raw as unknown as Record<string, string[]>)[legacy] ?? [];
+    texts.forEach((text) => {
+      library.push({
+        text,
+        category: meta.category,
+        mood,
+        minImportance: meta.minImportance,
+        maxImportance: meta.maxImportance,
+        // الانضباط: الهادئ والجاد بلا إيموجي.
+        emoji: mood === "calm" || mood === "serious" ? undefined : meta.emoji,
+        target: meta.target,
+      });
+    });
+  });
+  const fresh = NEW_DIALOGUE_LINES[key] ?? [];
+  fresh.forEach((line) => library.push({ ...line }));
+  return library;
+}
+
+/** بصمات الشخصيات الحوارية (0-10) — توجه الت threshold والمزاج والفئات. */
+export const PERSONALITY_PROFILES: Record<string, PersonalityProfile> = {
+  walid: { humor: 4, teasing: 2, seriousness: 6, excitement: 5, sarcasm: 2, emotionality: 6, chatFrequency: 5, preferredCategories: ["partner", "success", "contract"] },
+  jihad: { humor: 5, teasing: 6, seriousness: 4, excitement: 8, sarcasm: 4, emotionality: 7, chatFrequency: 7, preferredCategories: ["success", "teasing", "trump"] },
+  layaan: { humor: 2, teasing: 1, seriousness: 9, excitement: 2, sarcasm: 2, emotionality: 3, chatFrequency: 3, preferredCategories: ["contract", "trick"] },
+  hassan: { humor: 7, teasing: 7, seriousness: 3, excitement: 7, sarcasm: 6, emotionality: 6, chatFrequency: 7, preferredCategories: ["surprise", "teasing", "humor"] },
+  rania: { humor: 4, teasing: 4, seriousness: 6, excitement: 4, sarcasm: 5, emotionality: 5, chatFrequency: 5, preferredCategories: ["contract", "surprise", "partner"] },
+  abdulsalam: { humor: 2, teasing: 2, seriousness: 9, excitement: 2, sarcasm: 4, emotionality: 3, chatFrequency: 3, preferredCategories: ["contract", "trick"] },
+  humam: { humor: 8, teasing: 6, seriousness: 2, excitement: 9, sarcasm: 3, emotionality: 8, chatFrequency: 8, preferredCategories: ["success", "humor", "teasing"] },
+};
+
+export function getPersonalityProfile(personaId?: AiPersonaId | string): PersonalityProfile {
+  const key = personaId ? String(personaId).toLowerCase() : "walid";
+  return PERSONALITY_PROFILES[key] ?? PERSONALITY_PROFILES.walid;
+}
+
+/** عتبة الكلام من تردد الشخصية: الثرثار يتكلم بسهولة، المتحفظ يحتاج حدثًا أكبر. */
+export function speechThresholdFor(profile: PersonalityProfile): number {
+  return 46 - profile.chatFrequency * 2;
 }
