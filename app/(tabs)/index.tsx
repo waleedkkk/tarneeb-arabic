@@ -315,6 +315,9 @@ function TrumpSelection() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const suitSize = getSuitButtonSize(width);
+  // اختيار الخصم المعلن (يظهر مظللًا نحو ثانية قبل إرساله وانتقال الطور).
+  const revealedSuit = game.pendingTrump?.suit ?? null;
+  const revealerName = game.pendingTrump ? (state.players[game.pendingTrump.playerId]?.name ?? null) : null;
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView style={styles.formScroll} contentContainerStyle={[styles.trumpContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>
@@ -322,6 +325,11 @@ function TrumpSelection() {
         <Text style={styles.kicker}>الطلب {state.bidding.highestBid}</Text>
         <Text style={styles.pageTitle}>{humanIsBidder ? "اختر الطرنيب" : "يختار الخصم الطرنيب"}</Text>
         <Text style={styles.pageSubtitle}>{humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللمم." : `${state.players[state.bidding.highestBidder!].name} يراجع أوراقه…`}</Text>
+        {revealedSuit !== null && revealerName !== null && (
+          <Text style={styles.trumpRevealText} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {revealerName} اختار {suitName(revealedSuit)}
+          </Text>
+        )}
         <View style={styles.biddingHand} accessibilityLabel="أوراقك لاختيار الطرنيب">
           <View style={styles.biddingHandHeader}>
             <View>
@@ -342,7 +350,7 @@ function TrumpSelection() {
           />
         </View>
         {humanIsBidder && game.settings.showStrengthIndicator && <View style={styles.trumpStrengthPanel}><View style={styles.strengthTitleRow}><Text style={styles.trumpStrengthTitle}>مؤشر قوة أوراقك</Text><StrengthInfoButton /></View><View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} width={width} {...strength} />)}</View></View>}
-        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && styles.buttonDisabled]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
+        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && styles.buttonDisabled, revealedSuit === suit && styles.suitButtonSelected]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -641,6 +649,8 @@ const styles = StyleSheet.create({
   trumpStrengthPanel: { alignSelf: "stretch", backgroundColor: "rgba(56,189,248,0.09)", borderWidth: 1, borderColor: "rgba(56,189,248,0.28)", borderRadius: 20, padding: 14, marginTop: 18 },
   trumpStrengthTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: "right", marginBottom: 10, writingDirection: "rtl" },
   suitButton: { width: 134, height: 124, borderRadius: 22, backgroundColor: APP_COLORS.cream, alignItems: "center", justifyContent: "center" },
+  suitButtonSelected: { borderWidth: 3, borderColor: APP_COLORS.gold, backgroundColor: "#FFF3D6", elevation: 6, shadowColor: APP_COLORS.gold, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  trumpRevealText: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", marginTop: 10, writingDirection: "rtl" },
   suitSymbol: { color: APP_COLORS.night, fontSize: 44, fontWeight: "900", lineHeight: 48 },
   suitRed: { color: "#C9413A" },
   suitName: { color: APP_COLORS.slate, marginTop: 3, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },

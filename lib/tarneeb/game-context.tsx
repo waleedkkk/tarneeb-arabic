@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { InteractionManager } from "react-native";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
@@ -69,6 +70,8 @@ interface GameContextValue {
   startMatch: () => void;
   submitHumanBid: (bid: number | null) => void;
   selectHumanTrump: (suit: Suit) => void;
+  /** اختيار البوت المعلن قبل إرساله (لإبرازه على الشاشة)، أو null. */
+  pendingTrump: PendingTrumpChoice | null;
   playHumanCard: (card: Card) => void;
   nextTrick: () => void;
   nextRound: () => void;
@@ -100,6 +103,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     DEFAULT_SETTINGS,
   );
   const [hydrated, setHydrated] = useState(false);
+  const [pendingTrump, setPendingTrump] = useState<PendingTrumpChoice | null>(null);
   const [turnTimer, setTurnTimer] = useState<TurnTimerState>({ durationSeconds: 0, remainingSeconds: 0, isActive: false, isExpired: false });
   const sounds = useGameSounds(settings.soundEnabled, settings.soundProfile);
   const previousTrick = useRef<string | null>(null);
@@ -234,15 +238,27 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       : state.phase === "playing" && state.trick.leaderId !== 0;
 
     if (!isAiBidTurn && !isAiTrumpTurn && !isAiPlayTurn) return;
+    // اختيار البوت للحكم يُحسب ويُعلن أولًا، ثم يُرسل بعد مهلة قصيرة
+    // ليراه اللاعب مظللًا على الشاشة — نفس القرار، بلا أي تغيير شبكي.
+    if (isAiTrumpTurn) {
+      const playerId = state.bidding.highestBidder as 1 | 2 | 3;
+      const suit = chooseAiTrump(state.players[playerId].hand, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId);
+      setPendingTrump({ suit, playerId });
+      const speedFactor = settings.animationSpeed === "هادئة" ? 1.24 : settings.animationSpeed === "سريعة" ? 0.74 : 1;
+      const revealTimer = setTimeout(() => {
+        setPendingTrump(null);
+        dispatch({ type: "TRUMP", playerId, suit });
+      }, TRUMP_REVEAL_DELAY_MS * speedFactor);
+      return () => {
+        clearTimeout(revealTimer);
+        setPendingTrump(null);
+      };
+    }
     const timeout = setTimeout(() => {
       if (isAiBidTurn) {
         const playerId = state.bidding.currentPlayer as 1 | 2 | 3;
         const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId);
         dispatch({ type: "BID", playerId, bid });
-      }
-      if (isAiTrumpTurn) {
-        const playerId = state.bidding.highestBidder as 1 | 2 | 3;
-        dispatch({ type: "TRUMP", playerId, suit: chooseAiTrump(state.players[playerId].hand, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId) });
       }
       if (isAiPlayTurn) {
         const lastPlayer = state.trick.plays.length > 0 ? state.trick.plays.at(-1)!.playerId : state.trick.leaderId;
@@ -259,6 +275,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     () => ({
       state,
       settings,
+      pendingTrump,
       startMatch: () => {
         feedback();
         sounds.playShuffle();
@@ -320,7 +337,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       },
       applyNetworkState: (nextState) => dispatch({ type: "NETWORK_STATE", state: nextState }),
     }),
-    [feedback, settings, sounds, state],
+    [feedback, settings, sounds, state, pendingTrump],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;

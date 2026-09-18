@@ -9,6 +9,7 @@ import {
   isBidFeedbackVisible,
 } from "../lib/tarneeb/bid-feedback";
 import { getHandStrengths } from "../lib/tarneeb/engine";
+import { TRUMP_REVEAL_DELAY_MS } from "../lib/tarneeb/trump-reveal";
 import { getTabBarMetrics, isGamePhase } from "../lib/tarneeb/tab-bar";
 import type { GamePhase } from "../lib/tarneeb/types";
 
@@ -130,6 +131,43 @@ describe("F: محتوى الحدث (لاعب + قيمة + حكم)", () => {
       trumpSuit: "hearts",
     });
     expect(events[0].trumpSuit).toBe("hearts");
+  });
+});
+
+describe("J: إظهار اختيار الخصم للحكم قبل انتقال الطور", () => {
+  it("المهلة ثابت واحد = 1000ms", () => {
+    expect(TRUMP_REVEAL_DELAY_MS).toBe(1000);
+  });
+
+  it("السياق يحسب الاختيار أولًا ثم يرسله بعد المهلة (لا إرسال فوري)", () => {
+    const src = readFileSync(join(process.cwd(), "lib/tarneeb/game-context.tsx"), "utf8");
+    const trumpBlock = src.slice(src.indexOf("if (isAiTrumpTurn) {"), src.indexOf("const timeout = setTimeout"));
+    // الحساب والإعلان قبل المؤقت، والإرسال داخله.
+    expect(trumpBlock).toContain("chooseAiTrump");
+    expect(trumpBlock).toContain("setPendingTrump({ suit, playerId })");
+    expect(trumpBlock).toContain("TRUMP_REVEAL_DELAY_MS");
+    expect(trumpBlock).toContain('dispatch({ type: "TRUMP", playerId, suit })');
+    expect(trumpBlock.indexOf("setPendingTrump({ suit, playerId })")).toBeLessThan(
+      trumpBlock.indexOf('dispatch({ type: "TRUMP"'),
+    );
+    // تنظيف يمنع التعليق: إلغاء المؤقت وتصفير المعلن.
+    expect(trumpBlock).toContain("clearTimeout(revealTimer)");
+  });
+
+  it("شاشة الحكم تظلل النوع المختار وتعلن الاسم", () => {
+    const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
+    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult()"));
+    expect(trumpSection).toContain("game.pendingTrump");
+    expect(trumpSection).toContain("revealedSuit === suit && styles.suitButtonSelected");
+    expect(trumpSection).toContain("اختار");
+    expect(trumpSection).toContain("suitButtonSelected");
+    expect(trumpSection).toContain("trumpRevealText");
+  });
+
+  it("GameContextValue يعرّض pendingTrump للمكونات", () => {
+    const src = readFileSync(join(process.cwd(), "lib/tarneeb/game-context.tsx"), "utf8");
+    expect(src).toContain("pendingTrump: PendingTrumpChoice | null");
+    expect(src).toContain("pendingTrump,");
   });
 });
 
