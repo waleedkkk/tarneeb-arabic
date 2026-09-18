@@ -90,6 +90,21 @@ export function suitStrength(hand: Card[], suit: Suit) {
   return { suit, count: cards.length, highCount: highCards.length, score, bars, label };
 }
 
+/**
+ * قوة الأنواع الأربع ليد ثابتة المرجع: نتيجة مخزنة بمفتاح مرجع المصفوفة
+ * نفسه، لأن أوراق اللاعب لا تتغير أثناء المزايدة — فيُعاد استخدام نفس
+ * الكائن عبر كل re-render بدل إعادة الحساب والترتيب.
+ */
+const handStrengthsCache = new WeakMap<Card[], ReturnType<typeof suitStrength>[]>();
+
+export function getHandStrengths(hand: Card[]): ReturnType<typeof suitStrength>[] {
+  const cached = handStrengthsCache.get(hand);
+  if (cached) return cached;
+  const strengths = SUITS.map((suit) => suitStrength(hand, suit));
+  handStrengthsCache.set(hand, strengths);
+  return strengths;
+}
+
 export function createDeck(): Card[] {
   return SUITS.flatMap((suit) => RANKS.map((rank) => ({ id: `${suit}-${rank}`, suit, rank })));
 }
