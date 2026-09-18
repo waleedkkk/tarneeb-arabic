@@ -91,6 +91,39 @@ export function transcriptLineCount(): number {
   return lines.length;
 }
 
+/** مفتاح التفعيل اليدوي لزر السجل (إنتاج: عبر ?transcript=1 مرة واحدة). */
+export const TRANSCRIPT_FLAG_KEY = "tarneeb_dev_transcript";
+
+/** قرار نقي قابل للاختبار: هل يظهر زر السجل؟ */
+export function shouldShowTranscriptButton(
+  isDevBuild: boolean,
+  urlSearch: string | null,
+  storedFlag: string | null,
+): boolean {
+  if (isDevBuild) return true;
+  if (storedFlag === "1") return true;
+  if (urlSearch !== null && urlSearch.includes("transcript=1")) return true;
+  return false;
+}
+
+/** فحص المتصفح (آمن SSR) + حفظ التفعيل اليدوي للمستقبل. */
+export function isTranscriptEnabled(): boolean {
+  if (typeof __DEV__ !== "undefined" && __DEV__) return true;
+  if (typeof window === "undefined") return false;
+  try {
+    const search: string | null =
+      typeof window.location?.search === "string" ? window.location.search : null;
+    const stored = window.localStorage.getItem(TRANSCRIPT_FLAG_KEY);
+    const enabled = shouldShowTranscriptButton(false, search, stored);
+    if (enabled && stored !== "1") {
+      window.localStorage.setItem(TRANSCRIPT_FLAG_KEY, "1");
+    }
+    return enabled;
+  } catch {
+    return false;
+  }
+}
+
 /** نص السجل الكامل للنسخ — مع ترويسة المباراة واللاعبين والنتيجة. */
 export function exportTranscript(state: MatchState): string {
   const players = state.players

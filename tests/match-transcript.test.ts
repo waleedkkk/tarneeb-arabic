@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   exportTranscript,
   recordTranscriptBubble,
+  shouldShowTranscriptButton,
   syncTranscriptGame,
   transcriptLineCount,
 } from "../lib/tarneeb/match-transcript";
@@ -127,8 +128,7 @@ describe("مسجل سجل المباراة (تطوير)", () => {
     expect(transcriptLineCount()).toBe(1);
   });
 
-  it("ملخص نهاية الجولة يُسجل مرة واحدة", () => {
-    const summary = {
+  it("ملخص نهاية الجولة يُسجل مرة واحدة", () => {    const summary = {
       bid: 9,
       bidderTeam: 0 as const,
       madeContract: true,
@@ -140,5 +140,16 @@ describe("مسجل سجل المباراة (تطوير)", () => {
     const text = exportTranscript(baseState());
     expect(text.match(/نهاية الجولة/g)?.length).toBe(1);
     expect(text).toContain("تحقق");
+  });
+});
+
+describe("بوابة زر السجل", () => {
+  it("تطوير دائمًا، وإنتاج برابط أو علم محفوظ فقط", () => {
+    expect(shouldShowTranscriptButton(true, null, null)).toBe(true);
+    expect(shouldShowTranscriptButton(false, null, null)).toBe(false);
+    expect(shouldShowTranscriptButton(false, "?transcript=1", null)).toBe(true);
+    expect(shouldShowTranscriptButton(false, "?foo=bar", null)).toBe(false);
+    expect(shouldShowTranscriptButton(false, null, "1")).toBe(true);
+    expect(shouldShowTranscriptButton(false, null, "0")).toBe(false);
   });
 });

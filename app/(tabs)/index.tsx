@@ -12,14 +12,10 @@ import { GameTable } from "@/components/tarneeb/table";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import * as Clipboard from "expo-clipboard";
-import { exportTranscript, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
-import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
+import { exportTranscript, isTranscriptEnabled, transcriptLineCount } from "@/lib/tarneeb/match-transcript";import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 import { getBidGridLayout, getStrengthColumns, getSuitButtonSize } from "@/lib/tarneeb/responsive-layout";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
-
-// زر تطوير مؤقت فقط: لا يظهر في نسخ الإنتاج إطلاقًا.
-const isDevBuild = typeof __DEV__ !== "undefined" && __DEV__;
 
 export default function GameScreen() {
   const game = useGame();
@@ -42,6 +38,11 @@ export default function GameScreen() {
   useEffect(() => {
     if (!hasPlayableSeats) game.exitMatch();
   }, [game, hasPlayableSeats]);
+
+  useEffect(() => {
+    // تفعيل مبكر لزر سجل التطوير من رابط ?transcript=1 (يُحفظ للمستقبل).
+    isTranscriptEnabled();
+  }, []);
 
   if (isNetworkMatch && room.status === "error") return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
   if (!hasPlayableSeats) return <StateRecoveryScreen />;
@@ -361,11 +362,21 @@ function RoundResult() {
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة اللعب مباشرة" activeOpacity={0.82} disabled={!canRestart} onPress={restart} style={[styles.roundShortcut, styles.roundShortcutReplay, !canRestart && styles.roundShortcutDisabled]}><Text style={styles.roundShortcutIcon}>↻</Text><View><Text style={styles.roundShortcutTitle}>إعادة اللعب</Text><Text style={styles.roundShortcutHint}>{canRestart ? "مباراة جديدة فورًا" : "للمضيف فقط"}</Text></View></TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="خروج سريع من المباراة" activeOpacity={0.82} onPress={() => setExitConfirmationVisible(true)} style={[styles.roundShortcut, styles.roundShortcutExit]}><Text style={styles.roundShortcutIcon}>⌂</Text><View><Text style={styles.roundShortcutTitle}>خروج سريع</Text><Text style={styles.roundShortcutHint}>العودة للرئيسية</Text></View></TouchableOpacity>
         </View>
-        {isDevBuild && <DevTranscriptButton />}
+        <DevTranscriptGate />
       </ScrollView>
       <Modal transparent visible={exitConfirmationVisible} animationType="fade" onRequestClose={() => setExitConfirmationVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} /><View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>إنهاء المباراة؟</Text><Text style={styles.gameMenuDescription}>{isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}</Text><View style={styles.confirmationButtons}><TouchableOpacity activeOpacity={0.82} onPress={() => setExitConfirmationVisible(false)} style={styles.confirmationCancel}><Text style={styles.confirmationCancelText}>إلغاء</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={exit} style={styles.confirmationDestructive}><Text style={styles.confirmationDestructiveText}>إنهاء المباراة</Text></TouchableOpacity></View></View></View></Modal>
     </SafeAreaView>
   );
+}
+
+/** بوابة زر السجل: تطوير دائمًا، أو إنتاج بعد تفعيل ?transcript=1 (تُفحص عند التركيب لتفادي hydration mismatch). */
+function DevTranscriptGate() {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    setEnabled(isTranscriptEnabled());
+  }, []);
+  if (!enabled) return null;
+  return <DevTranscriptButton />;
 }
 
 /** زر تطوير مؤقت: نسخ سجل المباراة (مزايدات + لمّات + حوار) للمشاركة والتحليل. */
