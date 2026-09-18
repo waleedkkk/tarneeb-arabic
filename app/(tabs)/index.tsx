@@ -9,7 +9,7 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
-import { TRUMP_FEEDBACK_DURATION_MS, deriveTrumpFeedbackEvent, type TrumpFeedbackEvent, type TrumpFeedbackSeen } from "@/lib/tarneeb/trump-feedback";
+import { BID_FEEDBACK_DURATION_MS, deriveBidFeedbackEvents, type BidFeedbackEvent } from "@/lib/tarneeb/bid-feedback";
 import type { MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
@@ -60,23 +60,19 @@ export default function GameScreen() {
     isTranscriptEnabled();
   }, []);
 
-  // تنبيه اختيار الحكم يعيش فوق مبدّل الأطوار: الاختيار يبدّل الطور فورًا
-  // (حكم ← لعب)، فلو كان داخل شاشة الحكم لاختفى لحظة ظهوره.
-  let content: ReactNode;
-  if (isNetworkMatch && room.status === "error") content = <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
-  else if (!hasPlayableSeats) content = <StateRecoveryScreen />;
-  else if (state.phase === "home") content = <><Home onStart={game.startMatch} onLocal={() => setRoomSheetVisible(true)} /><LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} /></>;
-  else if (state.phase === "bidding") content = <Bidding />;
-  else if (state.phase === "trump") content = <TrumpSelection />;
-  else if (state.phase === "roundResult") content = <RoundResult />;
-  else content = (
+  if (isNetworkMatch && room.status === "error") return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
+  if (!hasPlayableSeats) return <StateRecoveryScreen />;
+  if (state.phase === "home") return <><Home onStart={game.startMatch} onLocal={() => setRoomSheetVisible(true)} /><LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} /></>;
+  if (state.phase === "bidding") return <Bidding />;
+  if (state.phase === "trump") return <TrumpSelection />;
+  if (state.phase === "roundResult") return <RoundResult />;
+
+  return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
       <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} cardBackPattern={game.settings.cardBackPattern} cardFaceTheme={game.settings.cardFaceTheme} tableTheme={game.settings.tableTheme} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} />
       {state.phase === "trickResult" && <TrickResultOverlay state={state} onNext={isNetworkMatch ? room.requestNextTrick : game.nextTrick} canAdvance={!isNetworkMatch || room.role === "host"} />}
     </SafeAreaView>
   );
-
-  return <>{content}<TrumpFeedbackToast /></>;
 }
 
 function StateRecoveryScreen() {
@@ -191,6 +187,7 @@ function Bidding() {
   const bidLayout = getBidGridLayout(width);
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
+      <BidFeedbackToast />
       <ScrollView style={styles.formScroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 34) }]}>
         <RoundHeader round={state.round} label="المزايدة" action={<View style={styles.headerActionRow}><MatchLogButton compact /><MatchActions /></View>} />
         <View style={styles.biddingStatusCard}>
@@ -445,44 +442,43 @@ function PrimaryButton({ label, onPress, large = false }: { label: string; onPre
 }
 
 /**
- * تنبيه اختيار الخصم للحكم: يظهر مرة واحدة عند انتقال الحكم من غير
- * معروف إلى نوع يختاره لاعب غير بشري، ثم يختفي تلقائيًا بعد
- * TRUMP_FEEDBACK_DURATION_MS. event-driven عبر آخر قيمة شوهدت:
- * نفس القيمة (re-render/إعادة اتصال) لا تولّد حدثًا، وأول مشاهدة صامتة.
+ * تنبيه مزايدة الخصم: يظهر لحدث جديد واحد فقط من لاعب غير بشري، ثم يختفي
+ * تلقائيًا بعد BID_FEEDBACK_DURATION_MS. event-driven عبر بصمة المصفوفة:
+ * نفس المحتوى (re-render/إعادة اتصال) لا يولّد حدثًا، وأول مشاهدة صامتة.
  */
-function TrumpFeedbackToast() {
+function BidFeedbackToast() {
   const { state } = useGame();
-  const lastSeenRef = useRef<TrumpFeedbackSeen | null>(null);
-  const [feedback, setFeedback] = useState<TrumpFeedbackEvent | null>(null);
+  const lastSignatureRef = useRef("");
+  const [feedback, setFeedback] = useState<BidFeedbackEvent | null>(null);
 
   useEffect(() => {
-    const { seen, event } = deriveTrumpFeedbackEvent(lastSeenRef.current, {
+    const { signature, events } = deriveBidFeedbackEvents(lastSignatureRef.current, {
       matchId: state.matchId,
       round: state.round,
+      bids: state.bidding.bids,
+      players: state.players,
       trumpSuit: state.bidding.trumpSuit,
-      bidder: state.bidding.highestBidder === null
-        ? null
-        : state.players[state.bidding.highestBidder] ?? null,
     });
-    lastSeenRef.current = seen;
-    if (!event) return;
-    setFeedback(event);
+    lastSignatureRef.current = signature;
+    if (events.length === 0) return;
+    const latest = events[events.length - 1];
+    setFeedback(latest);
     const timer = setTimeout(() => {
-      setFeedback((current) => (current && current.key === event.key ? null : current));
-    }, TRUMP_FEEDBACK_DURATION_MS);
+      setFeedback((current) => (current && current.key === latest.key ? null : current));
+    }, BID_FEEDBACK_DURATION_MS);
     return () => clearTimeout(timer);
-  }, [state.bidding.trumpSuit, state.bidding.highestBidder, state.players, state.matchId, state.round]);
+  }, [state.bidding.bids, state.matchId, state.players, state.round, state.bidding.trumpSuit]);
 
   if (!feedback) return null;
   return (
-    <View pointerEvents="none" style={styles.trumpToast} accessibilityRole="alert" accessibilityLabel={`${feedback.playerName} اختار ${suitName(feedback.trumpSuit)}`}>
-      <View style={styles.trumpToastAvatar}>
-        <Text style={styles.trumpToastAvatarText}>{feedback.playerName.slice(0, 1)}</Text>
+    <View pointerEvents="none" style={styles.bidToast} accessibilityRole="alert" accessibilityLabel={`${feedback.playerName} ${feedback.bid === null ? "مرّر" : `طلب ${feedback.bid}`}`}>
+      <View style={styles.bidToastAvatar}>
+        <Text style={styles.bidToastAvatarText}>{feedback.playerName.slice(0, 1)}</Text>
       </View>
-      <View style={styles.trumpToastTexts}>
-        <Text style={styles.trumpToastName} numberOfLines={1}>{feedback.playerName}</Text>
-        <Text style={styles.trumpToastBid}>
-          اختار {suitName(feedback.trumpSuit)} <Text style={[styles.trumpToastBid, (feedback.trumpSuit === "hearts" || feedback.trumpSuit === "diamonds") && styles.trumpToastRed]}>{suitSymbol(feedback.trumpSuit)}</Text>
+      <View style={styles.bidToastTexts}>
+        <Text style={styles.bidToastName} numberOfLines={1}>{feedback.playerName}</Text>
+        <Text style={styles.bidToastBid}>
+          {feedback.bid === null ? "مرّر" : `طلب ${feedback.bid}${feedback.trumpSuit ? ` ${suitSymbol(feedback.trumpSuit)}` : ""}`}
         </Text>
       </View>
     </View>
@@ -623,13 +619,12 @@ const styles = StyleSheet.create({
   sectionTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   sectionText: { color: APP_COLORS.mint, textAlign: "right", fontSize: 12, marginTop: 2, writingDirection: "rtl" },
   bidGrid: { width: "100%", alignSelf: "stretch", flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 10, justifyContent: "center", gap: 8 },
-  trumpToast: { position: "absolute", top: 8, left: 20, right: 20, zIndex: 30, elevation: 6, flexDirection: arabicRow(), alignItems: "center", gap: 10, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: APP_COLORS.pine, borderWidth: 1.5, borderColor: APP_COLORS.gold, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
-  trumpToastAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,248,231,0.14)", borderWidth: 1.5, borderColor: APP_COLORS.goldPale, alignItems: "center", justifyContent: "center" },
-  trumpToastAvatarText: { color: APP_COLORS.cream, fontSize: 19, fontWeight: "900" },
-  trumpToastTexts: { flex: 1, alignItems: "flex-end" },
-  trumpToastName: { color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
-  trumpToastBid: { color: APP_COLORS.cream, fontSize: 17, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 1, writingDirection: "rtl" },
-  trumpToastRed: { color: APP_COLORS.dangerSoft },
+  bidToast: { position: "absolute", top: 8, left: 20, right: 20, zIndex: 30, elevation: 6, flexDirection: arabicRow(), alignItems: "center", gap: 10, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: APP_COLORS.pine, borderWidth: 1.5, borderColor: APP_COLORS.gold, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  bidToastAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,248,231,0.14)", borderWidth: 1.5, borderColor: APP_COLORS.goldPale, alignItems: "center", justifyContent: "center" },
+  bidToastAvatarText: { color: APP_COLORS.cream, fontSize: 19, fontWeight: "900" },
+  bidToastTexts: { flex: 1, alignItems: "flex-end" },
+  bidToastName: { color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
+  bidToastBid: { color: APP_COLORS.cream, fontSize: 17, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 1, writingDirection: "rtl" },
   numberButton: { width: 56, height: 48, borderRadius: 13, backgroundColor: APP_COLORS.cream, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: APP_COLORS.gold, elevation: 4, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
   numberButtonDisabled: { backgroundColor: "rgba(255,248,231,0.2)", borderColor: "rgba(255,248,231,0.25)", elevation: 0 },
   numberText: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
