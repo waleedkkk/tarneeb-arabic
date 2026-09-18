@@ -4,7 +4,7 @@ import {
   evaluateBidMoment,
   evaluateTrickMoment,
   resetChatDirector,
-} from "../lib/tarneeb/chat-director";
+} from "../lib/tarneeb/chat";
 import { createHomeState, createRound } from "../lib/tarneeb/engine";
 import type { Card, ResolvedTrick, Seat } from "../lib/tarneeb/types";
 

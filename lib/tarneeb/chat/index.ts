@@ -1,0 +1,69 @@
+/**
+ * المخرج المركزي للحوارات (Chat Director) — نقطة الدخول الموحدة.
+ * القرار: حدث → سياق → أهمية → شخصية → هل يتكلم؟ → فئة → متكلم → سطر.
+ * يعمل محليًا بالكامل (مكتبة + قواعد، بلا LLM)، وخفيف (حسابات O(1)).
+ *
+ * قواعد الصمت مقدسة: الأحداث العادية لا تنتج فقاعات. التبريد يُقاس
+ * بعدد الأحداث (حتمي وقابل للاختبار)، لا بالزمن.
+ */
+export {
+  CHAT_TUNING,
+  levelForImportance,
+  memory,
+  playerPersonaOf,
+  resetChatDirector,
+  syncLifecycle,
+  type DirectorResult,
+  type DirectorRng,
+} from "./state";
+export {
+  buildTrickContext,
+  calculateImportance,
+  contractPressureBonus,
+  trickKeyOf,
+} from "./context";
+export {
+  banterReasonScore,
+  candidateSpeakers,
+  eventBonusFor,
+  pickMoodFor,
+  primaryCategoryFor,
+  recencyPenaltyFor,
+  traitRelevanceFor,
+  type SpeakerCandidate,
+} from "./speakers";
+export {
+  deriveReplyIntent,
+  deriveReplyIntents,
+  eligibleSpeakerName,
+  openerIntentFor,
+  REPLY_CATEGORY_MAP,
+  REPLYABLE_CATEGORIES,
+  selectDialogueLine,
+  registerSpokenTurn,
+  type LineSelection,
+} from "./lines";
+export {
+  commitSpokenLine,
+  evaluateBidMoment,
+  evaluateTrickMoment,
+  isCallbackActive,
+  type BidMomentInput,
+  type TrickMomentInput,
+} from "./moments";
+export {
+  buildEmojiContext,
+  calculateEmojiImportance,
+  candidateSpeakersForEmoji,
+  evaluateEmojiMoment,
+  type EmojiMomentInput,
+} from "./social";
+export {
+  commitBanterReply,
+  revalidateBanterTicket,
+  revalidateEmojiTicket,
+  scheduleBanterReply,
+  scheduleEmojiReaction,
+  type BanterTicket,
+  type EmojiTicket,
+} from "./tickets";

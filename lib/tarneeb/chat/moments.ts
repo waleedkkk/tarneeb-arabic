@@ -1,0 +1,243 @@
+/**
+ * لحظات اللعب: تقييم اللمّة والمزايدة عبر البوابة المركزية الكاملة.
+ */
+import { teamOf } from "../engine";
+import { getPersonalityProfile, speechThresholdFor } from "../persona-dialogue";
+import type { ChatLevel, DialogueCategory } from "../chat-types";
+import type { MatchState, ResolvedTrick, Seat } from "../types";
+import {
+  CHAT_TUNING,
+  levelForImportance,
+  memory,
+  playerPersonaOf,
+  syncLifecycle,
+  type DirectorResult,
+  type DirectorRng,
+} from "./state";
+import { buildTrickContext, calculateImportance } from "./context";
+import {
+  candidateSpeakers,
+  eventBonusFor,
+  pickMoodFor,
+  primaryCategoryFor,
+  recencyPenaltyFor,
+  traitRelevanceFor,
+} from "./speakers";
+import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./lines";
+
+export interface TrickMomentInput {
+  state: MatchState;
+  lastTrick: ResolvedTrick;
+  /** اسم حساب البشري (اختياري) — للمخاطبة عند استهدافه، وإلا يُستبعد سطر الاسم. */
+  humanName?: string;
+}
+
+export interface BidMomentInput {
+  state: MatchState;
+  bidderId: Seat;
+  bid: number;
+  humanName?: string;
+}
+
+/** تقييم لحظة لمّة: القرار الكامل (صمت افتراضيًا، كلام للمهم فقط). */
+export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = Math.random): DirectorResult {
+  syncLifecycle(input.state);
+  memory.clock += 1;
+  const silent = (importance: number, level: ChatLevel): DirectorResult => ({
+    shouldSpeak: false,
+    importance,
+    level,
+    category: null,
+    mood: null,
+    speaker: null,
+    target: null,
+    intent: null,
+    text: null,
+  });
+
+  const ctx = buildTrickContext(input.state, input.lastTrick);
+  const importance = calculateImportance(ctx);
+  const level = levelForImportance(importance);
+  memory.lastGameEvent = { clock: memory.clock, importance };
+  closeThreadOnBigEvent(level);
+  if (level === "LOW") return silent(importance, level);
+
+  const isEpic = level === "EPIC";
+  if (!isEpic && memory.clock - memory.lastGlobalBubble < CHAT_TUNING.globalCooldownEvents) {
+    return silent(importance, level);
+  }
+
+  const scored = candidateSpeakers(ctx, input.state)
+    .map((candidate) => {
+      const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
+      const threshold = speechThresholdFor(profile);
+      const category = primaryCategoryFor(ctx, candidate.role);
+      const speakerCool = memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000);
+      const categoryCool = memory.clock - (memory.lastCategoryEvent[category] ?? -1000);
+      const passes =
+        importance >= threshold &&
+        (isEpic || speakerCool >= CHAT_TUNING.speakerCooldownEvents) &&
+        (isEpic || categoryCool >= CHAT_TUNING.categoryCooldownEvents);
+      return {
+        candidate,
+        profile,
+        category,
+        passes,
+        score:
+          profile.chatFrequency +
+          (profile.preferredCategories.includes(category) ? 2 : 0) +
+          traitRelevanceFor(profile, category) +
+          eventBonusFor(candidate.seat, candidate.role, ctx, profile) -
+          // وخزة الخصم على لعبة بشرية بفرصة مخفضة — الشريك أولًا دائمًا.
+          (candidate.role === "opponent" && ctx.trick.winnerIsHuman ? 1.5 : 0) -
+          recencyPenaltyFor(speakerCool),
+        rest: speakerCool,
+      };
+    })
+    .filter((entry) => entry.passes)
+    .sort((a, b) => b.score - a.score || a.candidate.seat - b.candidate.seat);
+
+  let chosen = scored[0];
+  if (!chosen && isEpic) {
+    // الملحمي يختار الأقل حداثة ممن يجتاز العتبة (لا يكسر تناوب المتكلمين).
+    const fallback = candidateSpeakers(ctx, input.state)
+      .map((candidate) => {
+        const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
+        return {
+          candidate,
+          profile,
+          category: primaryCategoryFor(ctx, candidate.role),
+          score: profile.chatFrequency,
+          rest: memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000),
+        };
+      })
+      .filter((entry) => importance >= speechThresholdFor(entry.profile))
+      .sort((a, b) => b.rest - a.rest || a.candidate.seat - b.candidate.seat)[0];
+    if (fallback) chosen = { ...fallback, passes: true };
+  }
+  if (!chosen) return silent(importance, level);
+
+  const personaId = playerPersonaOf(input.state, chosen.candidate.seat);
+  const mood = pickMoodFor(chosen.profile, chosen.category, importance);
+  // المخاطَب الافتراضي: الشريك (بشريًا كان أو بوتًا) — كلام الطاولة ودي.
+  const targetSeat = ((chosen.candidate.seat + 2) % 4) as Seat;
+  const isTargetHuman = input.state.players[targetSeat]?.isHuman === true;
+  const speakerName = eligibleSpeakerName(isTargetHuman, input.humanName, rng, 0.35);
+  const line = selectDialogueLine({
+    personaId,
+    category: chosen.category,
+    mood,
+    importance,
+    recentTexts: memory.recentTexts,
+    rng,
+    speakerName,
+    callbackActive: isCallbackActive(input.state, importance),
+  });
+  if (!line) return silent(importance, level);
+
+  commitSpokenLine(chosen.candidate.seat, chosen.category, line.text, input.state.round);
+  return {
+    shouldSpeak: true,
+    importance,
+    level,
+    category: chosen.category,
+    mood,
+    speaker: chosen.candidate.seat,
+    target: targetSeat,
+    intent: openerIntentFor(chosen.category),
+    text: line.text,
+    emoji: line.emoji,
+  };
+}
+
+/** تقييم لحظة مزايدة عالية: شريك الطالب يعلق فقط. */
+export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math.random): DirectorResult {
+  syncLifecycle(input.state);
+  memory.clock += 1;
+  const silent: DirectorResult = {
+    shouldSpeak: false,
+    importance: 0,
+    level: "LOW",
+    category: null,
+    mood: null,
+    speaker: null,
+    target: null,
+    intent: null,
+    text: null,
+  };
+  const silentWith = (value: number): DirectorResult => ({ ...silent, importance: value });
+  if (input.bid < 9) {
+    memory.lastGameEvent = { clock: memory.clock, importance: 0 };
+    return silentWith(0);
+  }
+  const importance = input.bid >= 12 ? 60 : input.bid >= 10 ? 45 : 35;
+  memory.lastGameEvent = { clock: memory.clock, importance };
+  closeThreadOnBigEvent(levelForImportance(importance));
+  const bidderTeam = teamOf(input.bidderId);
+  const partnerSeat = bidderTeam === 0 ? (input.bidderId === 0 ? 2 : 0) : input.bidderId === 1 ? 3 : 1;
+  const partner = input.state.players[partnerSeat];
+  if (!partner || partner.isHuman || !partner.personaId) return silentWith(importance);
+  const personaId = String(partner.personaId);
+  const profile = getPersonalityProfile(personaId);
+  if (importance < speechThresholdFor(profile)) return silentWith(importance);
+  const isEpic = importance >= CHAT_TUNING.epicImportance;
+  if (!isEpic && memory.clock - memory.lastGlobalBubble < CHAT_TUNING.globalCooldownEvents) return silentWith(importance);
+  if (memory.clock - (memory.lastSpeakerEvent[partnerSeat] ?? -1000) < CHAT_TUNING.speakerCooldownEvents && !isEpic) {
+    return silentWith(importance);
+  }
+  const mood = pickMoodFor(profile, "contract", importance);
+  const isTargetHuman = input.state.players[input.bidderId]?.isHuman === true;
+  const speakerName = eligibleSpeakerName(isTargetHuman, input.humanName, rng, 0.35);
+  const line = selectDialogueLine({ personaId, category: "contract", mood, importance, recentTexts: memory.recentTexts, rng, speakerName, callbackActive: isCallbackActive(input.state, importance) });
+  if (!line) return silentWith(importance);
+  commitSpokenLine(partnerSeat, "contract", line.text, input.state.round);
+  return {
+    shouldSpeak: true,
+    importance,
+    level: levelForImportance(importance),
+    category: "contract",
+    mood,
+    speaker: partnerSeat,
+    target: input.bidderId,
+    intent: openerIntentFor("contract"),
+    text: line.text,
+    emoji: line.emoji,
+  };
+}
+
+/**
+ * توثيق فقاعة صادرة: تبريد عام/متكلم/فئة + سجل النصوص + ذاكرة الموضوع.
+ * تذاكر الإيموجي توثّق لحظة الإظهار (لا لحظة القرار) حتى لا تكبح أحداث اللعب.
+ */
+export function commitSpokenLine(
+  speaker: number,
+  category: string,
+  text: string,
+  round?: number | null,
+): void {
+  memory.lastGlobalBubble = memory.clock;
+  memory.lastSpeakerEvent[speaker] = memory.clock;
+  memory.lastCategoryEvent[category] = memory.clock;
+  memory.recentTexts.push(text);
+  if (memory.recentTexts.length > CHAT_TUNING.historySize) {
+    memory.recentTexts.splice(0, memory.recentTexts.length - CHAT_TUNING.historySize);
+  }
+  if (round !== undefined && round !== null) {
+    memory.lastTopic = { category: category as DialogueCategory, clock: memory.clock, round };
+  }
+}
+
+/** هل ذاكرة الموضوع حية؟ (نفس الجولة + حديثة + لحظة تستحق الاستدعاء). */
+export function isCallbackActive(state: MatchState, importance: number): boolean {
+  const topic = memory.lastTopic;
+  if (!topic || importance >= 60) return false;
+  if (topic.round !== state.round) return false;
+  return memory.clock - topic.clock <= CHAT_TUNING.callbackTtlClocks;
+}
+
+/** حدث لعب كبير يقطع أي مزاح مفتوح — اللعب أولًا دائمًا. */
+function closeThreadOnBigEvent(level: ChatLevel): void {
+  if ((level === "HIGH" || level === "EPIC") && memory.thread !== null) {
+    memory.thread = null;
+  }
+}

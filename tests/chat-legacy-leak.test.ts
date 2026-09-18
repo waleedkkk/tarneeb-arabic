@@ -9,7 +9,7 @@ import {
   resetChatDirector,
   scheduleBanterReply,
   selectDialogueLine,
-} from "../lib/tarneeb/chat-director";
+} from "../lib/tarneeb/chat";
 import { getPersonaLibrary } from "../lib/tarneeb/persona-dialogue";
 import type { MatchState, Rank, ResolvedTrick, Seat, Suit } from "../lib/tarneeb/types";
 

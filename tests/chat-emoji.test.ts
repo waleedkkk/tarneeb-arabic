@@ -13,7 +13,7 @@ import {
   scheduleEmojiReaction,
   traitRelevanceFor,
   trickKeyOf,
-} from "../lib/tarneeb/chat-director";
+} from "../lib/tarneeb/chat";
 import type { MatchState, Rank, ResolvedTrick, Seat, Suit } from "../lib/tarneeb/types";
 
 const zero = () => 0;

@@ -1,0 +1,33 @@
+# ملاحظات المشروع
+
+## ملفات مؤرشفة (مشاكل محلولة — للقراءة التاريخية فقط)
+
+| الملف | المشكلة | الحل |
+|---|---|---|
+| [android-apk-identity-audit.md](archive/android-apk-identity-audit.md) | كانت إصلاحات التخطيط تبدو بلا أثر لاحتمال قِدم نسخة APK المثبتة. | تدقيق هوية أثبت تطابق الحزمة مع توحيد الإصدار اللاحق (1.0.24). |
+| [android-bidding-layout-root-cause.md](archive/android-bidding-layout-root-cause.md) | شبكة المزايدة ومروحة الورق مقصوصة على شاشات أندرويد القصيرة. | رُفضت نظرية CSS؛ السبب هامش سفلي مزدوج و`ScrollView` غير مربوط — أُصلح بـ`flex:1` وحشوة واحدة. |
+| [android-layout-comprehensive-audit.md](archive/android-layout-comprehensive-audit.md) | فروقات منهجية بين معاينة الويب وAPK عبر الشاشات. | تشخيص فقط بلا كود؛ غطته الإصلاحات اللاحقة وعقد `native-screen-layout`. |
+| [android-version-and-layout-fix.md](archive/android-version-and-layout-fix.md) | إصدارات أندرويد غير مميزة وتعريفات حشوة سفلية مبعثرة. | رفع الإصدار وإنشاء عقد `TAB_SCREEN_SAFE_EDGES` الموحد. |
+| [apk-layout-investigation.md](archive/apk-layout-investigation.md) | ازدحام مروحة الشريك وضغط يد اللاعب من لقطتي شاشة. | فرضية أولية تجاوزتها الإصلاحات اللاحقة. |
+| [bidding-fix-plan.md](archive/bidding-fix-plan.md) | اختفاء أزرار المزايدة 7-13 على أندرويد. | خطة سطور دقيقة نُفذت: إسقاط الحافة السفلية وحشوة `insets.bottom+34`. |
+| [bidding-numbers-missing-investigation.md](archive/bidding-numbers-missing-investigation.md) | نفس اختفاء أزرار المزايدة (تحقيق نهائي). | السبب هامش `SafeAreaView` مزدوج؛ الإصلاح بـ`useSafeAreaInsets` وارتفاع شريط التبويب. |
+| [card-fan-worklet-crash-fix.md](archive/card-fan-worklet-crash-fix.md) | انهيار APK عند إفلات البطاقة (`Object is not a function` داخل Worklet). | حُسبت العتبة في خيط JS مع `runOnJS`، مع اختبار انحدار. |
+| [dev-container-pipe-fix.md](archive/dev-container-pipe-fix.md) | حلقة موت الحاوية (ENOSPC من مراقبة inotify). | حذف `.cxx` وتقييد `watchFolders`/`blockList` وتثبيت Node 22. |
+| [diagnostic-log.md](archive/diagnostic-log.md) | الحاجة لربط أخطاء APK المرئية بالإصدار دون تسريب بيانات. | شاشة تشخيص محلية (آخر 30 سجلًا منقحًا) مع نسخ/مشاركة. |
+| [imported-android-gesture-rtl-fixes.md](archive/imported-android-gesture-rtl-fixes.md) | تعارض النقر/السحب على أندرويد الحقيقي و`forceRTL` يحتاج إعادة إنشاء النشاط. | `Gesture.Race` واحد مع `pressSignal` وإعادة تشغيل أصلية. |
+| [layout-diagnosis-before-change.md](archive/layout-diagnosis-before-change.md) | تشخيص تمهيدي لفروقات الويب/APK قبل أي تعديل. | نُفذت إصلاحاته (`flex:1/flexGrow:1` + اختبار انحدار). |
+| [local-room-connection-investigation.md](archive/local-room-connection-investigation.md) | انضمام رمز الغرفة صامت حتى المهلة بسبب `require` لوحدة ESM. | استيراد ديناميكي `await import()` مع حراس `socketRef/finishOnce`. |
+| [low-end-device-performance.md](archive/low-end-device-performance.md) | تقطيع على الأجهزة الضعيفة من إعادة رسم المؤقت والسحب. | سياق مؤقت منفصل وقيم Reanimated مشتركة و`memo`، مع اختبار عزل أداء. |
+| [rtl-native-fix.md](archive/rtl-native-fix.md) | المعاينة تستخدم `dir=rtl` بينما APK يحتاج `I18nManager` مع إعادة تشغيل. | `lib/rtl.ts` و`lib/rtl-style.ts` مع جزيرة `ltr` مقصودة للطاولة. |
+
+## وثائق حية
+
+وثائق تصميم مرجعية ما زالت سارية (لا تؤرشف):
+
+- [TARNEEB_BUILD_SPEC.md](TARNEEB_BUILD_SPEC.md) — وثيقة البناء الشاملة للمشروع.
+- [architecture-network-ai.md](architecture-network-ai.md) — بنية الشبكة المحلية والذكاء الاصطناعي (مع فجوات مرشحة للتطوير).
+- [account-sync.md](account-sync.md) — الحساب والمزامنة السحابية الاختيارية (المرحلة 2 مؤجلة موثقًا).
+- [persona-evolution.md](persona-evolution.md) — نظام التطور الذاتي للشخصيات.
+- [flexible-local-room.md](flexible-local-room.md) — عقد سلوك الغرفة المحلية المرنة.
+- [ai30-design-notes.md](ai30-design-notes.md) — ملاحظات AI 3.0 (فيها بنود متبقية).
+- [doc-build-notes.md](doc-build-notes.md) — حصاد ثوابت الوثيقة الشاملة (قائمة فحص غير مكتملة).

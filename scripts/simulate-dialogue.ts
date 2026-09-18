@@ -17,7 +17,7 @@ import {
   type BanterTicket,
   type DirectorResult,
   type DirectorRng,
-} from "../lib/tarneeb/chat-director";
+} from "../lib/tarneeb/chat";
 import { getAiPersona } from "../lib/tarneeb/personas";
 import type { MatchState, Rank, ResolvedTrick, Seat, Suit } from "../lib/tarneeb/types";
 

@@ -5,7 +5,7 @@ import { SpeechBubble } from "./speech-bubble";
 import { cardLabel, legalCards, suitSymbol } from "@/lib/tarneeb/engine";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
-import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat-director";
+import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat";
 import { recordTranscriptBubble, syncTranscriptGame } from "@/lib/tarneeb/match-transcript";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";

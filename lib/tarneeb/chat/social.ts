@@ -1,0 +1,218 @@
+/**
+ * المسار الاجتماعي: إيموجي اللاعب → قرار مركزي (لا مسار جانبي).
+ * القواعد: أهمية محدودة (أدنى من أحداث اللعب)، تبريد عام/متكلم/فئة واحد،
+ * انهيار الاندفاع، وأولوية حدث اللعب الأخير المهم على الاجتماعي.
+ */
+import { teamOf } from "../engine";
+import { getPersonalityProfile, getRoundTeamStatus, speechThresholdFor } from "../persona-dialogue";
+import type { ChatContext, DialogueCategory } from "../chat-types";
+import type { MatchState, Seat } from "../types";
+import {
+  CHAT_TUNING,
+  levelForImportance,
+  memory,
+  playerPersonaOf,
+  syncLifecycle,
+  type DirectorResult,
+  type DirectorRng,
+} from "./state";
+import { pickMoodFor, recencyPenaltyFor, type SpeakerCandidate } from "./speakers";
+import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./lines";
+import { isCallbackActive } from "./moments";
+
+export interface EmojiMomentInput {
+  state: MatchState;
+  emoji: string;
+  senderId: Seat;
+  humanName?: string;
+}
+
+/** سياق الإيموجي: حقيقة اللعبة الحالية + كتلة اجتماعية مستقلة عن اللمّة. */
+export function buildEmojiContext(state: MatchState, emoji: string, senderId: Seat): ChatContext {
+  const tricks = state.matchLog?.tricks ?? [];
+  const trickNumber = tricks.length;
+  const sender = state.players[senderId];
+  const senderTeam = sender ? (teamOf(senderId) as 0 | 1) : ((senderId % 2) as 0 | 1);
+  const highestBid = state.bidding.highestBid;
+  const bidderSeat = state.bidding.highestBidder;
+  const contract =
+    highestBid !== null && bidderSeat !== null
+      ? {
+          bidderTeam: teamOf(bidderSeat) as 0 | 1,
+          target: highestBid,
+          bidderTricks: state.tricksWon[teamOf(bidderSeat)] ?? 0,
+          defenderTricks: state.tricksWon[teamOf(bidderSeat) === 0 ? 1 : 0] ?? 0,
+          broken: false,
+          fulfilled: false,
+        }
+      : null;
+  if (contract) {
+    contract.broken = contract.defenderTricks >= 14 - contract.target;
+    contract.fulfilled = contract.bidderTricks >= contract.target;
+  }
+  const status = getRoundTeamStatus(state, senderTeam);
+  // منظور المرسل (لا منظور الفائز): تحقيق الخصم لعقده = خسارة لنا،
+  // وكسرنا لعقده = خبر سار هادئ لا حدث مفصلي.
+  const roundEvent: ChatContext["roundEvent"] = status.isContractBroken
+    ? senderTeam === contract?.bidderTeam
+      ? "contract-broken"
+      : "none"
+    : status.isContractFulfilled
+      ? senderTeam === contract?.bidderTeam
+        ? "contract-fulfilled"
+        : "losing"
+      : status.isTeamLosingRound
+        ? "losing"
+        : status.isTeamInCrisis
+          ? "crisis"
+          : "none";
+  return {
+    trickNumber,
+    totalTricksWon: 0,
+    tricksRemaining: Math.max(0, 13 - trickNumber),
+    scores: { team0: state.scores[0] ?? 0, team1: state.scores[1] ?? 0 },
+    contract,
+    trick: {
+      winnerSeat: senderId,
+      wasTrumpCut: false,
+      wasUnexpectedCut: false,
+      highCardCaptured: false,
+      winnerIsHuman: sender?.isHuman ?? senderId === 0,
+    },
+    gamePhase: trickNumber <= 4 ? "early" : trickNumber <= 9 ? "mid" : trickNumber <= 12 ? "late" : "decisive",
+    relationship: { speaker: senderId, isPartnerOfWinner: false, isOpponentOfWinner: false },
+    roundEvent,
+    social: {
+      emoji,
+      senderSeat: senderId,
+      senderIsHuman: sender?.isHuman ?? senderId === 0,
+      senderTeam,
+    },
+  };
+}
+
+/**
+ * أهمية اجتماعية 28-42: حدث اللعب المهم (60+) يعلوها دائمًا، لكن منحنى
+ * الاستجابة متدرج — المرح يرد مبكرًا، الدافئ عند الخسارة، والجاد (38)
+ * فقط في أقسى لحظة. +8 لتعاطف الخسارة، +6 للمراحل المتأخرة.
+ */
+export function calculateEmojiImportance(ctx: ChatContext): number {
+  let score = 28;
+  if (ctx.roundEvent === "losing" || ctx.roundEvent === "crisis") score += 8;
+  if (ctx.gamePhase === "late" || ctx.gamePhase === "decisive") score += 6;
+  return Math.max(0, Math.min(42, Math.round(score)));
+}
+
+/** مرشحو الرد الاجتماعي: شريك المرسل أولًا، ثم بقية مقاعد AI (لا رد ذاتي). */
+export function candidateSpeakersForEmoji(ctx: ChatContext, state: MatchState): SpeakerCandidate[] {
+  const sender = ctx.social?.senderSeat ?? 0;
+  const isAi = (seat: number) => seat !== sender && !state.players[seat]?.isHuman;
+  const seats = [0, 1, 2, 3].filter(isAi);
+  seats.sort((a, b) => {
+    const aPartner = a === (sender + 2) % 4 ? 0 : 1;
+    const bPartner = b === (sender + 2) % 4 ? 0 : 1;
+    return aPartner - bPartner || a - b;
+  });
+  return seats.slice(0, 3).map((seat) => ({ seat, role: "social" as const }));
+}
+
+/** تقييم لحظة إيموجي: نفس البوابة (تبريد عام/متكلم/فئة + سجل)، بلا ضمان رد. */
+export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = Math.random): DirectorResult {
+  syncLifecycle(input.state);
+  const silent = (importance: number): DirectorResult => ({
+    shouldSpeak: false,
+    importance,
+    level: levelForImportance(importance),
+    category: null,
+    mood: null,
+    speaker: null,
+    target: null,
+    intent: null,
+    text: null,
+  });
+
+  // انهيار الاندفاع: بلا حدث لعب بين الإيموجي وسابقه = نفس الدفقة → يُطوى.
+  // لا يستهلك ساعة (حدث غير مستقل)، والأحدث دائمًا هو المرشح.
+  if (memory.lastGameEvent.clock === memory.lastEmojiGameClock) return silent(0);
+  memory.clock += 1;
+  memory.lastEmojiGameClock = memory.lastGameEvent.clock;
+
+  const ctx = buildEmojiContext(input.state, input.emoji, input.senderId);
+  const importance = calculateEmojiImportance(ctx);
+  // أولوية اللعب: حدث لعب مهم للتو (HIGH+) يُسكت الاجتماعي مؤقتًا.
+  const recentGame = memory.lastGameEvent;
+  if (recentGame.importance >= 60 && memory.clock - recentGame.clock <= 2) {
+    return silent(importance);
+  }
+  if (memory.clock - memory.lastGlobalBubble < CHAT_TUNING.globalCooldownEvents) {
+    return silent(importance);
+  }
+
+  const category: DialogueCategory = "social";
+  const scored = candidateSpeakersForEmoji(ctx, input.state)
+    .map((candidate) => {
+      const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
+      const threshold = speechThresholdFor(profile);
+      const speakerCool = memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000);
+      const categoryCool = memory.clock - (memory.lastCategoryEvent[category] ?? -1000);
+      const isPartner = candidate.seat === (ctx.social!.senderSeat + 2) % 4;
+      // استمرارية بشرية: الإيموجي رد على خطاب موجه للمرسل → صاحبه أولى بالرد.
+      const thread = memory.thread;
+      const continuesThread =
+        thread !== null &&
+        thread.targetSeat === ctx.social!.senderSeat &&
+        candidate.seat === thread.lastSpeaker;
+      const passes =
+        importance >= threshold &&
+        speakerCool >= CHAT_TUNING.speakerCooldownEvents &&
+        categoryCool >= CHAT_TUNING.categoryCooldownEvents;
+      return {
+        candidate,
+        profile,
+        passes,
+        score:
+          profile.chatFrequency +
+          (isPartner ? 2 : 0) +
+          (continuesThread ? 2 : 0) +
+          profile.humor * 0.3 +
+          profile.excitement * 0.2 -
+          recencyPenaltyFor(speakerCool),
+      };
+    })
+    .filter((entry) => entry.passes)
+    .sort((a, b) => b.score - a.score || a.candidate.seat - b.candidate.seat);
+  const chosen = scored[0];
+  if (!chosen) return silent(importance);
+
+  const personaId = playerPersonaOf(input.state, chosen.candidate.seat);
+  const mood = pickMoodFor(chosen.profile, category, importance);
+  // المخاطَب هو المرسل نفسه (بشريًا غالبًا) — يُنادى باسمه عند توفره.
+  const senderSeat = ctx.social!.senderSeat;
+  const isTargetHuman = input.state.players[senderSeat]?.isHuman === true;
+  const speakerName = eligibleSpeakerName(isTargetHuman, input.humanName, rng, 0.5);
+  const line = selectDialogueLine({
+    personaId,
+    category,
+    mood,
+    importance,
+    recentTexts: memory.recentTexts,
+    rng,
+    speakerName,
+    callbackActive: isCallbackActive(input.state, importance),
+  });
+  if (!line) return silent(importance);
+
+  // قرار جاف: التوثيق عند الإظهار عبر commitSpokenLine (انظر scheduleEmojiReaction).
+  return {
+    shouldSpeak: true,
+    importance,
+    level: levelForImportance(importance),
+    category,
+    mood,
+    speaker: chosen.candidate.seat,
+    target: senderSeat,
+    intent: openerIntentFor(category),
+    text: line.text,
+    emoji: line.emoji,
+  };
+}

@@ -1,0 +1,192 @@
+/**
+ * اختيار المتكلم: المرشحون حسب الدور، والتنقيط بالشخصية والعلاقة والحداثة.
+ */
+import { teamOf } from "../engine";
+import type {
+  ChatContext,
+  ConversationThread,
+  DialogueCategory,
+  DialogueLine,
+  DialogueMood,
+} from "../chat-types";
+import type { MatchState, Seat } from "../types";
+import { memory } from "./state";
+import { contractPressureBonus } from "./context";
+
+type SpeakerRole = "winner" | "partner" | "opponent" | "social";
+
+export interface SpeakerCandidate {
+  seat: number;
+  role: SpeakerRole;
+}
+
+const ROLE_TARGETS: Record<SpeakerRole, DialogueLine["target"][]> = {
+  winner: ["table", "self", "opponent"],
+  partner: ["partner", "table"],
+  opponent: ["opponent", "table"],
+  social: ["table", "partner"],
+};
+
+/**
+ * ملاءمة سمات الشخصية للفئة: الساخر يفوز بلحظات المشاكسة، المرح بلحظات
+ * الضحك، العاطفي بلحظات الخطأ/الفشل. صفر للفئات المحايدة.
+ */
+export function traitRelevanceFor(
+  profile: { humor: number; teasing: number; emotionality: number },
+  category: DialogueCategory,
+): number {
+  if (category === "teasing" || category === "opponent") return profile.teasing * 0.4;
+  if (category === "humor" || category === "social" || category === "surprise") {
+    return profile.humor * 0.3;
+  }
+  if (category === "mistake" || category === "failure") return profile.emotionality * 0.3;
+  return 0;
+}
+
+/**
+ * عقوبة المتكلم الأخير: من تكلم للتو يُخصم بقوة حتى لو ثرثار —
+ * تمنع الهيمنة دون تناوب آلي (round-robin ممنوع).
+ */
+export function recencyPenaltyFor(speakerRest: number): number {
+  if (speakerRest >= 6) return 0;
+  return (6 - speakerRest) * 1.5;
+}
+
+/** مرشحو الكلام للحظة (مقاعد AI فقط — البشري لا يتكلم تلقائيًا أبدًا). */
+export function candidateSpeakers(ctx: ChatContext, state: MatchState): SpeakerCandidate[] {
+  const candidates: SpeakerCandidate[] = [];
+  const isAi = (seat: number) => !state.players[seat]?.isHuman;
+  if (isAi(ctx.trick.winnerSeat)) {
+    candidates.push({ seat: ctx.trick.winnerSeat, role: "winner" });
+  } else {
+    const partnerSeat = ((ctx.trick.winnerSeat + 2) % 4) as Seat;
+    if (isAi(partnerSeat)) candidates.push({ seat: partnerSeat, role: "partner" });
+  }
+  if (ctx.trick.wasTrumpCut) {
+    const winnerTeam = teamOf(ctx.trick.winnerSeat);
+    const victim = [0, 1, 2, 3].find((seat) => teamOf(seat as Seat) !== winnerTeam && isAi(seat));
+    if (victim !== undefined && !candidates.some((c) => c.seat === victim)) {
+      candidates.push({ seat: victim, role: "opponent" });
+    }
+  }
+  // لعبة بشرية قوية مرصودة (ورقة عالية) تستحق وخزة خصم — بفرصة مخفضة.
+  if (ctx.trick.winnerIsHuman && ctx.trick.highCardCaptured) {
+    const winnerTeam = teamOf(ctx.trick.winnerSeat);
+    const teaser = [0, 1, 2, 3].find((seat) => teamOf(seat as Seat) !== winnerTeam && isAi(seat));
+    if (teaser !== undefined && !candidates.some((c) => c.seat === teaser)) {
+      candidates.push({ seat: teaser, role: "opponent" });
+    }
+  }
+  return candidates.slice(0, 3);
+}
+
+/**
+ * مكافأة الحدث الاجتماعي للمرشح — لمن صنع اللعبة أو استفاد أو خسر:
+ * التباهي للفائز القوي، الثناء للشريك، الانقضاض للمشاكس، والتوتر لفريق العقد.
+ */
+export function eventBonusFor(
+  seat: number,
+  role: SpeakerRole,
+  ctx: ChatContext,
+  profile: { teasing: number },
+): number {
+  const strongPlay = ctx.trick.highCardCaptured || ctx.trick.wasUnexpectedCut;
+  let bonus = 0;
+  if (strongPlay && seat === ctx.trick.winnerSeat) bonus += 1.5;
+  if (strongPlay && role === "partner") bonus += 1;
+  if (strongPlay && role === "opponent" && profile.teasing >= 5) bonus += 1;
+  if (contractPressureBonus(ctx.contract) > 0 && ctx.contract) {
+    if (teamOf(seat as Seat) === ctx.contract.bidderTeam) bonus += 1;
+  }
+  return bonus;
+}
+
+/** الفئة الأساسية للحظة حسب الدور — يضبطها المزاج والشخصية لاحقًا. */
+export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole): DialogueCategory {
+  if (ctx.roundEvent === "contract-broken") return role === "winner" ? "contract" : "partner";
+  if (ctx.trick.wasUnexpectedCut) return "surprise";
+  // اللمّة المسروقة من عقد الطالب: لحظة المشاكس — الساخر يتفوق هنا.
+  if (ctx.trick.stolenByOpponent) return role === "opponent" ? "teasing" : "trump";
+  if (ctx.trick.wasTrumpCut) return role === "opponent" ? "opponent" : "trump";
+  if (ctx.trick.highCardCaptured) return "trick";
+  if (ctx.roundEvent === "losing") return "failure";
+  if (ctx.roundEvent === "crisis") return "contract";
+  if (ctx.roundEvent === "contract-fulfilled") return "success";
+  if (role === "partner") return "partner";
+  if (role === "opponent") return "opponent";
+  return "success";
+}
+
+/** المزاج الأنسب للفئة حسب بصمة الشخصية — الجاد يبقى جادًا. */
+export function pickMoodFor(
+  profile: { seriousness: number; excitement: number; emotionality: number; sarcasm: number; teasing: number },
+  category: DialogueCategory,
+  importance: number,
+): DialogueMood {
+  switch (category) {
+    case "teasing":
+      if (profile.teasing >= 5) return "teasing";
+      return profile.sarcasm >= 5 ? "sarcastic" : "playful";
+    case "surprise":
+      return "surprised";
+    case "mistake":
+      if (profile.seriousness >= 7) return "serious";
+      return profile.emotionality >= 6 ? "frustrated" : "calm";
+    case "failure":
+      return profile.seriousness >= 7 ? "serious" : "frustrated";
+    case "success":
+      if (profile.seriousness >= 8) return "calm";
+      return importance >= 75 ? "excited" : "happy";
+    case "partner":
+      return profile.seriousness >= 8 ? "calm" : "happy";
+    case "contract":
+      if (importance >= 70) return profile.excitement >= 7 ? "excited" : "serious";
+      return profile.seriousness >= 6 ? "serious" : "confident";
+    case "trump":
+      if (profile.excitement >= 7) return "excited";
+      return profile.seriousness >= 6 ? "calm" : "confident";
+    case "humor":
+      return profile.seriousness >= 8 ? "calm" : "playful";
+    case "social":
+      // الرد الاجتماعي قصير وخفيف — الجاد يبقى مقتضبًا.
+      return profile.seriousness >= 8 ? "calm" : "playful";
+    case "opponent":
+      if (profile.teasing >= 5) return "teasing";
+      return profile.sarcasm >= 5 ? "sarcastic" : "calm";
+    default:
+      return "calm";
+  }
+}
+
+/**
+ * درجة سبب الرد لمرشح غير مخاطَب مباشرة: مشاركة الفريق للحظة، انقضاض
+ * الخصم المشاكس، ملاءمة الطبع، ثرثرة عامة — مطروحًا منها حداثة الكلام.
+ * العتبة 2.5: مشاركة فريق (2) + طبع/ثرثرة (~0.5+) تعبر، والفضولي يصمت.
+ */
+export function banterReasonScore(
+  seat: number,
+  profile: { chatFrequency: number; teasing: number; humor: number; emotionality: number },
+  thread: ConversationThread,
+  state: MatchState,
+): number {
+  if (seat === thread.targetSeat) return 99;
+  const lastSpeaker = thread.lastSpeaker;
+  let score = profile.chatFrequency * 0.2;
+  if (
+    teamOf(seat as Seat) === teamOf(lastSpeaker as Seat) &&
+    ["success", "partner", "contract", "social"].includes(thread.lastCategory)
+  ) {
+    score += 2;
+  }
+  if (
+    teamOf(seat as Seat) !== teamOf(lastSpeaker as Seat) &&
+    ["teasing", "opponent", "success"].includes(thread.lastCategory) &&
+    profile.teasing >= 5
+  ) {
+    score += 1.5;
+  }
+  score += traitRelevanceFor(profile, thread.lastCategory);
+  const rest = memory.clock - (memory.lastSpeakerEvent[seat] ?? -1000);
+  score -= recencyPenaltyFor(rest) * 0.3;
+  return Math.round(score * 100) / 100;
+}

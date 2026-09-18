@@ -20,7 +20,7 @@ import {
   type BanterTicket,
   type DirectorResult,
   type DirectorRng,
-} from "../lib/tarneeb/chat-director";
+} from "../lib/tarneeb/chat";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "../lib/tarneeb/ai";
 import {
   advanceTrick,

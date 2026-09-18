@@ -16,7 +16,7 @@ import {
   resetChatDirector,
   scheduleBanterReply,
   selectDialogueLine,
-} from "../lib/tarneeb/chat-director";
+} from "../lib/tarneeb/chat";
 import { getPersonaLibrary } from "../lib/tarneeb/persona-dialogue";
 import type { MatchState, Rank, ResolvedTrick, Seat, Suit } from "../lib/tarneeb/types";
 
@@ -338,8 +338,13 @@ describe("مخاطبة اللاعب بالاسم", () => {
 
   it("لا اسم ثابت في كود الحوار", () => {
     const root = join(process.cwd(), "lib", "tarneeb");
-    const sources = ["chat-director.ts", "persona-dialogue.ts", "chat-types.ts"].map((f) =>
+    const sources = ["persona-dialogue.ts", "chat-types.ts"].map((f) =>
       readFileSync(join(root, f), "utf8"),
+    );
+    sources.push(
+      ...["state", "context", "speakers", "lines", "moments", "social", "tickets", "index"].map((f) =>
+        readFileSync(join(root, "chat", `${f}.ts`), "utf8"),
+      ),
     );
     // أسماء حرفية داخل نصوص الكود (لا تطابق أجزاء كلمات مثل "توليد").
     const hardcodedName = /"(وليد|كريم|محمد|أحمد|فاطمة)"/;

@@ -1,0 +1,274 @@
+/**
+ * اختيار الجمل: الترجيح المرجح، النيات، فئات الرد، والأسماء —
+ * مع بيانات الخيوط (الفئات القابلة للرد وخريطة الرد).
+ */
+import { getPersonaLibrary, getPersonalityProfile } from "../persona-dialogue";
+import type { DialogueCategory, DialogueIntent, DialogueLine, DialogueMood } from "../chat-types";
+import type { MatchState } from "../types";
+import { CHAT_TUNING, memory, syncLifecycle, type DirectorRng } from "./state";
+
+export interface LineSelection {
+  personaId: string;
+  category: DialogueCategory;
+  mood: DialogueMood;
+  importance: number;
+  recentTexts: string[];
+  rng?: DirectorRng;
+  /**
+   * نية الرد المطلوبة: تُقصي كل سطر بلا نفس النية، وتشترط replyTo يطابق
+   * replyToCategory. غيابها (حدث لعب) يُقصي خطوط الرد السياقية.
+   */
+  intent?: DialogueIntent | null;
+  replyToCategory?: DialogueCategory | null;
+  /**
+   * اسم المخاطَب للتعويض في "{name}": سطر يحمل القالب بلا اسم متاح يُستبعد.
+   */
+  speakerName?: string | null;
+  /**
+   * تفعيل خطوط الاستدعاء (callback): سطر isCallback يُختار فقط عند نشاط
+   * ذاكرة الموضوع — وإلا يُستبعد كأي سطر سياقي.
+   */
+  callbackActive?: boolean;
+}
+
+/** اختيار مرجح من المؤهلين (فئة + نطاق أهمية + خارج السجل) بتفضيل الشخصية. */
+export function selectDialogueLine(selection: LineSelection): DialogueLine | null {
+  const {
+    personaId,
+    category,
+    mood,
+    importance,
+    recentTexts,
+    rng = Math.random,
+    intent = null,
+    replyToCategory = null,
+    speakerName = null,
+    callbackActive = false,
+  } = selection;
+  const profile = getPersonalityProfile(personaId);
+  // النص المخزن في السجل مُعوَّض — قارن بالصيغتين لمنع تكرار سطر الاسم.
+  const isRecent = (line: DialogueLine): boolean =>
+    recentTexts.includes(line.text) ||
+    (speakerName !== null && recentTexts.includes(line.text.replace("{name}", speakerName)));
+  const eligible = getPersonaLibrary(personaId).filter((line) => {
+    if (line.category !== category) return false;
+    if (importance < line.minImportance || importance > line.maxImportance) return false;
+    if (isRecent(line)) return false;
+    if (intent !== null) {
+      // مسار الرد: نية مطابقة + سياق سابق معلن فقط — لا تخمين.
+      if (line.intent !== intent) return false;
+      if (!line.replyTo || replyToCategory === null || !line.replyTo.includes(replyToCategory)) {
+        return false;
+      }
+    } else if (line.intent !== undefined) {
+      // مسار اللعب: خطوط الرد السياقية لا تصلح تعليقًا مباشرًا.
+      return false;
+    }
+    if (line.isCallback === true && !callbackActive) return false;
+    if (line.text.includes("{name}") && speakerName === null) return false;
+    return true;
+  });
+  const pool =
+    eligible.length > 0
+      ? eligible
+      : getPersonaLibrary(personaId).filter((line) => {
+          if (line.category !== category) return false;
+          if (isRecent(line)) return false;
+          if (intent !== null) {
+            if (line.intent !== intent) return false;
+            if (!line.replyTo || replyToCategory === null || !line.replyTo.includes(replyToCategory)) {
+              return false;
+            }
+          } else if (line.intent !== undefined) {
+            return false;
+          }
+          if (line.isCallback === true && !callbackActive) return false;
+          if (line.text.includes("{name}") && speakerName === null) return false;
+          return true;
+        });
+  if (pool.length === 0) return null;
+  const weights = pool.map(
+    (line) =>
+      1 +
+      (profile.preferredCategories.includes(line.category) ? 1.5 : 0) +
+      (line.mood === mood ? 1 : 0),
+  );
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let roll = rng() * total;
+  for (let i = 0; i < pool.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) return substituteName(pool[i], speakerName);
+  }
+  return substituteName(pool[pool.length - 1], speakerName);
+}
+
+/** تعويض "{name}" باسم المخاطَب الحقيقي (لا أسماء ثابتة في الكود أبدًا). */
+function substituteName(line: DialogueLine, speakerName: string | null): DialogueLine {
+  if (speakerName === null || !line.text.includes("{name}")) return line;
+  if (memory.clock - memory.lastNamedClock < CHAT_TUNING.nameCooldownClocks) return line;
+  memory.lastNamedClock = memory.clock;
+  return { ...line, text: line.text.replace("{name}", speakerName) };
+}
+
+/** فئات تصلح افتتاحية خيط (قابلة للرد عليها) — الجاد الحاسم ليس منها. */
+export const REPLYABLE_CATEGORIES: ReadonlySet<DialogueCategory> = new Set([
+  "teasing",
+  "opponent",
+  "humor",
+  "surprise",
+  "social",
+  "success",
+  "partner",
+  "contract",
+  "failure",
+]);
+
+/** فئات الرد المناسبة لكل فئة سابقة — بالترتيب، أول المتاح يفوز. */
+export const REPLY_CATEGORY_MAP: Record<string, DialogueCategory[]> = {
+  teasing: ["teasing", "humor"],
+  opponent: ["teasing", "humor"],
+  humor: ["humor", "teasing"],
+  surprise: ["humor", "teasing"],
+  social: ["humor", "teasing"],
+  success: ["partner", "humor"],
+  partner: ["partner", "humor"],
+  contract: ["contract", "partner"],
+  failure: ["partner", "humor"],
+  mistake: ["partner", "humor"],
+};
+
+/** نية الافتتاحية من فئتها (للخيط فقط — الرد يُشتق من الشخصيتين). */
+export function openerIntentFor(category: DialogueCategory): DialogueIntent {
+  switch (category) {
+    case "teasing":
+      return "TEASE";
+    case "opponent":
+    case "trump":
+    case "bid":
+      return "CHALLENGE";
+    case "humor":
+    case "surprise":
+    case "social":
+      return "LAUGH";
+    case "success":
+    case "partner":
+      return "PRAISE";
+    case "mistake":
+      return "DEFEND";
+    default:
+      return "REMARK";
+  }
+}
+
+/**
+ * نية الرد من الفئة السابقة وشخصيتي الطرفين — حتمية، بلا تخمين:
+ * المستفز يرد الاستفزاز، المرح يضحك، العاطفي يدافع، الجاد يوافق باقتضاب،
+ * والهدف المستفز (teasing≥7) يستدرج المشاكسة. null = لا رد مناسب = صمت.
+ */
+export function deriveReplyIntent(
+  prevCategory: DialogueCategory,
+  responder: { teasing: number; humor: number; emotionality: number; seriousness: number },
+  target: { teasing: number; seriousness: number; sameTeam?: boolean },
+): DialogueIntent | null {
+  const ranked = deriveReplyIntents(prevCategory, responder, target);
+  return ranked.length > 0 ? ranked[0] : null;
+}
+
+/**
+ * نوايا الرد مرتبة (أساسية + بدائل): تُجرَّب بالترتيب، وأول نية لها سطر
+ * مناسب تفوز — وإلا صمت. البدائل تمنع موت المحادثة لانعدام سطر واحد.
+ */
+export function deriveReplyIntents(
+  prevCategory: DialogueCategory,
+  responder: { teasing: number; humor: number; emotionality: number; seriousness: number },
+  target: { teasing: number; seriousness: number; sameTeam?: boolean },
+): DialogueIntent[] {
+  const after = (primary: DialogueIntent | null, fallbacks: DialogueIntent[]): DialogueIntent[] =>
+    primary === null ? [] : [primary, ...fallbacks.filter((intent) => intent !== primary)];
+  switch (prevCategory) {
+    case "teasing":
+    case "opponent":
+      // هدف مستفز يستدرج التحدي؛ وإلا حسب طبع المستجيب.
+      if (target.teasing >= 7 && responder.teasing >= 4) {
+        return ["CHALLENGE", "TEASE_BACK", "LAUGH", "DEFEND"];
+      }
+      if (responder.teasing >= 5) return after("TEASE_BACK", ["LAUGH", "DEFEND"]);
+      if (responder.humor >= 5) return after("LAUGH", ["DEFEND"]);
+      if (responder.emotionality >= 6) return after("DEFEND", []);
+      return [];
+    case "humor":
+    case "surprise":
+    case "social":
+      if (responder.humor >= 5) return after("LAUGH", ["AGREE"]);
+      if (responder.seriousness >= 7) return after("AGREE", []);
+      return [];
+    case "success":
+    case "partner":
+      if (responder.emotionality >= 4) return after("PRAISE", ["AGREE", "LAUGH"]);
+      return after("AGREE", ["LAUGH"]);
+    case "contract":
+      if (responder.seriousness >= 6) return after("AGREE", ["PRAISE", "LAUGH"]);
+      if (responder.humor >= 5) return after("LAUGH", ["PRAISE"]);
+      return [];
+    case "failure":
+    case "mistake":
+      // الشريك المتعاطف يشجع؛ وإلا دفاع جاد أو ضحكة مستفزة — أو صمت.
+      if (target.sameTeam === true && responder.emotionality >= 4) {
+        return after("ENCOURAGE", ["DEFEND", "LAUGH"]);
+      }
+      if (responder.emotionality >= 6) return after("DEFEND", ["PRAISE"]);
+      if (responder.teasing >= 6) return after("LAUGH", []);
+      return [];
+    default:
+      return after("LAUGH", ["AGREE"]);
+  }
+}
+
+/**
+ * اسم المخاطَب للتعويض: بشري + اسم حساب حقيقي + مهلة + فرصة — وإلا null
+ * (فيُستبعد أي سطر يحتاج اسمًا بدل كسره). لا أسماء ثابتة هنا أبدًا.
+ */
+export function eligibleSpeakerName(
+  isTargetHuman: boolean,
+  humanName: string | undefined,
+  rng: DirectorRng,
+  chance: number,
+): string | null {
+  const name = humanName?.trim();
+  if (!isTargetHuman || !name) return null;
+  if (memory.clock - memory.lastNamedClock < CHAT_TUNING.nameCooldownClocks) return null;
+  return rng() < chance ? name : null;
+}
+
+/**
+ * تسجيل دور منطوق لفتح/إغلاق الخيوط — تُستدعى بعد كل فقاعة بوت.
+ * تفتح خيطًا لكلام خفيف (أهمية <60) موجه لمقعد محدد — بشريًا كان أو بوتًا:
+ * البشري مشارك سياقي (قد يرد بإيموجي/لعب، وقد يلتقط بوت آخر الخيط).
+ */
+export function registerSpokenTurn(
+  speaker: number,
+  category: DialogueCategory,
+  displayTarget: number | null,
+  intent: DialogueIntent | null,
+  importance: number,
+  state: MatchState,
+): void {
+  syncLifecycle(state);
+  if (!REPLYABLE_CATEGORIES.has(category)) return;
+  if (importance >= 60) return;
+  if (displayTarget === null || displayTarget === speaker) return;
+  memory.threadSeq += 1;
+  memory.thread = {
+    id: memory.threadSeq,
+    depth: 1,
+    topicCategory: category,
+    lastCategory: category,
+    lastSpeaker: speaker,
+    targetSeat: displayTarget,
+    lastIntent: intent,
+    importance,
+    startedClock: memory.clock,
+    round: state.round,
+    openedBubbleClock: memory.lastGlobalBubble,
+  };
+}
