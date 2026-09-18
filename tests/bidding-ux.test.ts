@@ -3,28 +3,22 @@ import { join } from "path";
 import { describe, expect, it } from "vitest";
 
 import {
-  BID_FEEDBACK_DURATION_MS,
-  buildBidsSignature,
-  deriveBidFeedbackEvents,
-  isBidFeedbackVisible,
-} from "../lib/tarneeb/bid-feedback";
+  TRUMP_FEEDBACK_DURATION_MS,
+  deriveTrumpFeedbackEvent,
+  isTrumpFeedbackVisible,
+} from "../lib/tarneeb/trump-feedback";
 import { getHandStrengths } from "../lib/tarneeb/engine";
 import { getTabBarMetrics, isGamePhase } from "../lib/tarneeb/tab-bar";
-import type { GamePhase } from "../lib/tarneeb/types";
+import type { GamePhase, Suit } from "../lib/tarneeb/types";
 
-const players = [
-  { id: 0, name: "أنت", isHuman: true },
-  { id: 1, name: "جهاد", isHuman: false },
-  { id: 2, name: "وليد", isHuman: false },
-  { id: 3, name: "ليان", isHuman: false },
-];
+const aiBidder = (id: number, name: string) => ({ id, name, isHuman: false });
+const humanBidder = (id: number, name: string) => ({ id, name, isHuman: true });
 
-const args = (bids: { playerId: number; bid: number | null }[]) => ({
+const trumpArgs = (trumpSuit: Suit | null, bidder: { id: number; name: string; isHuman: boolean } | null) => ({
   matchId: "m1",
   round: 1,
-  bids,
-  players,
-  trumpSuit: null as null,
+  trumpSuit,
+  bidder,
 });
 
 describe("A/B/C: رؤية شريط التبويب حسب الطور", () => {
@@ -47,98 +41,89 @@ describe("A/B/C: رؤية شريط التبويب حسب الطور", () => {
   });
 });
 
-describe("D: مزايدة الخصم تولّد حدث تنبيه واحدًا بالضبط", () => {
-  it("مزايدة جديدة من بوت = حدث واحد بالمفتاح الصحيح", () => {
-    const prev = buildBidsSignature("m1", 1, [{ playerId: 0, bid: 8 }]);
-    const { signature, events } = deriveBidFeedbackEvents(
-      prev,
-      args([{ playerId: 0, bid: 8 }, { playerId: 1, bid: 9 }]),
-    );
-    expect(events).toHaveLength(1);
-    expect(events[0].playerId).toBe(1);
-    expect(signature).toContain("m1|1|");
+describe("D: اختيار الخصم للحكم يولّد حدث تنبيه واحدًا بالضبط", () => {
+  it("انتقال فارغ ← نوع من بوت = حدث واحد بالمفتاح الصحيح", () => {
+    const first = deriveTrumpFeedbackEvent(null, trumpArgs(null, aiBidder(1, "جهاد")));
+    expect(first.event).toBeNull();
+    const second = deriveTrumpFeedbackEvent(first.seen, trumpArgs("hearts", aiBidder(1, "جهاد")));
+    expect(second.event).not.toBeNull();
+    expect(second.event!.playerId).toBe(1);
+    expect(second.event!.key).toBe("m1|1|hearts");
   });
 
-  it("تمرير الخصم حدث أيضًا (معلومة انتقال الدور)", () => {
-    const prev = buildBidsSignature("m1", 1, []);
-    const { events } = deriveBidFeedbackEvents(prev, args([{ playerId: 2, bid: null }]));
-    expect(events).toHaveLength(1);
-    expect(events[0].bid).toBeNull();
+  it("اختيار البشري نفسه لا يولّد حدثًا", () => {
+    const first = deriveTrumpFeedbackEvent(null, trumpArgs(null, humanBidder(0, "أنت")));
+    const second = deriveTrumpFeedbackEvent(first.seen, trumpArgs("spades", humanBidder(0, "أنت")));
+    expect(second.event).toBeNull();
   });
 });
 
-describe("E: لا تكرار — نفس التوقيع أو المزامنة لا يولّد حدثًا", () => {
-  it("إعادة العرض بنفس المحتوى = صفر أحداث", () => {
-    const bids = [{ playerId: 0, bid: 8 }, { playerId: 1, bid: 9 }];
-    const sig = buildBidsSignature("m1", 1, bids);
-    expect(deriveBidFeedbackEvents(sig, args(bids)).events).toHaveLength(0);
+describe("E: لا تكرار — نفس القيمة أو المزامنة لا تولّد حدثًا", () => {
+  it("إعادة العرض بنفس القيمة = صفر أحداث", () => {
+    const first = deriveTrumpFeedbackEvent(null, trumpArgs(null, aiBidder(1, "جهاد")));
+    const chosen = deriveTrumpFeedbackEvent(first.seen, trumpArgs("hearts", aiBidder(1, "جهاد")));
+    expect(chosen.event).not.toBeNull();
+    const repeat = deriveTrumpFeedbackEvent(chosen.seen, trumpArgs("hearts", aiBidder(1, "جهاد")));
+    expect(repeat.event).toBeNull();
   });
 
-  it("أول مشاهدة (تركيب/انضمام متأخر) صامتة", () => {
-    const { signature, events } = deriveBidFeedbackEvents(
-      "",
-      args([{ playerId: 1, bid: 9 }, { playerId: 3, bid: 10 }]),
-    );
-    expect(events).toHaveLength(0);
-    expect(signature.length).toBeGreaterThan(0);
+  it("أول مشاهدة والحكم معروف أصلًا (انضمام متأخر) صامتة", () => {
+    const { event } = deriveTrumpFeedbackEvent(null, trumpArgs("hearts", aiBidder(1, "جهاد")));
+    expect(event).toBeNull();
   });
 
-  it("مزامنة لا تمتد السابق (إعادة اتصال بمحتوى مختلف) = صمت وإعادة اعتماد", () => {
-    const prev = buildBidsSignature("m1", 1, [{ playerId: 0, bid: 8 }]);
-    // حالة بديلة لا تمتد السابق (مثلاً بعد إعادة اتصال بترتيب مختلف).
-    const { signature, events } = deriveBidFeedbackEvents(prev, args([{ playerId: 1, bid: 9 }]));
-    expect(events).toHaveLength(0);
-    // واللاحق عليها يعمل طبيعيًا.
-    const next = deriveBidFeedbackEvents(
-      signature,
-      args([{ playerId: 1, bid: 9 }, { playerId: 2, bid: 10 }]),
-    );
-    expect(next.events).toHaveLength(1);
-    expect(next.events[0].playerId).toBe(2);
-  });
-
-  it("جولة أو مباراة جديدة لا تورّث أحداث القديمة", () => {
-    const prev = buildBidsSignature("m1", 1, [{ playerId: 1, bid: 9 }]);
-    const nextRound = { matchId: "m1", round: 2, bids: [{ playerId: 1, bid: 9 }], players, trumpSuit: null as null };
-    expect(deriveBidFeedbackEvents(prev, nextRound).events).toHaveLength(0);
-    const nextMatch = { matchId: "m2", round: 1, bids: [{ playerId: 1, bid: 9 }], players, trumpSuit: null as null };
-    expect(deriveBidFeedbackEvents(prev, nextMatch).events).toHaveLength(0);
-  });
-});
-
-describe("F: محتوى الحدث (لاعب + قيمة + حكم)", () => {
-  it("يحمل الاسم والقيمة، ويتجاهل فعل البشري نفسه", () => {
-    const prev = buildBidsSignature("m1", 1, []);
-    const { events } = deriveBidFeedbackEvents(
-      prev,
-      args([{ playerId: 0, bid: 8 }, { playerId: 1, bid: 9 }]),
-    );
-    // فعل البشري (0) مُتجاهل، وحدث البوت (1) فقط.
-    expect(events).toHaveLength(1);
-    expect(events[0].playerName).toBe("جهاد");
-    expect(events[0].bid).toBe(9);
-    expect(events[0].trumpSuit).toBeNull();
-  });
-
-  it("ينقل trumpSuit عند توفره", () => {
-    const prev = buildBidsSignature("m1", 1, []);
-    const { events } = deriveBidFeedbackEvents(prev, {
+  it("الجولة الجديدة تعيد التسليح: نفس النوع مجددًا حدث جديد", () => {
+    const r1 = deriveTrumpFeedbackEvent(null, trumpArgs(null, aiBidder(1, "جهاد")));
+    const chosen = deriveTrumpFeedbackEvent(r1.seen, trumpArgs("hearts", aiBidder(1, "جهاد")));
+    expect(chosen.event).not.toBeNull();
+    // جولة جديدة تبدأ بلا اختيار: صمت وإعادة تسليح.
+    const fresh = deriveTrumpFeedbackEvent(chosen.seen, {
       matchId: "m1",
-      round: 1,
-      bids: [{ playerId: 1, bid: 12 }],
-      players,
-      trumpSuit: "hearts",
+      round: 2,
+      trumpSuit: null,
+      bidder: aiBidder(1, "جهاد"),
     });
-    expect(events[0].trumpSuit).toBe("hearts");
+    expect(fresh.event).toBeNull();
+    const again = deriveTrumpFeedbackEvent(fresh.seen, {
+      matchId: "m1",
+      round: 2,
+      trumpSuit: "hearts",
+      bidder: aiBidder(3, "ليان"),
+    });
+    expect(again.event).not.toBeNull();
+    expect(again.event!.playerId).toBe(3);
+  });
+
+  it("مباراة جديدة لا تورّث", () => {
+    const r1 = deriveTrumpFeedbackEvent(null, trumpArgs(null, aiBidder(1, "جهاد")));
+    const chosen = deriveTrumpFeedbackEvent(r1.seen, trumpArgs("hearts", aiBidder(1, "جهاد")));
+    expect(chosen.event).not.toBeNull();
+    const fresh = deriveTrumpFeedbackEvent(chosen.seen, {
+      matchId: "m2",
+      round: 1,
+      trumpSuit: null,
+      bidder: aiBidder(1, "جهاد"),
+    });
+    expect(fresh.event).toBeNull();
+  });
+});
+
+describe("F: محتوى الحدث (لاعب + نوع الحكم)", () => {
+  it("يحمل الاسم والنوع", () => {
+    const first = deriveTrumpFeedbackEvent(null, trumpArgs(null, aiBidder(2, "وليد")));
+    const { event } = deriveTrumpFeedbackEvent(first.seen, trumpArgs("diamonds", aiBidder(2, "وليد")));
+    expect(event).not.toBeNull();
+    expect(event!.playerName).toBe("وليد");
+    expect(event!.trumpSuit).toBe("diamonds");
   });
 });
 
 describe("G: انتهاء التنبيه بعد المدة المضبوطة", () => {
-  it("المدة ثابت واحد = 1200ms والانتهاء حدّي", () => {
-    expect(BID_FEEDBACK_DURATION_MS).toBe(1200);
-    expect(isBidFeedbackVisible(1000, 1000 + 1199)).toBe(true);
-    expect(isBidFeedbackVisible(1000, 1000 + 1200)).toBe(false);
-    expect(isBidFeedbackVisible(1000, 1000 + 5000)).toBe(false);
+  it("المدة ثابت واحد = 1500ms والانتهاء حدّي", () => {
+    expect(TRUMP_FEEDBACK_DURATION_MS).toBe(1500);
+    expect(isTrumpFeedbackVisible(1000, 1000 + 1499)).toBe(true);
+    expect(isTrumpFeedbackVisible(1000, 1000 + 1500)).toBe(false);
+    expect(isTrumpFeedbackVisible(1000, 1000 + 5000)).toBe(false);
   });
 });
 
@@ -177,6 +162,9 @@ describe("H: لا حسابات AI/حوار مكررة في شاشة المزاي
     expect(biddingSection).not.toContain("evaluateBidMoment");
     expect(biddingSection).not.toContain("evaluateTrickMoment");
     expect(biddingSection).not.toContain("selectDialogueLine");
+    // تنبيه الحكم يعيش فوق مبدّل الأطوار في GameScreen (لا داخل شاشة تنتهي فور الاختيار).
+    expect(biddingSection).not.toContain("BidFeedbackToast");
+    expect(src).toContain("TrumpFeedbackToast");
   });
 });
 
