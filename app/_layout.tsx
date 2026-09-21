@@ -1,7 +1,7 @@
 import "../global.css";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Platform, StyleSheet } from "react-native";
@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/lib/theme-provider";
 import { GameProvider } from "@/lib/tarneeb/game-context";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
 import { enableRTL } from "@/lib/rtl";
+import { resolveWebMountGate } from "@/lib/web-mount";
 import { DiagnosticErrorBoundary } from "@/components/diagnostic-error-boundary";
 import { installGlobalDiagnosticHandler } from "@/lib/tarneeb/diagnostics";
 import "@/lib/_core/nativewind-pressable";
@@ -33,6 +34,12 @@ export default function RootLayout() {
     NotoSansArabic_700Bold,
     NotoSansArabic_800ExtraBold,
   });
+  // بوابة hydration للويب: أول رندر للعميل يطابق HTML التصدير الفارغ،
+  // ثم تُبنى الشجرة بعد التركيب — يمنع خطأ React #419. الأصلي غير معني.
+  const [webMounted, setWebMounted] = useState(Platform.OS !== "web");
+  useEffect(() => {
+    setWebMounted(true);
+  }, []);
   useEffect(() => {
     // عند الفشل نكمل بخط النظام حتى لا تعلق الشاشة أبدًا.
     if (fontsLoaded || fontError) {
@@ -60,6 +67,7 @@ export default function RootLayout() {
     }
     return undefined;
   }, []);
+  if (!resolveWebMountGate(Platform.OS, webMounted)) return null;
   return (
     <GestureHandlerRootView style={styles.gestureRoot}>
       <DiagnosticErrorBoundary><SafeAreaProvider>
