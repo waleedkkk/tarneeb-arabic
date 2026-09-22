@@ -354,14 +354,9 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText }: { trump: Suit |
           {trump ? suitSymbol(trump) : "♠"}
         </Text>
         <Text style={[styles.crestBidText, largeText && styles.crestBidTextLarge]} numberOfLines={1}>
-          {bid ? `الطلب ${bid}` : trump ? "طرنيب" : "المزايدة"}
+          {bidderName ?? (trump ? "طرنيب" : "المزايدة")}{bid ? ` ${bid}` : ""}
         </Text>
       </View>
-      {bidderName && (
-        <Text style={styles.crestBidderText} numberOfLines={1}>
-          {bidderName}
-        </Text>
-      )}
     </View>
   );
 }
