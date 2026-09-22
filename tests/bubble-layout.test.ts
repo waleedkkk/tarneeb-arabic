@@ -48,7 +48,7 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
     // الفقاعة تستخدم عرضاً مريحاً يمنع التفاف كلمة بكلمة
     expect(content).toContain("{ width: bubbleWidth }");
-    expect(content).toContain("paddingHorizontal: 12");
+    expect(content).toContain("paddingHorizontal: 8");
     expect(content).toContain("measure(");
     expect(content).toContain("clampBubbleShift");
     expect(content).toContain("translateX: shift");
