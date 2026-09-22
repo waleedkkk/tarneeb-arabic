@@ -9,11 +9,12 @@ import { APP_COLORS } from "../lib/tarneeb/theme-tokens";
 // do not have access to the DOM or browser APIs.
 export default function Root({ children }: PropsWithChildren) {
   return (
-    <html lang="en">
+    <html lang="ar" dir="rtl">
       <head>
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+        <meta name="google" content="notranslate" />
         <meta
           name="description"
           content="لعبة طرنيب العربية: اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف."

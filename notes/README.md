@@ -22,6 +22,7 @@
 | [rn-window-launch-crash.md](archive/rn-window-launch-crash.md) | APK 1.0.25 يتعطل عند الإقلاع: فحص `typeof window` يمرّ على RN (يُعرّف `window` عالميًا) فيستدعي `addEventListener` غير الموجودة. | تصليب `isBrowser()` (استبعاد RN + فحص الواجهات) مع اختبار انحدار؛ الإصدار 1.0.26. |
 | [dialogue-stance-review.md](archive/dialogue-stance-review.md) | سجل حقيقي كشف: احتفال بعقد ميت، ضمير خاطئ (طلبك/طلبهم)، ومديح بعد فوز الخصم — لتوجيه فئة أعمى الفريق. | وسم `stance` للسطور + توجيه العقد المكسور حسب الفريق + بوابة المديح + إصلاح أداة السجل (اللمّة 13). |
 | [round-result-mood.md](archive/round-result-mood.md) | شاشة النتيجة محايدة دائمًا: لا فرق بصري بين كسر طلب الخصم وفشل طلبك. | دالة `determineRoundOutcome` النقية + شارة وعنوان وإطار بلون الحالة (ذهبي/أحمر خافت). |
+| [fix-html-lang-arabic.md](archive/fix-html-lang-arabic.md) | وسم `<html lang="en">` يجعل المتصفح يعرض فقاعة ترجمة Google رغم أن اللعبة عربية كاملاً. | `lang="ar" dir="rtl"` + `<meta name="google" content="notranslate">`. |
 
 ## وثائق حية
 
