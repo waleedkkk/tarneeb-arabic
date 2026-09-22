@@ -46,8 +46,9 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
 
   it("يربط الفقاعة بالعرض المحدد والحشوة المخفضة والمواضع الجديدة", () => {
     const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
-    expect(content).toContain("{ width: bubbleWidth }");
-    expect(content).toContain("paddingHorizontal: 3");
+    // الفقاعة ديناميكية: maxWidth بدل width ثابت، padding متناسب
+    expect(content).toContain("maxWidth: bubbleMaxWidth");
+    expect(content).toContain("paddingHorizontal: 10");
     expect(content).toContain("measure(");
     expect(content).toContain("clampBubbleShift");
     expect(content).toContain("translateX: shift");
@@ -60,7 +61,7 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(content).toContain("left: 33");
     // ذيل الشريك الجانبي يبرز خارج الحافة ليُرى
     expect(content).toContain("sideTailLeft");
-    expect(content).toContain("bubbleWidth - 2 - shift");
+    expect(content).toContain("widthForTail - 2 - shift");
   });
 
   it("مؤقت الإخفاء يعتمد على النص فقط فلا تُصفّره إعادة رسم الطاولة", () => {

@@ -9,7 +9,7 @@ describe("إصلاحات المروحة والفقاعة ومؤثر ما بعد 
   it("صندوق الفقاعة بعرض محدد يسمح بالتفاف طبيعي متعدد الكلمات", () => {
     const content = source("components/tarneeb/speech-bubble.tsx");
     // عرض محدد بدل الانكماش لعرض أطول كلمة (سبب سطر لكل كلمة)
-    expect(content).toContain("{ width: bubbleWidth }");
+    expect(content).toContain("maxWidth: bubbleMaxWidth");
     // النص العربي RTL باتجاه ومحاذاة صحيحة في نص واحد متصل
     expect(content).toContain('writingDirection: "rtl"');
     expect(content).not.toContain(".split(");

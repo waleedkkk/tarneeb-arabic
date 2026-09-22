@@ -21,14 +21,12 @@ export const SpeechBubble = memo(function SpeechBubble({
 }: SpeechBubbleProps) {
   const { width: screenWidth } = useWindowDimensions();
   const [shift, setShift] = useState(0);
+  const [actualWidth, setActualWidth] = useState(0);
   const boxRef = useRef<View>(null);
-  // مرجع ثابت للدالة: إعادة رسم الطاولة (كل ورقة/ثانية مؤقت) كانت تولّد
-  // onDismiss جديدة فتُصفّر مؤقت الإخفاء ولا تختفي الفقاعة أبدًا
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
 
   useEffect(() => {
-    // إخفاء الفقاعة بعد 3.2 ثانية لمنح وقت كافٍ ومريح للقراءة
     const timer = setTimeout(() => {
       dismissRef.current?.();
     }, 3200);
@@ -37,16 +35,18 @@ export const SpeechBubble = memo(function SpeechBubble({
 
   useEffect(() => {
     setShift(0);
+    setActualWidth(0);
   }, [text, position]);
 
-  // عرض محدد يكفي لكلمتين تقريبًا في السطر دون التمدد العريض
-  const bubbleWidth = getBubbleMaxWidth(screenWidth, position);
+  const bubbleMaxWidth = getBubbleMaxWidth(screenWidth, position);
 
   const handleLayout = () => {
     try {
-      boxRef.current?.measure((_x, _y, _w, _h, pageX) => {
+      boxRef.current?.measure((_x, _y, w, _h, pageX) => {
         if (pageX == null) return;
-        const next = clampBubbleShift(pageX, bubbleWidth, screenWidth);
+        const measuredWidth = w > 0 ? w : bubbleMaxWidth;
+        setActualWidth(measuredWidth);
+        const next = clampBubbleShift(pageX, measuredWidth, screenWidth);
         setShift((prev) => (Math.abs(prev - next) > 1 ? next : prev));
       });
     } catch {
@@ -54,7 +54,6 @@ export const SpeechBubble = memo(function SpeechBubble({
     }
   };
 
-  // نقاط ارتكاز تفتح باتجاه المساحة الفارغة (فوق الصورة غالبًا) بعيدًا عن الأوراق
   const positionStyle =
     position === "top"
       ? styles.bubbleTop
@@ -64,20 +63,18 @@ export const SpeechBubble = memo(function SpeechBubble({
       ? styles.bubbleRight
       : styles.bubbleBottom;
 
-  // قاعدة الذيل قرب طرف المتكلم، ثم يتحرك عكس الإزاحة ليبقى مشيرًا له
+  // استخدم العرض الفعلي المقاس إن توفر، وإلا العرض الأقصى للحسابات الأولية
+  const widthForTail = actualWidth > 0 ? actualWidth : bubbleMaxWidth;
   const tailBase =
     position === "left"
-      ? bubbleWidth - 30
+      ? widthForTail - 30
       : position === "right"
       ? 18
       : position === "top"
-      ? bubbleWidth - 10
-      : (bubbleWidth - 12) / 2;
-  const tailLeft = getBubbleTailLeft(tailBase, shift, bubbleWidth);
-  // ذيل الشريك الجانبي يبرز خارج حافة الصندوق (مثل ذيول الأسفل) وإلا اندمج
-  // مع الحافة ولم يُرَ؛ قاعدته عند الحافة تمامًا والأبيض يتداخل داخلها
-  // ليبدو مندمجًا بلا فاصل ذهبي داخل الفقاعة
-  const sideTailLeft = Math.min(bubbleWidth - 2, Math.max(10, bubbleWidth - 2 - shift));
+      ? widthForTail - 10
+      : (widthForTail - 12) / 2;
+  const tailLeft = getBubbleTailLeft(tailBase, shift, widthForTail);
+  const sideTailLeft = Math.min(widthForTail - 2, Math.max(10, widthForTail - 2 - shift));
   const isSideTail = position === "top";
 
   return (
@@ -85,14 +82,12 @@ export const SpeechBubble = memo(function SpeechBubble({
       entering={FadeIn.duration(180)}
       exiting={FadeOut.duration(180)}
       pointerEvents="none"
-      // الإزاحة عبر transform (لا marginLeft): الهوامش لا تحرك العنصر المثبت
-      // بـ right/left في Yoga فكانت الفقاعة تبقى خارج الشاشة
       style={[styles.bubbleContainer, positionStyle, { transform: [{ translateX: shift }] }]}
     >
       <View
         ref={boxRef}
         onLayout={handleLayout}
-        style={[styles.bubbleBox, { width: bubbleWidth }]}
+        style={[styles.bubbleBox, { maxWidth: bubbleMaxWidth }]}
       >
         <Text style={styles.bubbleText}>
           {emoji ? text.replace(new RegExp(`\\s*${emoji}\\s*$`), "").trimEnd() : text}
@@ -146,10 +141,11 @@ const styles = StyleSheet.create({
     backgroundColor: APP_COLORS.parchment,
     borderWidth: 1.4,
     borderColor: APP_COLORS.goldDeep,
-    borderRadius: 10,
-    paddingHorizontal: 3,
-    paddingVertical: 3,
-    minWidth: 32,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    minWidth: 40,
+    alignSelf: "flex-start",
     shadowColor: "#000",
     shadowOpacity: 0.3,
     shadowRadius: 5,
