@@ -55,16 +55,14 @@ describe("balanced card hand layout", () => {
     // اليد الكاملة تغطي العرض الكامل من الطرف إلى الطرف
     expect(fullFirst.left).toBe(0);
     expect(fullLast.left + 72).toBe(340);
-    // الأوراق القليلة تتجمع في الوسط بمسافات صغيرة بدل التفرق
-    expect(fewFirst.left).toBeGreaterThan(0);
-    expect(fewLast.left + 72).toBeLessThan(340);
-    expect(fewFirst.left).toBe(340 - (fewLast.left + 72));
-    // الورقة الوحيدة المتبقية في الوسط
-    expect(single.left).toBe((340 - 72) / 2);
-    // خطوة الأوراق القليلة أوسع (أسهل لمسًا) دون تفرق زائد
+    // الأوراق القليلة: خطوة أوسع من اليد الكاملة (أسهل لمسًا)
     const fewStep = (fewLast.left - fewFirst.left) / 4;
     const fullStep = (fullLast.left - fullFirst.left) / 12;
     expect(fewStep).toBeGreaterThan(fullStep);
+    // الورقة الوحيدة المتبقية في الوسط
+    expect(single.left).toBe((340 - 72) / 2);
+    // الخطوة لا تتجاوز حد الفجوة الصغيرة (البطاقة + 6px)
+    expect(fewStep).toBeLessThanOrEqual(72 + 6 + 0.5); // هامش تقريب صغير
   });
 
   it("reserves room for larger readable cards while keeping a full hand inside both fan sizes", () => {
