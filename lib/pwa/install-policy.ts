@@ -55,7 +55,24 @@ export function shouldShowInstallBanner(input: InstallBannerInput): boolean {
 }
 
 export function isBrowser(): boolean {
-  return typeof window !== "undefined";
+  if (typeof window === "undefined") return false;
+  try {
+    const w = window as unknown as {
+      navigator?: { product?: unknown };
+      addEventListener?: unknown;
+      localStorage?: unknown;
+    };
+    // React Native يُعرّف window عالميًا (global.window = global) — لكنه ليس
+    // متصفحًا: navigator.product = "ReactNative" ولا واجهات ويب حقيقية.
+    // الاعتماد على typeof window وحده أسقط التطبيق على الأصلي (كان يستدعي
+    // window.addEventListener غير الموجودة لحظة التركيب).
+    if (w.navigator?.product === "ReactNative") return false;
+    if (typeof w.addEventListener !== "function") return false;
+    if (typeof w.localStorage === "undefined") return false;
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 /** كشف وضع standalone (فتح من الأيقونة المثبتة) + navigator.standalone الخاص بـ iOS. */

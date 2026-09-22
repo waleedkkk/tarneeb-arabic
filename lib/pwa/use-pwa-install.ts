@@ -5,6 +5,7 @@ import {
   detectInstalled,
   detectIos,
   detectSwRegistered,
+  isBrowser,
   readDismissedAt,
   readInstalledFlag,
   resolveBannerMode,
@@ -53,7 +54,7 @@ export function usePwaInstall(): PwaInstall {
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!isBrowser()) return;
     let cancelled = false;
     const safeRecompute = () => {
       if (!cancelled) recompute();

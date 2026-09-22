@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   detectAndroid,
   detectIos,
+  isBrowser,
   PWA_DISMISS_COOLDOWN_MS,
   resolveBannerMode,
   shouldShowInstallBanner,
@@ -88,5 +89,35 @@ describe("PWA install policy", () => {
     expect(detectIos("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", true)).toBe(true);
     expect(detectIos("Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120", false)).toBe(false);
     expect(detectIos("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120", false)).toBe(false);
+  });
+});
+
+describe("isBrowser يميز المتصفح الحقيقي عن React Native", () => {
+  const g = globalThis as unknown as Record<string, unknown>;
+  const savedWindow = g.window;
+  afterEach(() => {
+    if (savedWindow === undefined) delete g.window;
+    else g.window = savedWindow;
+  });
+
+  it("بلا window (SSR/Node) = false", () => {
+    delete g.window;
+    expect(isBrowser()).toBe(false);
+  });
+
+  it("window من React Native (global.window = global بلا واجهات متصفح) = false", () => {
+    // يحاكي RN: window موجود لكنه ليس متصفحًا — لا addEventListener ولا localStorage،
+    // وnavigator.product = ReactNative. هذا ما كان يُسقط التطبيق عند الإقلاع.
+    g.window = { navigator: { product: "ReactNative" } };
+    expect(isBrowser()).toBe(false);
+  });
+
+  it("متصفح حقيقي (Chrome) = true", () => {
+    g.window = {
+      navigator: { userAgent: "Mozilla/5.0 Chrome/120", product: "Gecko" },
+      addEventListener: () => undefined,
+      localStorage: { getItem: () => null, setItem: () => undefined },
+    };
+    expect(isBrowser()).toBe(true);
   });
 });
