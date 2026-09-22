@@ -95,8 +95,8 @@ export const SpeechBubble = memo(function SpeechBubble({
         style={[styles.bubbleBox, { width: bubbleWidth }]}
       >
         <Text style={styles.bubbleText}>
-          {emoji ? <Text style={styles.bubbleEmoji}>{emoji} </Text> : null}
           {emoji ? text.replace(new RegExp(`\\s*${emoji}\\s*$`), "").trimEnd() : text}
+          {emoji ? <Text style={styles.bubbleEmoji}> {emoji}</Text> : null}
         </Text>
         {isSideTail ? (
           <>
