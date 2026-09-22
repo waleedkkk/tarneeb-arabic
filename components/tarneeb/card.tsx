@@ -83,8 +83,9 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
 
   const content = (
     <Animated.View style={[styles.cardStage, compact && styles.compactCardStage, revealStyle]}>
-      <Animated.View style={[styles.card, styles.cardFace, faceTheme.card, compact && styles.compactCard, selected && styles.selectedCard, disabled && styles.disabledCard, faceFlipStyle]}>
+      <Animated.View style={[styles.card, styles.cardFace, faceTheme.card, compact && styles.compactCard, selected && styles.selectedCard, faceFlipStyle]}>
         {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, edgeGlowStyle]} />}
+        {disabled && <View pointerEvents="none" style={styles.disabledOverlay} />}
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>
@@ -239,7 +240,7 @@ const styles = StyleSheet.create({
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
   edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: APP_COLORS.gold, borderWidth: 2 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
-  disabledCard: { opacity: 0.68 },
+  disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(180,214,199,0.52)", zIndex: 10 },
   rank: { fontSize: 15, fontWeight: "900", lineHeight: 17 },
   compactRank: { fontSize: 13, fontWeight: "900", lineHeight: 15 },
   suit: { fontSize: 13, fontWeight: "900", lineHeight: 15 },
