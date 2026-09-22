@@ -264,15 +264,24 @@ function Bidding() {
               : "يفكر الخصم في المزايدة…"}
           </Text>
           <View style={styles.bidGrid}>
-            {Array.from({ length: Math.max(0, 13 - minBid + 1) }, (_, index) => minBid + index).map((bid) => (
-              <NumberButton
-                key={bid}
-                label={String(bid)}
-                width={bidLayout.buttonWidth}
-                disabled={!isHumanTurn}
-                onPress={() => (state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid))}
-              />
-            ))}
+            {(() => {
+              const bids = Array.from({ length: Math.max(0, 13 - minBid + 1) }, (_, i) => minBid + i);
+              const half = Math.ceil(bids.length / 2);
+              const rows = [bids.slice(0, half), bids.slice(half)];
+              return rows.map((row, ri) => (
+                <View key={ri} style={styles.bidGridRow}>
+                  {row.map((bid) => (
+                    <NumberButton
+                      key={bid}
+                      label={String(bid)}
+                      width={bidLayout.buttonWidth}
+                      disabled={!isHumanTurn}
+                      onPress={() => (state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid))}
+                    />
+                  ))}
+                </View>
+              ));
+            })()}
           </View>
           <TouchableOpacity
             activeOpacity={0.82}
@@ -604,7 +613,8 @@ const styles = StyleSheet.create({
   biddingActionPanel: { backgroundColor: "rgba(22,98,74,0.45)", borderRadius: 18, borderWidth: 1.5, borderColor: "rgba(227,179,65,0.45)", padding: 12, marginTop: 12, width: "100%", alignSelf: "stretch" },
   sectionTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   sectionText: { color: APP_COLORS.mint, textAlign: "right", fontSize: 12, marginTop: 2, writingDirection: "rtl" },
-  bidGrid: { width: "100%", alignSelf: "stretch", flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 10, justifyContent: "center", gap: 8 },
+  bidGrid: { width: "100%", alignSelf: "stretch", flexDirection: "column", marginTop: 10, gap: 8 },
+  bidGridRow: { flexDirection: arabicRow(), justifyContent: "center", gap: 8 },
   numberButton: { width: 56, height: 48, borderRadius: 13, backgroundColor: APP_COLORS.cream, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: APP_COLORS.gold, elevation: 4, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
   numberButtonDisabled: { backgroundColor: "rgba(255,248,231,0.2)", borderColor: "rgba(255,248,231,0.25)", elevation: 0 },
   numberText: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },

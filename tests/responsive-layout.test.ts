@@ -92,7 +92,8 @@ describe("ربط التجاوب بالمكونات", () => {
   });
 
   it("شبكات المزايدة تستخدم الفجوة بدل الهوامش حتى لا يتجاوز الالتفاف", () => {
-    expect(indexSrc).toContain("bidGrid: { width: \"100%\", alignSelf: \"stretch\", flexDirection: arabicRow(), flexWrap: \"wrap\", marginTop: 10, justifyContent: \"center\", gap: 8 }");
+    expect(indexSrc).toContain("bidGrid: { width: \"100%\", alignSelf: \"stretch\", flexDirection: \"column\", marginTop: 10, gap: 8 }");
+    expect(indexSrc).toContain("bidGridRow: { flexDirection: arabicRow(), justifyContent: \"center\", gap: 8 }");
     expect(indexSrc).toContain("suitGrid: { flexDirection: arabicRow(), flexWrap: \"wrap\", marginTop: 34, justifyContent: \"center\", gap: 12 }");
     expect(indexSrc).toContain("strengthGrid: { flexDirection: arabicRow(), flexWrap: \"wrap\", gap: 8 }");
   });

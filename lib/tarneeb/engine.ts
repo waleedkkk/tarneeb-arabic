@@ -317,7 +317,7 @@ function scoreRound(state: MatchState, nextTricks: Record<Team, number>): MatchS
     1: 0,
   };
   scoreChange[bidderTeam] = madeContract ? nextTricks[bidderTeam] : -bid;
-  scoreChange[opponentTeam] = nextTricks[opponentTeam];
+  scoreChange[opponentTeam] = madeContract ? 0 : nextTricks[opponentTeam];
   const newScores = {
     0: state.scores[0] + scoreChange[0],
     1: state.scores[1] + scoreChange[1],

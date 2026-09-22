@@ -53,7 +53,7 @@ describe("تحديد مآل الجولة بصرياً ومعنوياً (determin
       madeContract: true,
       bid: 8,
       roundTricks: { 0: 4, 1: 9 },
-      scoreChange: { 0: 0, 1: 9 },
+      scoreChange: { 0: 0, 1: 9 },  // فريق 0 يأخذ 0 عند نجاح الخصم
       matchWinner: null,
     });
     expect(res.isWin).toBe(false);
