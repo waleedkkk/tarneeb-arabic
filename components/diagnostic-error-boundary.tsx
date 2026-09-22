@@ -11,8 +11,16 @@ export class DiagnosticErrorBoundary extends Component<{ children: ReactNode }, 
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    // على الشاشة نعرض مكدس المكونات فقط (أسماء واضحة ومختصر يلائم الشاشة
+    // بلا تمرير)، بينما يُحفظ المكدس الكامل في التقرير المخزن.
     const stack = `${error.stack ?? ""}\n${info.componentStack ?? ""}`.slice(0, 2000);
-    this.setState({ stack });
+    const namesOnly = (info.componentStack ?? "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith("at "))
+      .slice(0, 14)
+      .join("\n");
+    this.setState({ stack: namesOnly || stack.slice(0, 600) });
     void recordDiagnostic({ kind: "react", message: error.message, stack, fatal: true });
   }
 
@@ -24,7 +32,7 @@ export class DiagnosticErrorBoundary extends Component<{ children: ReactNode }, 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: APP_COLORS.ink },
-  scroll: { alignItems: "center", justifyContent: "center", padding: 28 },
+  scroll: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 28 },
   title: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   copy: { color: APP_COLORS.mintPale, fontSize: 14, lineHeight: 22, marginTop: 12, textAlign: "center", writingDirection: "rtl" },
   error: { color: "#FFB4A8", fontSize: 14, fontWeight: "700", marginTop: 16, textAlign: "center" },
