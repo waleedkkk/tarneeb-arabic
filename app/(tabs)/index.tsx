@@ -17,6 +17,7 @@ import * as Clipboard from "expo-clipboard";
 import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 import { getBidGridLayout, getStrengthColumns, getSuitButtonSize } from "@/lib/tarneeb/responsive-layout";
 import { getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
+import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 
@@ -371,6 +372,14 @@ function RoundResult() {
   const { state } = game;
   const summary = state.roundSummary!;
   const matchWinner = state.scores[0] >= game.settings.targetScore ? "فريقك" : state.scores[1] >= game.settings.targetScore ? "الفريق المنافس" : null;
+  const outcome = determineRoundOutcome({
+    bidderTeam: summary.bidderTeam,
+    madeContract: summary.madeContract,
+    bid: summary.bid,
+    roundTricks: summary.roundTricks,
+    scoreChange: summary.scoreChange,
+    matchWinner,
+  });
   const [exitConfirmationVisible, setExitConfirmationVisible] = useState(false);
   const isRoomMatch = state.matchMode === "localRoom";
   const canRestart = !isRoomMatch || room.role === "host";
@@ -391,9 +400,13 @@ function RoundResult() {
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView style={styles.formScroll} contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>
         <Text style={styles.kicker}>نهاية الجولة {state.round}</Text>
-        <Text style={styles.pageTitle}>{matchWinner ? `فاز ${matchWinner} بالمباراة` : summary.madeContract ? "تم تحقيق الطلب" : "لم يتحقق الطلب"}</Text>
-        <Text style={styles.pageSubtitle}>كان الطلب {summary.bid}، وحصل فريقك على {summary.roundTricks[0]} لمم مقابل {summary.roundTricks[1]} للخصم.</Text>
-        <View style={styles.finalScore}><ScoreBlock label="فريقك" score={state.scores[0]} change={summary.scoreChange[0]} /><View style={styles.scoreDivider} /><ScoreBlock label="الخصم" score={state.scores[1]} change={summary.scoreChange[1]} /></View>
+        <View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose]}>
+          <Text style={styles.resultBadgeIcon}>{outcome.badge}</Text>
+          <Text style={[styles.resultBadgeLabel, outcome.isWin ? styles.resultBadgeLabelWin : styles.resultBadgeLabelLose]}>{outcome.badgeText}</Text>
+        </View>
+        <Text style={styles.pageTitle}>{outcome.title}</Text>
+        <Text style={styles.pageSubtitle}>{outcome.subtitle}</Text>
+        <View style={[styles.finalScore, outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose]}><ScoreBlock label="فريقك" score={state.scores[0]} change={summary.scoreChange[0]} /><View style={styles.scoreDivider} /><ScoreBlock label="الخصم" score={state.scores[1]} change={summary.scoreChange[1]} /></View>
         <View style={styles.roundLogRow}><MatchLogButton /></View>
         {!matchWinner && (isRoomMatch && room.role !== "host" ? <Text style={styles.collectionWait}>بانتظار المضيف للمتابعة</Text> : <PrimaryButton label="الجولة التالية" onPress={isRoomMatch ? room.requestNextRound : game.nextRound} />)}
         <View style={styles.roundShortcutRow}>
@@ -615,6 +628,15 @@ const styles = StyleSheet.create({
   suitRed: { color: "#C9413A" },
   suitName: { color: APP_COLORS.slate, marginTop: 3, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
   finalScore: { flexDirection: arabicRow(), alignItems: "center", backgroundColor: "rgba(255,248,231,0.1)", borderRadius: 24, padding: 20, marginVertical: 30, minWidth: 270 },
+  finalScoreWin: { backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 2, borderColor: "rgba(227,179,65,0.75)" },
+  finalScoreLose: { backgroundColor: "rgba(211,47,47,0.10)", borderWidth: 2, borderColor: "rgba(211,47,47,0.45)" },
+  resultBadge: { flexDirection: arabicRow(), alignItems: "center", gap: 8, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 18, marginTop: 14, borderWidth: 1.5 },
+  resultBadgeWin: { backgroundColor: "rgba(227,179,65,0.20)", borderColor: APP_COLORS.gold },
+  resultBadgeLose: { backgroundColor: "rgba(211,47,47,0.14)", borderColor: "rgba(211,47,47,0.6)" },
+  resultBadgeIcon: { fontSize: 22 },
+  resultBadgeLabel: { fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
+  resultBadgeLabelWin: { color: APP_COLORS.goldPale },
+  resultBadgeLabelLose: { color: APP_COLORS.dangerSoft },
   scoreBlock: { flex: 1, alignItems: "center" },
   scoreBlockLabel: { color: APP_COLORS.mint, fontSize: 13, writingDirection: "rtl" },
   scoreBlockValue: { color: APP_COLORS.cream, fontSize: 39, fontWeight: "900", marginTop: 2 },
