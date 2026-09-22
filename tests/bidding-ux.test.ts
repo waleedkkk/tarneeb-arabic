@@ -64,6 +64,34 @@ describe("J: إظهار اختيار الخصم للحكم قبل انتقال �
     expect(src).toContain("pendingTrump: PendingTrumpChoice | null");
     expect(src).toContain("pendingTrump,");
   });
+
+  it("النوع المختار يتجاوز التعتيم (واضح تمامًا) وغيره يبقى معتمًا", () => {
+    const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
+    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult()"));
+    expect(trumpSection).toContain("revealedSuit !== suit && styles.buttonDisabled");
+    expect(trumpSection).not.toContain("!humanIsBidder && styles.buttonDisabled, revealedSuit");
+  });
+
+  it("العنوان يميز الشريك عن الخصم", () => {
+    const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
+    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult()"));
+    expect(trumpSection).toContain("يختار شريكك الطرنيب");
+    expect(trumpSection).toContain("يختار الخصم الطرنيب");
+    expect(trumpSection).toContain("bidderIsPartner");
+  });
+
+  it("رقم الطلب كبير وواضح بنمط مستقل", () => {
+    const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
+    expect(src).toContain("trumpBidKicker");
+    expect(src).toContain("fontSize: 22");
+  });
+
+  it("أوراق اليد مخفية عندما لا يكون صاحب الطلب بشريًا", () => {
+    const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
+    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult()"));
+    expect(trumpSection).toContain("humanIsBidder && (");
+    expect(trumpSection).toContain("styles.biddingHand");
+  });
 });
 
 

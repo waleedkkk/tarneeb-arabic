@@ -316,19 +316,23 @@ function TrumpSelection() {
   // اختيار الخصم المعلن (يظهر مظللًا نحو ثانية قبل إرساله وانتقال الطور).
   const revealedSuit = game.pendingTrump?.suit ?? null;
   const revealerName = game.pendingTrump ? (state.players[game.pendingTrump.playerId]?.name ?? null) : null;
+  // صاحب الطلب: الشريك هو مقعد 2 (نفس فريق المقعد 0)، وغيره خصم.
+  const bidderSeat = state.bidding.highestBidder;
+  const bidderIsPartner = bidderSeat !== null && bidderSeat !== 0 && bidderSeat % 2 === 0;
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView style={styles.formScroll} contentContainerStyle={[styles.trumpContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>
         <View style={styles.trumpTopBar}><View style={styles.headerActionRow}><MatchLogButton compact /><MatchActions /></View></View>
-        <Text style={styles.kicker}>الطلب {state.bidding.highestBid}</Text>
-        <Text style={styles.pageTitle}>{humanIsBidder ? "اختر الطرنيب" : "يختار الخصم الطرنيب"}</Text>
+        <Text style={styles.trumpBidKicker}>الطلب {state.bidding.highestBid}</Text>
+        <Text style={styles.pageTitle}>{humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب"}</Text>
         <Text style={styles.pageSubtitle}>{humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللمم." : `${state.players[state.bidding.highestBidder!].name} يراجع أوراقه…`}</Text>
         {revealedSuit !== null && revealerName !== null && (
           <Text style={styles.trumpRevealText} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {revealerName} اختار {suitName(revealedSuit)}
           </Text>
         )}
-        <View style={styles.biddingHand} accessibilityLabel="أوراقك لاختيار الطرنيب">
+        {humanIsBidder && (
+          <View style={styles.biddingHand} accessibilityLabel="أوراقك لاختيار الطرنيب">
           <View style={styles.biddingHandHeader}>
             <View>
               <Text style={styles.biddingHandTitle}>أوراقك</Text>
@@ -347,8 +351,9 @@ function TrumpSelection() {
             accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ لاختيار الطرنيب"
           />
         </View>
+        )}
         {humanIsBidder && game.settings.showStrengthIndicator && <View style={styles.trumpStrengthPanel}><View style={styles.strengthTitleRow}><Text style={styles.trumpStrengthTitle}>مؤشر قوة أوراقك</Text><StrengthInfoButton /></View><View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} width={width} {...strength} />)}</View></View>}
-        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && styles.buttonDisabled, revealedSuit === suit && styles.suitButtonSelected]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
+        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled, revealedSuit === suit && styles.suitButtonSelected]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -591,6 +596,7 @@ const styles = StyleSheet.create({
   resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   trumpContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 24 },
   kicker: { color: APP_COLORS.gold, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
+  trumpBidKicker: { color: APP_COLORS.gold, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   pageTitle: { color: APP_COLORS.cream, fontSize: 31, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 10, textAlign: "center", writingDirection: "rtl" },
   pageSubtitle: { color: APP_COLORS.mint, fontSize: 15, lineHeight: 23, textAlign: "center", marginTop: 8, writingDirection: "rtl" },
   suitGrid: { flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 34, justifyContent: "center", gap: 12 },
