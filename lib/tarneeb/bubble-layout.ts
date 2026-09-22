@@ -4,12 +4,12 @@ export type BubbleSeatPosition = "top" | "left" | "right" | "bottom";
 export const BUBBLE_SCREEN_MARGIN = 10;
 
 /**
- * العرض الأقصى للفقاعة كنسبة من الشاشة: يكفي لكلمتين تقريبًا في السطر
- * دون التمدد العريض للجمل القصيرة.
+ * العرض الطبيعي للفقاعة: واسع بما يكفي لاحتواء 2 إلى 4 كلمات في السطر الواحد
+ * دون ضغط أو التفاف كلمة بكلمة.
  */
 export function getBubbleMaxWidth(screenWidth: number, position: BubbleSeatPosition): number {
-  const ratio = position === "top" ? 0.4 : 0.44;
-  const cap = position === "top" ? 140 : 150;
+  const ratio = position === "top" ? 0.48 : 0.52;
+  const cap = position === "top" ? 175 : 190;
   return Math.min(cap, Math.round(screenWidth * ratio));
 }
 

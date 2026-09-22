@@ -21,7 +21,6 @@ export const SpeechBubble = memo(function SpeechBubble({
 }: SpeechBubbleProps) {
   const { width: screenWidth } = useWindowDimensions();
   const [shift, setShift] = useState(0);
-  const [actualWidth, setActualWidth] = useState(0);
   const boxRef = useRef<View>(null);
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
@@ -35,18 +34,21 @@ export const SpeechBubble = memo(function SpeechBubble({
 
   useEffect(() => {
     setShift(0);
-    setActualWidth(0);
   }, [text, position]);
 
   const bubbleMaxWidth = getBubbleMaxWidth(screenWidth, position);
 
+  // حساب العرض المريح: جملة قصيرة جداً (أقل من 12 حرف) تأخذ عرضاً مضغوطاً، والباقي يتسع ليتسع لـ 2-4 كلمات بالسطر
+  const isShortPhrase = text.trim().length <= 12;
+  const bubbleWidth = isShortPhrase
+    ? Math.max(90, Math.round(bubbleMaxWidth * 0.72))
+    : bubbleMaxWidth;
+
   const handleLayout = () => {
     try {
-      boxRef.current?.measure((_x, _y, w, _h, pageX) => {
+      boxRef.current?.measure((_x, _y, _w, _h, pageX) => {
         if (pageX == null) return;
-        const measuredWidth = w > 0 ? w : bubbleMaxWidth;
-        setActualWidth(measuredWidth);
-        const next = clampBubbleShift(pageX, measuredWidth, screenWidth);
+        const next = clampBubbleShift(pageX, bubbleWidth, screenWidth);
         setShift((prev) => (Math.abs(prev - next) > 1 ? next : prev));
       });
     } catch {
@@ -63,18 +65,16 @@ export const SpeechBubble = memo(function SpeechBubble({
       ? styles.bubbleRight
       : styles.bubbleBottom;
 
-  // استخدم العرض الفعلي المقاس إن توفر، وإلا العرض الأقصى للحسابات الأولية
-  const widthForTail = actualWidth > 0 ? actualWidth : bubbleMaxWidth;
   const tailBase =
     position === "left"
-      ? widthForTail - 30
+      ? bubbleWidth - 30
       : position === "right"
       ? 18
       : position === "top"
-      ? widthForTail - 10
-      : (widthForTail - 12) / 2;
-  const tailLeft = getBubbleTailLeft(tailBase, shift, widthForTail);
-  const sideTailLeft = Math.min(widthForTail - 2, Math.max(10, widthForTail - 2 - shift));
+      ? bubbleWidth - 10
+      : (bubbleWidth - 12) / 2;
+  const tailLeft = getBubbleTailLeft(tailBase, shift, bubbleWidth);
+  const sideTailLeft = Math.min(bubbleWidth - 2, Math.max(10, bubbleWidth - 2 - shift));
   const isSideTail = position === "top";
 
   return (
@@ -87,7 +87,7 @@ export const SpeechBubble = memo(function SpeechBubble({
       <View
         ref={boxRef}
         onLayout={handleLayout}
-        style={[styles.bubbleBox, { maxWidth: bubbleMaxWidth }]}
+        style={[styles.bubbleBox, { width: bubbleWidth }]}
       >
         <Text style={styles.bubbleText}>
           {emoji ? text.replace(new RegExp(`\\s*${emoji}\\s*$`), "").trimEnd() : text}
@@ -141,13 +141,11 @@ const styles = StyleSheet.create({
     backgroundColor: APP_COLORS.parchment,
     borderWidth: 1.4,
     borderColor: APP_COLORS.goldDeep,
-    borderRadius: 12,
-    paddingHorizontal: 10,
+    borderRadius: 13,
+    paddingHorizontal: 12,
     paddingVertical: 7,
-    minWidth: 40,
-    alignSelf: "flex-start",
     shadowColor: "#000",
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.28,
     shadowRadius: 5,
     shadowOffset: { width: 0, height: 2 },
     elevation: 8,

@@ -11,13 +11,13 @@ import {
 
 describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", () => {
   it("يحدد عرضًا يكفي لكلمتين تقريبًا كنسبة من الشاشة", () => {
-    expect(getBubbleMaxWidth(360, "left")).toBe(150);
-    expect(getBubbleMaxWidth(360, "right")).toBe(150);
-    expect(getBubbleMaxWidth(360, "bottom")).toBe(150);
-    expect(getBubbleMaxWidth(360, "top")).toBe(140);
-    expect(getBubbleMaxWidth(320, "left")).toBe(141);
-    expect(getBubbleMaxWidth(320, "top")).toBe(128);
-    expect(getBubbleMaxWidth(412, "right")).toBe(150);
+    expect(getBubbleMaxWidth(360, "left")).toBe(187);
+    expect(getBubbleMaxWidth(360, "right")).toBe(187);
+    expect(getBubbleMaxWidth(360, "bottom")).toBe(187);
+    expect(getBubbleMaxWidth(360, "top")).toBe(173);
+    expect(getBubbleMaxWidth(320, "left")).toBe(166);
+    expect(getBubbleMaxWidth(320, "top")).toBe(154);
+    expect(getBubbleMaxWidth(412, "right")).toBe(190);
   });
 
   it("يقيّد الفقاعة داخل الشاشة مع هامش أمان في كل المواضع", () => {
@@ -46,9 +46,9 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
 
   it("يربط الفقاعة بالعرض المحدد والحشوة المخفضة والمواضع الجديدة", () => {
     const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
-    // الفقاعة ديناميكية: maxWidth بدل width ثابت، padding متناسب
-    expect(content).toContain("maxWidth: bubbleMaxWidth");
-    expect(content).toContain("paddingHorizontal: 10");
+    // الفقاعة تستخدم عرضاً مريحاً يمنع التفاف كلمة بكلمة
+    expect(content).toContain("{ width: bubbleWidth }");
+    expect(content).toContain("paddingHorizontal: 12");
     expect(content).toContain("measure(");
     expect(content).toContain("clampBubbleShift");
     expect(content).toContain("translateX: shift");
@@ -61,7 +61,7 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(content).toContain("left: 33");
     // ذيل الشريك الجانبي يبرز خارج الحافة ليُرى
     expect(content).toContain("sideTailLeft");
-    expect(content).toContain("widthForTail - 2 - shift");
+    expect(content).toContain("bubbleWidth - 2 - shift");
   });
 
   it("مؤقت الإخفاء يعتمد على النص فقط فلا تُصفّره إعادة رسم الطاولة", () => {
