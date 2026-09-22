@@ -19,6 +19,7 @@
 | [local-room-connection-investigation.md](archive/local-room-connection-investigation.md) | انضمام رمز الغرفة صامت حتى المهلة بسبب `require` لوحدة ESM. | استيراد ديناميكي `await import()` مع حراس `socketRef/finishOnce`. |
 | [low-end-device-performance.md](archive/low-end-device-performance.md) | تقطيع على الأجهزة الضعيفة من إعادة رسم المؤقت والسحب. | سياق مؤقت منفصل وقيم Reanimated مشتركة و`memo`، مع اختبار عزل أداء. |
 | [rtl-native-fix.md](archive/rtl-native-fix.md) | المعاينة تستخدم `dir=rtl` بينما APK يحتاج `I18nManager` مع إعادة تشغيل. | `lib/rtl.ts` و`lib/rtl-style.ts` مع جزيرة `ltr` مقصودة للطاولة. |
+| [rn-window-launch-crash.md](archive/rn-window-launch-crash.md) | APK 1.0.25 يتعطل عند الإقلاع: فحص `typeof window` يمرّ على RN (يُعرّف `window` عالميًا) فيستدعي `addEventListener` غير الموجودة. | تصليب `isBrowser()` (استبعاد RN + فحص الواجهات) مع اختبار انحدار؛ الإصدار 1.0.26. |
 
 ## وثائق حية
 
