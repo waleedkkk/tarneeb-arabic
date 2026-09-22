@@ -42,7 +42,7 @@ function ensureMatch(matchId: string): void {
 export function syncTranscriptGame(state: MatchState): void {
   ensureMatch(state.matchId);
   if (snap === null || snap.round !== state.round) {
-    lines.push(`—— الجولة ${state.round} (النقاط ${state.scores[0]}-${state.scores[1]}) ——`);
+    lines.push(`—— الجولة ${state.round} (النقاط ${state.scores[0]} : ${state.scores[1]}) ——`);
     snap = { matchId: state.matchId, round: state.round, bids: 0, tricks: 0, trump: null, summarySeen: false };
   }
   const snapshot = snap;

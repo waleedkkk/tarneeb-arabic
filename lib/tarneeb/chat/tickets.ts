@@ -7,7 +7,7 @@ import { getPersonaLibrary, getPersonalityProfile, speechThresholdFor } from "..
 import type { DialogueCategory, DialogueIntent, DialogueLine } from "../chat-types";
 import type { MatchState, Seat } from "../types";
 import { CHAT_TUNING, memory, syncLifecycle, type DirectorRng } from "./state";
-import { trickKeyOf } from "./context";
+import { trickKeyOf, contractStanceOf, linePassesStance, praiseReplyAllowed } from "./context";
 import { banterReasonScore, pickMoodFor } from "./speakers";
 import { deriveReplyIntents, REPLY_CATEGORY_MAP, selectDialogueLine } from "./lines";
 import { commitSpokenLine } from "./moments";
@@ -160,6 +160,12 @@ export function scheduleBanterReply(
       (profile.preferredCategories.includes(line.category) ? 1.5 : 0) +
       (line.mood === pickMoodFor(profile, line.category, thread.importance) ? 1 : 0);
     for (const intent of intents) {
+      // المديح يتبع الفائز: بلا مديح لحدث فاز به الفريق الآخر، وفي خيوط
+      // العقد يُشترط عقد حي لفريق المستجيب نفسه.
+      if (intent === "PRAISE" && !praiseReplyAllowed(input.state, seat, thread.lastCategory)) {
+        continue;
+      }
+      const stance = contractStanceOf(input.state);
       const pool = getPersonaLibrary(String(player.personaId)).filter(
         (line) =>
           line.intent === intent &&
@@ -167,7 +173,8 @@ export function scheduleBanterReply(
           line.replyTo.includes(thread.lastCategory) &&
           thread.importance >= line.minImportance &&
           thread.importance <= line.maxImportance &&
-          !isRecent(line.text),
+          !isRecent(line.text) &&
+          linePassesStance(stance, seat, thread.lastSpeaker, line.stance),
       );
       if (pool.length === 0) continue;
       pool.sort((a, b) => rankOf(a.category) - rankOf(b.category) || lineWeight(b) - lineWeight(a));

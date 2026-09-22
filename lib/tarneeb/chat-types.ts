@@ -71,6 +71,14 @@ export interface DialogueLine {
    * إحساس بأن البوتات تتذكر الكلام القريب.
    */
   isCallback?: true;
+  /**
+   * منظور العقد (اختياري — لسطور الضمائر فقط مثل «طلبك/طلبهم»):
+   * - bidder-live: المتكلم من فريق الطالب والعقد حي (يُحتفل بطلبنا).
+   * - bidder-target-live: المخاطَب هو صاحب الطلب والعقد حي (يُحيَّا طلبه).
+   * - defender-broken: المتكلم من الفريق المدافع والعقد مكسور (شماتة مستحقة).
+   * سطر موسوم بلا سياق مطابق يُستبعد دائمًا — لا تخمين للضمير.
+   */
+  stance?: "bidder-live" | "bidder-target-live" | "defender-broken";
 }
 
 export type ChatLevel = "LOW" | "NORMAL" | "HIGH" | "EPIC";

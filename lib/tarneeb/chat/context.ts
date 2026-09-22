@@ -3,7 +3,7 @@
  */
 import { teamOf } from "../engine";
 import { getRoundTeamStatus } from "../persona-dialogue";
-import type { ChatContext } from "../chat-types";
+import type { ChatContext, DialogueCategory } from "../chat-types";
 import type { MatchState, ResolvedTrick, Seat } from "../types";
 
 /** يبني سياق لحظة لمّة محسومة من الحالة الموثوقة (قراءة فقط). */
@@ -82,8 +82,7 @@ export function buildTrickContext(
 }
 
 /** ضغط العقد (25/12/0) — يُستخدم في الأهمية واختيار المتكلم معًا. */
-export function contractPressureBonus(contract: ChatContext["contract"]): number {
-  if (!contract || contract.broken || contract.fulfilled) return 0;
+export function contractPressureBonus(contract: ChatContext["contract"]): number {  if (!contract || contract.broken || contract.fulfilled) return 0;
   const remaining = 13 - (contract.bidderTricks + contract.defenderTricks);
   if (remaining > 0 && contract.target - contract.bidderTricks === remaining) {
     return 25; // ضغط العقد: يجب الفوز بكل المتبقي
@@ -117,4 +116,68 @@ export function trickKeyOf(state: MatchState): string | null {
   const last = state.lastTrick;
   if (!last) return null;
   return `${last.winnerId}-${last.plays.map((play) => play.card.id).join("-")}`;
+}
+
+/** موقف العقد للمخاطبة: من صاحبه، وهل حي (غير مكسور) أم مكسور. */
+export interface ContractStance {
+  bidderSeat: Seat;
+  bidderTeam: 0 | 1;
+  broken: boolean;
+}
+
+/** يستخرج موقف العقد من الحالة — null قبل أي طلب (لا عقد بعد). */
+export function contractStanceOf(state: MatchState): ContractStance | null {
+  const bidderSeat = state.bidding.highestBidder;
+  const target = state.bidding.highestBid;
+  if (bidderSeat === null || target === null) return null;
+  const bidderTeam = teamOf(bidderSeat) as 0 | 1;
+  const defenderTricks = state.tricksWon[bidderTeam === 0 ? 1 : 0] ?? 0;
+  // مكسور = استحالة حسابية (المدافع بلغ 14-الهدف) — وهذا يكافئ عدم الحيوية.
+  const broken = defenderTricks >= 14 - target;
+  return { bidderSeat, bidderTeam, broken };
+}
+
+/** هل يصلح سطر موسوم بالمنظور لهذا الموقف؟ غير الموسوم صالح دائمًا. */
+export function linePassesStance(
+  stance: ContractStance | null,
+  speakerSeat: number | null,
+  targetSeat: number | null,
+  lineStance: "bidder-live" | "bidder-target-live" | "defender-broken" | undefined,
+): boolean {
+  if (lineStance === undefined) return true;
+  if (stance === null || speakerSeat === null) return false;
+  if (lineStance === "bidder-live") {
+    return teamOf(speakerSeat as Seat) === stance.bidderTeam && !stance.broken;
+  }
+  if (lineStance === "bidder-target-live") {
+    return targetSeat === stance.bidderSeat && !stance.broken;
+  }
+  // defender-broken: شماتة المدافعين بعقد مكسور فقط.
+  return teamOf(speakerSeat as Seat) !== stance.bidderTeam && stance.broken;
+}
+
+/**
+ * هل يجوز رد المديح (PRAISE) في سلسلة مزاح؟ المديح يتبع الفائز:
+ * مسموح فقط عندما فاز فريق المستجيب بآخر لمّة (أو بلا لمّة بعد)،
+ * وفي خيوط العقد يُشترط أيضًا عقد حي لفريق المستجيب نفسه.
+ */
+export function praiseReplyAllowed(
+  state: MatchState,
+  responderSeat: number,
+  threadCategory: DialogueCategory,
+): boolean {
+  // أثناء المزايدة/الحكم لا لمّة حالية — لا حكم على الفائز (قد تكون stale).
+  if (state.phase === "playing" || state.phase === "trickResult" || state.phase === "roundResult") {
+    const winner = state.lastTrick?.winnerId;
+    if (winner !== undefined && winner !== null && teamOf(winner) !== teamOf(responderSeat as Seat)) {
+      return false;
+    }
+  }
+  if (threadCategory === "contract") {
+    const stance = contractStanceOf(state);
+    if (!stance || stance.broken || teamOf(responderSeat as Seat) !== stance.bidderTeam) {
+      return false;
+    }
+  }
+  return true;
 }

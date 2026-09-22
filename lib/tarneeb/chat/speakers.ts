@@ -102,8 +102,12 @@ export function eventBonusFor(
 }
 
 /** الفئة الأساسية للحظة حسب الدور — يضبطها المزاج والشخصية لاحقًا. */
-export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole): DialogueCategory {
-  if (ctx.roundEvent === "contract-broken") return role === "winner" ? "contract" : "partner";
+export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole, speakerSeat: number): DialogueCategory {
+  // العقد المكسور: الحسرة لفريق الطالب (سطور failure الهادئة)، والاحتفال
+  // للمدافعين فقط — ممنوع احتفال الخاسر بطلبه الميت أو مخاطبة ودية فارغة.
+  if (ctx.roundEvent === "contract-broken" && ctx.contract) {
+    return teamOf(speakerSeat as Seat) === ctx.contract.bidderTeam ? "failure" : "success";
+  }
   if (ctx.trick.wasUnexpectedCut) return "surprise";
   // اللمّة المسروقة من عقد الطالب: لحظة المشاكس — الساخر يتفوق هنا.
   if (ctx.trick.stolenByOpponent) return role === "opponent" ? "teasing" : "trump";

@@ -68,6 +68,7 @@ describe("Persona Dialogue via Chat Director (no legacy system)", () => {
     const decision = evaluateTrickMoment({ state, lastTrick: cutTrick(1 as Seat) }, zero);
     expect(decision.importance).toBeGreaterThanOrEqual(60);
     expect(decision.shouldSpeak).toBe(true);
-    expect(decision.category).toBe("contract");
+    // فريق الطالب بعد الكسر: حسرة سياقية (failure) لا ابتهاج بطلب ميت.
+    expect(decision.category).toBe("failure");
   });
 });

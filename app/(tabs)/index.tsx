@@ -14,7 +14,7 @@ import { GameTable } from "@/components/tarneeb/table";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import * as Clipboard from "expo-clipboard";
-import { exportTranscript, isTranscriptEnabled, transcriptLineCount } from "@/lib/tarneeb/match-transcript";import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
+import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 import { getBidGridLayout, getStrengthColumns, getSuitButtonSize } from "@/lib/tarneeb/responsive-layout";
 import { getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 
@@ -58,6 +58,12 @@ export default function GameScreen() {
     // تفعيل مبكر لزر سجل التطوير من رابط ?transcript=1 (يُحفظ للمستقبل).
     isTranscriptEnabled();
   }, []);
+
+  useEffect(() => {
+    // مزامنة سجل المباراة هنا (لا في الطاولة) لتبقى حية في كل الأطوار:
+    // تلتقط اللمّة الأخيرة وملخص الجولة بعد انتقال الطور.
+    syncTranscriptGame(state);
+  }, [state]);
 
   if (isNetworkMatch && room.status === "error") return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
   if (!hasPlayableSeats) return <StateRecoveryScreen />;

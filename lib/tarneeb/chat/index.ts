@@ -20,7 +20,11 @@ export {
   buildTrickContext,
   calculateImportance,
   contractPressureBonus,
+  contractStanceOf,
+  linePassesStance,
+  praiseReplyAllowed,
   trickKeyOf,
+  type ContractStance,
 } from "./context";
 export {
   banterReasonScore,

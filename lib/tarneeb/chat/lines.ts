@@ -5,6 +5,7 @@
 import { getPersonaLibrary, getPersonalityProfile } from "../persona-dialogue";
 import type { DialogueCategory, DialogueIntent, DialogueLine, DialogueMood } from "../chat-types";
 import type { MatchState } from "../types";
+import { linePassesStance, type ContractStance } from "./context";
 import { CHAT_TUNING, memory, syncLifecycle, type DirectorRng } from "./state";
 
 export interface LineSelection {
@@ -29,6 +30,11 @@ export interface LineSelection {
    * ذاكرة الموضوع — وإلا يُستبعد كأي سطر سياقي.
    */
   callbackActive?: boolean;
+  /**
+   * منظور العقد للسطور الموسومة (طلبك/طلبهم): المتكلم والمخاطَب والموقف.
+   * سطر موسوم بلا سياق (null) يُستبعد — لا تخمين للضمير أبدًا.
+   */
+  stanceCtx?: { stance: ContractStance | null; speaker: number | null; target: number | null } | null;
 }
 
 /** اختيار مرجح من المؤهلين (فئة + نطاق أهمية + خارج السجل) بتفضيل الشخصية. */
@@ -44,6 +50,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
     replyToCategory = null,
     speakerName = null,
     callbackActive = false,
+    stanceCtx = null,
   } = selection;
   const profile = getPersonalityProfile(personaId);
   // النص المخزن في السجل مُعوَّض — قارن بالصيغتين لمنع تكرار سطر الاسم.
@@ -66,6 +73,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
     }
     if (line.isCallback === true && !callbackActive) return false;
     if (line.text.includes("{name}") && speakerName === null) return false;
+    if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
     return true;
   });
   const pool =
@@ -84,6 +92,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
           }
           if (line.isCallback === true && !callbackActive) return false;
           if (line.text.includes("{name}") && speakerName === null) return false;
+          if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
           return true;
         });
   if (pool.length === 0) return null;

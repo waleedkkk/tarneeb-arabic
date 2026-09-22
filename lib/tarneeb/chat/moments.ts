@@ -14,7 +14,7 @@ import {
   type DirectorResult,
   type DirectorRng,
 } from "./state";
-import { buildTrickContext, calculateImportance } from "./context";
+import { buildTrickContext, calculateImportance, contractStanceOf } from "./context";
 import {
   candidateSpeakers,
   eventBonusFor,
@@ -71,7 +71,7 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
     .map((candidate) => {
       const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
       const threshold = speechThresholdFor(profile);
-      const category = primaryCategoryFor(ctx, candidate.role);
+      const category = primaryCategoryFor(ctx, candidate.role, candidate.seat);
       const speakerCool = memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000);
       const categoryCool = memory.clock - (memory.lastCategoryEvent[category] ?? -1000);
       const passes =
@@ -106,7 +106,7 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
         return {
           candidate,
           profile,
-          category: primaryCategoryFor(ctx, candidate.role),
+          category: primaryCategoryFor(ctx, candidate.role, candidate.seat),
           score: profile.chatFrequency,
           rest: memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000),
         };
@@ -132,6 +132,11 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
     rng,
     speakerName,
     callbackActive: isCallbackActive(input.state, importance),
+    stanceCtx: {
+      stance: contractStanceOf(input.state),
+      speaker: chosen.candidate.seat,
+      target: targetSeat,
+    },
   });
   if (!line) return silent(importance, level);
 
@@ -188,7 +193,13 @@ export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math
   const mood = pickMoodFor(profile, "contract", importance);
   const isTargetHuman = input.state.players[input.bidderId]?.isHuman === true;
   const speakerName = eligibleSpeakerName(isTargetHuman, input.humanName, rng, 0.35);
-  const line = selectDialogueLine({ personaId, category: "contract", mood, importance, recentTexts: memory.recentTexts, rng, speakerName, callbackActive: isCallbackActive(input.state, importance) });
+  // الموقف من الطلب نفسه عند غيابه عن الحالة (تقييم متأخر/اختبار) — العقد وليد لا مكسور.
+  const stance = contractStanceOf(input.state) ?? {
+    bidderSeat: input.bidderId,
+    bidderTeam: teamOf(input.bidderId) as 0 | 1,
+    broken: false,
+  };
+  const line = selectDialogueLine({ personaId, category: "contract", mood, importance, recentTexts: memory.recentTexts, rng, speakerName, callbackActive: isCallbackActive(input.state, importance), stanceCtx: { stance, speaker: partnerSeat, target: input.bidderId } });
   if (!line) return silentWith(importance);
   commitSpokenLine(partnerSeat, "contract", line.text, input.state.round);
   return {

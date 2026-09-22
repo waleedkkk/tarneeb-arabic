@@ -6,7 +6,7 @@ import { cardLabel, legalCards, suitSymbol } from "@/lib/tarneeb/engine";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat";
-import { recordTranscriptBubble, syncTranscriptGame } from "@/lib/tarneeb/match-transcript";
+import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
@@ -100,6 +100,18 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       const latest = stateRef.current;
       if (!revalidateBanterTicket(ticket, latest)) return;
       commitBanterReply(ticket);
+      recordTranscriptBubble({
+        matchId: latest.matchId,
+        round: latest.round,
+        speakerSeat: ticket.speaker,
+        speakerName: latest.players[ticket.speaker]?.name ?? `اللاعب ${ticket.speaker + 1}`,
+        speakerHuman: latest.players[ticket.speaker]?.isHuman === true,
+        targetName: latest.players[ticket.target]?.name ?? null,
+        text: ticket.text,
+        category: ticket.category,
+        intent: ticket.intent,
+        importance: null,
+      });
       setActiveReaction({ playerId: ticket.speaker, text: ticket.text, emoji: ticket.emoji });
       // استمرار السلسلة (العمق الأقصى يوقفها حتميًا داخل المخرج).
       if (banterTimer.current) clearTimeout(banterTimer.current);
@@ -109,6 +121,18 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         const newest = stateRef.current;
         if (!revalidateBanterTicket(followUp, newest)) return;
         commitBanterReply(followUp);
+        recordTranscriptBubble({
+          matchId: newest.matchId,
+          round: newest.round,
+          speakerSeat: followUp.speaker,
+          speakerName: newest.players[followUp.speaker]?.name ?? `اللاعب ${followUp.speaker + 1}`,
+          speakerHuman: newest.players[followUp.speaker]?.isHuman === true,
+          targetName: newest.players[followUp.target]?.name ?? null,
+          text: followUp.text,
+          category: followUp.category,
+          intent: followUp.intent,
+          importance: null,
+        });
         setActiveReaction({ playerId: followUp.speaker, text: followUp.text, emoji: followUp.emoji });
       }, 2200);
     }, 2200);
@@ -121,10 +145,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     };
   }, []);
 
-  // مسجل سجل المباراة للتطوير: يلتقط المزايدات والحكم واللمّات أولًا بأول.
-  useEffect(() => {
-    syncTranscriptGame(state);
-  }, [state]);
+  // مسجل سجل المباراة للتطوير: المزامنة تعيش في GameScreen (تبقى حية في
+  // كل الأطوار بما فيها نتيجة الجولة) — انظر app/(tabs)/index.tsx.
 
   // مفتاح آخر لمّة قيّمها المخرج — يمنع إعادة التقييم على نفس الحدث عند rerender.
   const lastEvaluatedTrickKey = useRef<string | null>(null);

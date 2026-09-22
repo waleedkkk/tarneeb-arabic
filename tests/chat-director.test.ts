@@ -153,7 +153,8 @@ describe("الأهمية والسياق", () => {
     expect(calculateImportance(ctx)).toBeGreaterThanOrEqual(70);
     const decision = evaluateTrickMoment({ state, lastTrick: trick }, zero);
     expect(decision.shouldSpeak).toBe(true);
-    expect(decision.category).toBe("contract");
+    // العقد المكسور: احتفال المدافع (success) لا ابتهاج الطالب بطلبه الميت.
+    expect(decision.category).toBe("success");
   });
 });
 

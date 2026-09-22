@@ -18,6 +18,7 @@ import {
 } from "./state";
 import { pickMoodFor, recencyPenaltyFor, type SpeakerCandidate } from "./speakers";
 import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./lines";
+import { contractStanceOf } from "./context";
 import { isCallbackActive } from "./moments";
 
 export interface EmojiMomentInput {
@@ -199,6 +200,11 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     rng,
     speakerName,
     callbackActive: isCallbackActive(input.state, importance),
+    stanceCtx: {
+      stance: contractStanceOf(input.state),
+      speaker: chosen.candidate.seat,
+      target: senderSeat,
+    },
   });
   if (!line) return silent(importance);
 
