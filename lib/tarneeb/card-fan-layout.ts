@@ -84,8 +84,10 @@ export function getBalancedFanCardPosition(
   const safeIndex = Math.min(Math.max(index, 0), cardCount - 1);
   const progress = cardCount === 1 ? 0.5 : safeIndex / (cardCount - 1);
   const usableWidth = Math.max(fanWidth - cardFootprint, 0);
-  // خطوة قصوى ثابتة: اليد الكاملة تأخذ العرض المتاح كله، والقليلة تتجمع وسطًا.
-  const maxStep = compact ? 24 : 32;
+  // الحد الأقصى للمسافة المكشوفة بين كل بطاقة والتي تليها (≈1-2مم على معظم الشاشات).
+  // البطاقات تتمدد تدريجياً مع كل رمية لكن لا تتجاوز هذا الحد حتى لو بقيت بطاقتان.
+  const MAX_EXPOSED_GAP = 6;
+  const maxStep = Math.min(compact ? 24 : 32, cardFootprint + MAX_EXPOSED_GAP);
   const spreadWidth = Math.min(usableWidth, Math.max(0, (cardCount - 1) * maxStep));
   const left = cardCount === 1
     ? usableWidth / 2
