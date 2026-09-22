@@ -303,3 +303,13 @@ export function composeMatchPersonas(
   if (!activePartnerId || !customPersonaRegistry.has(activePartnerId)) return base;
   return { ...base, 2: activePartnerId };
 }
+
+/**
+ * يختار 3 شخصيات مختلفة عشوائياً من القائمة المتاحة للمقاعد 1/2/3.
+ * يُستخدم عند بدء مباراة بدون تعيين شريك أو خصوم يدوياً.
+ */
+export function randomizeOpponentPersonas(): OpponentPersonaAssignments {
+  const pool = [...AVAILABLE_AI_PERSONA_IDS];
+  const pick = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+  return { 1: pick(), 2: pick(), 3: pick() };
+}

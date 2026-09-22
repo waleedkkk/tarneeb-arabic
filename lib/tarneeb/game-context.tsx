@@ -7,7 +7,7 @@ import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
 import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadStoredMatch, loadStoredSettings, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
 import { applyStoredGenomesToRegistry, runEvolutionGeneration } from "./persona-evolution";
-import { composeMatchPersonas, loadCustomPersonasIntoRegistry, toStrictPersonaId } from "./personas";
+import { composeMatchPersonas, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, toStrictPersonaId } from "./personas";
 import { useGameSounds } from "./use-game-sounds";
 
 type Action =
@@ -279,7 +279,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       startMatch: () => {
         feedback();
         sounds.playShuffle();
-        dispatch({ type: "START_MATCH", personas: composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId) });
+        // إذا لم يختر اللاعب شريكاً أو خصوماً يدوياً → شخصيات عشوائية في كل مباراة
+        const personas = settings.activePartnerId
+          ? composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId)
+          : randomizeOpponentPersonas();
+        dispatch({ type: "START_MATCH", personas });
       },
       submitHumanBid: (bid) => {
         feedback();
@@ -301,6 +305,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       nextRound: () => {
         feedback("success");
         sounds.playShuffle();
+        // الجولة التالية تحافظ على نفس الشركاء والخصوم — لا إعادة عشوائية بين الجولات
         dispatch({ type: "NEXT_ROUND", personas: composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId) });
       },
       exitMatch: () => dispatch({ type: "EXIT" }),
