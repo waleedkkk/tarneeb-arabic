@@ -78,13 +78,14 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const soundProfile = parsed.soundProfile === "هادئة" || parsed.soundProfile === "متوازنة" || parsed.soundProfile === "بارزة" ? parsed.soundProfile : "متوازنة";
     const animationSpeed = parsed.animationSpeed === "هادئة" || parsed.animationSpeed === "متوازنة" || parsed.animationSpeed === "سريعة" ? parsed.animationSpeed : "متوازنة";
     const showOpponentProfileCards = typeof parsed.showOpponentProfileCards === "boolean" ? parsed.showOpponentProfileCards : true;
+    const showTranscriptButton = typeof parsed.showTranscriptButton === "boolean" ? parsed.showTranscriptButton : false;
     const storedPersonas = parsed.opponentPersonas;
     const personaFor = (seat: 1 | 2 | 3) => storedPersonas?.[seat] && storedPersonas[seat] in AI_PERSONAS ? storedPersonas[seat] : DEFAULT_OPPONENT_PERSONAS[seat];
     const opponentPersonas = { 1: personaFor(1), 2: personaFor(2), 3: personaFor(3) };
     const activePartnerId = typeof parsed.activePartnerId === "string" && parsed.activePartnerId.length > 0
       ? parsed.activePartnerId
       : null;
-    return { ...parsed, aiLevel, aiStyle, tableTheme, cardFaceTheme, soundProfile, animationSpeed, showOpponentProfileCards, opponentPersonas, activePartnerId };
+    return { ...parsed, aiLevel, aiStyle, tableTheme, cardFaceTheme, soundProfile, animationSpeed, showOpponentProfileCards, showTranscriptButton, opponentPersonas, activePartnerId };
   } catch {
     return null;
   }

@@ -406,6 +406,12 @@ export default function SettingsScreen() {
                 value={settings.showOpponentProfileCards}
                 onChange={(showOpponentProfileCards) => updateSettings({ showOpponentProfileCards })}
               />
+              <ToggleRow
+                label="زر نسخ سجل الجولة"
+                description="يعرض زر نسخ سجل المباراة (للمشاركة والتحليل) بعد كل جولة. متوقف افتراضيًا."
+                value={settings.showTranscriptButton}
+                onChange={(showTranscriptButton) => updateSettings({ showTranscriptButton })}
+              />
             </Section>
 
             <DiagnosticPanel />

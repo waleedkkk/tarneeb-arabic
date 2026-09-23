@@ -43,6 +43,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   soundEnabled: true,
   showStrengthIndicator: false,
   showOpponentProfileCards: true,
+  showTranscriptButton: false,
   cardFanCurve: "balanced",
   cardBackPattern: "royal",
   tableTextSize: "normal",

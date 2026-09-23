@@ -144,6 +144,7 @@ export interface GameSettings {
   soundEnabled: boolean;
   showStrengthIndicator: boolean;
   showOpponentProfileCards: boolean;
+  showTranscriptButton: boolean;
   cardFanCurve: CardFanCurve;
   cardBackPattern: CardBackPattern;
   tableTextSize: TableTextSize;

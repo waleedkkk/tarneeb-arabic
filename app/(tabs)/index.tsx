@@ -429,13 +429,14 @@ function RoundResult() {
   );
 }
 
-/** بوابة زر السجل: تطوير دائمًا، أو إنتاج بعد تفعيل ?transcript=1 (تُفحص عند التركيب لتفادي hydration mismatch). */
+/** بوابة زر السجل: خيار الإعدادات (متوقف افتراضيًا)، أو الآلية القديمة (تطوير/?transcript=1). */
 function DevTranscriptGate() {
-  const [enabled, setEnabled] = useState(false);
+  const { settings } = useGame();
+  const [legacyEnabled, setLegacyEnabled] = useState(false);
   useEffect(() => {
-    setEnabled(isTranscriptEnabled());
+    setLegacyEnabled(isTranscriptEnabled());
   }, []);
-  if (!enabled) return null;
+  if (!settings.showTranscriptButton && !legacyEnabled) return null;
   return <DevTranscriptButton />;
 }
 
