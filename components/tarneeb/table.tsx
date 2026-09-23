@@ -2,7 +2,8 @@ import { Image, Modal, Pressable, StyleSheet, Text, TouchableOpacity, useWindowD
 import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
-import { cardLabel, legalCards, suitSymbol } from "@/lib/tarneeb/engine";
+import { cardLabel, legalCards, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
+import { getContractMilestone } from "@/lib/tarneeb/contract-milestone";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat";
@@ -17,7 +18,7 @@ import { TrickHistoryModal } from "./trick-history-modal";
 import type { AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize, TableTheme } from "@/lib/tarneeb/types";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
 export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, cardBackPattern, cardFaceTheme, tableTheme, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; cardBackPattern: CardBackPattern; cardFaceTheme: CardFaceTheme; tableTheme: TableTheme; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean }) {
   const { width, height: windowHeight } = useWindowDimensions();
@@ -28,6 +29,23 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
   const cardBySeat = Object.fromEntries(state.trick.plays.map((play) => [play.playerId, play.card]));
   const trump = state.bidding.trumpSuit;
+  // ضربة الطرنيب القاطعة: ورقة طرنيب تُرمى على سوت افتتاحي غير طرنيب (ليست ورقة الافتتاح نفسها)
+  const leadSuit = state.trick.plays.length > 0 ? state.trick.plays[0].card.suit : null;
+  const isTrumpCutBySeat = (seat: 0 | 1 | 2 | 3) => {
+    const played = cardBySeat[seat];
+    return Boolean(played && trump && leadSuit && played.suit === trump && leadSuit !== trump);
+  };
+  // لحظة حسم العقد أثناء اللعب: بانر خاطف يظهر مرة واحدة لكل جولة
+  const milestoneBidderTeam = state.bidding.highestBidder === null ? null : teamOf(state.bidding.highestBidder);
+  const milestone = getContractMilestone({ bidderTeam: milestoneBidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
+  const milestoneKey = milestone ? `${state.round}-${milestone.kind}` : null;
+  const [dismissedMilestoneKey, setDismissedMilestoneKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!milestoneKey || milestoneKey === dismissedMilestoneKey) return;
+    const timer = setTimeout(() => setDismissedMilestoneKey(milestoneKey), 2400);
+    return () => clearTimeout(timer);
+  }, [milestoneKey, dismissedMilestoneKey]);
+  const visibleMilestone = milestoneKey && milestoneKey !== dismissedMilestoneKey ? milestone : null;
   const bidder = state.bidding.highestBidder === null ? null : state.players[state.bidding.highestBidder];
   const hand = state.players[0].hand;
   const dragProgress = useSharedValue(0);
@@ -249,6 +267,17 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       </View>
 
       <View style={styles.tableWoodFrame}>
+        {visibleMilestone && (
+          <Animated.View
+            entering={FadeIn.duration(220)}
+            exiting={FadeOut.duration(220)}
+            pointerEvents="none"
+            style={[styles.milestoneBanner, visibleMilestone.isGood ? styles.milestoneGood : styles.milestoneBad]}
+          >
+            <Text style={[styles.milestoneTitle, visibleMilestone.isGood ? styles.milestoneTitleGood : styles.milestoneTitleBad]}>{visibleMilestone.title}</Text>
+            <Text style={styles.milestoneSubtitle}>{visibleMilestone.subtitle}</Text>
+          </Animated.View>
+        )}
         <View style={[styles.tableGoldTrim, { borderColor: theme.border }]}>
           <View style={[styles.tableFelt, { backgroundColor: theme.table }]}>
             <View style={styles.feltOvalInlay} pointerEvents="none" />
@@ -267,10 +296,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               </View>
 
               <DropTarget visible={humanTurn} progress={dragProgress} />
-              {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
               {state.trick.plays.length === 0 && <Text style={[styles.tableHint, largeText && styles.tableHintLarge]}>{humanTurn ? "اختر ورقة للعب" : "ينتظر اللاعبون"}</Text>}
             </View>
           </View>
@@ -387,25 +416,44 @@ function DropTarget(_props: { visible: boolean; progress: SharedValue<number> })
   return null;
 }
 
-const TrickCard = memo(function TrickCard({ card, seat, cardFaceTheme, animationSpeed, collectingWinner }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFaceTheme: CardFaceTheme; animationSpeed: AnimationSpeed; collectingWinner: 0 | 1 | 2 | 3 | null }) {
+const TrickCard = memo(function TrickCard({ card, seat, cardFaceTheme, animationSpeed, isTrumpCut = false, collectingWinner }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFaceTheme: CardFaceTheme; animationSpeed: AnimationSpeed; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null }) {
   const progress = useSharedValue(0);
   const gather = useSharedValue(0);
   const sweep = useSharedValue(0);
+  const highlight = useSharedValue(0);
+  const impact = useSharedValue(0);
   const travel = TRICK_TRAVEL[seat];
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
+  const isWinnerCard = collectingWinner !== null && collectingWinner === seat;
 
   useEffect(() => {
     progress.value = 0;
     progress.value = withTiming(1, { duration: 320 * motion, easing: Easing.out(Easing.cubic) });
-  }, [card.id, motion, progress]);
+    // ضربة القطع: نبضة سريعة ووميض لحظة استقرار الورقة على الطاولة
+    impact.value = 0;
+    if (isTrumpCut) {
+      impact.value = withDelay(
+        300 * motion,
+        withSequence(
+          withTiming(1, { duration: 110 * motion, easing: Easing.out(Easing.cubic) }),
+          withTiming(0, { duration: 260 * motion, easing: Easing.out(Easing.cubic) }),
+        ),
+      );
+    }
+  }, [card.id, impact, isTrumpCut, motion, progress]);
 
   useEffect(() => {
     gather.value = 0;
     sweep.value = 0;
+    highlight.value = 0;
     if (collectingWinner === null) return;
+    // وقفة إبراز: الورقة الفائزة تتوهج وترتفع قليلًا قبل أن تُسحب اللمّة نحو الفائز
+    if (collectingWinner === seat) {
+      highlight.value = withDelay(60 * motion, withTiming(1, { duration: 260 * motion, easing: Easing.out(Easing.cubic) }));
+    }
     gather.value = withDelay(360 * motion, withTiming(1, { duration: 170 * motion, easing: Easing.inOut(Easing.cubic) }));
     sweep.value = withDelay(610 * motion, withTiming(1, { duration: 280 * motion, easing: Easing.in(Easing.cubic) }));
-  }, [collectingWinner, gather, motion, sweep]);
+  }, [collectingWinner, gather, highlight, motion, seat, sweep]);
 
   const travelStyle = useAnimatedStyle(() => ({
     opacity: (0.28 + progress.value * 0.72) * (1 - sweep.value),
@@ -419,9 +467,32 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFaceTheme, animation
     ],
   }));
 
+  const liftStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -highlight.value * 7 },
+      { scale: (1 + highlight.value * 0.07) * (1 + impact.value * 0.13) },
+    ],
+  }));
+
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: highlight.value,
+  }));
+
+  const flashStyle = useAnimatedStyle(() => ({
+    opacity: impact.value * 0.85,
+  }));
+
   return (
     <Animated.View style={[styles.playSlot, styles[travel.slot], travelStyle]}>
-      <PlayingCard card={card} compact cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} />
+      <Animated.View style={liftStyle}>
+        <PlayingCard card={card} compact cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} />
+        {isWinnerCard && (
+          <Animated.View pointerEvents="none" style={[styles.winnerGlow, glowStyle]} />
+        )}
+        {isTrumpCut && (
+          <Animated.View pointerEvents="none" style={[styles.trumpFlash, flashStyle]} />
+        )}
+      </Animated.View>
     </Animated.View>
   );
 });
@@ -699,6 +770,15 @@ const styles = StyleSheet.create({
   dropTarget: { position: "absolute", top: 60, left: 24, right: 24, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
   dropTargetText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   playSlot: { position: "absolute", shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
+  winnerGlow: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.18)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
+  trumpFlash: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: "#EF4444", backgroundColor: "rgba(239, 68, 68, 0.22)", shadowColor: "#EF4444", shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
+  milestoneBanner: { position: "absolute", top: 6, alignSelf: "center", alignItems: "center", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, borderWidth: 2, zIndex: 500, elevation: 12, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  milestoneGood: { backgroundColor: "rgba(20, 60, 44, 0.96)", borderColor: APP_COLORS.goldBright, shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.6 },
+  milestoneBad: { backgroundColor: "rgba(60, 18, 18, 0.96)", borderColor: "rgba(239, 68, 68, 0.8)", shadowColor: "#EF4444", shadowOpacity: 0.5 },
+  milestoneTitle: { fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center" },
+  milestoneTitleGood: { color: APP_COLORS.goldPale },
+  milestoneTitleBad: { color: "#FCA5A5" },
+  milestoneSubtitle: { color: APP_COLORS.mint, fontSize: 12, fontWeight: "700", marginTop: 2, writingDirection: "rtl", textAlign: "center" },
   playTop: { top: 38, left: 83 },
   playBottom: { bottom: 18, left: 83 },
   playLeft: { left: 22, top: 76 },
