@@ -8,6 +8,8 @@ import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, 
 import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
 import { applyStoredGenomesToRegistry, runEvolutionGeneration } from "./persona-evolution";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
+import { recordPartnershipRound } from "./partnership-ledger";
+import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
 import { composeMatchPersonas, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, toStrictPersonaId } from "./personas";
 import { useGameSounds } from "./use-game-sounds";
 
@@ -173,6 +175,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     };
     recordedRoundKey.current = recordKey;
     void appendRoundRecord(record);
+
+    // تسجيل كيمياء الشراكة مع الشريك الحالي (مقعد 2)
+    const partnerId = state.players[2]?.personaId;
+    if (partnerId) {
+      const isWin = (record.bidderTeam === 0 && record.madeContract) || (record.bidderTeam === 1 && !record.madeContract);
+      void recordPartnershipRound(partnerId, isWin);
+    }
     // جيل تطوري واحد بصمت بعد كل جولة حقيقية (مُعايَر ببصمة أسلوبك أدناه).
     const tablePersonaIds = ([1, 2, 3] as const)
       .map((seat) => state.players.find((player) => player.id === seat)?.personaId)
@@ -320,6 +329,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       playHumanCard: (card) => {
         feedback();
         sounds.playCard();
+        // تسجيل ذاكرة أسلوب اللعب الورقي للإنسان
+        const decision = analyzeHumanDecision(card, state, state.players[0].hand);
+        void appendPlayStyleDecision(decision);
         dispatch({ type: "PLAY", playerId: 0, cardId: card.id });
       },
       nextTrick: () => {

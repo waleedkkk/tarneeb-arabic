@@ -1,4 +1,5 @@
 import { cardBeats, legalCards, teamOf } from "./engine";
+import { analyzePartnerSignals } from "./partner-signals";
 import { buildAiVisibleKnowledge, countShownVoids, getAiContractPosture, getPartnerDiscardSignals, isBossCard, isKnownSuitControl } from "./ai-knowledge";
 import { estimateAiDistribution, estimateOpponentTrumpRisk, estimatePartnerSuitSupport, inferBiddingConstraints } from "./ai-probability";
 import { solveEndgame, solveMidgameRollout } from "./ai-endgame";
@@ -312,12 +313,33 @@ export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLe
     // الحلّ مقيّد بحارس معرفة ظاهرة داخل solveEndgame فلا يُفعّل عشوائيًا.
     const endgameLead = solveEndgame(state, playerId, level);
     if (endgameLead) return endgameLead.card;
+
+    // استجابة لإشارة الشريك: إذا كان هذا البوت شريك اللاعب (مقعد 2) ولدى اللاعب سوت افتتاحي مفضل مسجّل
+    if (playerId === 2) {
+      const partnerSignals = analyzePartnerSignals(state, 2);
+      if (partnerSignals.humanPreferredLeadSuit) {
+        const matchingCards = playable.filter((c) => c.suit === partnerSignals.humanPreferredLeadSuit);
+        if (matchingCards.length > 0) {
+          // يعيد له نفس السوت الذي طلبه وافتتحه سابقًا بأعلى ورقة متاحة
+          return [...matchingCards].sort(byHighestRank)[0];
+        }
+      }
+    }
+
     return chooseLeadCard(state, playerId, playable, level, style, personaId);
   }
 
   const winner = currentWinningPlay(state);
   const winningOptions = playable.filter((card) => cardBeats(card, winner.card, leadSuit, trumpSuit));
   const partnerIsWinning = teamOf(winner.playerId) === teamOf(playerId);
+  const signals = analyzePartnerSignals(state, playerId);
+
+  // إذا قطع الشريك بالطرنيب بالفعل، لا نهدر طرنيبًا فوقه
+  if (signals.partnerAlreadyCutWithTrump && partnerIsWinning && persona.preserveTrump) {
+    const nonTrump = playable.filter((card) => card.suit !== trumpSuit);
+    if (nonTrump.length > 0) return [...nonTrump].sort(byLowestRank)[0];
+  }
+
   if (partnerIsWinning && level !== "مبتدئ" && persona.preserveTrump) {
     // لا يهدر الخصم المتوازن أو الخبير ورقة رابحة فوق لمّة محسومة لفريقه.
     const nonTrump = playable.filter((card) => card.suit !== trumpSuit);
