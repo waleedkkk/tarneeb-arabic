@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.4,
     borderColor: APP_COLORS.goldDeep,
     borderRadius: 11,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingVertical: 4.5,
     shadowColor: "#000",
     shadowOpacity: 0.28,
