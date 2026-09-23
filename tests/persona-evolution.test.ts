@@ -231,3 +231,55 @@ describe("البوابة الزمنية للتطور البطيء (45 دقيقة
     }
   });
 });
+
+describe("المبارزة ضد الظل (سيناريوهان عدائي وتعاوني)", () => {
+  const makeShadow = async () => {
+    const { computeHumanFingerprint, shadowGenomeFromFingerprint } = await import("../lib/tarneeb/human-fingerprint");
+    const fp = computeHumanFingerprint([
+      { roundNumber: 1, bid: 9, bidderName: "أنت", bidderTeam: 0, trump: "spades", madeContract: true, tricksTeam0: 9, tricksTeam1: 4, scoreChange0: 9, scoreChange1: 0, timestamp: 1 },
+      { roundNumber: 2, bid: 8, bidderName: "أنت", bidderTeam: 0, trump: "hearts", madeContract: true, tricksTeam0: 8, tricksTeam1: 5, scoreChange0: 8, scoreChange1: 0, timestamp: 2 },
+    ], "أنت");
+    return shadowGenomeFromFingerprint(fp)!;
+  };
+
+  it("التقييم مع المبارزة يعمل بذات المقعدين ويرجع لياقة صالحة", async () => {
+    const { evaluateCandidate } = await import("../lib/tarneeb/persona-evolution");
+    const { genomeFromPersona, AI_PERSONAS } = await import("../lib/tarneeb/personas");
+    const shadow = await makeShadow();
+    for (const subjectSeat of [1, 2] as const) {
+      const result = await evaluateCandidate(
+        genomeFromPersona(AI_PERSONAS.layaan), "layaan", {}, 4,
+        { seat: 0, genome: shadow, subjectSeat },
+      );
+      expect(result.handsPlayed).toBeGreaterThan(0);
+      expect(result.fitness).toBeGreaterThanOrEqual(0);
+      expect(result.fitness).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("الجيل المزدوج السيناريو يبني سجلًا صالحًا بنفس ميزانية الأيدي", async () => {
+    const shadow = await makeShadow();
+    const store = memStore();
+    const outcome = await evolveOnePersona("walid", null, {}, { mutations: 1, hands: 4, rng: seededRng(31), shadow });
+    expect(outcome.record).toBeDefined();
+    expect(outcome.record.generation).toBeGreaterThanOrEqual(0);
+  });
+
+  it("جيل كامل بالظل يكتمل لكل الشخصيات", async () => {
+    const shadow = await makeShadow();
+    const store = memStore();
+    const results = await runEvolutionGeneration({
+      tablePersonaIds: ["layaan"],
+      load: store.load,
+      save: store.save,
+      handsFull: 2,
+      handsHalf: 2,
+      mutations: 1,
+      rng: seededRng(33),
+      shadow,
+    });
+    for (const personaId of EVOLVABLE_PERSONA_IDS) {
+      expect(results[personaId]?.record).toBeDefined();
+    }
+  }, 60000);
+});

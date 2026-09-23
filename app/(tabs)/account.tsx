@@ -427,6 +427,11 @@ function EvolutionSection() {
                 {summary.generationLine}
                 {summary.fitnessLine ? ` · ${summary.fitnessLine}` : ""}
               </Text>
+              {summary.noteLine && (
+                <Text style={styles.evolutionNote} numberOfLines={2}>
+                  {summary.noteLine}
+                </Text>
+              )}
               {record ? (
                 <FitnessBar percent={fitnessPct} reduceMotion={reduceMotion} />
               ) : null}
@@ -473,6 +478,7 @@ const styles = StyleSheet.create({
   name: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   meta: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
   status: { color: APP_COLORS.gold, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  evolutionNote: { color: APP_COLORS.goldPale, fontSize: 10, marginTop: 2, writingDirection: "rtl", textAlign: "right" },
   barTrack: { alignSelf: "stretch", height: 5, borderRadius: 3, marginTop: 5, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden" },
   barFill: { height: "100%", borderRadius: 3, backgroundColor: APP_COLORS.gold },
   avatarFrame: { padding: 2, borderRadius: 32, borderWidth: 2, borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.15)" },

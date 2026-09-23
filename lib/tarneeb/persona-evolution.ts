@@ -10,6 +10,7 @@ import {
   type PersonaGenome,
 } from "./personas";
 import type { EvolvedPersonaMap, EvolvedPersonaRecord } from "./storage";
+import { describeGenomeShift } from "./evolution-display";
 import type { AiLevel, AiPersonaId, AiStyle, MatchState, Seat } from "./types";
 
 /**
@@ -72,13 +73,21 @@ export function applyStoredGenomesToRegistry(stored: EvolvedPersonaMap): void {
   for (const personaId of EVOLVABLE_PERSONA_IDS) restoreRegistryOverride(personaId, stored);
 }
 
-function personaOfSeat(seat: Seat, subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPersonaId>): AiPersonaId {
-  return seat === EVOLUTION_CONFIG.testSeat ? subjectId : seatPersonas[seat];
+function personaOfSeat(seat: Seat, subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPersonaId>, subjectSeat: Seat): AiPersonaId {
+  return seat === subjectSeat ? subjectId : seatPersonas[seat];
+}
+
+/** إعداد المبارزة: الظل-الإنسان على مقعده (0) بجينوم ظله، والذات على مقعد السيناريو. */
+export interface SparringSetup {
+  seat: Seat;
+  genome: import("./personas").PersonaGenome;
+  subjectSeat: Seat;
 }
 
 /** يد وهمية كاملة (توزيع + مزايدة + طرنيب + 13 لمّة) ببوتات فقط، بلا UI. */
-function simulateHand(subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPersonaId>): number | null {
+function simulateHand(subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPersonaId>, sparring: SparringSetup | null = null): number | null {
   try {
+    const subjectSeat = sparring?.subjectSeat ?? EVOLUTION_CONFIG.testSeat;
     let state: MatchState = createRound(createHomeState(), true, {
       1: seatPersonas[1],
       2: seatPersonas[2],
@@ -89,7 +98,7 @@ function simulateHand(subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPerso
       players: state.players.map((player) => ({
         ...player,
         isHuman: false,
-        personaId: player.id === EVOLUTION_CONFIG.testSeat ? subjectId : seatPersonas[player.id as Seat],
+        personaId: player.id === subjectSeat ? subjectId : seatPersonas[player.id as Seat],
       })),
     };
 
@@ -97,14 +106,14 @@ function simulateHand(subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPerso
     while (state.phase === "bidding" && guard++ < 24) {
       const seat = state.bidding.currentPlayer;
       const hand = state.players[seat].hand;
-      const bid = chooseAiBid(hand, state.bidding.highestBid, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(seat, subjectId, seatPersonas));
+      const bid = chooseAiBid(hand, state.bidding.highestBid, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(seat, subjectId, seatPersonas, subjectSeat));
       const next = submitBid(state, seat, bid);
       if (next === state) return null;
       state = next;
     }
     if (state.phase !== "trump" || state.bidding.highestBidder === null) return null;
     const bidder = state.bidding.highestBidder;
-    const trump = chooseAiTrump(state.players[bidder].hand, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(bidder, subjectId, seatPersonas));
+    const trump = chooseAiTrump(state.players[bidder].hand, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(bidder, subjectId, seatPersonas, subjectSeat));
     state = selectTrump(state, bidder, trump);
     if (state.phase !== "playing") return null;
 
@@ -114,7 +123,7 @@ function simulateHand(subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPerso
         const seat: Seat = state.trick.plays.length === 0
           ? state.trick.leaderId
           : (((state.trick.plays.at(-1)!.playerId + 1) % 4) as Seat);
-        const card = chooseAiCard(state, seat as 1 | 2 | 3, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(seat, subjectId, seatPersonas));
+        const card = chooseAiCard(state, seat as 1 | 2 | 3, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(seat, subjectId, seatPersonas, subjectSeat));
         const next = playCard(state, seat, card.id);
         if (next === state) return null;
         state = next;
@@ -126,7 +135,7 @@ function simulateHand(subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPerso
     }
     const summary = state.phase === "roundResult" ? state.roundSummary : null;
     if (!summary || state.bidding.highestBid === null) return null;
-    const myTeam = teamOf(EVOLUTION_CONFIG.testSeat);
+    const myTeam = teamOf(subjectSeat);
     const trickShare = (state.tricksWon[myTeam] ?? 0) / 13;
     const contractAccuracy = summary.bidderTeam === myTeam
       ? (summary.madeContract ? 1 : 0)
@@ -148,6 +157,7 @@ export async function evaluateCandidate(
   subjectId: AiPersonaId,
   stored: EvolvedPersonaMap,
   hands: number,
+  sparring: SparringSetup | null = null,
 ): Promise<CandidateEvaluation> {
   const fillers = AVAILABLE_AI_PERSONA_IDS.filter((id) => id !== subjectId).slice(0, 3);
   const seatPersonas: Record<Seat, AiPersonaId> = {
@@ -156,6 +166,7 @@ export async function evaluateCandidate(
     2: fillers[1],
     3: fillers[2],
   };
+  const sparringPersona = sparring ? seatPersonas[sparring.seat] : null;
   let total = 0;
   let played = 0;
   try {
@@ -163,8 +174,10 @@ export async function evaluateCandidate(
     for (const filler of fillers) {
       setPersonaGenomeOverride(filler, genomeFromPersona(AI_PERSONAS[filler]));
     }
+    // الظل-الإنسان يحل محل جينوم شاغل مقعده أثناء المحاكاة فقط
+    if (sparring && sparringPersona) setPersonaGenomeOverride(sparringPersona, sparring.genome);
     for (let hand = 0; hand < hands; hand++) {
-      const fitness = simulateHand(subjectId, seatPersonas);
+      const fitness = simulateHand(subjectId, seatPersonas, sparring);
       if (fitness !== null) {
         total += fitness;
         played++;
@@ -195,19 +208,38 @@ export async function evolveOnePersona(
   personaId: AiPersonaId,
   current: EvolvedPersonaRecord | null,
   stored: EvolvedPersonaMap,
-  options?: { mutations?: number; hands?: number; rng?: EvolutionRng },
+  options?: { mutations?: number; hands?: number; rng?: EvolutionRng; shadow?: PersonaGenome | null },
 ): Promise<SinglePersonaResult> {
   const rng = options?.rng ?? Math.random;
   const parentGenome: PersonaGenome = current ? { ...current.genome } : genomeFromPersona(AI_PERSONAS[personaId]);
   const parentGeneration = current ? current.generation : 0;
   const candidates = [parentGenome, ...createMutations(parentGenome, options?.mutations ?? EVOLUTION_CONFIG.mutationsPerGeneration, rng)];
   const hands = options?.hands ?? EVOLUTION_CONFIG.fullRateHands;
+  const shadow = options?.shadow ?? null;
+  // مع الظل: سيناريوهان (عدائي مقعد 1 ضدك + تعاوني مقعد 2 معك) بنصف الأيدي
+  // لكلٍّ منهما — نفس الميزانية الزمنية الإجمالية، بلا تكلفة إضافية.
+  const scenarioHands = Math.max(1, Math.floor(hands / 2));
+  const scenarios: SparringSetup[] = shadow
+    ? [
+      { seat: 0, genome: shadow, subjectSeat: 1 },
+      { seat: 0, genome: shadow, subjectSeat: 2 },
+    ]
+    : [];
 
   let bestIndex = 0;
   let bestFitness = -Infinity;
   let parentFitness = 0;
   for (let index = 0; index < candidates.length; index++) {
-    const { fitness } = await evaluateCandidate(candidates[index], personaId, stored, hands);
+    let fitness: number;
+    if (scenarios.length === 0) {
+      fitness = (await evaluateCandidate(candidates[index], personaId, stored, hands)).fitness;
+    } else {
+      let combined = 0;
+      for (const scenario of scenarios) {
+        combined += (await evaluateCandidate(candidates[index], personaId, stored, scenarioHands, scenario)).fitness;
+      }
+      fitness = combined / scenarios.length;
+    }
     if (index === 0) parentFitness = fitness;
     if (fitness > bestFitness + EPS) {
       bestFitness = fitness;
@@ -227,6 +259,9 @@ export async function evolveOnePersona(
       stagnantGenerations,
       stabilizedAtGeneration,
       updatedAt: now(),
+      lastNote: adopted
+        ? describeGenomeShift(parentGenome, candidates[bestIndex], shadow !== null)
+        : (current?.lastNote ?? null),
     },
     adopted,
     adoptedFrom: parentGenome,
@@ -243,6 +278,8 @@ export interface GenerationOptions {
   handsHalf?: number;
   mutations?: number;
   rng?: EvolutionRng;
+  /** ظل الإنسان: عند وجوده تُدرَّب كل شخصية عدائيًا وتعاونيًا ضده/معه. */
+  shadow?: PersonaGenome | null;
 }
 
 export type GenerationResults = Partial<Record<AiPersonaId, SinglePersonaResult & { skipped: boolean }>>;
@@ -295,6 +332,7 @@ export async function runEvolutionGeneration(options: GenerationOptions): Promis
         ? (options.handsFull ?? EVOLUTION_CONFIG.fullRateHands)
         : (options.handsHalf ?? EVOLUTION_CONFIG.halfRateHands),
       rng,
+      shadow: options.shadow ?? null,
     });
     stored[personaId] = outcome.record;
     results[personaId] = { ...outcome, skipped: false };

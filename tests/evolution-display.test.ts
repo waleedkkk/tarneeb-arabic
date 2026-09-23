@@ -33,6 +33,7 @@ describe("عرض تطور الشخصيات في بطاقة التعريف", () =
       generationLine: "لم يبدأ التطور بعد",
       fitnessLine: null,
       statusLine: null,
+      noteLine: null,
     });
   });
 
@@ -41,6 +42,7 @@ describe("عرض تطور الشخصيات في بطاقة التعريف", () =
       generationLine: "الجيل 1",
       fitnessLine: "اللياقة 63%",
       statusLine: "يتطور 🌱",
+      noteLine: null,
     });
   });
 
@@ -63,5 +65,43 @@ describe("عرض تطور الشخصيات في بطاقة التعريف", () =
     expect(content).toContain("formatEvolutionSummary");
     expect(content).toContain("evolutionSection");
     expect(content).toContain("التطور الذاتي");
+  });
+});
+
+describe("شرح التغيّر الجينومي (describeGenomeShift)", () => {
+  const base = {
+    bidBias: 0,
+    trumpLengthBias: 0.5,
+    trumpHonorBias: 0.4,
+    leadRankBias: 0,
+    preserveTrump: true,
+    preferWinningPressure: false,
+  };
+
+  it("جرأة المزايدة صعودًا وهبوطًا مع سياق الظل", async () => {
+    const { describeGenomeShift } = await import("../lib/tarneeb/evolution-display");
+    expect(describeGenomeShift(base, { ...base, bidBias: 0.4 }, true)).toBe("بعد التدرب على أسلوبك: تزايد بجرأة أكبر");
+    expect(describeGenomeShift(base, { ...base, bidBias: -0.3 }, false)).toBe("بعد جولة المحاكاة: أصبحت أحذر في المزايدة");
+  });
+
+  it("التغيّرات المنطقية أولًا", async () => {
+    const { describeGenomeShift } = await import("../lib/tarneeb/evolution-display");
+    expect(describeGenomeShift(base, { ...base, preserveTrump: false, bidBias: 0.5 }, true))
+      .toBe("بعد التدرب على أسلوبك: تخلت عن الحفاظ على الطرنيب");
+    expect(describeGenomeShift(base, { ...base, preferWinningPressure: true }, false))
+      .toBe("بعد جولة المحاكاة: زاد ميلها للضغط من أجل الفوز");
+  });
+
+  it("بلا تغيّر بارز: null", async () => {
+    const { describeGenomeShift } = await import("../lib/tarneeb/evolution-display");
+    expect(describeGenomeShift(base, { ...base }, true)).toBeNull();
+    expect(describeGenomeShift(base, { ...base, bidBias: 0.01 }, false)).toBeNull();
+  });
+
+  it("الملخص يعرض سطر الملاحظة عند وجوده فقط", async () => {
+    const { formatEvolutionSummary } = await import("../lib/tarneeb/evolution-display");
+    expect(formatEvolutionSummary(record()).noteLine).toBeNull();
+    expect(formatEvolutionSummary(record({ lastNote: "بعد التدرب على أسلوبك: تزايد بجرأة أكبر" })).noteLine)
+      .toBe("بعد التدرب على أسلوبك: تزايد بجرأة أكبر");
   });
 });

@@ -5,8 +5,9 @@ import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
-import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadStoredMatch, loadStoredSettings, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
+import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
 import { applyStoredGenomesToRegistry, runEvolutionGeneration } from "./persona-evolution";
+import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
 import { composeMatchPersonas, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, toStrictPersonaId } from "./personas";
 import { useGameSounds } from "./use-game-sounds";
 
@@ -172,15 +173,27 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     };
     recordedRoundKey.current = recordKey;
     void appendRoundRecord(record);
-    // جيل تطوري واحد بصمت بعد كل جولة حقيقية (مؤجل أدناه لتفادي تجميد الواجهة).
+    // جيل تطوري واحد بصمت بعد كل جولة حقيقية (مُعايَر ببصمة أسلوبك أدناه).
     const tablePersonaIds = ([1, 2, 3] as const)
       .map((seat) => state.players.find((player) => player.id === seat)?.personaId)
       .filter((personaId): personaId is AiPersonaId => typeof personaId === "string");
     // التطور يعمل فور نهاية الجولة ولا يُلغى أبدًا. لا حاجة لأي تأجيل:
     // البوابة الزمنية (45 دقيقة) تتخطى الغالبية العظمى في ميلي ثوانٍ،
     // والأيدي منصّفة، والتقطيع كل 5 أيدٍ يمنع الحجب الطويل في الجيل النادر.
+    // البصمة من سجلاتك الحقيقية → الظل → الخصوم ضده والشريك معه.
     InteractionManager.runAfterInteractions(() => {
-      void runEvolutionGeneration({ tablePersonaIds, load: loadEvolvedPersonas, save: saveEvolvedPersonas }).catch(() => undefined);
+      void (async () => {
+        try {
+          const [stats, profile] = await Promise.all([
+            loadStoredStats().catch(() => []),
+            loadPlayerProfile().catch(() => null),
+          ]);
+          const shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null));
+          await runEvolutionGeneration({ tablePersonaIds, load: loadEvolvedPersonas, save: saveEvolvedPersonas, shadow });
+        } catch {
+          // فشل التطور الصامت لا يوقف مسار اللعب إطلاقًا.
+        }
+      })();
     });
   }, [hydrated, state]);
 
