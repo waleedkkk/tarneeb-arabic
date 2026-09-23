@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Image,
   Modal,
@@ -18,12 +18,18 @@ import { SectionCard, useReduceMotion } from "@/components/ui/section-card";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, getAiPersona, resolveAvatarSource } from "@/lib/tarneeb/personas";
+import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievements";
+import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
+import { getUnlockedTitles, resolveDisplayTitle } from "@/lib/tarneeb/player-titles";
+import { suitSymbol } from "@/lib/tarneeb/engine";
+import type { RoundRecord } from "@/lib/tarneeb/types";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import {
   loadCustomPartners,
   loadEvolvedPersonas,
   loadPlayerProfile,
   loadStoredStats,
+  savePlayerProfile,
   type CustomPartnerData,
   type EvolvedPersonaMap,
   type PlayerProfileData,
@@ -37,6 +43,8 @@ export default function AccountScreen() {
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
       <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
         <HeroesRow />
+        <CareerSection />
+        <AchievementsSection />
         <AccountSection />
         <EvolutionSection />
       </ScrollView>
@@ -60,9 +68,10 @@ function HeroesRow() {
 function ProfileHero() {
   const [profile, setProfile] = useState<PlayerProfileData | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [rounds, setRounds] = useState(0);
+  const [records, setRecords] = useState<RoundRecord[]>([]);
   const [partnerCount, setPartnerCount] = useState(0);
   const [maxGeneration, setMaxGeneration] = useState(0);
+  const [titlePickerVisible, setTitlePickerVisible] = useState(false);
   const load = useCallback(async () => {
     const [storedProfile, sessionUser, stats, partners, evolved] = await Promise.all([
       loadPlayerProfile(),
@@ -73,7 +82,7 @@ function ProfileHero() {
     ]);
     setProfile(storedProfile);
     setUser(sessionUser);
-    setRounds(stats.length);
+    setRecords(stats);
     setPartnerCount(partners.length);
     setMaxGeneration(
       Object.values(evolved).reduce((max, record) => Math.max(max, record?.generation ?? 0), 0),
@@ -85,6 +94,17 @@ function ProfileHero() {
     }, [load]),
   );
   const reduceMotion = useReduceMotion();
+  const rounds = records.length;
+  const career = useMemo(() => summarizeCareer(records), [records]);
+  const titles = useMemo(() => getUnlockedTitles(career), [career]);
+  const displayTitle = resolveDisplayTitle(titles, profile?.titleKey ?? null);
+  const selectTitle = useCallback(async (key: string) => {
+    const base = profile ?? { name: "لاعب طرنيب", avatarKey: "male", updatedAt: Date.now() };
+    const next: PlayerProfileData = { ...base, titleKey: key, updatedAt: Date.now() };
+    await savePlayerProfile(next).catch(() => undefined);
+    setProfile(next);
+    setTitlePickerVisible(false);
+  }, [profile]);
 
   return (
     <View>
@@ -94,6 +114,15 @@ function ProfileHero() {
         </View>
         <View style={styles.heroInfo}>
           <Text style={styles.heroName}>{profile?.name ?? "لاعب طرنيب"}</Text>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel="اختيار لقب اللاعب"
+            onPress={() => setTitlePickerVisible(true)}
+            style={styles.titlePill}
+          >
+            <Text style={styles.titlePillText}>✦ {displayTitle.label}</Text>
+          </TouchableOpacity>
           <Text style={styles.heroSub}>{user ? `مسجّل دخول${user.name ? ` · ${user.name}` : ""}` : "وضع ضيف"}</Text>
           <Text style={styles.levelBadge}>{levelBadge(rounds)}</Text>
         </View>
@@ -112,6 +141,34 @@ function ProfileHero() {
           <Text style={styles.heroStatLabel}>أعلى جيل</Text>
         </View>
       </View>
+      <Modal transparent visible={titlePickerVisible} animationType="fade" onRequestClose={() => setTitlePickerVisible(false)}>
+        <View style={styles.tipModal}>
+          <Pressable accessibilityLabel="إغلاق اختيار اللقب" style={styles.tipBackdrop} onPress={() => setTitlePickerVisible(false)} />
+          <View style={styles.tipSheet}>
+            <Text style={styles.tipTitle}>اختر لقبك</Text>
+            {titles.map((title) => {
+              const selected = displayTitle.key === title.key;
+              return (
+                <TouchableOpacity
+                  key={title.key}
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel={title.unlocked ? `اختيار لقب ${title.label}` : `لقب مقفل ${title.label}`}
+                  disabled={!title.unlocked}
+                  onPress={() => void selectTitle(title.key)}
+                  style={[styles.titleOption, selected && styles.titleOptionSelected, !title.unlocked && styles.titleOptionLocked]}
+                >
+                  <Text style={[styles.titleOptionLabel, !title.unlocked && styles.titleOptionLabelLocked]}>{title.unlocked ? "✦" : "🔒"} {title.label}</Text>
+                  <Text style={styles.titleOptionDesc}>{title.description}</Text>
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity activeOpacity={0.82} onPress={() => setTitlePickerVisible(false)} style={styles.tipClose}>
+              <Text style={styles.tipCloseText}>إغلاق</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -244,6 +301,88 @@ function levelBadge(rounds: number): string {
   return "مبتدئ";
 }
 
+function AchievementsSection() {
+  const [badges, setBadges] = useState<BadgeState[]>([]);
+  const load = useCallback(async () => {
+    const [stats, partners] = await Promise.all([
+      loadStoredStats().catch(() => [] as RoundRecord[]),
+      loadCustomPartners().catch(() => []),
+    ]);
+    setBadges(evaluateAchievements(stats, partners.length > 0));
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+  const unlockedCount = badges.filter((badge) => badge.unlocked).length;
+  return (
+    <SectionCard
+      title="الأوسمة"
+      hint={badges.length === 0 ? undefined : `${unlockedCount} من ${badges.length} مفتوحة`}
+    >
+      {badges.length === 0 && (
+        <Text style={styles.emptyHint}>العب جولة كاملة أولًا لتبدأ رحلة الأوسمة.</Text>
+      )}
+      <View style={styles.badgeGrid}>
+        {badges.map((badge) => (
+          <View key={badge.id} style={[styles.badgeTile, !badge.unlocked && styles.badgeTileLocked]}>
+            <Text style={[styles.badgeIcon, !badge.unlocked && styles.badgeIconLocked]}>{badge.unlocked ? badge.icon : "🔒"}</Text>
+            <Text style={[styles.badgeTitle, !badge.unlocked && styles.badgeTitleLocked]}>{badge.title}</Text>
+            <Text style={styles.badgeDesc}>
+              {badge.unlocked || badge.target === undefined ? badge.description : `${badge.progress}/${badge.target}`}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </SectionCard>
+  );
+}
+
+function CareerTile({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={styles.careerTile}>
+      <Text style={styles.careerValue}>{value}</Text>
+      <Text style={styles.careerLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function CareerSection() {
+  const [career, setCareer] = useState<CareerSummary | null>(null);
+  const load = useCallback(async () => {
+    const stats = await loadStoredStats().catch(() => [] as RoundRecord[]);
+    setCareer(summarizeCareer(stats));
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+  if (!career || career.totalRounds === 0) {
+    return (
+      <SectionCard title="السجل المهني" hint="أرقام مسيرتك في اللعبة">
+        <Text style={styles.emptyHint}>العب جولة كاملة أولًا ليظهر سجلك المهني هنا.</Text>
+      </SectionCard>
+    );
+  }
+  return (
+    <SectionCard title="السجل المهني" hint="أرقام مسيرتك في اللعبة">
+      <View style={styles.careerGrid}>
+        <CareerTile value={`${career.roundWinRate}%`} label="نسبة الفوز" />
+        <CareerTile value={String(career.totalRounds)} label="جولة" />
+        <CareerTile value={`${career.ownContractRate}%`} label="نجاح العقود" />
+        <CareerTile value={String(career.opponentBreaks)} label="كسر طلب الخصم" />
+        <CareerTile value={String(career.kabwaCount)} label="كبوة كاملة" />
+        <CareerTile value={career.bestBidMade > 0 ? String(career.bestBidMade) : "—"} label="أعلى طلب محقق" />
+        <CareerTile value={career.favoriteTrump ? suitSymbol(career.favoriteTrump) : "—"} label="الطرنيب المفضل" />
+        <CareerTile value={`+${career.bestSingleRoundScore}`} label="أفضل جولة" />
+        <CareerTile value={String(career.longestWinStreak)} label="أطول سلسلة" />
+      </View>
+    </SectionCard>
+  );
+}
+
 function EvolutionSection() {
   const [records, setRecords] = useState<EvolvedPersonaMap>({});
   const load = useCallback(async () => {
@@ -339,4 +478,25 @@ const styles = StyleSheet.create({
   tipText: { color: APP_COLORS.ink, fontSize: 14, lineHeight: 22, textAlign: "right", writingDirection: "rtl" },
   tipClose: { alignSelf: "stretch", alignItems: "center", marginTop: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: APP_COLORS.ink },
   tipCloseText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
+  tipTitle: { color: APP_COLORS.ink, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", marginBottom: 10, writingDirection: "rtl" },
+  titlePill: { alignSelf: "flex-end", marginTop: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, backgroundColor: "rgba(227,179,65,0.22)", borderWidth: 1, borderColor: APP_COLORS.gold },
+  titlePillText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
+  titleOption: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: "rgba(14,59,46,0.2)", marginBottom: 8, backgroundColor: APP_COLORS.parchment },
+  titleOptionSelected: { borderColor: APP_COLORS.goldDeep, backgroundColor: "rgba(227,179,65,0.28)" },
+  titleOptionLocked: { opacity: 0.55 },
+  titleOptionLabel: { color: APP_COLORS.ink, fontSize: 14, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  titleOptionLabelLocked: { color: APP_COLORS.slate },
+  titleOptionDesc: { color: APP_COLORS.slate, fontSize: 11, marginTop: 2, textAlign: "right", writingDirection: "rtl" },
+  badgeGrid: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 },
+  badgeTile: { width: "48%", flexGrow: 1, alignItems: "center", paddingVertical: 12, paddingHorizontal: 8, borderRadius: 14, backgroundColor: "rgba(227,179,65,0.14)", borderWidth: 1.5, borderColor: APP_COLORS.gold },
+  badgeTileLocked: { backgroundColor: "rgba(255,248,231,0.04)", borderColor: "rgba(255,248,231,0.18)" },
+  badgeIcon: { fontSize: 28 },
+  badgeIconLocked: { opacity: 0.5 },
+  badgeTitle: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", marginTop: 6, writingDirection: "rtl", textAlign: "center" },
+  badgeTitleLocked: { color: APP_COLORS.slate },
+  badgeDesc: { color: APP_COLORS.mint, fontSize: 10, marginTop: 3, writingDirection: "rtl", textAlign: "center" },
+  careerGrid: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 },
+  careerTile: { width: "31%", flexGrow: 1, alignItems: "center", paddingVertical: 10, paddingHorizontal: 4, borderRadius: 14, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
+  careerValue: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
+  careerLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, writingDirection: "rtl", textAlign: "center" },
 });

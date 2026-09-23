@@ -147,6 +147,8 @@ export interface PlayerProfileData {
   avatarKey: string;
   /** صورة مخصصة محلية (لا تُزامن سحابيًا) — اختيارية. */
   avatarUri?: string;
+  /** لقب اللاعب المختار من الألقاب المفتوحة — اختياري. */
+  titleKey?: string;
   updatedAt: number;
 }
 
@@ -173,10 +175,12 @@ function sanitizeProfile(value: unknown): PlayerProfileData | null {
   const profile = value as Record<string, unknown>;
   if (typeof profile.name !== "string" || profile.name.trim().length === 0 || profile.name.length > 30) return null;
   if (typeof profile.updatedAt !== "number") return null;
+  const titleKey = typeof profile.titleKey === "string" && profile.titleKey.length > 0 && profile.titleKey.length <= 24 ? profile.titleKey : undefined;
   return {
     name: profile.name.trim(),
     avatarKey: isValidAvatarKey(profile.avatarKey) || profile.avatarKey === "male" || profile.avatarKey === "female" ? String(profile.avatarKey) : "male",
     avatarUri: sanitizeAvatarUri(profile.avatarUri),
+    ...(titleKey ? { titleKey } : {}),
     updatedAt: profile.updatedAt,
   };
 }
