@@ -80,6 +80,14 @@ describe("التطور الذاتي للشخصيات", () => {
     const savedAfterFirst = store.snapshot().layaan;
     expect(savedAfterFirst).toBeDefined();
 
+    // تقادم السجل (البوابة 45 دقيقة) ليسمح بالجيل الثاني فعليًا
+    const aged = store.snapshot();
+    for (const key of Object.keys(aged) as (keyof typeof aged)[]) {
+      const rec = aged[key];
+      if (rec) rec.updatedAt = Date.now() - 60 * 60 * 1000;
+    }
+    await store.save(aged);
+
     const second = await runEvolutionGeneration({
       tablePersonaIds: [],
       load: store.load,
@@ -173,4 +181,53 @@ describe("التطور الذاتي للشخصيات", () => {
     );
     expect(probe.handsPlayed).toBeGreaterThan(0);
   }, 30000);
+});
+
+describe("البوابة الزمنية للتطور البطيء (45 دقيقة)", () => {
+  const tinyRun = (store: ReturnType<typeof memStore>) =>
+    runEvolutionGeneration({
+      tablePersonaIds: [],
+      load: store.load,
+      save: store.save,
+      handsFull: 2,
+      handsHalf: 2,
+      mutations: 1,
+      rng: seededRng(21),
+    });
+
+  it("السجل الحديث (منذ دقيقة) يُتخطى دون لمسه", async () => {
+    const store = memStore();
+    await tinyRun(store);
+    const before = store.snapshot();
+    const second = await tinyRun(store);
+    for (const personaId of EVOLVABLE_PERSONA_IDS) {
+      expect(second[personaId]?.skipped).toBe(true);
+    }
+    // السجل لم يُمس إطلاقًا (نفس updatedAt والجينوم)
+    expect(store.snapshot()).toEqual(before);
+  });
+
+  it("السجل المتقادم (منذ ساعة) يعمل جيلًا جديدًا", async () => {
+    const store = memStore();
+    await tinyRun(store);
+    const aged = store.snapshot();
+    for (const key of Object.keys(aged) as (keyof typeof aged)[]) {
+      const rec = aged[key];
+      if (rec) rec.updatedAt = Date.now() - 60 * 60 * 1000;
+    }
+    await store.save(aged);
+    const second = await tinyRun(store);
+    for (const personaId of EVOLVABLE_PERSONA_IDS) {
+      expect(second[personaId]?.skipped).toBe(false);
+    }
+  });
+
+  it("بلا سجل سابق يُسمح بجيل التأسيس الأول دائمًا", async () => {
+    const store = memStore();
+    const first = await tinyRun(store);
+    for (const personaId of EVOLVABLE_PERSONA_IDS) {
+      expect(first[personaId]?.skipped).toBe(false);
+      expect(first[personaId]?.record).toBeDefined();
+    }
+  });
 });

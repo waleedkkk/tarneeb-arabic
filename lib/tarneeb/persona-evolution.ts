@@ -23,16 +23,18 @@ import type { AiLevel, AiPersonaId, AiStyle, MatchState, Seat } from "./types";
  */
 export const EVOLUTION_CONFIG = {
   mutationsPerGeneration: 3,
-  /** أيدي المحاكاة للمشاركين الفعليين في المباراة (ضمن 50-100). */
-  fullRateHands: 60,
+  /** أيدي المحاكاة للمشاركين الفعليين في المباراة (ضمن 25-50 بعد التنصيف). */
+  fullRateHands: 30,
   /** المعدل الأبطأ لغير المشاركين: نصف عدد الأدوار (قرار موثق). */
-  halfRateHands: 30,
+  halfRateHands: 15,
   /** نسبة التحوير ±10% بحد أدنى مطلق للحقول القريبة من الصفر. */
   mutationRate: 0.1,
   minAbsStep: 0.02,
   booleanFlipProbability: 0.25,
   /** أجيال الركود المتتالية قبل التجميد المؤقت. */
   stagnantLimit: 3,
+  /** الفاصل الأدنى بين جيلين لنفس الشخصية (تطور بطيء: جيل لكل جلسة طويلة تقريبًا). */
+  minGenerationIntervalMs: 45 * 60 * 1000,
   /** مستوى المحاكاة ثابت: يُمرّن الحقول الستة كلها دون مسارات مونت كارلو الثقيلة. */
   simLevel: "متوازن" as AiLevel,
   simStyle: "متوازن" as AiStyle,
@@ -261,6 +263,20 @@ export async function runEvolutionGeneration(options: GenerationOptions): Promis
   for (const personaId of EVOLVABLE_PERSONA_IDS) {
     const current = stored[personaId] ?? null;
     if (current?.stabilizedAtGeneration !== null && current?.stabilizedAtGeneration !== undefined) {
+      results[personaId] = {
+        record: current,
+        adopted: false,
+        adoptedFrom: { ...current.genome },
+        parentFitness: current.lastFitness,
+        bestFitness: current.lastFitness,
+        skipped: true,
+      };
+      continue;
+    }
+    // بوابة زمنية (تطور بطيء): جيل واحد لكل 45 دقيقة لنفس الشخصية.
+    // السجل الحديث يُتخطى بهدوء دون لمسه — يُعاد فحصه الجولة القادمة.
+    // بلا سجل سابق (current null) يُسمح دائمًا بجيل التأسيس الأول.
+    if (current && now() - current.updatedAt < EVOLUTION_CONFIG.minGenerationIntervalMs) {
       results[personaId] = {
         record: current,
         adopted: false,
