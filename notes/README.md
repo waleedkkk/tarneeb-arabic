@@ -25,6 +25,7 @@
 | [fix-html-lang-arabic.md](archive/fix-html-lang-arabic.md) | وسم `<html lang="en">` يجعل المتصفح يعرض فقاعة ترجمة Google رغم أن اللعبة عربية كاملاً. | `lang="ar" dir="rtl"` + `<meta name="google" content="notranslate">`. |
 | [account-screen-growth.md](archive/account-screen-growth.md) | شاشة حسابي فقيرة: لا أوسمة ولا سجل مهني ولا ألقاب، وبطاقتان ضيقتان. | 8 أوسمة + 9 مؤشرات مسيرة + 5 ألقاب تُفتح بالإنجاز + بطاقة عريضة وشريط شريك. |
 | [fix-modal-bubbles-root-causes.md](archive/fix-modal-bubbles-root-causes.md) | سجل اللطوش فارغ، وفقاعات الخصوم خارج الشاشة، وفقاعة الشريك تغطي وجهه. | ارتفاعات محددة للمودال + فقاعات تفتح نحو الوسط + فقاعة الشريك أسفل البطاقات بذيل علوي. |
+| [bubble-tight-fit.md](archive/bubble-tight-fit.md) | الفقاعة القصيرة منفوخة: صندوق ثابت 126px ونص 70px فالهامش المرئي ~25px. | عرض يتناسب مع طول النص (7.2px/حرف، أرضية 68px) — التصاق ~7px بسطر واحد مضمون. |
 
 ## وثائق حية
 
