@@ -109,9 +109,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const previousTrick = useRef<string | null>(null);
   const recordedRoundKey = useRef<string | null>(null);
   const readyToRecordStats = useRef(false);
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  const evolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -153,14 +150,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (state.phase !== "roundResult" || state.matchMode !== "solo" || !state.roundSummary || state.bidding.highestBidder === null || !state.bidding.trumpSuit) {
-      if (state.phase !== "roundResult") {
-        recordedRoundKey.current = null;
-        // تقدم اللاعب (جولة جديدة/خروج) → إلغاء التطور المعلق فلا يجمّد اللعب.
-        if (evolutionTimer.current) {
-          clearTimeout(evolutionTimer.current);
-          evolutionTimer.current = null;
-        }
-      }
+      if (state.phase !== "roundResult") recordedRoundKey.current = null;
       return;
     }
 
@@ -186,18 +176,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const tablePersonaIds = ([1, 2, 3] as const)
       .map((seat) => state.players.find((player) => player.id === seat)?.personaId)
       .filter((personaId): personaId is AiPersonaId => typeof personaId === "string");
-    // التطور مؤجل 20s بعد نهاية الجولة: القياس أظهر 2.5s للشخصية الواحدة
-    // على CPU سريع (10-60s على الهاتف) فيجمّد شاشة النتيجة إن بدأ فورًا.
-    // يُلغى تلقائيًا إن تقدم اللاعب لجولة أحدث أثناء الانتظار.
-    if (evolutionTimer.current) clearTimeout(evolutionTimer.current);
-    const scheduledRound = state.round;
-    evolutionTimer.current = setTimeout(() => {
-      const current = stateRef.current;
-      if (current.phase !== "roundResult" || current.round !== scheduledRound) return;
-      InteractionManager.runAfterInteractions(() => {
-        void runEvolutionGeneration({ tablePersonaIds, load: loadEvolvedPersonas, save: saveEvolvedPersonas }).catch(() => undefined);
-      });
-    }, 20000);
+    // التطور يعمل فور نهاية الجولة ولا يُلغى أبدًا. لا حاجة لأي تأجيل:
+    // البوابة الزمنية (45 دقيقة) تتخطى الغالبية العظمى في ميلي ثوانٍ،
+    // والأيدي منصّفة، والتقطيع كل 5 أيدٍ يمنع الحجب الطويل في الجيل النادر.
+    InteractionManager.runAfterInteractions(() => {
+      void runEvolutionGeneration({ tablePersonaIds, load: loadEvolvedPersonas, save: saveEvolvedPersonas }).catch(() => undefined);
+    });
   }, [hydrated, state]);
 
   useEffect(() => {

@@ -169,8 +169,9 @@ export async function evaluateCandidate(
         total += fitness;
         played++;
       }
-      // تنازل تعاوني دوري حتى لا تتجمد الواجهة أثناء الدفعات الطويلة
-      if (hand % 15 === 14) await yieldToUI();
+      // تنازل تعاوني متقارب (كل 5 أيدٍ) حتى لا تتجمد الواجهة أثناء الدفعات:
+      // أسوأ حجب متواصل أجزاء من الثانية على الهاتف بدل ثوانٍ.
+      if (hand % 5 === 4) await yieldToUI();
     }
   } finally {
     restoreRegistryOverride(subjectId, stored);

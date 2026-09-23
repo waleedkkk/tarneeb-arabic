@@ -31,6 +31,7 @@
 | [cache-storage-audit.md](archive/cache-storage-audit.md) | حفظ المباراة مع كل ورقة يحجب الخيط، والحزم بلا immutable، وGradle بلا كاش. | debounce 2s + ترويسة سنة للحزم + `setup-gradle` في CI. |
 | [fix-result-freeze-evolution.md](archive/fix-result-freeze-evolution.md) | شاشة النتيجة متجمدة دائمًا على الهاتف بعد الجولة. | قياس: 2.5s/شخصية → التطور مؤجل 20s ويُلغى عند التقدم. |
 | [slow-evolution-gating.md](archive/slow-evolution-gating.md) | التطور سريع ومكلف: جيل كامل كل جولة بتكلفة تجميد عالية. | تنصيف الأيدي (30/15) + بوابة 45 دقيقة بين الأجيال. |
+| [evolution-never-cancelled.md](archive/evolution-never-cancelled.md) | طلب صريح: لا إلغاء للتطور بأي شكل. | حُذف الإلغاء (اكتمال حتمي) + تقطيع كل 5 أيدٍ + تأجيل 20s. |
 
 ## وثائق حية
 
