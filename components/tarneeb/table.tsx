@@ -287,20 +287,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
 
             <View style={styles.trickArea}>
-              <View style={styles.compassRing} pointerEvents="none">
-                <View style={styles.compassCircle} />
-                <Text style={[styles.compassPoint, styles.compassN]}>N</Text>
-                <Text style={[styles.compassPoint, styles.compassS]}>S</Text>
-                <Text style={[styles.compassPoint, styles.compassE]}>E</Text>
-                <Text style={[styles.compassPoint, styles.compassW]}>W</Text>
-              </View>
-
               <DropTarget visible={humanTurn} progress={dragProgress} />
               {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
               {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
               {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
               {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {state.trick.plays.length === 0 && <Text style={[styles.tableHint, largeText && styles.tableHintLarge]}>{humanTurn ? "اختر ورقة للعب" : "ينتظر اللاعبون"}</Text>}
+              {state.trick.plays.length === 0 && humanTurn && <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>}
             </View>
           </View>
         </View>
@@ -759,13 +751,6 @@ const styles = StyleSheet.create({
   playerNameLarge: { fontSize: 11 },
   cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: APP_COLORS.gold, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   cardCountText: { color: APP_COLORS.moss, fontSize: 12, fontWeight: "900" },
-  compassRing: { position: "absolute", width: 190, height: 190, alignItems: "center", justifyContent: "center" },
-  compassCircle: { position: "absolute", width: 180, height: 180, borderRadius: 90, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(227, 179, 65, 0.25)" },
-  compassPoint: { position: "absolute", fontSize: 10, fontWeight: "800", color: "rgba(227, 179, 65, 0.5)" },
-  compassN: { top: 2 },
-  compassS: { bottom: 2 },
-  compassE: { right: 4 },
-  compassW: { left: 4 },
   trickArea: { position: "absolute", width: 220, height: 230, alignSelf: "center", top: "27%", left: "50%", transform: [{ translateX: -110 }], alignItems: "center", justifyContent: "center", zIndex: 25 },
   dropTarget: { position: "absolute", top: 60, left: 24, right: 24, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
   dropTargetText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
@@ -787,6 +772,7 @@ const styles = StyleSheet.create({
   crestSuitGold: { color: APP_COLORS.goldPale },
   tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
   tableHintLarge: { fontSize: 15 },
+  turnHintFar: { position: "absolute", top: 2, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
   handHeader: { alignSelf: "stretch", flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", paddingHorizontal: 4, marginBottom: 4 },
   handMeta: { flexDirection: "row", alignItems: "center", gap: 7 },
