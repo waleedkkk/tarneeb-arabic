@@ -23,6 +23,7 @@
 | [dialogue-stance-review.md](archive/dialogue-stance-review.md) | سجل حقيقي كشف: احتفال بعقد ميت، ضمير خاطئ (طلبك/طلبهم)، ومديح بعد فوز الخصم — لتوجيه فئة أعمى الفريق. | وسم `stance` للسطور + توجيه العقد المكسور حسب الفريق + بوابة المديح + إصلاح أداة السجل (اللمّة 13). |
 | [round-result-mood.md](archive/round-result-mood.md) | شاشة النتيجة محايدة دائمًا: لا فرق بصري بين كسر طلب الخصم وفشل طلبك. | دالة `determineRoundOutcome` النقية + شارة وعنوان وإطار بلون الحالة (ذهبي/أحمر خافت). |
 | [fix-html-lang-arabic.md](archive/fix-html-lang-arabic.md) | وسم `<html lang="en">` يجعل المتصفح يعرض فقاعة ترجمة Google رغم أن اللعبة عربية كاملاً. | `lang="ar" dir="rtl"` + `<meta name="google" content="notranslate">`. |
+| [account-screen-growth.md](archive/account-screen-growth.md) | شاشة حسابي فقيرة: لا أوسمة ولا سجل مهني ولا ألقاب، وبطاقتان ضيقتان. | 8 أوسمة + 9 مؤشرات مسيرة + 5 ألقاب تُفتح بالإنجاز + بطاقة عريضة وشريط شريك. |
 
 ## وثائق حية
 
