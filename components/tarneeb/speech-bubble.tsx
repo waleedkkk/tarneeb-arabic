@@ -45,15 +45,19 @@ export const SpeechBubble = memo(function SpeechBubble({
     : bubbleMaxWidth;
 
   const handleLayout = () => {
-    try {
-      boxRef.current?.measure((_x, _y, _w, _h, pageX) => {
-        if (pageX == null) return;
-        const next = clampBubbleShift(pageX, bubbleWidth, screenWidth);
-        setShift((prev) => (Math.abs(prev - next) > 1 ? next : prev));
-      });
-    } catch {
-      // القياس غير متاح — تبقى الفقاعة في موضعها الأساسي
-    }
+    // القياس داخل onLayout مباشرة يعيد قيمًا قديمة/صفرية على أندرويد —
+    // requestAnimationFrame يضمن اكتمال الالتزام بالتخطيط قبل القياس.
+    requestAnimationFrame(() => {
+      try {
+        boxRef.current?.measure((_x, _y, _w, _h, pageX) => {
+          if (pageX == null) return;
+          const next = clampBubbleShift(pageX, bubbleWidth, screenWidth);
+          setShift((prev) => (Math.abs(prev - next) > 1 ? next : prev));
+        });
+      } catch {
+        // القياس غير متاح — تبقى الفقاعة في موضعها الأساسي
+      }
+    });
   };
 
   const positionStyle =
@@ -65,17 +69,15 @@ export const SpeechBubble = memo(function SpeechBubble({
       ? styles.bubbleRight
       : styles.bubbleBottom;
 
+  // الذيل يشير للمتكلم دائمًا: الجانبيان لأسفل فوق الصورة، والعلوي لأعلى تحت البطاقات.
   const tailBase =
     position === "left"
-      ? bubbleWidth - 30
+      ? 24
       : position === "right"
-      ? 18
-      : position === "top"
-      ? bubbleWidth - 10
+      ? bubbleWidth - 24
       : (bubbleWidth - 12) / 2;
   const tailLeft = getBubbleTailLeft(tailBase, shift, bubbleWidth);
-  const sideTailLeft = Math.min(bubbleWidth - 2, Math.max(10, bubbleWidth - 2 - shift));
-  const isSideTail = position === "top";
+  const isTopTailUp = position === "top";
 
   return (
     <Animated.View
@@ -93,10 +95,10 @@ export const SpeechBubble = memo(function SpeechBubble({
           {emoji ? text.replace(new RegExp(`\\s*${emoji}\\s*$`), "").trimEnd() : text}
           {emoji ? <Text style={styles.bubbleEmoji}> {emoji}</Text> : null}
         </Text>
-        {isSideTail ? (
+        {isTopTailUp ? (
           <>
-            <View style={[styles.tailSideRightOuter, { left: sideTailLeft }]} />
-            <View style={[styles.tailSideRightInner, { left: sideTailLeft - 2 }]} />
+            <View style={[styles.tailUpOuter, { left: tailLeft - 1.5 }]} />
+            <View style={[styles.tailUpInner, { left: tailLeft }]} />
           </>
         ) : (
           <>
@@ -115,22 +117,18 @@ const styles = StyleSheet.create({
     zIndex: 999,
   },
   bubbleTop: {
-    // يسار صورة الشريك (زاوية فارغة فوق الطاولة) بدل التمدد فوق الأوراق
-    top: 8,
-    right: 64,
-    alignItems: "flex-start",
+    // تحت بطاقات الشريك (الوجه+الاسم+البطاقات ≈ 135px) بذيل علوي — لا تغطي الوجه أبدًا
+    top: 148,
   },
   bubbleLeft: {
-    // فوق صورة الخصم الأيسر، تنمو يسارًا بعيدًا عن أوراق الوسط
+    // فوق صورة الخصم الأيسر، تفتح يمينًا نحو وسط الطاولة فلا تخرج من الشاشة
     bottom: 74,
-    right: 33,
-    alignItems: "flex-start",
+    left: 10,
   },
   bubbleRight: {
-    // فوق صورة الخصم الأيمن، تنمو يمينًا بعيدًا عن أوراق الوسط
+    // فوق صورة الخصم الأيمن، تفتح يسارًا نحو وسط الطاولة فلا تخرج من الشاشة
     bottom: 74,
-    left: 33,
-    alignItems: "flex-end",
+    right: 10,
   },
   bubbleBottom: {
     bottom: 44,
@@ -187,30 +185,28 @@ const styles = StyleSheet.create({
     borderRightColor: "transparent",
     borderTopColor: APP_COLORS.parchment,
   },
-  tailSideRightOuter: {
+  tailUpOuter: {
     position: "absolute",
-    top: "50%",
-    marginTop: -9,
+    top: -9,
     width: 0,
     height: 0,
-    borderTopWidth: 9,
+    borderLeftWidth: 9,
+    borderRightWidth: 9,
     borderBottomWidth: 9,
-    borderLeftWidth: 12,
-    borderTopColor: "transparent",
-    borderBottomColor: "transparent",
-    borderLeftColor: APP_COLORS.goldDeep,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderBottomColor: APP_COLORS.goldDeep,
   },
-  tailSideRightInner: {
+  tailUpInner: {
     position: "absolute",
-    top: "50%",
-    marginTop: -6.5,
+    top: -6,
     width: 0,
     height: 0,
-    borderTopWidth: 6.5,
-    borderBottomWidth: 6.5,
-    borderLeftWidth: 8.5,
-    borderTopColor: "transparent",
-    borderBottomColor: "transparent",
-    borderLeftColor: APP_COLORS.parchment,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderBottomWidth: 7,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderBottomColor: APP_COLORS.parchment,
   },
 });

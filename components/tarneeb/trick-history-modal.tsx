@@ -264,7 +264,10 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   body: {
-    flex: 1,
+    // ارتفاعات محددة بدل flex:1 — داخل بطاقة بلا ارتفاع ثابت ينهار
+    // الـ ScrollView لصفر على أندرويد فينهار الجسم كاملًا (سجل فارغ).
+    minHeight: 240,
+    maxHeight: 430,
   },
   bodyContent: {
     padding: 14,
