@@ -39,12 +39,12 @@ export const SpeechBubble = memo(function SpeechBubble({
   const bubbleMaxWidth = getBubbleMaxWidth(screenWidth, position);
 
   // عرض مضغوط يتناسب مع طول النص: يلتصق بالنص بهامش ~6px ويبقى سطرًا واحدًا حتمًا.
-  // تقدير 8px للحرف (بهامش أمان فوق متوسط العربي 7px) + 12px حشوة + 17px للإيموجي،
-  // وأرضية 76px تتسع لأي كلمة مفردة فلا يعود تكديس كلمة-بسطر أبدًا.
+  // تقدير 7.2px للحرف (ملاصق لمتوسط العربي الفعلي ~7px) + 12px حشوة + 17px للإيموجي،
+  // وأرضية 68px تتسع لأطول كلمة مفردة (~7 أحرف) فلا يعود تكديس كلمة-بسطر أبدًا.
   const textLen = text.trim().length;
   const isShortPhrase = textLen <= 12;
   const bubbleWidth = isShortPhrase
-    ? Math.min(bubbleMaxWidth, Math.max(76, textLen * 8 + 12 + (emoji ? 17 : 0)))
+    ? Math.min(bubbleMaxWidth, Math.max(68, Math.round(textLen * 7.2) + 12 + (emoji ? 17 : 0)))
     : bubbleMaxWidth;
 
   const handleLayout = () => {
