@@ -72,15 +72,21 @@ export const SpeechBubble = memo(function SpeechBubble({
       ? styles.bubbleRight
       : styles.bubbleBottom;
 
-  // الذيل يشير للمتكلم دائمًا: الجانبيان لأسفل فوق الصورة، والعلوي لأعلى تحت البطاقات.
+  // الذيل يشير للمتكلم دائمًا: الجانبيان لأسفل فوق الصورة، والشريك بذيل جانبي.
   const tailBase =
     position === "left"
       ? 24
       : position === "right"
       ? bubbleWidth - 24
+      : position === "top"
+      ? bubbleWidth - 10
       : (bubbleWidth - 12) / 2;
   const tailLeft = getBubbleTailLeft(tailBase, shift, bubbleWidth);
-  const isTopTailUp = position === "top";
+  // ذيل الشريك الجانبي يبرز خارج حافة الصندوق (مثل ذيول الأسفل) وإلا اندمج
+  // مع الحافة ولم يُرَ؛ قاعدته عند الحافة تمامًا والأبيض يتداخل داخلها
+  // ليبدو مندمجًا بلا فاصل ذهبي داخل الفقاعة
+  const sideTailLeft = Math.min(bubbleWidth - 2, Math.max(10, bubbleWidth - 2 - shift));
+  const isSideTail = position === "top";
 
   return (
     <Animated.View
@@ -98,10 +104,10 @@ export const SpeechBubble = memo(function SpeechBubble({
           {emoji ? text.replace(new RegExp(`\\s*${emoji}\\s*$`), "").trimEnd() : text}
           {emoji ? <Text style={styles.bubbleEmoji}> {emoji}</Text> : null}
         </Text>
-        {isTopTailUp ? (
+        {isSideTail ? (
           <>
-            <View style={[styles.tailUpOuter, { left: tailLeft - 1.5 }]} />
-            <View style={[styles.tailUpInner, { left: tailLeft }]} />
+            <View style={[styles.tailSideRightOuter, { left: sideTailLeft }]} />
+            <View style={[styles.tailSideRightInner, { left: sideTailLeft - 2 }]} />
           </>
         ) : (
           <>
@@ -120,8 +126,10 @@ const styles = StyleSheet.create({
     zIndex: 999,
   },
   bubbleTop: {
-    // تحت بطاقات الشريك (الوجه+الاسم+البطاقات ≈ 135px) بذيل علوي — لا تغطي الوجه أبدًا
-    top: 148,
+    // بجانب صورة الشريك (زاوية فارغة فوق الطاولة) بدل التمدد فوق الأوراق
+    top: 8,
+    right: 64,
+    alignItems: "flex-start",
   },
   bubbleLeft: {
     // فوق صورة الخصم الأيسر، تفتح يمينًا نحو وسط الطاولة فلا تخرج من الشاشة
@@ -188,28 +196,30 @@ const styles = StyleSheet.create({
     borderRightColor: "transparent",
     borderTopColor: APP_COLORS.parchment,
   },
-  tailUpOuter: {
+  tailSideRightOuter: {
     position: "absolute",
-    top: -9,
+    top: "50%",
+    marginTop: -9,
     width: 0,
     height: 0,
-    borderLeftWidth: 9,
-    borderRightWidth: 9,
+    borderTopWidth: 9,
     borderBottomWidth: 9,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderBottomColor: APP_COLORS.goldDeep,
+    borderLeftWidth: 12,
+    borderTopColor: "transparent",
+    borderBottomColor: "transparent",
+    borderLeftColor: APP_COLORS.goldDeep,
   },
-  tailUpInner: {
+  tailSideRightInner: {
     position: "absolute",
-    top: -6,
+    top: "50%",
+    marginTop: -6.5,
     width: 0,
     height: 0,
-    borderLeftWidth: 7,
-    borderRightWidth: 7,
-    borderBottomWidth: 7,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderBottomColor: APP_COLORS.parchment,
+    borderTopWidth: 6.5,
+    borderBottomWidth: 6.5,
+    borderLeftWidth: 8.5,
+    borderTopColor: "transparent",
+    borderBottomColor: "transparent",
+    borderLeftColor: APP_COLORS.parchment,
   },
 });

@@ -53,15 +53,15 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(content).toContain("requestAnimationFrame");
     expect(content).toContain("clampBubbleShift");
     expect(content).toContain("translateX: shift");
-    // ذيل بطبقتين (إطار ذهبي + أبيض): سفلي للجانبين، علوي للشريك
+    // ذيل بطبقتين (إطار ذهبي + أبيض): سفلي للجانبين، جانبي للشريك
     expect(content).toContain("tailDownOuter");
-    expect(content).toContain("tailUpOuter");
-    // العلوي تحت البطاقات (لا يغطي الوجه)، والجانبيان يفتحان نحو الوسط
-    expect(content).toContain("top: 148");
+    expect(content).toContain("tailSideRightOuter");
+    // الشريك بجانب الصورة، والجانبيان يفتحان نحو الوسط
+    expect(content).toContain("top: 8");
     expect(content).toContain("left: 10");
     expect(content).toContain("right: 10");
     // الذيل يشير للمتكلم دائمًا
-    expect(content).toContain("isTopTailUp");
+    expect(content).toContain("isSideTail");
   });
 
   it("مؤقت الإخفاء يعتمد على النص فقط فلا تُصفّره إعادة رسم الطاولة", () => {

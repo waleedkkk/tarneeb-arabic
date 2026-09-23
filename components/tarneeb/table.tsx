@@ -346,7 +346,6 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               <Text style={styles.cardCountText}>{tricksBySeat[0]}</Text>
             </View>
             <TurnTimerBadge />
-            {humanTurn && <Text style={[styles.handHint, largeText && styles.handHintLarge]}>دورك للعب</Text>}
           </View>
         </View>
         <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={false} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} />
@@ -757,7 +756,7 @@ const styles = StyleSheet.create({
   playSlot: { position: "absolute", shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
   winnerGlow: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.18)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
   trumpFlash: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: "#EF4444", backgroundColor: "rgba(239, 68, 68, 0.22)", shadowColor: "#EF4444", shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
-  milestoneBanner: { position: "absolute", top: 6, alignSelf: "center", alignItems: "center", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, borderWidth: 2, zIndex: 500, elevation: 12, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  milestoneBanner: { position: "absolute", bottom: 14, alignSelf: "center", alignItems: "center", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, borderWidth: 2, zIndex: 500, elevation: 12, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   milestoneGood: { backgroundColor: "rgba(20, 60, 44, 0.96)", borderColor: APP_COLORS.goldBright, shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.6 },
   milestoneBad: { backgroundColor: "rgba(60, 18, 18, 0.96)", borderColor: "rgba(239, 68, 68, 0.8)", shadowColor: "#EF4444", shadowOpacity: 0.5 },
   milestoneTitle: { fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center" },
@@ -772,7 +771,7 @@ const styles = StyleSheet.create({
   crestSuitGold: { color: APP_COLORS.goldPale },
   tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
   tableHintLarge: { fontSize: 15 },
-  turnHintFar: { position: "absolute", top: 2, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
+  turnHintFar: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
   handHeader: { alignSelf: "stretch", flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", paddingHorizontal: 4, marginBottom: 4 },
   handMeta: { flexDirection: "row", alignItems: "center", gap: 7 },
@@ -782,8 +781,6 @@ const styles = StyleSheet.create({
   emotePickerRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 4, zIndex: 120 },
   emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
   emoteChipText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  handHint: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
-  handHintLarge: { fontSize: 14 },
   timerBadge: { minWidth: 74, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 9, backgroundColor: "rgba(217,238,228,0.14)", borderWidth: 1, borderColor: "rgba(217,238,228,0.32)" },
   timerBadgeWarning: { backgroundColor: "rgba(227,179,65,0.22)", borderColor: APP_COLORS.gold },
   timerBadgeUrgent: { backgroundColor: "rgba(196,68,58,0.28)", borderColor: APP_COLORS.dangerSoft },
