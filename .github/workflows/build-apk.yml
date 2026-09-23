@@ -22,6 +22,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          # تخزين تبعيات Gradle بين البناءات (كان كل بناء يحملها من الصفر).
+          cache-read-only: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Prebuild Android shell

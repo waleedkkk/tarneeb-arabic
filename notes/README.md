@@ -28,6 +28,7 @@
 | [bubble-tight-fit.md](archive/bubble-tight-fit.md) | الفقاعة القصيرة منفوخة: صندوق ثابت 126px ونص 70px فالهامش المرئي ~25px. | عرض يتناسب مع طول النص (7.2px/حرف، أرضية 68px) — التصاق ~7px بسطر واحد مضمون. |
 | [table-lower-zone-indicators.md](archive/table-lower-zone-indicators.md) | مؤشر الدور والبانر أعلى الطاولة يحجبان اللعب، و«دورك للعب» مكررة فوق البطاقات. | فقاعة الشريك بجانب الصورة + مؤشر الدور والبانر في المنطقة السفلى + حذف التكرار. |
 | [transcript-button-setting.md](archive/transcript-button-setting.md) | زر نسخ السجل يظهر عبر آلية خفية بلا خيار واضح. | `showTranscriptButton` في الإعدادات (متوقف افتراضيًا) + إبقاء آلية التطوير. |
+| [cache-storage-audit.md](archive/cache-storage-audit.md) | حفظ المباراة مع كل ورقة يحجب الخيط، والحزم بلا immutable، وGradle بلا كاش. | debounce 2s + ترويسة سنة للحزم + `setup-gradle` في CI. |
 
 ## وثائق حية
 

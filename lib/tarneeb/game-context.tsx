@@ -125,7 +125,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (hydrated) saveStoredMatch(state);
+    // حفظ مرتد (debounce): الحالة الكاملة تُسلسل وتُكتب مع كل حركة،
+    // فالكتابة الفورية المتتالية تحجب الخيط الرئيسي (خصوصًا localStorage
+    // على الويب). التأخير 2s يجمع الحركات المتتابعة في كتابة واحدة مع
+    // بقاء الاستئناف سليمًا — والخروج يمسح المفتاح (phase home).
+    if (!hydrated) return;
+    const timer = setTimeout(() => {
+      void saveStoredMatch(state);
+    }, 2000);
+    return () => clearTimeout(timer);
   }, [hydrated, state]);
 
   useEffect(() => {
