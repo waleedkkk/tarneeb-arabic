@@ -50,8 +50,8 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
     expect(screen).toContain("formatEvolutionSummary");
     expect(screen).toContain("AVAILABLE_AI_PERSONAS");
     expect(screen).toContain("HeroesRow");
-    expect(screen).toContain("PartnerHero");
-    expect(screen).toContain("بدون شريك");
+    expect(screen).toContain("PartnerStrip");
+    expect(screen).toContain("بدون شريك نشط");
     expect(screen).toContain("AnimatedNumber");
     expect(screen).toContain("FitnessBar");
     expect(screen).toContain("InfoTip");

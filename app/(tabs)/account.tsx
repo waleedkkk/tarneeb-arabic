@@ -54,13 +54,11 @@ export default function AccountScreen() {
 
 function HeroesRow() {
   return (
-    <View style={styles.heroesRow}>
+    <View style={styles.heroesColumn}>
       <View style={styles.heroCard}>
         <ProfileHero />
       </View>
-      <View style={styles.heroCard}>
-        <PartnerHero />
-      </View>
+      <PartnerStrip />
     </View>
   );
 }
@@ -113,18 +111,20 @@ function ProfileHero() {
           <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.heroAvatar} />
         </View>
         <View style={styles.heroInfo}>
-          <Text style={styles.heroName}>{profile?.name ?? "لاعب طرنيب"}</Text>
-          <TouchableOpacity
-            activeOpacity={0.82}
-            accessibilityRole="button"
-            accessibilityLabel="اختيار لقب اللاعب"
-            onPress={() => setTitlePickerVisible(true)}
-            style={styles.titlePill}
-          >
-            <Text style={styles.titlePillText}>✦ {displayTitle.label}</Text>
-          </TouchableOpacity>
+          <Text style={styles.heroName} numberOfLines={1}>{profile?.name ?? "لاعب طرنيب"}</Text>
+          <View style={styles.heroBadgesRow}>
+            <TouchableOpacity
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel="اختيار لقب اللاعب"
+              onPress={() => setTitlePickerVisible(true)}
+              style={styles.titlePill}
+            >
+              <Text style={styles.titlePillText}>✦ {displayTitle.label}</Text>
+            </TouchableOpacity>
+            <Text style={styles.levelBadge}>{levelBadge(rounds)}</Text>
+          </View>
           <Text style={styles.heroSub}>{user ? `مسجّل دخول${user.name ? ` · ${user.name}` : ""}` : "وضع ضيف"}</Text>
-          <Text style={styles.levelBadge}>{levelBadge(rounds)}</Text>
         </View>
       </View>
       <View style={styles.heroStats}>
@@ -132,10 +132,12 @@ function ProfileHero() {
           <AnimatedNumber value={rounds} reduceMotion={reduceMotion} />
           <Text style={styles.heroStatLabel}>جولة</Text>
         </View>
+        <View style={styles.heroStatDivider} />
         <View style={styles.heroStat}>
           <AnimatedNumber value={partnerCount} reduceMotion={reduceMotion} />
           <Text style={styles.heroStatLabel}>شريك</Text>
         </View>
+        <View style={styles.heroStatDivider} />
         <View style={styles.heroStat}>
           <AnimatedNumber value={maxGeneration} reduceMotion={reduceMotion} />
           <Text style={styles.heroStatLabel}>أعلى جيل</Text>
@@ -173,7 +175,7 @@ function ProfileHero() {
   );
 }
 
-function PartnerHero() {
+function PartnerStrip() {
   const { settings, updateSettings } = useGame();
   const [partner, setPartner] = useState<CustomPartnerData | null>(null);
   const load = useCallback(async () => {
@@ -189,39 +191,34 @@ function PartnerHero() {
 
   if (!partner) {
     return (
-      <View>
-        <Text style={styles.heroName}>بدون شريك</Text>
-        <Text style={styles.heroSub}>اختر شريكًا من القائمة بالأسفل ليلعب معك</Text>
+      <View style={styles.partnerStrip}>
+        <View style={styles.partnerStripInfo}>
+          <Text style={styles.partnerStripTitle}>بدون شريك نشط</Text>
+          <Text style={styles.partnerStripSub}>شريك عشوائي يلعب معك تلقائيًا</Text>
+        </View>
+        <View style={styles.partnerCta}>
+          <Text style={styles.partnerCtaText}>اختر شريكًا ↓</Text>
+        </View>
       </View>
     );
   }
   const template = partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId] : null;
   return (
-    <View>
-      <View style={styles.miniHeroTop}>
-        <View style={styles.avatarFrame}>
-          <Image source={resolveAvatarSource(partner)} style={styles.heroAvatar} />
-        </View>
-        <View style={styles.heroInfo}>
-          <Text style={styles.heroName}>{partner.name}</Text>
-          <Text style={styles.heroSub}>شريكك{template ? ` · ${template.tendency}` : ""}</Text>
-        </View>
+    <View style={styles.partnerStrip}>
+      <Image source={resolveAvatarSource(partner)} style={styles.partnerStripAvatar} />
+      <View style={styles.partnerStripInfo}>
+        <Text style={styles.partnerStripTitle} numberOfLines={1}>{partner.name}</Text>
+        <Text style={styles.partnerStripSub}>شريكك{template ? ` · ${template.tendency}` : ""} · الجيل {partner.generation}</Text>
       </View>
-      <View style={styles.heroStats}>
-        <View style={styles.heroStat}>
-          <Text style={styles.heroStatNum}>{partner.generation}</Text>
-          <Text style={styles.heroStatLabel}>الجيل</Text>
-        </View>
-        <TouchableOpacity
-          activeOpacity={0.82}
-          accessibilityRole="button"
-          accessibilityLabel="إيقاف اللعب بهذا الشريك"
-          onPress={() => updateSettings({ activePartnerId: null })}
-          style={styles.heroStop}
-        >
-          <Text style={styles.heroStopText}>إيقاف</Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity
+        activeOpacity={0.82}
+        accessibilityRole="button"
+        accessibilityLabel="إيقاف اللعب بهذا الشريك"
+        onPress={() => updateSettings({ activePartnerId: null })}
+        style={styles.heroStop}
+      >
+        <Text style={styles.heroStopText}>إيقاف</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -329,9 +326,12 @@ function AchievementsSection() {
           <View key={badge.id} style={[styles.badgeTile, !badge.unlocked && styles.badgeTileLocked]}>
             <Text style={[styles.badgeIcon, !badge.unlocked && styles.badgeIconLocked]}>{badge.unlocked ? badge.icon : "🔒"}</Text>
             <Text style={[styles.badgeTitle, !badge.unlocked && styles.badgeTitleLocked]}>{badge.title}</Text>
-            <Text style={styles.badgeDesc}>
-              {badge.unlocked || badge.target === undefined ? badge.description : `${badge.progress}/${badge.target}`}
-            </Text>
+            <Text style={styles.badgeDesc}>{badge.description}</Text>
+            {!badge.unlocked && badge.target !== undefined && (
+              <View style={styles.badgeProgressTrack}>
+                <View style={[styles.badgeProgressFill, { width: `${Math.round((badge.progress / badge.target) * 100)}%` }]} />
+              </View>
+            )}
           </View>
         ))}
       </View>
@@ -443,17 +443,26 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink },
   content: { paddingHorizontal: 22, paddingTop: 12 },
   hero: { flexDirection: "row-reverse", alignItems: "center", gap: 14, padding: 14, borderRadius: 18, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
-  heroesRow: { flexDirection: "row-reverse", gap: 10 },
-  heroCard: { flex: 1, padding: 12, borderRadius: 18, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
-  miniHeroTop: { flexDirection: "row-reverse", alignItems: "center", gap: 10 },
+  heroesColumn: { gap: 10 },
+  heroCard: { padding: 14, borderRadius: 18, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
+  miniHeroTop: { flexDirection: "row-reverse", alignItems: "center", gap: 12 },
+  heroBadgesRow: { flexDirection: "row-reverse", alignItems: "center", gap: 6, marginTop: 5 },
+  partnerStrip: { flexDirection: "row-reverse", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
+  partnerStripAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: APP_COLORS.pine },
+  partnerStripInfo: { flex: 1, alignItems: "flex-end" },
+  partnerStripTitle: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
+  partnerStripSub: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
+  partnerCta: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: APP_COLORS.gold },
+  partnerCtaText: { color: APP_COLORS.night, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
   heroStop: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", alignItems: "center", justifyContent: "center" },
   heroStopText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   heroAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: APP_COLORS.pine },
   heroInfo: { flex: 1, alignItems: "flex-end" },
   heroName: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   heroSub: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
-  heroStats: { flexDirection: "row-reverse", gap: 14, marginTop: 8 },
-  heroStat: { alignItems: "center" },
+  heroStats: { flexDirection: "row-reverse", marginTop: 12, alignItems: "stretch" },
+  heroStat: { flex: 1, alignItems: "center", justifyContent: "center" },
+  heroStatDivider: { width: 1, backgroundColor: "rgba(255,248,231,0.15)", marginVertical: 2 },
   heroStatNum: { color: APP_COLORS.goldPale, fontSize: 17, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
   heroStatLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 1, writingDirection: "rtl" },
   section: { marginTop: 18 },
@@ -467,7 +476,7 @@ const styles = StyleSheet.create({
   barTrack: { alignSelf: "stretch", height: 5, borderRadius: 3, marginTop: 5, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden" },
   barFill: { height: "100%", borderRadius: 3, backgroundColor: APP_COLORS.gold },
   avatarFrame: { padding: 2, borderRadius: 32, borderWidth: 2, borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.15)" },
-  levelBadge: { alignSelf: "flex-end", marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: APP_COLORS.gold, color: APP_COLORS.night, fontSize: 10, fontWeight: "900", writingDirection: "rtl", overflow: "hidden" },
+  levelBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: APP_COLORS.gold, color: APP_COLORS.night, fontSize: 10, fontWeight: "900", writingDirection: "rtl", overflow: "hidden" },
   sectionTitleRow: { flexDirection: "row-reverse", alignItems: "center", gap: 8 },
   infoButton: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: APP_COLORS.info, backgroundColor: "rgba(56,189,248,0.13)", alignItems: "center", justifyContent: "center" },
   infoButtonText: { color: APP_COLORS.info, fontSize: 13, fontWeight: "900", lineHeight: 16 },
@@ -479,7 +488,7 @@ const styles = StyleSheet.create({
   tipClose: { alignSelf: "stretch", alignItems: "center", marginTop: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: APP_COLORS.ink },
   tipCloseText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   tipTitle: { color: APP_COLORS.ink, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", marginBottom: 10, writingDirection: "rtl" },
-  titlePill: { alignSelf: "flex-end", marginTop: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, backgroundColor: "rgba(227,179,65,0.22)", borderWidth: 1, borderColor: APP_COLORS.gold },
+  titlePill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, backgroundColor: "rgba(227,179,65,0.22)", borderWidth: 1, borderColor: APP_COLORS.gold },
   titlePillText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
   titleOption: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: "rgba(14,59,46,0.2)", marginBottom: 8, backgroundColor: APP_COLORS.parchment },
   titleOptionSelected: { borderColor: APP_COLORS.goldDeep, backgroundColor: "rgba(227,179,65,0.28)" },
@@ -495,8 +504,10 @@ const styles = StyleSheet.create({
   badgeTitle: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", marginTop: 6, writingDirection: "rtl", textAlign: "center" },
   badgeTitleLocked: { color: APP_COLORS.slate },
   badgeDesc: { color: APP_COLORS.mint, fontSize: 10, marginTop: 3, writingDirection: "rtl", textAlign: "center" },
+  badgeProgressTrack: { alignSelf: "stretch", height: 4, borderRadius: 2, marginTop: 7, marginHorizontal: 6, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden" },
+  badgeProgressFill: { height: "100%", borderRadius: 2, backgroundColor: APP_COLORS.gold },
   careerGrid: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 8 },
-  careerTile: { width: "31%", flexGrow: 1, alignItems: "center", paddingVertical: 10, paddingHorizontal: 4, borderRadius: 14, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
+  careerTile: { width: "31%", flexGrow: 1, minHeight: 78, justifyContent: "center", alignItems: "center", paddingVertical: 10, paddingHorizontal: 4, borderRadius: 14, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
   careerValue: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
   careerLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, writingDirection: "rtl", textAlign: "center" },
 });
