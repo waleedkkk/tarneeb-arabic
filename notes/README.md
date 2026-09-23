@@ -29,6 +29,7 @@
 | [table-lower-zone-indicators.md](archive/table-lower-zone-indicators.md) | مؤشر الدور والبانر أعلى الطاولة يحجبان اللعب، و«دورك للعب» مكررة فوق البطاقات. | فقاعة الشريك بجانب الصورة + مؤشر الدور والبانر في المنطقة السفلى + حذف التكرار. |
 | [transcript-button-setting.md](archive/transcript-button-setting.md) | زر نسخ السجل يظهر عبر آلية خفية بلا خيار واضح. | `showTranscriptButton` في الإعدادات (متوقف افتراضيًا) + إبقاء آلية التطوير. |
 | [cache-storage-audit.md](archive/cache-storage-audit.md) | حفظ المباراة مع كل ورقة يحجب الخيط، والحزم بلا immutable، وGradle بلا كاش. | debounce 2s + ترويسة سنة للحزم + `setup-gradle` في CI. |
+| [fix-result-freeze-evolution.md](archive/fix-result-freeze-evolution.md) | شاشة النتيجة متجمدة دائمًا على الهاتف بعد الجولة. | قياس: 2.5s/شخصية → التطور مؤجل 20s ويُلغى عند التقدم. |
 
 ## وثائق حية
 

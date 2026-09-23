@@ -109,6 +109,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const previousTrick = useRef<string | null>(null);
   const recordedRoundKey = useRef<string | null>(null);
   const readyToRecordStats = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const evolutionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -150,7 +153,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (state.phase !== "roundResult" || state.matchMode !== "solo" || !state.roundSummary || state.bidding.highestBidder === null || !state.bidding.trumpSuit) {
-      if (state.phase !== "roundResult") recordedRoundKey.current = null;
+      if (state.phase !== "roundResult") {
+        recordedRoundKey.current = null;
+        // تقدم اللاعب (جولة جديدة/خروج) → إلغاء التطور المعلق فلا يجمّد اللعب.
+        if (evolutionTimer.current) {
+          clearTimeout(evolutionTimer.current);
+          evolutionTimer.current = null;
+        }
+      }
       return;
     }
 
@@ -172,13 +182,22 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     };
     recordedRoundKey.current = recordKey;
     void appendRoundRecord(record);
-    // جيل تطوري واحد بصمت بعد كل جولة حقيقية، دون تجميد الواجهة.
+    // جيل تطوري واحد بصمت بعد كل جولة حقيقية (مؤجل أدناه لتفادي تجميد الواجهة).
     const tablePersonaIds = ([1, 2, 3] as const)
       .map((seat) => state.players.find((player) => player.id === seat)?.personaId)
       .filter((personaId): personaId is AiPersonaId => typeof personaId === "string");
-    InteractionManager.runAfterInteractions(() => {
-      void runEvolutionGeneration({ tablePersonaIds, load: loadEvolvedPersonas, save: saveEvolvedPersonas }).catch(() => undefined);
-    });
+    // التطور مؤجل 20s بعد نهاية الجولة: القياس أظهر 2.5s للشخصية الواحدة
+    // على CPU سريع (10-60s على الهاتف) فيجمّد شاشة النتيجة إن بدأ فورًا.
+    // يُلغى تلقائيًا إن تقدم اللاعب لجولة أحدث أثناء الانتظار.
+    if (evolutionTimer.current) clearTimeout(evolutionTimer.current);
+    const scheduledRound = state.round;
+    evolutionTimer.current = setTimeout(() => {
+      const current = stateRef.current;
+      if (current.phase !== "roundResult" || current.round !== scheduledRound) return;
+      InteractionManager.runAfterInteractions(() => {
+        void runEvolutionGeneration({ tablePersonaIds, load: loadEvolvedPersonas, save: saveEvolvedPersonas }).catch(() => undefined);
+      });
+    }, 20000);
   }, [hydrated, state]);
 
   useEffect(() => {
