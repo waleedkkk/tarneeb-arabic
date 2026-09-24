@@ -163,11 +163,12 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   const trumpsInHand = playable.filter((card) => card.suit === trump);
   const nonTrumpCandidates = playable.filter((card) => card.suit !== trump);
   const opponentsHaveCards = state.players.filter((p) => teamOf(p.id) !== team).some((p) => p.handCount > 0);
+  const opponentTrumpVoids = countShownVoids(knowledge, opposingTeam, trump);
 
-  // 1. صاحب الطلب (المزايد): يسحب طرنيب الخصوم بأعلى ورقة طرنيب لديه لضمان استنزاف طرنيبهم
+  // 1. صاحب الطلب (المزايد): يسحب طرنيب الخصوم بأعلى ورقة طرنيب لديه لضمان استنزاف طرنيبهم،
+  // بشرط ألا يكون كلا الخصمين قد فرغا من الطرنيب بالفعل!
   if (isBidder && trumpsInHand.length > 0 && opponentsHaveCards) {
     const highestTrump = [...trumpsInHand].sort(byHighestRank)[0];
-    const opponentTrumpVoids = countShownVoids(knowledge, opposingTeam, trump);
     if (opponentTrumpVoids < 2 && (highestTrump.rank >= 12 || trumpsInHand.length >= 4 || persona.tendency === "مغامرة")) {
       return highestTrump;
     }
@@ -201,11 +202,12 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   }
 
   // 3. تحديد الأوراق المؤهلة للقيادة (Candidates Pool):
-  // - حالة الخصم صاحب الطلب (الدفاع): يُمنع منعاً باتاً قيادة طرنيب صغير ما دامت هناك ألوان جانبية في اليد
-  // - حالة الشريك صاحب الطلب: الأولوية لتسليمه اللعب بلون جانبي، والتضحية بطرنيب صغير مستبعدة تماماً
-  //   إلا إذا لم يكن هناك أي لون جانبي يمكن تسليمه اللعب عليه
+  // - تكتيك احترافي: إذا كان كلا الخصمين خاليين من الطرنيب (opponentTrumpVoids === 2)، يتوقف البوت فوراً
+  //   عن قيادة الطرنيب حتى لا يسحب طرنيب شريكه ويهدر قوة فريقه، ما دامت هناك أوراق جانبية في اليد.
   let candidates: Card[];
-  if (opponentIsBidder) {
+  if (opponentTrumpVoids === 2 && nonTrumpCandidates.length > 0) {
+    candidates = nonTrumpCandidates;
+  } else if (opponentIsBidder) {
     candidates = nonTrumpCandidates.length > 0 ? nonTrumpCandidates : playable;
   } else if (partnerIsBidder) {
     if (canDeliverToPartnerOnSideSuit) {
@@ -262,9 +264,9 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
     const partnerVoidCutBonus = partnerIsBidder && card.suit !== trump && knowledge.voidSuitsBySeat[partnerSeat]?.includes(card.suit)
       ? 2.6
       : 0;
-    // إشارة التطفيش (المرحلة 3): تشجيع +1.6 للتحكم، وتجنّب -2.2 للضعف (غير الطرنيب فقط).
+    // إشارة التطفيش (المرحلة 3): تشجيع +5.5 للتحكم لجعلها أولوية قيادية شبه قطعية، وتجنّب -3.5 للضعف (غير الطرنيب فقط).
     const discardSignalBonus = card.suit !== trump
-      ? partnerSignals.bySuit[card.suit] === "encourage" ? 1.6 : partnerSignals.bySuit[card.suit] === "avoid" ? -2.2 : 0
+      ? partnerSignals.bySuit[card.suit] === "encourage" ? 5.5 : partnerSignals.bySuit[card.suit] === "avoid" ? -3.5 : 0
       : 0;
 
     return {
@@ -297,6 +299,26 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
     }
   }
   const bestSuitCards = scored.filter((entry) => entry.score === bestScore).map((entry) => entry.card);
+
+  // تكتيك استدراج الآص لحماية الشايب/البنت (Under-leading to flush honors):
+  // إذا كان السوت المختار للقيادة ليس طرنيباً، ويملك البوت فيه ورقة شرف (K أو Q)،
+  // والآص (A) لم يظهر بعد وليس في يده، ولديه ورقة صغيرة (<= 9):
+  // يقود الورقة الصغيرة لاستدراج الآص بدلاً من المجازفة بورقة الشرف.
+  if (bestSuitCards.length > 0 && bestSuitCards[0].suit !== trump) {
+    const chosenSuit = bestSuitCards[0].suit;
+    const suitCardsInHand = cardsOfSuit(state.players[playerId].hand, chosenSuit);
+    const hasAce = suitCardsInHand.some((c) => c.rank === 14);
+    const hasKingOrQueen = suitCardsInHand.some((c) => c.rank === 13 || c.rank === 12);
+    const aceIsKnownPlayed = knowledge.knownCards.some((c) => c.suit === chosenSuit && c.rank === 14);
+
+    if (!hasAce && hasKingOrQueen && !aceIsKnownPlayed) {
+      const lowCards = suitCardsInHand.filter((c) => c.rank <= 9);
+      if (lowCards.length > 0) {
+        return [...lowCards].sort(byLowestRank)[0];
+      }
+    }
+  }
+
   return [...bestSuitCards].sort(style === "مبادر" || persona.preferWinningPressure ? byHighestRank : byLowestRank)[0];
 }
 
@@ -308,11 +330,23 @@ export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLe
   const trumpSuit = state.bidding.trumpSuit!;
   const posture = getAiContractPosture(state, playerId);
   if (!leadSuit || state.trick.plays.length === 0) {
+    // تكتيك حظر قيادة الطرنيب عند خلو الخصمين منه:
+    // إذا كان كلا الخصمين خاليين من الطرنيب ولديه كروت غير طرنيب، لا نقود طرنيب حتى لو رشحته نهاية الجولة
+    const team = teamOf(playerId);
+    const opposingTeam = team === 0 ? 1 : 0;
+    const knowledge = buildAiVisibleKnowledge(state, playerId);
+    const opponentTrumpVoids = countShownVoids(knowledge, opposingTeam, trumpSuit);
+    const nonTrumpPlayable = playable.filter((c) => c.suit !== trumpSuit);
+
     // AI 3.0: عند قيادة لمّة جديدة في نهاية الجولة، يحسم حلّ نهاية الجولة الورقة
     // عبر محاكاة مونت كارلو لبقية الجولة، ويستخدم قيادتها كأول ورقة في المحاكاة.
     // الحلّ مقيّد بحارس معرفة ظاهرة داخل solveEndgame فلا يُفعّل عشوائيًا.
     const endgameLead = solveEndgame(state, playerId, level);
-    if (endgameLead) return endgameLead.card;
+    if (endgameLead) {
+      if (!(opponentTrumpVoids === 2 && nonTrumpPlayable.length > 0 && endgameLead.card.suit === trumpSuit)) {
+        return endgameLead.card;
+      }
+    }
 
     // استجابة لإشارة الشريك: إذا كان هذا البوت شريك اللاعب (مقعد 2) ولدى اللاعب سوت افتتاحي مفضل مسجّل
     if (playerId === 2) {
