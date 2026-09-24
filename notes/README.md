@@ -33,6 +33,7 @@
 | [slow-evolution-gating.md](archive/slow-evolution-gating.md) | التطور سريع ومكلف: جيل كامل كل جولة بتكلفة تجميد عالية. | تنصيف الأيدي (30/15) + بوابة 45 دقيقة بين الأجيال. |
 | [evolution-never-cancelled.md](archive/evolution-never-cancelled.md) | طلب صريح: لا إلغاء ولا تأجيل للتطور بأي شكل (نُسخ التأجيل لاحقًا للفورية). | اكتمال حتمي فوري + تقطيع كل 5 أيدٍ. |
 | [realistic-evolution-fingerprint.md](archive/realistic-evolution-fingerprint.md) | التطور بمعزل عن الإنسان: بوت-ضد-بوت في غرفة مغلقة. | بصمة أسلوبك + ظل يُدرَّب الخصوم ضده والشريك معه + سطر شرح لكل جيل. |
+| [final-trick-pause-and-diagnostics.md](archive/final-trick-pause-and-diagnostics.md) | اللطشة 13 تُحسم فورًا فلا يُرى كرت الحسم، ومهام نهاية الجولة بلا قياس على الجهاز. | الـ13 تمر `trickResult` بمهلة 2000ms + توقيت ذاتي في سجل التشخيص القائم. |
 | [partner-signals-and-chemistry.md](archive/partner-signals-and-chemistry.md) | الشريك لا يفهم أسباب تفويت اللطش أو فتح نوع معين ولا توجد كيمياء شراكة. | رصد إشارات التفويت وإرجاع النوع المفضل + كيمياء الشراكة وسجل الفوز مع كل شريك. |
 | [partner-advanced-tactics.md](archive/partner-advanced-tactics.md) | الشريك يسحب طرنيبك على الفراغ، ويحرق الشايب بوجه الآص، ويتجاهل إشارة التخلص. | كبح السحب عند فراغ الخصمين (حتى فوق Endgame) + استدراج الآص + أولوية تسليم +5.5. |
 

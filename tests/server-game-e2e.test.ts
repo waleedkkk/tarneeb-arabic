@@ -214,8 +214,8 @@ describe("رحلة مباراة كاملة عبر الشبكة (E2E حتمية)"
           plays++;
         }
         expect(plays).toBe(4);
-        // اللمة 13 الأخيرة تحسم الجولة مباشرة بدل trickResult.
-        if (trick < 12) expect(sessionOf().state.phase).toBe("trickResult");
+        // كل اللطوش بما فيها 13 تمر trickResult (وقفة رؤية)، والإكمال في nextTrick.
+        expect(sessionOf().state.phase).toBe("trickResult");
         const logged = sessionOf().state.matchLog.tricks.at(-1)!;
         expect(logged.trickNumber).toBe(trick + 1);
         expect(logged.winnerId).toBe(expectedLastTrickWinner(sessionOf()));

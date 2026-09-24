@@ -280,6 +280,8 @@ export interface GenerationOptions {
   rng?: EvolutionRng;
   /** ظل الإنسان: عند وجوده تُدرَّب كل شخصية عدائيًا وتعاونيًا ضده/معه. */
   shadow?: PersonaGenome | null;
+  /** خطاف تشخيصي: يُستدعى بزمن كل شخصية بعد انتهائها (لا يؤثر على المنطق). */
+  onPersonaDone?: (personaId: AiPersonaId, ms: number) => void;
 }
 
 export type GenerationResults = Partial<Record<AiPersonaId, SinglePersonaResult & { skipped: boolean }>>;
@@ -326,6 +328,7 @@ export async function runEvolutionGeneration(options: GenerationOptions): Promis
       continue;
     }
     const onTable = options.tablePersonaIds.includes(personaId);
+    const personaStarted = Date.now();
     const outcome = await evolveOnePersona(personaId, current, stored, {
       mutations: options.mutations,
       hands: onTable
@@ -334,6 +337,11 @@ export async function runEvolutionGeneration(options: GenerationOptions): Promis
       rng,
       shadow: options.shadow ?? null,
     });
+    try {
+      options.onPersonaDone?.(personaId, Date.now() - personaStarted);
+    } catch {
+      // خطاف التشخيص لا يعطل التطور أبدًا.
+    }
     stored[personaId] = outcome.record;
     results[personaId] = { ...outcome, skipped: false };
     await yieldToUI();

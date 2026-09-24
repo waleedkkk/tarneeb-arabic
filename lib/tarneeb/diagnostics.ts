@@ -79,6 +79,12 @@ export function formatDiagnosticReport(entries: DiagnosticEntry[]): string {
   }, null, 2);
 }
 
+/**
+ * سطر أداء نهاية الجولة (أرقام فقط — آمن للخصوصية): يُسجل كمدخل تشخيص
+ * واحد لتظهر قياسات المهام في لوحة التشخيص القائمة مع النسخ/المشاركة.
+ */
+export { formatRoundTimings } from "./perf-format";
+
 export function installGlobalDiagnosticHandler() {
   if (globalHandlerInstalled) return;
   const errorUtils = (globalThis as typeof globalThis & { ErrorUtils?: GlobalErrorUtils }).ErrorUtils;

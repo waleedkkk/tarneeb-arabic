@@ -385,11 +385,17 @@ export function playCard(state: MatchState, playerId: Seat, cardId: string): Mat
     sequence: (state.sequence ?? 0) + 1,
     matchLog: { ...state.matchLog, tricks: [...state.matchLog.tricks, trickEntry] },
   };
-  return completed === 13 ? scoreRound(withResult, nextTricks) : withResult;
+  // حتى اللطشة الأخيرة (13) تمر بطور trickResult ليرى اللاعب كرت الحسم
+  // وتوهجه — إكمال الجولة يتم في advanceTrick عند التقدم.
+  return withResult;
 }
 
 export function advanceTrick(state: MatchState): MatchState {
   if (state.phase !== "trickResult" || !state.lastTrick) return state;
+  // اكتمال اللطوش الـ13: التقدم من هنا يُحسم الجولة (scoreRound) بدل لمّة جديدة.
+  if (state.tricksWon[0] + state.tricksWon[1] >= 13) {
+    return scoreRound(state, state.tricksWon);
+  }
   return {
     ...state,
     phase: "playing",

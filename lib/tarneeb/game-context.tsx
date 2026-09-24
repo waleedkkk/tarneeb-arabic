@@ -8,9 +8,11 @@ import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, 
 import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
 import { applyStoredGenomesToRegistry, runEvolutionGeneration } from "./persona-evolution";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
+import { formatRoundTimings } from "./perf-format";
 import { recordPartnershipRound } from "./partnership-ledger";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
-import { composeMatchPersonas, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, toStrictPersonaId } from "./personas";
+import { composeMatchPersonas, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
+import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
 
 type Action =
@@ -193,12 +195,38 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     InteractionManager.runAfterInteractions(() => {
       void (async () => {
         try {
+          const round = state.round;
+          const timings: { name: string; ms: number }[] = [];
+          const timed = async <T,>(name: string, task: () => Promise<T>): Promise<T> => {
+            const started = Date.now();
+            try {
+              return await task();
+            } finally {
+              timings.push({ name, ms: Date.now() - started });
+            }
+          };
+          await timed("حفظ السجل", () => appendRoundRecord(record));
           const [stats, profile] = await Promise.all([
             loadStoredStats().catch(() => []),
             loadPlayerProfile().catch(() => null),
           ]);
-          const shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null));
-          await runEvolutionGeneration({ tablePersonaIds, load: loadEvolvedPersonas, save: saveEvolvedPersonas, shadow });
+          let shadow: PersonaGenome | null = null;
+          await timed("البصمة والظل", async () => {
+            shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null));
+          });
+          await timed("التطور الكلي", () =>
+            runEvolutionGeneration({
+              tablePersonaIds,
+              load: loadEvolvedPersonas,
+              save: saveEvolvedPersonas,
+              shadow,
+              onPersonaDone: (personaId, ms) => {
+                timings.push({ name: `تطور:${personaId}`, ms });
+              },
+            }),
+          );
+          // سطر واحد في سجل التشخيص القائم (يُرى في الإعدادات مع النسخ/المشاركة)
+          void recordDiagnostic({ kind: "state", message: formatRoundTimings(round, timings) });
         } catch {
           // فشل التطور الصامت لا يوقف مسار اللعب إطلاقًا.
         }

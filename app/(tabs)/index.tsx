@@ -18,6 +18,7 @@ import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLi
 import { getBidGridLayout, getStrengthColumns, getSuitButtonSize } from "@/lib/tarneeb/responsive-layout";
 import { getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
+import { FINAL_TRICK_ADVANCE_MS, STANDARD_TRICK_ADVANCE_MS, isFinalTrickCompleted } from "@/lib/tarneeb/trick-advance";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 
@@ -89,6 +90,7 @@ function TrickResultOverlay({ state, onNext, canAdvance }: { state: MatchState; 
   const [isAdvancing, setIsAdvancing] = useState(false);
   const advancedTrickKey = useRef<string | null>(null);
   const trickKey = state.lastTrick ? `${state.lastTrick.winnerId}-${state.lastTrick.plays.map((play) => play.card.id).join("-")}` : null;
+  const isFinal = isFinalTrickCompleted(state);
 
   useEffect(() => {
     setIsAdvancing(false);
@@ -98,11 +100,13 @@ function TrickResultOverlay({ state, onNext, canAdvance }: { state: MatchState; 
       advancedTrickKey.current = trickKey;
       setIsAdvancing(true);
       onNext();
-    }, 1250);
+    }, isFinal ? FINAL_TRICK_ADVANCE_MS : STANDARD_TRICK_ADVANCE_MS);
     return () => clearTimeout(timer);
-  }, [canAdvance, onNext, trickKey]);
+  }, [canAdvance, onNext, trickKey, isFinal]);
 
-  return <View style={styles.resultOverlay}><Text style={styles.collectionWait}>{canAdvance ? (isAdvancing ? "تبدأ اللطش التالية…" : "تبدأ اللطش التالية تلقائيًا…") : "بانتظار المضيف لبدء اللطش التالية…"}</Text></View>;
+  if (!canAdvance) return <View style={styles.resultOverlay}><Text style={styles.collectionWait}>بانتظار المضيف لبدء اللطش التالية…</Text></View>;
+  if (isFinal) return <View style={styles.resultOverlay}><Text style={styles.collectionWait}>{isAdvancing ? "تُحسم الجولة…" : "اكتملت الجولة…"}</Text></View>;
+  return <View style={styles.resultOverlay}><Text style={styles.collectionWait}>{isAdvancing ? "تبدأ اللطش التالية…" : "تبدأ اللطش التالية تلقائيًا…"}</Text></View>;
 }
 
 function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }) {
