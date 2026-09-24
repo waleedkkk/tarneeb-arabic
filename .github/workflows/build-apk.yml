@@ -30,6 +30,17 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Prebuild Android shell
         run: npx expo prebuild --platform android
+      - name: Cache Gradle dependencies explicitly
+        # setup-gradle وحدها لم تحفظ أي كاش فعليًا (مؤكد عبر API) — كاش صريح
+        # قابل للتحقق في قائمة caches. يوضع بعد prebuild لوجود android/.
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-deps-${{ runner.os }}-
       - name: Generate signing keystore
         # توقيع الإصدار بمفتاح debug (مناسب لنسخ التجربة الداخلية، لا للنشر على المتجر)
         run: |
