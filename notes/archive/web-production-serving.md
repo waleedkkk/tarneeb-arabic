@@ -10,6 +10,7 @@
 - الروابط التنقلية تحصل على fallback إلى `index.html`.
 - حزم `/_expo/static/` و`/assets/` تستخدم `Cache-Control: immutable` مع السنة.
 - طلبات API وWebSocket لا تمر عبر خادم الويب.
+- يمنع `__EXPO_ROUTER_HYDRATE__` من تفعيل hydration على HTML الإنتاجي الفارغ، فيبدأ الرسم من `createRoot` بدل بقاء الجذر فارغًا.
 - `docker-compose.yml` و`Dockerfile` يبدلان Metro على 8081 بخادم الويب الإنتاجي، مع بقاء API على 3100.
 - لم يعد Metro جزءًا من مسار فتح اللعبة الإنتاجي.
 
