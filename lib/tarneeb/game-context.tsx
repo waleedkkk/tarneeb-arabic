@@ -5,8 +5,9 @@ import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
-import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings } from "./storage";
-import { applyStoredGenomesToRegistry, runEvolutionGeneration } from "./persona-evolution";
+import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
+import { applyStoredGenomesToRegistry, evolveOnePersona } from "./persona-evolution";
+import { buildEvolutionQueue } from "./evolution-queue";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
 import { formatRoundTimings } from "./perf-format";
 import { recordPartnershipRound } from "./partnership-ledger";
@@ -114,6 +115,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const previousTrick = useRef<string | null>(null);
   const recordedRoundKey = useRef<string | null>(null);
   const readyToRecordStats = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const evoQueueRef = useRef<{ id: AiPersonaId; hands: number }[]>([]);
+  const evoQueueRoundRef = useRef<number | null>(null);
+  const evoShadowRef = useRef<{ round: number; shadow: PersonaGenome | null } | null>(null);
+  const evoTimingsRef = useRef<{ round: number; timings: { name: string; ms: number }[] } | null>(null);
+  const pumpingRef = useRef(false);
+  const drainEvolutionQueueRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     let mounted = true;
@@ -176,7 +185,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       timestamp: Date.now(),
     };
     recordedRoundKey.current = recordKey;
-    void appendRoundRecord(record);
 
     // تسجيل كيمياء الشراكة مع الشريك الحالي (مقعد 2)
     const partnerId = state.players[2]?.personaId;
@@ -184,61 +192,101 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       const isWin = (record.bidderTeam === 0 && record.madeContract) || (record.bidderTeam === 1 && !record.madeContract);
       void recordPartnershipRound(partnerId, isWin);
     }
-    // جيل تطوري واحد بصمت بعد كل جولة حقيقية (مُعايَر ببصمة أسلوبك أدناه).
-    const tablePersonaIds = ([1, 2, 3] as const)
-      .map((seat) => state.players.find((player) => player.id === seat)?.personaId)
-      .filter((personaId): personaId is AiPersonaId => typeof personaId === "string");
-    // التطور يعمل فور نهاية الجولة ولا يُلغى أبدًا. لا حاجة لأي تأجيل:
-    // البوابة الزمنية (45 دقيقة) تتخطى الغالبية العظمى في ميلي ثوانٍ،
-    // والأيدي منصّفة، والتقطيع كل 5 أيدٍ يمنع الحجب الطويل في الجيل النادر.
-    // البصمة من سجلاتك الحقيقية → الظل → الخصوم ضده والشريك معه.
-    InteractionManager.runAfterInteractions(() => {
-      void (async () => {
-        try {
-          const round = state.round;
-          const timings: { name: string; ms: number }[] = [];
-          const timed = async <T,>(name: string, task: () => Promise<T>): Promise<T> => {
-            const started = Date.now();
-            try {
-              return await task();
-            } finally {
-              timings.push({ name, ms: Date.now() - started });
-            }
-          };
-          await timed("حفظ السجل", () => appendRoundRecord(record));
-          const [stats, profile] = await Promise.all([
-            loadStoredStats().catch(() => []),
-            loadPlayerProfile().catch(() => null),
-          ]);
-          let shadow: PersonaGenome | null = null;
-          await timed("البصمة والظل", async () => {
-            shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null));
-          });
-          await timed("التطور الكلي", () =>
-            runEvolutionGeneration({
-              tablePersonaIds,
-              load: loadEvolvedPersonas,
-              save: saveEvolvedPersonas,
-              shadow,
-              onPersonaDone: (personaId, ms) => {
-                timings.push({ name: `تطور:${personaId}`, ms });
-              },
-            }),
-          );
-          // سطر واحد في سجل التشخيص القائم (يُرى في الإعدادات مع النسخ/المشاركة)
-          void recordDiagnostic({ kind: "state", message: formatRoundTimings(round, timings) });
-        } catch {
-          // فشل التطور الصامت لا يوقف مسار اللعب إطلاقًا.
-        }
-      })();
-    });
+    // جيل تطوري واحد بصمت بعد كل جولة حقيقية (مُعايَر ببصمة أسلوبك).
+    // الاستنزاف عبر طابور نوافذ الخمول: شخصية لكل استدعاء، بلا حجب طويل وبلا إلغاء.
+    void (async () => {
+      try {
+        const started = Date.now();
+        await appendRoundRecord(record);
+        evoTimingsRef.current = { round: state.round, timings: [{ name: "حفظ السجل", ms: Date.now() - started }] };
+        void recordDiagnostic({ kind: "state", message: `حفظ سجل الجولة ${state.round}: ${Date.now() - started}ms` });
+      } catch {
+        evoTimingsRef.current = { round: state.round, timings: [] };
+      }
+      drainEvolutionQueueRef.current();
+    })();
   }, [hydrated, state]);
+
+  const ensureEvoShadow = useCallback(async (round: number): Promise<PersonaGenome | null> => {
+    if (evoShadowRef.current?.round === round) return evoShadowRef.current.shadow;
+    try {
+      const started = Date.now();
+      const [stats, profile] = await Promise.all([
+        loadStoredStats().catch(() => []),
+        loadPlayerProfile().catch(() => null),
+      ]);
+      const shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null));
+      evoShadowRef.current = { round, shadow };
+      const ms = Date.now() - started;
+      if (evoTimingsRef.current?.round === round) evoTimingsRef.current.timings.push({ name: "البصمة والظل", ms });
+      void recordDiagnostic({ kind: "state", message: `البصمة والظل (الجولة ${round}): ${ms}ms` });
+      return shadow;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const finishEvolutionTimings = useCallback((round: number) => {
+    const current = evoTimingsRef.current;
+    if (!current || current.round !== round || current.timings.some((timing) => timing.name === "التطور الكلي")) return;
+    const total = current.timings
+      .filter((timing) => timing.name.startsWith("تطور:"))
+      .reduce((sum, timing) => sum + timing.ms, 0);
+    current.timings.push({ name: "التطور الكلي", ms: total });
+    void recordDiagnostic({ kind: "state", message: formatRoundTimings(round, current.timings) });
+  }, []);
+
+  const drainEvolutionQueue = useCallback(() => {
+    if (pumpingRef.current) return;
+    pumpingRef.current = true;
+    void (async () => {
+      try {
+        const st = stateRef.current;
+        if (st.phase !== "trickResult" && st.phase !== "roundResult") return;
+        if (evoQueueRoundRef.current !== st.round) {
+          const stored = await loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap));
+          const tableIds = ([1, 2, 3] as const)
+            .map((seat) => toStrictPersonaId(st.players.find((p) => p.id === seat)?.personaId))
+            .filter((id): id is AiPersonaId => id !== undefined);
+          evoQueueRef.current = buildEvolutionQueue(tableIds, stored);
+          evoQueueRoundRef.current = st.round;
+        }
+        const item = evoQueueRef.current.shift();
+        if (!item) {
+          finishEvolutionTimings(st.round);
+          return;
+        }
+        const shadow = await ensureEvoShadow(st.round);
+        const started = Date.now();
+        const stored = await loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap));
+        const outcome = await evolveOnePersona(item.id, stored[item.id] ?? null, stored, { hands: item.hands, shadow });
+        stored[item.id] = outcome.record;
+        await saveEvolvedPersonas(stored);
+        applyStoredGenomesToRegistry(stored);
+        const ms = Date.now() - started;
+        if (evoTimingsRef.current?.round === st.round) {
+          evoTimingsRef.current.timings.push({ name: `تطور:${item.id}`, ms });
+        }
+        void recordDiagnostic({ kind: "state", message: `تطور ${item.id}: ${ms}ms (الجولة ${st.round})` });
+      } finally {
+        pumpingRef.current = false;
+        const current = stateRef.current;
+        if (evoQueueRef.current.length > 0 && (current.phase === "trickResult" || current.phase === "roundResult")) {
+          InteractionManager.runAfterInteractions(drainEvolutionQueue);
+        }
+      }
+    })();
+  }, [ensureEvoShadow, finishEvolutionTimings]);
+  drainEvolutionQueueRef.current = drainEvolutionQueue;
 
   useEffect(() => {
     const signature = state.lastTrick
       ? `${state.lastTrick.winnerId}-${state.lastTrick.plays.map((play) => play.card.id).join("-")}`
       : null;
-    if (signature && signature !== previousTrick.current) sounds.playTrick();
+    if (signature && signature !== previousTrick.current) {
+      sounds.playTrick();
+      if (state.phase === "trickResult") drainEvolutionQueueRef.current();
+    }
     previousTrick.current = signature;
   }, [sounds, state.lastTrick]);
 
