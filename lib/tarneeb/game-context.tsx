@@ -12,7 +12,7 @@ import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fi
 import { formatRoundTimings } from "./perf-format";
 import { recordPartnershipRound } from "./partnership-ledger";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
-import { composeMatchPersonas, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
+import { currentSoloPersonas, loadCustomPersonasIntoRegistry, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
 
@@ -388,10 +388,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       startMatch: () => {
         feedback();
         sounds.playShuffle();
-        // إذا لم يختر اللاعب شريكاً أو خصوماً يدوياً → شخصيات عشوائية في كل مباراة
-        const personas = settings.activePartnerId
-          ? composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId)
-          : randomizeOpponentPersonas();
+        const personas = selectSoloPersonas(
+          settings.opponentSelectionMode,
+          settings.opponentPersonas,
+          settings.activePartnerId,
+        );
         dispatch({ type: "START_MATCH", personas });
       },
       submitHumanBid: (bid) => {
@@ -417,8 +418,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       nextRound: () => {
         feedback("success");
         sounds.playShuffle();
-        // الجولة التالية تحافظ على نفس الشركاء والخصوم — لا إعادة عشوائية بين الجولات
-        dispatch({ type: "NEXT_ROUND", personas: composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId) });
+        dispatch({ type: "NEXT_ROUND", personas: currentSoloPersonas(state.players, settings.opponentPersonas) });
       },
       exitMatch: () => dispatch({ type: "EXIT" }),
       updateSettings: (patch) => {

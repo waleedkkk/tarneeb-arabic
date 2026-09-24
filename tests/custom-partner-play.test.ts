@@ -98,7 +98,8 @@ describe("أسلاك لعب الشريك: الأنواع والواجهة", () =
   it("الإعدادات تحمل activePartnerId والبدء يستخدم التشكيل", () => {
     const context = source("lib/tarneeb/game-context.tsx");
     expect(context).toContain("activePartnerId");
-    expect(context).toContain("composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId)");
+    expect(context).toContain("selectSoloPersonas(");
+    expect(context).toContain("currentSoloPersonas(");
     expect(context).toContain("loadCustomPersonasIntoRegistry");
     const types = source("lib/tarneeb/types.ts");
     expect(types).toContain("activePartnerId: string | null");

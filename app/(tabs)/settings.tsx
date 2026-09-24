@@ -119,7 +119,7 @@ export default function SettingsScreen() {
     const currentSeat = ([1, 2, 3] as const).find((candidate) => current[candidate] === personaId);
     const next: OpponentPersonaAssignments = { ...current, [seat]: personaId };
     if (currentSeat !== undefined && currentSeat !== seat) next[currentSeat] = current[seat];
-    updateSettings({ opponentPersonas: next });
+    updateSettings({ opponentPersonas: next, opponentSelectionMode: "custom" });
   };
 
   return (
@@ -218,6 +218,24 @@ export default function SettingsScreen() {
               </View>
               <Text style={styles.curveDescription}>
                 يظهر في دورك فقط خلال اللعب الفردي وينبّه صوتيًا قبل آخر خمس ثوانٍ. لا يمنعك انتهاء الوقت من إكمال الحركة.
+              </Text>
+            </Section>
+
+            <Section title="طريقة اختيار الخصوم">
+              <View style={styles.choiceRow}>
+                <Choice
+                  label="اختيار عشوائي"
+                  active={settings.opponentSelectionMode === "random"}
+                  onPress={() => updateSettings({ opponentSelectionMode: "random" })}
+                />
+                <Choice
+                  label="التشكيل المختار"
+                  active={settings.opponentSelectionMode === "custom"}
+                  onPress={() => updateSettings({ opponentSelectionMode: "custom" })}
+                />
+              </View>
+              <Text style={styles.curveDescription}>
+                الافتراضي اختيار عشوائي عند بدء المباراة. اختر تشكيلًا محددًا لتثبيت الشخصيات التي تريدها من البداية.
               </Text>
             </Section>
 

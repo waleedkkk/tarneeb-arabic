@@ -38,6 +38,7 @@
 | [evolution-idle-queue.md](archive/evolution-idle-queue.md) | السجلات المتقادمة والخصوم والشريك الذين هم على الطاولة ينفذون جيلًا كاملًا في نافذة واحدة. | طابور على الطاولة فقط، شخصية واحدة لكل نافذة خمول، وحفظ تدريجي؛ لا إلغاء ولا معدل نصف للغائبين. |
 | [partner-signals-and-chemistry.md](archive/partner-signals-and-chemistry.md) | الشريك لا يفهم أسباب تفويت اللطش أو فتح نوع معين ولا توجد كيمياء شراكة. | رصد إشارات التفويت وإرجاع النوع المفضل + كيمياء الشراكة وسجل الفوز مع كل شريك. |
 | [partner-advanced-tactics.md](archive/partner-advanced-tactics.md) | الشريك يسحب طرنيبك على الفراغ، ويحرق الشايب بوجه الآص، ويتجاهل إشارة التخلص. | كبح السحب عند فراغ الخصمين (حتى فوق Endgame) + استدراج الآص + أولوية تسليم +5.5. |
+| [partner-coordination-and-roster-stability.md](archive/partner-coordination-and-roster-stability.md) | الشريك قد يتفوق على بطاقة زميله، والتشكيل العشوائي يعود إلى الافتراضي في الجولة الثانية. | تفويت قانوني موحد للمقعد 2 + وضع random/custom + تثبيت التشكيل من MatchState بين الجولات. |
 
 ## وثائق حية
 

@@ -85,7 +85,8 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const activePartnerId = typeof parsed.activePartnerId === "string" && parsed.activePartnerId.length > 0
       ? parsed.activePartnerId
       : null;
-    return { ...parsed, aiLevel, aiStyle, tableTheme, cardFaceTheme, soundProfile, animationSpeed, showOpponentProfileCards, showTranscriptButton, opponentPersonas, activePartnerId };
+    const opponentSelectionMode = parsed.opponentSelectionMode === "custom" ? "custom" : "random";
+    return { ...parsed, aiLevel, aiStyle, tableTheme, cardFaceTheme, soundProfile, animationSpeed, showOpponentProfileCards, showTranscriptButton, opponentPersonas, activePartnerId, opponentSelectionMode };
   } catch {
     return null;
   }
