@@ -123,7 +123,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const evoShadowRef = useRef<{ round: number; shadow: PersonaGenome | null } | null>(null);
   const evoTimingsRef = useRef<{ round: number; timings: { name: string; ms: number }[] } | null>(null);
   const pumpingRef = useRef(false);
-  const skipNextSettingsSaveRef = useRef(false);
+  const persistencePausedRef = useRef(false);
   const drainEvolutionQueueRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -149,7 +149,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // فالكتابة الفورية المتتالية تحجب الخيط الرئيسي (خصوصًا localStorage
     // على الويب). التأخير 2s يجمع الحركات المتتابعة في كتابة واحدة مع
     // بقاء الاستئناف سليمًا — والخروج يمسح المفتاح (phase home).
-    if (!hydrated) return;
+    if (!hydrated || persistencePausedRef.current) return;
     const timer = setTimeout(() => {
       void saveStoredMatch(state);
     }, 2000);
@@ -157,11 +157,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [hydrated, state]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (skipNextSettingsSaveRef.current) {
-      skipNextSettingsSaveRef.current = false;
-      return;
-    }
+    if (!hydrated || persistencePausedRef.current) return;
     void saveStoredSettings(settings);
   }, [hydrated, settings]);
 
@@ -349,19 +345,28 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetLocalData = useCallback(async () => {
-    await clearAllGameData();
+    persistencePausedRef.current = true;
+    try {
+      await clearAllGameData();
+    } catch (error) {
+      persistencePausedRef.current = false;
+      throw error;
+    }
     clearPersonaGenomeOverrides();
     clearCustomPersonas();
     previousTrick.current = null;
     recordedRoundKey.current = null;
     readyToRecordStats.current = false;
+    pumpingRef.current = false;
     evoQueueRef.current = [];
     evoQueueRoundRef.current = null;
     evoShadowRef.current = null;
     evoTimingsRef.current = null;
-    skipNextSettingsSaveRef.current = true;
     dispatch({ type: "EXIT" });
     setSettings({ ...DEFAULT_SETTINGS });
+    setTimeout(() => {
+      persistencePausedRef.current = false;
+    }, 0);
   }, []);
 
   useEffect(() => {
