@@ -1,4 +1,4 @@
-import type { AiPersonaId, AiPersonaTendency, OpponentPersonaAssignments, PersonaRef } from "./types";
+import type { AiPersonaId, AiPersonaTendency, OpponentPersonaAssignments, OpponentSelectionMode, PersonaRef, Player } from "./types";
 import type { CustomPartnerData } from "./storage";
 
 export interface AiPersona {
@@ -304,10 +304,27 @@ export function composeMatchPersonas(
   return { ...base, 2: activePartnerId };
 }
 
-/**
- * يختار 3 شخصيات مختلفة عشوائياً من القائمة المتاحة للمقاعد 1/2/3.
- * يُستخدم عند بدء مباراة بدون تعيين شريك أو خصوم يدوياً.
- */
+export function selectSoloPersonas(
+  mode: OpponentSelectionMode,
+  configured: OpponentPersonaAssignments,
+  activePartnerId: string | null | undefined,
+  randomize: () => OpponentPersonaAssignments = randomizeOpponentPersonas,
+): OpponentPersonaAssignments {
+  const opponents = mode === "custom" ? configured : randomize();
+  return composeMatchPersonas(opponents, activePartnerId);
+}
+
+export function currentSoloPersonas(
+  players: readonly Player[],
+  fallback: OpponentPersonaAssignments,
+): OpponentPersonaAssignments {
+  const personFor = (seat: 1 | 2 | 3) => {
+    const personaId = players.find((player) => player.id === seat)?.personaId;
+    return typeof personaId === "string" && personaId.length > 0 ? personaId : fallback[seat];
+  };
+  return { 1: personFor(1), 2: personFor(2), 3: personFor(3) };
+}
+
 export function randomizeOpponentPersonas(): OpponentPersonaAssignments {
   const pool = [...AVAILABLE_AI_PERSONA_IDS];
   const pick = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];

@@ -98,22 +98,23 @@ describe("أسلاك لعب الشريك: الأنواع والواجهة", () =
   it("الإعدادات تحمل activePartnerId والبدء يستخدم التشكيل", () => {
     const context = source("lib/tarneeb/game-context.tsx");
     expect(context).toContain("activePartnerId");
-    expect(context).toContain("composeMatchPersonas(settings.opponentPersonas, settings.activePartnerId)");
+    expect(context).toContain("selectSoloPersonas(");
+    expect(context).toContain("currentSoloPersonas(");
     expect(context).toContain("loadCustomPersonasIntoRegistry");
     const types = source("lib/tarneeb/types.ts");
     expect(types).toContain("activePartnerId: string | null");
   });
 
   it("واجهة الإدارة: لعب وحذف وتسمية وتمييز النشط", () => {
-    const settings = source("app/(tabs)/settings.tsx");
-    for (const text of ["العب معه", "تأكيد الحذف", "إعادة التسمية", "يلعب معك", "templateId: partnerTemplate"]) {
-      expect(settings).toContain(text);
+    const management = source("components/account/account-management-section.tsx");
+    for (const text of ["تفعيل", "تأكيد الحذف", "إعادة تسمية", "شريكك النشط", "templateId"]) {
+      expect(management).toContain(text);
     }
   });
 
   it("شاشة حسابي: ترويسة بعدادات وأشرطة لياقة", () => {
     const screen = source("app/(tabs)/account.tsx");
-    for (const text of ["ProfileHero", "heroStats", "أعلى جيل", "barFill", "وضع ضيف"]) {
+    for (const text of ["ProfileHero", "AnimatedNumber", "أعلى جيل", "barFill", "وضع الضيف"]) {
       expect(screen).toContain(text);
     }
   });

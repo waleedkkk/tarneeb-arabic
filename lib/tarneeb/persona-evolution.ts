@@ -24,10 +24,8 @@ import type { AiLevel, AiPersonaId, AiStyle, MatchState, Seat } from "./types";
  */
 export const EVOLUTION_CONFIG = {
   mutationsPerGeneration: 3,
-  /** أيدي المحاكاة للمشاركين الفعليين في المباراة (ضمن 25-50 بعد التنصيف). */
+  /** أيدي المحاكاة للمشاركين الفعليين في المباراة. */
   fullRateHands: 30,
-  /** المعدل الأبطأ لغير المشاركين: نصف عدد الأدوار (قرار موثق). */
-  halfRateHands: 15,
   /** نسبة التحوير ±10% بحد أدنى مطلق للحقول القريبة من الصفر. */
   mutationRate: 0.1,
   minAbsStep: 0.02,
@@ -182,9 +180,9 @@ export async function evaluateCandidate(
         total += fitness;
         played++;
       }
-      // تنازل تعاوني متقارب (كل 5 أيدٍ) حتى لا تتجمد الواجهة أثناء الدفعات:
-      // أسوأ حجب متواصل أجزاء من الثانية على الهاتف بدل ثوانٍ.
-      if (hand % 5 === 4) await yieldToUI();
+      // تنازل تعاوني متقارب جدًا (كل يدين) حتى لا تتجمد الواجهة:
+      // أسوأ حجب متواصل ~0.2s على الهاتف — نقرات المستخدم تُعالَج بين الشرائح.
+      if (hand % 2 === 1) await yieldToUI();
     }
   } finally {
     restoreRegistryOverride(subjectId, stored);
@@ -200,6 +198,12 @@ export interface SinglePersonaResult {
   parentFitness: number;
   bestFitness: number;
 }
+
+const yieldToUI = () => new Promise<void>((resolve) => {
+  const scheduler = (globalThis as { setImmediate?: (fn: () => void) => void }).setImmediate;
+  if (typeof scheduler === "function") scheduler(resolve);
+  else setTimeout(resolve, 0);
+});
 
 const now = () => Date.now();
 
@@ -270,83 +274,4 @@ export async function evolveOnePersona(
   };
 }
 
-export interface GenerationOptions {
-  tablePersonaIds: AiPersonaId[];
-  load: () => Promise<EvolvedPersonaMap>;
-  save: (map: EvolvedPersonaMap) => Promise<void>;
-  handsFull?: number;
-  handsHalf?: number;
-  mutations?: number;
-  rng?: EvolutionRng;
-  /** ظل الإنسان: عند وجوده تُدرَّب كل شخصية عدائيًا وتعاونيًا ضده/معه. */
-  shadow?: PersonaGenome | null;
-  /** خطاف تشخيصي: يُستدعى بزمن كل شخصية بعد انتهائها (لا يؤثر على المنطق). */
-  onPersonaDone?: (personaId: AiPersonaId, ms: number) => void;
-}
 
-export type GenerationResults = Partial<Record<AiPersonaId, SinglePersonaResult & { skipped: boolean }>>;
-
-const yieldToUI = () => new Promise<void>((resolve) => {
-  const scheduler = (globalThis as { setImmediate?: (fn: () => void) => void }).setImmediate;
-  if (typeof scheduler === "function") scheduler(resolve);
-  else setTimeout(resolve, 0);
-});
-
-/**
- * جيل تطوري واحد لكل الشخصيات القابلة للتطور: المشاركون في المباراة
- * بالمعدل الكامل، والبقية بنصف عدد الأدوار. المجمدة (stabilized) تُتخطى.
- */
-export async function runEvolutionGeneration(options: GenerationOptions): Promise<GenerationResults> {
-  const rng = options.rng ?? Math.random;
-  const stored = await options.load();
-  const results: GenerationResults = {};
-  for (const personaId of EVOLVABLE_PERSONA_IDS) {
-    const current = stored[personaId] ?? null;
-    if (current?.stabilizedAtGeneration !== null && current?.stabilizedAtGeneration !== undefined) {
-      results[personaId] = {
-        record: current,
-        adopted: false,
-        adoptedFrom: { ...current.genome },
-        parentFitness: current.lastFitness,
-        bestFitness: current.lastFitness,
-        skipped: true,
-      };
-      continue;
-    }
-    // بوابة زمنية (تطور بطيء): جيل واحد لكل 45 دقيقة لنفس الشخصية.
-    // السجل الحديث يُتخطى بهدوء دون لمسه — يُعاد فحصه الجولة القادمة.
-    // بلا سجل سابق (current null) يُسمح دائمًا بجيل التأسيس الأول.
-    if (current && now() - current.updatedAt < EVOLUTION_CONFIG.minGenerationIntervalMs) {
-      results[personaId] = {
-        record: current,
-        adopted: false,
-        adoptedFrom: { ...current.genome },
-        parentFitness: current.lastFitness,
-        bestFitness: current.lastFitness,
-        skipped: true,
-      };
-      continue;
-    }
-    const onTable = options.tablePersonaIds.includes(personaId);
-    const personaStarted = Date.now();
-    const outcome = await evolveOnePersona(personaId, current, stored, {
-      mutations: options.mutations,
-      hands: onTable
-        ? (options.handsFull ?? EVOLUTION_CONFIG.fullRateHands)
-        : (options.handsHalf ?? EVOLUTION_CONFIG.halfRateHands),
-      rng,
-      shadow: options.shadow ?? null,
-    });
-    try {
-      options.onPersonaDone?.(personaId, Date.now() - personaStarted);
-    } catch {
-      // خطاف التشخيص لا يعطل التطور أبدًا.
-    }
-    stored[personaId] = outcome.record;
-    results[personaId] = { ...outcome, skipped: false };
-    await yieldToUI();
-  }
-  await options.save(stored);
-  applyStoredGenomesToRegistry(stored);
-  return results;
-}

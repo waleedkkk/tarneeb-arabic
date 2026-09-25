@@ -21,6 +21,7 @@ export type AiPersonaTendency = "تحفّظ" | "دعم" | "ضغط" | "استدر
 
 /** معرف شخصية: أحد العشرة الثابتة أو معرف شريك مخصص (uuid نصي). */
 export type PersonaRef = AiPersonaId | string;
+export type OpponentSelectionMode = "random" | "custom";
 export type OpponentPersonaAssignments = Record<1 | 2 | 3, PersonaRef>;
 export type TableTheme = "emerald" | "midnight" | "sand";
 export type CardFaceTheme = "ivory" | "parchment" | "midnight";
@@ -133,6 +134,7 @@ export interface GameSettings {
   targetScore: 31 | 41 | 61;
   aiLevel: AiLevel;
   aiStyle: AiStyle;
+  opponentSelectionMode: OpponentSelectionMode;
   opponentPersonas: OpponentPersonaAssignments;
   /** معرف الشريك المخصص النشط للمقعد 2 (solo فقط) — null يعني شخصية الإعدادات. */
   activePartnerId: string | null;

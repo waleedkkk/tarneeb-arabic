@@ -37,7 +37,7 @@ export default function Root({ children }: PropsWithChildren) {
         {children}
         <script
           dangerouslySetInnerHTML={{
-            __html: `if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}`,
+            __html: `Object.defineProperty(globalThis,"__EXPO_ROUTER_HYDRATE__",{configurable:false,get:function(){return false},set:function(){}});if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})}`,
           }}
         />
       </body>

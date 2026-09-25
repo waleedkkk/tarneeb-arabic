@@ -28,5 +28,7 @@ describe("بوابة تركيب الويب (منع hydration #419)", () => {
     const gateIndex = src.indexOf("if (!resolveWebMountGate(Platform.OS, webMounted)) return null;");
     expect(gateIndex).toBeGreaterThan(-1);
     expect(gateIndex).toBeLessThan(src.indexOf("<GestureHandlerRootView"));
+    const html = readFileSync(join(process.cwd(), "app/+html.tsx"), "utf8");
+    expect(html).toContain("Object.defineProperty(globalThis,\"__EXPO_ROUTER_HYDRATE__\"");
   });
 });

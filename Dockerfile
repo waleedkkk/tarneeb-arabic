@@ -21,5 +21,5 @@ EXPOSE 3000 8081
 ENV NODE_ENV=development \
     PORT=3000
 
-# pnpm dev = سيرفر اللعبة (3000) + معاينة Expo ويب (8081) مع تحديث فوري
-CMD ["pnpm", "dev"]
+# pnpm web:serve = نسخة الويب الإنتاجية المصدَّرة (8081)
+CMD ["sh", "-c", "pnpm dev:server & exec pnpm web:serve"]

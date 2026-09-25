@@ -34,8 +34,14 @@
 | [evolution-never-cancelled.md](archive/evolution-never-cancelled.md) | طلب صريح: لا إلغاء ولا تأجيل للتطور بأي شكل (نُسخ التأجيل لاحقًا للفورية). | اكتمال حتمي فوري + تقطيع كل 5 أيدٍ. |
 | [realistic-evolution-fingerprint.md](archive/realistic-evolution-fingerprint.md) | التطور بمعزل عن الإنسان: بوت-ضد-بوت في غرفة مغلقة. | بصمة أسلوبك + ظل يُدرَّب الخصوم ضده والشريك معه + سطر شرح لكل جيل. |
 | [final-trick-pause-and-diagnostics.md](archive/final-trick-pause-and-diagnostics.md) | اللطشة 13 تُحسم فورًا فلا يُرى كرت الحسم، ومهام نهاية الجولة بلا قياس على الجهاز. | الـ13 تمر `trickResult` بمهلة 2000ms + توقيت ذاتي في سجل التشخيص القائم. |
+| [founding-round-robin.md](archive/founding-round-robin.md) | تجميد ما بعد الجولة 1 فقط: التأسيس الكامل (7 شخصيات) دفعة واحدة. | حل بديل موثق في [evolution-idle-queue.md](archive/evolution-idle-queue.md). |
+| [evolution-idle-queue.md](archive/evolution-idle-queue.md) | السجلات المتقادمة والخصوم والشريك الذين هم على الطاولة ينفذون جيلًا كاملًا في نافذة واحدة. | طابور على الطاولة فقط، شخصية واحدة لكل نافذة خمول، وحفظ تدريجي؛ لا إلغاء ولا معدل نصف للغائبين. |
 | [partner-signals-and-chemistry.md](archive/partner-signals-and-chemistry.md) | الشريك لا يفهم أسباب تفويت اللطش أو فتح نوع معين ولا توجد كيمياء شراكة. | رصد إشارات التفويت وإرجاع النوع المفضل + كيمياء الشراكة وسجل الفوز مع كل شريك. |
 | [partner-advanced-tactics.md](archive/partner-advanced-tactics.md) | الشريك يسحب طرنيبك على الفراغ، ويحرق الشايب بوجه الآص، ويتجاهل إشارة التخلص. | كبح السحب عند فراغ الخصمين (حتى فوق Endgame) + استدراج الآص + أولوية تسليم +5.5. |
+| [partner-coordination-and-roster-stability.md](archive/partner-coordination-and-roster-stability.md) | الشريك قد يتفوق على بطاقة زميله، والتشكيل العشوائي يعود إلى الافتراضي في الجولة الثانية. | تفويت قانوني موحد للمقعد 2 + وضع random/custom + تثبيت التشكيل من MatchState بين الجولات. |
+| [web-production-serving.md](archive/web-production-serving.md) | المنفذ 8081 كان Metro التطويري فيبتلع حزمة 9.3MB غير مضغوطة ويبدو كعطل عند الفتح. | خادم static للإنتاج من dist مع fallback وCache-Control immutable وإبقاء API على 3100. |
+| [trick-history-labels.md](archive/trick-history-labels.md) | أسماء أنواع ووجهات البطاقات والقطع وآخر ورقة لا تطابق حقيقة اللطش. | تسميات رسمية + تمييز القطع + الافتتاح/الملاحق/الحسم/اللطش الأخيرة. |
+| [settings-hardening.md](archive/settings-hardening.md) | هدف المباراة غير موصول، التصفير ناقص، والشركاء السحابيون لا يسجلون قبل بدء اللعب. | تثبيت الهدف + تصفير محلي شامل + hydration ومزامنة + استعادة الافتراضي + الوصولية. |
 
 ## وثائق حية
 

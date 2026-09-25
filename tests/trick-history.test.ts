@@ -11,11 +11,25 @@ describe("استعراض اللطوش (Trick History)", () => {
     expect(modalContent).toContain("export function TrickHistoryModal");
     expect(modalContent).toContain("سجل لطوش الجولة");
     expect(modalContent).toContain("MiniCard");
+    expect(modalContent).toContain('spades: "بستوني"');
+    expect(modalContent).toContain('hearts: "كبة"');
+    expect(modalContent).toContain('diamonds: "ديناري"');
+    expect(modalContent).toContain('clubs: "سباتي"');
+    expect(modalContent).toContain("rankLabel(card.rank)");
+    expect(modalContent).toContain("isTrumpCut");
+    expect(modalContent).toContain("ورقة الحسم");
+    expect(modalContent).toContain("قطع طرنيب");
+    expect(modalContent).toContain("الافتتاح");
+    expect(modalContent).toContain("الملاحق");
+    expect(modalContent).toContain("اليمين (شرق)");
 
     const tableContent = source("components/tarneeb/table.tsx");
     expect(tableContent).toContain("TrickHistoryModal");
     expect(tableContent).toContain("trickHistoryBtn");
-    expect(tableContent).toContain("سجل لطوش الجولة");
+    expect(tableContent).toContain("فتح سجل اللطوش المكتملة");
+    expect(tableContent).toContain("نقاط فريقك");
+    expect(tableContent).toContain("نقاط الخصم");
+    expect(tableContent).toContain("لمم ");
     expect(tableContent).not.toContain("useVoiceLines");
   });
 });

@@ -5,7 +5,10 @@ import type { Card, Trick } from "../lib/tarneeb/types";
 const card = (suit: Card["suit"], rank: Card["rank"]): Card => ({ id: `${suit}-${rank}`, suit, rank });
 
 describe("محرك طرنيب", () => {
-  it("يعرض clubs باسم سباتي مع إبقاء المفتاح الداخلي ثابتًا", () => {
+  it("يعرض أسماء الأنواع مع إبقاء المفاتيح الداخلية ثابتة", () => {
+    expect(suitName("spades")).toBe("بستوني");
+    expect(suitName("hearts")).toBe("كبة");
+    expect(suitName("diamonds")).toBe("ديناري");
     expect(suitName("clubs")).toBe("سباتي");
   });
 
@@ -54,6 +57,14 @@ describe("محرك طرنيب", () => {
     expect(afterTrick.matchLog.tricks[0].plays.map((play) => play.playerName)).toEqual(["أنت", "ليان", "وليد", "جهاد"]);
   });
 
+  it("يثبت هدف المباراة في الحالة ويبقيه في الجولة التالية", () => {
+    const home = createHomeState({ targetScore: 41 });
+    const first = createRound(home, true);
+    const second = createRound(first, false);
+    expect(first.targetScore).toBe(41);
+    expect(second.targetScore).toBe(41);
+  });
+
   it("يعيد بدء المباراة بجولة مزايدة جديدة مع تصفير النقاط واللمم", () => {
     const inProgress = {
       ...createRound(createHomeState(), true),
@@ -89,5 +100,6 @@ describe("محرك طرنيب", () => {
     expect(DEFAULT_SETTINGS.turnTimerSeconds).toBe(0);
     expect(DEFAULT_SETTINGS.aiLevel).toBe("متوازن");
     expect(DEFAULT_SETTINGS.aiStyle).toBe("متوازن");
+    expect(DEFAULT_SETTINGS.opponentSelectionMode).toBe("random");
   });
 });

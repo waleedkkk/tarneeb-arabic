@@ -178,4 +178,65 @@ describe("AI 4.0 المرحلة 2 — تكتيكات اليد الثانية و�
       false,
     )).toEqual(card("clubs", 13));
   });
+
+  it("يفوّت الشريك في المقعد الثاني بطاقته الرابحة حتى مع شخصية عدوانية أو مبتدئ", () => {
+    const round = createRound(createHomeState(), true);
+    const state = withAiHand({
+      ...round,
+      phase: "playing",
+      bidding: { ...round.bidding, trumpSuit: "spades" },
+      trick: {
+        leaderId: 3,
+        leadSuit: "hearts",
+        plays: [
+          { playerId: 3, card: card("hearts", 2) },
+          { playerId: 0, card: card("hearts", 10) },
+          { playerId: 1, card: card("hearts", 5) },
+        ],
+      },
+    }, 2, [card("hearts", 3), card("hearts", 12)]);
+
+    expect(chooseAiCard(state, 2, "مبتدئ", "متوازن", "jihad")).toEqual(card("hearts", 3));
+    expect(chooseAiCard(state, 2, "خبير", "مبادر", "humam")).toEqual(card("hearts", 3));
+  });
+
+  it("لا يختار الشريك بطاقة خارج النوع القانوني للتفويت", () => {
+    const round = createRound(createHomeState(), true);
+    const state = withAiHand({
+      ...round,
+      phase: "playing",
+      bidding: { ...round.bidding, trumpSuit: "spades" },
+      trick: {
+        leaderId: 3,
+        leadSuit: "hearts",
+        plays: [
+          { playerId: 3, card: card("hearts", 2) },
+          { playerId: 0, card: card("spades", 10) },
+          { playerId: 1, card: card("spades", 5) },
+        ],
+      },
+    }, 2, [card("hearts", 3), card("spades", 4)]);
+
+    expect(chooseAiCard(state, 2, "خبير", "متوازن", "walid")).toEqual(card("hearts", 3));
+  });
+
+  it("لا يفوّت إذا كانت كل بطاقات الشريك القانونية تفوز على زميله", () => {
+    const round = createRound(createHomeState(), true);
+    const state = withAiHand({
+      ...round,
+      phase: "playing",
+      bidding: { ...round.bidding, trumpSuit: "spades" },
+      trick: {
+        leaderId: 3,
+        leadSuit: "hearts",
+        plays: [
+          { playerId: 3, card: card("hearts", 2) },
+          { playerId: 0, card: card("hearts", 10) },
+          { playerId: 1, card: card("hearts", 5) },
+        ],
+      },
+    }, 2, [card("hearts", 12)]);
+
+    expect(chooseAiCard(state, 2, "خبير", "متوازن", "walid")).toEqual(card("hearts", 12));
+  });
 });

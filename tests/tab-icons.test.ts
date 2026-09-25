@@ -45,24 +45,12 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
 
   it("شاشة حسابي تجمع البروفايل والشركاء وإحصاءات التطور", () => {
     const screen = source("app/(tabs)/account.tsx");
-    expect(screen).toContain("AccountSection");
-    expect(screen).toContain("EvolutionSection");
-    expect(screen).toContain("formatEvolutionSummary");
-    expect(screen).toContain("AVAILABLE_AI_PERSONAS");
-    expect(screen).toContain("HeroesRow");
-    expect(screen).toContain("PartnerStrip");
-    expect(screen).toContain("بدون شريك نشط");
-    expect(screen).toContain("AnimatedNumber");
-    expect(screen).toContain("FitnessBar");
-    expect(screen).toContain("InfoTip");
-    expect(screen).toContain("useReduceMotion");
-    expect(screen).toContain("avatarFrame");
-    expect(screen).toContain("levelBadge");
-    const settings = source("app/(tabs)/settings.tsx");
-    expect(settings).toContain("export function AccountSection");
-    expect(settings).toContain("haptic.success()");
-    expect(settings).toContain("جارٍ الحفظ…");
-    expect(settings).toContain("جارٍ الإنشاء…");
-    expect(settings).toContain("hitSlop={TOUCH_SLOP}");
+    for (const text of ["ProfileHero", "AccountManagementSection", "EvolutionSection", "formatEvolutionSummary", "AVAILABLE_AI_PERSONAS", "ActivePartnerCard", "لا يوجد شريك نشط", "AnimatedNumber", "FitnessBar", "TitlePickerSheet", "useReduceMotion", "avatarFrame"]) {
+      expect(screen).toContain(text);
+    }
+    const management = source("components/account/account-management-section.tsx");
+    for (const text of ["Modal", "حفظ الشريك", "كشريك", "تأكيد الحذف", "إعادة تسمية"]) {
+      expect(management).toContain(text);
+    }
   });
 });

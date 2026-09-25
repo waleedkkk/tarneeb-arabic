@@ -79,6 +79,10 @@ describe("بوابة المزامنة: بلا جلسة صفر شبكة", () => {
     expect(shouldSync("tok123")).toBe(true);
   });
 
+  it("المزامنة على الويب تسمح عبر cookie المصادقة", () => {
+    expect(shouldSync(null, true)).toBe(true);
+  });
+
   it("pull بدون جلسة لا يلمس الشبكة ولا التخزين", async () => {
     const { calls, transport } = mockTransport();
     let writes = 0;
@@ -140,10 +144,12 @@ describe("دمج الأحدث-يفوز للبروفايل", () => {
   });
 
   it("الأحدث زمنيًا يفوز والتعادل يُبقي المحلي بلا حركة", () => {
-    const local: PlayerProfileData = { name: "محلي", avatarKey: "walid", updatedAt: 30 };
+    const local: PlayerProfileData = { name: "محلي", avatarKey: "walid", titleKey: "strategist", avatarUri: "data:image/png;base64,local", updatedAt: 30 };
     const newer = { name: "سحابي", avatarKey: "jihad", updatedAt: 40 };
     const merged = mergeProfile(local, newer);
     expect(merged.profile?.name).toBe("سحابي");
+    expect(merged.profile?.titleKey).toBe("strategist");
+    expect(merged.profile?.avatarUri).toBe("data:image/png;base64,local");
     expect(merged.saveLocal).toBe(true);
 
     const older = { name: "قديم", avatarKey: "rania", updatedAt: 20 };
@@ -310,8 +316,8 @@ describe("حارس طول avatarKey قبل الشبكة (حماية عمود var
   });
 
   it("الواجهة تُعلم المستخدم عند الاستبدال", () => {
-    const settings = source("app/(tabs)/settings.tsx");
-    expect(settings).toContain("الصورة المخصصة تبقى على هذا الجهاز فقط");
+    const profile = source("components/account/profile-editor-sheet.tsx");
+    expect(profile).toContain("الصورة المخصصة تبقى على هذا الجهاز فقط");
   });
 });
 
@@ -344,14 +350,17 @@ describe("أسلاك الحساب: سكيمة وراوتر وواجهة", () => 
   });
 
   it("قسم حسابي بالإعدادات: دخول وخروج وبروفايل وشريك", () => {
-    const settings = source("app/(tabs)/settings.tsx");
-    expect(settings).toContain("AccountSection");
-    expect(settings).toContain("تسجيل الدخول");
-    expect(settings).toContain("تسجيل الخروج");
-    expect(settings).toContain("حفظ البروفايل");
-    expect(settings).toContain("إنشاء شريك مخصص");
-    expect(settings).toContain("label={persona.tendency}");
-    expect(settings).not.toContain("OAUTH_PORTAL_URL");
+    const account = source("app/(tabs)/account.tsx");
+    const management = source("components/account/account-management-section.tsx");
+    const profile = source("components/account/profile-editor-sheet.tsx");
+    expect(account).toContain("ProfileHero");
+    expect(account).toContain("AccountManagementSection");
+    expect(management).toContain("تسجيل الدخول");
+    expect(management).toContain("تسجيل الخروج");
+    expect(profile).toContain("حفظ البروفايل");
+    expect(management).toContain("إنشاء شريك مخصص");
+    expect(management).toContain("persona.tendency");
+    expect(account).not.toContain("OAUTH_PORTAL_URL");
   });
 
   it("عميل المزامنة يُبنى دون أي اتصال شبكة", () => {

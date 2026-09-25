@@ -34,6 +34,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   targetScore: 31,
   aiLevel: "متوازن",
   aiStyle: "متوازن",
+  opponentSelectionMode: "random",
   opponentPersonas: DEFAULT_OPPONENT_PERSONAS,
   tableTheme: "emerald",
   cardFaceTheme: "ivory",

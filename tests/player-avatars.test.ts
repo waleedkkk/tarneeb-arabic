@@ -85,12 +85,13 @@ describe("صور البروفايل والشريك: افتراضية ومخصص�
   });
 
   it("الواجهة: منتقي رجل/امرأة وزر رفع بدل وجوه الخصوم", () => {
-    const settings = source("app/(tabs)/settings.tsx");
-    expect(settings).toContain("AvatarPicker");
-    expect(settings).toContain("رفع صورة مخصصة");
-    expect(settings).toContain("مخصصة");
-    expect(settings).toContain("pickCustomAvatar");
-    expect(settings).toContain("resolveAvatarSource(partner)");
+    const profile = source("components/account/profile-editor-sheet.tsx");
+    const management = source("components/account/account-management-section.tsx");
+    expect(profile).toContain("صورة رجل");
+    expect(profile).toContain("صورة امرأة");
+    expect(profile).toContain("اختيار صورة مخصصة");
+    expect(profile).toContain("pickCustomAvatar");
+    expect(management).toContain("resolveAvatarSource(partner)");
     const upload = source("lib/tarneeb/avatar-upload.ts");
     expect(upload).toContain("requestMediaLibraryPermissionsAsync");
     expect(upload).toContain("launchImageLibraryAsync");

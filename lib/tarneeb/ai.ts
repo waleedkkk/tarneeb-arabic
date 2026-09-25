@@ -366,6 +366,10 @@ export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLe
   const winner = currentWinningPlay(state);
   const winningOptions = playable.filter((card) => cardBeats(card, winner.card, leadSuit, trumpSuit));
   const partnerIsWinning = teamOf(winner.playerId) === teamOf(playerId);
+  const losingOptions = playable.filter((card) => !winningOptions.some((option) => option.id === card.id));
+  if (playerId === 2 && partnerIsWinning && losingOptions.length > 0) {
+    return [...losingOptions].sort(byLowestRank)[0];
+  }
   const signals = analyzePartnerSignals(state, playerId);
 
   // إذا قطع الشريك بالطرنيب بالفعل، لا نهدر طرنيبًا فوقه

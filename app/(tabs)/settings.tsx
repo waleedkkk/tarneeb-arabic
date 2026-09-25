@@ -1,38 +1,17 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { Image, ScrollView, Share, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useFocusEffect } from "@react-navigation/native";
+import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
 import { SectionCard } from "@/components/ui/section-card";
-import { haptic } from "@/lib/haptics";
-import { clearAllGameData } from "@/lib/tarneeb/storage";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
-import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, clearPersonaGenomeOverrides, genomeFromPersona, getAiPersona, getPersonaAvatarSource, isDefaultAvatarKey, isValidCustomAvatarUri, registerCustomPersona, resolveAvatarSource, unregisterCustomPersona, type DefaultProfileAvatar } from "@/lib/tarneeb/personas";
-import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
-import { clearUserInfo, getSessionToken, getUserInfo, type User } from "@/lib/_core/auth";
-import { getApiBaseUrl, startOAuthLogin } from "@/constants/oauth";
-import {
-  createSyncTransport,
-  pullAccountData,
-  pushPartnerDeletionToCloud,
-  pushPartnerToCloud,
-  pushProfileToCloud,
-} from "@/lib/tarneeb/account-sync";
-import {
-  loadCustomPartners,
-  loadEvolvedPersonas,
-  loadPlayerProfile,
-  saveCustomPartners,
-  savePlayerProfile,
-  type CustomPartnerData,
-  type PlayerProfileData,
-} from "@/lib/tarneeb/storage";
-import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, recordDiagnostic, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
+import { AVAILABLE_AI_PERSONAS, getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
+import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
+import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TableTheme, TurnTimerSeconds } from "@/lib/tarneeb/types";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
@@ -50,7 +29,7 @@ const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: "game", label: "اللعب والخصوم", icon: "people" },
   { id: "appearance", label: "المظهر والطاولة", icon: "image" },
   { id: "audio", label: "الصوت والحركة", icon: "sound" },
-  { id: "advanced", label: "متقدم ونظام", icon: "sliders" },
+  { id: "advanced", label: "متقدم والنظام", icon: "sliders" },
 ];
 
 const CARD_FAN_CURVES: { value: CardFanCurve; label: string }[] = [
@@ -110,8 +89,10 @@ const ANIMATION_SPEEDS: { value: AnimationSpeed; label: string }[] = [
 ];
 
 export default function SettingsScreen() {
-  const { settings, updateSettings } = useGame();
+  const { settings, updateSettings, state } = useGame();
   const insets = useSafeAreaInsets();
+  const activePartner = getCustomPersona(settings.activePartnerId);
+  const resetSettings = () => updateSettings({ ...DEFAULT_SETTINGS });
   const [activeTab, setActiveTab] = useState<SettingsTabId>("game");
 
   const selectOpponentPersona = (seat: 1 | 2 | 3, personaId: AiPersonaId) => {
@@ -119,7 +100,7 @@ export default function SettingsScreen() {
     const currentSeat = ([1, 2, 3] as const).find((candidate) => current[candidate] === personaId);
     const next: OpponentPersonaAssignments = { ...current, [seat]: personaId };
     if (currentSeat !== undefined && currentSeat !== seat) next[currentSeat] = current[seat];
-    updateSettings({ opponentPersonas: next });
+    updateSettings({ opponentPersonas: next, opponentSelectionMode: "custom" });
   };
 
   return (
@@ -156,7 +137,10 @@ export default function SettingsScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}
+      >
         {/* تبويب 1: اللعب والخصوم */}
         {activeTab === "game" && (
           <>
@@ -171,6 +155,7 @@ export default function SettingsScreen() {
                   />
                 ))}
               </View>
+              {state.phase !== "home" && <Text style={styles.curveDescription}>التغيير يطبق على المباراة التالية؛ هدف المباراة الحالية يبقى {state.targetScore}.</Text>}
             </Section>
 
             <Section title="مستوى الخصوم">
@@ -221,7 +206,37 @@ export default function SettingsScreen() {
               </Text>
             </Section>
 
-            <Section title="شخصيات الخصوم">
+            <Section title="طريقة اختيار الخصوم">
+              <View style={styles.choiceRow}>
+                <Choice
+                  label="اختيار عشوائي"
+                  active={settings.opponentSelectionMode === "random"}
+                  onPress={() => updateSettings({ opponentSelectionMode: "random" })}
+                />
+                <Choice
+                  label="التشكيل المختار"
+                  active={settings.opponentSelectionMode === "custom"}
+                  onPress={() => updateSettings({ opponentSelectionMode: "custom" })}
+                />
+              </View>
+              <Text style={styles.curveDescription}>
+                الافتراضي اختيار عشوائي عند بدء المباراة. اختر تشكيلًا محددًا لتثبيت الشخصيات التي تريدها من البداية.
+              </Text>
+            </Section>
+
+            <Section title="ملخص الإعدادات">
+              <Text style={styles.curveDescription}>هدف المباراة: {settings.targetScore} نقطة · الخصوم: {settings.aiLevel} · الأسلوب: {settings.aiStyle}</Text>
+              <Text style={styles.curveDescription}>التشكيل: {settings.opponentSelectionMode === "random" ? "عشوائي" : "مختار"} · المؤقت: {settings.turnTimerSeconds === 0 ? "معطل" : `${settings.turnTimerSeconds} ثانية`}</Text>
+            </Section>
+
+            {activePartner && (
+              <Section title="شريكك النشط">
+                <Text style={styles.curveDescription}>{activePartner.name} · {getAiPersona(activePartner.id).description}</Text>
+                <Text style={styles.curveDescription}>هذا الشريك يشارك في المباراة القادمة، ويستخدم المقعد 2.</Text>
+              </Section>
+            )}
+
+            <Section title="تشكيل الخصوم والشريك">
               <Text style={styles.curveDescription}>
                 لكل خصم شخصية مستقلة تؤثر في قراراته داخل مستوى الصعوبة المختار. عند اختيار شخصية مستخدمة لمقعد آخر، تتبادل المقعدَين تلقائيًا لتبقى الأسماء فريدة.
               </Text>
@@ -416,6 +431,11 @@ export default function SettingsScreen() {
 
             <DiagnosticPanel />
 
+            <Section title="استعادة الإعدادات">
+              <Text style={styles.curveDescription}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية.</Text>
+              <DiagnosticAction label="استعادة الإعدادات الافتراضية" onPress={resetSettings} />
+            </Section>
+
             <DataResetSection />
 
             <View style={styles.note}>
@@ -431,436 +451,20 @@ export default function SettingsScreen() {
   );
 }
 
-export function AccountSection() {
-  const { settings, updateSettings } = useGame();
-  const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<PlayerProfileData | null>(null);
-  const [name, setName] = useState("");
-  const [avatarKey, setAvatarKey] = useState<string>("male");
-  const [avatarUri, setAvatarUri] = useState<string | undefined>(undefined);
-  const [partners, setPartners] = useState<CustomPartnerData[]>([]);
-  const [partnerName, setPartnerName] = useState("");
-  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [partnerAvatarKey, setPartnerAvatarKey] = useState<string>("male");
-  const [partnerAvatarUri, setPartnerAvatarUri] = useState<string | undefined>(undefined);
-  const [partnerTemplate, setPartnerTemplate] = useState<AiPersonaId>("walid");
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const transport = useMemo(
-    () => createSyncTransport({ apiBaseUrl: getApiBaseUrl(), getToken: () => getSessionToken().catch(() => null) }),
-    [],
-  );
-
-  const refresh = useCallback(async () => {
-    const [sessionUser, storedProfile, storedPartners] = await Promise.all([
-      getUserInfo().catch(() => null),
-      loadPlayerProfile(),
-      loadCustomPartners(),
-    ]);
-    setUser(sessionUser);
-    setProfile(storedProfile);
-    if (storedProfile) {
-      setName(storedProfile.name);
-      setAvatarKey(storedProfile.avatarKey);
-      setAvatarUri(storedProfile.avatarUri);
-    }
-    setPartners(storedPartners);
-    if (sessionUser) {
-      const { pulled } = await pullAccountData({
-        sessionToken: await getSessionToken().catch(() => null),
-        transport,
-        loadProfile: loadPlayerProfile,
-        loadPartners: loadCustomPartners,
-        saveProfile: savePlayerProfile,
-        savePartners: saveCustomPartners,
-      });
-      if (pulled) {
-        const [freshProfile, freshPartners] = await Promise.all([loadPlayerProfile(), loadCustomPartners()]);
-        setProfile(freshProfile);
-        if (freshProfile) {
-          setName(freshProfile.name);
-          setAvatarKey(freshProfile.avatarKey);
-          setAvatarUri(freshProfile.avatarUri);
-        }
-        setPartners(freshPartners);
-      }
-    }
-  }, [transport]);
-
-  useFocusEffect(useCallback(() => {
-    void refresh();
-  }, [refresh]));
-
-  const login = () => {
-    void startOAuthLogin().catch(() => setNotice("تعذر فتح صفحة تسجيل الدخول."));
-  };
-
-  const logout = () => {
-    void (async () => {
-      try {
-        await transport.logout();
-      } catch {
-        // الخروج المحلي يكفي حتى لو تعذر إبطال الجلسة بالسيرفر.
-      }
-      await clearUserInfo();
-      setUser(null);
-      setNotice("تم تسجيل الخروج. بياناتك المحلية باقية على هذا الجهاز.");
-    })();
-  };
-
-  const saveProfile = () => {
-    if (saving) return;
-    void (async () => {
-      const clean = name.trim().slice(0, 30);
-      if (!clean) {
-        setNotice("أدخل اسمًا للبروفايل أولًا.");
-        return;
-      }
-      setSaving(true);
-      try {
-        const next: PlayerProfileData = {
-          name: clean,
-          avatarKey: isDefaultAvatarKey(avatarKey) ? avatarKey : "male",
-          avatarUri: isValidCustomAvatarUri(avatarUri) ? avatarUri : undefined,
-          updatedAt: Date.now(),
-        };
-        await savePlayerProfile(next);
-        setProfile(next);
-        const push = await pushProfileToCloud(
-          {
-            sessionToken: await getSessionToken().catch(() => null),
-            transport,
-            onDiagnostic: (entry) => {
-              void recordDiagnostic({ kind: "network", message: entry.message });
-            },
-          },
-          next,
-        );
-        haptic.success();
-        setNotice(
-          push.substituted
-            ? "تم حفظ البروفايل. ملاحظة: الصورة المخصصة تبقى على هذا الجهاز فقط وسيُستخدم أفاتار افتراضي بحسابك السحابي."
-            : "تم حفظ البروفايل.",
-        );
-      } finally {
-        setSaving(false);
-      }
-    })();
-  };
-
-  const createPartner = () => {
-    if (saving) return;
-    void (async () => {
-      const clean = partnerName.trim().slice(0, 30);
-      if (!clean) {
-        setNotice("أدخل اسمًا للشريك المخصص.");
-        return;
-      }
-      setSaving(true);
-      try {
-      const evolved = await loadEvolvedPersonas().catch(() => ({} as Record<string, { genome: CustomPartnerData["genome"]; generation: number } | undefined>));
-      const snapshot = (evolved as Record<string, { genome: CustomPartnerData["genome"]; generation: number } | undefined>)[partnerTemplate];
-      const partner: CustomPartnerData = {
-        id: `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
-        name: clean,
-        avatarKey: isDefaultAvatarKey(partnerAvatarKey) ? partnerAvatarKey : "male",
-        avatarUri: isValidCustomAvatarUri(partnerAvatarUri) ? partnerAvatarUri : undefined,
-        templateId: partnerTemplate,
-        genome: snapshot ? { ...snapshot.genome } : genomeFromPersona(AI_PERSONAS[partnerTemplate]),
-        generation: snapshot?.generation ?? 0,
-        stagnantGenerations: 0,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-      const next = [partner, ...partners];
-      await saveCustomPartners(next);
-      registerCustomPersona(partner);
-      setPartners(next);
-      setPartnerName("");
-      setPartnerAvatarUri(undefined);
-      const pushed = await pushPartnerToCloud(
-        {
-          sessionToken: await getSessionToken().catch(() => null),
-          transport,
-          onDiagnostic: (entry) => {
-            void recordDiagnostic({ kind: "network", message: entry.message });
-          },
-        },
-        partner,
-      );
-      haptic.success();
-      setNotice(
-        pushed.substituted
-          ? "تم إنشاء الشريك المخصص. ملاحظة: صورته المخصصة تبقى على هذا الجهاز فقط."
-          : "تم إنشاء الشريك المخصص.",
-      );
-      } finally {
-        setSaving(false);
-      }
-    })();
-  };
-
-  const playWithPartner = (partnerId: string) => {
-    updateSettings({ activePartnerId: partnerId });
-    haptic.light();
-    setNotice("سيلعب هذا الشريك معك بدءًا من المباراة القادمة.");
-  };
-
-  const stopUsingPartner = () => {
-    updateSettings({ activePartnerId: null });
-  };
-
-  const deletePartner = (partnerId: string) => {
-    void (async () => {
-      const next = partners.filter((entry) => entry.id !== partnerId);
-      await saveCustomPartners(next);
-      unregisterCustomPersona(partnerId);
-      setPartners(next);
-      if (settings.activePartnerId === partnerId) updateSettings({ activePartnerId: null });
-      setConfirmingDeleteId(null);
-      await pushPartnerDeletionToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, partnerId);
-      setNotice("تم حذف الشريك.");
-    })();
-  };
-
-  const saveRename = (partnerId: string) => {
-    void (async () => {
-      const clean = renameDraft.trim().slice(0, 30);
-      if (!clean) {
-        setNotice("أدخل اسمًا أولًا.");
-        return;
-      }
-      const next = partners.map((entry) =>
-        entry.id === partnerId ? { ...entry, name: clean, updatedAt: Date.now() } : entry,
-      );
-      await saveCustomPartners(next);
-      const updated = next.find((entry) => entry.id === partnerId);
-      if (updated) {
-        registerCustomPersona(updated);
-        await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, updated);
-      }
-      setPartners(next);
-      setRenamingId(null);
-      setNotice("تمت إعادة التسمية.");
-    })();
-  };
-
-  return (
-    <Section title="حسابي">
-      {user ? (
-        <>
-          <Text style={styles.curveDescription}>مسجّل دخول باسم {user.name ?? "لاعب طرنيب"}</Text>
-          <DiagnosticAction label="تسجيل الخروج" onPress={logout} />
-        </>
-      ) : (
-        <>
-          <Text style={styles.curveDescription}>سجّل دخول لبروفايل دائم يتبعك بكل الأجهزة. اللعب يبقى متاحًا بدون دخول.</Text>
-          <DiagnosticAction label="تسجيل الدخول" onPress={login} />
-        </>
-      )}
-      <Text style={styles.accountSubtitle}>البروفايل المحلي</Text>
-      <TextInput
-        value={name}
-        onChangeText={setName}
-        maxLength={30}
-        placeholder="اسم اللاعب"
-        placeholderTextColor="#7A8B84"
-        style={styles.accountInput}
-      />
-      <View style={styles.avatarRow}>
-        <AvatarPicker
-          value={avatarKey}
-          customUri={avatarUri}
-          onSelect={(key) => {
-            setAvatarKey(key);
-            setAvatarUri(undefined);
-          }}
-          onUpload={(uri) => setAvatarUri(uri)}
-          onNotice={setNotice}
-        />
-      </View>
-      <DiagnosticAction label={saving ? "جارٍ الحفظ…" : "حفظ البروفايل"} disabled={saving} onPress={saveProfile} />
-      <Text style={styles.accountSubtitle}>شريك مخصص ({partners.length})</Text>
-      {partners.length === 0 && (
-        <Text style={styles.curveDescription}>لا شركاء بعد — اختر اسمًا وأسلوبًا وصورة بالأسفل لإنشاء شريكك الأول.</Text>
-      )}
-      {partners.map((partner) => {
-        const isActive = settings.activePartnerId === partner.id;
-        const isConfirmingDelete = confirmingDeleteId === partner.id;
-        const isRenaming = renamingId === partner.id;
-        return (
-          <View key={partner.id} style={[styles.partnerRow, isActive && styles.partnerRowActive]}>
-            <Image source={resolveAvatarSource(partner)} style={styles.partnerAvatar} />
-            <View style={styles.partnerInfo}>
-              {isRenaming ? (
-                <TextInput
-                  value={renameDraft}
-                  onChangeText={setRenameDraft}
-                  maxLength={30}
-                  placeholder="الاسم الجديد"
-                  placeholderTextColor="#7A8B84"
-                  style={styles.renameInput}
-                />
-              ) : (
-                <Text style={styles.partnerName}>{partner.name}</Text>
-              )}
-              <Text style={styles.partnerMeta}>
-                الجيل {partner.generation}{isActive ? " · يلعب معك" : ""}
-              </Text>
-              <View style={styles.partnerActions}>
-                {isRenaming ? (
-                  <>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حفظ الاسم" hitSlop={TOUCH_SLOP} onPress={() => saveRename(partner.id)} style={styles.partnerAction}>
-                      <Text style={styles.partnerActionText}>حفظ</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء التسمية" hitSlop={TOUCH_SLOP} onPress={() => setRenamingId(null)} style={styles.partnerAction}>
-                      <Text style={styles.partnerActionText}>إلغاء</Text>
-                    </TouchableOpacity>
-                  </>
-                ) : isConfirmingDelete ? (
-                  <>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="تأكيد الحذف" hitSlop={TOUCH_SLOP} onPress={() => deletePartner(partner.id)} style={[styles.partnerAction, styles.partnerActionDanger]}>
-                      <Text style={styles.partnerActionText}>تأكيد الحذف</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء الحذف" hitSlop={TOUCH_SLOP} onPress={() => setConfirmingDeleteId(null)} style={styles.partnerAction}>
-                      <Text style={styles.partnerActionText}>إلغاء</Text>
-                    </TouchableOpacity>
-                  </>
-                ) : (
-                  <>
-                    {isActive ? (
-                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إيقاف اللعب بهذا الشريك" hitSlop={TOUCH_SLOP} onPress={stopUsingPartner} style={styles.partnerAction}>
-                        <Text style={styles.partnerActionText}>إيقاف</Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`العب مع ${partner.name}`} hitSlop={TOUCH_SLOP} onPress={() => playWithPartner(partner.id)} style={[styles.partnerAction, styles.partnerActionPrimary]}>
-                        <Text style={styles.partnerActionText}>العب معه</Text>
-                      </TouchableOpacity>
-                    )}
-                    <TouchableOpacity
-                      activeOpacity={0.82}
-                      accessibilityRole="button"
-                      accessibilityLabel="إعادة تسمية"
-                      hitSlop={TOUCH_SLOP}
-                      onPress={() => {
-                        setRenameDraft(partner.name);
-                        setRenamingId(partner.id);
-                      }}
-                      style={styles.partnerAction}
-                    >
-                      <Text style={styles.partnerActionText}>تسمية</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حذف الشريك" hitSlop={TOUCH_SLOP} onPress={() => setConfirmingDeleteId(partner.id)} style={styles.partnerAction}>
-                      <Text style={styles.partnerActionText}>حذف</Text>
-                    </TouchableOpacity>
-                  </>
-                )}
-              </View>
-            </View>
-          </View>
-        );
-      })}
-      <Text style={styles.accountSubtitle}>صورة الشريك الجديد</Text>
-      <View style={styles.avatarRow}>
-        <AvatarPicker
-          value={partnerAvatarKey}
-          customUri={partnerAvatarUri}
-          onSelect={(key) => {
-            setPartnerAvatarKey(key);
-            setPartnerAvatarUri(undefined);
-          }}
-          onUpload={(uri) => setPartnerAvatarUri(uri)}
-          onNotice={setNotice}
-        />
-      </View>
-      <TextInput
-        value={partnerName}
-        onChangeText={setPartnerName}
-        maxLength={30}
-        placeholder="اسم الشريك الجديد"
-        placeholderTextColor="#7A8B84"
-        style={styles.accountInput}
-      />
-      <View style={styles.choiceRow}>
-        {AVAILABLE_AI_PERSONAS.map((persona) => (
-          <Choice key={persona.id} label={persona.tendency} active={partnerTemplate === persona.id} onPress={() => setPartnerTemplate(persona.id)} />
-        ))}
-      </View>
-      <Text style={styles.curveDescription}>اختر أسلوب اللعب الذي سيبدأ به شريكك — الاسم تختاره أنت أعلاه.</Text>
-      <DiagnosticAction label={saving ? "جارٍ الإنشاء…" : "إنشاء شريك مخصص"} disabled={saving} onPress={createPartner} />
-      {profile && <Text style={styles.curveDescription}>البروفايل الحالي: {profile.name}</Text>}
-      {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
-    </Section>
-  );
-}
-
-function AvatarPicker({ value, customUri, onSelect, onUpload, onNotice }: {
-  value: string;
-  customUri?: string;
-  onSelect: (key: DefaultProfileAvatar) => void;
-  onUpload: (uri: string) => void;
-  onNotice: (message: string) => void;
-}) {
-  const upload = () => {
-    void (async () => {
-      const uri = await pickCustomAvatar();
-      if (uri) onUpload(uri);
-      else onNotice("تعذر اختيار الصورة (تحقق من إذن المعرض).");
-    })();
-  };
-  const tiles: { key: string; label: string; source: ImageSourcePropType; active: boolean; onPress: () => void }[] = [
-    { key: "male", label: "رجل", source: getPersonaAvatarSource("default-man.jpg"), active: value === "male" && !customUri, onPress: () => onSelect("male") },
-    { key: "female", label: "امرأة", source: getPersonaAvatarSource("default-woman.jpg"), active: value === "female" && !customUri, onPress: () => onSelect("female") },
-  ];
-  if (customUri) {
-    tiles.push({ key: "custom", label: "صورتك", source: { uri: customUri }, active: true, onPress: () => undefined });
-  }
-  return (
-    <View style={styles.avatarRow}>
-      {tiles.map((tile) => (
-        <View key={tile.key} style={styles.avatarTile}>
-          <TouchableOpacity
-            activeOpacity={0.82}
-            accessibilityRole="button"
-            accessibilityLabel={tile.label}
-            onPress={tile.onPress}
-            style={[styles.avatarChoice, tile.active && styles.avatarChoiceActive]}
-          >
-            <Image source={tile.source} style={styles.avatarImage} />
-          </TouchableOpacity>
-          <Text style={styles.avatarLabel}>{tile.label}</Text>
-        </View>
-      ))}
-      <View style={styles.avatarTile}>
-        <TouchableOpacity
-          activeOpacity={0.82}
-          accessibilityRole="button"
-          accessibilityLabel="رفع صورة مخصصة"
-          onPress={upload}
-          style={[styles.avatarChoice, styles.avatarUpload]}
-        >
-          <Text style={styles.avatarUploadText}>＋</Text>
-        </TouchableOpacity>
-        <Text style={styles.avatarLabel}>مخصصة</Text>
-      </View>
-    </View>
-  );
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <SectionCard title={title}>{children}</SectionCard>;
 }
 
 function Choice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
-    <TouchableOpacity
-      activeOpacity={0.82}
-      onPress={onPress}
-      style={[styles.choice, active && styles.choiceActive]}
-    >
+     <TouchableOpacity
+       accessibilityRole="radio"
+       accessibilityState={{ selected: active }}
+       accessibilityLabel={label}
+       activeOpacity={0.82}
+       onPress={onPress}
+       style={[styles.choice, active && styles.choiceActive]}
+     >
       <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
     </TouchableOpacity>
   );
@@ -869,8 +473,9 @@ function Choice({ label, active, onPress }: { label: string; active: boolean; on
 function CardBackChoice({ value, label, active, onPress }: { value: CardBackPattern; label: string; active: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={`نقش ظهر البطاقات ${label}`}
+       accessibilityRole="radio"
+       accessibilityState={{ selected: active }}
+       accessibilityLabel={`نقش ظهر البطاقات ${label}`}
       activeOpacity={0.82}
       onPress={onPress}
       style={[styles.patternChoice, active && styles.patternChoiceActive]}
@@ -900,8 +505,9 @@ function OpponentPersonaPicker({ seat, value, onSelect }: { seat: 1 | 2 | 3; val
         {AVAILABLE_AI_PERSONAS.map((option) => (
           <TouchableOpacity
             key={option.id}
-            accessibilityRole="button"
-            accessibilityLabel={`اختيار شخصية ${option.name}`}
+             accessibilityRole="radio"
+             accessibilityState={{ selected: value === option.id }}
+             accessibilityLabel={`اختيار شخصية ${option.name}`}
             activeOpacity={0.82}
             onPress={() => onSelect(option.id)}
             style={[styles.personaOption, value === option.id && styles.personaOptionActive]}
@@ -919,9 +525,11 @@ function OpponentPersonaPicker({ seat, value, onSelect }: { seat: 1 | 2 | 3; val
 function ToggleRow({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: (value: boolean) => void }) {
   return (
     <View style={styles.toggleRow}>
-      <Switch
-        value={value}
-        onValueChange={onChange}
+       <Switch
+         accessibilityLabel={label}
+         accessibilityHint={description}
+         value={value}
+         onValueChange={onChange}
         trackColor={{ false: "#365A4C", true: "#D39F28" }}
         thumbColor={SWITCH_THUMB_COLOR}
       />
@@ -962,11 +570,11 @@ function DiagnosticPanel() {
   };
   return (
     <Section title="التشخيص">
-      <Text style={styles.curveDescription}>
-        يحفظ هذا السجل الأخطاء ومعلومات الإصدار والمنصة فقط. لا يتضمن أوراق اللاعبين أو رموز الغرفة أو مفاتيح الاتصال.
-      </Text>
+        <Text style={styles.curveDescription}>
+          يحفظ هذا السجل الأخطاء وقياسات الأداء ومعلومات الإصدار والمنصة فقط. لا يتضمن أوراق اللاعبين أو رموز الغرفة أو مفاتيح الاتصال.
+        </Text>
       <Text style={diagnosticStyles.status}>
-        {entries.length === 0 ? "لا توجد أخطاء محفوظة." : `${entries.length} سجل محفوظ`}
+        {entries.length === 0 ? "لا توجد سجلات محفوظة." : `${entries.length} سجل محفوظ`}
       </Text>
       {latest && (
         <Text selectable style={diagnosticStyles.latest}>
@@ -987,16 +595,16 @@ function DiagnosticPanel() {
 }
 
 function DataResetSection() {
+  const { resetLocalData } = useGame();
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   // تأكيد داخلي: نوافذ النظام المنبثقة لا تظهر على متصفح الهاتف
   const executeReset = () => {
     void (async () => {
       try {
-        await clearAllGameData();
-        clearPersonaGenomeOverrides();
+        await resetLocalData();
         setConfirming(false);
-        setNotice("تم التصفير. أعد تحميل اللعبة لبدء حالة جديدة تمامًا.");
+        setNotice("تم تصفير البيانات المحلية. لن يُمس حسابك أو بياناتك السحابية.");
       } catch {
         setNotice("تعذر التصفير على هذا الجهاز.");
       }
@@ -1005,7 +613,7 @@ function DataResetSection() {
   return (
     <Section title="تصفير البيانات">
       <Text style={styles.curveDescription}>
-        يحذف كل بيانات طرنيب من هذا الجهاز: المباراة والإعدادات والإحصاءات وتطور الشخصيات.
+         يحذف المباراة والإعدادات والإحصاءات وتطور الشخصيات والتشخيص وذاكرة الأسلوب وسجل الشراكة والشركاء المخصصين من هذا الجهاز. لا يحذف الحساب أو البيانات السحابية.
       </Text>
       {confirming ? (
         <>
@@ -1105,28 +713,8 @@ const styles = StyleSheet.create({
   patternChoiceActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
   choiceText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 12, writingDirection: "rtl" },
   choiceTextActive: { color: APP_COLORS.night },
-  curveDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
-  accountSubtitle: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900", textAlign: "right", marginTop: 14, marginBottom: 6, writingDirection: "rtl" },
-  accountInput: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: APP_COLORS.cream, fontSize: 14, textAlign: "right", writingDirection: "rtl" },
-  avatarRow: { flexDirection: arabicRow(), gap: 8, marginVertical: 10, flexWrap: "wrap" },
-  avatarChoice: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: "transparent", overflow: "hidden" },
-  avatarChoiceActive: { borderColor: APP_COLORS.gold },
-  avatarTile: { alignItems: "center", gap: 3 },
-  avatarLabel: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", writingDirection: "rtl" },
-  avatarUpload: { backgroundColor: "rgba(255,248,231,0.08)", borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
-  avatarUploadText: { color: APP_COLORS.gold, fontSize: 20, fontWeight: "900", lineHeight: 22 },
-  avatarImage: { width: "100%", height: "100%" },
-  partnerRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10, marginBottom: 8 },  partnerAvatar: { width: 34, height: 34, borderRadius: 17 },
-  partnerInfo: { flex: 1, alignItems: "flex-end" },
-  partnerName: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
-  partnerMeta: { color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" },
-  partnerRowActive: { borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, padding: 6 },
-  partnerActions: { flexDirection: arabicRow(), gap: 6, marginTop: 6, flexWrap: "wrap" },
-  partnerAction: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 9, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)" },
-  partnerActionPrimary: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
-  partnerActionDanger: { borderColor: APP_COLORS.dangerSoft },
-  partnerActionText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  renameInput: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", borderRadius: 9, paddingHorizontal: 8, paddingVertical: 5, color: APP_COLORS.cream, fontSize: 13, textAlign: "right", writingDirection: "rtl", minWidth: 120 },
+   curveDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
+
   personaPicker: { borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.14)", paddingTop: 13, marginTop: 13 },
   personaHeading: { flexDirection: arabicRow(), alignItems: "center", gap: 9 },
   personaAvatar: { width: 31, height: 31, borderRadius: 16, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },

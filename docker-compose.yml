@@ -5,8 +5,8 @@
 #
 # المنافذ على المضيف:
 #   3100 -> سيرفر اللعبة API + WebSocket (اخترنا 3100 لأن 3000 مشغول بمشروع amic)
-#   8081 -> معاينة الويب (Expo/Metro)
-# أي تعديل تحفظه في الملفات ينعكس فوراً (tsx watch + Metro Fast Refresh).
+#   8081 -> نسخة الويب الإنتاجية المصدَّرة (static)
+# أي تعديل في المصدر يحتاج تصدير الويب ثم رفع dist؛Metro لم يعد من مسار العرض.
 
 services:
   tarneeb-app:
@@ -30,8 +30,7 @@ services:
       NODE_ENV: development
       PORT: 3000
       EXPO_OFFLINE: 1
-    # وضع التطوير مباشرة: سيرفر اللعبة + معاينة Expo مع تحديث فوري
-    command: ["pnpm", "dev"]
+    command: ["sh", "-lc", "pnpm dev:server & exec pnpm web:serve"]
     stdin_open: true
     tty: true
     healthcheck:
