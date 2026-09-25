@@ -241,9 +241,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           {action}
         </View>
         <View style={styles.topHudScoreGroup}>
-          <TeamScorePod label="فريقك" score={state.scores[0]} largeText={largeText} />
+          <TeamScorePod label="نقاط فريقك" score={state.scores[0]} largeText={largeText} />
           <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} />
-          <TeamScorePod label="الخصم" score={state.scores[1]} largeText={largeText} />
+          <TeamScorePod label="نقاط الخصم" score={state.scores[1]} largeText={largeText} />
         </View>
         <View style={styles.topHudActionSlotPlaceholder}>
           {state.phase !== "home" && (
@@ -253,7 +253,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               hitSlop={TOUCH_SLOP}
               style={styles.trickHistoryBtn}
               accessibilityRole="button"
-              accessibilityLabel="سجل لطوش الجولة"
+              accessibilityLabel={`فتح سجل اللطوش المكتملة، الجولة ${state.round}، عدد اللطوش ${state.matchLog?.tricks?.length ?? 0}`}
             >
               <Text style={styles.trickHistoryBtnIcon}>🃏</Text>
               {(state.matchLog?.tricks?.length ?? 0) > 0 && (
@@ -343,7 +343,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               <Text style={styles.emoteButtonText}>{isChatMuted ? "🔇" : "🔊"}</Text>
             </TouchableOpacity>
             <View style={styles.cardCountPill}>
-              <Text style={styles.cardCountText}>{tricksBySeat[0]}</Text>
+              <Text style={styles.cardCountText}>لمم {tricksBySeat[0]}</Text>
             </View>
             <TurnTimerBadge />
           </View>
@@ -575,7 +575,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           </Text>
         </View>
         <View style={styles.cardCountPill}>
-          <Text style={styles.cardCountText}>{tricksWon}</Text>
+          <Text style={styles.cardCountText}>لمم {tricksWon}</Text>
         </View>
       </View>
 

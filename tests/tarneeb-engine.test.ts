@@ -5,7 +5,10 @@ import type { Card, Trick } from "../lib/tarneeb/types";
 const card = (suit: Card["suit"], rank: Card["rank"]): Card => ({ id: `${suit}-${rank}`, suit, rank });
 
 describe("محرك طرنيب", () => {
-  it("يعرض clubs باسم سباتي مع إبقاء المفتاح الداخلي ثابتًا", () => {
+  it("يعرض أسماء الأنواع مع إبقاء المفاتيح الداخلية ثابتة", () => {
+    expect(suitName("spades")).toBe("بستوني");
+    expect(suitName("hearts")).toBe("كبة");
+    expect(suitName("diamonds")).toBe("ديناري");
     expect(suitName("clubs")).toBe("سباتي");
   });
 

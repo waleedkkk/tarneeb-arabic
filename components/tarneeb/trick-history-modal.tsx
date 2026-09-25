@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { arabicRow } from "@/lib/rtl-style";
+import { cardLabel, rankLabel } from "@/lib/tarneeb/engine";
 import type { Card, Seat, Suit, TrickLogEntry } from "@/lib/tarneeb/types";
 
 interface TrickHistoryModalProps {
@@ -27,10 +28,10 @@ const SUIT_SYMBOLS: Record<Suit, string> = {
 };
 
 const SUIT_NAMES: Record<Suit, string> = {
-  spades: "كبة (Spades)",
-  hearts: "ديناري (Hearts)",
-  diamonds: "هاص (Diamonds)",
-  clubs: "سبيت (Clubs)",
+  spades: "بستوني",
+  hearts: "كبة",
+  diamonds: "ديناري",
+  clubs: "سباتي",
 };
 
 const SUIT_COLORS: Record<Suit, string> = {
@@ -50,11 +51,11 @@ const SEAT_LABELS: Record<Seat, string> = {
 function MiniCard({
   card,
   isWinner,
-  isTrump,
+  isTrumpCut,
 }: {
   card: Card;
   isWinner: boolean;
-  isTrump: boolean;
+  isTrumpCut: boolean;
 }) {
   const symbol = SUIT_SYMBOLS[card.suit];
   const color = SUIT_COLORS[card.suit];
@@ -66,9 +67,9 @@ function MiniCard({
           <Text style={styles.winnerBadgeIcon}>👑</Text>
         </View>
       )}
-      <Text style={[styles.miniCardRank, { color }]}>{card.rank}</Text>
+      <Text style={[styles.miniCardRank, { color }]}>{rankLabel(card.rank)}</Text>
       <Text style={[styles.miniCardSuit, { color }]}>{symbol}</Text>
-      {isTrump && <View style={styles.trumpPip} />}
+      {isTrumpCut && <View style={styles.trumpPip} />}
     </View>
   );
 }
@@ -123,18 +124,26 @@ export function TrickHistoryModal({
                 <Text style={styles.emptyIcon}>🃏</Text>
                 <Text style={styles.emptyTitle}>لا توجد لطوش مكتملة بعد</Text>
                 <Text style={styles.emptyText}>
-                  ستُسجل الأوراق الملعوبة والفائز في كل لطش هنا بمجرد اكتمال أول لطش في هذه الجولة.
+                   ستظهر الأوراق الملعوبة وورقة الحسم وفائز اللطش بعد لعب أربع بطاقات في كل لطش.
                 </Text>
               </View>
             ) : (
               tricks.map((trick, index) => {
+                const trickNumber = trick.trickNumber || index + 1;
                 const winnerIsTeam0 = trick.winnerId === 0 || trick.winnerId === 2;
+                const leadPlay = trick.plays[0];
+                const lastPlay = trick.plays.at(-1);
+                const winnerPlay = trick.plays.find((play) => play.playerId === trick.winnerId);
+                const leadSuit = leadPlay?.card.suit;
+                const isFinalTrick = trickNumber === 13;
+                const followerNames = trick.plays.slice(1).map((play) => play.playerName).join(" ← ");
+
                 return (
-                  <View key={`trick-${trick.trickNumber || index}`} style={styles.trickRowCard}>
+                  <View key={`trick-${trickNumber}`} style={styles.trickRowCard}>
                     <View style={styles.trickRowHeader}>
                       <View style={styles.trickNumberBadge}>
                         <Text style={styles.trickNumberText}>
-                          اللطش {trick.trickNumber || index + 1}
+                          اللطش {trickNumber} من 13{isFinalTrick ? " — الأخيرة" : ""}
                         </Text>
                       </View>
                       <View
@@ -144,24 +153,41 @@ export function TrickHistoryModal({
                         ]}
                       >
                         <Text style={styles.winnerPillText}>
-                          الفائز: {trick.winnerName} ({winnerIsTeam0 ? "فريقك" : "الخصم"})
+                          فائز اللطش: {trick.winnerName} ({winnerIsTeam0 ? "فريقك" : "الخصم"})
                         </Text>
                       </View>
                     </View>
 
-                    {/* Plays */}
+                    {leadPlay && (
+                      <View style={styles.trickSummary}>
+                        <Text style={styles.trickSummaryText}>
+                          الافتتاح: {leadPlay.playerName} · الملاحق: {followerNames || "لا يوجد"}
+                        </Text>
+                        <Text style={styles.trickSummaryText}>
+                          آخر ورقة: {lastPlay ? `${lastPlay.playerName} (${cardLabel(lastPlay.card)})` : "غير متوفرة"} · ورقة الحسم: {winnerPlay ? `${winnerPlay.playerName} (${cardLabel(winnerPlay.card)})` : trick.winnerName}
+                        </Text>
+                      </View>
+                    )}
+
                     <View style={styles.playsRow}>
                       {trick.plays.map((play, pIdx) => {
                         const isWinnerCard = play.playerId === trick.winnerId;
-                        const isTrump = Boolean(trumpSuit && play.card.suit === trumpSuit);
+                        const isTrumpCut = Boolean(
+                          pIdx > 0 &&
+                          trumpSuit &&
+                          leadSuit &&
+                          leadSuit !== trumpSuit &&
+                          play.card.suit === trumpSuit
+                        );
                         const seatLabel = SEAT_LABELS[play.playerId as Seat] ?? play.playerName;
+                        const roleLabel = pIdx === 0 ? "الافتتاح" : isTrumpCut ? "قطع طرنيب" : "ملاحق";
 
                         return (
                           <View key={`play-${pIdx}`} style={styles.playSlot}>
                             <MiniCard
                               card={play.card}
                               isWinner={isWinnerCard}
-                              isTrump={isTrump}
+                              isTrumpCut={isTrumpCut}
                             />
                             <Text
                               numberOfLines={1}
@@ -172,9 +198,10 @@ export function TrickHistoryModal({
                             >
                               {play.playerName}
                             </Text>
-                            <Text style={styles.playSeatLabel}>
-                              {seatLabel.split(" ")[0]}
+                            <Text numberOfLines={1} style={styles.playSeatLabel}>
+                              {seatLabel}
                             </Text>
+                            <Text style={styles.playRoleLabel}>{roleLabel}</Text>
                           </View>
                         );
                       })}
@@ -308,6 +335,16 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  trickSummary: {
+    gap: 3,
+    paddingHorizontal: 2,
+  },
+  trickSummaryText: {
+    color: APP_COLORS.mintPale,
+    fontSize: 10,
+    lineHeight: 15,
+    writingDirection: "rtl",
+  },
   trickNumberBadge: {
     backgroundColor: APP_COLORS.gold,
     paddingHorizontal: 10,
@@ -412,6 +449,12 @@ const styles = StyleSheet.create({
   playSeatLabel: {
     color: "#8FA69A",
     fontSize: 9,
+    marginTop: 1,
+    textAlign: "center",
+  },
+  playRoleLabel: {
+    color: APP_COLORS.goldPale,
+    fontSize: 8,
     marginTop: 1,
     textAlign: "center",
   },
