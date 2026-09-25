@@ -29,7 +29,8 @@ describe("استعراض اللطوش (Trick History)", () => {
     expect(tableContent).toContain("فتح سجل اللطوش المكتملة");
     expect(tableContent).toContain("نقاط فريقك");
     expect(tableContent).toContain("نقاط الخصم");
-    expect(tableContent).toContain("لمم ");
+    expect(tableContent).toContain("{tricksBySeat[0]}");
+    expect(tableContent).toContain("{tricksWon}");
     expect(tableContent).not.toContain("useVoiceLines");
   });
 });
