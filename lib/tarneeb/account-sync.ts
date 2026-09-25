@@ -25,7 +25,7 @@ export interface SyncTransport {
   savePartner: (input: { id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number }) => Promise<unknown>;
 }
 
-export function createSyncTransport(options: { apiBaseUrl: string; getToken: () => Promise<string | null> }): SyncTransport {
+export function createSyncTransport(options: { apiBaseUrl: string; getToken: () => Promise<string | null>; webCookieAuth?: boolean }): SyncTransport {
   let cached: ReturnType<typeof createTRPCProxyClient<AppRouter>> | null = null;
   const proxy = () => {
     if (!cached) {
@@ -38,6 +38,9 @@ export function createSyncTransport(options: { apiBaseUrl: string; getToken: () 
               const token = await options.getToken();
               return token ? { Authorization: `Bearer ${token}` } : {};
             },
+            fetch: options.webCookieAuth
+              ? (url, init) => fetch(url, { ...init, credentials: "include" })
+              : undefined,
           }),
         ],
       });
@@ -54,9 +57,9 @@ export function createSyncTransport(options: { apiBaseUrl: string; getToken: () 
   };
 }
 
-/** بوابة المزامنة: بلا توكن جلسة لا يحدث أي اتصال إطلاقًا. */
-export function shouldSync(sessionToken: string | null | undefined): boolean {
-  return typeof sessionToken === "string" && sessionToken.length > 0;
+/** بوابة المزامنة: التوكن مطلوب أصلًا، أو cookie المصادقة على الويب. */
+export function shouldSync(sessionToken: string | null | undefined, allowCookieAuth = false): boolean {
+  return allowCookieAuth || (typeof sessionToken === "string" && sessionToken.length > 0);
 }
 
 /**
@@ -110,7 +113,13 @@ export function mergeProfile(
   const remoteMs = toMs(remote!.updatedAt);
   if (remoteMs > local!.updatedAt) {
     return {
-      profile: { name: remote!.name, avatarKey: remote!.avatarKey, updatedAt: remoteMs },
+      profile: {
+        name: remote!.name,
+        avatarKey: remote!.avatarKey,
+        ...(local!.titleKey ? { titleKey: local!.titleKey } : {}),
+        ...(local!.avatarUri ? { avatarUri: local!.avatarUri } : {}),
+        updatedAt: remoteMs,
+      },
       saveLocal: true,
       upload: false,
     };
@@ -149,6 +158,8 @@ export function mergePartners(
       genome,
       generation: entry.generation,
       stagnantGenerations: entry.stagnantGenerations,
+      ...(current?.templateId ? { templateId: current.templateId } : {}),
+      ...(current?.avatarUri ? { avatarUri: current.avatarUri } : {}),
       createdAt: toMs(entry.createdAt),
       updatedAt: toMs(entry.updatedAt),
     };
@@ -168,6 +179,7 @@ export function mergePartners(
 
 export interface SyncDeps {
   sessionToken: string | null;
+  allowCookieAuth?: boolean;
   transport: SyncTransport;
   loadProfile: () => Promise<PlayerProfileData | null>;
   loadPartners: () => Promise<CustomPartnerData[]>;
@@ -177,7 +189,7 @@ export interface SyncDeps {
 
 /** سحب عند الدخول: دمج ثم حفظ محلي ورفع ما فاز محليًا. صامت تمامًا عند الفشل. */
 export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean }> {
-  if (!shouldSync(deps.sessionToken)) return { pulled: false };
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) return { pulled: false };
   try {
     const [localProfile, localPartners, remoteProfile, remotePartners] = await Promise.all([
       deps.loadProfile(),
@@ -219,10 +231,10 @@ export interface PushResult {
 
 /** رفع صامت بعد تعديل محلي: بلا جلسة يُتخطى، والفشل لا يرمي أبدًا. */
 export async function pushProfileToCloud(
-  deps: Pick<SyncDeps, "sessionToken" | "transport"> & { onDiagnostic?: (entry: SyncDiagnostic) => void },
+  deps: Pick<SyncDeps, "sessionToken" | "allowCookieAuth" | "transport"> & { onDiagnostic?: (entry: SyncDiagnostic) => void },
   profile: PlayerProfileData,
 ): Promise<PushResult> {
-  if (!shouldSync(deps.sessionToken)) return { uploaded: false, substituted: false };
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) return { uploaded: false, substituted: false };
   const guarded = sanitizeAvatarKeyForSync(profile.avatarKey);
   if (guarded.substituted) {
     deps.onDiagnostic?.({
@@ -241,23 +253,24 @@ export async function pushProfileToCloud(
 
 /** حذف سحابي صامت (حتى لا يعود المحذوف من السحابة عند السحب التالي). */
 export async function pushPartnerDeletionToCloud(
-  deps: Pick<SyncDeps, "sessionToken" | "transport">,
+  deps: Pick<SyncDeps, "sessionToken" | "allowCookieAuth" | "transport">,
   partnerId: string,
-): Promise<void> {
-  if (!shouldSync(deps.sessionToken)) return;
+): Promise<boolean> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) return false;
   try {
     await deps.transport.deletePartner(partnerId);
+    return true;
   } catch {
-    // فشل الشبكة لا يوقف اللعب.
+    return false;
   }
 }
 
 /** رفع شريك محلي للسحابة (بدون صورة مخصصة — محلية فقط). */
 export async function pushPartnerToCloud(
-  deps: Pick<SyncDeps, "sessionToken" | "transport"> & { onDiagnostic?: (entry: SyncDiagnostic) => void },
+  deps: Pick<SyncDeps, "sessionToken" | "allowCookieAuth" | "transport"> & { onDiagnostic?: (entry: SyncDiagnostic) => void },
   partner: CustomPartnerData,
 ): Promise<PushResult> {
-  if (!shouldSync(deps.sessionToken)) return { uploaded: false, substituted: false };
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) return { uploaded: false, substituted: false };
   const guarded = sanitizeAvatarKeyForSync(partner.avatarKey);
   if (guarded.substituted) {
     deps.onDiagnostic?.({

@@ -5,25 +5,25 @@ import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
-import { appendRoundRecord, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
+import { appendRoundRecord, clearAllGameData, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
 import { applyStoredGenomesToRegistry, evolveOnePersona } from "./persona-evolution";
 import { buildEvolutionQueue } from "./evolution-queue";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
 import { formatRoundTimings } from "./perf-format";
 import { recordPartnershipRound } from "./partnership-ledger";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
-import { currentSoloPersonas, loadCustomPersonasIntoRegistry, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
+import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
 
 type Action =
-  | { type: "START_MATCH"; personas: OpponentPersonaAssignments }
+  | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
   | { type: "BID"; playerId: Seat; bid: number | null }
   | { type: "TRUMP"; playerId: Seat; suit: Suit }
   | { type: "PLAY"; playerId: Seat; cardId: string }
   | { type: "NEXT_TRICK" }
   | { type: "NEXT_ROUND"; personas: OpponentPersonaAssignments }
-  | { type: "START_NETWORK_MATCH"; playerConfig: Record<Seat, NetworkPlayerConfig> }
+  | { type: "START_NETWORK_MATCH"; playerConfig: Record<Seat, NetworkPlayerConfig>; targetScore: 31 | 41 | 61 }
   | { type: "NEXT_NETWORK_ROUND" }
   | { type: "NETWORK_STATE"; state: MatchState }
   | { type: "EXIT" }
@@ -39,7 +39,7 @@ interface TurnTimerState {
 function reducer(state: MatchState, action: Action): MatchState {
   switch (action.type) {
     case "START_MATCH":
-      return createRound(createHomeState(), true, action.personas);
+      return createRound(createHomeState({ targetScore: action.targetScore }), true, action.personas);
     case "BID":
       return submitBid(state, action.playerId, action.bid);
     case "TRUMP":
@@ -51,7 +51,7 @@ function reducer(state: MatchState, action: Action): MatchState {
     case "NEXT_ROUND":
       return createRound(state, false, action.personas);
     case "START_NETWORK_MATCH":
-      return createNetworkRound(createHomeState(), action.playerConfig, true);
+      return createNetworkRound(createHomeState({ targetScore: action.targetScore }), action.playerConfig, true);
     case "NEXT_NETWORK_ROUND": {
       const playerConfig = state.players.reduce<Record<Seat, NetworkPlayerConfig>>((config, player) => {
         config[player.id] = { name: player.name, isHuman: player.isHuman, personaId: toStrictPersonaId(player.personaId) };
@@ -83,6 +83,7 @@ interface GameContextValue {
   nextRound: () => void;
   exitMatch: () => void;
   updateSettings: (patch: Partial<GameSettings>) => void;
+  resetLocalData: () => Promise<void>;
   startNetworkMatch: (playerConfig: Record<Seat, NetworkPlayerConfig>) => void;
   submitNetworkBid: (playerId: Seat, bid: number | null) => void;
   selectNetworkTrump: (playerId: Seat, suit: Suit) => void;
@@ -122,19 +123,24 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const evoShadowRef = useRef<{ round: number; shadow: PersonaGenome | null } | null>(null);
   const evoTimingsRef = useRef<{ round: number; timings: { name: string; ms: number }[] } | null>(null);
   const pumpingRef = useRef(false);
+  const skipNextSettingsSaveRef = useRef(false);
   const drainEvolutionQueueRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([loadStoredMatch(), loadStoredSettings()]).then(([storedMatch, storedSettings]) => {
+    Promise.all([loadStoredMatch(), loadStoredSettings(), loadCustomPartners()]).then(([storedMatch, storedSettings, storedPartners]) => {
       if (!mounted) return;
+      loadCustomPersonasIntoRegistry(storedPartners);
       if (storedMatch) dispatch({ type: "HYDRATE", state: storedMatch });
-      if (storedSettings) setSettings(storedSettings);
+      if (storedSettings) {
+        const activePartnerId = storedSettings.activePartnerId && getCustomPersona(storedSettings.activePartnerId)
+          ? storedSettings.activePartnerId
+          : null;
+        setSettings({ ...storedSettings, activePartnerId });
+      }
       setHydrated(true);
     });
-    // الجينومات المتطورة والشركاء المخصصون للذاكرة لتعمل بهم المباريات فورًا.
     void loadEvolvedPersonas().then((stored) => applyStoredGenomesToRegistry(stored));
-    void loadCustomPartners().then((partners) => loadCustomPersonasIntoRegistry(partners));
     return () => { mounted = false; };
   }, []);
 
@@ -151,7 +157,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [hydrated, state]);
 
   useEffect(() => {
-    if (hydrated) saveStoredSettings(settings);
+    if (!hydrated) return;
+    if (skipNextSettingsSaveRef.current) {
+      skipNextSettingsSaveRef.current = false;
+      return;
+    }
+    void saveStoredSettings(settings);
   }, [hydrated, settings]);
 
   useEffect(() => {
@@ -337,6 +348,22 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     [settings.hapticsEnabled],
   );
 
+  const resetLocalData = useCallback(async () => {
+    await clearAllGameData();
+    clearPersonaGenomeOverrides();
+    clearCustomPersonas();
+    previousTrick.current = null;
+    recordedRoundKey.current = null;
+    readyToRecordStats.current = false;
+    evoQueueRef.current = [];
+    evoQueueRoundRef.current = null;
+    evoShadowRef.current = null;
+    evoTimingsRef.current = null;
+    skipNextSettingsSaveRef.current = true;
+    dispatch({ type: "EXIT" });
+    setSettings({ ...DEFAULT_SETTINGS });
+  }, []);
+
   useEffect(() => {
     const hasAiOpponent = state.matchMode === "solo" && state.players.some((player) => !player.isHuman);
     if (!hasAiOpponent) return;
@@ -385,15 +412,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       state,
       settings,
       pendingTrump,
-      startMatch: () => {
-        feedback();
+       startMatch: () => {
+         if (!hydrated) return;
+         feedback();
         sounds.playShuffle();
         const personas = selectSoloPersonas(
           settings.opponentSelectionMode,
           settings.opponentPersonas,
           settings.activePartnerId,
         );
-        dispatch({ type: "START_MATCH", personas });
+         dispatch({ type: "START_MATCH", personas, targetScore: settings.targetScore });
       },
       submitHumanBid: (bid) => {
         feedback();
@@ -421,14 +449,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: "NEXT_ROUND", personas: currentSoloPersonas(state.players, settings.opponentPersonas) });
       },
       exitMatch: () => dispatch({ type: "EXIT" }),
-      updateSettings: (patch) => {
-        feedback();
-        setSettings(patch);
-      },
-      startNetworkMatch: (playerConfig) => {
+       updateSettings: (patch) => {
+         feedback();
+         setSettings(patch);
+       },
+       resetLocalData,
+       startNetworkMatch: (playerConfig) => {
         feedback("success");
         sounds.playShuffle();
-        dispatch({ type: "START_NETWORK_MATCH", playerConfig });
+         dispatch({ type: "START_NETWORK_MATCH", playerConfig, targetScore: settings.targetScore });
       },
       submitNetworkBid: (playerId, bid) => {
         feedback();
@@ -454,7 +483,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       },
       applyNetworkState: (nextState) => dispatch({ type: "NETWORK_STATE", state: nextState }),
     }),
-    [feedback, settings, sounds, state, pendingTrump],
+    [feedback, hydrated, resetLocalData, settings, sounds, state, pendingTrump],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;

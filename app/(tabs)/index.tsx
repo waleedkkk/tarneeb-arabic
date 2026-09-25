@@ -384,7 +384,7 @@ function RoundResult() {
   const room = useLocalRoom();
   const { state } = game;
   const summary = state.roundSummary!;
-  const matchWinner = state.scores[0] >= game.settings.targetScore ? "فريقك" : state.scores[1] >= game.settings.targetScore ? "الفريق المنافس" : null;
+  const matchWinner = state.scores[0] >= state.targetScore ? "فريقك" : state.scores[1] >= state.targetScore ? "الفريق المنافس" : null;
   const outcome = determineRoundOutcome({
     bidderTeam: summary.bidderTeam,
     madeContract: summary.madeContract,

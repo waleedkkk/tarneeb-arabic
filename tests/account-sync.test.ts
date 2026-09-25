@@ -79,6 +79,10 @@ describe("بوابة المزامنة: بلا جلسة صفر شبكة", () => {
     expect(shouldSync("tok123")).toBe(true);
   });
 
+  it("المزامنة على الويب تسمح عبر cookie المصادقة", () => {
+    expect(shouldSync(null, true)).toBe(true);
+  });
+
   it("pull بدون جلسة لا يلمس الشبكة ولا التخزين", async () => {
     const { calls, transport } = mockTransport();
     let writes = 0;
@@ -140,10 +144,12 @@ describe("دمج الأحدث-يفوز للبروفايل", () => {
   });
 
   it("الأحدث زمنيًا يفوز والتعادل يُبقي المحلي بلا حركة", () => {
-    const local: PlayerProfileData = { name: "محلي", avatarKey: "walid", updatedAt: 30 };
+    const local: PlayerProfileData = { name: "محلي", avatarKey: "walid", titleKey: "strategist", avatarUri: "data:image/png;base64,local", updatedAt: 30 };
     const newer = { name: "سحابي", avatarKey: "jihad", updatedAt: 40 };
     const merged = mergeProfile(local, newer);
     expect(merged.profile?.name).toBe("سحابي");
+    expect(merged.profile?.titleKey).toBe("strategist");
+    expect(merged.profile?.avatarUri).toBe("data:image/png;base64,local");
     expect(merged.saveLocal).toBe(true);
 
     const older = { name: "قديم", avatarKey: "rania", updatedAt: 20 };

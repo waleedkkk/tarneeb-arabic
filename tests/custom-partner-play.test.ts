@@ -107,7 +107,7 @@ describe("أسلاك لعب الشريك: الأنواع والواجهة", () =
 
   it("واجهة الإدارة: لعب وحذف وتسمية وتمييز النشط", () => {
     const settings = source("app/(tabs)/settings.tsx");
-    for (const text of ["العب معه", "تأكيد الحذف", "إعادة التسمية", "يلعب معك", "templateId: partnerTemplate"]) {
+    for (const text of ["تفعيل كشريك", "تأكيد الحذف", "إعادة تسمية", "يلعب معك", "templateId: partnerTemplate"]) {
       expect(settings).toContain(text);
     }
   });

@@ -1,6 +1,6 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { Image, ScrollView, Share, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
+import { Image, Platform, ScrollView, Share, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, type ImageSourcePropType } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
@@ -10,11 +10,11 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 import { CardBack } from "@/components/tarneeb/card";
 import { SectionCard } from "@/components/ui/section-card";
 import { haptic } from "@/lib/haptics";
-import { clearAllGameData } from "@/lib/tarneeb/storage";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
-import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, clearPersonaGenomeOverrides, genomeFromPersona, getAiPersona, getPersonaAvatarSource, isDefaultAvatarKey, isValidCustomAvatarUri, registerCustomPersona, resolveAvatarSource, unregisterCustomPersona, type DefaultProfileAvatar } from "@/lib/tarneeb/personas";
+import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, genomeFromPersona, getAiPersona, getCustomPersona, getPersonaAvatarSource, isDefaultAvatarKey, isValidCustomAvatarUri, loadCustomPersonasIntoRegistry, registerCustomPersona, resolveAvatarSource, unregisterCustomPersona, type DefaultProfileAvatar } from "@/lib/tarneeb/personas";
+import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
-import { clearUserInfo, getSessionToken, getUserInfo, type User } from "@/lib/_core/auth";
+import { clearUserInfo, getSessionToken, getUserInfo, removeSessionToken, type User } from "@/lib/_core/auth";
 import { getApiBaseUrl, startOAuthLogin } from "@/constants/oauth";
 import {
   createSyncTransport,
@@ -50,7 +50,7 @@ const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: "game", label: "اللعب والخصوم", icon: "people" },
   { id: "appearance", label: "المظهر والطاولة", icon: "image" },
   { id: "audio", label: "الصوت والحركة", icon: "sound" },
-  { id: "advanced", label: "متقدم ونظام", icon: "sliders" },
+  { id: "advanced", label: "متقدم والنظام", icon: "sliders" },
 ];
 
 const CARD_FAN_CURVES: { value: CardFanCurve; label: string }[] = [
@@ -110,8 +110,10 @@ const ANIMATION_SPEEDS: { value: AnimationSpeed; label: string }[] = [
 ];
 
 export default function SettingsScreen() {
-  const { settings, updateSettings } = useGame();
+  const { settings, updateSettings, state } = useGame();
   const insets = useSafeAreaInsets();
+  const activePartner = getCustomPersona(settings.activePartnerId);
+  const resetSettings = () => updateSettings({ ...DEFAULT_SETTINGS });
   const [activeTab, setActiveTab] = useState<SettingsTabId>("game");
 
   const selectOpponentPersona = (seat: 1 | 2 | 3, personaId: AiPersonaId) => {
@@ -156,7 +158,10 @@ export default function SettingsScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}
+      >
         {/* تبويب 1: اللعب والخصوم */}
         {activeTab === "game" && (
           <>
@@ -171,6 +176,7 @@ export default function SettingsScreen() {
                   />
                 ))}
               </View>
+              {state.phase !== "home" && <Text style={styles.curveDescription}>التغيير يطبق على المباراة التالية؛ هدف المباراة الحالية يبقى {state.targetScore}.</Text>}
             </Section>
 
             <Section title="مستوى الخصوم">
@@ -239,7 +245,19 @@ export default function SettingsScreen() {
               </Text>
             </Section>
 
-            <Section title="شخصيات الخصوم">
+            <Section title="ملخص الإعدادات">
+              <Text style={styles.curveDescription}>هدف المباراة: {settings.targetScore} نقطة · الخصوم: {settings.aiLevel} · الأسلوب: {settings.aiStyle}</Text>
+              <Text style={styles.curveDescription}>التشكيل: {settings.opponentSelectionMode === "random" ? "عشوائي" : "مختار"} · المؤقت: {settings.turnTimerSeconds === 0 ? "معطل" : `${settings.turnTimerSeconds} ثانية`}</Text>
+            </Section>
+
+            {activePartner && (
+              <Section title="شريكك النشط">
+                <Text style={styles.curveDescription}>{activePartner.name} · {getAiPersona(activePartner.id).description}</Text>
+                <Text style={styles.curveDescription}>هذا الشريك يشارك في المباراة القادمة، ويستخدم المقعد 2.</Text>
+              </Section>
+            )}
+
+            <Section title="تشكيل الخصوم والشريك">
               <Text style={styles.curveDescription}>
                 لكل خصم شخصية مستقلة تؤثر في قراراته داخل مستوى الصعوبة المختار. عند اختيار شخصية مستخدمة لمقعد آخر، تتبادل المقعدَين تلقائيًا لتبقى الأسماء فريدة.
               </Text>
@@ -434,6 +452,11 @@ export default function SettingsScreen() {
 
             <DiagnosticPanel />
 
+            <Section title="استعادة الإعدادات">
+              <Text style={styles.curveDescription}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية.</Text>
+              <DiagnosticAction label="استعادة الإعدادات الافتراضية" onPress={resetSettings} />
+            </Section>
+
             <DataResetSection />
 
             <View style={styles.note}>
@@ -468,7 +491,7 @@ export function AccountSection() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const transport = useMemo(
-    () => createSyncTransport({ apiBaseUrl: getApiBaseUrl(), getToken: () => getSessionToken().catch(() => null) }),
+    () => createSyncTransport({ apiBaseUrl: getApiBaseUrl(), getToken: () => getSessionToken().catch(() => null), webCookieAuth: Platform.OS === "web" }),
     [],
   );
 
@@ -486,10 +509,12 @@ export function AccountSection() {
       setAvatarUri(storedProfile.avatarUri);
     }
     setPartners(storedPartners);
+    loadCustomPersonasIntoRegistry(storedPartners);
     if (sessionUser) {
       const { pulled } = await pullAccountData({
-        sessionToken: await getSessionToken().catch(() => null),
-        transport,
+         sessionToken: await getSessionToken().catch(() => null),
+         allowCookieAuth: Platform.OS === "web",
+         transport,
         loadProfile: loadPlayerProfile,
         loadPartners: loadCustomPartners,
         saveProfile: savePlayerProfile,
@@ -503,8 +528,9 @@ export function AccountSection() {
           setAvatarKey(freshProfile.avatarKey);
           setAvatarUri(freshProfile.avatarUri);
         }
-        setPartners(freshPartners);
-      }
+         setPartners(freshPartners);
+         loadCustomPersonasIntoRegistry(freshPartners);
+       }
     }
   }, [transport]);
 
@@ -523,8 +549,9 @@ export function AccountSection() {
       } catch {
         // الخروج المحلي يكفي حتى لو تعذر إبطال الجلسة بالسيرفر.
       }
-      await clearUserInfo();
-      setUser(null);
+       await clearUserInfo();
+       await removeSessionToken();
+       setUser(null);
       setNotice("تم تسجيل الخروج. بياناتك المحلية باقية على هذا الجهاز.");
     })();
   };
@@ -539,18 +566,20 @@ export function AccountSection() {
       }
       setSaving(true);
       try {
-        const next: PlayerProfileData = {
-          name: clean,
-          avatarKey: isDefaultAvatarKey(avatarKey) ? avatarKey : "male",
-          avatarUri: isValidCustomAvatarUri(avatarUri) ? avatarUri : undefined,
-          updatedAt: Date.now(),
-        };
+         const next: PlayerProfileData = {
+           name: clean,
+           avatarKey: isDefaultAvatarKey(avatarKey) ? avatarKey : "male",
+           avatarUri: isValidCustomAvatarUri(avatarUri) ? avatarUri : undefined,
+           ...(profile?.titleKey ? { titleKey: profile.titleKey } : {}),
+           updatedAt: Date.now(),
+         };
         await savePlayerProfile(next);
         setProfile(next);
         const push = await pushProfileToCloud(
           {
-            sessionToken: await getSessionToken().catch(() => null),
-            transport,
+           sessionToken: await getSessionToken().catch(() => null),
+           allowCookieAuth: Platform.OS === "web",
+           transport,
             onDiagnostic: (entry) => {
               void recordDiagnostic({ kind: "network", message: entry.message });
             },
@@ -558,11 +587,13 @@ export function AccountSection() {
           next,
         );
         haptic.success();
-        setNotice(
-          push.substituted
-            ? "تم حفظ البروفايل. ملاحظة: الصورة المخصصة تبقى على هذا الجهاز فقط وسيُستخدم أفاتار افتراضي بحسابك السحابي."
-            : "تم حفظ البروفايل.",
-        );
+         setNotice(
+           isValidCustomAvatarUri(avatarUri)
+             ? "تم حفظ البروفايل. الصورة المخصصة تبقى على هذا الجهاز فقط."
+             : push.substituted
+               ? "تم حفظ البروفايل. استُخدم أفاتار افتراضي في الحساب السحابي."
+               : "تم حفظ البروفايل.",
+         );
       } finally {
         setSaving(false);
       }
@@ -601,8 +632,9 @@ export function AccountSection() {
       setPartnerAvatarUri(undefined);
       const pushed = await pushPartnerToCloud(
         {
-          sessionToken: await getSessionToken().catch(() => null),
-          transport,
+           sessionToken: await getSessionToken().catch(() => null),
+           allowCookieAuth: Platform.OS === "web",
+           transport,
           onDiagnostic: (entry) => {
             void recordDiagnostic({ kind: "network", message: entry.message });
           },
@@ -639,8 +671,8 @@ export function AccountSection() {
       setPartners(next);
       if (settings.activePartnerId === partnerId) updateSettings({ activePartnerId: null });
       setConfirmingDeleteId(null);
-      await pushPartnerDeletionToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, partnerId);
-      setNotice("تم حذف الشريك.");
+       const cloudDeleted = await pushPartnerDeletionToCloud({ sessionToken: await getSessionToken().catch(() => null), allowCookieAuth: Platform.OS === "web", transport }, partnerId);
+       setNotice(cloudDeleted ? "تم حذف الشريك ومزامنته." : "تم حذف الشريك من هذا الجهاز، وتعذرت مزامنة الحذف.");
     })();
   };
 
@@ -658,7 +690,7 @@ export function AccountSection() {
       const updated = next.find((entry) => entry.id === partnerId);
       if (updated) {
         registerCustomPersona(updated);
-        await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), transport }, updated);
+        await pushPartnerToCloud({ sessionToken: await getSessionToken().catch(() => null), allowCookieAuth: Platform.OS === "web", transport }, updated);
       }
       setPartners(next);
       setRenamingId(null);
@@ -680,8 +712,9 @@ export function AccountSection() {
         </>
       )}
       <Text style={styles.accountSubtitle}>البروفايل المحلي</Text>
-      <TextInput
-        value={name}
+       <TextInput
+         accessibilityLabel="اسم اللاعب"
+         value={name}
         onChangeText={setName}
         maxLength={30}
         placeholder="اسم اللاعب"
@@ -714,8 +747,9 @@ export function AccountSection() {
             <Image source={resolveAvatarSource(partner)} style={styles.partnerAvatar} />
             <View style={styles.partnerInfo}>
               {isRenaming ? (
-                <TextInput
-                  value={renameDraft}
+                 <TextInput
+                   accessibilityLabel={`اسم الشريك ${partner.name}`}
+                   value={renameDraft}
                   onChangeText={setRenameDraft}
                   maxLength={30}
                   placeholder="الاسم الجديد"
@@ -754,14 +788,14 @@ export function AccountSection() {
                         <Text style={styles.partnerActionText}>إيقاف</Text>
                       </TouchableOpacity>
                     ) : (
-                      <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`العب مع ${partner.name}`} hitSlop={TOUCH_SLOP} onPress={() => playWithPartner(partner.id)} style={[styles.partnerAction, styles.partnerActionPrimary]}>
-                        <Text style={styles.partnerActionText}>العب معه</Text>
+                       <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`تفعيل ${partner.name} كشريك`} hitSlop={TOUCH_SLOP} onPress={() => playWithPartner(partner.id)} style={[styles.partnerAction, styles.partnerActionPrimary]}>
+                         <Text style={styles.partnerActionText}>تفعيل كشريك</Text>
                       </TouchableOpacity>
                     )}
                     <TouchableOpacity
                       activeOpacity={0.82}
                       accessibilityRole="button"
-                      accessibilityLabel="إعادة تسمية"
+                       accessibilityLabel={`إعادة تسمية ${partner.name}`}
                       hitSlop={TOUCH_SLOP}
                       onPress={() => {
                         setRenameDraft(partner.name);
@@ -769,9 +803,9 @@ export function AccountSection() {
                       }}
                       style={styles.partnerAction}
                     >
-                      <Text style={styles.partnerActionText}>تسمية</Text>
+                       <Text style={styles.partnerActionText}>إعادة تسمية</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حذف الشريك" hitSlop={TOUCH_SLOP} onPress={() => setConfirmingDeleteId(partner.id)} style={styles.partnerAction}>
+                     <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`حذف الشريك ${partner.name}`} hitSlop={TOUCH_SLOP} onPress={() => setConfirmingDeleteId(partner.id)} style={styles.partnerAction}>
                       <Text style={styles.partnerActionText}>حذف</Text>
                     </TouchableOpacity>
                   </>
@@ -794,8 +828,9 @@ export function AccountSection() {
           onNotice={setNotice}
         />
       </View>
-      <TextInput
-        value={partnerName}
+       <TextInput
+         accessibilityLabel="اسم الشريك الجديد"
+         value={partnerName}
         onChangeText={setPartnerName}
         maxLength={30}
         placeholder="اسم الشريك الجديد"
@@ -874,11 +909,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Choice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
-    <TouchableOpacity
-      activeOpacity={0.82}
-      onPress={onPress}
-      style={[styles.choice, active && styles.choiceActive]}
-    >
+     <TouchableOpacity
+       accessibilityRole="radio"
+       accessibilityState={{ selected: active }}
+       accessibilityLabel={label}
+       activeOpacity={0.82}
+       onPress={onPress}
+       style={[styles.choice, active && styles.choiceActive]}
+     >
       <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
     </TouchableOpacity>
   );
@@ -887,8 +925,9 @@ function Choice({ label, active, onPress }: { label: string; active: boolean; on
 function CardBackChoice({ value, label, active, onPress }: { value: CardBackPattern; label: string; active: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={`نقش ظهر البطاقات ${label}`}
+       accessibilityRole="radio"
+       accessibilityState={{ selected: active }}
+       accessibilityLabel={`نقش ظهر البطاقات ${label}`}
       activeOpacity={0.82}
       onPress={onPress}
       style={[styles.patternChoice, active && styles.patternChoiceActive]}
@@ -918,8 +957,9 @@ function OpponentPersonaPicker({ seat, value, onSelect }: { seat: 1 | 2 | 3; val
         {AVAILABLE_AI_PERSONAS.map((option) => (
           <TouchableOpacity
             key={option.id}
-            accessibilityRole="button"
-            accessibilityLabel={`اختيار شخصية ${option.name}`}
+             accessibilityRole="radio"
+             accessibilityState={{ selected: value === option.id }}
+             accessibilityLabel={`اختيار شخصية ${option.name}`}
             activeOpacity={0.82}
             onPress={() => onSelect(option.id)}
             style={[styles.personaOption, value === option.id && styles.personaOptionActive]}
@@ -937,9 +977,11 @@ function OpponentPersonaPicker({ seat, value, onSelect }: { seat: 1 | 2 | 3; val
 function ToggleRow({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: (value: boolean) => void }) {
   return (
     <View style={styles.toggleRow}>
-      <Switch
-        value={value}
-        onValueChange={onChange}
+       <Switch
+         accessibilityLabel={label}
+         accessibilityHint={description}
+         value={value}
+         onValueChange={onChange}
         trackColor={{ false: "#365A4C", true: "#D39F28" }}
         thumbColor={SWITCH_THUMB_COLOR}
       />
@@ -980,11 +1022,11 @@ function DiagnosticPanel() {
   };
   return (
     <Section title="التشخيص">
-      <Text style={styles.curveDescription}>
-        يحفظ هذا السجل الأخطاء ومعلومات الإصدار والمنصة فقط. لا يتضمن أوراق اللاعبين أو رموز الغرفة أو مفاتيح الاتصال.
-      </Text>
+        <Text style={styles.curveDescription}>
+          يحفظ هذا السجل الأخطاء وقياسات الأداء ومعلومات الإصدار والمنصة فقط. لا يتضمن أوراق اللاعبين أو رموز الغرفة أو مفاتيح الاتصال.
+        </Text>
       <Text style={diagnosticStyles.status}>
-        {entries.length === 0 ? "لا توجد أخطاء محفوظة." : `${entries.length} سجل محفوظ`}
+        {entries.length === 0 ? "لا توجد سجلات محفوظة." : `${entries.length} سجل محفوظ`}
       </Text>
       {latest && (
         <Text selectable style={diagnosticStyles.latest}>
@@ -1005,16 +1047,16 @@ function DiagnosticPanel() {
 }
 
 function DataResetSection() {
+  const { resetLocalData } = useGame();
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   // تأكيد داخلي: نوافذ النظام المنبثقة لا تظهر على متصفح الهاتف
   const executeReset = () => {
     void (async () => {
       try {
-        await clearAllGameData();
-        clearPersonaGenomeOverrides();
+        await resetLocalData();
         setConfirming(false);
-        setNotice("تم التصفير. أعد تحميل اللعبة لبدء حالة جديدة تمامًا.");
+        setNotice("تم تصفير البيانات المحلية. لن يُمس حسابك أو بياناتك السحابية.");
       } catch {
         setNotice("تعذر التصفير على هذا الجهاز.");
       }
@@ -1023,7 +1065,7 @@ function DataResetSection() {
   return (
     <Section title="تصفير البيانات">
       <Text style={styles.curveDescription}>
-        يحذف كل بيانات طرنيب من هذا الجهاز: المباراة والإعدادات والإحصاءات وتطور الشخصيات.
+         يحذف المباراة والإعدادات والإحصاءات وتطور الشخصيات والتشخيص وذاكرة الأسلوب وسجل الشراكة والشركاء المخصصين من هذا الجهاز. لا يحذف الحساب أو البيانات السحابية.
       </Text>
       {confirming ? (
         <>

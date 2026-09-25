@@ -7,6 +7,19 @@ const MATCH_KEY = "tarneeb.match.v1";
 const SETTINGS_KEY = "tarneeb.settings.v1";
 export const STATS_KEY = "tarneeb.stats.v1";
 export const EVOLVED_PERSONAS_KEY = "tarneeb.evolvedPersonas.v1";
+const PROFILE_KEY = "tarneeb.playerProfile.v1";
+const CUSTOM_PARTNERS_KEY = "tarneeb.customPartners.v1";
+export const LOCAL_GAME_DATA_KEYS = [
+  MATCH_KEY,
+  SETTINGS_KEY,
+  STATS_KEY,
+  EVOLVED_PERSONAS_KEY,
+  "tarneeb.diagnostics.v1",
+  "tarneeb.playStyleMemory.v1",
+  "tarneeb.partnershipLedger.v1",
+  PROFILE_KEY,
+  CUSTOM_PARTNERS_KEY,
+] as const;
 
 export async function loadStoredMatch(): Promise<MatchState | null> {
   try {
@@ -82,11 +95,42 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const storedPersonas = parsed.opponentPersonas;
     const personaFor = (seat: 1 | 2 | 3) => storedPersonas?.[seat] && storedPersonas[seat] in AI_PERSONAS ? storedPersonas[seat] : DEFAULT_OPPONENT_PERSONAS[seat];
     const opponentPersonas = { 1: personaFor(1), 2: personaFor(2), 3: personaFor(3) };
+    const targetScore = parsed.targetScore === 41 || parsed.targetScore === 61 ? parsed.targetScore : 31;
+    const hapticsEnabled = typeof parsed.hapticsEnabled === "boolean" ? parsed.hapticsEnabled : true;
+    const soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
+    const showStrengthIndicator = typeof parsed.showStrengthIndicator === "boolean" ? parsed.showStrengthIndicator : false;
+    const cardFanCurve = parsed.cardFanCurve === "gentle" || parsed.cardFanCurve === "deep" ? parsed.cardFanCurve : "balanced";
+    const cardBackPattern = parsed.cardBackPattern === "navy" || parsed.cardBackPattern === "emerald" ? parsed.cardBackPattern : "royal";
+    const tableTextSize = parsed.tableTextSize === "large" ? parsed.tableTextSize : "normal";
+    const opponentCardDensity = parsed.opponentCardDensity === "compact" || parsed.opponentCardDensity === "spacious" ? parsed.opponentCardDensity : "balanced";
+    const turnTimerSeconds = parsed.turnTimerSeconds === 30 || parsed.turnTimerSeconds === 45 || parsed.turnTimerSeconds === 60 ? parsed.turnTimerSeconds : 0;
     const activePartnerId = typeof parsed.activePartnerId === "string" && parsed.activePartnerId.length > 0
       ? parsed.activePartnerId
       : null;
     const opponentSelectionMode = parsed.opponentSelectionMode === "custom" ? "custom" : "random";
-    return { ...parsed, aiLevel, aiStyle, tableTheme, cardFaceTheme, soundProfile, animationSpeed, showOpponentProfileCards, showTranscriptButton, opponentPersonas, activePartnerId, opponentSelectionMode };
+    return {
+      ...parsed,
+      targetScore,
+      aiLevel,
+      aiStyle,
+      hapticsEnabled,
+      soundEnabled,
+      showStrengthIndicator,
+      cardFanCurve,
+      cardBackPattern,
+      tableTextSize,
+      opponentCardDensity,
+      turnTimerSeconds,
+      tableTheme,
+      cardFaceTheme,
+      soundProfile,
+      animationSpeed,
+      showOpponentProfileCards,
+      showTranscriptButton,
+      opponentPersonas,
+      activePartnerId,
+      opponentSelectionMode,
+    };
   } catch {
     return null;
   }
@@ -131,18 +175,15 @@ export async function clearStoredStats(): Promise<void> {
   }
 }
 
-/** تصفير شامل: مباراة + إعدادات + إحصاءات + جينومات متطورة (حالة تثبيت جديد). */
+/** تصفير شامل: كل بيانات اللعب المحلية، مع إبقاء الحساب والسحابة. */
 export async function clearAllGameData(): Promise<void> {
   try {
-    await AsyncStorage.multiRemove([MATCH_KEY, SETTINGS_KEY, STATS_KEY, EVOLVED_PERSONAS_KEY, PROFILE_KEY, CUSTOM_PARTNERS_KEY]);
+    await AsyncStorage.multiRemove([...LOCAL_GAME_DATA_KEYS]);
   } catch {
     // يُبلَّغ الفشل من الواجهة عند الحاجة بدل كتمه هنا.
     throw new Error("clearAllGameData failed");
   }
 }
-
-const PROFILE_KEY = "tarneeb.playerProfile.v1";
-const CUSTOM_PARTNERS_KEY = "tarneeb.customPartners.v1";
 
 export interface PlayerProfileData {
   name: string;
