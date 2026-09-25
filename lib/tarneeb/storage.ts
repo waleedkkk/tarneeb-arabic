@@ -100,6 +100,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
     const showStrengthIndicator = typeof parsed.showStrengthIndicator === "boolean" ? parsed.showStrengthIndicator : false;
     const cardFanCurve = parsed.cardFanCurve === "gentle" || parsed.cardFanCurve === "deep" ? parsed.cardFanCurve : "balanced";
+    const fontTheme = parsed.fontTheme === "plex" || parsed.fontTheme === "noto" || parsed.fontTheme === "plex-cairo" ? parsed.fontTheme : "plex-cairo";
     const cardBackPattern = parsed.cardBackPattern === "navy" || parsed.cardBackPattern === "emerald" ? parsed.cardBackPattern : "royal";
     const tableTextSize = parsed.tableTextSize === "large" ? parsed.tableTextSize : "normal";
     const opponentCardDensity = parsed.opponentCardDensity === "compact" || parsed.opponentCardDensity === "spacious" ? parsed.opponentCardDensity : "balanced";
@@ -117,6 +118,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       soundEnabled,
       showStrengthIndicator,
       cardFanCurve,
+      fontTheme,
       cardBackPattern,
       tableTextSize,
       opponentCardDensity,

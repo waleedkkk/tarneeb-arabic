@@ -118,7 +118,7 @@ describe("نهائية المباراة المكتملة (BUG-06)", () => {
   it("المكتملة ترفض الجولة التالية وتجمد النتيجة والفائز", () => {
     const session = freshSession();
     let guard = 0;
-    while (session.state.status !== "completed" && guard++ < 15) {
+    while (session.state.status !== "completed" && guard++ < 60) {
       if (session.state.phase === "roundResult") {
         const advanced = session.handleIntent(0, { type: "nextRound" }, `nr-${guard}`, HOST);
         expect(advanced.success).toBe(true);

@@ -343,7 +343,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               <Text style={styles.emoteButtonText}>{isChatMuted ? "🔇" : "🔊"}</Text>
             </TouchableOpacity>
             <View style={styles.cardCountPill}>
-              <Text style={styles.cardCountText}>لمم {tricksBySeat[0]}</Text>
+               <Text style={styles.cardCountText}>{tricksBySeat[0]}</Text>
             </View>
             <TurnTimerBadge />
           </View>
@@ -575,7 +575,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           </Text>
         </View>
         <View style={styles.cardCountPill}>
-          <Text style={styles.cardCountText}>لمم {tricksWon}</Text>
+           <Text style={styles.cardCountText}>{tricksWon}</Text>
         </View>
       </View>
 

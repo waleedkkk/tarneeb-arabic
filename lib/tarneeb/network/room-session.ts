@@ -1,0 +1,309 @@
+import {
+  advanceTrick,
+  createHomeState,
+  createNetworkRound,
+  playCard,
+  selectTrump,
+  submitBid,
+} from "../engine";
+import { stateForViewer } from "../local-room-utils";
+import {
+  canStartFlexibleRoom,
+  createFlexibleLobby,
+  partnerSeat,
+  toNetworkPlayerConfig,
+  virtualMember,
+} from "../local-room-plan";
+import {
+  makeRoomEnvelope,
+  type RoomEnvelope,
+  type RoomMessage,
+  type RoomRole,
+} from "./protocol-v2";
+import type { RoomTransport, RoomTransportHandlers, RoomTransportStatus } from "./room-transport";
+import { IntentPayloadSchema, MatchStateSchema, type IntentPayload } from "../network-protocol";
+import type { LocalRoomMember, MatchState, Seat } from "../types";
+
+export interface RoomSessionOptions {
+  roomId: string;
+  peerId: string;
+  role: RoomRole;
+  playerName: string;
+  transport: RoomTransport;
+  localSeat?: Seat;
+  initialMembers?: LocalRoomMember[];
+  onMembersChange?: (members: LocalRoomMember[]) => void;
+  onStateChange?: (state: MatchState) => void;
+  onStatusChange?: (status: "active" | "ended") => void;
+  onTransportStatusChange?: (status: RoomTransportStatus) => void;
+  onError?: (message: string) => void;
+}
+
+export class RoomSession {
+  readonly roomId: string;
+  readonly peerId: string;
+  readonly role: RoomRole;
+  readonly transport: RoomTransport;
+
+  private readonly playerName: string;
+  private readonly options: RoomSessionOptions;
+  private readonly peerSeats = new Map<string, Seat>();
+  private members: LocalRoomMember[];
+  private localSeat: Seat;
+  private state: MatchState;
+  private sequence = 0;
+  private started = false;
+  private closed = false;
+
+  constructor(options: RoomSessionOptions) {
+    this.options = options;
+    this.roomId = options.roomId;
+    this.peerId = options.peerId;
+    this.role = options.role;
+    this.transport = options.transport;
+    this.playerName = options.playerName.trim() || "لاعب";
+    this.localSeat = options.localSeat ?? (options.role === "host" ? 0 : 1);
+    this.members = options.initialMembers ? [...options.initialMembers] : createFlexibleLobby(this.playerName);
+    this.state = createHomeState({ matchId: `match-${options.roomId}` });
+    this.state.matchMode = "localRoom";
+    this.state.roomId = options.roomId;
+  }
+
+  get currentState(): MatchState {
+    return this.state;
+  }
+
+  get currentMembers(): LocalRoomMember[] {
+    return [...this.members].sort((left, right) => left.seat - right.seat);
+  }
+
+  get localPlayerSeat(): Seat {
+    return this.localSeat;
+  }
+
+  async connect(beforeTransportConnect?: () => Promise<void>): Promise<void> {
+    this.closed = false;
+    this.transport.setHandlers(this.handlers());
+    if (beforeTransportConnect) await beforeTransportConnect();
+    await this.transport.connect();
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.options.onStatusChange?.("ended");
+    this.transport.close();
+  }
+
+  sendIntent(requestId: string, intent: unknown): boolean {
+    const parsed = IntentPayloadSchema.safeParse(intent);
+    if (!parsed.success) {
+      this.options.onError?.("Invalid room intent");
+      return false;
+    }
+    if (this.role === "host") {
+      this.handleIntent(this.localSeat, parsed.data);
+      return true;
+    }
+    return this.send({
+      type: "intent",
+      requestId,
+      intent: parsed.data,
+    });
+  }
+
+  startMatch(): boolean {
+    if (this.role !== "host" || this.started || !canStartFlexibleRoom(this.members)) return false;
+    this.state = createNetworkRound(this.state, toNetworkPlayerConfig(this.members), true, {
+      roomId: this.roomId,
+      matchId: this.state.matchId,
+    });
+    this.started = true;
+    this.options.onStatusChange?.("active");
+    this.broadcastState();
+    this.options.onStateChange?.(this.state);
+    return true;
+  }
+
+  setVirtualPersona(seat: Seat, personaId: NonNullable<LocalRoomMember["personaId"]>): boolean {
+    if (this.role !== "host" || this.state.phase !== "home") return false;
+    const member = this.members.find((item) => item.seat === seat);
+    if (!member || !member.isVirtual) return false;
+    this.members = this.members.map((item) => item.seat === seat ? { ...item, personaId } : item);
+    this.publishMembers();
+    return true;
+  }
+
+  private handlers(): RoomTransportHandlers {
+    return {
+      onReady: () => {
+        if (this.role === "guest" && !this.transport.managesHandshake) {
+          this.send({ type: "hello", role: "guest", name: this.playerName, peerId: this.peerId });
+        }
+      },
+      onPeerReady: (peer) => {
+        if (this.role === "host") this.sendTo(peer.id, { type: "hello", role: "host", name: this.playerName, peerId: this.peerId });
+      },
+      onPeerLeave: (peer) => {
+        if (this.role === "guest") {
+          this.options.onError?.("HOST_CLOSED");
+          return;
+        }
+        const seat = this.peerSeats.get(peer.id);
+        if (seat === undefined) return;
+        this.peerSeats.delete(peer.id);
+        const member = this.members.find((item) => item.seat === seat);
+        if (!member) return;
+        this.members = this.members.map((item) => item.seat === seat ? virtualMember(seat, item.personaId) : item);
+        this.publishMembers();
+      },
+      onMessage: (message) => this.receive(message),
+      onError: (error) => this.options.onError?.(error.message),
+      onStatus: (status) => this.options.onTransportStatusChange?.(status),
+    };
+  }
+
+  private receive(envelope: RoomEnvelope): void {
+    if (this.closed || envelope.roomId !== this.roomId || envelope.senderId === this.peerId) return;
+    const message = envelope.message;
+    if (this.role === "host") {
+      this.receiveHostMessage(envelope.senderId, message);
+    } else {
+      this.receiveGuestMessage(message);
+    }
+  }
+
+  private receiveHostMessage(senderId: string, message: RoomMessage): void {
+    if (message.type === "hello" && message.peerId === senderId) {
+      const knownSeat = this.peerSeats.get(senderId);
+      const seat = knownSeat ?? this.availableSeat();
+      if (seat === null) return;
+      this.peerSeats.set(senderId, seat);
+      this.members = this.members.map((member) => member.seat === seat
+        ? { seat, name: message.name, connected: true, isVirtual: false }
+        : member);
+      this.publishMembers();
+      this.sendTo(senderId, { type: "welcome", peerId: this.peerId, role: "host", seat });
+      if (this.started) this.sendStateTo(senderId);
+      return;
+    }
+    if (message.type === "intent") {
+      const seat = this.peerSeats.get(senderId);
+      if (seat !== undefined) this.handleIntent(seat, message.intent);
+    }
+  }
+
+  private receiveGuestMessage(message: RoomMessage): void {
+    if (message.type === "welcome") {
+      this.localSeat = message.seat;
+      this.options.onStateChange?.(this.state);
+      return;
+    }
+    if (message.type === "room_state") {
+      this.members = message.members.map((member) => ({ ...member }));
+      this.options.onMembersChange?.(this.currentMembers);
+      return;
+    }
+    if (message.type === "game_state") {
+      const parsed = MatchStateSchema.safeParse(message.state);
+      if (!parsed.success) {
+        this.options.onError?.("Invalid game state received");
+        return;
+      }
+      this.state = parsed.data;
+      this.started = this.state.phase !== "home";
+      this.options.onStateChange?.(this.state);
+    }
+  }
+
+  private availableSeat(): Seat | null {
+    const member = this.members.find((item) => item.isVirtual);
+    return member?.seat ?? null;
+  }
+
+  private handleIntent(seat: Seat, intent: IntentPayload): void {
+    let nextState = this.state;
+    switch (intent.type) {
+      case "ready":
+        if (seat === 0) this.startMatch();
+        return;
+      case "bid":
+        nextState = submitBid(this.state, seat, intent.bid);
+        break;
+      case "trump":
+        nextState = selectTrump(this.state, seat, intent.suit);
+        break;
+      case "playCard":
+        nextState = playCard(this.state, seat, intent.cardId);
+        break;
+      case "nextTrick":
+        if (seat === 0) nextState = advanceTrick(this.state);
+        break;
+      case "nextRound":
+        if (seat === 0) {
+          nextState = createNetworkRound(this.state, toNetworkPlayerConfig(this.members), false, {
+            roomId: this.roomId,
+            matchId: this.state.matchId,
+          });
+        }
+        break;
+      case "virtualPersona": {
+        if (this.state.phase !== "home") return;
+        const virtualSeat = partnerSeat(seat);
+        const member = this.members.find((item) => item.seat === virtualSeat);
+        if (!member?.isVirtual) return;
+        this.members = this.members.map((item) => item.seat === virtualSeat ? virtualMember(virtualSeat, intent.personaId) : item);
+        this.publishMembers();
+        return;
+      }
+    }
+    if (nextState === this.state) return;
+    this.state = nextState;
+    this.started = this.state.phase !== "home";
+    this.broadcastState();
+    this.options.onStateChange?.(this.state);
+  }
+
+  private publishMembers(): void {
+    this.options.onMembersChange?.(this.currentMembers);
+    this.send({
+      type: "room_state",
+      sequence: this.state.sequence,
+      members: this.members,
+      canStart: canStartFlexibleRoom(this.members),
+    });
+  }
+
+  private broadcastState(): void {
+    if (!this.started) return;
+    for (const peerId of this.peerSeats.keys()) this.sendStateTo(peerId);
+  }
+
+  private sendStateTo(peerId: string): void {
+    if (!this.started) return;
+    const seat = this.peerSeats.get(peerId);
+    if (seat === undefined) return;
+    this.sendTo(peerId, {
+      type: "game_state",
+      sequence: this.state.sequence,
+      state: stateForViewer(this.state, seat),
+    });
+  }
+
+  private send(message: RoomMessage): boolean {
+    return this.transport.send(this.envelope(message));
+  }
+
+  private sendTo(peerId: string, message: RoomMessage): boolean {
+    const envelope = this.envelope(message);
+    return this.transport.sendTo ? this.transport.sendTo(peerId, envelope) : this.transport.send(envelope);
+  }
+
+  private envelope(message: RoomMessage): RoomEnvelope {
+    return makeRoomEnvelope(this.roomId, this.peerId, this.sequence++, message);
+  }
+}
+
+export function createRoomSession(options: RoomSessionOptions): RoomSession {
+  return new RoomSession(options);
+}

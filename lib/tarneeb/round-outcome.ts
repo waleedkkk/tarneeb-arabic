@@ -44,15 +44,15 @@ export function determineRoundOutcome(params: {
       return {
         isWin: true,
         title: "حققتم الطلب بنجاح! 👏",
-        subtitle: `التزمتم بالطلب (${bid}) وحصدتم ${roundTricks[0]} لمم مقابل ${roundTricks[1]} للخصم.`,
+        subtitle: `طلبكم (${bid}) وحصدتم ${roundTricks[0]} لطوش مقابل ${roundTricks[1]} للخصم.`,
         badge: "✨",
         badgeText: "طلب ناجح",
       };
     } else {
       return {
         isWin: false,
-        title: "للأسف، تعثر الطلب! 💔",
-        subtitle: `كان المطلوب ${bid} لمم وحصلتم على ${roundTricks[0]} فقط، وخُصمت قيمة الطلب.`,
+        title: "للأسف، خسر الطلب! 💔",
+        subtitle: `كان المطلوب ${bid} لطوش وحصلتم على ${roundTricks[0]} فقط، وخُصمت قيمة الطلب.`,
         badge: "⚠️",
         badgeText: "طلب خاسر",
       };
@@ -63,8 +63,8 @@ export function determineRoundOutcome(params: {
   if (madeContract) {
     return {
       isWin: false,
-      title: "نجح الخصم في تحقيق طلبه!",
-      subtitle: `حقق الخصم طلبه (${bid}) بعد حصد ${roundTricks[1]} لمم مقابل ${roundTricks[0]} لفريقكم.`,
+       title: "نجح الخصم في طلبه!",
+       subtitle: `طلب الخصم (${bid}) وحصد ${roundTricks[1]} لطوش مقابل ${roundTricks[0]} لفريقكم.`,
       badge: "🛡️",
       badgeText: "كسب الخصم",
     };
@@ -72,7 +72,7 @@ export function determineRoundOutcome(params: {
     return {
       isWin: true,
       title: "كسرتم طلب الخصم! 🎯",
-      subtitle: `فشل الخصم في تحقيق طلبه (${bid}) بعد أن انتزعتم ${roundTricks[0]} لمم وخسر نقاطه!`,
+      subtitle: `فشل الخصم في تحقيق طلبه (${bid}) بعد أن انتزعتم ${roundTricks[0]} لطوش وخسر نقاطه!`,
       badge: "🔥",
       badgeText: "كسر الطلب",
     };

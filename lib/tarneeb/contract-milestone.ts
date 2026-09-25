@@ -30,13 +30,13 @@ export function getContractMilestone(params: {
 
   if (tricksWon[bidderTeam] >= bid) {
     return bidderTeam === 0
-      ? { kind: "own-secured", isGood: true, title: "ضمنتم الطلب! 👏", subtitle: `جمعتم ${tricksWon[0]} لمّة — الباقي زيادة في النقاط!` }
-      : { kind: "opponent-secured", isGood: false, title: "الخصم ضمن طلبه!", subtitle: `جمع الخصم ${tricksWon[1]} لمّة وحسم العقد.` };
+       ? { kind: "own-secured", isGood: true, title: "ضمنتم الطلب! 👏", subtitle: `جمعتم ${tricksWon[0]} لطش — الباقي زيادة في النقاط!` }
+       : { kind: "opponent-secured", isGood: false, title: "الخصم ضمن طلبه!", subtitle: `جمع الخصم ${tricksWon[1]} لطش وحسم العقد.` };
   }
   if (tricksWon[opponentTeam] >= breakThreshold) {
     return bidderTeam === 0
-      ? { kind: "own-broken", isGood: false, title: "تعثر طلبكم! 💔", subtitle: `جمع الخصم ${tricksWon[1]} لمّة وكسر العقد.` }
-      : { kind: "opponent-broken", isGood: true, title: "كسرتم طلب الخصم! 🎯", subtitle: `جمعتم ${tricksWon[0]} لمّة — طلبه سقط رسميًا!` };
+       ? { kind: "own-broken", isGood: false, title: "خسر طلبكم! 💔", subtitle: `جمع الخصم ${tricksWon[1]} لطش وكسر العقد.` }
+       : { kind: "opponent-broken", isGood: true, title: "كسرتم طلب الخصم! 🎯", subtitle: `جمعتم ${tricksWon[0]} لطش — طلبه سقط رسميًا!` };
   }
   return null;
 }

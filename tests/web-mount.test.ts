@@ -25,7 +25,7 @@ describe("بوابة تركيب الويب (منع hydration #419)", () => {
     // التركيب يفتح البوابة.
     expect(src).toContain("setWebMounted(true)");
     // البوابة قبل أي مزوّد/شجرة.
-    const gateIndex = src.indexOf("if (!resolveWebMountGate(Platform.OS, webMounted)) return null;");
+    const gateIndex = src.indexOf("!resolveWebMountGate(Platform.OS, webMounted)");
     expect(gateIndex).toBeGreaterThan(-1);
     expect(gateIndex).toBeLessThan(src.indexOf("<GestureHandlerRootView"));
     const html = readFileSync(join(process.cwd(), "app/+html.tsx"), "utf8");

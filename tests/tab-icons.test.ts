@@ -45,7 +45,7 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
 
   it("شاشة حسابي تجمع البروفايل والشركاء وإحصاءات التطور", () => {
     const screen = source("app/(tabs)/account.tsx");
-    for (const text of ["ProfileHero", "AccountManagementSection", "EvolutionSection", "formatEvolutionSummary", "AVAILABLE_AI_PERSONAS", "ActivePartnerCard", "لا يوجد شريك نشط", "AnimatedNumber", "FitnessBar", "TitlePickerSheet", "useReduceMotion", "avatarFrame"]) {
+    for (const text of ["ProfileHero", "AccountManagementSection", "EvolutionSection", "formatEvolutionSummary", "AVAILABLE_AI_PERSONAS", "ActivePartnerCard", "المقعد الثاني فارغ", "نبض المسيرة", "AnimatedNumber", "FitnessBar", "TitlePickerSheet", "useReduceMotion", "avatarFrame"]) {
       expect(screen).toContain(text);
     }
     const management = source("components/account/account-management-section.tsx");

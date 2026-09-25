@@ -12,9 +12,9 @@ describe("نظام التصميم المركزي", () => {
     expect(APP_COLORS.gold).toBe("#E3B341");
     expect(APP_COLORS.cream).toBe("#FFF8E7");
     expect(APP_COLORS.ink).toBe("#0E3B2E");
-    expect(APP_FONTS.regular).toBe("NotoSansArabic_400Regular");
-    expect(APP_FONTS.bold).toBe("NotoSansArabic_700Bold");
-    expect(APP_FONTS.extraBold).toBe("NotoSansArabic_800ExtraBold");
+    expect(APP_FONTS.regular).toBe("IBMPlexSansArabic_400Regular");
+    expect(APP_FONTS.bold).toBe("IBMPlexSansArabic_700Bold");
+    expect(APP_FONTS.extraBold).toBe("Cairo_800ExtraBold");
     expect(TOUCH_SLOP).toMatchObject({ top: 10, bottom: 10, left: 10, right: 10 });
   });
 
@@ -39,7 +39,7 @@ describe("نظام التصميم المركزي", () => {
     ]) {
       expect(source(file)).toContain("SectionCard");
     }
-    expect(source("app/(tabs)/account.tsx")).toContain("العب جولة كاملة أولًا");
+    expect(source("app/(tabs)/account.tsx")).toContain("أكمل أول جولة");
   });
 });
     const offenders: string[] = [];

@@ -3,6 +3,7 @@
  * على الداكن) وعائلات الخط العربي المدمجة. استخدم هذه التوكن بدل القيم
  * الحرفية المباشرة في الأنماط.
  */
+import { currentAppFontFamilies } from "./font-theme";
 
 export const APP_COLORS = {
   gold: "#E3B341",
@@ -27,12 +28,18 @@ export const APP_COLORS = {
 
 export type AppColorName = keyof typeof APP_COLORS;
 
-/** عائلات Noto Sans Arabic المدمجة (تعمل دون إنترنت بعد تثبيت الحزمة). */
+/** عائلات الخط العربي المدمجة حسب اختيار المستخدم (تعمل دون إنترنت بعد تثبيت الحزمة). */
 export const APP_FONTS = {
-  regular: "NotoSansArabic_400Regular",
-  bold: "NotoSansArabic_700Bold",
-  extraBold: "NotoSansArabic_800ExtraBold",
-} as const;
+  get regular() {
+    return currentAppFontFamilies().regular;
+  },
+  get bold() {
+    return currentAppFontFamilies().bold;
+  },
+  get extraBold() {
+    return currentAppFontFamilies().extraBold;
+  },
+};
 
 /** حد اللمس الأدنى (44pt) وهامش توسيع للأزرار الأيقونية الصغيرة. */
 export const TOUCH_SLOP = { top: 10, bottom: 10, left: 10, right: 10 } as const;

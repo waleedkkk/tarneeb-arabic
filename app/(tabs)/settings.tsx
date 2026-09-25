@@ -1,6 +1,6 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useEffect, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,6 +12,8 @@ import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
 import { AVAILABLE_AI_PERSONAS, getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
+import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
+import { saveStoredSettings } from "@/lib/tarneeb/storage";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TableTheme, TurnTimerSeconds } from "@/lib/tarneeb/types";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
@@ -22,14 +24,15 @@ type SettingsTabId = "game" | "appearance" | "audio" | "advanced";
 interface SettingsTabConfig {
   id: SettingsTabId;
   label: string;
+  description: string;
   icon: TabIconName;
 }
 
 const SETTINGS_TABS: SettingsTabConfig[] = [
-  { id: "game", label: "اللعب والخصوم", icon: "people" },
-  { id: "appearance", label: "المظهر والطاولة", icon: "image" },
-  { id: "audio", label: "الصوت والحركة", icon: "sound" },
-  { id: "advanced", label: "متقدم والنظام", icon: "sliders" },
+  { id: "game", label: "اللعب والخصوم", description: "القواعد والتشكيل قبل الجولة", icon: "people" },
+  { id: "appearance", label: "المظهر والطاولة", description: "هوية البصرية وقراءة الأوراق", icon: "image" },
+  { id: "audio", label: "الصوت والحركة", description: "إيقاع التجربة وردود الفعل", icon: "sound" },
+  { id: "advanced", label: "متقدم والنظام", description: "التشخيص والبيانات والتحكم", icon: "sliders" },
 ];
 
 const CARD_FAN_CURVES: { value: CardFanCurve; label: string }[] = [
@@ -94,6 +97,7 @@ export default function SettingsScreen() {
   const activePartner = getCustomPersona(settings.activePartnerId);
   const resetSettings = () => updateSettings({ ...DEFAULT_SETTINGS });
   const [activeTab, setActiveTab] = useState<SettingsTabId>("game");
+  const activeTabConfig = SETTINGS_TABS.find((tab) => tab.id === activeTab);
 
   const selectOpponentPersona = (seat: 1 | 2 | 3, personaId: AiPersonaId) => {
     const current = settings.opponentPersonas;
@@ -106,44 +110,48 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
       <View style={styles.header}>
-        <Text style={styles.title}>الإعدادات</Text>
-        <Text style={styles.subtitle}>خصص النسخة المحلية من طرنيب بما يناسب جلستك.</Text>
-
-        {/* شريط التبويبات العلوي */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabBar}
-        >
+        <View style={styles.headerTopLine}>
+          <View>
+            <Text style={styles.title}>الإعدادات</Text>
+            <Text style={styles.subtitle}>مركز تحكم واحد لجلستك.</Text>
+          </View>
+          <View style={styles.localStatus}><View style={styles.localStatusDot} /><Text style={styles.localStatusText}>محفوظ محليًا</Text></View>
+        </View>
+        <View style={styles.modeGrid}>
           {SETTINGS_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <TouchableOpacity
                 key={tab.id}
                 accessibilityRole="tab"
-                accessibilityLabel={`تبويب ${tab.label}`}
+                accessibilityLabel={`فتح ${tab.label}`}
                 accessibilityState={{ selected: isActive }}
                 activeOpacity={0.82}
                 onPress={() => setActiveTab(tab.id)}
-                style={[styles.tabButton, isActive && styles.tabButtonActive]}
+                style={[styles.modeCard, isActive && styles.modeCardActive]}
               >
-                <TabIcon name={tab.icon} size={18} color={isActive ? APP_COLORS.night : APP_COLORS.mint} />
-                <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                  {tab.label}
-                </Text>
+                <View style={[styles.modeIcon, isActive && styles.modeIconActive]}><TabIcon name={tab.icon} size={18} color={isActive ? APP_COLORS.night : APP_COLORS.goldPale} /></View>
+                <Text numberOfLines={2} style={[styles.modeLabel, isActive && styles.modeLabelActive]}>{tab.label}</Text>
+                {isActive && <View style={styles.modeActiveLine} />}
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </View>
       </View>
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}
       >
+        <View style={styles.workspaceHeader}>
+          <View><Text style={styles.workspaceKicker}>مساحة التحكم</Text><Text style={styles.workspaceTitle}>{activeTabConfig?.label}</Text></View>
+          <Text style={styles.workspaceHint}>{activeTabConfig?.description}</Text>
+        </View>
         {/* تبويب 1: اللعب والخصوم */}
         {activeTab === "game" && (
           <>
+            <SettingsSnapshot targetScore={settings.targetScore} mode={settings.opponentSelectionMode} timer={settings.turnTimerSeconds} />
             <Section title="هدف المباراة">
               <View style={styles.choiceRow}>
                 {([31, 41, 61] as const).map((score) => (
@@ -255,6 +263,8 @@ export default function SettingsScreen() {
         {/* تبويب 2: المظهر والطاولة */}
         {activeTab === "appearance" && (
           <>
+            <AppearancePreview tableTheme={settings.tableTheme} cardBackPattern={settings.cardBackPattern} tableTextSize={settings.tableTextSize} />
+            <FontThemeSection />
             <Section title="سطح الطاولة">
               <View style={styles.choiceRow}>
                 {TABLE_THEMES.map((theme) => (
@@ -448,6 +458,68 @@ export default function SettingsScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function SettingsSnapshot({ targetScore, mode, timer }: { targetScore: number; mode: "random" | "custom"; timer: TurnTimerSeconds }) {
+  return <View style={styles.snapshotGrid}><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{targetScore}</Text><Text style={styles.snapshotLabel}>هدف الجولة</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{mode === "random" ? "عشوائي" : "مختار"}</Text><Text style={styles.snapshotLabel}>التشكيل</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{timer === 0 ? "—" : `${timer}ث`}</Text><Text style={styles.snapshotLabel}>المؤقت</Text></View></View>;
+}
+
+function AppearancePreview({ tableTheme, cardBackPattern, tableTextSize }: { tableTheme: TableTheme; cardBackPattern: CardBackPattern; tableTextSize: TableTextSize }) {
+  const surface = tableTheme === "midnight" ? "#101A1B" : tableTheme === "sand" ? "#7C5C3B" : APP_COLORS.cardTable;
+  return <SectionCard title="معاينة سريعة" hint="هكذا ستبدو الطاولة في المباراة القادمة."><View style={[styles.previewSurface, { backgroundColor: surface }]}><View style={styles.previewHeader}><View><Text style={styles.previewTitle}>طرنيب</Text><Text style={styles.previewSubtitle}>معاينة {tableTextSize === "large" ? "كبيرة" : "عادية"}</Text></View><View style={styles.previewLive}><View style={styles.previewLiveDot} /><Text style={styles.previewLiveText}>معاينة</Text></View></View><View style={styles.previewTable}><View style={styles.previewCenter}><Text style={styles.previewCenterText}>13</Text><Text style={styles.previewCenterCaption}>لمّة</Text></View><View style={styles.previewCards}><CardBack compact pattern={cardBackPattern} /><CardBack compact pattern={cardBackPattern} /><CardBack compact pattern={cardBackPattern} /></View></View></View></SectionCard>;
+}
+
+function restartForFontChange() {
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined") window.location.reload();
+    return;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const restartModule = require("react-native-restart");
+    const restart = restartModule.default?.restart ?? restartModule.restart;
+    restart?.();
+  } catch {
+    return;
+  }
+}
+
+function FontThemeSection() {
+  const { settings, updateSettings } = useGame();
+  const [draft, setDraft] = useState<AppFontTheme>(settings.fontTheme);
+  const [applying, setApplying] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    setDraft(settings.fontTheme);
+  }, [settings.fontTheme]);
+  const apply = () => {
+    if (applying || draft === settings.fontTheme) return;
+    setApplying(true);
+    setNotice(null);
+    void (async () => {
+      try {
+        await saveStoredSettings({ ...settings, fontTheme: draft });
+        updateSettings({ fontTheme: draft });
+        restartForFontChange();
+      } catch {
+        setNotice("تعذر تطبيق الخط على هذا الجهاز.");
+      } finally {
+        setApplying(false);
+      }
+    })();
+  };
+  return (
+    <SectionCard title="خط اللعبة" hint="بلكس للنصوص وقاهرة للعناوين في الوضع الموصى به.">
+      <View style={styles.choiceRow}>
+        {FONT_THEMES.map((theme) => (
+          <Choice key={theme.value} label={theme.label} active={draft === theme.value} onPress={() => setDraft(theme.value)} />
+        ))}
+      </View>
+      <Text style={styles.curveDescription}>تطبيق الخط يعيد تشغيل التطبيق مرة واحدة حتى تُبنى كل الشاشات بالخط الجديد.</Text>
+      <DiagnosticAction label={applying ? "جارٍ التطبيق…" : draft === settings.fontTheme ? "الخط الحالي مطبق" : "تطبيق الخط وإعادة التشغيل"} disabled={applying || draft === settings.fontTheme} onPress={apply} />
+      {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
+    </SectionCard>
   );
 }
 
@@ -657,13 +729,25 @@ function DiagnosticAction({ label, destructive = false, disabled = false, onPres
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   header: {
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     paddingTop: 18,
-    paddingBottom: 12,
+    paddingBottom: 16,
     backgroundColor: APP_COLORS.ink,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,248,231,0.08)",
   },
+  headerTopLine: { flexDirection: arabicRow(), alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 },
+  localStatus: { minHeight: 30, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 9, borderRadius: 10, backgroundColor: "rgba(180,214,199,0.1)", borderWidth: 1, borderColor: "rgba(180,214,199,0.22)" },
+  localStatusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: APP_COLORS.mint },
+  localStatusText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
+  modeGrid: { flexDirection: arabicRow(), flexWrap: "nowrap", gap: 6 },
+  modeCard: { flex: 1, minWidth: 0, minHeight: 78, padding: 8, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.05)", borderWidth: 1, borderColor: "rgba(255,248,231,0.12)" },
+  modeCardActive: { backgroundColor: "rgba(227,179,65,0.15)", borderColor: APP_COLORS.gold },
+  modeIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.13)" },
+  modeIconActive: { backgroundColor: APP_COLORS.gold },
+  modeLabel: { color: APP_COLORS.cream, fontSize: 9, lineHeight: 12, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 4 },
+  modeLabelActive: { color: APP_COLORS.goldPale },
+  modeActiveLine: { position: "absolute", bottom: 0, right: 8, left: 8, height: 2, borderRadius: 1, backgroundColor: APP_COLORS.gold },
   title: { color: APP_COLORS.cream, fontSize: 29, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   subtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 19, textAlign: "right", marginTop: 3, marginBottom: 14, writingDirection: "rtl" },
   tabBar: {
@@ -701,7 +785,27 @@ const styles = StyleSheet.create({
     color: APP_COLORS.night,
     fontWeight: "900",
   },
-  content: { paddingHorizontal: 22, paddingTop: 6, paddingBottom: 40 },
+  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 },
+  workspaceHeader: { flexDirection: arabicRow(), alignItems: "flex-end", justifyContent: "space-between", marginBottom: 12 },
+  workspaceKicker: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
+  workspaceTitle: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
+  workspaceHint: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl" },
+  snapshotGrid: { flexDirection: arabicRow(), gap: 8, marginBottom: 14 },
+  snapshotItem: { flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", borderRadius: 15, backgroundColor: "rgba(227,179,65,0.11)", borderWidth: 1, borderColor: "rgba(227,179,65,0.28)" },
+  snapshotValue: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  snapshotLabel: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl", marginTop: 2 },
+  previewSurface: { minHeight: 168, borderRadius: 18, padding: 14, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,248,231,0.18)" },
+  previewHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between" },
+  previewTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  previewSubtitle: { color: APP_COLORS.mint, fontSize: 10, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
+  previewLive: { flexDirection: arabicRow(), alignItems: "center", gap: 5, paddingHorizontal: 8, minHeight: 26, borderRadius: 8, backgroundColor: "rgba(0,0,0,0.18)" },
+  previewLiveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: APP_COLORS.gold },
+  previewLiveText: { color: APP_COLORS.goldPale, fontSize: 9, fontWeight: "800", writingDirection: "rtl" },
+  previewTable: { flex: 1, minHeight: 92, marginTop: 12, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", justifyContent: "center" },
+  previewCenter: { width: 62, height: 62, borderRadius: 31, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: APP_COLORS.gold },
+  previewCenterText: { color: APP_COLORS.goldPale, fontSize: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
+  previewCenterCaption: { color: APP_COLORS.mint, fontSize: 9, writingDirection: "rtl" },
+  previewCards: { position: "absolute", bottom: 10, flexDirection: arabicRow(), gap: 6, opacity: 0.82 },
   section: { backgroundColor: APP_COLORS.pine, borderRadius: 20, padding: 16, marginTop: 14 },
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", fontFamily: APP_FONTS.bold, textAlign: "right", marginBottom: 13, writingDirection: "rtl" },
   choiceRow: { flexDirection: arabicRow(), gap: 8 },

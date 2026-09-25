@@ -90,7 +90,7 @@ interface GameContextValue {
   playNetworkCard: (playerId: Seat, cardId: string) => void;
   nextNetworkTrick: () => void;
   nextNetworkRound: () => void;
-  applyNetworkState: (state: MatchState) => void;
+  applyNetworkState: (state: MatchState, persist?: boolean) => void;
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -124,6 +124,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const evoTimingsRef = useRef<{ round: number; timings: { name: string; ms: number }[] } | null>(null);
   const pumpingRef = useRef(false);
   const persistencePausedRef = useRef(false);
+  const networkPersistenceRef = useRef(true);
   const drainEvolutionQueueRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
@@ -149,7 +150,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // فالكتابة الفورية المتتالية تحجب الخيط الرئيسي (خصوصًا localStorage
     // على الويب). التأخير 2s يجمع الحركات المتتابعة في كتابة واحدة مع
     // بقاء الاستئناف سليمًا — والخروج يمسح المفتاح (phase home).
-    if (!hydrated || persistencePausedRef.current) return;
+    if (!hydrated || persistencePausedRef.current || !networkPersistenceRef.current) return;
     const timer = setTimeout(() => {
       void saveStoredMatch(state);
     }, 2000);
@@ -419,6 +420,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       pendingTrump,
        startMatch: () => {
          if (!hydrated) return;
+         networkPersistenceRef.current = true;
          feedback();
         sounds.playShuffle();
         const personas = selectSoloPersonas(
@@ -453,14 +455,19 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         sounds.playShuffle();
         dispatch({ type: "NEXT_ROUND", personas: currentSoloPersonas(state.players, settings.opponentPersonas) });
       },
-      exitMatch: () => dispatch({ type: "EXIT" }),
+      exitMatch: () => {
+        networkPersistenceRef.current = true;
+        dispatch({ type: "EXIT" });
+      },
        updateSettings: (patch) => {
          feedback();
          setSettings(patch);
        },
        resetLocalData,
        startNetworkMatch: (playerConfig) => {
-        feedback("success");
+         networkPersistenceRef.current = true;
+         feedback("success");
+
         sounds.playShuffle();
          dispatch({ type: "START_NETWORK_MATCH", playerConfig, targetScore: settings.targetScore });
       },
@@ -486,7 +493,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         sounds.playShuffle();
         dispatch({ type: "NEXT_NETWORK_ROUND" });
       },
-      applyNetworkState: (nextState) => dispatch({ type: "NETWORK_STATE", state: nextState }),
+       applyNetworkState: (nextState, persist = true) => {
+         networkPersistenceRef.current = persist;
+         dispatch({ type: "NETWORK_STATE", state: nextState });
+       },
+
     }),
     [feedback, hydrated, resetLocalData, settings, sounds, state, pendingTrump],
   );

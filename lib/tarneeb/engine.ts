@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showOpponentProfileCards: true,
   showTranscriptButton: false,
   cardFanCurve: "balanced",
+  fontTheme: "plex-cairo",
   cardBackPattern: "royal",
   tableTextSize: "normal",
   opponentCardDensity: "balanced",

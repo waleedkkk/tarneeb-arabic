@@ -29,7 +29,7 @@ describe("تحديد مآل الجولة بصرياً ومعنوياً (determin
       matchWinner: null,
     });
     expect(res.isWin).toBe(false);
-    expect(res.title).toContain("تعثر الطلب");
+    expect(res.title).toContain("خسر الطلب");
     expect(res.badge).toBe("⚠️");
   });
 

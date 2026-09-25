@@ -9,20 +9,32 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 
 import * as Network from "expo-network";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
+import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { LOCAL_ROOM_JOIN_TIMEOUT_MS, resolveRoomInput, roomConnectionCountdownCopy } from "@/lib/tarneeb/local-room-utils";
 import { partnerSeat } from "@/lib/tarneeb/local-room-plan";
 import { AI_PERSONAS } from "@/lib/tarneeb/personas";
+import { LAN_ROOM_GATEWAY_PATH } from "@/lib/tarneeb/network/protocol-v2";
+import { parseRoomDescriptor } from "@/lib/tarneeb/network/room-descriptor";
 import type { AiPersonaId, Seat } from "@/lib/tarneeb/types";
 
 type Mode = "menu" | "create" | "host" | "join" | "scanner";
 type JoinErrorAction = "retry" | "scan" | "permission" | null;
 
+function isWssDescriptor(value: string): boolean {
+  const parsed = parseRoomDescriptor(value);
+  return Boolean(parsed.descriptor && new URL(parsed.descriptor.signalingUrl).pathname === LAN_ROOM_GATEWAY_PATH);
+}
+
 export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const room = useLocalRoom();
+  const rtc = useRtcRoom();
+  const usingRtc = !room.nativeSupported && rtc.supported && !room.secureRoom;
   const { discoverRooms, leaveRoom, stopDiscovering } = room;
   const [mode, setMode] = useState<Mode>("menu");
   const [name, setName] = useState("");
   const [roomCode, setRoomCode] = useState("");
+  const wssInput = isWssDescriptor(roomCode);
+  const usingJoinRtc = usingRtc && !wssInput;
   const [permission, requestPermission] = useCameraPermissions();
   const [requestingCamera, setRequestingCamera] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -34,14 +46,18 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
 
   useEffect(() => {
     if (!visible) return;
-    if (room.status === "hosting" || room.status === "ready" || room.status === "playing") {
-      setMode(room.role === "host" ? "host" : "join");
+    const status = usingRtc ? rtc.status : room.status;
+    const role = usingRtc ? rtc.role : room.role;
+    if (status === "hosting" || status === "ready" || status === "playing") {
+      setMode(role === "host" ? "host" : "join");
     }
-  }, [room.role, room.status, visible]);
+  }, [room.role, room.status, rtc.role, rtc.status, usingRtc, visible]);
 
   useEffect(() => {
-    const joinedNow = visible && room.role === "client" && room.status === "ready" && previousRoomStatus.current === "joining";
-    previousRoomStatus.current = room.status;
+    const currentStatus = usingRtc ? rtc.status : room.status;
+    const currentRole = usingRtc ? rtc.role : room.role;
+    const joinedNow = visible && currentRole === (usingRtc ? "guest" : "client") && currentStatus === "ready" && previousRoomStatus.current === "joining";
+    previousRoomStatus.current = currentStatus;
     if (!joinedNow) return;
     if (joinSuccessTimer.current) clearTimeout(joinSuccessTimer.current);
     setShowJoinSuccess(true);
@@ -49,20 +65,20 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
       setShowJoinSuccess(false);
       joinSuccessTimer.current = null;
     }, 1600);
-  }, [room.role, room.status, visible]);
+  }, [room.role, room.status, rtc.role, rtc.status, usingRtc, visible]);
 
   useEffect(() => () => {
     if (joinSuccessTimer.current) clearTimeout(joinSuccessTimer.current);
   }, []);
 
   useEffect(() => {
-    if (mode !== "join") return;
+    if (usingRtc || mode !== "join") return;
     discoverRooms();
     return () => stopDiscovering();
-  }, [discoverRooms, mode, stopDiscovering]);
+  }, [discoverRooms, mode, stopDiscovering, usingRtc]);
 
   useEffect(() => {
-    if (room.status !== "joining") {
+    if (usingRtc || room.status !== "joining") {
       setJoinMillisecondsRemaining(LOCAL_ROOM_JOIN_TIMEOUT_MS);
       return;
     }
@@ -79,7 +95,7 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
       clearInterval(interval);
       clearTimeout(timeout);
     };
-  }, [leaveRoom, room.status]);
+  }, [leaveRoom, room.status, usingRtc]);
 
   const setFlowError = (message: string | null, action: JoinErrorAction = null) => {
     setJoinError(message);
@@ -87,6 +103,7 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
   };
 
   const closeOrLeave = async () => {
+    if (rtc.role !== null) await rtc.leaveRtcRoom();
     if (room.status !== "idle" || room.role !== null) await room.leaveRoom();
     setFlowError(null);
     setMode("menu");
@@ -95,10 +112,29 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
 
   const create = async () => {
     setFlowError(null);
+    if (usingRtc) {
+      await rtc.createRtcRoom(name);
+      return;
+    }
     await room.createRoom(name);
   };
 
+  const createWss = async () => {
+    setFlowError(null);
+    await room.createWssRoom(name);
+  };
+
   const join = async (data = roomCode) => {
+    if (isWssDescriptor(data)) {
+      setFlowError(null);
+      await room.joinWssRoom(data, name);
+      return;
+    }
+    if (usingJoinRtc) {
+      setFlowError(null);
+      await rtc.joinRtcRoom(data, name);
+      return;
+    }
     let clientIp: string | null = null;
     try {
       clientIp = await Network.getIpAddressAsync();
@@ -142,17 +178,22 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
   };
 
   const onBarcodeScanned = (result: BarcodeScanningResult) => {
-    const parsed = resolveRoomInput(result.data, { discoveredRooms: room.discoveredRooms });
     setMode("join");
+    setRoomCode(result.data);
+    if (usingRtc || isWssDescriptor(result.data)) {
+      setFlowError(null);
+      if (name.trim()) void join(result.data);
+      return;
+    }
+    const parsed = resolveRoomInput(result.data, { discoveredRooms: room.discoveredRooms });
     if (!parsed.details) {
       setFlowError(parsed.message, "scan");
       return;
     }
-    setRoomCode(result.data);
     setFlowError(null);
   };
 
-  const visibleJoinError = joinError ?? (mode === "join" ? room.error : null);
+  const visibleJoinError = joinError ?? (mode === "join" ? (usingRtc ? rtc.error : room.error) : null);
   const retryErrorAction = joinErrorAction === "scan" ? () => void scan() : joinErrorAction === "permission" ? () => void scan() : joinErrorAction === "retry" || roomCode.trim() ? () => void join() : undefined;
   const retryErrorLabel = joinErrorAction === "scan" ? "إعادة المسح" : joinErrorAction === "permission" ? "طلب الإذن مجددًا" : "إعادة المحاولة";
 
@@ -164,12 +205,13 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
           <TouchableOpacity activeOpacity={0.82} accessibilityLabel="إغلاق الغرفة المحلية" style={styles.close} onPress={() => void closeOrLeave()}><Text style={styles.closeText}>×</Text></TouchableOpacity>
         </View>
 
-        {!room.nativeSupported ? <NativeBuildNotice /> : null}
-        {mode !== "join" && room.error ? <ErrorCard message={room.error} /> : null}
-        {mode === "menu" && <Menu onCreate={() => setMode("create")} onJoin={() => setMode("join")} disabled={!room.nativeSupported} />}
-        {mode === "create" && <CreateForm name={name} onNameChange={setName} onBack={() => setMode("menu")} onCreate={() => void create()} busy={room.status === "hosting"} />}
-        {mode === "host" && <HostLobby onStart={room.startRoomMatch} onLeave={() => void closeOrLeave()} />}
-        {mode === "join" && <JoinForm name={name} roomCode={roomCode} onNameChange={setName} onRoomCodeChange={(value) => { setRoomCode(value); setFlowError(null); }} onBack={() => { setFlowError(null); setMode("menu"); }} onScan={() => void scan()} onJoin={() => void join()} onCancel={() => void room.leaveRoom()} busy={room.status === "joining"} millisecondsRemaining={joinMillisecondsRemaining} requestingCamera={requestingCamera} permissionGranted={Boolean(permission?.granted)} error={visibleJoinError} errorActionLabel={retryErrorLabel} onErrorAction={retryErrorAction} />}
+        {!room.nativeSupported && !rtc.supported ? <NativeBuildNotice /> : null}
+        {!room.nativeSupported && rtc.supported ? <RtcBuildNotice message={rtc.statusMessage} /> : null}
+        {mode !== "join" && (usingRtc ? rtc.error : room.error) ? <ErrorCard message={usingRtc ? rtc.error ?? "" : room.error ?? ""} /> : null}
+        {mode === "menu" && <Menu onCreate={() => setMode("create")} onJoin={() => setMode("join")} disabled={!room.nativeSupported && !rtc.supported} />}
+        {mode === "create" && <CreateForm name={name} onNameChange={setName} onBack={() => setMode("menu")} onCreate={() => void create()} onCreateWss={!usingRtc && room.nativeSupported ? () => void createWss() : undefined} busy={usingRtc ? rtc.status === "hosting" || rtc.status === "joining" : room.status === "hosting"} />}
+        {mode === "host" && (usingRtc ? <RtcHostLobby onStart={rtc.startRtcMatch} onLeave={() => void closeOrLeave()} /> : <HostLobby onStart={room.startRoomMatch} onLeave={() => void closeOrLeave()} />)}
+        {mode === "join" && <JoinForm name={name} roomCode={roomCode} onNameChange={setName} onRoomCodeChange={(value) => { setRoomCode(value); setFlowError(null); }} onBack={() => { setFlowError(null); setMode("menu"); }} onScan={() => void scan()} onJoin={() => void join()} onCancel={() => void (usingJoinRtc ? rtc.leaveRtcRoom() : room.leaveRoom())} busy={usingJoinRtc ? rtc.status === "joining" : room.status === "joining"} millisecondsRemaining={joinMillisecondsRemaining} requestingCamera={requestingCamera} permissionGranted={Boolean(permission?.granted)} error={visibleJoinError} errorActionLabel={retryErrorLabel} onErrorAction={retryErrorAction} usingRtc={usingJoinRtc} wssDescriptor={wssInput} />}
         {mode === "scanner" && <Scanner onBack={() => setMode("join")} onScanned={onBarcodeScanned} />}
         <JoinSuccessToast visible={showJoinSuccess} />
       </SafeAreaView>
@@ -181,15 +223,15 @@ function Menu({ onCreate, onJoin, disabled }: { onCreate: () => void; onJoin: ()
   return <View style={styles.content}><View style={styles.hero}><Text style={styles.heroIcon}>⌁</Text><Text style={styles.heroTitle}>لعب مع أصدقائك قريبًا</Text><Text style={styles.heroText}>أنشئ الغرفة من جهاز واحد، ثم يقرأ اللاعبون رمز الدعوة من هواتفهم.</Text></View><View style={styles.networkReady}><View style={styles.networkDot} /><Text style={styles.networkReadyText}>الخطوة الأولى: اتصلوا بالشبكة المحلية نفسها</Text></View><Action label="إنشاء غرفة" hint="للمضيف: اعرض رمز الدعوة للاعبين" onPress={onCreate} disabled={disabled} primary /><Action label="انضمام إلى غرفة" hint="للاعب: امسح رمز QR من جهاز المضيف" onPress={onJoin} disabled={disabled} /><View style={styles.note}><Text style={styles.noteTitle}>كيف تعمل الغرفة؟</Text><Text style={styles.noteText}>١. ينشئ لاعب غرفة. ٢. ينضم لاعب واحد على الأقل. ٣. يوافق المضيف على الخصوم الافتراضيين ثم يبدأ المباراة.</Text></View></View>;
 }
 
-function CreateForm({ name, onNameChange, onBack, onCreate, busy }: { name: string; onNameChange: (value: string) => void; onBack: () => void; onCreate: () => void; busy: boolean }) {
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={1} /><StepTitle title="أنشئ غرفتك" text="اكتب الاسم الذي سيظهر لزملائك، ثم سننشئ رمز دعوة فريدًا." /><Label text="اسمك على الطاولة" /><TextInput value={name} onChangeText={onNameChange} placeholder="مثال: أحمد" placeholderTextColor="#8FA69A" style={styles.input} maxLength={20} textAlign="right" /><Text style={styles.fieldHint}>هذا الاسم يظهر في قائمة اللاعبين فقط.</Text><Action label={busy ? "يُنشئ الغرفة…" : "إنشاء الغرفة"} hint={busy ? "نحضّر رمز الدعوة" : name.trim() ? "بعدها شارك رمز QR مع أصدقائك" : "اكتب اسمك للمتابعة"} onPress={onCreate} disabled={busy || !name.trim()} loading={busy} primary /><Back onPress={onBack} /></ScrollView>;
+function CreateForm({ name, onNameChange, onBack, onCreate, onCreateWss, busy }: { name: string; onNameChange: (value: string) => void; onBack: () => void; onCreate: () => void; onCreateWss?: () => void; busy: boolean }) {
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={1} /><StepTitle title="أنشئ غرفتك" text="اكتب الاسم الذي سيظهر لزملائك، ثم سننشئ رمز دعوة فريدًا." /><Label text="اسمك على الطاولة" /><TextInput value={name} onChangeText={onNameChange} placeholder="مثال: أحمد" placeholderTextColor="#8FA69A" style={styles.input} maxLength={20} textAlign="right" /><Text style={styles.fieldHint}>هذا الاسم يظهر في قائمة اللاعبين فقط.</Text><Action label={busy ? "يُنشئ الغرفة…" : "إنشاء الغرفة"} hint={busy ? "نحضّر رمز الدعوة" : name.trim() ? "بعدها شارك رمز QR مع أصدقائك" : "اكتب اسمك للمتابعة"} onPress={onCreate} disabled={busy || !name.trim()} loading={busy} primary />{onCreateWss ? <Action label="إنشاء غرفة WSS للمشاركة مع PWA" hint="يتطلب تسجيل دخول واتصالًا آمنًا" onPress={onCreateWss} disabled={busy || !name.trim()} /> : null}<Back onPress={onBack} /></ScrollView>;
 }
 
 function HostLobby({ onStart, onLeave }: { onStart: () => void; onLeave: () => void }) {
   const room = useLocalRoom();
   const humans = room.members.filter((member) => member.connected && !member.isVirtual).length;
   const canStart = humans >= 2;
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="غرفتك جاهزة للمشاركة" text="يمكنك البدء بلاعبين أو ثلاثة؛ المقاعد الناقصة ستلعبها شخصيات افتراضية تختارها هنا." /><View style={styles.hostStatus}><View style={styles.hostStatusDot} /><Text style={styles.hostStatusText}>{canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل"}</Text></View>{room.roomQrData ? <View style={styles.qrCard}><QRCode value={room.roomQrData} size={190} color={APP_COLORS.ink} backgroundColor={APP_COLORS.cream} /><Text style={styles.roomCodeLabel}>رمز الغرفة (أرقام فقط)</Text><Text style={styles.roomCode}>{room.roomDetails?.roomId}</Text><Text style={styles.qrHint}>يمسح كل لاعب الرمز من شاشة الانضمام أو يكتب الأرقام</Text></View> : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}<SeatPlan editable members={room.members} onPersonaChange={room.setVirtualPersona} /><Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين والمقاعد الافتراضية المحددة` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary /><Back label="إلغاء الغرفة" onPress={onLeave} /></ScrollView>;
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="غرفتك جاهزة للمشاركة" text="يمكنك البدء بلاعبين أو ثلاثة؛ المقاعد الناقصة ستلعبها شخصيات افتراضية تختارها هنا." /><View style={styles.hostStatus}><View style={styles.hostStatusDot} /><Text style={styles.hostStatusText}>{canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل"}</Text></View>{room.roomQrData ? <View style={styles.qrCard}><QRCode value={room.roomQrData} size={190} color={APP_COLORS.ink} backgroundColor={APP_COLORS.cream} /><Text style={styles.roomCodeLabel}>{room.secureRoom ? "رمز دعوة WSS" : "رمز الغرفة (أرقام فقط)"}</Text><Text style={styles.roomCode}>{room.roomDetails?.roomId}</Text><Text style={styles.qrHint}>{room.secureRoom ? "يمسح كل لاعب وصف الدعوة كاملًا أو يصقه يدويًا" : "يمسح كل لاعب الرمز من شاشة الانضمام أو يكتب الأرقام"}</Text></View> : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}<SeatPlan editable members={room.members} onPersonaChange={room.setVirtualPersona} /><Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين والمقاعد الافتراضية المحددة` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary /><Back label="إلغاء الغرفة" onPress={onLeave} /></ScrollView>;
 }
 
 function SeatPlan({ members, editable = false, editableSeats = [], onPersonaChange }: { members: ReturnType<typeof useLocalRoom>["members"]; editable?: boolean; editableSeats?: Seat[]; onPersonaChange: (seat: Seat, personaId: AiPersonaId) => void }) {
@@ -205,10 +247,12 @@ function ClientLobby({ onLeave }: { onLeave: () => void }) {
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="تم الانضمام إلى الغرفة" text={canChoosePartner ? "يمكنك اختيار شخصية شريكك الافتراضي. سيؤكد المضيف التشكيل قبل البداية." : "شريكك متصل بالفعل. انتظر موافقة المضيف لبدء المباراة."} /><SeatPlan members={room.members} editableSeats={canChoosePartner ? [partner] : []} onPersonaChange={room.setVirtualPersona} /><View style={styles.waitingCard}><ActivityIndicator color={APP_COLORS.gold} /><Text style={styles.waitingText}>بانتظار موافقة المضيف وبدء المباراة</Text></View><Back label="مغادرة الغرفة" onPress={onLeave} /></ScrollView>;
 }
 
-function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onScan, onJoin, onCancel, busy, millisecondsRemaining, requestingCamera, permissionGranted, error, errorActionLabel, onErrorAction }: { name: string; roomCode: string; onNameChange: (value: string) => void; onRoomCodeChange: (value: string) => void; onBack: () => void; onScan: () => void; onJoin: () => void; onCancel: () => void; busy: boolean; millisecondsRemaining: number; requestingCamera: boolean; permissionGranted: boolean; error: string | null; errorActionLabel: string; onErrorAction?: () => void }) {
+function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onScan, onJoin, onCancel, busy, millisecondsRemaining, requestingCamera, permissionGranted, error, errorActionLabel, onErrorAction, usingRtc, wssDescriptor }: { name: string; roomCode: string; onNameChange: (value: string) => void; onRoomCodeChange: (value: string) => void; onBack: () => void; onScan: () => void; onJoin: () => void; onCancel: () => void; busy: boolean; millisecondsRemaining: number; requestingCamera: boolean; permissionGranted: boolean; error: string | null; errorActionLabel: string; onErrorAction?: () => void; usingRtc: boolean; wssDescriptor: boolean }) {
   const room = useLocalRoom();
-  if (room.role === "client" && room.status === "ready") return <ClientLobby onLeave={onCancel} />;
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="انضم إلى الغرفة" text="اكتب اسمك أولًا، ثم امسح رمز المضيف أو أدخل الرمز الرقمي يدويًا." />{error ? <ErrorCard message={error} actionLabel={onErrorAction ? errorActionLabel : undefined} onAction={onErrorAction} /> : null}<Label text="اسمك على الطاولة" /><TextInput value={name} onChangeText={onNameChange} placeholder="مثال: سارة" placeholderTextColor="#8FA69A" style={styles.input} maxLength={20} textAlign="right" /><Text style={styles.fieldHint}>سيظهر الاسم للمضيف وبقية اللاعبين.</Text><Action label={requestingCamera ? "يفتح الكاميرا…" : "مسح رمز QR"} hint={requestingCamera ? "يُطلب إذن الكاميرا" : permissionGranted ? "افتح الكاميرا واقرأ الرمز" : "سيُطلب إذن الكاميرا عند المتابعة"} onPress={onScan} disabled={requestingCamera || busy || !name.trim()} loading={requestingCamera} primary /><View style={styles.choiceDivider}><View style={styles.choiceLine} /><Text style={styles.choiceText}>أو أدخل رمز الغرفة (أرقام فقط)</Text><View style={styles.choiceLine} /></View><TextInput value={roomCode} onChangeText={onRoomCodeChange} placeholder="مثال: 045821" placeholderTextColor="#8FA69A" style={[styles.input, styles.codeInput]} keyboardType="number-pad" autoCapitalize="none" autoCorrect={false} maxLength={30} editable={!busy} textAlign="center" /><Action label={busy ? "يتصل بالمضيف…" : "انضمام إلى الغرفة"} hint={busy ? "تأكد من بقاء جهاز المضيف مفتوحًا" : roomCode.trim() ? "سنؤكد الاتصال قبل دخول الغرفة" : "اكتب رمز الغرفة المكون من ٦ أرقام"} onPress={onJoin} disabled={busy || !name.trim() || !roomCode.trim()} loading={busy} />{busy ? <ConnectionCountdown millisecondsRemaining={millisecondsRemaining} onCancel={onCancel} /> : null}{room.discoveredRooms.length > 0 ? <View style={styles.discovery}><Text style={styles.discoveryTitle}>تم العثور على غرف قريبة على الشبكة</Text>{room.discoveredRooms.map((discovered) => <TouchableOpacity key={`${discovered.host}:${discovered.port}:${discovered.roomId}`} activeOpacity={0.82} style={styles.discoveredItem} onPress={() => { onRoomCodeChange(discovered.roomId); void onJoin(); }}><View style={styles.discoveredItemInfo}><Text style={styles.discoveredItemName}>{discovered.name}</Text><Text style={styles.discoveredItemCode}>رمز: {discovered.roomId}</Text></View><Text style={styles.discoveredItemBtn}>انضمام سريع ‹</Text></TouchableOpacity>)}</View> : null}<Back onPress={onBack} /></ScrollView>;
+  const rtc = useRtcRoom();
+  if (usingRtc && rtc.role === "guest" && rtc.status === "ready") return <RtcClientLobby onLeave={onCancel} />;
+  if (!usingRtc && room.role === "client" && room.status === "ready") return <ClientLobby onLeave={onCancel} />;
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="انضم إلى الغرفة" text={usingRtc ? "اكتب اسمك، ثم امسح رمز دعوة WebRTC كاملًا أو الصقه يدويًا." : wssDescriptor ? "اكتب اسمك، ثم الصق وصف دعوة WSS الذي يعرضه المضيف الأصلي." : "اكتب اسمك أولًا، ثم امسح رمز المضيف أو أدخل الرمز الرقمي يدويًا."} />{error ? <ErrorCard message={error} actionLabel={onErrorAction ? errorActionLabel : undefined} onAction={onErrorAction} /> : null}<Label text="اسمك على الطاولة" /><TextInput value={name} onChangeText={onNameChange} placeholder="مثال: سارة" placeholderTextColor="#8FA69A" style={styles.input} maxLength={20} textAlign="right" /><Text style={styles.fieldHint}>سيظهر الاسم للمضيف وبقية اللاعبين.</Text><Action label={requestingCamera ? "يفتح الكاميرا…" : "مسح رمز QR"} hint={requestingCamera ? "يُطلب إذن الكاميرا" : permissionGranted ? "افتح الكاميرا واقرأ الرمز" : "سيُطلب إذن الكاميرا عند المتابعة"} onPress={onScan} disabled={requestingCamera || busy || !name.trim()} loading={requestingCamera} primary /><View style={styles.choiceDivider}><View style={styles.choiceLine} /><Text style={styles.choiceText}>{usingRtc || wssDescriptor ? "أو الصق وصف رمز الدعوة كاملًا" : "أو أدخل رمز الغرفة (أرقام فقط)"}</Text><View style={styles.choiceLine} /></View><TextInput value={roomCode} onChangeText={onRoomCodeChange} placeholder={usingRtc || wssDescriptor ? "tarneeb://room/v2?…" : "مثال: 045821"} placeholderTextColor="#8FA69A" style={[styles.input, usingRtc || wssDescriptor ? styles.descriptorInput : styles.codeInput]} keyboardType={usingRtc || wssDescriptor ? "default" : "number-pad"} autoCapitalize="none" autoCorrect={false} maxLength={usingRtc || wssDescriptor ? 1_000 : 30} editable={!busy} textAlign={usingRtc || wssDescriptor ? "left" : "center"} /><Action label={busy ? "يتصل بالمضيف…" : "انضمام إلى الغرفة"} hint={busy ? "تأكد من بقاء جهاز المضيف مفتوحًا" : roomCode.trim() ? (usingRtc ? "سنفتح قناة بيانات WebRTC قبل دخول الغرفة" : wssDescriptor ? "سنؤكد اتصال WSS قبل دخول الغرفة" : "سنؤكد الاتصال قبل دخول الغرفة") : usingRtc || wssDescriptor ? "الصق وصف رمز الدعوة كاملًا" : "اكتب رمز الغرفة المكون من ٦ أرقام"} onPress={onJoin} disabled={busy || !name.trim() || !roomCode.trim()} loading={busy} />{busy && !usingRtc && !wssDescriptor ? <ConnectionCountdown millisecondsRemaining={millisecondsRemaining} onCancel={onCancel} /> : null}{busy && (usingRtc || wssDescriptor) ? <LoadingCard title={usingRtc ? "جارٍ فتح قناة WebRTC" : "جارٍ فتح اتصال WSS"} text={usingRtc ? rtc.statusMessage : "جارٍ مصادقة الغرفة وتأكيد اتصال الوكيل."} /> : null}{!usingRtc && !wssDescriptor && room.discoveredRooms.length > 0 ? <View style={styles.discovery}><Text style={styles.discoveryTitle}>تم العثور على غرف قريبة على الشبكة</Text>{room.discoveredRooms.map((discovered) => <TouchableOpacity key={`${discovered.host}:${discovered.port}:${discovered.roomId}`} activeOpacity={0.82} style={styles.discoveredItem} onPress={() => { onRoomCodeChange(discovered.roomId); void onJoin(); }}><View style={styles.discoveredItemInfo}><Text style={styles.discoveredItemName}>{discovered.name}</Text><Text style={styles.discoveredItemCode}>رمز: {discovered.roomId}</Text></View><Text style={styles.discoveredItemBtn}>انضمام سريع ‹</Text></TouchableOpacity>)}</View> : null}<Back onPress={onBack} /></ScrollView>;
 }
 
 function Scanner({ onBack, onScanned }: { onBack: () => void; onScanned: (result: BarcodeScanningResult) => void }) {
@@ -227,6 +271,23 @@ function ErrorCard({ message, actionLabel, onAction }: { message: string; action
 function LoadingCard({ title, text }: { title: string; text: string }) { return <View style={styles.loadingCard}><ActivityIndicator color={APP_COLORS.gold} /><View style={styles.loadingCopy}><Text style={styles.loadingTitle}>{title}</Text><Text style={styles.loadingText}>{text}</Text></View></View>; }
 function ConnectionCountdown({ millisecondsRemaining, onCancel }: { millisecondsRemaining: number; onCancel: () => void }) { const seconds = Math.max(0, Math.ceil(millisecondsRemaining / 1000)); return <View style={styles.countdownCard}><View style={styles.countdownBadge}><Text style={styles.countdownValue}>{seconds}</Text><Text style={styles.countdownUnit}>ث</Text></View><View style={styles.countdownCopy}><Text style={styles.countdownTitle}>جارٍ الاتصال بالغرفة</Text><Text style={styles.countdownText}>{roomConnectionCountdownCopy(millisecondsRemaining)}</Text></View><TouchableOpacity activeOpacity={0.82} accessibilityLabel="إلغاء محاولة الاتصال" onPress={onCancel} style={styles.cancelJoin}><Text style={styles.cancelJoinText}>إلغاء</Text></TouchableOpacity></View>; }
 function JoinSuccessToast({ visible }: { visible: boolean }) { const progress = useSharedValue(0); useEffect(() => { progress.value = withTiming(visible ? 1 : 0, { duration: visible ? 240 : 160, easing: Easing.out(Easing.cubic) }); }, [progress, visible]); const animatedStyle = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateY: (1 - progress.value) * -16 }, { scale: 0.96 + progress.value * 0.04 }] })); return <Animated.View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.joinSuccessToast, animatedStyle]}><View style={styles.joinSuccessIcon}><Text style={styles.joinSuccessCheck}>✓</Text></View><View style={styles.joinSuccessCopy}><Text style={styles.joinSuccessTitle}>تم الانضمام بنجاح</Text><Text style={styles.joinSuccessText}>أنت الآن في الغرفة، بانتظار المضيف لبدء المباراة.</Text></View></Animated.View>; }
+function RtcHostLobby({ onStart, onLeave }: { onStart: () => void; onLeave: () => void }) {
+  const rtc = useRtcRoom();
+  const humans = rtc.members.filter((member) => member.connected && !member.isVirtual).length;
+  const canStart = humans >= 2;
+  const roomId = rtc.roomId ? `${rtc.roomId.slice(0, 6)}…${rtc.roomId.slice(-6)}` : "—";
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="غرفة WebRTC جاهزة للمشاركة" text="يستخدم التطبيق قناة بيانات مشفرة بين المتصفحات، ويعرض المضيف رمز الدعوة نفسه." /><View style={styles.hostStatus}><View style={styles.hostStatusDot} /><Text style={styles.hostStatusText}>{rtc.statusMessage || (canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل")}</Text></View>{rtc.roomQrData ? <View style={styles.qrCard}><QRCode value={rtc.roomQrData} size={190} color={APP_COLORS.ink} backgroundColor={APP_COLORS.cream} /><Text style={styles.roomCodeLabel}>رمز دعوة WebRTC</Text><Text style={styles.roomCode}>{roomId}</Text><Text style={styles.qrHint}>يمسح اللاعب الرمز كاملًا من شاشة الانضمام أو يصف الوصف يدويًا</Text></View> : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}<SeatPlan editable members={rtc.members} onPersonaChange={rtc.setRtcVirtualPersona} /><Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary /><Back label="إلغاء الغرفة" onPress={onLeave} /></ScrollView>;
+}
+
+function RtcClientLobby({ onLeave }: { onLeave: () => void }) {
+  const rtc = useRtcRoom();
+  const partner = partnerSeat(rtc.localSeat);
+  const partnerMember = rtc.members.find((member) => member.seat === partner);
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="تم الانضمام عبر WebRTC" text={rtc.statusMessage || "تم فتح قناة البيانات، وبانتظار موافقة المضيف وبدء المباراة."} /><SeatPlan members={rtc.members} editableSeats={partnerMember?.isVirtual ? [partner] : []} onPersonaChange={rtc.setRtcVirtualPersona} /><View style={styles.waitingCard}><ActivityIndicator color={APP_COLORS.gold} /><Text style={styles.waitingText}>{rtc.statusMessage || "بانتظار موافقة المضيف وبدء المباراة"}</Text></View><Back label="مغادرة الغرفة" onPress={onLeave} /></ScrollView>;
+}
+
+function RtcBuildNotice({ message }: { message: string | null }) { return <View style={styles.warning}><Text style={styles.warningTitle}>غرفة WebRTC داخل PWA</Text><Text style={styles.warningText}>{message || "يتم تجهيز قناة بيانات آمنة عبر الإشارة."}</Text></View>; }
+
 function NativeBuildNotice() { return <View style={styles.warning}><Text style={styles.warningTitle}>يلزم بناء أصلي</Text><Text style={styles.warningText}>الاتصال بين الهواتف يعمل في نسخة Android أو iPhone المبنية، وليس داخل معاينة الويب.</Text></View>; }
 function FlowProgress({ current }: { current: 1 | 2 }) { return <View style={styles.flowProgress} accessibilityLabel={`الخطوة ${current} من خطوتين`}><View style={[styles.flowStep, styles.flowStepActive]}><Text style={[styles.flowStepText, styles.flowStepTextActive]}>١</Text></View><View style={[styles.flowLine, current === 2 && styles.flowLineActive]} /><View style={[styles.flowStep, current === 2 && styles.flowStepActive]}><Text style={[styles.flowStepText, current === 2 && styles.flowStepTextActive]}>٢</Text></View><Text style={styles.flowLabel}>{current === 1 ? "أنشئ الغرفة" : "شارك وانضم"}</Text></View>; }
 function StepTitle({ title, text }: { title: string; text: string }) { return <View style={styles.stepTitle}><Text style={styles.stepTitleText}>{title}</Text><Text style={styles.stepText}>{text}</Text></View>; }
@@ -264,7 +325,7 @@ const styles = StyleSheet.create({
   flowLineActive: { backgroundColor: APP_COLORS.gold },
   flowLabel: { color: APP_COLORS.mint, fontSize: 12, fontWeight: "800", marginRight: 2, writingDirection: "rtl" },
   stepTitle: { marginBottom: 8, alignItems: "flex-end" }, stepTitleText: { color: APP_COLORS.cream, fontSize: 21, fontWeight: "900", writingDirection: "rtl" }, stepText: { color: APP_COLORS.mint, textAlign: "right", lineHeight: 20, marginTop: 4, writingDirection: "rtl" }, label: { color: APP_COLORS.mintPale, fontWeight: "800", writingDirection: "rtl", textAlign: "right", marginTop: 2 }, fieldHint: { color: "#8FA69A", textAlign: "right", marginTop: -7, fontSize: 11, writingDirection: "rtl" },
-  input: { backgroundColor: APP_COLORS.cream, color: APP_COLORS.moss, minHeight: 54, borderRadius: 14, paddingHorizontal: 15, fontSize: 16 }, codeInput: { minHeight: 54, fontSize: 22, fontWeight: "900", letterSpacing: 4, textAlign: "center", writingDirection: "ltr", color: APP_COLORS.ink },
+  input: { backgroundColor: APP_COLORS.cream, color: APP_COLORS.moss, minHeight: 54, borderRadius: 14, paddingHorizontal: 15, fontSize: 16 }, codeInput: { minHeight: 54, fontSize: 22, fontWeight: "900", letterSpacing: 4, textAlign: "center", writingDirection: "ltr", color: APP_COLORS.ink }, descriptorInput: { minHeight: 54, fontSize: 12, textAlign: "left", writingDirection: "ltr", color: APP_COLORS.ink },
   back: { alignItems: "center", paddingVertical: 12 }, backText: { color: APP_COLORS.mintPale, fontWeight: "800", writingDirection: "rtl" },
   hostStatus: { paddingHorizontal: 14, paddingVertical: 11, borderRadius: 14, backgroundColor: "rgba(88,214,141,0.14)", flexDirection: arabicRow(), alignItems: "center", gap: 9, borderWidth: 1, borderColor: "rgba(88,214,141,0.26)" }, hostStatusDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: "#58D68D" }, hostStatusText: { color: APP_COLORS.mintPale, flex: 1, textAlign: "right", fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
   qrCard: { alignItems: "center", backgroundColor: APP_COLORS.cream, padding: 20, borderRadius: 24, gap: 8 }, roomCodeLabel: { color: APP_COLORS.slate, fontSize: 11, fontWeight: "800", writingDirection: "rtl" }, roomCode: { color: APP_COLORS.ink, fontSize: 30, fontWeight: "900", letterSpacing: 4 }, qrHint: { color: APP_COLORS.slate, fontSize: 12, writingDirection: "rtl" },

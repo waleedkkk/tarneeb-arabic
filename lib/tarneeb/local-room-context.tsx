@@ -2,6 +2,8 @@ import * as Network from "expo-network";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type Socket from "react-native-tcp-socket/lib/types/Socket";
 
+import { getApiBaseUrl } from "@/constants/oauth";
+import * as Auth from "@/lib/_core/auth";
 import { useGame } from "./game-context";
 import { recordDiagnostic } from "./diagnostics";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
@@ -17,6 +19,12 @@ import {
   type DiscoveredLocalRoom,
   type LocalRoomSocketMessage,
 } from "./local-room-transport";
+import { createBrowserLanGuestTransport } from "./network/lan-room-transport";
+import { createNativeLanHostTransport } from "./network/native-lan-host-transport";
+import { createRoomSession, type RoomSession } from "./network/room-session";
+import { parseRoomDescriptor, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
+import { LAN_ROOM_GATEWAY_PATH } from "./network/protocol-v2";
+import type { RoomTransport } from "./network/room-transport";
 import type { AiPersonaId, LocalRoomMember, MatchState, PlayerSession, Seat, Suit } from "./types";
 import {
   normalizeClientMessage,
@@ -38,11 +46,14 @@ interface LocalRoomContextValue {
   localSeat: Seat;
   roomDetails: RoomConnectionDetails | null;
   roomQrData: string | null;
+  secureRoom: boolean;
   error: string | null;
   discoveredRooms: DiscoveredLocalRoom[];
   nativeSupported: boolean;
   createRoom: (name: string) => Promise<void>;
+  createWssRoom: (name: string) => Promise<void>;
   joinRoom: (details: RoomConnectionDetails | string, name: string) => Promise<void>;
+  joinWssRoom: (descriptor: string, name: string) => Promise<void>;
   startRoomMatch: () => void;
   setVirtualPersona: (seat: Seat, personaId: AiPersonaId) => void;
   leaveRoom: () => Promise<void>;
@@ -62,6 +73,29 @@ function randomToken(length: number) {
   return Array.from({ length }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
 }
 
+function resolveWssDescriptor(value: string | RoomDescriptor): RoomDescriptor {
+  const parsed = typeof value === "string" ? parseRoomDescriptor(value).descriptor : value;
+  if (!parsed) throw new Error("Room descriptor is invalid");
+  const signalingUrl = new URL(parsed.signalingUrl);
+  if (signalingUrl.protocol !== "wss:" || signalingUrl.pathname !== LAN_ROOM_GATEWAY_PATH) {
+    throw new Error("Room descriptor is not a WSS LAN descriptor");
+  }
+  return parsed;
+}
+
+async function requestWssRoom(): Promise<RoomDescriptor> {
+  const token = await Auth.getSessionToken();
+  const response = await fetch(`${getApiBaseUrl()}/api/lan/rooms`, {
+    method: "POST",
+    credentials: "include",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!response.ok) throw new Error("تعذر إنشاء غرفة WSS. يجب تسجيل الدخول أولًا.");
+  const payload = await response.json() as { descriptor?: RoomDescriptor };
+  if (!payload.descriptor) throw new Error("استجابة الغرفة WSS غير صالحة.");
+  return resolveWssDescriptor(payload.descriptor);
+}
+
 export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const game = useGame();
   const [status, setStatus] = useState<LocalRoomStatus>("idle");
@@ -69,10 +103,14 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [localSeat, setLocalSeat] = useState<Seat>(0);
   const [roomDetails, setRoomDetails] = useState<RoomConnectionDetails | null>(null);
+  const [roomQrData, setRoomQrData] = useState<string | null>(null);
+  const [secureRoom, setSecureRoom] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [discoveredRooms, setDiscoveredRooms] = useState<DiscoveredLocalRoom[]>([]);
   const hostRef = useRef<LocalRoomHost | null>(null);
   const clientRef = useRef<LocalRoomClient | null>(null);
+  const secureSessionRef = useRef<RoomSession | null>(null);
+  const secureTransportRef = useRef<RoomTransport | null>(null);
   const stopPublishingRef = useRef<(() => void) | null>(null);
   const stopDiscoveringRef = useRef<(() => void) | null>(null);
   const playerSessionsRef = useRef(new Map<Seat, PlayerSession>());
@@ -105,6 +143,59 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     membersRef.current = normalized;
     setMembers(normalized);
   }, []);
+
+  const closeSecureRoom = useCallback(() => {
+    secureSessionRef.current?.close();
+    secureSessionRef.current = null;
+    secureTransportRef.current = null;
+    setSecureRoom(false);
+  }, []);
+
+  const configureSecureRoom = useCallback((descriptor: RoomDescriptor, role: "host" | "guest", name: string) => {
+    closeSecureRoom();
+    const host = role === "host";
+    const hostPeerId = descriptor.hostPeerId;
+    if (host && !hostPeerId) throw new Error("Room descriptor is missing its WSS host identity");
+    const transport: RoomTransport = host
+      ? createNativeLanHostTransport({ descriptor, peerId: hostPeerId!, playerName: name })
+      : createBrowserLanGuestTransport({ descriptor, peerId: `guest-${randomToken(12)}`, playerName: name });
+    const session = createRoomSession({
+      roomId: descriptor.roomId,
+      peerId: host ? hostPeerId! : transport.peerId,
+      role,
+      playerName: name,
+      transport,
+      onMembersChange: (nextMembers) => {
+        setMemberList(nextMembers);
+        if (host) setStatus(canStartFlexibleRoom(nextMembers) ? "ready" : "hosting");
+      },
+      onStateChange: (nextState) => {
+        setLocalSeat(session.localPlayerSeat);
+        game.applyNetworkState(nextState, false);
+      },
+      onStatusChange: (nextStatus) => {
+        if (nextStatus === "active") setStatus("playing");
+      },
+      onTransportStatusChange: (nextStatus) => {
+        if (nextStatus === "ready") setStatus(host ? "hosting" : "ready");
+        if (nextStatus === "error") setStatus("error");
+      },
+      onError: (message) => {
+        if (secureSessionRef.current !== session) return;
+        setError(message);
+        setStatus("error");
+      },
+    });
+    secureSessionRef.current = session;
+    secureTransportRef.current = transport;
+    setSecureRoom(true);
+    setRole(host ? "host" : "client");
+    setLocalSeat(session.localPlayerSeat);
+    setMemberList(session.currentMembers);
+    setRoomDetails({ host: descriptor.signalingUrl, port: 0, roomId: descriptor.roomId, key: descriptor.secret });
+    setRoomQrData(serializeRoomDescriptor(descriptor));
+    return session;
+  }, [closeSecureRoom, game, setMemberList]);
 
   const broadcastLobby = useCallback(() => {
     const members = membersRef.current;
@@ -201,6 +292,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     }
     setError(null);
     setStatus("hosting");
+    setSecureRoom(false);
+    setRoomQrData(null);
     try {
       let address = await Network.getIpAddressAsync();
       if (!address || address === "0.0.0.0") {
@@ -364,6 +457,28 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     }
   }, [broadcastLobby, dispatchHostIntent, game.state.phase, game.state.sequence, nativeSupported, setMemberList, updateHostMembersForDisconnect]);
 
+  const createWssRoom = useCallback(async (name: string) => {
+    if (!nativeSupported) {
+      setError("استضافة غرفة WSS تحتاج نسخة أصلية على الهاتف.");
+      setStatus("error");
+      return;
+    }
+    closingRoomRef.current = false;
+    setError(null);
+    setStatus("hosting");
+    try {
+      const descriptor = await requestWssRoom();
+      const session = configureSecureRoom(descriptor, "host", name.trim() || "المضيف");
+      await session.connect();
+    } catch (cause) {
+      closeSecureRoom();
+      const message = cause instanceof Error ? cause.message : "تعذر إنشاء غرفة WSS.";
+      setError(message);
+      setStatus("error");
+      void recordDiagnostic({ kind: "network", message });
+    }
+  }, [closeSecureRoom, configureSecureRoom, nativeSupported]);
+
   const joinRoom = useCallback(async (target: RoomConnectionDetails | string, name: string) => {
     let details: RoomConnectionDetails;
     if (typeof target === "string") {
@@ -390,6 +505,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     const playerName = name.trim() || "لاعب";
     closingRoomRef.current = false;
     clearJoinTimeout();
+    setSecureRoom(false);
+    setRoomQrData(null);
     if (!nativeSupported) {
       const message = "الانضمام إلى غرفة يحتاج نسخة أصلية على هاتف Android أو iPhone.";
       setError(message);
@@ -499,6 +616,23 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     }
   }, [clearJoinTimeout, game, nativeSupported, setMemberList]);
 
+  const joinWssRoom = useCallback(async (descriptorValue: string, name: string) => {
+    closingRoomRef.current = false;
+    setError(null);
+    setStatus("joining");
+    try {
+      const descriptor = resolveWssDescriptor(descriptorValue);
+      const session = configureSecureRoom(descriptor, "guest", name.trim() || "لاعب");
+      await session.connect();
+    } catch (cause) {
+      closeSecureRoom();
+      const message = cause instanceof Error ? cause.message : "تعذر الانضمام إلى غرفة WSS.";
+      setError(message);
+      setStatus("error");
+      void recordDiagnostic({ kind: "network", message });
+    }
+  }, [closeSecureRoom, configureSecureRoom]);
+
   const broadcastGameState = useCallback(() => {
     if (role !== "host" || !hostRef.current || game.state.phase === "home") return;
     socketToSeatRef.current.forEach((seat, socket) => {
@@ -521,6 +655,11 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, [broadcastGameState]);
 
   const sendIntent = useCallback((message: LocalRoomSocketMessage) => {
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      if (message.type === "intent") secureSession.sendIntent(typeof message.requestId === "string" ? message.requestId : randomToken(8), message.intent);
+      return;
+    }
     try {
       clientRef.current?.send(message);
     } catch (cause) {
@@ -532,6 +671,12 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
   const setVirtualPersona = useCallback((seat: Seat, personaId: AiPersonaId) => {
     if (game.state.phase !== "home") return;
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      if (secureSession.role === "host") secureSession.setVirtualPersona(seat, personaId);
+      else if (seat === partnerSeat(secureSession.localPlayerSeat)) secureSession.sendIntent(randomToken(8), { type: "virtualPersona", personaId });
+      return;
+    }
     if (role === "host") {
       const selected = membersRef.current.find((member) => member.seat === seat);
       if (!selected?.isVirtual) return;
@@ -572,22 +717,38 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     const delay = (virtualTurn.kind === "card" ? 650 : 820) * (game.settings.animationSpeed === "هادئة" ? 1.24 : game.settings.animationSpeed === "سريعة" ? 0.74 : 1);
     const timeout = setTimeout(() => {
       const player = game.state.players[virtualTurn.seat];
+      const secureSession = secureSessionRef.current;
       if (virtualTurn.kind === "bid") {
-        game.submitNetworkBid(virtualTurn.seat, chooseAiBid(player.hand, game.state.bidding.highestBid, game.settings.aiLevel, game.settings.aiStyle, player.personaId));
+        const bid = chooseAiBid(player.hand, game.state.bidding.highestBid, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
+        if (secureSession) secureSession.sendIntent(randomToken(8), { type: "bid", bid });
+        else game.submitNetworkBid(virtualTurn.seat, bid);
         return;
       }
       if (virtualTurn.kind === "trump") {
-        game.selectNetworkTrump(virtualTurn.seat, chooseAiTrump(player.hand, game.settings.aiLevel, game.settings.aiStyle, player.personaId));
+        const suit = chooseAiTrump(player.hand, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
+        if (secureSession) secureSession.sendIntent(randomToken(8), { type: "trump", suit });
+        else game.selectNetworkTrump(virtualTurn.seat, suit);
         return;
       }
       const card = chooseAiCard(game.state, virtualTurn.seat as 1 | 2 | 3, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
-      game.playNetworkCard(virtualTurn.seat, card.id);
+      if (secureSession) secureSession.sendIntent(randomToken(8), { type: "playCard", cardId: card.id });
+      else game.playNetworkCard(virtualTurn.seat, card.id);
     }, delay);
     return () => clearTimeout(timeout);
   }, [game, virtualTurn]);
 
   const startRoomMatch = useCallback(() => {
     if (role !== "host") return;
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      if (!canStartFlexibleRoom(membersRef.current)) {
+        setError("يلزم اتصال لاعبين بشريين على الأقل قبل بدء المباراة.");
+        return;
+      }
+      setError(null);
+      secureSession.startMatch();
+      return;
+    }
     if (!canStartFlexibleRoom(membersRef.current)) {
       setError("يلزم اتصال لاعبين بشريين على الأقل قبل بدء المباراة.");
       return;
@@ -609,6 +770,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
   const leaveRoom = useCallback(async () => {
     closingRoomRef.current = true;
+    closeSecureRoom();
     clearJoinTimeout();
     stopDiscoveringRef.current?.();
     stopDiscoveringRef.current = null;
@@ -626,9 +788,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     setStatus("idle");
     setMembers([]);
     setRoomDetails(null);
+    setRoomQrData(null);
     setError(null);
     setDiscoveredRooms([]);
-  }, [clearJoinTimeout]);
+  }, [clearJoinTimeout, closeSecureRoom]);
 
   const discoverRooms = useCallback(() => {
     if (!nativeSupported) return;
@@ -645,25 +808,50 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const requestBid = useCallback((bid: number | null) => {
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      secureSession.sendIntent(randomToken(8), { type: "bid", bid });
+      return;
+    }
     if (role === "host") game.submitNetworkBid(0, bid);
     else sendIntent({ type: "intent", requestId: randomToken(8), intent: { type: "bid", bid } });
   }, [game, role, sendIntent]);
 
   const requestTrump = useCallback((suit: Suit) => {
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      secureSession.sendIntent(randomToken(8), { type: "trump", suit });
+      return;
+    }
     if (role === "host") game.selectNetworkTrump(0, suit);
     else sendIntent({ type: "intent", requestId: randomToken(8), intent: { type: "trump", suit } });
   }, [game, role, sendIntent]);
 
   const requestCard = useCallback((cardId: string) => {
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      secureSession.sendIntent(randomToken(8), { type: "playCard", cardId });
+      return;
+    }
     if (role === "host") game.playNetworkCard(0, cardId);
     else sendIntent({ type: "intent", requestId: randomToken(8), intent: { type: "playCard", cardId } });
   }, [game, role, sendIntent]);
 
   const requestNextTrick = useCallback(() => {
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      secureSession.sendIntent(randomToken(8), { type: "nextTrick" });
+      return;
+    }
     if (role === "host") game.nextNetworkTrick();
   }, [game, role]);
 
   const requestNextRound = useCallback(() => {
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      secureSession.sendIntent(randomToken(8), { type: "nextRound" });
+      return;
+    }
     if (role === "host") game.nextNetworkRound();
   }, [game, role]);
 
@@ -672,8 +860,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     stopDiscoveringRef.current?.();
     stopPublishingRef.current?.();
     clientRef.current?.disconnect();
+    closeSecureRoom();
     void hostRef.current?.stop();
-  }, [clearJoinTimeout]);
+  }, [clearJoinTimeout, closeSecureRoom]);
 
   const value = useMemo<LocalRoomContextValue>(() => ({
     status,
@@ -681,12 +870,15 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     members,
     localSeat,
     roomDetails,
-    roomQrData: roomDetails ? roomDetailsToQrData(roomDetails) : null,
+    roomQrData: secureRoom ? roomQrData : roomDetails ? roomDetailsToQrData(roomDetails) : null,
+    secureRoom,
     error,
     discoveredRooms,
     nativeSupported,
     createRoom,
+    createWssRoom,
     joinRoom,
+    joinWssRoom,
     startRoomMatch,
     setVirtualPersona,
     leaveRoom,
@@ -697,7 +889,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     requestCard,
     requestNextTrick,
     requestNextRound,
-  }), [createRoom, discoverRooms, discoveredRooms, error, nativeSupported, joinRoom, leaveRoom, localSeat, members, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
+  }), [createRoom, createWssRoom, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, leaveRoom, localSeat, members, nativeSupported, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomQrData, secureRoom, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
 
   return <LocalRoomContext.Provider value={value}>{children}</LocalRoomContext.Provider>;
 }

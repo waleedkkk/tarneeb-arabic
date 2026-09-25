@@ -1,0 +1,382 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+
+import { useGame } from "./game-context";
+import { canStartFlexibleRoom, partnerSeat } from "./local-room-plan";
+import { recordDiagnostic } from "./diagnostics";
+import { createRtcRoomConnection, type RtcRoomConnection } from "./network/rtc-signaling-client";
+import { parseRoomDescriptor, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
+import { createRoomSession, type RoomSession } from "./network/room-session";
+import type { RoomRole } from "./network/protocol-v2";
+import type { RoomTransportStatus } from "./network/room-transport";
+import type { AiPersonaId, LocalRoomMember, Seat, Suit } from "./types";
+
+export type RtcRoomStatus = "idle" | "hosting" | "joining" | "ready" | "playing" | "error";
+export type RtcRoomRole = RoomRole | null;
+
+export interface RtcRoomContextValue {
+  supported: boolean;
+  supportMessage: string | null;
+  status: RtcRoomStatus;
+  statusMessage: string;
+  role: RtcRoomRole;
+  localSeat: Seat;
+  roomId: string | null;
+  members: LocalRoomMember[];
+  roomQrData: string | null;
+  error: string | null;
+  isActive: boolean;
+  createRtcRoom: (name: string) => Promise<void>;
+  joinRtcRoom: (descriptor: string, name: string) => Promise<void>;
+  leaveRtcRoom: () => Promise<void>;
+  startRtcMatch: () => void;
+  setRtcVirtualPersona: (seat: Seat, personaId: AiPersonaId) => void;
+  requestBid: (bid: number | null) => void;
+  requestTrump: (suit: Suit) => void;
+  requestCard: (cardId: string) => void;
+  requestNextTrick: () => void;
+  requestNextRound: () => void;
+}
+
+const RtcRoomContext = createContext<RtcRoomContextValue | null>(null);
+const RTC_PATH = "/ws/rtc/v2";
+
+function isLocalhost(hostname: string): boolean {
+  return hostname.toLowerCase() === "localhost";
+}
+
+export function isAllowedRtcSignalingUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return false;
+    if (url.protocol === "wss:") return true;
+    return url.protocol === "ws:" && isLocalhost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function signalingUrlForOrigin(origin: string): string {
+  const url = new URL(origin);
+  if (url.protocol === "https:") url.protocol = "wss:";
+  else if (url.protocol === "http:" && isLocalhost(url.hostname)) url.protocol = "ws:";
+  else throw new Error("WebRTC signaling requires HTTPS or local HTTP localhost");
+  url.pathname = RTC_PATH;
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+function browserWindow(): (Window & typeof globalThis) | null {
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return null;
+  return window;
+}
+
+export function getRtcRoomSupport(): { supported: boolean; message: string | null } {
+  const currentWindow = browserWindow();
+  if (!currentWindow) return { supported: false, message: "غرفة WebRTC متاحة داخل تطبيق الويب الآمن فقط." };
+  if (!currentWindow.isSecureContext) return { supported: false, message: "يلزم سياق آمن لتشغيل WebRTC. افتح التطبيق عبر HTTPS." };
+  if (typeof currentWindow.RTCPeerConnection !== "function") {
+    return { supported: false, message: "هذا المتصفح لا يدعم WebRTC أو قناة البيانات المطلوبة." };
+  }
+  if (typeof currentWindow.WebSocket !== "function") return { supported: false, message: "هذا المتصفح لا يدعم قناة الاتصال الآمنة بإشارة WebRTC." };
+  if (!currentWindow.crypto?.getRandomValues) return { supported: false, message: "المتصفح لا يوفر مولّد أسرار عشوائية صالحًا لغرفة WebRTC." };
+  return { supported: true, message: null };
+}
+
+function randomToken(byteLength: number): string {
+  const values = new Uint8Array(byteLength);
+  if (!globalThis.crypto?.getRandomValues) throw new Error("Secure random generation is unavailable");
+  globalThis.crypto.getRandomValues(values);
+  return Array.from(values, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+function createDescriptor(): RoomDescriptor {
+  const currentWindow = browserWindow();
+  if (!currentWindow) throw new Error("Secure browser context is unavailable");
+  return {
+    protocol: "tarneeb-room",
+    version: 2,
+    roomId: randomToken(24),
+    signalingUrl: signalingUrlForOrigin(currentWindow.location.origin),
+    secret: randomToken(32),
+  };
+}
+
+function statusText(status: RtcRoomStatus): string {
+  switch (status) {
+    case "hosting": return "جارٍ تجهيز غرفة WebRTC للمضيف.";
+    case "joining": return "جارٍ الاتصال بمضيف الغرفة عبر WebRTC.";
+    case "ready": return "قناة البيانات جاهزة ويمكن اللعب.";
+    case "playing": return "المباراة متصلة عبر WebRTC.";
+    case "error": return "تعذر الاتصال بغرفة WebRTC.";
+    default: return "غرفة WebRTC غير نشطة.";
+  }
+}
+
+function errorText(code: string, fallback: string): string {
+  switch (code) {
+    case "ICE_FAILED":
+    case "ICE_GATHERING_TIMEOUT":
+    case "ICE_CANDIDATE_FAILED":
+    case "CHANNEL_ERROR":
+    case "CONNECT_TIMEOUT":
+      return "قد تمنع عزل نقاط الوصول في الشبكة اتصالات WebRTC. جرّب شبكة تسمح بالوصول بين الأجهزة أو أعد تشغيل الشبكة.";
+    case "ROOM_NOT_FOUND":
+    case "PEER_NOT_FOUND":
+    case "HOST_REQUIRED":
+    case "NOT_JOINED":
+    case "HOST_CLOSED":
+      return "أُغلقت غرفة المضيف أو لم يعد متاحًا. اطلب رمز دعوة جديدًا ثم حاول مجددًا.";
+    case "UNSUPPORTED_BROWSER":
+    case "WEBRTC_UNAVAILABLE":
+      return "المتصفح لا يدعم WebRTC الآمن. جرّب متصفحًا حديثًا عبر HTTPS.";
+    case "INVALID_SECRET":
+    case "ROOM_FULL":
+    case "DUPLICATE_PEER":
+      return "رمز الدعوة غير صالح أو الغرفة ممتلئة. اطلب رمزًا جديدًا من المضيف.";
+    default:
+      return fallback || "تعذر الاتصال بغرفة WebRTC. حاول مجددًا.";
+  }
+}
+
+export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
+  const game = useGame();
+  const [support] = useState(() => getRtcRoomSupport());
+  const [status, setStatus] = useState<RtcRoomStatus>("idle");
+  const [statusMessage, setStatusMessage] = useState("غرفة WebRTC غير نشطة.");
+  const [role, setRole] = useState<RtcRoomRole>(null);
+  const [localSeat, setLocalSeat] = useState<Seat>(0);
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [members, setMembers] = useState<LocalRoomMember[]>([]);
+  const [roomQrData, setRoomQrData] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const connectionRef = useRef<RtcRoomConnection | null>(null);
+  const sessionRef = useRef<RoomSession | null>(null);
+  const leavingRef = useRef(false);
+
+  const setConnectionError = useCallback((code: string, fallback: string) => {
+    const message = errorText(code, fallback);
+    setError(message);
+    setStatus("error");
+    setStatusMessage(message);
+    void recordDiagnostic({ kind: "network", message });
+  }, []);
+
+  const closeConnection = useCallback(() => {
+    leavingRef.current = true;
+    sessionRef.current?.close();
+    connectionRef.current?.close();
+    sessionRef.current = null;
+    connectionRef.current = null;
+  }, []);
+
+  const setTransportStatus = useCallback((nextStatus: RoomTransportStatus) => {
+    if (leavingRef.current) return;
+    if (nextStatus === "connecting") {
+      setStatus("joining");
+      setStatusMessage("تم ربط الإشارة، وجارٍ فتح قناة بيانات WebRTC.");
+      return;
+    }
+    if (nextStatus === "connected") {
+      setStatus("joining");
+      setStatusMessage("تم الاتصال بالخادم، وبانتظار اللاعب أو فتح قناة البيانات.");
+      return;
+    }
+    if (nextStatus === "ready") {
+      setStatus("ready");
+      setStatusMessage("قناة بيانات WebRTC جاهزة.");
+      return;
+    }
+    if (nextStatus === "error") {
+      setStatus("error");
+      setStatusMessage("تعذر فتح قناة بيانات WebRTC.");
+      return;
+    }
+    if (nextStatus === "closed" && sessionRef.current) {
+      setConnectionError("HOST_CLOSED", "أُغلقت غرفة المضيف.");
+    }
+  }, [setConnectionError]);
+
+  const connectDescriptor = useCallback(async (descriptor: RoomDescriptor, nextRole: RoomRole, name: string) => {
+    if (!support.supported) {
+      setError(support.message ?? "المتصفح لا يدعم WebRTC الآمن.");
+      setStatus("error");
+      setStatusMessage(support.message ?? "المتصفح لا يدعم WebRTC الآمن.");
+      return;
+    }
+    const currentWindow = browserWindow();
+    if (!currentWindow || !currentWindow.isSecureContext) {
+      setConnectionError("UNSUPPORTED_BROWSER", "يلزم سياق آمن لتشغيل WebRTC.");
+      return;
+    }
+    if (descriptor.signalingUrl.startsWith("ws:") && currentWindow.location.hostname.toLowerCase() !== "localhost") {
+      setConnectionError("SIGNALING_INSECURE", "يجب استخدام WSS خارج localhost.");
+      return;
+    }
+    closeConnection();
+    leavingRef.current = false;
+    setError(null);
+    setRole(nextRole);
+    setStatus(nextRole === "host" ? "hosting" : "joining");
+    setStatusMessage(nextRole === "host" ? statusText("hosting") : statusText("joining"));
+    setRoomId(descriptor.roomId);
+    setRoomQrData(nextRole === "host" ? serializeRoomDescriptor(descriptor) : null);
+    const peerId = randomToken(16);
+    const connection = createRtcRoomConnection({
+      signalingUrl: descriptor.signalingUrl,
+      roomId: descriptor.roomId,
+      peerId,
+      role: nextRole,
+      secret: descriptor.secret,
+      onStatus: (nextStatus) => {
+        if (leavingRef.current) return;
+        if (nextStatus === "connecting") {
+          setStatus("joining");
+          setStatusMessage("جارٍ الاتصال بخادم إشارة WebRTC.");
+        } else if (nextStatus === "connected") {
+          setStatusMessage("تم الاتصال بخادم الإشارة، وجارٍ تجهيز قناة البيانات.");
+        } else if (nextStatus === "error") {
+          setConnectionError("SIGNALING_ERROR", "تعذر الاتصال بخادم الإشارة.");
+        } else if (nextStatus === "closed" && sessionRef.current && !leavingRef.current) {
+          setConnectionError("HOST_CLOSED", "أُغلقت غرفة المضيف.");
+        }
+      },
+      onError: ({ code, message }) => setConnectionError(code, message),
+    });
+    const session = createRoomSession({
+      roomId: descriptor.roomId,
+      peerId,
+      role: nextRole,
+      playerName: name.trim() || (nextRole === "host" ? "المضيف" : "لاعب"),
+      transport: connection.transport,
+      onMembersChange: (nextMembers) => {
+        setMembers(nextMembers);
+        if (nextRole === "guest" && canStartFlexibleRoom(nextMembers)) setStatus("ready");
+      },
+      onStateChange: (nextState) => {
+        setLocalSeat(session.localPlayerSeat);
+        game.applyNetworkState(nextState, false);
+      },
+      onStatusChange: (nextStatus) => {
+        if (nextStatus === "active") {
+          setStatus("playing");
+          setStatusMessage(statusText("playing"));
+        } else if (!leavingRef.current) {
+          setStatus("error");
+          setStatusMessage("انتهت جلسة الغرفة.");
+        }
+      },
+      onTransportStatusChange: setTransportStatus,
+      onError: (message) => {
+        if (!leavingRef.current) setConnectionError(message === "HOST_CLOSED" ? "HOST_CLOSED" : "SESSION_ERROR", message);
+      },
+    });
+    connectionRef.current = connection;
+    sessionRef.current = session;
+    setLocalSeat(session.localPlayerSeat);
+    setMembers(session.currentMembers);
+    try {
+      await session.connect(() => connection.connect());
+      if (nextRole === "host" && session.currentMembers.length === 4) setStatus("hosting");
+    } catch (cause) {
+      if (!leavingRef.current) setConnectionError("SESSION_ERROR", cause instanceof Error ? cause.message : "تعذر فتح جلسة WebRTC.");
+    }
+  }, [closeConnection, game, setConnectionError, setTransportStatus, support.message, support.supported]);
+
+  const createRtcRoom = useCallback(async (name: string) => {
+    try {
+      await connectDescriptor(createDescriptor(), "host", name);
+    } catch (cause) {
+      setConnectionError("DESCRIPTOR_ERROR", cause instanceof Error ? cause.message : "تعذر إنشاء رمز الدعوة.");
+    }
+  }, [connectDescriptor, setConnectionError]);
+
+  const joinRtcRoom = useCallback(async (value: string, name: string) => {
+    const parsed = parseRoomDescriptor(value);
+    if (!parsed.descriptor) {
+      setError("رمز الدعوة غير صالح. امسح رمز QR كاملًا أو الصق الوصف الذي يعرضه المضيف.");
+      setStatus("error");
+      setStatusMessage("تعذر قراءة رمز الدعوة.");
+      return;
+    }
+    await connectDescriptor(parsed.descriptor, "guest", name);
+  }, [connectDescriptor]);
+
+  const leaveRtcRoom = useCallback(async () => {
+    closeConnection();
+    setRole(null);
+    setLocalSeat(0);
+    setRoomId(null);
+    setStatus("idle");
+    setStatusMessage("غرفة WebRTC غير نشطة.");
+    setMembers([]);
+    setRoomQrData(null);
+    setError(null);
+  }, [closeConnection]);
+
+  const startRtcMatch = useCallback(() => {
+    if (sessionRef.current?.role === "host") sessionRef.current.startMatch();
+  }, []);
+
+  const setRtcVirtualPersona = useCallback((seat: Seat, personaId: AiPersonaId) => {
+    const session = sessionRef.current;
+    if (!session) return;
+    if (session.role === "host") {
+      session.setVirtualPersona(seat, personaId);
+      return;
+    }
+    if (seat === partnerSeat(session.localPlayerSeat)) session.sendIntent(randomToken(8), { type: "virtualPersona", personaId });
+  }, []);
+
+  const requestBid = useCallback((bid: number | null) => {
+    sessionRef.current?.sendIntent(randomToken(8), { type: "bid", bid });
+  }, []);
+  const requestTrump = useCallback((suit: Suit) => {
+    sessionRef.current?.sendIntent(randomToken(8), { type: "trump", suit });
+  }, []);
+  const requestCard = useCallback((cardId: string) => {
+    sessionRef.current?.sendIntent(randomToken(8), { type: "playCard", cardId });
+  }, []);
+  const requestNextTrick = useCallback(() => {
+    sessionRef.current?.sendIntent(randomToken(8), { type: "nextTrick" });
+  }, []);
+  const requestNextRound = useCallback(() => {
+    sessionRef.current?.sendIntent(randomToken(8), { type: "nextRound" });
+  }, []);
+
+  useEffect(() => () => {
+    closeConnection();
+  }, [closeConnection]);
+
+  const value = useMemo<RtcRoomContextValue>(() => ({
+    supported: support.supported,
+    supportMessage: support.message,
+    status,
+    statusMessage,
+    role,
+    localSeat,
+    roomId,
+    members,
+    roomQrData,
+    error,
+    isActive: role !== null && status !== "idle" && status !== "error",
+    createRtcRoom,
+    joinRtcRoom,
+    leaveRtcRoom,
+    startRtcMatch,
+    setRtcVirtualPersona,
+    requestBid,
+    requestTrump,
+    requestCard,
+    requestNextTrick,
+    requestNextRound,
+  }), [createRtcRoom, error, joinRtcRoom, leaveRtcRoom, localSeat, members, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump,     role, roomId, roomQrData, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
+
+  return <RtcRoomContext.Provider value={value}>{children}</RtcRoomContext.Provider>;
+}
+
+export function useRtcRoom() {
+  const context = useContext(RtcRoomContext);
+  if (!context) throw new Error("يجب استخدام useRtcRoom داخل RtcRoomProvider");
+  return context;
+}

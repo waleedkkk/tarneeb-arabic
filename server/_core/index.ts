@@ -10,6 +10,9 @@ import { createContext } from "./context";
 import { RoomManager } from "../game/room-manager";
 import { MatchManager } from "../game/match-manager";
 import { WsTransport } from "../game/ws-transport";
+import { RtcSignalingServer, RTC_SIGNALING_PATH } from "../game/rtc-signaling-server";
+import { createLanRoomRegistration, LanRoomGateway, lanRoomStore } from "../game/lan-room-gateway";
+import { sdk } from "./sdk";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -36,10 +39,12 @@ const matchManager = new MatchManager();
 
 async function startServer() {
   const app = express();
+  app.set("trust proxy", true);
   const server = createServer(app);
 
-  // WebSocket transport (attached to same HTTP server, path: /ws)
   const _wsTransport = new WsTransport(server, roomManager, matchManager, "/ws");
+  const _rtcSignalingServer = new RtcSignalingServer(server);
+  const _lanRoomGateway = new LanRoomGateway(server, { store: lanRoomStore });
 
   // Enable CORS for all routes - reflect the request origin to support credentials
   app.use((req, res, next) => {
@@ -72,6 +77,37 @@ async function startServer() {
     res.json({ ok: true, timestamp: Date.now() });
   });
 
+  app.post("/api/lan/rooms", async (req, res) => {
+    try {
+      await sdk.authenticateRequest(req);
+    } catch {
+      res.status(401).json({ error: "Authentication required" });
+      return;
+    }
+    const forwardedProto = req.header("x-forwarded-proto")?.split(",")[0]?.trim();
+    const protocol = forwardedProto === "https" || req.protocol === "https" ? "https" : null;
+    const forwardedHost = req.header("x-forwarded-host")?.split(",")[0]?.trim();
+    const host = forwardedHost || req.get("host");
+    if (!protocol || !host) {
+      res.status(400).json({ error: "A trusted HTTPS host is required" });
+      return;
+    }
+    let gatewayUrl: string;
+    try {
+      const parsed = new URL(`wss://${host}/ws/lan/v2`);
+      if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== "/ws/lan/v2") throw new Error("invalid host");
+      gatewayUrl = parsed.toString();
+    } catch {
+      res.status(400).json({ error: "A trusted HTTPS host is required" });
+      return;
+    }
+    try {
+      res.json(createLanRoomRegistration(lanRoomStore, { gatewayUrl }));
+    } catch {
+      res.status(503).json({ error: "LAN room gateway is unavailable" });
+    }
+  });
+
   app.use(
     "/api/trpc",
     createExpressMiddleware({
@@ -90,6 +126,8 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`[api] server listening on port ${port}`);
     console.log(`[ws]  WebSocket endpoint: ws://localhost:${port}/ws`);
+     console.log(`[rtc] WebRTC signaling endpoint: ws://localhost:${port}${RTC_SIGNALING_PATH}`);
+     console.log(`[lan] WSS room gateway endpoint: wss://localhost:${port}/ws/lan/v2`);
   });
 }
 

@@ -1,32 +1,135 @@
-import { readFileSync } from "fs";
-import { join } from "path";
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it, vi } from "vitest";
 
-/** يحمي سلامة الشبكة/اللعب من Service Worker: محافظ فقط، بلا كاش للعبة. */
-const swPath = join(process.cwd(), "public", "sw.js");
-const src = readFileSync(swPath, "utf8");
+const origin = "https://tarneeb.test";
+const source = readFileSync(join(process.cwd(), "public", "sw.js"), "utf8");
 
-describe("PWA service worker safety", () => {
-  it("نسخة كاش واضحة مع تنظيف القديم", () => {
-    expect(src).toMatch(/tarneeb-cache-v\d+/);
-    expect(src).toMatch(/caches\.delete/);
+type WaitEvent = { waitUntil: (promise: Promise<unknown>) => void };
+type ServiceWorkerListener = (event: WaitEvent) => void | Promise<void>;
+
+function requestKey(input: string | { url: string }) {
+  return new URL(typeof input === "string" ? input : input.url, origin).href;
+}
+
+function createWorker(entries: Record<string, Response> = {}, fetchImplementation = vi.fn()) {
+  const stores = new Map<string, Map<string, Response>>();
+  const deleted: string[] = [];
+  const listeners = new Map<string, ServiceWorkerListener>();
+  const cache = {
+    match: vi.fn(async (input: string | { url: string }) => stores.get("tarneeb-cache-v1")?.get(requestKey(input))),
+    put: vi.fn(async (input: string | { url: string }, response: Response) => {
+      const store = stores.get("tarneeb-cache-v1") ?? new Map<string, Response>();
+      store.set(requestKey(input), response);
+      stores.set("tarneeb-cache-v1", store);
+    }),
+  };
+  for (const [path, response] of Object.entries(entries)) {
+    const store = stores.get("tarneeb-cache-v1") ?? new Map<string, Response>();
+    store.set(new URL(path, origin).href, response);
+    stores.set("tarneeb-cache-v1", store);
+  }
+  const caches = {
+    keys: vi.fn(async () => [...stores.keys()]),
+    open: vi.fn(async () => cache),
+    delete: vi.fn(async (key: string) => {
+      deleted.push(key);
+      return stores.delete(key);
+    }),
+  };
+  const self = {
+    location: { origin },
+    clients: { claim: vi.fn(async () => undefined) },
+    skipWaiting: vi.fn(async () => undefined),
+    addEventListener: (type: string, listener: ServiceWorkerListener) => listeners.set(type, listener),
+  };
+  runInNewContext(source, {
+    self,
+    caches,
+    fetch: fetchImplementation,
+    URL,
+    Request,
+    Response,
+    Headers,
+  });
+  return { caches, cache, deleted, fetchImplementation, listeners, stores };
+}
+
+function dispatchFetch(
+  worker: ReturnType<typeof createWorker>,
+  request: { url: string; method?: string; mode?: string; destination?: string; headers?: Headers },
+) {
+  let responsePromise: Promise<Response> | undefined;
+  worker.listeners.get("fetch")?.({
+    request: { method: "GET", destination: "", headers: new Headers(), ...request },
+    respondWith(value: Promise<Response>) {
+      responsePromise = Promise.resolve(value);
+    },
+    waitUntil() {},
+  } as unknown as WaitEvent);
+  return responsePromise;
+}
+
+async function dispatchActivate(worker: ReturnType<typeof createWorker>) {
+  const waits: Promise<unknown>[] = [];
+  await worker.listeners.get("activate")?.({
+    waitUntil(promise: Promise<unknown>) {
+      waits.push(promise);
+    },
+  });
+  await Promise.all(waits);
+}
+
+describe("PWA service worker policy", () => {
+  it("precaches a versioned app cache and only removes old app-owned caches", async () => {
+    const worker = createWorker();
+    worker.stores.set("unrelated-app-v9", new Map());
+    worker.stores.set("tarneeb-cache-v0", new Map());
+    worker.stores.set("tarneeb-cache-v1", new Map());
+    await dispatchActivate(worker);
+    expect(worker.deleted).toEqual(["tarneeb-cache-v0"]);
+    expect(worker.caches.delete).toHaveBeenCalledTimes(1);
   });
 
-  it("لا يخزن حالة الشبكة/اللعب أبدًا", () => {
-    for (const blocked of ["api/", "trpc", "socket", "websocket"]) {
-      expect(src.toLowerCase()).toContain(blocked);
+  it("bypasses dynamic, non-GET, cross-origin, and WebSocket requests", () => {
+    const worker = createWorker();
+    for (const request of [
+      { url: `${origin}/api/health`, mode: "cors" },
+      { url: `${origin}/trpc/game`, mode: "cors" },
+      { url: `${origin}/ws`, mode: "websocket" },
+      { url: `${origin}/rtc`, mode: "cors" },
+      { url: `${origin}/assets/app-12345678.js`, method: "POST" },
+      { url: "https://cdn.example/app-12345678.js" },
+    ]) {
+      expect(dispatchFetch(worker, request)).toBeUndefined();
     }
-    // GET فقط — لا POST/PUT/DELETE في الكاش.
-    expect(src).toMatch(/request\.method !== "GET"/);
+    expect(worker.fetchImplementation).not.toHaveBeenCalled();
   });
 
-  it("الشبكة أولًا (لا حالة مباراة قديمة)", () => {
-    expect(src).toMatch(/fetch\(request\)/);
-    // الكاش احتياطي عند انقطاع الشبكة فقط.
-    expect(src).toMatch(/\.catch\(\(\) => caches\.match/);
+  it("uses network-first navigation and returns the cached shell offline", async () => {
+    const shell = new Response("<html>shell</html>", { headers: { "Content-Type": "text/html" } });
+    const fetchImplementation = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    const worker = createWorker({ "/index.html": shell }, fetchImplementation as never);
+    const response = await dispatchFetch(worker, { url: `${origin}/settings`, mode: "navigate" });
+    expect(fetchImplementation).toHaveBeenCalledOnce();
+    expect(await response?.text()).toBe("<html>shell</html>");
   });
 
-  it("لا يمس طلبات التنقل HTML بالكاش", () => {
-    expect(src).toMatch(/request\.mode === "navigate"/);
+  it("serves cached hashed static assets without touching the network", async () => {
+    const asset = new Response("cached asset");
+    const worker = createWorker({ "/assets/app-12345678.js": asset });
+    const response = await dispatchFetch(worker, { url: `${origin}/assets/app-12345678.js` });
+    expect(response).toBe(asset);
+    expect(worker.fetchImplementation).not.toHaveBeenCalled();
+  });
+
+  it("keeps static background precache separate from shell activation", () => {
+    expect(source).toContain("PRECACHE_MANIFEST_URL");
+    expect(source).toContain(".then(precacheShell)");
+    expect(source).toContain("PRECACHE_ASSETS");
+    expect(source).toContain("backgroundPrecache");
   });
 });

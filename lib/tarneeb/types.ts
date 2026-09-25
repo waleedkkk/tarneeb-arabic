@@ -24,6 +24,7 @@ export type PersonaRef = AiPersonaId | string;
 export type OpponentSelectionMode = "random" | "custom";
 export type OpponentPersonaAssignments = Record<1 | 2 | 3, PersonaRef>;
 export type TableTheme = "emerald" | "midnight" | "sand";
+export type FontTheme = "plex-cairo" | "plex" | "noto";
 export type CardFaceTheme = "ivory" | "parchment" | "midnight";
 export type SoundProfile = "هادئة" | "متوازنة" | "بارزة";
 export type AnimationSpeed = "هادئة" | "متوازنة" | "سريعة";
@@ -148,6 +149,7 @@ export interface GameSettings {
   showOpponentProfileCards: boolean;
   showTranscriptButton: boolean;
   cardFanCurve: CardFanCurve;
+  fontTheme: FontTheme;
   cardBackPattern: CardBackPattern;
   tableTextSize: TableTextSize;
   opponentCardDensity: OpponentCardDensity;

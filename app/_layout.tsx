@@ -8,6 +8,7 @@ import { Platform, StyleSheet } from "react-native";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { GameProvider } from "@/lib/tarneeb/game-context";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
+import { RtcRoomProvider } from "@/lib/tarneeb/rtc-room-context";
 import { enableRTL } from "@/lib/rtl";
 import { resolveWebMountGate } from "@/lib/web-mount";
 import { DiagnosticErrorBoundary } from "@/components/diagnostic-error-boundary";
@@ -20,6 +21,8 @@ import {
   NotoSansArabic_700Bold,
   NotoSansArabic_800ExtraBold,
 } from "@expo-google-fonts/noto-sans-arabic";
+import { loadStoredSettings } from "@/lib/tarneeb/storage";
+import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 
 // تفعيل RTL على مستوى native فور تحميل الملف، قبل أي رندر.
 // في APK يأخذ React Native الاتجاه من I18nManager لا من dir="rtl" في الويب.
@@ -33,7 +36,32 @@ export default function RootLayout() {
     NotoSansArabic_400Regular,
     NotoSansArabic_700Bold,
     NotoSansArabic_800ExtraBold,
+    IBMPlexSansArabic_400Regular: require("../assets/fonts/IBMPlexSansArabic_400Regular.ttf"),
+    IBMPlexSansArabic_500Medium: require("../assets/fonts/IBMPlexSansArabic_500Medium.ttf"),
+    IBMPlexSansArabic_700Bold: require("../assets/fonts/IBMPlexSansArabic_700Bold.ttf"),
+    Cairo_700Bold: require("../assets/fonts/Cairo_700Bold.ttf"),
+    Cairo_800ExtraBold: require("../assets/fonts/Cairo_800ExtraBold.ttf"),
+    Cairo_900Black: require("../assets/fonts/Cairo_900Black.ttf"),
   });
+  const [storedFontTheme, setStoredFontTheme] = useState<AppFontTheme | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    void loadStoredSettings()
+      .then((stored) => {
+        if (!mounted) return;
+        const theme = resolveAppFontTheme(stored?.fontTheme);
+        setAppFontTheme(theme);
+        setStoredFontTheme(theme);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setAppFontTheme("plex-cairo");
+        setStoredFontTheme("plex-cairo");
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
   // بوابة hydration للويب: أول رندر للعميل يطابق HTML التصدير الفارغ،
   // ثم تُبنى الشجرة بعد التركيب — يمنع خطأ React #419. الأصلي غير معني.
   const [webMounted, setWebMounted] = useState(Platform.OS !== "web");
@@ -67,19 +95,23 @@ export default function RootLayout() {
     }
     return undefined;
   }, []);
-  if (!resolveWebMountGate(Platform.OS, webMounted)) return null;
+  if (!storedFontTheme || (!fontsLoaded && !fontError) || !resolveWebMountGate(Platform.OS, webMounted)) return null;
   return (
     <GestureHandlerRootView style={styles.gestureRoot}>
       <DiagnosticErrorBoundary><SafeAreaProvider>
         <ThemeProvider>
-          <GameProvider>
-            <LocalRoomProvider>
+           <GameProvider>
+             <RtcRoomProvider>
+             <LocalRoomProvider>
+
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="(tabs)" />
               </Stack>
               <StatusBar style="light" />
-            </LocalRoomProvider>
-          </GameProvider>
+             </LocalRoomProvider>
+             </RtcRoomProvider>
+           </GameProvider>
+
         </ThemeProvider>
       </SafeAreaProvider></DiagnosticErrorBoundary>
     </GestureHandlerRootView>

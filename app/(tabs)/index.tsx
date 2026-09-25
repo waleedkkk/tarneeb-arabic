@@ -1,12 +1,13 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, Platform } from "react-native";
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, Platform } from "react-native";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigation } from "expo-router";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
+import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
 import type { MatchState, Suit } from "@/lib/tarneeb/types";
@@ -25,6 +26,7 @@ const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 export default function GameScreen() {
   const game = useGame();
   const room = useLocalRoom();
+  const rtc = useRtcRoom();
   const { state } = game;
   const [roomSheetVisible, setRoomSheetVisible] = useState(false);
   const navigation = useNavigation();
@@ -40,6 +42,7 @@ export default function GameScreen() {
     navigation.setOptions({ tabBarStyle: tabBarHidden ? { display: "none" } : tabBarVisibleStyle });
   }, [navigation, tabBarHidden, tabBarVisibleStyle]);
   const isNetworkMatch = state.matchMode === "localRoom";
+  const rtcIsActive = isNetworkMatch && rtc.isActive;
   const hasPlayableSeats = state.phase === "home" || hasCompletePlayerSeats(state);
   const tableAction = useMemo(() => <View style={styles.tableActionRow}><MatchActions /></View>, []);
   const handleCardPress = useCallback((cardId: string) => {
@@ -47,10 +50,11 @@ export default function GameScreen() {
     if (!localPlayer || !Array.isArray(localPlayer.hand)) return;
     const card = localPlayer.hand.find((item) => item.id === cardId);
     if (card && legalCards(localPlayer.hand, state.trick).some((item) => item.id === card.id)) {
-      if (isNetworkMatch) room.requestCard(card.id);
+      if (rtcIsActive) rtc.requestCard(card.id);
+      else if (isNetworkMatch) room.requestCard(card.id);
       else game.playHumanCard(card);
     }
-  }, [game, isNetworkMatch, room, state]);
+  }, [game, isNetworkMatch, rtc, rtcIsActive, room, state]);
 
   useEffect(() => {
     if (!hasPlayableSeats) game.exitMatch();
@@ -67,7 +71,8 @@ export default function GameScreen() {
     syncTranscriptGame(state);
   }, [state]);
 
-  if (isNetworkMatch && room.status === "error") return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
+  if (isNetworkMatch && room.status === "error" && !rtc.isActive) return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
+  if (isNetworkMatch && rtc.role !== null && rtc.status === "error") return <ConnectionLostScreen message={rtc.error ?? "تعذر متابعة غرفة WebRTC."} onReturn={() => { void rtc.leaveRtcRoom().finally(() => game.exitMatch()); }} />;
   if (!hasPlayableSeats) return <StateRecoveryScreen />;
   if (state.phase === "home") return <><Home onStart={game.startMatch} onLocal={() => setRoomSheetVisible(true)} /><LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} /></>;
   if (state.phase === "bidding") return <Bidding />;
@@ -77,7 +82,8 @@ export default function GameScreen() {
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
       <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} cardBackPattern={game.settings.cardBackPattern} cardFaceTheme={game.settings.cardFaceTheme} tableTheme={game.settings.tableTheme} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} />
-      {state.phase === "trickResult" && <TrickResultOverlay state={state} onNext={isNetworkMatch ? room.requestNextTrick : game.nextTrick} canAdvance={!isNetworkMatch || room.role === "host"} />}
+       {state.phase === "trickResult" && <TrickResultOverlay state={state} onNext={rtcIsActive ? rtc.requestNextTrick : isNetworkMatch ? room.requestNextTrick : game.nextTrick} canAdvance={!isNetworkMatch || (rtcIsActive ? rtc.role === "host" : room.role === "host")} />}
+
     </SafeAreaView>
   );
 }
@@ -114,8 +120,7 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <View style={styles.homeAccentOne} /><View style={styles.homeAccentTwo} />
       <View style={styles.homeContent}>
-        <View style={styles.logoMark}><Text style={styles.logoMarkText}>ط</Text></View>
-        <Text style={styles.title}>طرنيب</Text>
+        <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={styles.homeLogo} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
         <Text style={styles.subtitle}>اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
         <PwaInstallBanner />
         <View style={styles.featureGrid}>
@@ -139,10 +144,12 @@ function ConnectionLostScreen({ message, onReturn }: { message: string; onReturn
 function MatchActions() {
   const game = useGame();
   const room = useLocalRoom();
+  const rtc = useRtcRoom();
   const [visible, setVisible] = useState(false);
   const [confirmation, setConfirmation] = useState<"restart" | "exit" | null>(null);
   const isRoomMatch = game.state.matchMode === "localRoom";
-  const canRestart = !isRoomMatch || room.role === "host";
+  const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
+  const canRestart = !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
   const isRestartConfirmation = confirmation === "restart";
 
   const close = () => {
@@ -151,11 +158,16 @@ function MatchActions() {
   };
   const restart = () => {
     close();
-    if (isRoomMatch) room.startRoomMatch();
+    if (rtcIsRoomMatch) rtc.startRtcMatch();
+    else if (isRoomMatch) room.startRoomMatch();
     else game.startMatch();
   };
   const exit = () => {
     close();
+    if (rtcIsRoomMatch) {
+      void rtc.leaveRtcRoom().finally(() => game.exitMatch());
+      return;
+    }
     if (isRoomMatch) {
       void room.leaveRoom().finally(() => game.exitMatch());
       return;
@@ -183,6 +195,7 @@ function Feature({ label, text }: { label: string; text: string }) {
 function Bidding() {
   const game = useGame();
   const room = useLocalRoom();
+  const rtc = useRtcRoom();
   const { state } = game;
   const highest = state.bidding.highestBid;
   const minBid = (highest ?? 6) + 1;
@@ -280,7 +293,8 @@ function Bidding() {
                       label={String(bid)}
                       width={bidLayout.buttonWidth}
                       disabled={!isHumanTurn}
-                      onPress={() => (state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid))}
+                       onPress={() => (state.matchMode === "localRoom" && rtc.isActive ? rtc.requestBid(bid) : state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid))}
+
                     />
                   ))}
                 </View>
@@ -290,7 +304,8 @@ function Bidding() {
           <TouchableOpacity
             activeOpacity={0.82}
             disabled={!isHumanTurn}
-            onPress={() => (state.matchMode === "localRoom" ? room.requestBid(null) : game.submitHumanBid(null))}
+             onPress={() => (state.matchMode === "localRoom" && rtc.isActive ? rtc.requestBid(null) : state.matchMode === "localRoom" ? room.requestBid(null) : game.submitHumanBid(null))}
+
             style={[
               styles.secondaryButton,
               !isHumanTurn && styles.buttonDisabled,
@@ -326,6 +341,7 @@ function Bidding() {
 function TrumpSelection() {
   const game = useGame();
   const room = useLocalRoom();
+  const rtc = useRtcRoom();
   const { state } = game;
   const humanIsBidder = state.bidding.highestBidder === 0;
   const trumpHand = state.players[0].hand;
@@ -373,7 +389,7 @@ function TrumpSelection() {
         </View>
         )}
         {humanIsBidder && game.settings.showStrengthIndicator && <View style={styles.trumpStrengthPanel}><View style={styles.strengthTitleRow}><Text style={styles.trumpStrengthTitle}>مؤشر قوة أوراقك</Text><StrengthInfoButton /></View><View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} width={width} {...strength} />)}</View></View>}
-        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled, revealedSuit === suit && styles.suitButtonSelected]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
+        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" && rtc.isActive ? rtc.requestTrump(suit) : state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled, revealedSuit === suit && styles.suitButtonSelected]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -382,6 +398,7 @@ function TrumpSelection() {
 function RoundResult() {
   const game = useGame();
   const room = useLocalRoom();
+  const rtc = useRtcRoom();
   const { state } = game;
   const summary = state.roundSummary!;
   const matchWinner = state.scores[0] >= state.targetScore ? "فريقك" : state.scores[1] >= state.targetScore ? "الفريق المنافس" : null;
@@ -395,14 +412,20 @@ function RoundResult() {
   });
   const [exitConfirmationVisible, setExitConfirmationVisible] = useState(false);
   const isRoomMatch = state.matchMode === "localRoom";
-  const canRestart = !isRoomMatch || room.role === "host";
+  const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
+  const canRestart = !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
   const insets = useSafeAreaInsets();
   const restart = () => {
-    if (isRoomMatch) room.startRoomMatch();
+    if (rtcIsRoomMatch) rtc.startRtcMatch();
+    else if (isRoomMatch) room.startRoomMatch();
     else game.startMatch();
   };
   const exit = () => {
     setExitConfirmationVisible(false);
+    if (rtcIsRoomMatch) {
+      void rtc.leaveRtcRoom().finally(() => game.exitMatch());
+      return;
+    }
     if (isRoomMatch) {
       void room.leaveRoom().finally(() => game.exitMatch());
       return;
@@ -421,7 +444,7 @@ function RoundResult() {
         <Text style={styles.pageSubtitle}>{outcome.subtitle}</Text>
         <View style={[styles.finalScore, outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose]}><ScoreBlock label="فريقك" score={state.scores[0]} change={summary.scoreChange[0]} /><View style={styles.scoreDivider} /><ScoreBlock label="الخصم" score={state.scores[1]} change={summary.scoreChange[1]} /></View>
         <View style={styles.roundLogRow}><MatchLogButton /></View>
-        {!matchWinner && (isRoomMatch && room.role !== "host" ? <Text style={styles.collectionWait}>بانتظار المضيف للمتابعة</Text> : <PrimaryButton label="الجولة التالية" onPress={isRoomMatch ? room.requestNextRound : game.nextRound} />)}
+        {!matchWinner && (isRoomMatch && (rtcIsRoomMatch ? rtc.role !== "host" : room.role !== "host") ? <Text style={styles.collectionWait}>بانتظار المضيف للمتابعة</Text> : <PrimaryButton label="الجولة التالية" onPress={rtcIsRoomMatch ? rtc.requestNextRound : isRoomMatch ? room.requestNextRound : game.nextRound} />)}
         <View style={styles.roundShortcutRow}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة اللعب مباشرة" activeOpacity={0.82} disabled={!canRestart} onPress={restart} style={[styles.roundShortcut, styles.roundShortcutReplay, !canRestart && styles.roundShortcutDisabled]}><Text style={styles.roundShortcutIcon}>↻</Text><View><Text style={styles.roundShortcutTitle}>إعادة اللعب</Text><Text style={styles.roundShortcutHint}>{canRestart ? "مباراة جديدة فورًا" : "للمضيف فقط"}</Text></View></TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="خروج سريع من المباراة" activeOpacity={0.82} onPress={() => setExitConfirmationVisible(true)} style={[styles.roundShortcut, styles.roundShortcutExit]}><Text style={styles.roundShortcutIcon}>⌂</Text><View><Text style={styles.roundShortcutTitle}>خروج سريع</Text><Text style={styles.roundShortcutHint}>العودة للرئيسية</Text></View></TouchableOpacity>
@@ -519,12 +542,10 @@ const styles = StyleSheet.create({
   recoveryText: { color: APP_COLORS.cream, fontSize: 17, fontWeight: "700", writingDirection: "rtl" },
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   homeSafe: { flex: 1, backgroundColor: APP_COLORS.ink, overflow: "hidden", direction: "ltr" },
-  homeContent: { flex: 1, paddingHorizontal: 24, paddingTop: 30, paddingBottom: 18, alignItems: "center" },
+  homeContent: { flex: 1, paddingHorizontal: 24, paddingTop: 22, paddingBottom: 18, alignItems: "center" },
+  homeLogo: { width: 235, height: 235, marginBottom: 2 },
   homeAccentOne: { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: APP_COLORS.pine, right: -120, top: -120 },
   homeAccentTwo: { position: "absolute", width: 230, height: 230, borderRadius: 115, borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", left: -90, bottom: 70 },
-  logoMark: { width: 88, height: 88, borderRadius: 28, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", borderWidth: 5, borderColor: APP_COLORS.cream, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12, elevation: 8 },
-  logoMarkText: { color: APP_COLORS.ink, fontSize: 50, fontWeight: "900", lineHeight: 58 },
-  title: { color: APP_COLORS.cream, fontSize: 42, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 16, writingDirection: "rtl" },
   subtitle: { color: APP_COLORS.mintPale, fontSize: 16, lineHeight: 25, textAlign: "center", marginTop: 6, maxWidth: 320, writingDirection: "rtl" },
   featureGrid: { flexDirection: arabicRow(), gap: 8, marginTop: 34 },
   feature: { width: 95, minHeight: 73, borderRadius: 16, padding: 10, backgroundColor: "rgba(255,248,231,0.09)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", alignItems: "center", justifyContent: "center" },
