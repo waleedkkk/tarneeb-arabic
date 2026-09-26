@@ -94,7 +94,7 @@ describe("محرك طرنيب", () => {
   it("يضبط تفضيلات العرض الافتراضية بصورة آمنة", () => {
     expect(DEFAULT_SETTINGS.showStrengthIndicator).toBe(false);
     expect(DEFAULT_SETTINGS.cardFanCurve).toBe("balanced");
-    expect(DEFAULT_SETTINGS.cardBackPattern).toBe("royal");
+    expect(DEFAULT_SETTINGS.themePack).toBe("classic");
     expect(DEFAULT_SETTINGS.tableTextSize).toBe("normal");
     expect(DEFAULT_SETTINGS.opponentCardDensity).toBe("balanced");
     expect(DEFAULT_SETTINGS.turnTimerSeconds).toBe(0);

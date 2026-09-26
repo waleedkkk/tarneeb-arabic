@@ -1,0 +1,94 @@
+/**
+ * نظام حزم الثيم الموحّد: حزمة واحدة = ثيم كامل (خلفية الشاشة، لباد الطاولة،
+ * حوافها، وجوه البطاقات، ظهورها، اللون المميز). مصدر الحقيقة الوحيد للثيمات.
+ * مرجع التصميم: docs/superpowers/specs/2026-09-26-theme-packs-design.md.
+ */
+
+import { APP_COLORS } from "./theme-tokens";
+
+export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty";
+
+/** مفاتيح مجموعات أنماط ظهر البطاقة المتاحة — يطابق مفاتيح CARD_BACK_THEMES في components/tarneeb/card.tsx. */
+export const CARD_BACK_KEYS = ["royal", "navy", "emerald", "walnut", "majesty"] as const;
+export type CardBackKey = (typeof CARD_BACK_KEYS)[number];
+
+export interface CardFacePalette {
+  /** خلفية بطاقة الوجه. */
+  bg: string;
+  /** نص/رمز البستوني والسباتي. */
+  black: string;
+  /** نص/رمز الكبة والديناري. */
+  red: string;
+  /** حواف اختيارية لوجه البطاقة (تستخدمها حزمة majesty). */
+  rim?: string;
+}
+
+export interface CardBackStyle {
+  /** مفتاح مجموعة أنماط الظهر CSS في components/tarneeb/card.tsx. */
+  key: CardBackKey;
+  // لاحقًا: art?: string لرسمة ظهر مولّدة بالذكاء الاصطناعي دون إعادة هيكلة.
+}
+
+export interface ThemePack {
+  id: ThemePackId;
+  /** الاسم العربي المعروض في الإعدادات. */
+  label: string;
+  /** خلفية الشاشة خلف الطاولة. */
+  screen: string;
+  /** لون لباد الطاولة. */
+  table: string;
+  /** حواف الطاولة. */
+  border: string;
+  cardFace: CardFacePalette;
+  cardBack: CardBackStyle;
+  /** اللون المميز (أزرار/توهج الدور/توكيدات). */
+  accent: string;
+}
+
+export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
+  classic: {
+    id: "classic",
+    label: "الزمرّد الكلاسيكي",
+    screen: APP_COLORS.ink,
+    table: APP_COLORS.cardTable,
+    border: "#C9A84C",
+    accent: APP_COLORS.gold,
+    cardFace: { bg: APP_COLORS.parchment, black: APP_COLORS.ink, red: "#A5232B" },
+    cardBack: { key: "emerald" },
+  },
+  cafe: {
+    id: "cafe",
+    label: "مجلس الكافيه",
+    screen: "#3D2413",
+    table: "#6B4226",
+    border: "#D9B28C",
+    accent: "#D9B28C",
+    cardFace: { bg: "#FAF3DF", black: "#3D2413", red: "#9E2B25" },
+    cardBack: { key: "walnut" },
+  },
+  midnight: {
+    id: "midnight",
+    label: "سرب الليل",
+    screen: "#0A1733",
+    table: "#16325F",
+    border: "rgba(183,214,239,0.55)",
+    accent: "#7FB4E3",
+    cardFace: { bg: "#F2F6FC", black: "#0A1733", red: "#B03060" },
+    cardBack: { key: "navy" },
+  },
+  majesty: {
+    id: "majesty",
+    label: "صوالين الفخامة",
+    screen: "#131316",
+    table: "#232329",
+    border: "#C9A84C",
+    accent: "#C9A84C",
+    cardFace: { bg: "#FBF6E6", black: "#17171A", red: "#8F1D26", rim: "#C9A84C" },
+    cardBack: { key: "majesty" },
+  },
+};
+
+/** يعيد الحزمة المطلوبة، وعند معرّف غائب أو مجهول يعتمد `classic` دون أي تحطم. */
+export function getThemePack(id: string | null | undefined): ThemePack {
+  return id && Object.hasOwn(THEME_PACKS, id) ? THEME_PACKS[id as ThemePackId] : THEME_PACKS.classic;
+}

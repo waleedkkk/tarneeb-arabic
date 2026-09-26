@@ -5,7 +5,8 @@ import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useShare
 
 import { PlayingCard } from "./card";
 import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics } from "@/lib/tarneeb/card-fan-layout";
-import type { AnimationSpeed, Card, CardBackPattern, CardFaceTheme, CardFanCurve } from "@/lib/tarneeb/types";
+import type { AnimationSpeed, Card, CardBackPattern, CardFanCurve } from "@/lib/tarneeb/types";
+import type { CardFacePalette } from "@/lib/tarneeb/themes";
 
 interface CurvedCardHandProps {
   cards: Card[];
@@ -14,7 +15,7 @@ interface CurvedCardHandProps {
   entranceStep?: number;
   curveStrength?: CardFanCurve;
   cardBackPattern?: CardBackPattern;
-  cardFaceTheme?: CardFaceTheme;
+  cardFace?: CardFacePalette;
   animationSpeed?: AnimationSpeed;
   dealFlip?: boolean;
   compactLayout?: boolean;
@@ -41,7 +42,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
   entranceStep = 22,
   curveStrength = "balanced",
   cardBackPattern = "royal",
-  cardFaceTheme = "ivory",
+  cardFace,
   animationSpeed = "متوازنة",
   dealFlip = true,
   compactLayout = false,
@@ -86,7 +87,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
               compact={metrics.compact}
               entranceDelay={index * entranceStep * motionFactor}
               cardBackPattern={cardBackPattern}
-              cardFaceTheme={cardFaceTheme}
+              cardFace={cardFace}
               animationSpeed={animationSpeed}
               dealFlip={dealFlip}
               disabled={disabledCardIds.includes(card.id)}
@@ -105,13 +106,13 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     >
       {cards.map((card, index) => {
         const disabled = disabledCardIds.includes(card.id);
-        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} onPlay={onCardPress ? () => onCardPress(card.id) : undefined} />;
+        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} onPlay={onCardPress ? () => onCardPress(card.id) : undefined} />;
       })}
     </View>
   );
 });
 
-const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFaceTheme, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onPlay }: {
+const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onPlay }: {
   card: Card;
   compact: boolean;
   disabled: boolean;
@@ -119,7 +120,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   dragProgress?: SharedValue<number>;
   entranceDelay: number;
   cardBackPattern: CardBackPattern;
-  cardFaceTheme: CardFaceTheme;
+  cardFace?: CardFacePalette;
   animationSpeed: AnimationSpeed;
   dealFlip: boolean;
   edgeFeedback: boolean;
@@ -206,7 +207,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
     <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, dragStyle]}>
       <GestureDetector gesture={composedGesture}>
         <View collapsable={false}>
-          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFaceTheme={cardFaceTheme} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} />
+          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} />
         </View>
       </GestureDetector>
     </Animated.View>

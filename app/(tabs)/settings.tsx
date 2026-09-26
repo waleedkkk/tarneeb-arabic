@@ -14,7 +14,8 @@ import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
-import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardBackPattern, CardFaceTheme, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TableTheme, TurnTimerSeconds } from "@/lib/tarneeb/types";
+import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
+import { THEME_PACKS, getThemePack, type ThemePack } from "@/lib/tarneeb/themes";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
 const SWITCH_THUMB_COLOR = APP_COLORS.cream;
@@ -40,11 +41,6 @@ const CARD_FAN_CURVES: { value: CardFanCurve; label: string }[] = [
   { value: "balanced", label: "متوازن" },
   { value: "deep", label: "عميق" },
 ];
-const CARD_BACK_PATTERNS: { value: CardBackPattern; label: string }[] = [
-  { value: "royal", label: "ملكي" },
-  { value: "navy", label: "شبكي" },
-  { value: "emerald", label: "تراثي" },
-];
 const TABLE_TEXT_SIZES: { value: TableTextSize; label: string }[] = [
   { value: "normal", label: "عادي" },
   { value: "large", label: "كبير" },
@@ -69,16 +65,6 @@ const AI_STYLES: { value: AiStyle; label: string }[] = [
   { value: "حذر", label: "حذر" },
   { value: "متوازن", label: "متوازن" },
   { value: "مبادر", label: "مبادر" },
-];
-const TABLE_THEMES: { value: TableTheme; label: string }[] = [
-  { value: "emerald", label: "زمردية" },
-  { value: "midnight", label: "ليلية" },
-  { value: "sand", label: "رملية" },
-];
-const CARD_FACE_THEMES: { value: CardFaceTheme; label: string }[] = [
-  { value: "ivory", label: "عاجية" },
-  { value: "parchment", label: "ورقية" },
-  { value: "midnight", label: "داكنة" },
 ];
 const SOUND_PROFILES: { value: SoundProfile; label: string }[] = [
   { value: "هادئة", label: "هادئة" },
@@ -263,53 +249,21 @@ export default function SettingsScreen() {
         {/* تبويب 2: المظهر والطاولة */}
         {activeTab === "appearance" && (
           <>
-            <AppearancePreview tableTheme={settings.tableTheme} cardBackPattern={settings.cardBackPattern} tableTextSize={settings.tableTextSize} />
+            <AppearancePreview themePack={settings.themePack} tableTextSize={settings.tableTextSize} />
             <FontThemeSection />
-            <Section title="سطح الطاولة">
-              <View style={styles.choiceRow}>
-                {TABLE_THEMES.map((theme) => (
-                  <Choice
-                    key={theme.value}
-                    label={theme.label}
-                    active={settings.tableTheme === theme.value}
-                    onPress={() => updateSettings({ tableTheme: theme.value })}
+            <Section title="الثيم">
+              <View style={styles.themePackGrid}>
+                {Object.values(THEME_PACKS).map((pack) => (
+                  <ThemePackCard
+                    key={pack.id}
+                    pack={pack}
+                    active={settings.themePack === pack.id}
+                    onPress={() => updateSettings({ themePack: pack.id })}
                   />
                 ))}
               </View>
               <Text style={styles.curveDescription}>
-                اختر سطحًا زمرديًا تقليديًا أو ليليًا هادئًا أو رمليًا دافئًا. يظهر التغيير فورًا داخل المباراة.
-              </Text>
-            </Section>
-
-            <Section title="نقش ظهر البطاقات">
-              <View style={styles.patternRow}>
-                {CARD_BACK_PATTERNS.map((pattern) => (
-                  <CardBackChoice
-                    key={pattern.value}
-                    {...pattern}
-                    active={settings.cardBackPattern === pattern.value}
-                    onPress={() => updateSettings({ cardBackPattern: pattern.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                اختر النقش الذي يظهر على أوراق الخصوم. يُطبّق التغيير فورًا ويُحفظ على جهازك.
-              </Text>
-            </Section>
-
-            <Section title="وجه البطاقات">
-              <View style={styles.choiceRow}>
-                {CARD_FACE_THEMES.map((theme) => (
-                  <Choice
-                    key={theme.value}
-                    label={theme.label}
-                    active={settings.cardFaceTheme === theme.value}
-                    onPress={() => updateSettings({ cardFaceTheme: theme.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                غيّر خلفية وجه أوراقك وتباين أرقامها، مع الحفاظ على وضوح اللونين الأحمر والأسود.
+                كل ثيم يشمل سطح الطاولة ووجه البطاقات وظهرها بتوافق واحد. يُطبّق التغيير فورًا ويُحفظ على جهازك.
               </Text>
             </Section>
 
@@ -465,8 +419,10 @@ function SettingsSnapshot({ targetScore, mode, timer }: { targetScore: number; m
   return <View style={styles.snapshotGrid}><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{targetScore}</Text><Text style={styles.snapshotLabel}>هدف الجولة</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{mode === "random" ? "عشوائي" : "مختار"}</Text><Text style={styles.snapshotLabel}>التشكيل</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{timer === 0 ? "—" : `${timer}ث`}</Text><Text style={styles.snapshotLabel}>المؤقت</Text></View></View>;
 }
 
-function AppearancePreview({ tableTheme, cardBackPattern, tableTextSize }: { tableTheme: TableTheme; cardBackPattern: CardBackPattern; tableTextSize: TableTextSize }) {
-  const surface = tableTheme === "midnight" ? "#101A1B" : tableTheme === "sand" ? "#7C5C3B" : APP_COLORS.cardTable;
+function AppearancePreview({ themePack, tableTextSize }: { themePack: ThemePack["id"]; tableTextSize: TableTextSize }) {
+  const pack = getThemePack(themePack);
+  const surface = pack.table;
+  const cardBackPattern = pack.cardBack.key;
   return <SectionCard title="معاينة سريعة" hint="هكذا ستبدو الطاولة في المباراة القادمة."><View style={[styles.previewSurface, { backgroundColor: surface }]}><View style={styles.previewHeader}><View><Text style={styles.previewTitle}>طرنيب</Text><Text style={styles.previewSubtitle}>معاينة {tableTextSize === "large" ? "كبيرة" : "عادية"}</Text></View><View style={styles.previewLive}><View style={styles.previewLiveDot} /><Text style={styles.previewLiveText}>معاينة</Text></View></View><View style={styles.previewTable}><View style={styles.previewCenter}><Text style={styles.previewCenterText}>13</Text><Text style={styles.previewCenterCaption}>لمّة</Text></View><View style={styles.previewCards}><CardBack compact pattern={cardBackPattern} /><CardBack compact pattern={cardBackPattern} /><CardBack compact pattern={cardBackPattern} /></View></View></View></SectionCard>;
 }
 
@@ -542,18 +498,28 @@ function Choice({ label, active, onPress }: { label: string; active: boolean; on
   );
 }
 
-function CardBackChoice({ value, label, active, onPress }: { value: CardBackPattern; label: string; active: boolean; onPress: () => void }) {
+function ThemePackCard({ pack, active, onPress }: { pack: ThemePack; active: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
-       accessibilityRole="radio"
-       accessibilityState={{ selected: active }}
-       accessibilityLabel={`نقش ظهر البطاقات ${label}`}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={`الثيم ${pack.label}`}
       activeOpacity={0.82}
       onPress={onPress}
-      style={[styles.patternChoice, active && styles.patternChoiceActive]}
+      style={[styles.themePackCard, { backgroundColor: pack.screen, borderColor: active ? pack.accent : "transparent" }]}
     >
-      <CardBack compact pattern={value} />
-      <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
+      <View style={[styles.themePackTable, { backgroundColor: pack.table, borderColor: pack.border }]}>
+        <View style={styles.themePackFaces}>
+          <View style={[styles.themePackFace, { backgroundColor: pack.cardFace.bg, borderColor: pack.cardFace.rim ?? "transparent" }]}>
+            <Text style={{ color: pack.cardFace.black, fontSize: 9, fontWeight: "900" }}>A</Text>
+          </View>
+          <View style={[styles.themePackFace, { backgroundColor: pack.cardFace.bg, borderColor: pack.cardFace.rim ?? "transparent" }]}>
+            <Text style={{ color: pack.cardFace.red, fontSize: 9, fontWeight: "900" }}>K</Text>
+          </View>
+        </View>
+        <CardBack compact pattern={pack.cardBack.key} />
+      </View>
+      <Text style={[styles.themePackLabel, active && styles.themePackLabelActive]}>{pack.label}</Text>
     </TouchableOpacity>
   );
 }
@@ -812,9 +778,6 @@ const styles = StyleSheet.create({
   timerChoiceRow: { flexDirection: arabicRow(), gap: 7 },
   choice: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", alignItems: "center", justifyContent: "center" },
   choiceActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
-  patternRow: { flexDirection: arabicRow(), gap: 8 },
-  patternChoice: { flex: 1, minHeight: 76, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 6 },
-  patternChoiceActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
   choiceText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 12, writingDirection: "rtl" },
   choiceTextActive: { color: APP_COLORS.night },
    curveDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
@@ -837,6 +800,13 @@ const styles = StyleSheet.create({
   toggleText: { flex: 1, alignItems: "flex-end" },
   toggleLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "700", textAlign: "right", writingDirection: "rtl" },
   toggleDescription: { color: APP_COLORS.mint, fontSize: 11, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
+  themePackGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "flex-start" },
+  themePackCard: { width: "47%", borderRadius: 14, padding: 10, borderWidth: 2, alignItems: "center", gap: 8 },
+  themePackTable: { width: "100%", borderRadius: 22, borderWidth: 2, paddingVertical: 10, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-evenly" },
+  themePackFaces: { flexDirection: "row", gap: 4 },
+  themePackFace: { width: 16, height: 22, borderRadius: 3, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  themePackLabel: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
+  themePackLabelActive: { color: APP_COLORS.cream },
   note: { backgroundColor: "rgba(227,179,65,0.13)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", borderRadius: 18, padding: 15, marginTop: 16 },
   noteTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   noteText: { color: APP_COLORS.mintPale, fontSize: 13, lineHeight: 20, textAlign: "right", marginTop: 5, writingDirection: "rtl" },
