@@ -4,18 +4,24 @@
 
 - الموقع الحي: `https://tarneb.duckdns.org`
 - آخر حزمة ويب معروفة: `entry-a80591a2e2e2bea1a1f3cf68bc314d6a.js`
+- آخر commit على GitHub `main`: `bfc41b81d4cbd3902f633712059f80a1c94a401f` (إضافة trigger `push` لـ workflow بناء APK).
 - WSS/WebRTC signaling: `/ws/rtc/v2`
 - WSS LAN gateway: `/ws/lan/v2`
 - API registers LAN rooms: `POST /api/lan/rooms` ويتطلب تسجيل دخول.
 - Nginx يوجّه `/api/` و`/ws/` إلى حاوية `tarneeb-app` على المنفذ `3100`.
 
-## آخر التحقق
+## آخر التحقق (2026-09-26)
 
+تحقق ثلاثي كامل: **المحلي ↔ GitHub main ↔ الموقع الحي** — كلها متطابقة.
+
+- HEAD المحلي: `bfc41b8…` = آخر commit مدفوع على `main` (من `.git/refs/heads/main`).
+- مقارنة بصمات MD5 لشجرة المصدر كاملة (378 ملفًا): متطابقة مع أرشيف المزامنة، والملفان الوحيدان المختلفان هما تعديلات آخر commitَين (`build-apk.yml` و`tests/trick-history.test.ts`) وموجودة محليًا بنسختها الأحدث.
+- MD5 الباندل الحي على tarneb.duckdns.org = MD5 الباندل المحلي في `web-dist`: `3355f7ae6c4c5d22ca1e069d400137b8` (متطابق بايت-لبايت).
+- نص «لطوش» موجود داخل حزمة الويب المنشورة (بُنيت 22:01 بعد آخر تعديل محتوى 21:53).
 - TypeScript: `tsc --noEmit` ناجح.
-- Expo lint: ناجح.
+- Expo lint: ناجح (exit 0).
 - الاختبارات الكاملة: 82 ملفًا / 550 اختبارًا ناجحًا.
-- تم التحقق من فتح WSS للمسارين عبر `wss://tarneb.duckdns.org`.
-- حاوية `tarneeb-app`: `running healthy`.
+- `https://tarneb.duckdns.org/api/health` → `{"ok":true}` عبر HTTPS.
 
 ## التعديلات المنفذة
 
@@ -75,4 +81,4 @@ NEW_PASS='<set-locally>' node /tmp/opencode/sshwork/deploy.cjs
 - لا تُخزن كلمات المرور أو مفاتيح النشر في المستودع.
 - كلمة مرور SSH يجب أن تُضبط في بيئة محلية ولا تُرسل إلى الملفات أو Git.
 - بعد استخدام كلمة مرور مشتركة، يُفضّل تدويرها.
-- التطويرات الحالية غير مكرّطة إلى GitHub بعد آخر commit محلي.
+- كل التطويرات مكرّطة ومدفوعة إلى GitHub `main` عند `bfc41b8` (تحقق 2026-09-26).
