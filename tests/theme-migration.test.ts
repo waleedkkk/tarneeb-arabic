@@ -54,6 +54,12 @@ describe("هجرة إعدادات الثيم إلى themePack", () => {
     expect(settings?.themePack).toBe("classic");
   });
 
+  it("معرّف وراثي محفوظ (constructor) لا يتسرب كحزمة", async () => {
+    await seed({ themePack: "constructor" });
+    const settings = await loadStoredSettings();
+    expect(settings?.themePack).toBe("classic");
+  });
+
   it("يتجاهل cardFaceTheme القديمة بلا أثر", async () => {
     await seed({ cardFaceTheme: "parchment" });
     const settings = await loadStoredSettings();

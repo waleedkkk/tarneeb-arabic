@@ -96,7 +96,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       : legacyStyle ?? "متوازن";
     const rawThemePack = rest.themePack;
     const themePack: ThemePackId =
-      typeof rawThemePack === "string" && rawThemePack in THEME_PACKS
+      typeof rawThemePack === "string" && Object.hasOwn(THEME_PACKS, rawThemePack)
         ? (rawThemePack as ThemePackId)
         : legacyTableTheme === "midnight" ? "midnight" : legacyTableTheme === "sand" ? "cafe" : "classic";
     const soundProfile = parsed.soundProfile === "هادئة" || parsed.soundProfile === "متوازنة" || parsed.soundProfile === "بارزة" ? parsed.soundProfile : "متوازنة";

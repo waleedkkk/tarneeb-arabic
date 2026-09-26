@@ -285,16 +285,16 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={dismissReaction} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={dismissReaction} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} cardBackPattern={cardBackPattern} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
 
             <View style={styles.trickArea}>
               <DropTarget visible={humanTurn} progress={dragProgress} />
-              {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
               {state.trick.plays.length === 0 && humanTurn && <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>}
             </View>
           </View>
@@ -410,7 +410,7 @@ function DropTarget(_props: { visible: boolean; progress: SharedValue<number> })
   return null;
 }
 
-const TrickCard = memo(function TrickCard({ card, seat, cardFace, animationSpeed, isTrumpCut = false, collectingWinner }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFace: CardFacePalette; animationSpeed: AnimationSpeed; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null }) {
+const TrickCard = memo(function TrickCard({ card, seat, cardFace, accent, animationSpeed, isTrumpCut = false, collectingWinner }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFace: CardFacePalette; accent: string; animationSpeed: AnimationSpeed; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null }) {
   const progress = useSharedValue(0);
   const gather = useSharedValue(0);
   const sweep = useSharedValue(0);
@@ -481,7 +481,7 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, animationSpeed
       <Animated.View style={liftStyle}>
         <PlayingCard card={card} compact cardFace={cardFace} animationSpeed={animationSpeed} />
         {isWinnerCard && (
-          <Animated.View pointerEvents="none" style={[styles.winnerGlow, glowStyle]} />
+          <Animated.View pointerEvents="none" style={[styles.winnerGlow, { borderColor: accent, shadowColor: accent }, glowStyle]} />
         )}
         {isTrumpCut && (
           <Animated.View pointerEvents="none" style={[styles.trumpFlash, flashStyle]} />
@@ -517,7 +517,7 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, cardBackPattern, density, largeText, showProfileCard, onPersonaPress, reaction, onDismissReaction }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; cardBackPattern: CardBackPattern; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; reaction?: PersonaReaction | null; onDismissReaction?: () => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, reaction, onDismissReaction }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; reaction?: PersonaReaction | null; onDismissReaction?: () => void }) {
   const isSideSeat = position !== "top";
   const previousCards = useRef(cards);
   const handPulse = useSharedValue(0);
@@ -548,7 +548,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             onDismiss={onDismissReaction}
           />
         )}
-        <View style={[styles.haloRing, active && styles.turnAuraRing]} />
+        <View style={[styles.haloRing, active && styles.turnAuraRing, { borderColor: accent, shadowColor: accent }]} />
         <TouchableOpacity
           activeOpacity={0.82}
           accessibilityRole={persona && showProfileCard ? "button" : undefined}

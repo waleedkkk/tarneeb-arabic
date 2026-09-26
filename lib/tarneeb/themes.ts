@@ -90,5 +90,5 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
 
 /** يعيد الحزمة المطلوبة، وعند معرّف غائب أو مجهول يعتمد `classic` دون أي تحطم. */
 export function getThemePack(id: string | null | undefined): ThemePack {
-  return id && id in THEME_PACKS ? THEME_PACKS[id as ThemePackId] : THEME_PACKS.classic;
+  return id && Object.hasOwn(THEME_PACKS, id) ? THEME_PACKS[id as ThemePackId] : THEME_PACKS.classic;
 }

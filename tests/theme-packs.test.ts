@@ -36,6 +36,12 @@ describe("حزم الثيم الموحّدة", () => {
     expect(getThemePack("majesty")).toBe(THEME_PACKS.majesty);
   });
 
+  it("معرّفات وراثية (toString/__proto__/constructor) لا تتسرب كحزم", () => {
+    for (const inherited of ["toString", "__proto__", "constructor", "hasOwnProperty"]) {
+      expect(getThemePack(inherited), inherited).toBe(THEME_PACKS.classic);
+    }
+  });
+
   it("كل مفاتيح ظهور الحزم معرّفة في سجل الظهور النقي", () => {
     for (const pack of Object.values(THEME_PACKS)) {
       expect(CARD_BACK_KEYS, `back key for ${pack.id}`).toContain(pack.cardBack.key);
@@ -53,5 +59,10 @@ describe("حزم الثيم الموحّدة", () => {
     expect(cardSource).toContain("cardFace:");
     expect(cardSource).not.toContain("CARD_FACE_THEMES[");
     expect(cardSource).toContain("facePalette.rim");
+  });
+
+  it("الطاولة تمرّر لون الحزمة المميز (accent) على إطار ذهبي hardcoded", () => {
+    const tableSource = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(tableSource).toContain("pack.accent");
   });
 });

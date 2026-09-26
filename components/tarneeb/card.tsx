@@ -251,8 +251,6 @@ const styles = StyleSheet.create({
   compactSuit: { fontSize: 11, fontWeight: "900", lineHeight: 13 },
   centerSuit: { alignSelf: "center", fontSize: 34, fontWeight: "800", lineHeight: 38, opacity: 0.82 },
   compactCenterSuit: { fontSize: 22, lineHeight: 26 },
-  red: { color: APP_COLORS.danger },
-  black: { color: "#1A1A1A" },
   back: { width: 35, height: 50, padding: 2, borderRadius: 7, backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: "#D8CDAF", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, elevation: 2 },
   compactBack: { width: 27, height: 38, borderRadius: 6 },
   fullCardBack: { width: 68, height: 102, borderRadius: 11, padding: 4 },
