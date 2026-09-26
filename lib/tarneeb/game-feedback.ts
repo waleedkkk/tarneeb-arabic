@@ -22,10 +22,10 @@ export interface FeedbackEventDef {
 }
 
 export const FEEDBACK_EVENTS: Record<FeedbackEventId, FeedbackEventDef> = {
-  cardPlayed:      { sound: "cardPlayed.mp3",      haptic: "light",   volume: 0.8,  cooldownMs: 90 },
+  cardPlayed:      { sound: "card-place.mp3",      haptic: "light",   volume: 0.8,  cooldownMs: 90 },
   opponentPlayed:  { sound: "opponentPlayed.mp3",                      volume: 0.45, cooldownMs: 90 },
   cardDealt:       { sound: "card-shuffle.mp3",                        volume: 0.5,  cooldownMs: 300 },
-  trickWon:        { sound: "trickWon.mp3",        haptic: "success", volume: 0.85, cooldownMs: 400 },
+  trickWon:        { sound: "trick-win.mp3",       haptic: "success", volume: 0.85, cooldownMs: 400 },
   trickLost:       { sound: "trickLost.mp3",       haptic: "heavy",   volume: 0.6,  cooldownMs: 400 },
   bidPlaced:       { sound: "bidPlaced.mp3",       haptic: "light",   volume: 0.55, cooldownMs: 250 },
   trumpSelected:   { sound: "trumpSelected.mp3",   haptic: "light",   volume: 0.7,  cooldownMs: 300 },

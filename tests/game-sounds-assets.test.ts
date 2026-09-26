@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { FEEDBACK_EVENTS } from "../lib/tarneeb/game-feedback";
 
 const root = process.cwd();
-const soundHook = readFileSync(join(root, "lib/tarneeb/use-game-sounds.ts"), "utf8");
+const soundHook = readFileSync(join(root, "lib/tarneeb/use-game-feedback.ts"), "utf8");
 const trickSound = join(root, "assets/sounds/trick-win.mp3");
 const cardSound = join(root, "assets/sounds/card-place.mp3");
 
@@ -17,13 +17,12 @@ const CRITICAL_IDS = new Set(["cardPlayed", "opponentPlayed", "buttonPress", "il
 const MID_IDS = new Set(["trickWon", "trickLost", "roundWon", "roundLost"]);
 const STINGER_IDS = new Set(["matchWon", "matchLost"]);
 /** الملفات القديمة المعاد استخدامها مستثناة من حدود الحجم. */
-const REUSED = new Set<string>(["timer-alert.mp3", "card-shuffle.mp3"]);
+const REUSED = new Set<string>(["timer-alert.mp3", "card-shuffle.mp3", "card-place.mp3", "trick-win.mp3"]);
 
 describe("مؤثرات صوت اللعبة", () => {
-  it("يربط حسم اللمّة بملف مستقل وقابل للتشغيل عن صوت رمي البطاقة", () => {
-    expect(soundHook).toContain('const trickSource = require("../../assets/sounds/trick-win.mp3")');
-    expect(soundHook).toContain('const cardSource = require("../../assets/sounds/card-place.mp3")');
-    expect(soundHook).toContain("const playTrick = useCallback(() => replay(trickPlayer, enabled, profile)");
+  it("يربط حسم اللمّة بملف مستقل وقابل للتشغيل عن صوت رمي البطاقة (طبقة الموحّدة)", () => {
+    expect(soundHook).toContain('require("../../assets/sounds/trick-win.mp3")');
+    expect(soundHook).toContain('require("../../assets/sounds/card-place.mp3")');
     expect(existsSync(trickSound)).toBe(true);
     expect(statSync(trickSound).size).toBeGreaterThan(1024);
     expect(trickSound).not.toBe(cardSound);

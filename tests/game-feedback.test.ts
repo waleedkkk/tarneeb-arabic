@@ -1,6 +1,10 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { describe, expect, it } from "vitest";
 
 import { FEEDBACK_EVENTS, shouldTriggerEvent, type FeedbackEventId } from "../lib/tarneeb/game-feedback";
+
+const readFile = (file: string) => readFileSync(join(process.cwd(), file), "utf8");
 
 const EXPECTED_IDS: FeedbackEventId[] = [
   "cardPlayed", "opponentPlayed", "cardDealt", "trickWon", "trickLost",
@@ -42,5 +46,26 @@ describe("خريطة الأحداث الصوتية", () => {
     const last = new Map<string, number>();
     last.set("cardPlayed", 1000);
     expect(shouldTriggerEvent("buttonPress", 1001, last)).toBe(true);  // حدث مختلف لا يتأثر
+  });
+
+  it("المشغّل الموحد يحترم الإعدادات والحواجز", () => {
+    const playerSource = readFile("lib/tarneeb/use-game-feedback.ts");
+    expect(playerSource).toContain("settings.soundEnabled");
+    expect(playerSource).toContain("settings.hapticsEnabled");
+    expect(playerSource).toContain("Platform.OS");
+    expect(playerSource).toContain("shouldTriggerEvent");
+  });
+
+  it("المشغّل الموحد يغطي الأحداث الـ14 كلها بمشغلات مسبقة", () => {
+    const playerSource = readFile("lib/tarneeb/use-game-feedback.ts");
+    for (const [id, def] of Object.entries(FEEDBACK_EVENTS)) {
+      expect(playerSource, `require for ${id}`).toContain(`require("../../assets/sounds/${def.sound}")`);
+    }
+    expect(playerSource).toContain("useAudioPlayer");
+  });
+
+  it("الواجهة القديمة تبقى façade تحوّل المسميات", () => {
+    const facade = readFile("lib/tarneeb/use-game-sounds.ts");
+    expect(facade).toContain("useGameFeedback");
   });
 });
