@@ -6,6 +6,10 @@
 
 export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty";
 
+/** مفاتيح مجموعات أنماط ظهر البطاقة المتاحة — يطابق مفاتيح CARD_BACK_THEMES في components/tarneeb/card.tsx. */
+export const CARD_BACK_KEYS = ["royal", "navy", "emerald", "walnut", "majesty"] as const;
+export type CardBackKey = (typeof CARD_BACK_KEYS)[number];
+
 export interface CardFacePalette {
   /** خلفية بطاقة الوجه. */
   bg: string;
@@ -19,7 +23,7 @@ export interface CardFacePalette {
 
 export interface CardBackStyle {
   /** مفتاح مجموعة أنماط الظهر CSS في components/tarneeb/card.tsx. */
-  key: "royal" | "navy" | "emerald" | "walnut" | "majesty";
+  key: CardBackKey;
   // لاحقًا: art?: string لرسمة ظهر مولّدة بالذكاء الاصطناعي دون إعادة هيكلة.
 }
 

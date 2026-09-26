@@ -1,6 +1,10 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { describe, expect, it } from "vitest";
 
-import { THEME_PACKS, getThemePack } from "../lib/tarneeb/themes";
+import { CARD_BACK_KEYS, THEME_PACKS, getThemePack } from "../lib/tarneeb/themes";
+
+const cardSource = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
 
 describe("حزم الثيم الموحّدة", () => {
   it("تعرّف الحزم الأربع المعتمدة بالترتيب", () => {
@@ -30,5 +34,24 @@ describe("حزم الثيم الموحّدة", () => {
 
   it("يعيد الحزمة نفسها لمعرّف صالح", () => {
     expect(getThemePack("majesty")).toBe(THEME_PACKS.majesty);
+  });
+
+  it("كل مفاتيح ظهور الحزم معرّفة في سجل الظهور النقي", () => {
+    for (const pack of Object.values(THEME_PACKS)) {
+      expect(CARD_BACK_KEYS, `back key for ${pack.id}`).toContain(pack.cardBack.key);
+    }
+  });
+
+  it("مكوّن البطاقة يملك style set لكل مفتاح ظهر تستخدمه الحزم", () => {
+    const usedKeys = Array.from(new Set(Object.values(THEME_PACKS).map((p) => p.cardBack.key)));
+    for (const key of usedKeys) {
+      expect(cardSource, `CARD_BACK_THEMES.${key}`).toContain(`${key}: { frame:`);
+    }
+  });
+
+  it("مكوّن البطاقة يقرأ لوحة الوجه من الحزمة لا من خريطة أسماء قديمة", () => {
+    expect(cardSource).toContain("cardFace:");
+    expect(cardSource).not.toContain("CARD_FACE_THEMES[");
+    expect(cardSource).toContain("facePalette.rim");
   });
 });

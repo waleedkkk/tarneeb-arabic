@@ -1,4 +1,4 @@
-import type { ThemePackId } from "./themes";
+import type { CardBackKey, ThemePackId } from "./themes";
 
 export const SUITS = ["clubs", "diamonds", "hearts", "spades"] as const;
 export type Suit = (typeof SUITS)[number];
@@ -8,7 +8,7 @@ export type Team = 0 | 1;
 export type GamePhase = "home" | "bidding" | "trump" | "playing" | "trickResult" | "roundResult";
 export type MatchMode = "solo" | "localRoom";
 export type CardFanCurve = "gentle" | "balanced" | "deep";
-export type CardBackPattern = "royal" | "navy" | "emerald";
+export type CardBackPattern = CardBackKey;
 export type TableTextSize = "normal" | "large";
 export type OpponentCardDensity = "compact" | "balanced" | "spacious";
 /** الصفر يعني إخفاء مؤقّت الدور بالكامل. */

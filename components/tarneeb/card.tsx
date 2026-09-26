@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, type Insets, View } from "react-native";
 import { cardLabel, rankLabel, suitSymbol } from "@/lib/tarneeb/engine";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
-import type { AnimationSpeed, Card as CardType, CardBackPattern, CardFaceTheme } from "@/lib/tarneeb/types";
+import { THEME_PACKS, type CardFacePalette } from "@/lib/tarneeb/themes";
+import type { AnimationSpeed, Card as CardType, CardBackPattern } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
@@ -18,13 +19,15 @@ interface CardProps {
   entranceDelay?: number;
   dealFlip?: boolean;
   cardBackPattern?: CardBackPattern;
-  cardFaceTheme?: CardFaceTheme;
+  /** لوحة وجه البطاقة من حزمة الثيم → انظر lib/tarneeb/themes.ts. */
+  cardFace?: CardFacePalette;
   animationSpeed?: AnimationSpeed;
 }
 
-export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFaceTheme = "ivory", animationSpeed = "متوازنة" }: CardProps) {
+export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, animationSpeed = "متوازنة" }: CardProps) {
   const red = card.suit === "hearts" || card.suit === "diamonds";
-  const faceTheme = CARD_FACE_THEMES[cardFaceTheme];
+  const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
+  const faceInk = red ? { color: facePalette.red } : { color: facePalette.black };
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
   const reveal = useSharedValue(0);
   const flip = useSharedValue(dealFlip ? 0 : 1);
@@ -83,26 +86,26 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
 
   const content = (
     <Animated.View style={[styles.cardStage, compact && styles.compactCardStage, revealStyle]}>
-      <Animated.View style={[styles.card, styles.cardFace, faceTheme.card, compact && styles.compactCard, selected && styles.selectedCard, faceFlipStyle]}>
+      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: facePalette.bg, borderColor: facePalette.rim ?? styles.card.borderColor }, facePalette.rim ? styles.cardFaceRim : null, compact && styles.compactCard, selected && styles.selectedCard, faceFlipStyle]}>
         {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, edgeGlowStyle]} />}
         {disabled && <View pointerEvents="none" style={styles.disabledOverlay} />}
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>
-          <Text style={[styles.rank, compact && styles.compactRank, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{rankLabel(card.rank)}</Text>
-          <Text style={[styles.suit, compact && styles.compactSuit, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{suitSymbol(card.suit)}</Text>
+          <Text style={[styles.rank, compact && styles.compactRank, faceInk]}>{rankLabel(card.rank)}</Text>
+          <Text style={[styles.suit, compact && styles.compactSuit, faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
 
         {/* Center: Large Crisp Suit Emblem */}
         <View style={styles.centerEmblem} pointerEvents="none">
-          <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{suitSymbol(card.suit)}</Text>
+          <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
 
         {/* Bottom-right inverted corner index */}
         {!compact && (
           <View style={[styles.cornerIndex, styles.bottomRightCorner]}>
-            <Text style={[styles.rank, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{rankLabel(card.rank)}</Text>
-            <Text style={[styles.suit, red ? [styles.red, faceTheme.red] : faceTheme.black]}>{suitSymbol(card.suit)}</Text>
+            <Text style={[styles.rank, faceInk]}>{rankLabel(card.rank)}</Text>
+            <Text style={[styles.suit, faceInk]}>{suitSymbol(card.suit)}</Text>
           </View>
         )}
       </Animated.View>
@@ -237,6 +240,7 @@ const styles = StyleSheet.create({
   bottomRightCorner: { top: undefined, left: undefined, bottom: 1, right: 2, transform: [{ rotate: "180deg" }] },
   centerEmblem: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", paddingTop: 18 },
   cardFace: { position: "absolute", backfaceVisibility: "hidden" },
+  cardFaceRim: { borderWidth: 1.5 },
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
   edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: APP_COLORS.gold, borderWidth: 2 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
@@ -306,22 +310,24 @@ const styles = StyleSheet.create({
   emeraldMedallion: { backgroundColor: "#0A281E", borderColor: APP_COLORS.goldPale },
   emeraldMedallionInner: { backgroundColor: "#124B38", borderColor: APP_COLORS.goldDeep },
   emeraldMark: { color: APP_COLORS.cream },
-  parchmentCard: { backgroundColor: "#F1E3C1", borderColor: "#B8955D" },
-  parchmentBlack: { color: "#3B2B1B" },
-  parchmentRed: { color: "#AA3B32" },
-  midnightCard: { backgroundColor: "#24344D", borderColor: "#A8C3D8" },
-  midnightBlack: { color: "#F3F8FC" },
-  midnightRed: { color: "#FF9A8D" },
+  walnutFrame: { backgroundColor: "#8A5A33", borderColor: "#D9B28C" },
+  walnutInner: { backgroundColor: "#6B4226", borderColor: "#F0D8B4" },
+  walnutPattern: { backgroundColor: "#9A6A41" },
+  walnutMedallion: { backgroundColor: "#59371E", borderColor: "#E7C896" },
+  walnutMedallionInner: { backgroundColor: "#7C5330", borderColor: "#D9B28C" },
+  walnutMark: { color: "#F7E8CD" },
+  majestyFrame: { backgroundColor: "#C9A84C", borderColor: "#C9A84C" },
+  majestyInner: { backgroundColor: "#17171A", borderColor: "#E4CD8F" },
+  majestyPattern: { backgroundColor: "#3A3527" },
+  majestyMedallion: { backgroundColor: "#0F0F12", borderColor: "#E4CD8F" },
+  majestyMedallionInner: { backgroundColor: "#26252C", borderColor: "#C9A84C" },
+  majestyMark: { color: "#E4CD8F" },
 });
 
 const CARD_BACK_THEMES = {
   royal: { frame: styles.royalFrame, inner: styles.royalInner, pattern: styles.royalPattern, medallion: styles.royalMedallion, medallionInner: styles.royalMedallionInner, mark: styles.royalMark },
   navy: { frame: styles.navyFrame, inner: styles.navyInner, pattern: styles.navyPattern, medallion: styles.navyMedallion, medallionInner: styles.navyMedallionInner, mark: styles.navyMark },
   emerald: { frame: styles.emeraldFrame, inner: styles.emeraldInner, pattern: styles.emeraldPattern, medallion: styles.emeraldMedallion, medallionInner: styles.emeraldMedallionInner, mark: styles.emeraldMark },
-} as const;
-
-const CARD_FACE_THEMES = {
-  ivory: { card: {} as object, black: styles.black, red: styles.red },
-  parchment: { card: styles.parchmentCard, black: styles.parchmentBlack, red: styles.parchmentRed },
-  midnight: { card: styles.midnightCard, black: styles.midnightBlack, red: styles.midnightRed },
+  walnut: { frame: styles.walnutFrame, inner: styles.walnutInner, pattern: styles.walnutPattern, medallion: styles.walnutMedallion, medallionInner: styles.walnutMedallionInner, mark: styles.walnutMark },
+  majesty: { frame: styles.majestyFrame, inner: styles.majestyInner, pattern: styles.majestyPattern, medallion: styles.majestyMedallion, medallionInner: styles.majestyMedallionInner, mark: styles.majestyMark },
 } as const;
