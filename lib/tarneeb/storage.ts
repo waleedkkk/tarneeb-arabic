@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AiPersonaId, GameSettings, MatchState, RoundRecord } from "./types";
+import { THEME_PACKS, type ThemePackId } from "./themes";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
 
@@ -77,7 +78,14 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Omit<Partial<GameSettings>, "aiLevel"> & { aiLevel?: GameSettings["aiLevel"] | "هادئ" | "جريء" };
+    const parsed = JSON.parse(raw) as Omit<Partial<GameSettings>, "aiLevel"> & {
+      aiLevel?: GameSettings["aiLevel"] | "هادئ" | "جريء";
+      /** مفاتيح ما قبل نظام الحزم — تُقرأ للهجرة فقط. */
+      tableTheme?: unknown;
+      cardFaceTheme?: unknown;
+      cardBackPattern?: unknown;
+    };
+    const { tableTheme: legacyTableTheme, cardFaceTheme: _legacyCardFaceTheme, cardBackPattern: _legacyCardBackPattern, ...rest } = parsed;
     // تحافظ النسخ السابقة على أسلوبها عند الانتقال من خيار واحد إلى مستوى + أسلوب.
     const legacyStyle = parsed.aiLevel === "هادئ" ? "حذر" : parsed.aiLevel === "جريء" ? "مبادر" : undefined;
     const aiLevel = parsed.aiLevel === "مبتدئ" || parsed.aiLevel === "متوازن" || parsed.aiLevel === "خبير"
@@ -86,8 +94,11 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const aiStyle = parsed.aiStyle === "حذر" || parsed.aiStyle === "متوازن" || parsed.aiStyle === "مبادر"
       ? parsed.aiStyle
       : legacyStyle ?? "متوازن";
-    const tableTheme = parsed.tableTheme === "emerald" || parsed.tableTheme === "midnight" || parsed.tableTheme === "sand" ? parsed.tableTheme : "emerald";
-    const cardFaceTheme = parsed.cardFaceTheme === "ivory" || parsed.cardFaceTheme === "parchment" || parsed.cardFaceTheme === "midnight" ? parsed.cardFaceTheme : "ivory";
+    const rawThemePack = rest.themePack;
+    const themePack: ThemePackId =
+      typeof rawThemePack === "string" && rawThemePack in THEME_PACKS
+        ? (rawThemePack as ThemePackId)
+        : legacyTableTheme === "midnight" ? "midnight" : legacyTableTheme === "sand" ? "cafe" : "classic";
     const soundProfile = parsed.soundProfile === "هادئة" || parsed.soundProfile === "متوازنة" || parsed.soundProfile === "بارزة" ? parsed.soundProfile : "متوازنة";
     const animationSpeed = parsed.animationSpeed === "هادئة" || parsed.animationSpeed === "متوازنة" || parsed.animationSpeed === "سريعة" ? parsed.animationSpeed : "متوازنة";
     const showOpponentProfileCards = typeof parsed.showOpponentProfileCards === "boolean" ? parsed.showOpponentProfileCards : true;
@@ -101,7 +112,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const showStrengthIndicator = typeof parsed.showStrengthIndicator === "boolean" ? parsed.showStrengthIndicator : false;
     const cardFanCurve = parsed.cardFanCurve === "gentle" || parsed.cardFanCurve === "deep" ? parsed.cardFanCurve : "balanced";
     const fontTheme = parsed.fontTheme === "plex" || parsed.fontTheme === "noto" || parsed.fontTheme === "plex-cairo" ? parsed.fontTheme : "plex-cairo";
-    const cardBackPattern = parsed.cardBackPattern === "navy" || parsed.cardBackPattern === "emerald" ? parsed.cardBackPattern : "royal";
+    /* مفتاح cardBackPattern القديم يُهاجر إلى themePack ولا يُعاد تصديره. */
     const tableTextSize = parsed.tableTextSize === "large" ? parsed.tableTextSize : "normal";
     const opponentCardDensity = parsed.opponentCardDensity === "compact" || parsed.opponentCardDensity === "spacious" ? parsed.opponentCardDensity : "balanced";
     const turnTimerSeconds = parsed.turnTimerSeconds === 30 || parsed.turnTimerSeconds === 45 || parsed.turnTimerSeconds === 60 ? parsed.turnTimerSeconds : 0;
@@ -110,7 +121,8 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       : null;
     const opponentSelectionMode = parsed.opponentSelectionMode === "custom" ? "custom" : "random";
     return {
-      ...parsed,
+      ...rest,
+      themePack,
       targetScore,
       aiLevel,
       aiStyle,
@@ -119,12 +131,9 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       showStrengthIndicator,
       cardFanCurve,
       fontTheme,
-      cardBackPattern,
       tableTextSize,
       opponentCardDensity,
       turnTimerSeconds,
-      tableTheme,
-      cardFaceTheme,
       soundProfile,
       animationSpeed,
       showOpponentProfileCards,

@@ -1,3 +1,5 @@
+import type { ThemePackId } from "./themes";
+
 export const SUITS = ["clubs", "diamonds", "hearts", "spades"] as const;
 export type Suit = (typeof SUITS)[number];
 export type Rank = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
@@ -23,6 +25,7 @@ export type AiPersonaTendency = "تحفّظ" | "دعم" | "ضغط" | "استدر
 export type PersonaRef = AiPersonaId | string;
 export type OpponentSelectionMode = "random" | "custom";
 export type OpponentPersonaAssignments = Record<1 | 2 | 3, PersonaRef>;
+/** @deprecated يُستبدل بـThemePackId من ./themes — تبقى مؤقتًا لأنواع props حتى نقل المكونات. */
 export type TableTheme = "emerald" | "midnight" | "sand";
 export type FontTheme = "plex-cairo" | "plex" | "noto";
 export type CardFaceTheme = "ivory" | "parchment" | "midnight";
@@ -139,8 +142,8 @@ export interface GameSettings {
   opponentPersonas: OpponentPersonaAssignments;
   /** معرف الشريك المخصص النشط للمقعد 2 (solo فقط) — null يعني شخصية الإعدادات. */
   activePartnerId: string | null;
-  tableTheme: TableTheme;
-  cardFaceTheme: CardFaceTheme;
+  /** حزمة الثيم الموحّدة — طاولة الطاولة ووجه البطاقة وظهرها تُشتق منها. */
+  themePack: ThemePackId;
   soundProfile: SoundProfile;
   animationSpeed: AnimationSpeed;
   hapticsEnabled: boolean;
@@ -150,7 +153,6 @@ export interface GameSettings {
   showTranscriptButton: boolean;
   cardFanCurve: CardFanCurve;
   fontTheme: FontTheme;
-  cardBackPattern: CardBackPattern;
   tableTextSize: TableTextSize;
   opponentCardDensity: OpponentCardDensity;
   turnTimerSeconds: TurnTimerSeconds;
