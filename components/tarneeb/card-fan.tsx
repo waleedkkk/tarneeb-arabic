@@ -120,7 +120,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   dragProgress?: SharedValue<number>;
   entranceDelay: number;
   cardBackPattern: CardBackPattern;
-  cardFace: CardFacePalette;
+  cardFace?: CardFacePalette;
   animationSpeed: AnimationSpeed;
   dealFlip: boolean;
   edgeFeedback: boolean;

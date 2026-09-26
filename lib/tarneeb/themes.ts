@@ -4,6 +4,8 @@
  * مرجع التصميم: docs/superpowers/specs/2026-09-26-theme-packs-design.md.
  */
 
+import { APP_COLORS } from "./theme-tokens";
+
 export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty";
 
 /** مفاتيح مجموعات أنماط ظهر البطاقة المتاحة — يطابق مفاتيح CARD_BACK_THEMES في components/tarneeb/card.tsx. */
@@ -47,11 +49,11 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
   classic: {
     id: "classic",
     label: "الزمرّد الكلاسيكي",
-    screen: "#0E3B2E",
-    table: "#0E3F2F",
+    screen: APP_COLORS.ink,
+    table: APP_COLORS.cardTable,
     border: "#C9A84C",
-    accent: "#E3B341",
-    cardFace: { bg: "#FFFDF6", black: "#0E3B2E", red: "#A5232B" },
+    accent: APP_COLORS.gold,
+    cardFace: { bg: APP_COLORS.parchment, black: APP_COLORS.ink, red: "#A5232B" },
     cardBack: { key: "emerald" },
   },
   cafe: {

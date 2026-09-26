@@ -10,6 +10,7 @@ import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
+import { getThemePack } from "@/lib/tarneeb/themes";
 import type { MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
@@ -81,7 +82,7 @@ export default function GameScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} cardBackPattern={game.settings.cardBackPattern} cardFaceTheme={game.settings.cardFaceTheme} tableTheme={game.settings.tableTheme} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} />
        {state.phase === "trickResult" && <TrickResultOverlay state={state} onNext={rtcIsActive ? rtc.requestNextTrick : isNetworkMatch ? room.requestNextTrick : game.nextTrick} canAdvance={!isNetworkMatch || (rtcIsActive ? rtc.role === "host" : room.role === "host")} />}
 
     </SafeAreaView>
@@ -197,6 +198,9 @@ function Bidding() {
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const { state } = game;
+  const activeThemePack = getThemePack(game.settings.themePack);
+  const activeCardBack = activeThemePack.cardBack.key;
+  const activeCardFace = activeThemePack.cardFace;
   const highest = state.bidding.highestBid;
   const minBid = (highest ?? 6) + 1;
   const isHumanTurn = state.bidding.currentPlayer === 0;
@@ -265,8 +269,8 @@ function Bidding() {
             compactLayout
             interactive={false}
             curveStrength={game.settings.cardFanCurve}
-            cardBackPattern={game.settings.cardBackPattern}
-            cardFaceTheme={game.settings.cardFaceTheme}
+            cardBackPattern={activeCardBack}
+            cardFace={activeCardFace}
             animationSpeed={game.settings.animationSpeed}
             accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ للمزايدة"
           />
@@ -343,6 +347,9 @@ function TrumpSelection() {
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const { state } = game;
+  const activeThemePack = getThemePack(game.settings.themePack);
+  const activeCardBack = activeThemePack.cardBack.key;
+  const activeCardFace = activeThemePack.cardFace;
   const humanIsBidder = state.bidding.highestBidder === 0;
   const trumpHand = state.players[0].hand;
   const strengths = useMemo(() => getHandStrengths(trumpHand), [trumpHand]);
@@ -381,8 +388,8 @@ function TrumpSelection() {
             compactLayout
             interactive={false}
             curveStrength={game.settings.cardFanCurve}
-            cardBackPattern={game.settings.cardBackPattern}
-            cardFaceTheme={game.settings.cardFaceTheme}
+            cardBackPattern={activeCardBack}
+            cardFace={activeCardFace}
             animationSpeed={game.settings.animationSpeed}
             accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ لاختيار الطرنيب"
           />
