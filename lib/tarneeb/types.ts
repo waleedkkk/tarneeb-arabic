@@ -25,10 +25,7 @@ export type AiPersonaTendency = "تحفّظ" | "دعم" | "ضغط" | "استدر
 export type PersonaRef = AiPersonaId | string;
 export type OpponentSelectionMode = "random" | "custom";
 export type OpponentPersonaAssignments = Record<1 | 2 | 3, PersonaRef>;
-/** @deprecated يُستبدل بـThemePackId من ./themes — تبقى مؤقتًا لأنواع props حتى نقل المكونات. */
-export type TableTheme = "emerald" | "midnight" | "sand";
 export type FontTheme = "plex-cairo" | "plex" | "noto";
-export type CardFaceTheme = "ivory" | "parchment" | "midnight";
 export type SoundProfile = "هادئة" | "متوازنة" | "بارزة";
 export type AnimationSpeed = "هادئة" | "متوازنة" | "سريعة";
 

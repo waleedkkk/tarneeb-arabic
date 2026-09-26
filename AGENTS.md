@@ -14,6 +14,7 @@ UI language is Arabic (RTL). Portrait 9:16 table game: bidding (7–13) → trum
 
 - `app/(tabs)/` — screens: home, settings, rules, stats; `app/_layout.tsx` (RTL enabled via `lib/rtl.ts` before first render)
 - `lib/tarneeb/engine.ts` — rules source of truth: deck, deal, bidding, legal cards, trick resolution, scoring
+- `lib/tarneeb/themes.ts` — مصدر الحقيقة الوحيد للثيمات (حزم: `classic`/`cafe`/`midnight`/`majesty`)؛ الإعداد `settings.themePack` و`getThemePack(id)` تترجم القيم القديمة تلقائيًا
 - `lib/tarneeb/ai.ts` + `ai-knowledge.ts` + `ai-probability.ts` + `ai-endgame.ts` — AI (bid/trump/lead/follow logic, Monte-Carlo endgame)
 - `lib/tarneeb/personas.ts` — 10 AI personas (Arabic names, bid/trump biases)
 - `lib/tarneeb/network-protocol.ts` + `local-room-transport.ts` — LAN rooms (host-authoritative TCP + QR join, JSON-lines messages)
