@@ -41,7 +41,7 @@ const env = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
-  version: "1.0.37",
+  version: "1.0.38",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
@@ -57,7 +57,7 @@ const config: ExpoConfig = {
     }
   },
   android: {
-    versionCode: 10037,
+    versionCode: 10038,
     adaptiveIcon: {
       backgroundColor: "#0E3B2E",
       foregroundImage: "./assets/images/android-icon-foreground.png",
