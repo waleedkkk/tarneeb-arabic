@@ -1,24 +1,39 @@
-/**
- * @deprecated — façade توافق مؤقت فوق المشغل الموحد الجديد.
- * الاستدعاءات القديمة في game-context تُنقل تدريجيًا إلى useGameFeedback.
- */
-import { useCallback, useMemo } from "react";
+import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
+import { useCallback, useEffect, useMemo } from "react";
+import type { SoundProfile } from "./types";
 
-import type { GameSettings, SoundProfile } from "./types";
-import { useGameFeedback } from "./use-game-feedback";
+const shuffleSource = require("../../assets/sounds/card-shuffle.mp3");
+const cardSource = require("../../assets/sounds/card-place.mp3");
+const trickSource = require("../../assets/sounds/trick-win.mp3");
+const timerAlertSource = require("../../assets/sounds/timer-alert.mp3");
+
+const SOUND_VOLUME: Record<SoundProfile, number> = { "هادئة": 0.42, "متوازنة": 0.7, "بارزة": 0.95 };
+
+function replay(player: ReturnType<typeof useAudioPlayer>, enabled: boolean, profile: SoundProfile) {
+  if (!enabled) return;
+  try {
+    player.volume = SOUND_VOLUME[profile];
+    player.seekTo(0);
+    player.play();
+  } catch {
+    // يظل اللعب متاحًا إذا رفض الجهاز تشغيل الصوت أو قاطعه.
+  }
+}
 
 export function useGameSounds(enabled: boolean, profile: SoundProfile) {
-  // الهابتكس تبقى مطفأة على هذا المسار القديم؛ game-context سيتحول للمشغل الجديد مباشرة.
-  const facadeSettings = useMemo(
-    () => ({ soundEnabled: enabled, soundProfile: profile, hapticsEnabled: false }) as unknown as GameSettings,
-    [enabled, profile],
-  );
-  const feedback = useGameFeedback(facadeSettings);
+  const shufflePlayer = useAudioPlayer(shuffleSource);
+  const cardPlayer = useAudioPlayer(cardSource);
+  const trickPlayer = useAudioPlayer(trickSource);
+  const timerAlertPlayer = useAudioPlayer(timerAlertSource);
 
-  const playShuffle = useCallback(() => feedback.fire("cardDealt"), [feedback]);
-  const playCard = useCallback(() => feedback.fire("cardPlayed"), [feedback]);
-  const playTrick = useCallback(() => feedback.fire("trickWon"), [feedback]);
-  const playTimerAlert = useCallback(() => feedback.fire("timerWarning"), [feedback]);
+  useEffect(() => {
+    setAudioModeAsync({ playsInSilentMode: true }).catch(() => undefined);
+  }, []);
+
+  const playShuffle = useCallback(() => replay(shufflePlayer, enabled, profile), [enabled, profile, shufflePlayer]);
+  const playCard = useCallback(() => replay(cardPlayer, enabled, profile), [cardPlayer, enabled, profile]);
+  const playTrick = useCallback(() => replay(trickPlayer, enabled, profile), [enabled, profile, trickPlayer]);
+  const playTimerAlert = useCallback(() => replay(timerAlertPlayer, enabled, profile), [enabled, profile, timerAlertPlayer]);
 
   return useMemo(() => ({ playShuffle, playCard, playTrick, playTimerAlert }), [playCard, playShuffle, playTimerAlert, playTrick]);
 }
