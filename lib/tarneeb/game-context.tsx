@@ -3,7 +3,6 @@ import { InteractionManager } from "react-native";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
-import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
 import { appendRoundRecord, clearAllGameData, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
 import { applyStoredGenomesToRegistry, evolveOnePersona } from "./persona-evolution";
@@ -14,7 +13,8 @@ import { recordPartnershipRound } from "./partnership-ledger";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
 import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
-import { useGameSounds } from "./use-game-sounds";
+import { useGameFeedback } from "./use-game-feedback";
+import type { FeedbackEventId } from "./game-feedback";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -91,6 +91,8 @@ interface GameContextValue {
   nextNetworkTrick: () => void;
   nextNetworkRound: () => void;
   applyNetworkState: (state: MatchState, persist?: boolean) => void;
+  /** طبقة الأحداث الصوتية/اللمسية الموحّدة (lib/tarneeb/use-game-feedback.ts). */
+  fx: { fire: (id: FeedbackEventId) => void };
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -112,7 +114,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [pendingTrump, setPendingTrump] = useState<PendingTrumpChoice | null>(null);
   const [turnTimer, setTurnTimer] = useState<TurnTimerState>({ durationSeconds: 0, remainingSeconds: 0, isActive: false, isExpired: false });
-  const sounds = useGameSounds(settings.soundEnabled, settings.soundProfile);
+  const fx = useGameFeedback(settings);
   const previousTrick = useRef<string | null>(null);
   const recordedRoundKey = useRef<string | null>(null);
   const readyToRecordStats = useRef(false);
@@ -292,11 +294,30 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       ? `${state.lastTrick.winnerId}-${state.lastTrick.plays.map((play) => play.card.id).join("-")}`
       : null;
     if (signature && signature !== previousTrick.current) {
-      sounds.playTrick();
+      // فوز طُرقة لفريق اللاعب (مقاعد 0 و2) ⇒ trickWon، وإلا trickLost.
+      const weWon = state.lastTrick ? state.lastTrick.winnerId % 2 === 0 : false;
+      fx.fire(weWon ? "trickWon" : "trickLost");
       if (state.phase === "trickResult") drainEvolutionQueueRef.current();
     }
     previousTrick.current = signature;
-  }, [sounds, state.lastTrick]);
+  }, [fx, state.lastTrick, state.phase]);
+
+  // انتقالات الطور: نهاية جولة ومباراة (تشغل مرة واحدة لكل انتقال).
+  const previousPhase = useRef<string | null>(null);
+  useEffect(() => {
+    if (previousPhase.current === state.phase) return;
+    previousPhase.current = state.phase;
+    if (state.phase === "roundResult" && state.roundSummary && state.status !== "completed") {
+      // عند حسم المباراة يُطلق العام (matchWon/matchLost) فقط ولا يزدحم مع صوت الجولة.
+      const weBid = state.roundSummary.bidderTeam === 0;
+      const weWon = weBid ? state.roundSummary.madeContract : !state.roundSummary.madeContract;
+      fx.fire(weWon ? "roundWon" : "roundLost");
+    }
+    // حسم المباراة يظهر عبر status:completed (الطور يبقى roundResult عند النهاية).
+    if (state.phase === "roundResult" && state.status === "completed") {
+      fx.fire(state.scores[0] > state.scores[1] ? "matchWon" : "matchLost");
+    }
+  }, [fx, state.phase, state.status, state.roundSummary, state.scores]);
 
   const humanSoloTurn = state.matchMode === "solo" && (
     (state.phase === "bidding" && state.bidding.currentPlayer === 0)
@@ -322,7 +343,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       const remainingSeconds = Math.max(0, durationSeconds - elapsedSeconds);
       if (!alertPlayed && remainingSeconds <= 5) {
         alertPlayed = true;
-        sounds.playTimerAlert();
+        fx.fire("timerWarning");
       }
       const nextTimer = {
         durationSeconds,
@@ -336,14 +357,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     updateRemainingTime();
     const interval = setInterval(updateRemainingTime, 1000);
     return () => clearInterval(interval);
-  }, [humanSoloTurn, settings.turnTimerSeconds, sounds.playTimerAlert, timerTurnKey]);
+  }, [humanSoloTurn, settings.turnTimerSeconds, fx, timerTurnKey]);
 
-  const feedback = useCallback(
-    (kind: "light" | "success" | "error" = "light") => {
-      if (settings.hapticsEnabled) haptic[kind]();
-    },
-    [settings.hapticsEnabled],
-  );
+  /** ردّ فعل نقرة زر عامة (صوت + لمسة خفيفة) عبر طبقة الأحداث الموحّدة. */
+  const pressFeedback = useCallback(() => fx.fire("buttonPress"), [fx]);
 
   const resetLocalData = useCallback(async () => {
     persistencePausedRef.current = true;
@@ -406,23 +423,23 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const lastPlayer = state.trick.plays.length > 0 ? state.trick.plays.at(-1)!.playerId : state.trick.leaderId;
         const playerId = ((lastPlayer + (state.trick.plays.length > 0 ? 1 : 0)) % 4) as 1 | 2 | 3;
         const card = chooseAiCard(state, playerId, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId);
-        sounds.playCard();
+        fx.fire("opponentPlayed");
         dispatch({ type: "PLAY", playerId, cardId: card.id });
       }
     }, (isAiPlayTurn ? (settings.aiLevel === "خبير" ? 760 : settings.aiLevel === "مبتدئ" ? 520 : 650) : (settings.aiLevel === "خبير" ? 920 : settings.aiLevel === "مبتدئ" ? 620 : 800)) * (settings.animationSpeed === "هادئة" ? 1.24 : settings.animationSpeed === "سريعة" ? 0.74 : 1));
     return () => clearTimeout(timeout);
-  }, [settings.aiLevel, settings.aiStyle, settings.animationSpeed, sounds, state]);
+  }, [settings.aiLevel, settings.aiStyle, settings.animationSpeed, fx, state]);
 
   const value = useMemo<GameContextValue>(
     () => ({
       state,
       settings,
+      fx,
       pendingTrump,
        startMatch: () => {
          if (!hydrated) return;
          networkPersistenceRef.current = true;
-         feedback();
-        sounds.playShuffle();
+        fx.fire("cardDealt");
         const personas = selectSoloPersonas(
           settings.opponentSelectionMode,
           settings.opponentPersonas,
@@ -431,28 +448,23 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
          dispatch({ type: "START_MATCH", personas, targetScore: settings.targetScore });
       },
       submitHumanBid: (bid) => {
-        feedback();
         dispatch({ type: "BID", playerId: 0, bid });
       },
       selectHumanTrump: (suit) => {
-        feedback();
         dispatch({ type: "TRUMP", playerId: 0, suit });
       },
       playHumanCard: (card) => {
-        feedback();
-        sounds.playCard();
+        fx.fire("cardPlayed");
         // تسجيل ذاكرة أسلوب اللعب الورقي للإنسان
         const decision = analyzeHumanDecision(card, state, state.players[0].hand);
         void appendPlayStyleDecision(decision);
         dispatch({ type: "PLAY", playerId: 0, cardId: card.id });
       },
       nextTrick: () => {
-        feedback("success");
         dispatch({ type: "NEXT_TRICK" });
       },
       nextRound: () => {
-        feedback("success");
-        sounds.playShuffle();
+        fx.fire("cardDealt");
         dispatch({ type: "NEXT_ROUND", personas: currentSoloPersonas(state.players, settings.opponentPersonas) });
       },
       exitMatch: () => {
@@ -460,37 +472,30 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: "EXIT" });
       },
        updateSettings: (patch) => {
-         feedback();
+         pressFeedback();
          setSettings(patch);
        },
        resetLocalData,
        startNetworkMatch: (playerConfig) => {
          networkPersistenceRef.current = true;
-         feedback("success");
-
-        sounds.playShuffle();
+        fx.fire("cardDealt");
          dispatch({ type: "START_NETWORK_MATCH", playerConfig, targetScore: settings.targetScore });
       },
       submitNetworkBid: (playerId, bid) => {
-        feedback();
         dispatch({ type: "BID", playerId, bid });
       },
       selectNetworkTrump: (playerId, suit) => {
-        feedback();
         dispatch({ type: "TRUMP", playerId, suit });
       },
       playNetworkCard: (playerId, cardId) => {
-        feedback();
-        sounds.playCard();
+        fx.fire(stateRef.current.players[playerId]?.isHuman ? "cardPlayed" : "opponentPlayed");
         dispatch({ type: "PLAY", playerId, cardId });
       },
       nextNetworkTrick: () => {
-        feedback("success");
         dispatch({ type: "NEXT_TRICK" });
       },
       nextNetworkRound: () => {
-        feedback("success");
-        sounds.playShuffle();
+        fx.fire("cardDealt");
         dispatch({ type: "NEXT_NETWORK_ROUND" });
       },
        applyNetworkState: (nextState, persist = true) => {
@@ -499,7 +504,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
        },
 
     }),
-    [feedback, hydrated, resetLocalData, settings, sounds, state, pendingTrump],
+    [pressFeedback, hydrated, resetLocalData, settings, fx, state, pendingTrump],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;
