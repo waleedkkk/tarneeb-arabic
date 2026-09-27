@@ -121,18 +121,28 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <View style={styles.homeAccentOne} /><View style={styles.homeAccentTwo} />
       <View style={styles.homeContent}>
-        <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={styles.homeLogo} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
-        <Text style={styles.subtitle}>اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
-        <PwaInstallBanner />
-        <View style={styles.featureGrid}>
-          <Feature label="4 لاعبين" text="فريقان متقابلان" />
-          <Feature label="محلي" text="دون اتصال" />
-          <Feature label="هدف 31" text="قابل للتغيير" />
+        {/* القسم العلوي: الشعار والسطر التعريفي */}
+        <View style={styles.homeTop}>
+          <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={styles.homeLogo} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
+          <Text style={styles.subtitle}>اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
         </View>
-        <View style={styles.homeSpacer} />
-        <PrimaryButton label="ابدأ مباراة جديدة" onPress={onStart} large />
-        <TouchableOpacity activeOpacity={0.82} onPress={onLocal} style={styles.localMatchButton}><Text style={styles.localMatchButtonText}>لعب محلي عبر الشبكة</Text><Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text></TouchableOpacity>
-        <Text style={styles.homeFootnote}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Text>
+
+        {/* القسم الأوسط: بطاقات الميزات */}
+        <View style={styles.homeMiddle}>
+          <PwaInstallBanner />
+          <View style={styles.featureGrid}>
+            <Feature label="4 لاعبين" text="فريقان متقابلان" value="4×2" />
+            <Feature label="محلي" text="دون اتصال" value="📶" />
+            <Feature label="هدف 31" text="قابل للتغيير" value="31" />
+          </View>
+        </View>
+
+        {/* القسم السفلي: الإجراءات مثبتة أسفل الشاشة */}
+        <View style={styles.homeFooter}>
+          <PrimaryButton label="ابدأ مباراة جديدة" onPress={onStart} large />
+          <TouchableOpacity activeOpacity={0.82} onPress={onLocal} style={styles.localMatchButton}><Text style={styles.localMatchButtonText}>لعب محلي عبر الشبكة</Text><Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text></TouchableOpacity>
+          <Text style={styles.homeFootnote}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Text>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -189,8 +199,14 @@ function MatchLogButton({ compact = false }: { compact?: boolean }) {
   return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="عرض سجل الجولة الحالية" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={[styles.matchLogButton, compact && styles.matchLogButtonCompact]}><Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact]}>{compact ? "☷" : "سجل المزايدات واللطوش"}</Text></TouchableOpacity><Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق سجل الجولة الحالية" style={styles.gameMenuBackdrop} onPress={() => setVisible(false)} /><View style={styles.logSheet}><View style={styles.gameMenuHandle} /><View style={styles.logSheetHeader}><View><Text style={styles.logSheetTitle}>سجل الجولة الحالية</Text><Text style={styles.logSheetSubtitle}>الجولة {state.round} · المزايدات واللطوش المحسومة</Text></View><TouchableOpacity accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.logCloseButton}><Text style={styles.logCloseButtonText}>×</Text></TouchableOpacity></View><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}><Text style={styles.logSectionTitle}>المزايدات</Text>{bids.length === 0 ? <Text style={styles.logEmpty}>لم تُسجّل مزايدات بعد.</Text> : bids.map((entry, index) => <View key={`${entry.playerId}-${index}`} style={styles.logBidRow}><Text style={styles.logPlayer}>{entry.playerName}</Text><Text style={[styles.logBidValue, entry.bid === null && styles.logPassValue]}>{entry.bid === null ? "مرّر" : `طلب ${entry.bid}`}</Text></View>)}<Text style={[styles.logSectionTitle, styles.logTricksTitle]}>اللطوش</Text>{tricks.length === 0 ? <Text style={styles.logEmpty}>ستظهر اللطوش المكتملة بعد حسم كل لطش.</Text> : [...tricks].reverse().map((entry) => <View key={entry.trickNumber} style={styles.logTrickCard}><Text style={styles.logTrickWinner}>اللطش {entry.trickNumber} · فاز {entry.winnerName}</Text><Text style={styles.logTrickPlays}>{entry.plays.map((play) => `${play.playerName}: ${cardLabel(play.card)}`).join(" · ")}</Text></View>)}</ScrollView><TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.logDoneButton}><Text style={styles.logDoneButtonText}>العودة للمباراة</Text></TouchableOpacity></View></View></Modal></>;
 }
 
-function Feature({ label, text }: { label: string; text: string }) {
-  return <View style={styles.feature}><Text style={styles.featureLabel}>{label}</Text><Text style={styles.featureText}>{text}</Text></View>;
+function Feature({ label, text, value }: { label: string; text: string; value: string }) {
+  return (
+    <View style={styles.feature}>
+      <Text style={styles.featureValue}>{value}</Text>
+      <Text style={styles.featureValueLabel}>{label}</Text>
+      <Text style={styles.featureText}>{text}</Text>
+    </View>
+  );
 }
 
 function Bidding() {
@@ -549,17 +565,20 @@ const styles = StyleSheet.create({
   recoveryText: { color: APP_COLORS.cream, fontSize: 17, fontWeight: "700", writingDirection: "rtl" },
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   homeSafe: { flex: 1, backgroundColor: APP_COLORS.ink, overflow: "hidden", direction: "ltr" },
-  homeContent: { flex: 1, paddingHorizontal: 24, paddingTop: 22, paddingBottom: 18, alignItems: "center" },
-  homeLogo: { width: 235, height: 235, marginBottom: 2 },
+  homeContent: { flex: 1, paddingHorizontal: 24, paddingTop: 22, paddingBottom: 18, alignItems: "center", justifyContent: "space-between" },
+  homeTop: { alignItems: "center" },
+  homeMiddle: { alignItems: "center" },
+  homeFooter: { width: "100%", alignItems: "stretch" },
+  homeLogo: { width: 220, height: 220, marginBottom: 6 },
   homeAccentOne: { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: APP_COLORS.pine, right: -120, top: -120 },
-  homeAccentTwo: { position: "absolute", width: 230, height: 230, borderRadius: 115, borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", left: -90, bottom: 70 },
-  subtitle: { color: APP_COLORS.mintPale, fontSize: 16, lineHeight: 25, textAlign: "center", marginTop: 6, maxWidth: 320, writingDirection: "rtl" },
-  featureGrid: { flexDirection: arabicRow(), gap: 8, marginTop: 34 },
-  feature: { width: 95, minHeight: 73, borderRadius: 16, padding: 10, backgroundColor: "rgba(255,248,231,0.09)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", alignItems: "center", justifyContent: "center" },
-  featureLabel: { color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
-  featureText: { color: APP_COLORS.mintPale, fontSize: 11, marginTop: 4, textAlign: "center", writingDirection: "rtl" },
-  homeSpacer: { height: 42 },
-  homeFootnote: { color: APP_COLORS.mint, fontSize: 12, textAlign: "center", lineHeight: 18, marginTop: 14, writingDirection: "rtl" },
+  homeAccentTwo: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.18)", left: 40, bottom: 120 },
+  subtitle: { color: APP_COLORS.cream, fontSize: 17, lineHeight: 26, fontWeight: "700", textAlign: "center", marginTop: 4, maxWidth: 330, writingDirection: "rtl" },
+  featureGrid: { flexDirection: arabicRow(), gap: 10, marginTop: 26 },
+  feature: { width: 95, minHeight: 88, borderRadius: 16, padding: 10, paddingVertical: 12, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)", alignItems: "center", justifyContent: "center" },
+  featureValue: { color: APP_COLORS.gold, fontSize: 21, fontWeight: "900", lineHeight: 24 },
+  featureValueLabel: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", marginTop: 5, writingDirection: "rtl" },
+  featureText: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, textAlign: "center", writingDirection: "rtl" },
+  homeFootnote: { color: APP_COLORS.mint, fontSize: 12, textAlign: "center", lineHeight: 18, marginTop: 12, writingDirection: "rtl" },
   primaryButton: { minWidth: 240, minHeight: 52, paddingHorizontal: 18, borderRadius: 16, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 5, elevation: 3 },
   primaryButtonLarge: { alignSelf: "stretch" },
   primaryButtonText: { color: APP_COLORS.night, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
