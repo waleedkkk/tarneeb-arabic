@@ -54,6 +54,9 @@ export default function GameScreen() {
       if (rtcIsActive) rtc.requestCard(card.id);
       else if (isNetworkMatch) room.requestCard(card.id);
       else game.playHumanCard(card);
+    } else if (card) {
+      // رمية غير قانونية (ورقة مقيّدة بالطلب الحالي): تنبيه لمسي/صوتي فقط.
+      game.fx.fire("illegalMove");
     }
   }, [game, isNetworkMatch, rtc, rtcIsActive, room, state]);
 
@@ -75,7 +78,7 @@ export default function GameScreen() {
   if (isNetworkMatch && room.status === "error" && !rtc.isActive) return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
   if (isNetworkMatch && rtc.role !== null && rtc.status === "error") return <ConnectionLostScreen message={rtc.error ?? "تعذر متابعة غرفة WebRTC."} onReturn={() => { void rtc.leaveRtcRoom().finally(() => game.exitMatch()); }} />;
   if (!hasPlayableSeats) return <StateRecoveryScreen />;
-  if (state.phase === "home") return <><Home onStart={game.startMatch} onLocal={() => setRoomSheetVisible(true)} /><LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} /></>;
+  if (state.phase === "home") return <><Home onStart={() => { game.fx.fire("buttonPress"); game.startMatch(); }} onLocal={() => { game.fx.fire("buttonPress"); setRoomSheetVisible(true); }} /><LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} /></>;
   if (state.phase === "bidding") return <Bidding />;
   if (state.phase === "trump") return <TrumpSelection />;
   if (state.phase === "roundResult") return <RoundResult />;
@@ -297,7 +300,7 @@ function Bidding() {
                       label={String(bid)}
                       width={bidLayout.buttonWidth}
                       disabled={!isHumanTurn}
-                       onPress={() => (state.matchMode === "localRoom" && rtc.isActive ? rtc.requestBid(bid) : state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid))}
+                       onPress={() => { game.fx.fire("bidPlaced"); if (state.matchMode === "localRoom" && rtc.isActive) rtc.requestBid(bid); else if (state.matchMode === "localRoom") room.requestBid(bid); else game.submitHumanBid(bid); }}
 
                     />
                   ))}
@@ -308,7 +311,7 @@ function Bidding() {
           <TouchableOpacity
             activeOpacity={0.82}
             disabled={!isHumanTurn}
-             onPress={() => (state.matchMode === "localRoom" && rtc.isActive ? rtc.requestBid(null) : state.matchMode === "localRoom" ? room.requestBid(null) : game.submitHumanBid(null))}
+             onPress={() => { game.fx.fire("bidPlaced"); if (state.matchMode === "localRoom" && rtc.isActive) rtc.requestBid(null); else if (state.matchMode === "localRoom") room.requestBid(null); else game.submitHumanBid(null); }}
 
             style={[
               styles.secondaryButton,
@@ -396,7 +399,7 @@ function TrumpSelection() {
         </View>
         )}
         {humanIsBidder && game.settings.showStrengthIndicator && <View style={styles.trumpStrengthPanel}><View style={styles.strengthTitleRow}><Text style={styles.trumpStrengthTitle}>مؤشر قوة أوراقك</Text><StrengthInfoButton /></View><View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} width={width} {...strength} />)}</View></View>}
-        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" && rtc.isActive ? rtc.requestTrump(suit) : state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled, revealedSuit === suit && styles.suitButtonSelected]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
+        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => { game.fx.fire("trumpSelected"); (state.matchMode === "localRoom" && rtc.isActive ? rtc.requestTrump(suit) : state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)); }} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled, revealedSuit === suit && styles.suitButtonSelected]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
       </ScrollView>
     </SafeAreaView>
   );
