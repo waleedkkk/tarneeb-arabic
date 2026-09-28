@@ -74,4 +74,22 @@ describe("هجرة إعدادات الثيم إلى themePack", () => {
     expect(settings).not.toHaveProperty("cardFaceTheme");
     expect(settings).not.toHaveProperty("cardBackPattern");
   });
+
+  it("لون الوجه الافتراضي عاجي عند غياب المفتاح", async () => {
+    await seed({});
+    const settings = await loadStoredSettings();
+    expect(settings?.cardFaceColor).toBe("ivory");
+  });
+
+  it("يحفظ الأبيض ويعيده في القراءة التالية", async () => {
+    await seed({ cardFaceColor: "white" });
+    const settings = await loadStoredSettings();
+    expect(settings?.cardFaceColor).toBe("white");
+  });
+
+  it("قيمة لون وجه مجهولة تسقط إلى العاجي", async () => {
+    await seed({ cardFaceColor: "gold" });
+    const settings = await loadStoredSettings();
+    expect(settings?.cardFaceColor).toBe("ivory");
+  });
 });

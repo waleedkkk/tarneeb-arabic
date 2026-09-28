@@ -15,13 +15,13 @@ import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
-import type { AnimationSpeed, CardBackPattern, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
-import { getThemePack, type CardFacePalette, type ThemePackId } from "@/lib/tarneeb/themes";
+import type { AnimationSpeed, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
+import { getThemePack, resolveCardFace, type CardFacePalette, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean }) {
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -54,7 +54,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const largeText = tableTextSize === "large";
   const pack = getThemePack(themePack);
   const cardBackPattern = pack.cardBack.key;
-  const cardFace = pack.cardFace;
+  const cardFace = resolveCardFace(pack, cardFaceColor);
 
   useEffect(() => {
     if (!showOpponentProfileCards) setSelectedPersona(null);

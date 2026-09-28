@@ -231,6 +231,24 @@ export default function SettingsScreen() {
               </Text>
             </Section>
 
+            <Section title="لون وجه الورق">
+              <View style={styles.choiceRow}>
+                <Choice
+                  label="عاجي"
+                  active={settings.cardFaceColor !== "white"}
+                  onPress={() => updateSettings({ cardFaceColor: "ivory" })}
+                />
+                <Choice
+                  label="أبيض"
+                  active={settings.cardFaceColor === "white"}
+                  onPress={() => updateSettings({ cardFaceColor: "white" })}
+                />
+              </View>
+              <Text style={styles.curveDescription}>
+                العاجي هو لون الحزمة الأصلي، والأبيض يستبدل خلفية الوجه فقط مع إبقاء ألوان الرموز والإطار. يُطبّق فورًا ويُحفظ على جهازك.
+              </Text>
+            </Section>
+
             <Section title="مظهر الأوراق">
               <View style={styles.choiceRow}>
                 {CARD_FAN_CURVES.map((curve) => (

@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   opponentSelectionMode: "random",
   opponentPersonas: DEFAULT_OPPONENT_PERSONAS,
   themePack: "classic",
+  cardFaceColor: "ivory",
   soundProfile: "متوازنة",
   animationSpeed: "متوازنة",
   hapticsEnabled: true,

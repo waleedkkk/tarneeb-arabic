@@ -92,3 +92,12 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
 export function getThemePack(id: string | null | undefined): ThemePack {
   return id && Object.hasOwn(THEME_PACKS, id) ? THEME_PACKS[id as ThemePackId] : THEME_PACKS.classic;
 }
+
+/**
+ * يحلّ وجه الورق الفعلي فوق الحزمة: العاجي يُبقي لوحة الحزمة كما هي،
+ * والأبيض يستبدل الخلفية فقط بأبيض ناصع مع إبقاء ألوان الرموز والإطار.
+ */
+export function resolveCardFace(pack: ThemePack, color: string | null | undefined): CardFacePalette {
+  if (color === "white") return { ...pack.cardFace, bg: "#FFFFFF" };
+  return pack.cardFace;
+}

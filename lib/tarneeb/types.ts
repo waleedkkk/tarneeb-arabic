@@ -26,6 +26,8 @@ export type PersonaRef = AiPersonaId | string;
 export type OpponentSelectionMode = "random" | "custom";
 export type OpponentPersonaAssignments = Record<1 | 2 | 3, PersonaRef>;
 export type FontTheme = "plex-cairo" | "plex" | "noto";
+/** لون وجه الورق: عاجي (افتراضي الحزم) أو أبيض ناصع — يستبدل الخلفية فقط. */
+export type CardFaceColor = "ivory" | "white";
 export type SoundProfile = "هادئة" | "متوازنة" | "بارزة";
 export type AnimationSpeed = "هادئة" | "متوازنة" | "سريعة";
 
@@ -143,6 +145,8 @@ export interface GameSettings {
   activePartnerId: string | null;
   /** حزمة الثيم الموحّدة — طاولة الطاولة ووجه البطاقة وظهرها تُشتق منها. */
   themePack: ThemePackId;
+  /** لون وجه الورق فوق الحزمة: عاجي أو أبيض. */
+  cardFaceColor: CardFaceColor;
   soundProfile: SoundProfile;
   animationSpeed: AnimationSpeed;
   hapticsEnabled: boolean;

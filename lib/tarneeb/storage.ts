@@ -120,6 +120,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       ? parsed.activePartnerId
       : null;
     const opponentSelectionMode = parsed.opponentSelectionMode === "custom" ? "custom" : "random";
+    const cardFaceColor = parsed.cardFaceColor === "white" ? "white" : "ivory";
     return {
       ...rest,
       themePack,
@@ -141,6 +142,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       opponentPersonas,
       activePartnerId,
       opponentSelectionMode,
+      cardFaceColor,
     };
   } catch {
     return null;

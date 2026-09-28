@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
 
-import { CARD_BACK_KEYS, THEME_PACKS, getThemePack } from "../lib/tarneeb/themes";
+import { CARD_BACK_KEYS, THEME_PACKS, getThemePack, resolveCardFace } from "../lib/tarneeb/themes";
 
 const cardSource = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
 
@@ -64,5 +64,26 @@ describe("حزم الثيم الموحّدة", () => {
   it("الطاولة تمرّر لون الحزمة المميز (accent) على إطار ذهبي hardcoded", () => {
     const tableSource = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
     expect(tableSource).toContain("pack.accent");
+  });
+
+  it("العاجي يُبقي لوحة الحزمة كما هي", () => {
+    for (const pack of Object.values(THEME_PACKS)) {
+      expect(resolveCardFace(pack, "ivory")).toEqual(pack.cardFace);
+      expect(resolveCardFace(pack, null)).toEqual(pack.cardFace);
+      expect(resolveCardFace(pack, "bogus")).toEqual(pack.cardFace);
+    }
+  });
+
+  it("الأبيض يستبدل الخلفية فقط ويُبقي الرموز والإطار", () => {
+    const face = resolveCardFace(THEME_PACKS.majesty, "white");
+    expect(face.bg).toBe("#FFFFFF");
+    expect(face.black).toBe(THEME_PACKS.majesty.cardFace.black);
+    expect(face.red).toBe(THEME_PACKS.majesty.cardFace.red);
+    expect(face.rim).toBe(THEME_PACKS.majesty.cardFace.rim);
+  });
+
+  it("الطاولة تحلّ وجه الورق من اختيار اللاعب لا من الحزمة مباشرة", () => {
+    const tableSource = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(tableSource).toContain("resolveCardFace(pack, cardFaceColor)");
   });
 });
