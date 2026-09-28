@@ -11,6 +11,17 @@ export function roomConnectionCountdownCopy(millisecondsRemaining: number) {
   return seconds === 0 ? "انتهت مهلة الاتصال" : `تنتهي المحاولة خلال ${seconds} ث`;
 }
 
+/**
+ * قرار سؤال حفظ الاسم: يُسأل اللاعب فقط عندما كتب اسمًا في الردهة ولا
+ * يوجد اسم محفوظ في الحساب — وإلا فلا سؤال ولا حفظ.
+ */
+export function shouldPromptProfileSave(
+  profileName: string | null | undefined,
+  typedName: string,
+): boolean {
+  return typedName.trim().length > 0 && !(profileName?.trim());
+}
+
 export interface RoomConnectionDetails {
   host: string;
   port: number;

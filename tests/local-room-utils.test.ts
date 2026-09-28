@@ -1,5 +1,5 @@
 import { createHomeState, createNetworkRound } from "../lib/tarneeb/engine";
-import { generateNumericRoomCode, LOCAL_ROOM_JOIN_TIMEOUT_MS, normalizeRoomCodeInput, parseRoomQrData, resolveRoomInput, roomConnectionCountdownCopy, roomDetailsToQrData, stateForViewer, validateRoomQrData } from "../lib/tarneeb/local-room-utils";
+import { generateNumericRoomCode, LOCAL_ROOM_JOIN_TIMEOUT_MS, normalizeRoomCodeInput, parseRoomQrData, resolveRoomInput, roomConnectionCountdownCopy, roomDetailsToQrData, shouldPromptProfileSave, stateForViewer, validateRoomQrData } from "../lib/tarneeb/local-room-utils";
 import { describe, expect, it } from "vitest";
 
 describe("الغرفة المحلية", () => {
@@ -92,5 +92,14 @@ describe("الغرفة المحلية", () => {
     expect(resolveRoomInput("").message).toContain("أدخل رمز الغرفة");
     expect(resolveRoomInput("12").message).toContain("٦ أرقام");
     expect(resolveRoomInput("INVALID").message).toContain("٦ أرقام");
+  });
+
+  it("يسأل عن حفظ الاسم فقط عند كتابته مع غياب اسم الحساب", () => {
+    expect(shouldPromptProfileSave(null, "سارة")).toBe(true);
+    expect(shouldPromptProfileSave(undefined, "سارة")).toBe(true);
+    expect(shouldPromptProfileSave("   ", "سارة")).toBe(true);
+    expect(shouldPromptProfileSave("أحمد", "سارة")).toBe(false);
+    expect(shouldPromptProfileSave(null, "")).toBe(false);
+    expect(shouldPromptProfileSave(null, "   ")).toBe(false);
   });
 });

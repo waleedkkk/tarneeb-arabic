@@ -8,6 +8,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import * as Network from "expo-network";
+import { useAccountController } from "@/hooks/useAccountController";
+import { shouldPromptProfileSave } from "@/lib/tarneeb/local-room-utils";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { LOCAL_ROOM_JOIN_TIMEOUT_MS, resolveRoomInput, roomConnectionCountdownCopy } from "@/lib/tarneeb/local-room-utils";
@@ -22,6 +24,9 @@ function isWssDescriptor(value: string): boolean {
   const parsed = parseRoomDescriptor(value);
   return Boolean(parsed.descriptor && new URL(parsed.descriptor.signalingUrl).pathname === LAN_ROOM_GATEWAY_PATH);
 }
+
+/** إجراء غرفة معلّق بانتظار إجابة سؤال حفظ الاسم في الحساب. */
+type PendingRoomAction = { kind: "create" } | { kind: "createWss" } | { kind: "join"; data: string };
 
 export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const room = useLocalRoom();
@@ -41,6 +46,11 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
   const [showJoinSuccess, setShowJoinSuccess] = useState(false);
   const previousRoomStatus = useRef(room.status);
   const joinSuccessTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // اسم الحساب المحفوظ (إن وُجد) لتعبئة حقل الاسم — وعرض سؤال الحفظ عند غيابه.
+  const { snapshot: accountSnapshot, refresh: refreshAccount, saveProfile } = useAccountController();
+  const profileName = accountSnapshot.profile?.name?.trim() || null;
+  const userTypedNameRef = useRef(false);
+  const [pendingAction, setPendingAction] = useState<PendingRoomAction | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -108,28 +118,43 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
     onClose();
   };
 
-  const create = async () => {
-    setFlowError(null);
-    if (usingRtc) {
-      await rtc.createRtcRoom(name);
+  // تعبئة حقل الاسم من الحساب عند فتح الشاشة — مرة واحدة ما لم يكتب المستخدم.
+  useEffect(() => {
+    if (!visible) {
+      setPendingAction(null);
       return;
     }
-    await room.createRoom(name);
+    userTypedNameRef.current = false;
+    void refreshAccount();
+  }, [refreshAccount, visible]);
+  useEffect(() => {
+    if (visible && !userTypedNameRef.current && profileName) setName(profileName);
+  }, [profileName, visible]);
+
+  const handleNameChange = (value: string) => {
+    userTypedNameRef.current = true;
+    setName(value);
   };
 
-  const createWss = async () => {
-    setFlowError(null);
-    await room.createWssRoom(name);
-  };
-
-  const join = async (data = roomCode) => {
+  const runRoomAction = async (action: PendingRoomAction) => {
+    if (action.kind === "create") {
+      if (usingRtc) {
+        await rtc.createRtcRoom(name);
+        return;
+      }
+      await room.createRoom(name);
+      return;
+    }
+    if (action.kind === "createWss") {
+      await room.createWssRoom(name);
+      return;
+    }
+    const data = action.data;
     if (isWssDescriptor(data)) {
-      setFlowError(null);
       await room.joinWssRoom(data, name);
       return;
     }
     if (usingJoinRtc) {
-      setFlowError(null);
       await rtc.joinRtcRoom(data, name);
       return;
     }
@@ -147,9 +172,42 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
       setFlowError(result.message, "retry");
       return;
     }
-    setFlowError(null);
     await room.joinRoom(result.details, name);
   };
+
+  /**
+   * بوابة الإنشاء/الانضمام: إن كتب المستخدم اسمًا ولا يوجد اسم في الحساب،
+   * يُعلَّق الإجراء ويُعرَض سؤال الحفظ بدل تنفيذه فورًا.
+   */
+  const requestRoomAction = (action: PendingRoomAction) => {
+    if (pendingAction) return;
+    setFlowError(null);
+    if (shouldPromptProfileSave(profileName, name)) setPendingAction(action);
+    else void runRoomAction(action);
+  };
+
+  const resolvePendingAction = async (save: boolean) => {
+    const action = pendingAction;
+    setPendingAction(null);
+    if (!action) return;
+    if (save) {
+      const typed = name.trim();
+      if (typed) {
+        await saveProfile({
+          name: typed,
+          avatarKey: accountSnapshot.profile?.avatarKey ?? "male",
+          avatarUri: accountSnapshot.profile?.avatarUri,
+        });
+      }
+    }
+    void runRoomAction(action);
+  };
+
+  const create = () => requestRoomAction({ kind: "create" });
+
+  const createWss = () => requestRoomAction({ kind: "createWss" });
+
+  const join = (data = roomCode) => requestRoomAction({ kind: "join", data });
 
   const scan = async () => {
     setFlowError(null);
@@ -207,9 +265,10 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
         {!room.nativeSupported && rtc.supported ? <RtcBuildNotice message={rtc.statusMessage} /> : null}
         {mode !== "join" && (usingRtc ? rtc.error : room.error) ? <ErrorCard message={usingRtc ? rtc.error ?? "" : room.error ?? ""} /> : null}
         {mode === "menu" && <Menu onCreate={() => setMode("create")} onJoin={() => setMode("join")} disabled={!room.nativeSupported && !rtc.supported} />}
-        {mode === "create" && <CreateForm name={name} onNameChange={setName} onBack={() => setMode("menu")} onCreate={() => void create()} onCreateWss={!usingRtc && room.nativeSupported ? () => void createWss() : undefined} busy={usingRtc ? rtc.status === "hosting" || rtc.status === "joining" : room.status === "hosting"} />}
+        {pendingAction ? <SaveNamePrompt name={name.trim()} onSave={() => void resolvePendingAction(true)} onSkip={() => void resolvePendingAction(false)} /> : null}
+        {mode === "create" && <CreateForm name={name} onNameChange={handleNameChange} onBack={() => setMode("menu")} onCreate={() => void create()} onCreateWss={!usingRtc && room.nativeSupported ? () => void createWss() : undefined} busy={usingRtc ? rtc.status === "hosting" || rtc.status === "joining" : room.status === "hosting"} />}
         {mode === "host" && (usingRtc ? <RtcHostLobby onStart={rtc.startRtcMatch} onLeave={() => void closeOrLeave()} /> : <HostLobby onStart={room.startRoomMatch} onLeave={() => void closeOrLeave()} />)}
-        {mode === "join" && <JoinForm name={name} roomCode={roomCode} onNameChange={setName} onRoomCodeChange={(value) => { setRoomCode(value); setFlowError(null); }} onBack={() => { setFlowError(null); setMode("menu"); }} onScan={() => void scan()} onJoin={() => void join()} onCancel={() => void (usingJoinRtc ? rtc.leaveRtcRoom() : room.leaveRoom())} busy={usingJoinRtc ? rtc.status === "joining" : room.status === "joining"} millisecondsRemaining={joinMillisecondsRemaining} requestingCamera={requestingCamera} permissionGranted={Boolean(permission?.granted)} error={visibleJoinError} errorActionLabel={retryErrorLabel} onErrorAction={retryErrorAction} usingRtc={usingJoinRtc} wssDescriptor={wssInput} />}
+        {mode === "join" && <JoinForm name={name} roomCode={roomCode} onNameChange={handleNameChange} onRoomCodeChange={(value) => { setRoomCode(value); setFlowError(null); }} onBack={() => { setFlowError(null); setMode("menu"); }} onScan={() => void scan()} onJoin={() => void join()} onCancel={() => void (usingJoinRtc ? rtc.leaveRtcRoom() : room.leaveRoom())} busy={usingJoinRtc ? rtc.status === "joining" : room.status === "joining"} millisecondsRemaining={joinMillisecondsRemaining} requestingCamera={requestingCamera} permissionGranted={Boolean(permission?.granted)} error={visibleJoinError} errorActionLabel={retryErrorLabel} onErrorAction={retryErrorAction} usingRtc={usingJoinRtc} wssDescriptor={wssInput} />}
         {mode === "scanner" && <Scanner onBack={() => setMode("join")} onScanned={onBarcodeScanned} />}
         <JoinSuccessToast visible={showJoinSuccess} />
       </SafeAreaView>
@@ -273,6 +332,7 @@ function Scanner({ onBack, onScanned }: { onBack: () => void; onScanned: (result
 }
 
 function ErrorCard({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) { return <View style={styles.error}><Text style={styles.errorTitle}>تعذر المتابعة</Text><Text style={styles.errorText}>{message}</Text>{actionLabel && onAction ? <TouchableOpacity activeOpacity={0.82} onPress={onAction} style={styles.errorAction}><Text style={styles.errorActionText}>{actionLabel}</Text></TouchableOpacity> : null}</View>; }
+function SaveNamePrompt({ name, onSave, onSkip }: { name: string; onSave: () => void; onSkip: () => void }) { return <View style={styles.saveNameCard}><Text style={styles.saveNameTitle}>حفظ الاسم في حسابك؟</Text><Text style={styles.saveNameText}>لا يوجد اسم محفوظ في حسابي. هل تريد حفظ «{name}» كاسم حسابك؟</Text><View style={styles.saveNameRow}><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حفظ الاسم في الحساب والمتابعة" onPress={onSave} style={styles.saveNamePrimary}><Text style={styles.saveNamePrimaryText}>حفظ</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="المتابعة بدون حفظ الاسم" onPress={onSkip} style={styles.saveNameGhost}><Text style={styles.saveNameGhostText}>ليس الآن</Text></TouchableOpacity></View></View>; }
 function LoadingCard({ title, text }: { title: string; text: string }) { return <View style={styles.loadingCard}><ActivityIndicator color={APP_COLORS.gold} /><View style={styles.loadingCopy}><Text style={styles.loadingTitle}>{title}</Text><Text style={styles.loadingText}>{text}</Text></View></View>; }
 function ConnectionCountdown({ millisecondsRemaining, onCancel }: { millisecondsRemaining: number; onCancel: () => void }) { const seconds = Math.max(0, Math.ceil(millisecondsRemaining / 1000)); return <View style={styles.countdownCard}><View style={styles.countdownBadge}><Text style={styles.countdownValue}>{seconds}</Text><Text style={styles.countdownUnit}>ث</Text></View><View style={styles.countdownCopy}><Text style={styles.countdownTitle}>جارٍ الاتصال بالغرفة</Text><Text style={styles.countdownText}>{roomConnectionCountdownCopy(millisecondsRemaining)}</Text></View><TouchableOpacity activeOpacity={0.82} accessibilityLabel="إلغاء محاولة الاتصال" onPress={onCancel} style={styles.cancelJoin}><Text style={styles.cancelJoinText}>إلغاء</Text></TouchableOpacity></View>; }
 function JoinSuccessToast({ visible }: { visible: boolean }) { const progress = useSharedValue(0); useEffect(() => { progress.value = withTiming(visible ? 1 : 0, { duration: visible ? 240 : 160, easing: Easing.out(Easing.cubic) }); }, [progress, visible]); const animatedStyle = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateY: (1 - progress.value) * -16 }, { scale: 0.96 + progress.value * 0.04 }] })); return <Animated.View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.joinSuccessToast, animatedStyle]}><View style={styles.joinSuccessIcon}><Text style={styles.joinSuccessCheck}>✓</Text></View><View style={styles.joinSuccessCopy}><Text style={styles.joinSuccessTitle}>تم الانضمام بنجاح</Text><Text style={styles.joinSuccessText}>أنت الآن في الغرفة، بانتظار المضيف لبدء المباراة.</Text></View></Animated.View>; }
@@ -334,6 +394,7 @@ const styles = StyleSheet.create({
   qrCard: { alignItems: "center", backgroundColor: APP_COLORS.cream, padding: 20, borderRadius: 24, gap: 8 }, roomCodeLabel: { color: APP_COLORS.slate, fontSize: 11, fontWeight: "800", writingDirection: "rtl" }, roomCode: { color: APP_COLORS.ink, fontSize: 30, fontWeight: "900", letterSpacing: 4 }, qrHint: { color: APP_COLORS.slate, fontSize: 12, writingDirection: "rtl" },
   membersCard: { backgroundColor: "rgba(255,255,255,0.08)", padding: 15, borderRadius: 18, gap: 9 }, memberHeader: { flexDirection: arabicRow(), justifyContent: "space-between", marginBottom: 2 }, membersTitle: { color: APP_COLORS.cream, fontWeight: "900", writingDirection: "rtl" }, memberCount: { color: APP_COLORS.gold, fontWeight: "900" }, memberRow: { flexDirection: arabicRow(), alignItems: "center", gap: 9 }, memberDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: "#788F84" }, memberDotOnline: { backgroundColor: "#58D68D" }, memberDotVirtual: { backgroundColor: APP_COLORS.gold }, memberName: { color: APP_COLORS.cream, flex: 1, writingDirection: "rtl", textAlign: "right" }, memberSeat: { color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" }, seatBlock: { gap: 5, paddingVertical: 3 }, virtualCopy: { paddingRight: 18, gap: 6 }, virtualHint: { color: APP_COLORS.goldPale, fontSize: 11, writingDirection: "rtl", textAlign: "right" }, personaPicker: { flexDirection: arabicRow(), flexWrap: "wrap", justifyContent: "flex-start" }, personaChip: { borderRadius: 10, paddingHorizontal: 9, paddingVertical: 6, backgroundColor: "rgba(255,248,231,0.12)", borderWidth: 1, borderColor: "rgba(255,248,231,0.2)", margin: 3 }, personaChipSelected: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.goldPale }, personaChipText: { color: APP_COLORS.mintPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" }, personaChipTextSelected: { color: APP_COLORS.moss }, waitingCard: { minHeight: 62, borderRadius: 16, backgroundColor: "rgba(227,179,65,0.12)", padding: 13, flexDirection: arabicRow(), alignItems: "center", gap: 12, borderWidth: 1, borderColor: "rgba(227,179,65,0.26)" }, waitingText: { color: APP_COLORS.goldPale, flex: 1, fontWeight: "800", writingDirection: "rtl", textAlign: "right" },
   error: { backgroundColor: "rgba(185,28,28,0.35)", padding: 14, borderRadius: 15, borderWidth: 1, borderColor: "rgba(255,229,225,0.42)", gap: 5 }, errorTitle: { color: "#FFE5E1", fontWeight: "900", writingDirection: "rtl", textAlign: "right" }, errorText: { color: "#FFE5E1", lineHeight: 19, writingDirection: "rtl", textAlign: "right" }, errorAction: { alignSelf: "flex-end", marginTop: 5, backgroundColor: "#FFE5E1", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 11 }, errorActionText: { color: "#8F1D1D", fontWeight: "900", writingDirection: "rtl" },
+  saveNameCard: { marginHorizontal: 22, marginTop: 12, padding: 15, borderRadius: 16, backgroundColor: "rgba(227,179,65,0.14)", borderWidth: 1, borderColor: "rgba(227,179,65,0.45)", gap: 7 }, saveNameTitle: { color: APP_COLORS.goldPale, fontWeight: "900", writingDirection: "rtl", textAlign: "right" }, saveNameText: { color: APP_COLORS.cream, fontSize: 12, lineHeight: 19, writingDirection: "rtl", textAlign: "right" }, saveNameRow: { flexDirection: arabicRow(), gap: 9, marginTop: 4 }, saveNamePrimary: { flex: 1, alignItems: "center", paddingVertical: 11, borderRadius: 12, backgroundColor: APP_COLORS.gold }, saveNamePrimaryText: { color: APP_COLORS.moss, fontWeight: "900", writingDirection: "rtl" }, saveNameGhost: { flex: 1, alignItems: "center", paddingVertical: 11, borderRadius: 12, backgroundColor: "rgba(255,248,231,0.13)" }, saveNameGhostText: { color: APP_COLORS.cream, fontWeight: "900", writingDirection: "rtl" },
   warning: { backgroundColor: "rgba(227,179,65,0.18)", margin: 16, padding: 13, borderRadius: 14, borderWidth: 1, borderColor: "rgba(227,179,65,0.5)" }, warningTitle: { color: APP_COLORS.goldPale, fontWeight: "900", writingDirection: "rtl", textAlign: "right" }, warningText: { color: APP_COLORS.cream, fontSize: 12, marginTop: 4, lineHeight: 18, writingDirection: "rtl", textAlign: "right" },
   choiceDivider: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 3 }, choiceLine: { height: 1, flex: 1, backgroundColor: "rgba(255,248,231,0.2)" }, choiceText: { color: APP_COLORS.mint, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   discovery: { backgroundColor: "rgba(56,189,248,0.14)", padding: 13, borderRadius: 14 }, discoveryTitle: { color: "#D9F5FF", fontWeight: "900", writingDirection: "rtl", textAlign: "right", marginBottom: 6 },
