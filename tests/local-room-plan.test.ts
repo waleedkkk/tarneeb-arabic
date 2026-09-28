@@ -120,4 +120,18 @@ describe("التوزيع العشوائي للبوتات عند بدء المب�
     assignBotPersonas(lobby);
     expect(JSON.stringify(lobby)).toBe(before);
   });
+
+  it("الجولة الشبكية التالية تحافظ على الشريك المخصص كما هو (لا تضييق للثابتة)", () => {
+    const customs = new Map([[0 as const, { personaId: "custom-uuid-9", name: "شريكي" }]]);
+    const assigned = assignBotPersonas(twoHumanLobby(), customs);
+    const round1 = createNetworkRound(createHomeState(), toNetworkPlayerConfig(assigned), true);
+    // يحاكي NEXT_NETWORK_ROUND بعد الإصلاح: يعيد البناء من اللاعبين الحاليين دون تضييق.
+    const nextConfig = round1.players.reduce(
+      (config, player) => ({ ...config, [player.id]: { name: player.name, isHuman: player.isHuman, personaId: player.personaId } }),
+      {} as Record<0 | 1 | 2 | 3, { name: string; isHuman: boolean; personaId?: string }>,
+    );
+    const round2 = createNetworkRound(round1, nextConfig, false);
+
+    expect(round2.players[2]).toMatchObject({ isHuman: false, personaId: "custom-uuid-9", name: "شريكي" });
+  });
 });

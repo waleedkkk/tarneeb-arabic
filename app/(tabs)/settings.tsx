@@ -9,12 +9,12 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 import { CardBack } from "@/components/tarneeb/card";
 import { SectionCard } from "@/components/ui/section-card";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
-import { AVAILABLE_AI_PERSONAS, getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
+import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
-import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, CardFanCurve, OpponentCardDensity, OpponentPersonaAssignments, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
+import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { THEME_PACKS, getThemePack, type ThemePack } from "@/lib/tarneeb/themes";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
@@ -87,14 +87,6 @@ export default function SettingsScreen() {
   const [activeTab, setActiveTab] = useState<SettingsTabId>("game");
   const activeTabConfig = SETTINGS_TABS.find((tab) => tab.id === activeTab);
 
-  const selectOpponentPersona = (seat: 1 | 2 | 3, personaId: AiPersonaId) => {
-    const current = settings.opponentPersonas;
-    const currentSeat = ([1, 2, 3] as const).find((candidate) => current[candidate] === personaId);
-    const next: OpponentPersonaAssignments = { ...current, [seat]: personaId };
-    if (currentSeat !== undefined && currentSeat !== seat) next[currentSeat] = current[seat];
-    updateSettings({ opponentPersonas: next, opponentSelectionMode: "custom" });
-  };
-
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
       <View style={styles.header}>
@@ -140,7 +132,7 @@ export default function SettingsScreen() {
         {/* تبويب 1: اللعب والخصوم */}
         {activeTab === "game" && (
           <>
-            <SettingsSnapshot targetScore={settings.targetScore} mode={settings.opponentSelectionMode} timer={settings.turnTimerSeconds} />
+            <SettingsSnapshot targetScore={settings.targetScore} timer={settings.turnTimerSeconds} />
             <Section title="هدف المباراة">
               <View style={styles.choiceRow}>
                 {([31, 41, 61] as const).map((score) => (
@@ -203,27 +195,9 @@ export default function SettingsScreen() {
               </Text>
             </Section>
 
-            <Section title="طريقة اختيار الخصوم">
-              <View style={styles.choiceRow}>
-                <Choice
-                  label="اختيار عشوائي"
-                  active={settings.opponentSelectionMode === "random"}
-                  onPress={() => updateSettings({ opponentSelectionMode: "random" })}
-                />
-                <Choice
-                  label="التشكيل المختار"
-                  active={settings.opponentSelectionMode === "custom"}
-                  onPress={() => updateSettings({ opponentSelectionMode: "custom" })}
-                />
-              </View>
-              <Text style={styles.curveDescription}>
-                الافتراضي اختيار عشوائي عند بدء المباراة. اختر تشكيلًا محددًا لتثبيت الشخصيات التي تريدها من البداية.
-              </Text>
-            </Section>
-
             <Section title="ملخص الإعدادات">
               <Text style={styles.curveDescription}>هدف المباراة: {settings.targetScore} نقطة · الخصوم: {settings.aiLevel} · الأسلوب: {settings.aiStyle}</Text>
-              <Text style={styles.curveDescription}>التشكيل: {settings.opponentSelectionMode === "random" ? "عشوائي" : "مختار"} · المؤقت: {settings.turnTimerSeconds === 0 ? "معطل" : `${settings.turnTimerSeconds} ثانية`}</Text>
+              <Text style={styles.curveDescription}>البوتات: عشوائية دائمًا · المؤقت: {settings.turnTimerSeconds === 0 ? "معطل" : `${settings.turnTimerSeconds} ثانية`}</Text>
             </Section>
 
             {activePartner && (
@@ -233,19 +207,6 @@ export default function SettingsScreen() {
               </Section>
             )}
 
-            <Section title="تشكيل الخصوم والشريك">
-              <Text style={styles.curveDescription}>
-                لكل خصم شخصية مستقلة تؤثر في قراراته داخل مستوى الصعوبة المختار. عند اختيار شخصية مستخدمة لمقعد آخر، تتبادل المقعدَين تلقائيًا لتبقى الأسماء فريدة.
-              </Text>
-              {([1, 2, 3] as const).map((seat) => (
-                <OpponentPersonaPicker
-                  key={seat}
-                  seat={seat}
-                  value={settings.opponentPersonas[seat]}
-                  onSelect={(personaId) => selectOpponentPersona(seat, personaId)}
-                />
-              ))}
-            </Section>
           </>
         )}
 
@@ -418,8 +379,8 @@ export default function SettingsScreen() {
   );
 }
 
-function SettingsSnapshot({ targetScore, mode, timer }: { targetScore: number; mode: "random" | "custom"; timer: TurnTimerSeconds }) {
-  return <View style={styles.snapshotGrid}><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{targetScore}</Text><Text style={styles.snapshotLabel}>هدف الجولة</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{mode === "random" ? "عشوائي" : "مختار"}</Text><Text style={styles.snapshotLabel}>التشكيل</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{timer === 0 ? "—" : `${timer}ث`}</Text><Text style={styles.snapshotLabel}>المؤقت</Text></View></View>;
+function SettingsSnapshot({ targetScore, timer }: { targetScore: number; timer: TurnTimerSeconds }) {
+  return <View style={styles.snapshotGrid}><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{targetScore}</Text><Text style={styles.snapshotLabel}>هدف الجولة</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>عشوائية</Text><Text style={styles.snapshotLabel}>البوتات</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{timer === 0 ? "—" : `${timer}ث`}</Text><Text style={styles.snapshotLabel}>المؤقت</Text></View></View>;
 }
 
 function AppearancePreview({ themePack, tableTextSize }: { themePack: ThemePack["id"]; tableTextSize: TableTextSize }) {
@@ -524,42 +485,6 @@ function ThemePackCard({ pack, active, onPress }: { pack: ThemePack; active: boo
       </View>
       <Text style={[styles.themePackLabel, active && styles.themePackLabelActive]}>{pack.label}</Text>
     </TouchableOpacity>
-  );
-}
-
-function OpponentPersonaPicker({ seat, value, onSelect }: { seat: 1 | 2 | 3; value: AiPersonaId | string; onSelect: (personaId: AiPersonaId) => void }) {
-  const persona = getAiPersona(value);
-  const seatLabel = seat === 2 ? "شريكك" : seat === 1 ? "الخصم الأيمن" : "الخصم الأيسر";
-  return (
-    <View style={styles.personaPicker}>
-      <View style={styles.personaHeading}>
-        <View style={styles.personaAvatar}>
-          <Text style={styles.personaAvatarText}>{persona.name.slice(0, 1)}</Text>
-        </View>
-        <View style={styles.personaCopy}>
-          <Text style={styles.personaSeat}>{seatLabel}: {persona.name}</Text>
-          <Text style={styles.personaTitle}>{persona.title}</Text>
-        </View>
-      </View>
-      <Text style={styles.personaDescription}>{persona.description}</Text>
-      <View style={styles.personaOptions}>
-        {AVAILABLE_AI_PERSONAS.map((option) => (
-          <TouchableOpacity
-            key={option.id}
-             accessibilityRole="radio"
-             accessibilityState={{ selected: value === option.id }}
-             accessibilityLabel={`اختيار شخصية ${option.name}`}
-            activeOpacity={0.82}
-            onPress={() => onSelect(option.id)}
-            style={[styles.personaOption, value === option.id && styles.personaOptionActive]}
-          >
-            <Text style={[styles.personaOptionText, value === option.id && styles.personaOptionTextActive]}>
-              {option.name}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-    </View>
   );
 }
 
@@ -787,19 +712,6 @@ const styles = StyleSheet.create({
   choiceText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 12, writingDirection: "rtl" },
   choiceTextActive: { color: APP_COLORS.night },
    curveDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
-
-  personaPicker: { borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.14)", paddingTop: 13, marginTop: 13 },
-  personaHeading: { flexDirection: arabicRow(), alignItems: "center", gap: 9 },
-  personaAvatar: { width: 31, height: 31, borderRadius: 16, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
-  personaAvatarText: { color: APP_COLORS.night, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
-  personaCopy: { flex: 1, alignItems: "flex-end" },
-  personaSeat: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
-  personaTitle: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "700", textAlign: "right", writingDirection: "rtl", marginTop: 1 },
-  personaDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 16, textAlign: "right", marginTop: 6, writingDirection: "rtl" },
-  personaOptions: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 6, marginTop: 9 },
-  personaOption: { minWidth: 54, minHeight: 32, paddingHorizontal: 9, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,248,231,0.24)", alignItems: "center", justifyContent: "center" },
-  personaOptionActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
-  personaOptionText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 11, writingDirection: "rtl" },
   personaOptionTextActive: { color: APP_COLORS.night },
   pressed: { transform: [{ scale: 0.965 }], opacity: 0.82, elevation: 1, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "rgba(255,248,231,0.12)" },

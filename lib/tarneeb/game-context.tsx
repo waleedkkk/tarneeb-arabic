@@ -12,7 +12,7 @@ import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fi
 import { formatRoundTimings } from "./perf-format";
 import { recordPartnershipRound } from "./partnership-ledger";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
-import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
+import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
 
@@ -53,8 +53,10 @@ function reducer(state: MatchState, action: Action): MatchState {
     case "START_NETWORK_MATCH":
       return createNetworkRound(createHomeState({ targetScore: action.targetScore }), action.playerConfig, true);
     case "NEXT_NETWORK_ROUND": {
+      // تُحفَظ الشخصيات كما هي — بما فيها الشركاء المخصصون المسجلون على
+      // المضيف — فالتضييق للثابتة فقط كان يُسقط الشريك المخصص من الجولة الثانية.
       const playerConfig = state.players.reduce<Record<Seat, NetworkPlayerConfig>>((config, player) => {
-        config[player.id] = { name: player.name, isHuman: player.isHuman, personaId: toStrictPersonaId(player.personaId) };
+        config[player.id] = { name: player.name, isHuman: player.isHuman, personaId: player.personaId };
         return config;
       }, {} as Record<Seat, NetworkPlayerConfig>);
       return createNetworkRound(state, playerConfig);
@@ -423,8 +425,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
          networkPersistenceRef.current = true;
          feedback();
         sounds.playShuffle();
+        // البوتات عشوائية دائمًا — لا يُقرأ اختيار الإعدادات إطلاقًا.
+        // الشريك النشط (إن وُجد) يبقى في المقعد 2 عبر compose داخل selectSoloPersonas.
         const personas = selectSoloPersonas(
-          settings.opponentSelectionMode,
+          "random",
           settings.opponentPersonas,
           settings.activePartnerId,
         );
@@ -453,7 +457,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       nextRound: () => {
         feedback("success");
         sounds.playShuffle();
-        dispatch({ type: "NEXT_ROUND", personas: currentSoloPersonas(state.players, settings.opponentPersonas) });
+        dispatch({ type: "NEXT_ROUND", personas: currentSoloPersonas(state.players, randomizeOpponentPersonas()) });
       },
       exitMatch: () => {
         networkPersistenceRef.current = true;
