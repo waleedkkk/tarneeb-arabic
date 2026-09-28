@@ -66,6 +66,13 @@ describe("حزم الثيم الموحّدة", () => {
     expect(tableSource).toContain("pack.accent");
   });
 
+  it("كل الحزم تستخدم أسود حقيقي وأحمر ورقي للرموز", () => {
+    for (const pack of Object.values(THEME_PACKS)) {
+      expect(pack.cardFace.black, `black for ${pack.id}`).toBe("#000000");
+      expect(pack.cardFace.red, `red for ${pack.id}`).toBe("#C81E1E");
+    }
+  });
+
   it("العاجي يُبقي لوحة الحزمة كما هي", () => {
     for (const pack of Object.values(THEME_PACKS)) {
       expect(resolveCardFace(pack, "ivory")).toEqual(pack.cardFace);

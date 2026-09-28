@@ -53,7 +53,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: APP_COLORS.cardTable,
     border: "#C9A84C",
     accent: APP_COLORS.gold,
-    cardFace: { bg: APP_COLORS.parchment, black: APP_COLORS.ink, red: "#A5232B" },
+    cardFace: { bg: APP_COLORS.parchment, black: "#000000", red: "#C81E1E" },
     cardBack: { key: "emerald" },
   },
   cafe: {
@@ -63,7 +63,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#6B4226",
     border: "#D9B28C",
     accent: "#D9B28C",
-    cardFace: { bg: "#FAF3DF", black: "#3D2413", red: "#9E2B25" },
+    cardFace: { bg: "#FAF3DF", black: "#000000", red: "#C81E1E" },
     cardBack: { key: "walnut" },
   },
   midnight: {
@@ -73,7 +73,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#16325F",
     border: "rgba(183,214,239,0.55)",
     accent: "#7FB4E3",
-    cardFace: { bg: "#F2F6FC", black: "#0A1733", red: "#B03060" },
+    cardFace: { bg: "#F2F6FC", black: "#000000", red: "#C81E1E" },
     cardBack: { key: "navy" },
   },
   majesty: {
@@ -83,7 +83,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#232329",
     border: "#C9A84C",
     accent: "#C9A84C",
-    cardFace: { bg: "#FBF6E6", black: "#17171A", red: "#8F1D26", rim: "#C9A84C" },
+    cardFace: { bg: "#FBF6E6", black: "#000000", red: "#C81E1E", rim: "#C9A84C" },
     cardBack: { key: "majesty" },
   },
 };
