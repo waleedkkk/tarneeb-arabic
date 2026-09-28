@@ -97,12 +97,31 @@ export async function loadPlayStyleMemory(): Promise<HumanCardDecision[]> {
   }
 }
 
-export async function appendPlayStyleDecision(decision: HumanCardDecision): Promise<void> {
+/**
+ * مخزن مؤقت للقرارات: تُجمَّع أثناء الجولة دون أي كتابة تخزين (كانت كل
+ * ورقة تسبب قراءة+كتابة على الجسر)، وتُكتب دفعة واحدة عند التفريغ.
+ */
+let pendingDecisions: HumanCardDecision[] = [];
+
+export function appendPlayStyleDecision(decision: HumanCardDecision): void {
+  pendingDecisions.push(decision);
+}
+
+/** يكتب القرارات المجمّعة دفعة واحدة — يُستدعى نهاية الجولة. لا يفعل شيئًا عند فراغ المخزن. */
+export async function flushPlayStyleMemory(): Promise<void> {
+  if (pendingDecisions.length === 0) return;
+  const batch = pendingDecisions;
+  pendingDecisions = [];
   try {
     const current = await loadPlayStyleMemory();
-    const updated = [...current, decision].slice(-MAX_STORED_DECISIONS);
+    const updated = [...current, ...batch].slice(-MAX_STORED_DECISIONS);
     await AsyncStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(updated));
   } catch {
-    // فشل صامت
+    // فشل صامت — تُفقد الدفعة الحالية فقط، واللعب لا يتأثر.
   }
+}
+
+/** يهمل القرارات المعلقة — يُستخدم عند مسح البيانات حتى لا تُبعث بعد الحذف. */
+export function clearPendingPlayStyleDecisions(): void {
+  pendingDecisions = [];
 }

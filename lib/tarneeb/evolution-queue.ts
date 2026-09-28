@@ -7,6 +7,14 @@ export interface QueuedPersona {
   hands: number;
 }
 
+/**
+ * الجولة الأولى إحماء: يُحظر أي عمل تطوري أثناءها (بناء الطابور، البصمة،
+ * المحاكاة، الحفظ) لتخفيف الحمل عن أول جولة — يبدأ التطور من الجولة الثانية.
+ */
+export function isEvolutionWarmupRound(round: number): boolean {
+  return round < 2;
+}
+
 export function buildEvolutionQueue(
   tableIds: readonly AiPersonaId[],
   stored: EvolvedPersonaMap,

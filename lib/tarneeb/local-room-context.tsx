@@ -6,7 +6,7 @@ import { getApiBaseUrl } from "@/constants/oauth";
 import * as Auth from "@/lib/_core/auth";
 import { useGame } from "./game-context";
 import { recordDiagnostic } from "./diagnostics";
-import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
 import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
@@ -785,7 +785,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!virtualTurn) return;
-    const delay = (virtualTurn.kind === "card" ? 650 : 820) * (game.settings.animationSpeed === "هادئة" ? 1.24 : game.settings.animationSpeed === "سريعة" ? 0.74 : 1);
+    const delay = aiTurnDelayMs(virtualTurn.kind === "card" ? "play" : "bid", game.settings.aiLevel, game.settings.animationSpeed);
     const timeout = setTimeout(() => {
       const player = game.state.players[virtualTurn.seat];
       const secureSession = secureSessionRef.current;

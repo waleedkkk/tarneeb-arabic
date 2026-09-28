@@ -1,17 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { InteractionManager } from "react-native";
-import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
 import { appendRoundRecord, clearAllGameData, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
 import { applyStoredGenomesToRegistry, evolveOnePersona } from "./persona-evolution";
-import { buildEvolutionQueue } from "./evolution-queue";
+import { buildEvolutionQueue, isEvolutionWarmupRound } from "./evolution-queue";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
 import { formatRoundTimings } from "./perf-format";
 import { recordPartnershipRound } from "./partnership-ledger";
-import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
+import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDecisions, flushPlayStyleMemory } from "./play-style-memory";
 import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
@@ -213,7 +213,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       } catch {
         evoTimingsRef.current = { round: state.round, timings: [] };
       }
-      drainEvolutionQueueRef.current();
+      if (!isEvolutionWarmupRound(state.round)) drainEvolutionQueueRef.current();
     })();
   }, [hydrated, state]);
 
@@ -253,6 +253,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       try {
         const st = stateRef.current;
         if (st.phase !== "trickResult" && st.phase !== "roundResult") return;
+        if (isEvolutionWarmupRound(st.round)) return;
         if (evoQueueRoundRef.current !== st.round) {
           const stored = await loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap));
           const tableIds = ([1, 2, 3] as const)
@@ -295,7 +296,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       : null;
     if (signature && signature !== previousTrick.current) {
       sounds.playTrick();
-      if (state.phase === "trickResult") drainEvolutionQueueRef.current();
+      if (state.phase === "trickResult" && !isEvolutionWarmupRound(state.round)) drainEvolutionQueueRef.current();
     }
     previousTrick.current = signature;
   }, [sounds, state.lastTrick]);
@@ -357,6 +358,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }
     clearPersonaGenomeOverrides();
     clearCustomPersonas();
+    clearPendingPlayStyleDecisions();
     previousTrick.current = null;
     recordedRoundKey.current = null;
     readyToRecordStats.current = false;
@@ -411,7 +413,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         sounds.playCard();
         dispatch({ type: "PLAY", playerId, cardId: card.id });
       }
-    }, (isAiPlayTurn ? (settings.aiLevel === "خبير" ? 760 : settings.aiLevel === "مبتدئ" ? 520 : 650) : (settings.aiLevel === "خبير" ? 920 : settings.aiLevel === "مبتدئ" ? 620 : 800)) * (settings.animationSpeed === "هادئة" ? 1.24 : settings.animationSpeed === "سريعة" ? 0.74 : 1));
+    }, aiTurnDelayMs(isAiPlayTurn ? "play" : "bid", settings.aiLevel, settings.animationSpeed));
     return () => clearTimeout(timeout);
   }, [settings.aiLevel, settings.aiStyle, settings.animationSpeed, sounds, state]);
 
@@ -445,9 +447,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       playHumanCard: (card) => {
         feedback();
         sounds.playCard();
-        // تسجيل ذاكرة أسلوب اللعب الورقي للإنسان
-        const decision = analyzeHumanDecision(card, state, state.players[0].hand);
-        void appendPlayStyleDecision(decision);
+        // تسجيل ذاكرة أسلوب اللعب الورقي للإنسان (تجميع فقط — الكتابة دفعة نهاية الجولة)
+        appendPlayStyleDecision(analyzeHumanDecision(card, state, state.players[0].hand));
         dispatch({ type: "PLAY", playerId: 0, cardId: card.id });
       },
       nextTrick: () => {
@@ -457,6 +458,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       nextRound: () => {
         feedback("success");
         sounds.playShuffle();
+        void flushPlayStyleMemory();
         dispatch({ type: "NEXT_ROUND", personas: currentSoloPersonas(state.players, randomizeOpponentPersonas()) });
       },
       exitMatch: () => {

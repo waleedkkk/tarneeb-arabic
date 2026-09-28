@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { buildEvolutionQueue } from "../lib/tarneeb/evolution-queue";
+import { buildEvolutionQueue, isEvolutionWarmupRound } from "../lib/tarneeb/evolution-queue";
 import {
   AI_PERSONAS,
   clearPersonaGenomeOverrides,
@@ -161,5 +161,12 @@ describe("طابور التطور على الطاولة", () => {
       layaan: record("layaan", now - interval - 1),
     };
     expect(buildEvolutionQueue(["layaan"], stored, 30, now)).toEqual([{ id: "layaan", hands: 30 }]);
+  });
+
+  it("الجولة الأولى إحماء: لا تطور أثناءها لتخفيف الحمل", () => {
+    expect(isEvolutionWarmupRound(0)).toBe(true);
+    expect(isEvolutionWarmupRound(1)).toBe(true);
+    expect(isEvolutionWarmupRound(2)).toBe(false);
+    expect(isEvolutionWarmupRound(3)).toBe(false);
   });
 });

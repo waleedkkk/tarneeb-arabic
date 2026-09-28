@@ -1,6 +1,26 @@
-import { describe, expect, it } from "vitest";
-import { analyzeHumanDecision, summarizePlayStyle, type HumanCardDecision } from "../lib/tarneeb/play-style-memory";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import AsyncStorageMock from "@react-native-async-storage/async-storage";
+import { analyzeHumanDecision, appendPlayStyleDecision, flushPlayStyleMemory, loadPlayStyleMemory, summarizePlayStyle, type HumanCardDecision } from "../lib/tarneeb/play-style-memory";
 import { createHomeState, createRound } from "../lib/tarneeb/engine";
+
+vi.mock("@react-native-async-storage/async-storage", () => {
+  const store = new Map<string, string>();
+  return {
+    default: {
+      getItem: vi.fn((key: string) => Promise.resolve(store.has(key) ? store.get(key)! : null)),
+      setItem: vi.fn((key: string, value: string) => { store.set(key, value); return Promise.resolve(); }),
+      removeItem: vi.fn((key: string) => { store.delete(key); return Promise.resolve(); }),
+      __clear: () => store.clear(),
+    },
+  };
+});
+
+const storageMock = AsyncStorageMock as unknown as { setItem: ReturnType<typeof vi.fn>; __clear: () => void };
+
+beforeEach(() => {
+  storageMock.__clear();
+  storageMock.setItem.mockClear();
+});
 
 describe("ذاكرة أسلوب اللعب الورقي (play-style-memory)", () => {
   it("يكتشف تفويت اللطش مع القدرة على الفوز", () => {
@@ -24,6 +44,24 @@ describe("ذاكرة أسلوب اللعب الورقي (play-style-memory)", ()
     const decision = analyzeHumanDecision(played, state, hand);
     expect(decision.duckedTrick).toBe(true);
     expect(decision.ledTrump).toBe(false);
+  });
+
+  it("يجمّع القرارات في الذاكرة ويكتبها دفعة واحدة عند التفريغ", async () => {
+    const decision = (rank: number): HumanCardDecision => ({
+      duckedTrick: false, ledTrump: false, rank, suit: "hearts", timestamp: 1,
+    });
+
+    appendPlayStyleDecision(decision(10));
+    appendPlayStyleDecision(decision(11));
+    appendPlayStyleDecision(decision(12));
+    expect(storageMock.setItem).not.toHaveBeenCalled();
+
+    await flushPlayStyleMemory();
+    expect(storageMock.setItem).toHaveBeenCalledTimes(1);
+    expect((await loadPlayStyleMemory()).map((d) => d.rank)).toEqual([10, 11, 12]);
+
+    await flushPlayStyleMemory();
+    expect(storageMock.setItem).toHaveBeenCalledTimes(1);
   });
 
   it("يلخص أسلوب اللعب ويحدد مستوى الثقة بناءً على عدد العينات", () => {
