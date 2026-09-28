@@ -52,7 +52,8 @@ export interface Player {
 export interface NetworkPlayerConfig {
   name: string;
   isHuman: boolean;
-  personaId?: AiPersonaId;
+  /** أحد الثابتة أو معرف شريك مخصص — يُحلّ على جهاز المضيف عبر السجل. */
+  personaId?: PersonaRef;
 }
 
 /** عضو بهو الغرفة: بشري متصل أو مقعد افتراضي يملؤه الذكاء الاصطناعي عند البدء. */
@@ -61,7 +62,8 @@ export interface LocalRoomMember {
   name: string;
   connected: boolean;
   isVirtual: boolean;
-  personaId?: AiPersonaId;
+  /** أحد الثابتة أو معرف شريك مخصص مثبّت لحظة البدء. */
+  personaId?: PersonaRef;
 }
 
 export interface Play {

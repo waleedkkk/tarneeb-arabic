@@ -25,14 +25,31 @@ export const AiPersonaIdSchema = z.enum([
   "nader",
 ]);
 
+/**
+ * معرف الشخصية على السلك: أحد العشرة الثابتة أو معرف شريك مخصص (uuid).
+ * موسّع عمدًا لقبول أي سلسلة غير فارغة حتى تعبر الشركاء المخصصون للضيوف
+ * عبر room_state دون كسر makeRoomEnvelope — العملاء القدامى يتجاهلون
+ * المعرفات غير المعروفة ويعرضون الاسم فقط.
+ */
 export const RoomMemberSchema = z.object({
   seat: SeatSchema,
   name: z.string().min(1).max(30),
   connected: z.boolean(),
   isVirtual: z.boolean(),
-  personaId: AiPersonaIdSchema.optional(),
+  personaId: z.string().min(1).max(64).optional(),
 });
 export type ProtocolRoomMember = z.infer<typeof RoomMemberSchema>;
+
+/** الجينوم القابل للتطور: ستة حقول سلوكية فقط — لا أوراق ولا معلومات مخفية. */
+export const PersonaGenomeSchema = z.object({
+  bidBias: z.number().finite(),
+  trumpLengthBias: z.number().finite(),
+  trumpHonorBias: z.number().finite(),
+  leadRankBias: z.number().finite(),
+  preserveTrump: z.boolean(),
+  preferWinningPressure: z.boolean(),
+});
+export type ProtocolPersonaGenome = z.infer<typeof PersonaGenomeSchema>;
 
 // Intents that clients can send
 export const BidIntentSchema = z.object({
@@ -55,6 +72,19 @@ export const VirtualPersonaIntentSchema = z.object({
   personaId: AiPersonaIdSchema,
 });
 
+/**
+ * اختيار الشريك: يرسله اللاعب (مضيفًا كان أو ضيفًا) ليحدد هل يلعب زميله
+ * الافتراضي بشريكه المخصص (useCustom مع الجينوم والاسم) أم ببوت عشوائي.
+ * يُحسم التوزيع النهائي لحظة بدء المباراة على المضيف فقط.
+ */
+export const PartnerChoiceIntentSchema = z.object({
+  type: z.literal("partnerChoice"),
+  useCustom: z.boolean(),
+  partnerId: z.string().min(1).max(36).optional(),
+  name: z.string().min(1).max(30).optional(),
+  genome: PersonaGenomeSchema.optional(),
+});
+
 export const ReadyIntentSchema = z.object({
   type: z.literal("ready"),
 });
@@ -72,6 +102,7 @@ export const IntentPayloadSchema = z.discriminatedUnion("type", [
   TrumpIntentSchema,
   PlayCardIntentSchema,
   VirtualPersonaIntentSchema,
+  PartnerChoiceIntentSchema,
   ReadyIntentSchema,
   NextTrickIntentSchema,
   NextRoundIntentSchema,
@@ -302,6 +333,16 @@ export function normalizeClientMessage(raw: unknown): ClientMessage | null {
         innerIntent = { type: "playCard", cardId: obj.cardId };
       } else if (kind === "virtualPersona" && typeof obj.personaId === "string") {
         innerIntent = { type: "virtualPersona", personaId: obj.personaId as AiPersonaId };
+      } else if (kind === "partnerChoice" && typeof obj.useCustom === "boolean") {
+        const candidate = {
+          type: "partnerChoice" as const,
+          useCustom: obj.useCustom,
+          partnerId: typeof obj.partnerId === "string" ? obj.partnerId : undefined,
+          name: typeof obj.name === "string" ? obj.name : undefined,
+          genome: typeof obj.genome === "object" && obj.genome !== null ? obj.genome : undefined,
+        };
+        const parsedChoice = PartnerChoiceIntentSchema.safeParse(candidate);
+        if (parsedChoice.success) innerIntent = parsedChoice.data;
       } else if (kind === "ready") {
         innerIntent = { type: "ready" };
       } else if (kind === "nextTrick") {

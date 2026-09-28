@@ -8,7 +8,8 @@ import { useGame } from "./game-context";
 import { recordDiagnostic } from "./diagnostics";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
-import { canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, toNetworkPlayerConfig, virtualMember } from "./local-room-plan";
+import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
+import { getCustomPersona } from "./personas";
 import {
   LOCAL_ROOM_PORT,
   discoverLocalRooms,
@@ -29,6 +30,7 @@ import type { AiPersonaId, LocalRoomMember, MatchState, PlayerSession, Seat, Sui
 import {
   normalizeClientMessage,
   normalizeServerMessage,
+  PartnerChoiceIntentSchema,
   PROTOCOL_VERSION,
 } from "./network-protocol";
 
@@ -56,6 +58,10 @@ interface LocalRoomContextValue {
   joinWssRoom: (descriptor: string, name: string) => Promise<void>;
   startRoomMatch: () => void;
   setVirtualPersona: (seat: Seat, personaId: AiPersonaId) => void;
+  /** اختيار الشريك لهذا الجهاز: مخصص (من الإعدادات) أو عشوائي — الافتراضي عشوائي. */
+  partnerChoice: "custom" | "random";
+  customPartnerName: string | null;
+  setPartnerChoice: (useCustom: boolean) => void;
   leaveRoom: () => Promise<void>;
   discoverRooms: () => void;
   stopDiscovering: () => void;
@@ -115,6 +121,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const stopDiscoveringRef = useRef<(() => void) | null>(null);
   const playerSessionsRef = useRef(new Map<Seat, PlayerSession>());
   const socketToSeatRef = useRef(new Map<Socket, Seat>());
+  /** اختيارات الشركاء المخصصين المحسومة على المضيف (المفتاح: مقعد البشري) — تُطبَّق لحظة البدء. */
+  const partnerChoicesRef = useRef(new Map<Seat, CustomBotAssignment>());
+  const [partnerChoice, setPartnerChoiceState] = useState<"custom" | "random">("random");
+  const customPartnerName = getCustomPersona(game.settings.activePartnerId)?.name ?? null;
   const sessionCredentialsRef = useRef<{ playerId: string; reconnectToken: string; seat: Seat } | null>(null);
   const membersRef = useRef<RoomMember[]>([]);
   const roomRef = useRef<RoomConnectionDetails | null>(null);
@@ -188,6 +198,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     });
     secureSessionRef.current = session;
     secureTransportRef.current = transport;
+    partnerChoicesRef.current.clear();
+    setPartnerChoiceState("random");
     setSecureRoom(true);
     setRole(host ? "host" : "client");
     setLocalSeat(session.localPlayerSeat);
@@ -217,6 +229,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     let suitVal: Suit | null = null;
     let cardIdVal: string | null = null;
     let personaIdVal: AiPersonaId | null = null;
+    let partnerChoiceVal: unknown = null;
 
     if (message.type === "intent") {
       if (typeof message.intent === "object" && message.intent !== null) {
@@ -226,12 +239,22 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
         if (intentKind === "trump") suitVal = intentObj.suit as Suit;
         if (intentKind === "playCard" || intentKind === "card") cardIdVal = intentObj.cardId as string;
         if (intentKind === "virtualPersona") personaIdVal = intentObj.personaId as AiPersonaId;
+        if (intentKind === "partnerChoice") partnerChoiceVal = intentObj;
       } else if (typeof message.intent === "string") {
         intentKind = message.intent;
         if (intentKind === "bid") bidVal = (message.bid as number | null) ?? null;
         if (intentKind === "trump") suitVal = message.suit as Suit;
         if (intentKind === "card" || intentKind === "playCard") cardIdVal = message.cardId as string;
         if (intentKind === "virtualPersona") personaIdVal = message.personaId as AiPersonaId;
+        if (intentKind === "partnerChoice") {
+          partnerChoiceVal = {
+            type: "partnerChoice",
+            useCustom: message.useCustom,
+            partnerId: message.partnerId,
+            name: message.name,
+            genome: message.genome,
+          };
+        }
       }
     }
 
@@ -258,6 +281,17 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       if (!selected?.isVirtual || game.state.phase !== "home") return;
       setMemberList(membersRef.current.map((member) => member.seat === virtualSeat ? virtualMember(virtualSeat, personaIdVal!) : member));
       broadcastLobby();
+    }
+    // اختيار الشريك المخصص: يُخزَّن محسومًا على المضيف ويُطبَّق لحظة بدء المباراة فقط.
+    if (intentKind === "partnerChoice" && partnerChoiceVal) {
+      if (game.state.phase !== "home") return;
+      const parsed = PartnerChoiceIntentSchema.safeParse(partnerChoiceVal);
+      if (!parsed.success) return;
+      const previous = partnerChoicesRef.current.get(seat);
+      if (previous) unregisterNetworkCustomPartner(previous.personaId);
+      const assigned = registerNetworkCustomPartner(seat, parsed.data);
+      if (assigned) partnerChoicesRef.current.set(seat, assigned);
+      else partnerChoicesRef.current.delete(seat);
     }
   }, [broadcastLobby, game, setMemberList]);
 
@@ -307,6 +341,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       setRoomDetails(details);
       setRole("host");
       setLocalSeat(0);
+      partnerChoicesRef.current.clear();
+      setPartnerChoiceState("random");
       setMemberList(createFlexibleLobby(hostName));
       playerSessionsRef.current.set(0, {
         playerId: "host-seat-0",
@@ -517,6 +553,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     setStatus("joining");
     setRole("client");
+    partnerChoicesRef.current.clear();
+    setPartnerChoiceState("random");
     setRoomDetails(details);
     roomRef.current = details;
     clientRef.current?.disconnect();
@@ -693,6 +731,39 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     }
   }, [broadcastLobby, game.state.phase, localSeat, role, sendIntent, setMemberList]);
 
+  /**
+   * مفتاح الشريك لهذا الجهاز: تفعيله يثبّت الشريك المخصص النشط (من
+   * الإعدادات) زميلًا للاعب لحظة البدء، وإيقافه يعيد البوت العشوائي.
+   * الاختيار محلي للجهاز — الضيف يرسله intent، والمضيف يخزّنه مباشرة.
+   */
+  const setPartnerChoice = useCallback((useCustom: boolean) => {
+    if (game.state.phase !== "home") return;
+    const partner = useCustom ? getCustomPersona(game.settings.activePartnerId) : undefined;
+    const payload = partner
+      ? { type: "partnerChoice" as const, useCustom: true, partnerId: partner.id, name: partner.name, genome: partner.genome }
+      : { type: "partnerChoice" as const, useCustom: false };
+    const secureSession = secureSessionRef.current;
+    if (secureSession) {
+      if (secureSession.role === "host") secureSession.setPartnerChoice(secureSession.localPlayerSeat, payload);
+      else secureSession.sendIntent(randomToken(8), payload);
+      setPartnerChoiceState(partner ? "custom" : "random");
+      return;
+    }
+    if (role === "host") {
+      const previous = partnerChoicesRef.current.get(localSeat);
+      if (previous) unregisterNetworkCustomPartner(previous.personaId);
+      const assigned = registerNetworkCustomPartner(localSeat, payload);
+      if (assigned) partnerChoicesRef.current.set(localSeat, assigned);
+      else partnerChoicesRef.current.delete(localSeat);
+      setPartnerChoiceState(assigned ? "custom" : "random");
+      return;
+    }
+    if (role === "client") {
+      sendIntent({ type: "intent", requestId: randomToken(8), intent: payload });
+      setPartnerChoiceState(partner ? "custom" : "random");
+    }
+  }, [game.settings.activePartnerId, game.state.phase, localSeat, role, sendIntent]);
+
   const virtualTurn = useMemo(() => {
     if (role !== "host" || game.state.matchMode !== "localRoom" || game.state.phase === "home") return null;
     const players = game.state.players;
@@ -754,6 +825,14 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setError(null);
+    // التوزيع النهائي لحظة البدء: الشركاء المخصصون المثبّتون + عشوائية مميزة للبقية.
+    const customs = new Map<Seat, CustomBotAssignment>();
+    partnerChoicesRef.current.forEach((assigned, seat) => {
+      const member = membersRef.current.find((item) => item.seat === seat);
+      if (member && !member.isVirtual) customs.set(seat, assigned);
+    });
+    setMemberList(assignBotPersonas(membersRef.current, customs));
+    broadcastLobby();
     game.startNetworkMatch(toNetworkPlayerConfig(membersRef.current));
     // Ensure the initial state is broadcast promptly after React commits the update
     setTimeout(() => {
@@ -772,6 +851,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     closingRoomRef.current = true;
     closeSecureRoom();
     clearJoinTimeout();
+    partnerChoicesRef.current.forEach((assigned) => unregisterNetworkCustomPartner(assigned.personaId));
+    partnerChoicesRef.current.clear();
+    setPartnerChoiceState("random");
     stopDiscoveringRef.current?.();
     stopDiscoveringRef.current = null;
     stopPublishingRef.current?.();
@@ -881,6 +963,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     joinWssRoom,
     startRoomMatch,
     setVirtualPersona,
+    partnerChoice,
+    customPartnerName,
+    setPartnerChoice,
     leaveRoom,
     discoverRooms,
     stopDiscovering,
@@ -889,7 +974,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     requestCard,
     requestNextTrick,
     requestNextRound,
-  }), [createRoom, createWssRoom, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, leaveRoom, localSeat, members, nativeSupported, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomQrData, secureRoom, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
+  }), [createRoom, createWssRoom, customPartnerName, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, leaveRoom, localSeat, members, nativeSupported, partnerChoice, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomQrData, secureRoom, setPartnerChoice, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
 
   return <LocalRoomContext.Provider value={value}>{children}</LocalRoomContext.Provider>;
 }

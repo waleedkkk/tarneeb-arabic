@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { useGame } from "./game-context";
 import { canStartFlexibleRoom, partnerSeat } from "./local-room-plan";
+import { getCustomPersona } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { createRtcRoomConnection, type RtcRoomConnection } from "./network/rtc-signaling-client";
 import { parseRoomDescriptor, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
@@ -30,6 +31,10 @@ export interface RtcRoomContextValue {
   leaveRtcRoom: () => Promise<void>;
   startRtcMatch: () => void;
   setRtcVirtualPersona: (seat: Seat, personaId: AiPersonaId) => void;
+  /** اختيار الشريك لهذا الجهاز: مخصص (من الإعدادات) أو عشوائي — الافتراضي عشوائي. */
+  rtcPartnerChoice: "custom" | "random";
+  rtcCustomPartnerName: string | null;
+  setRtcPartnerChoice: (useCustom: boolean) => void;
   requestBid: (bid: number | null) => void;
   requestTrump: (suit: Suit) => void;
   requestCard: (cardId: string) => void;
@@ -150,6 +155,8 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const [members, setMembers] = useState<LocalRoomMember[]>([]);
   const [roomQrData, setRoomQrData] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rtcPartnerChoice, setRtcPartnerChoiceState] = useState<"custom" | "random">("random");
+  const rtcCustomPartnerName = getCustomPersona(game.settings.activePartnerId)?.name ?? null;
   const connectionRef = useRef<RtcRoomConnection | null>(null);
   const sessionRef = useRef<RoomSession | null>(null);
   const leavingRef = useRef(false);
@@ -216,6 +223,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     closeConnection();
     leavingRef.current = false;
     setError(null);
+    setRtcPartnerChoiceState("random");
     setRole(nextRole);
     setStatus(nextRole === "host" ? "hosting" : "joining");
     setStatusMessage(nextRole === "host" ? statusText("hosting") : statusText("joining"));
@@ -304,6 +312,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
 
   const leaveRtcRoom = useCallback(async () => {
     closeConnection();
+    setRtcPartnerChoiceState("random");
     setRole(null);
     setLocalSeat(0);
     setRoomId(null);
@@ -327,6 +336,22 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     }
     if (seat === partnerSeat(session.localPlayerSeat)) session.sendIntent(randomToken(8), { type: "virtualPersona", personaId });
   }, []);
+
+  /**
+   * مفتاح الشريك لهذا الجهاز (WebRTC): نفس سلوك الغرف المحلية — تفعيله
+   * يثبّت الشريك المخصص زميلًا لحظة البدء، وإيقافه يعيد العشوائي.
+   */
+  const setRtcPartnerChoice = useCallback((useCustom: boolean) => {
+    const session = sessionRef.current;
+    if (!session) return;
+    const partner = useCustom ? getCustomPersona(game.settings.activePartnerId) : undefined;
+    const payload = partner
+      ? { type: "partnerChoice" as const, useCustom: true, partnerId: partner.id, name: partner.name, genome: partner.genome }
+      : { type: "partnerChoice" as const, useCustom: false };
+    if (session.role === "host") session.setPartnerChoice(session.localPlayerSeat, payload);
+    else session.sendIntent(randomToken(8), payload);
+    setRtcPartnerChoiceState(partner ? "custom" : "random");
+  }, [game.settings.activePartnerId]);
 
   const requestBid = useCallback((bid: number | null) => {
     sessionRef.current?.sendIntent(randomToken(8), { type: "bid", bid });
@@ -365,12 +390,15 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     leaveRtcRoom,
     startRtcMatch,
     setRtcVirtualPersona,
+    rtcPartnerChoice,
+    rtcCustomPartnerName,
+    setRtcPartnerChoice,
     requestBid,
     requestTrump,
     requestCard,
     requestNextTrick,
     requestNextRound,
-  }), [createRtcRoom, error, joinRtcRoom, leaveRtcRoom, localSeat, members, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump,     role, roomId, roomQrData, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
+  }), [createRtcRoom, error, joinRtcRoom, leaveRtcRoom, localSeat, members, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump,     role, roomId, roomQrData, rtcCustomPartnerName, rtcPartnerChoice, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
 
   return <RtcRoomContext.Provider value={value}>{children}</RtcRoomContext.Provider>;
 }

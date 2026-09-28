@@ -220,3 +220,80 @@ describe("بروتوكول الشبكة - التحقق من الرسائل", () 
     expect(result.success).toBe(true);
   });
 });
+
+describe("بروتوكول الشبكة - اختيار الشريك المخصص", () => {
+  const genome = {
+    bidBias: 0.2,
+    trumpLengthBias: 0.5,
+    trumpHonorBias: 0.5,
+    leadRankBias: 0,
+    preserveTrump: true,
+    preferWinningPressure: false,
+  };
+
+  it("يقبل intent partnerChoice كاملًا (تفعيل مع جينوم)", () => {
+    const msg = normalizeClientMessage({
+      type: "intent",
+      requestId: "req-partner-1",
+      intent: { type: "partnerChoice", useCustom: true, partnerId: "uuid-partner-1", name: "شريكي", genome },
+    });
+    expect(msg?.type).toBe("intent");
+    if (msg?.type === "intent") {
+      expect(msg.intent).toMatchObject({ type: "partnerChoice", useCustom: true, name: "شريكي" });
+    }
+  });
+
+  it("يقبل intent partnerChoice للتعطيل بدون جينوم", () => {
+    const msg = normalizeClientMessage({
+      type: "intent",
+      requestId: "req-partner-2",
+      intent: { type: "partnerChoice", useCustom: false },
+    });
+    expect(msg?.type).toBe("intent");
+  });
+
+  it("يرفض intent partnerChoice بجينوم مشوه", () => {
+    const msg = normalizeClientMessage({
+      type: "intent",
+      requestId: "req-partner-3",
+      intent: { type: "partnerChoice", useCustom: true, genome: { bidBias: "x" } },
+    });
+    expect(msg).toBeNull();
+  });
+
+  it("يرفض intent partnerChoice باسم يتجاوز الحد", () => {
+    const msg = normalizeClientMessage({
+      type: "intent",
+      requestId: "req-partner-4",
+      intent: { type: "partnerChoice", useCustom: true, name: "س".repeat(31), genome },
+    });
+    expect(msg).toBeNull();
+  });
+
+  it("يقبل عضو غرفة بمعرف شريك مخصص (uuid) في personaId", () => {
+    const result = ServerMessageSchema.safeParse({
+      type: "room_state",
+      sequence: 2,
+      roomId: "room-abc",
+      members: [
+        { seat: 0, name: "أحمد", connected: true, isVirtual: false },
+        { seat: 1, name: "سارة", connected: true, isVirtual: false },
+        { seat: 2, name: "شريكي", connected: false, isVirtual: true, personaId: "123e4567-e89b-12d3-a456-426614174000" },
+        { seat: 3, name: "فارس", connected: false, isVirtual: true, personaId: "faris" },
+      ],
+      canStart: true,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("يرفض عضو غرفة بـ personaId فارغ", () => {
+    const result = ServerMessageSchema.safeParse({
+      type: "room_state",
+      sequence: 2,
+      roomId: "room-abc",
+      members: [{ seat: 0, name: "أحمد", connected: true, isVirtual: false, personaId: "" }],
+      canStart: false,
+    });
+    expect(result.success).toBe(false);
+  });
+});

@@ -8,11 +8,16 @@ import {
 } from "../engine";
 import { stateForViewer } from "../local-room-utils";
 import {
+  assignBotPersonas,
   canStartFlexibleRoom,
   createFlexibleLobby,
   partnerSeat,
+  registerNetworkCustomPartner,
   toNetworkPlayerConfig,
+  unregisterNetworkCustomPartner,
   virtualMember,
+  type CustomBotAssignment,
+  type PartnerChoicePayload,
 } from "../local-room-plan";
 import {
   makeRoomEnvelope,
@@ -48,6 +53,8 @@ export class RoomSession {
   private readonly playerName: string;
   private readonly options: RoomSessionOptions;
   private readonly peerSeats = new Map<string, Seat>();
+  /** اختيارات الشركاء المخصصين المحسومة (المفتاح: مقعد البشري) — تُطبَّق لحظة البدء فقط. */
+  private readonly partnerChoices = new Map<Seat, CustomBotAssignment>();
   private members: LocalRoomMember[];
   private localSeat: Seat;
   private state: MatchState;
@@ -112,8 +119,26 @@ export class RoomSession {
     });
   }
 
+  /**
+   * يثبّت اختيار الشريك لمقعد بشري (المضيف نفسه أو ضيف عبر intent).
+   * التسجيل في سجل المضيف فوري، لكن الإسناد للمقعد المقابل يحدث في startMatch.
+   */
+  setPartnerChoice(seat: Seat, choice: PartnerChoicePayload): boolean {
+    if (this.state.phase !== "home") return false;
+    const member = this.members.find((item) => item.seat === seat);
+    if (!member || member.isVirtual) return false;
+    const previous = this.partnerChoices.get(seat);
+    if (previous) unregisterNetworkCustomPartner(previous.personaId);
+    const assigned = registerNetworkCustomPartner(seat, choice);
+    if (assigned) this.partnerChoices.set(seat, assigned);
+    else this.partnerChoices.delete(seat);
+    return true;
+  }
+
   startMatch(): boolean {
     if (this.role !== "host" || this.started || !canStartFlexibleRoom(this.members)) return false;
+    this.members = assignBotPersonas(this.members, this.partnerChoices);
+    this.publishMembers();
     this.state = createNetworkRound(this.state, toNetworkPlayerConfig(this.members), true, {
       roomId: this.roomId,
       matchId: this.state.matchId,
@@ -152,6 +177,9 @@ export class RoomSession {
         const seat = this.peerSeats.get(peer.id);
         if (seat === undefined) return;
         this.peerSeats.delete(peer.id);
+        const previous = this.partnerChoices.get(seat);
+        if (previous) unregisterNetworkCustomPartner(previous.personaId);
+        this.partnerChoices.delete(seat);
         const member = this.members.find((item) => item.seat === seat);
         if (!member) return;
         this.members = this.members.map((item) => item.seat === seat ? virtualMember(seat, item.personaId) : item);
@@ -254,6 +282,15 @@ export class RoomSession {
         if (!member?.isVirtual) return;
         this.members = this.members.map((item) => item.seat === virtualSeat ? virtualMember(virtualSeat, intent.personaId) : item);
         this.publishMembers();
+        return;
+      }
+      case "partnerChoice": {
+        this.setPartnerChoice(seat, {
+          useCustom: intent.useCustom,
+          partnerId: intent.partnerId,
+          name: intent.name,
+          genome: intent.genome,
+        });
         return;
       }
     }
