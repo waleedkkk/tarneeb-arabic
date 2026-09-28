@@ -19,6 +19,8 @@ import { THEME_PACKS, getThemePack, type ThemePack } from "@/lib/tarneeb/themes"
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
 const SWITCH_THUMB_COLOR = APP_COLORS.cream;
+/** زرّ الترتيب لمحتوى التبويب: يشغّل في أعلى الـScrollView. */
+const WORKSPACE_HEADER_HEIGHT = 46;
 
 type SettingsTabId = "game" | "appearance" | "audio" | "advanced";
 
@@ -96,6 +98,7 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
       <View style={styles.header}>
+        <View style={styles.settingsAccent} />
         <View style={styles.headerTopLine}>
           <View>
             <Text style={styles.title}>الإعدادات</Text>
@@ -131,7 +134,7 @@ export default function SettingsScreen() {
         contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}
       >
         <View style={styles.workspaceHeader}>
-          <View><Text style={styles.workspaceKicker}>مساحة التحكم</Text><Text style={styles.workspaceTitle}>{activeTabConfig?.label}</Text></View>
+          <View style={styles.workspaceTitleWrap}><View style={styles.workspaceKickerBar} /><View><Text style={styles.workspaceKicker}>مساحة التحكم</Text><Text style={styles.workspaceTitle}>{activeTabConfig?.label}</Text></View></View>
           <Text style={styles.workspaceHint}>{activeTabConfig?.description}</Text>
         </View>
         {/* تبويب 1: اللعب والخصوم */}
@@ -703,6 +706,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(255,248,231,0.08)",
   },
   headerTopLine: { flexDirection: arabicRow(), alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 },
+  settingsAccent: { position: "absolute", width: 190, height: 190, borderRadius: 95, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.14)", right: -70, top: -90 },
   localStatus: { minHeight: 30, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 9, borderRadius: 10, backgroundColor: "rgba(180,214,199,0.1)", borderWidth: 1, borderColor: "rgba(180,214,199,0.22)" },
   localStatusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: APP_COLORS.mint },
   localStatusText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
@@ -711,7 +715,7 @@ const styles = StyleSheet.create({
   modeCardActive: { backgroundColor: "rgba(227,179,65,0.15)", borderColor: APP_COLORS.gold },
   modeIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.13)" },
   modeIconActive: { backgroundColor: APP_COLORS.gold },
-  modeLabel: { color: APP_COLORS.cream, fontSize: 9, lineHeight: 12, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 4 },
+  modeLabel: { color: APP_COLORS.cream, fontSize: 10.5, lineHeight: 12, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 4 },
   modeLabelActive: { color: APP_COLORS.goldPale },
   modeActiveLine: { position: "absolute", bottom: 0, right: 8, left: 8, height: 2, borderRadius: 1, backgroundColor: APP_COLORS.gold },
   title: { color: APP_COLORS.cream, fontSize: 29, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
@@ -753,12 +757,14 @@ const styles = StyleSheet.create({
   },
   content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 },
   workspaceHeader: { flexDirection: arabicRow(), alignItems: "flex-end", justifyContent: "space-between", marginBottom: 12 },
+  workspaceTitleWrap: { flexDirection: arabicRow(), alignItems: "center", gap: 10 },
+  workspaceKickerBar: { width: 4, height: 26, borderRadius: 2, backgroundColor: APP_COLORS.gold },
   workspaceKicker: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
-  workspaceTitle: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
+  workspaceTitle: { color: APP_COLORS.cream, fontSize: 23, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
   workspaceHint: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl" },
   snapshotGrid: { flexDirection: arabicRow(), gap: 8, marginBottom: 14 },
   snapshotItem: { flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", borderRadius: 15, backgroundColor: "rgba(227,179,65,0.11)", borderWidth: 1, borderColor: "rgba(227,179,65,0.28)" },
-  snapshotValue: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  snapshotValue: { color: APP_COLORS.goldPale, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   snapshotLabel: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl", marginTop: 2 },
   previewSurface: { minHeight: 168, borderRadius: 18, padding: 14, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,248,231,0.18)" },
   previewHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between" },
