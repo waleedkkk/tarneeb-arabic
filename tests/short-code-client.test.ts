@@ -77,6 +77,23 @@ describe("أكواد الدعوة القصيرة (عميل)", () => {
     }
   });
 
+  it("طلب معلّق يُجهض بمهلة فيعيد null بدل التعليق", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init?: { signal?: AbortSignal }) => {
+        await new Promise<void>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        });
+        throw new Error("unreachable");
+      }),
+    );
+    try {
+      await expect(resolveShortCode("https://example.test", "lan", "102873")).resolves.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 15000);
+
   it("اختيار واصف RTC يفضل السيرفر ويعود للمولد محليًا", () => {
     const server = descriptor("room-s", "rtc");
     const fallback = descriptor("room-f", "rtc");

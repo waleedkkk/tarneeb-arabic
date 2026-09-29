@@ -61,6 +61,15 @@ describe("إصدار وحل رموز WSS-LAN عبر HTTP", () => {
     expect(resolved.retryAfter).toBeGreaterThan(0);
     expect(resolved.body).toEqual({ error: "Too many requests" });
   });
+
+  it("فحص الحياة: غرفة ميتة تُحل 404 رغم صلاحية الرمز", () => {
+    const dir = new ShortCodeDirectory();
+    const code = issueJoinCode(dir, descriptor("room-a"));
+    expect(handleResolveByCode(dir, () => true, code!, "1.2.3.4", () => true).status).toBe(200);
+    expect(handleResolveByCode(dir, () => true, code!, "1.2.3.4", () => false).status).toBe(404);
+    expect(handleResolveByCode(dir, () => true, code!, "1.2.3.4", () => false).body)
+      .toEqual({ error: "Room not found" });
+  });
 });
 
 describe("إصدار غرف RTC من السيرفر", () => {

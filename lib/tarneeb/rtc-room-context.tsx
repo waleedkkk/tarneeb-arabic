@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useGame } from "./game-context";
 import { canStartFlexibleRoom, partnerSeat } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
-import { chooseRtcDescriptor, isShortCode, resolveShortCode } from "./network/short-code";
+import { chooseRtcDescriptor, isShortCode, resolveShortCode, SHORT_CODE_REQUEST_TIMEOUT_MS } from "./network/short-code";
 import { recordDiagnostic } from "./diagnostics";
 import { createRtcRoomConnection, type RtcRoomConnection } from "./network/rtc-signaling-client";
 import { parseRoomDescriptor, RoomDescriptorSchema, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
@@ -306,7 +306,10 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     const currentWindow = browserWindow();
     if (!currentWindow) return { descriptor: fallback, joinCode: null };
     try {
-      const response = await fetch(`${currentWindow.location.origin}/api/rtc/rooms`, { method: "POST" });
+      const response = await fetch(`${currentWindow.location.origin}/api/rtc/rooms`, {
+        method: "POST",
+        signal: AbortSignal.timeout(SHORT_CODE_REQUEST_TIMEOUT_MS),
+      });
       if (!response.ok) return { descriptor: fallback, joinCode: null };
       const payload = await response.json() as { descriptor?: unknown; joinCode?: unknown };
       const parsed = RoomDescriptorSchema.safeParse(payload.descriptor);

@@ -24,13 +24,19 @@ function extractDescriptor(payload: unknown): RoomDescriptor | null {
  * يحل رمزًا قصيرًا إلى واصف غرفة عبر API السيرفر. يعيد null لأي فشل
  * (404، شبكة، JSON مشوه، واصف مرفوض) ولا يرمي أبدًا.
  */
+/** مهلة طلبات الحل/الإصدار — لا تعليق للواجهة أبدًا. */
+export const SHORT_CODE_REQUEST_TIMEOUT_MS = 10_000;
+
 export async function resolveShortCode(
   apiBaseUrl: string,
   scope: "lan" | "rtc",
   code: string,
 ): Promise<RoomDescriptor | null> {
   try {
-    const response = await fetch(resolveUrl(apiBaseUrl, scope, code.trim()), { method: "GET" });
+    const response = await fetch(resolveUrl(apiBaseUrl, scope, code.trim()), {
+      method: "GET",
+      signal: AbortSignal.timeout(SHORT_CODE_REQUEST_TIMEOUT_MS),
+    });
     if (!response.ok) return null;
     const payload: unknown = await response.json();
     return extractDescriptor(payload);

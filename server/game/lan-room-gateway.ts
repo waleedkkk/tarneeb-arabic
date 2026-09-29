@@ -137,6 +137,12 @@ export class LanRoomStore {
     return this.rooms.size;
   }
 
+  /** هل سجل الغرفة ما زال معروفًا (حتى بلا مشاركين)؟ يُستخدم لبوابة الحل. */
+  has(roomId: string): boolean {
+    this.cleanup();
+    return this.rooms.has(roomId);
+  }
+
   register(input: LanRoomRegistrationInput): LanRoomRegistrationResult {
     this.cleanup();
     if (!RoomIdSchema.safeParse(input.roomId).success || input.roomId === ROOM_GATEWAY_PEER_ID) {
