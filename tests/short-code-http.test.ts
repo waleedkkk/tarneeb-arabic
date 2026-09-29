@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createHttpRateLimiter } from "../server/game/http-rate-limit";
 import { handleResolveByCode, issueJoinCode } from "../server/game/short-code-http";
 import { ShortCodeDirectory } from "../server/game/short-code-directory";
+import { createRtcRoomRegistration } from "../server/game/rtc-signaling-server";
 import type { RoomDescriptor } from "../lib/tarneeb/network/room-descriptor";
 
 const descriptor = (roomId: string): RoomDescriptor => ({
@@ -59,5 +60,39 @@ describe("إصدار وحل رموز WSS-LAN عبر HTTP", () => {
     expect(resolved.status).toBe(429);
     expect(resolved.retryAfter).toBeGreaterThan(0);
     expect(resolved.body).toEqual({ error: "Too many requests" });
+  });
+});
+
+describe("إصدار غرف RTC من السيرفر", () => {
+  const SIGNALING = "wss://example.test/ws/rtc/v2";
+
+  it("يعيد واصفًا صالحًا ورمزًا يحل إليه", () => {
+    const dir = new ShortCodeDirectory();
+    const reg = createRtcRoomRegistration({ signalingUrl: SIGNALING, directory: dir });
+    expect(reg.joinCode).toMatch(/^\d{6}$/);
+    expect(reg.descriptor.signalingUrl).toBe(SIGNALING);
+    expect(reg.descriptor.roomId).toBe(reg.roomId);
+    expect(dir.resolve(reg.joinCode!)).toEqual(reg.descriptor);
+  });
+
+  it("واصفان متتاليان مختلفان ورمزان مختلفان", () => {
+    const dir = new ShortCodeDirectory();
+    const first = createRtcRoomRegistration({ signalingUrl: SIGNALING, directory: dir });
+    const second = createRtcRoomRegistration({ signalingUrl: SIGNALING, directory: dir });
+    expect(first.roomId).not.toBe(second.roomId);
+    expect(first.joinCode).not.toBe(second.joinCode);
+  });
+
+  it("بدون دليل لا رمز (توافق قديم)", () => {
+    const reg = createRtcRoomRegistration({ signalingUrl: SIGNALING });
+    expect(reg.joinCode).toBeNull();
+    expect(reg.descriptor.roomId).toBe(reg.roomId);
+  });
+
+  it("يرفض عنوان إشارة غير WSS نظيف", () => {
+    const dir = new ShortCodeDirectory();
+    for (const bad of ["https://example.test/ws/rtc/v2", "wss://example.test/other", "not-a-url"]) {
+      expect(() => createRtcRoomRegistration({ signalingUrl: bad, directory: dir })).toThrow();
+    }
   });
 });

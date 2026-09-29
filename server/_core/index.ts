@@ -10,7 +10,7 @@ import { createContext } from "./context";
 import { RoomManager } from "../game/room-manager";
 import { MatchManager } from "../game/match-manager";
 import { WsTransport } from "../game/ws-transport";
-import { RtcSignalingServer, RTC_SIGNALING_PATH } from "../game/rtc-signaling-server";
+import { createRtcRoomRegistration, RtcSignalingServer, RTC_SIGNALING_PATH } from "../game/rtc-signaling-server";
 import { createLanRoomRegistration, LanRoomGateway, lanRoomStore } from "../game/lan-room-gateway";
 import { ShortCodeDirectory } from "../game/short-code-directory";
 import { createHttpRateLimiter } from "../game/http-rate-limit";
@@ -42,6 +42,10 @@ const matchManager = new MatchManager();
 /** دليل رموز الدعوة القصيرة لغرف WSS-LAN (TTL يطابق الغرف نفسها). */
 const lanShortCodes = new ShortCodeDirectory();
 const lanCodeResolveAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
+/** دليل رموز غرف RTC + حدود صارمة (الإصدار بلا دخول — حد إنشاء أشد). */
+const rtcShortCodes = new ShortCodeDirectory();
+const rtcCodeResolveAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
+const rtcRoomCreateAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
 
 async function startServer() {
   const app = express();
@@ -116,6 +120,42 @@ async function startServer() {
 
   app.get("/api/lan/rooms/by-code/:code", (req, res) => {
     const result = handleResolveByCode(lanShortCodes, lanCodeResolveAllowed, req.params.code, req.ip ?? "unknown");
+    if (result.status === 429) res.setHeader("Retry-After", String(result.retryAfter ?? 60));
+    res.status(result.status).json(result.body);
+  });
+
+  app.post("/api/rtc/rooms", (req, res) => {
+    if (!rtcRoomCreateAllowed(req.ip ?? "unknown")) {
+      res.setHeader("Retry-After", "60");
+      res.status(429).json({ error: "Too many requests" });
+      return;
+    }
+    const forwardedProto = req.header("x-forwarded-proto")?.split(",")[0]?.trim();
+    const protocol = forwardedProto === "https" || req.protocol === "https" ? "https" : null;
+    const forwardedHost = req.header("x-forwarded-host")?.split(",")[0]?.trim();
+    const host = forwardedHost || req.get("host");
+    if (!protocol || !host) {
+      res.status(400).json({ error: "A trusted HTTPS host is required" });
+      return;
+    }
+    let signalingUrl: string;
+    try {
+      const parsed = new URL(`wss://${host}${RTC_SIGNALING_PATH}`);
+      if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== RTC_SIGNALING_PATH) throw new Error("invalid host");
+      signalingUrl = parsed.toString();
+    } catch {
+      res.status(400).json({ error: "A trusted HTTPS host is required" });
+      return;
+    }
+    try {
+      res.json(createRtcRoomRegistration({ signalingUrl, directory: rtcShortCodes }));
+    } catch {
+      res.status(503).json({ error: "RTC signaling is unavailable" });
+    }
+  });
+
+  app.get("/api/rtc/rooms/by-code/:code", (req, res) => {
+    const result = handleResolveByCode(rtcShortCodes, rtcCodeResolveAllowed, req.params.code, req.ip ?? "unknown");
     if (result.status === 429) res.setHeader("Retry-After", String(result.retryAfter ?? 60));
     res.status(result.status).json(result.body);
   });

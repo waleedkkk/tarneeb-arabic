@@ -1,14 +1,17 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes as secureRandomBytes } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import type { RawData } from "ws";
 import type { IncomingMessage, Server } from "http";
 import type { Duplex } from "stream";
 import {
+  ROOM_PROTOCOL_VERSION,
   RtcClientSignalSchema,
   RtcServerMessageSchema,
   type RtcServerMessage,
   type RtcSignal,
 } from "../../lib/tarneeb/network/protocol-v2";
+import type { RoomDescriptor } from "../../lib/tarneeb/network/room-descriptor";
+import type { ShortCodeDirectory } from "./short-code-directory";
 
 export const RTC_SIGNALING_PATH = "/ws/rtc/v2";
 const DEFAULT_ROOM_TTL_MS = 30 * 60_000;
@@ -132,6 +135,66 @@ export class RtcSignalingStore {
 
 function hashSecret(secret: string): string {
   return createHash("sha256").update(secret).digest("hex");
+}
+
+export interface CreateRtcRoomRegistrationOptions {
+  signalingUrl: string;
+  roomId?: string;
+  hostPeerId?: string;
+  secret?: string;
+  /** دليل رموز اختياري: عند تمريره يُصدر رمز دعوة للواصف (null عند الامتلاء). */
+  directory?: ShortCodeDirectory;
+}
+
+export interface RtcRoomRegistration {
+  roomId: string;
+  hostPeerId: string;
+  secret: string;
+  descriptor: RoomDescriptor;
+  /** رمز الدعوة الرقمي (6 خانات) أو null عند غياب الدليل/امتلائه. */
+  joinCode: string | null;
+}
+
+/**
+ * إصدار غرفة RTC من السيرفر (يوازي `createLanRoomRegistration`): يولّد
+ * الهوية والسر والرمز معًا. مخزن الإشارة ينشئ الغرفة ضمنيًا عند انضمام
+ * المضيف — لا تسجيل مسبق لازم، والدليل وحده يربط الرمز بالواصف.
+ */
+export function createRtcRoomRegistration(options: CreateRtcRoomRegistrationOptions): RtcRoomRegistration {
+  let signalingUrl: URL;
+  try {
+    signalingUrl = new URL(options.signalingUrl);
+  } catch {
+    throw new Error("RTC signaling URL is invalid");
+  }
+  if (
+    signalingUrl.protocol !== "wss:" ||
+    signalingUrl.username ||
+    signalingUrl.password ||
+    signalingUrl.search ||
+    signalingUrl.hash ||
+    signalingUrl.pathname !== RTC_SIGNALING_PATH
+  ) {
+    throw new Error("RTC signaling requires a clean WSS /ws/rtc/v2 URL");
+  }
+  const roomId = options.roomId ?? `room-${secureRandomBytes(12).toString("base64url")}`;
+  const hostPeerId = options.hostPeerId ?? `host-${secureRandomBytes(12).toString("base64url")}`;
+  const secret = options.secret ?? secureRandomBytes(32).toString("base64url");
+  const descriptor: RoomDescriptor = {
+    protocol: "tarneeb-room",
+    version: ROOM_PROTOCOL_VERSION,
+    roomId,
+    signalingUrl: signalingUrl.toString(),
+    secret,
+    hostPeerId,
+  };
+  return {
+    roomId,
+    hostPeerId,
+    secret,
+    descriptor,
+    joinCode: options.directory ? options.directory.issue(descriptor) : null,
+  };
 }
 
 export interface RtcSignalingServerOptions extends RtcSignalingStoreOptions {
