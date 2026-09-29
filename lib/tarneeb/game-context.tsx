@@ -427,11 +427,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
          networkPersistenceRef.current = true;
          feedback();
         sounds.playShuffle();
-        // البوتات عشوائية دائمًا — لا يُقرأ اختيار الإعدادات إطلاقًا.
+        // البوتات عشوائية دائمًا — لا يُقرأ اختيار الإعدادات إطلاقًا
+        // (حتى كاحتياطي: العشوائي هو الاحتياطي).
         // الشريك النشط (إن وُجد) يبقى في المقعد 2 عبر compose داخل selectSoloPersonas.
         const personas = selectSoloPersonas(
           "random",
-          settings.opponentPersonas,
+          randomizeOpponentPersonas(),
           settings.activePartnerId,
         );
          dispatch({ type: "START_MATCH", personas, targetScore: settings.targetScore });
