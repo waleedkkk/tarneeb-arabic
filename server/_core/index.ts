@@ -161,14 +161,10 @@ async function startServer() {
   });
 
   app.get("/api/rtc/rooms/by-code/:code", (req, res) => {
-    const result = handleResolveByCode(
-      rtcShortCodes,
-      rtcCodeResolveAllowed,
-      req.params.code,
-      req.ip ?? "unknown",
-      // مخزن الإشارة يحذف الغرفة فور مغادرة المضيف/فراغها — إلغاء حقيقي فوري.
-      (roomId) => _rtcSignalingServer.getStore().get(roomId) !== null,
-    );
+    // بلا فحص حياة: غرف RTC تُنشأ ضمنيًا عند انضمام المضيف عبر WS، فأي
+    // فحص هنا سيفشل قبل اتصاله دائمًا. رمز ميت يحل لواصف ميت ويفشل
+    // الانضمام مغلقًا (ROOM_NOT_FOUND/HOST_REQUIRED) — بحد TTL نفسه.
+    const result = handleResolveByCode(rtcShortCodes, rtcCodeResolveAllowed, req.params.code, req.ip ?? "unknown");
     if (result.status === 429) res.setHeader("Retry-After", String(result.retryAfter ?? 60));
     res.status(result.status).json(result.body);
   });
