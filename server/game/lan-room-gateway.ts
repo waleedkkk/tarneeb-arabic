@@ -15,6 +15,7 @@ import {
   type RoomRole,
 } from "../../lib/tarneeb/network/protocol-v2";
 import { serializeRoomDescriptor, type RoomDescriptor } from "../../lib/tarneeb/network/room-descriptor";
+import { ShortCodeDirectory } from "./short-code-directory";
 
 const DEFAULT_ROOM_TTL_MS = 30 * 60_000;
 const DEFAULT_AUTH_TIMEOUT_MS = 10_000;
@@ -240,6 +241,8 @@ export interface CreateLanRoomRegistrationOptions {
   roomId?: string;
   hostPeerId?: string;
   randomBytes?: (size: number) => Buffer;
+  /** دليل رموز اختياري: عند تمريره يُصدر رمز دعوة للواصف (null عند الامتلاء). */
+  shortCodes?: ShortCodeDirectory;
 }
 
 export interface LanRoomRegistration {
@@ -248,6 +251,8 @@ export interface LanRoomRegistration {
   secret: string;
   expiresAt: number;
   descriptor: RoomDescriptor;
+  /** رمز الدعوة الرقمي (6 خانات) أو null عند غياب الدليل/امتلائه. */
+  joinCode: string | null;
 }
 
 export function createLanRoomRegistration(
@@ -276,19 +281,21 @@ export function createLanRoomRegistration(
   const secret = randomBytes(32).toString("base64url");
   const result = store.register({ roomId, hostPeerId, secret });
   if (!result.ok) throw new Error(`LAN room registration failed: ${result.code}`);
+  const descriptor: RoomDescriptor = {
+    protocol: "tarneeb-room",
+    version: 2,
+    roomId,
+    signalingUrl: gatewayUrl.toString(),
+    secret,
+    hostPeerId,
+  };
   return {
     roomId,
     hostPeerId,
     secret,
     expiresAt: result.expiresAt,
-    descriptor: {
-      protocol: "tarneeb-room",
-      version: 2,
-      roomId,
-      signalingUrl: gatewayUrl.toString(),
-      secret,
-      hostPeerId,
-    },
+    descriptor,
+    joinCode: options.shortCodes ? options.shortCodes.issue(descriptor) : null,
   };
 }
 

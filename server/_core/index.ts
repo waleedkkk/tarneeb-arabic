@@ -12,6 +12,9 @@ import { MatchManager } from "../game/match-manager";
 import { WsTransport } from "../game/ws-transport";
 import { RtcSignalingServer, RTC_SIGNALING_PATH } from "../game/rtc-signaling-server";
 import { createLanRoomRegistration, LanRoomGateway, lanRoomStore } from "../game/lan-room-gateway";
+import { ShortCodeDirectory } from "../game/short-code-directory";
+import { createHttpRateLimiter } from "../game/http-rate-limit";
+import { handleResolveByCode } from "../game/short-code-http";
 import { sdk } from "./sdk";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -36,6 +39,9 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 // Singleton managers (shared across all connections)
 const roomManager = new RoomManager();
 const matchManager = new MatchManager();
+/** دليل رموز الدعوة القصيرة لغرف WSS-LAN (TTL يطابق الغرف نفسها). */
+const lanShortCodes = new ShortCodeDirectory();
+const lanCodeResolveAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
 
 async function startServer() {
   const app = express();
@@ -102,10 +108,16 @@ async function startServer() {
       return;
     }
     try {
-      res.json(createLanRoomRegistration(lanRoomStore, { gatewayUrl }));
+      res.json(createLanRoomRegistration(lanRoomStore, { gatewayUrl, shortCodes: lanShortCodes }));
     } catch {
       res.status(503).json({ error: "LAN room gateway is unavailable" });
     }
+  });
+
+  app.get("/api/lan/rooms/by-code/:code", (req, res) => {
+    const result = handleResolveByCode(lanShortCodes, lanCodeResolveAllowed, req.params.code, req.ip ?? "unknown");
+    if (result.status === 429) res.setHeader("Retry-After", String(result.retryAfter ?? 60));
+    res.status(result.status).json(result.body);
   });
 
   app.use(
