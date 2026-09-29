@@ -12,7 +12,9 @@ import { useAccountController } from "@/hooks/useAccountController";
 import { shouldPromptProfileSave } from "@/lib/tarneeb/local-room-utils";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
+import { getApiBaseUrl } from "@/constants/oauth";
 import { LOCAL_ROOM_JOIN_TIMEOUT_MS, resolveRoomInput, roomConnectionCountdownCopy } from "@/lib/tarneeb/local-room-utils";
+import { isShortCode, resolveShortCodeAny } from "@/lib/tarneeb/network/short-code";
 import { LAN_ROOM_GATEWAY_PATH } from "@/lib/tarneeb/network/protocol-v2";
 import { parseRoomDescriptor } from "@/lib/tarneeb/network/room-descriptor";
 import type { Seat } from "@/lib/tarneeb/types";
@@ -150,6 +152,17 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
       return;
     }
     const data = action.data;
+    // رمز قصير (6 أرقام): يُحل lan أولًا ثم rtc — نفس منطق الدخول في كل المسارات.
+    if (isShortCode(data)) {
+      const resolved = await resolveShortCodeAny(getApiBaseUrl(), data);
+      if (!resolved) {
+        setFlowError("الرمز غير صحيح أو انتهت الغرفة.", "retry");
+        return;
+      }
+      if (resolved.scope === "lan") await room.joinWssRoomDescriptor(resolved.descriptor, name);
+      else await rtc.joinRtcRoomDescriptor(resolved.descriptor, name);
+      return;
+    }
     if (isWssDescriptor(data)) {
       await room.joinWssRoom(data, name);
       return;

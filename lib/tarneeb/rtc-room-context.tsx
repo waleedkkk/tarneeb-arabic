@@ -3,9 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useGame } from "./game-context";
 import { canStartFlexibleRoom, partnerSeat } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
+import { chooseRtcDescriptor, isShortCode, resolveShortCode } from "./network/short-code";
 import { recordDiagnostic } from "./diagnostics";
 import { createRtcRoomConnection, type RtcRoomConnection } from "./network/rtc-signaling-client";
-import { parseRoomDescriptor, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
+import { parseRoomDescriptor, RoomDescriptorSchema, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
 import { createRoomSession, type RoomSession } from "./network/room-session";
 import type { RoomRole } from "./network/protocol-v2";
 import type { RoomTransportStatus } from "./network/room-transport";
@@ -31,6 +32,9 @@ export interface RtcRoomContextValue {
   leaveRtcRoom: () => Promise<void>;
   startRtcMatch: () => void;
   setRtcVirtualPersona: (seat: Seat, personaId: AiPersonaId) => void;
+  joinRtcRoomDescriptor: (descriptor: RoomDescriptor, name: string) => Promise<void>;
+  /** رمز الدعوة الرقمي لغرفة RTC المُنشأة هنا (null للضيف أو المولدة محليًا). */
+  rtcJoinCode: string | null;
   /** اختيار الشريك لهذا الجهاز: مخصص (من الإعدادات) أو عشوائي — الافتراضي عشوائي. */
   rtcPartnerChoice: "custom" | "random";
   rtcCustomPartnerName: string | null;
@@ -157,6 +161,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [rtcPartnerChoice, setRtcPartnerChoiceState] = useState<"custom" | "random">("random");
   const rtcCustomPartnerName = getCustomPersona(game.settings.activePartnerId)?.name ?? null;
+  const [rtcJoinCode, setRtcJoinCode] = useState<string | null>(null);
   const connectionRef = useRef<RtcRoomConnection | null>(null);
   const sessionRef = useRef<RoomSession | null>(null);
   const leavingRef = useRef(false);
@@ -224,6 +229,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     leavingRef.current = false;
     setError(null);
     setRtcPartnerChoiceState("random");
+    setRtcJoinCode(null);
     setRole(nextRole);
     setStatus(nextRole === "host" ? "hosting" : "joining");
     setStatusMessage(nextRole === "host" ? statusText("hosting") : statusText("joining"));
@@ -291,15 +297,56 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     }
   }, [closeConnection, game, setConnectionError, setTransportStatus, support.message, support.supported]);
 
+  /**
+   * إصدار غرفة RTC: يفضل واصف السيرفر (مع رمز دعوة)، ويعود للمولد محليًا
+   * عند تعذر الوصول — يحافظ على سلوك عدم الاتصال الحالي.
+   */
+  const requestRtcRoom = useCallback(async (): Promise<{ descriptor: RoomDescriptor; joinCode: string | null }> => {
+    const fallback = createDescriptor();
+    const currentWindow = browserWindow();
+    if (!currentWindow) return { descriptor: fallback, joinCode: null };
+    try {
+      const response = await fetch(`${currentWindow.location.origin}/api/rtc/rooms`, { method: "POST" });
+      if (!response.ok) return { descriptor: fallback, joinCode: null };
+      const payload = await response.json() as { descriptor?: unknown; joinCode?: unknown };
+      const parsed = RoomDescriptorSchema.safeParse(payload.descriptor);
+      if (!parsed.success) return { descriptor: fallback, joinCode: null };
+      if (new URL(parsed.data.signalingUrl).pathname !== RTC_PATH) return { descriptor: fallback, joinCode: null };
+      const joinCode = typeof payload.joinCode === "string" && isShortCode(payload.joinCode) ? payload.joinCode.trim() : null;
+      return { descriptor: chooseRtcDescriptor(parsed.data, fallback), joinCode };
+    } catch {
+      return { descriptor: fallback, joinCode: null };
+    }
+  }, []);
+
   const createRtcRoom = useCallback(async (name: string) => {
     try {
-      await connectDescriptor(createDescriptor(), "host", name);
+      const issued = await requestRtcRoom();
+      setRtcJoinCode(issued.joinCode);
+      await connectDescriptor(issued.descriptor, "host", name);
     } catch (cause) {
       setConnectionError("DESCRIPTOR_ERROR", cause instanceof Error ? cause.message : "تعذر إنشاء رمز الدعوة.");
     }
-  }, [connectDescriptor, setConnectionError]);
+  }, [connectDescriptor, requestRtcRoom, setConnectionError]);
+
+  const joinRtcRoomDescriptor = useCallback(async (descriptor: RoomDescriptor, name: string) => {
+    await connectDescriptor(descriptor, "guest", name);
+  }, [connectDescriptor]);
 
   const joinRtcRoom = useCallback(async (value: string, name: string) => {
+    if (isShortCode(value)) {
+      const currentWindow = browserWindow();
+      const base = currentWindow ? currentWindow.location.origin : "";
+      const resolved = base ? await resolveShortCode(base, "rtc", value) : null;
+      if (!resolved) {
+        setError("الرمز غير صحيح أو انتهت الغرفة.");
+        setStatus("error");
+        setStatusMessage("تعذر العثور على الغرفة بهذا الرمز.");
+        return;
+      }
+      await connectDescriptor(resolved, "guest", name);
+      return;
+    }
     const parsed = parseRoomDescriptor(value);
     if (!parsed.descriptor) {
       setError("رمز الدعوة غير صالح. امسح رمز QR كاملًا أو الصق الوصف الذي يعرضه المضيف.");
@@ -313,6 +360,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const leaveRtcRoom = useCallback(async () => {
     closeConnection();
     setRtcPartnerChoiceState("random");
+    setRtcJoinCode(null);
     setRole(null);
     setLocalSeat(0);
     setRoomId(null);
@@ -390,6 +438,8 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     leaveRtcRoom,
     startRtcMatch,
     setRtcVirtualPersona,
+    joinRtcRoomDescriptor,
+    rtcJoinCode,
     rtcPartnerChoice,
     rtcCustomPartnerName,
     setRtcPartnerChoice,
@@ -398,7 +448,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     requestCard,
     requestNextTrick,
     requestNextRound,
-  }), [createRtcRoom, error, joinRtcRoom, leaveRtcRoom, localSeat, members, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump,     role, roomId, roomQrData, rtcCustomPartnerName, rtcPartnerChoice, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
+  }), [createRtcRoom, error, joinRtcRoom, joinRtcRoomDescriptor, leaveRtcRoom, localSeat, members, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump,     role, roomId, roomQrData, rtcCustomPartnerName, rtcJoinCode, rtcPartnerChoice, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
 
   return <RtcRoomContext.Provider value={value}>{children}</RtcRoomContext.Provider>;
 }

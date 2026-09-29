@@ -21,6 +21,7 @@ import {
   type LocalRoomSocketMessage,
 } from "./local-room-transport";
 import { createBrowserLanGuestTransport } from "./network/lan-room-transport";
+import { isShortCode, resolveShortCode } from "./network/short-code";
 import { createNativeLanHostTransport } from "./network/native-lan-host-transport";
 import { createRoomSession, type RoomSession } from "./network/room-session";
 import { parseRoomDescriptor, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
@@ -56,6 +57,9 @@ interface LocalRoomContextValue {
   createWssRoom: (name: string) => Promise<void>;
   joinRoom: (details: RoomConnectionDetails | string, name: string) => Promise<void>;
   joinWssRoom: (descriptor: string, name: string) => Promise<void>;
+  joinWssRoomDescriptor: (descriptor: RoomDescriptor, name: string) => Promise<void>;
+  /** رمز الدعوة الرقمي لغرفة WSS المُنشأة هنا (null للضيف والغرف المحلية). */
+  roomJoinCode: string | null;
   startRoomMatch: () => void;
   setVirtualPersona: (seat: Seat, personaId: AiPersonaId) => void;
   /** اختيار الشريك لهذا الجهاز: مخصص (من الإعدادات) أو عشوائي — الافتراضي عشوائي. */
@@ -89,7 +93,7 @@ function resolveWssDescriptor(value: string | RoomDescriptor): RoomDescriptor {
   return parsed;
 }
 
-async function requestWssRoom(): Promise<RoomDescriptor> {
+async function requestWssRoom(): Promise<{ descriptor: RoomDescriptor; joinCode: string | null }> {
   const token = await Auth.getSessionToken();
   const response = await fetch(`${getApiBaseUrl()}/api/lan/rooms`, {
     method: "POST",
@@ -97,9 +101,12 @@ async function requestWssRoom(): Promise<RoomDescriptor> {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
   if (!response.ok) throw new Error("تعذر إنشاء غرفة WSS. يجب تسجيل الدخول أولًا.");
-  const payload = await response.json() as { descriptor?: RoomDescriptor };
+  const payload = await response.json() as { descriptor?: RoomDescriptor; joinCode?: unknown };
   if (!payload.descriptor) throw new Error("استجابة الغرفة WSS غير صالحة.");
-  return resolveWssDescriptor(payload.descriptor);
+  return {
+    descriptor: resolveWssDescriptor(payload.descriptor),
+    joinCode: typeof payload.joinCode === "string" && isShortCode(payload.joinCode) ? payload.joinCode.trim() : null,
+  };
 }
 
 export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
@@ -113,6 +120,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const [secureRoom, setSecureRoom] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [discoveredRooms, setDiscoveredRooms] = useState<DiscoveredLocalRoom[]>([]);
+  const [roomJoinCode, setRoomJoinCode] = useState<string | null>(null);
   const hostRef = useRef<LocalRoomHost | null>(null);
   const clientRef = useRef<LocalRoomClient | null>(null);
   const secureSessionRef = useRef<RoomSession | null>(null);
@@ -159,6 +167,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     secureSessionRef.current = null;
     secureTransportRef.current = null;
     setSecureRoom(false);
+    setRoomJoinCode(null);
   }, []);
 
   const configureSecureRoom = useCallback((descriptor: RoomDescriptor, role: "host" | "guest", name: string) => {
@@ -341,6 +350,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       setRoomDetails(details);
       setRole("host");
       setLocalSeat(0);
+      setRoomJoinCode(null);
       partnerChoicesRef.current.clear();
       setPartnerChoiceState("random");
       setMemberList(createFlexibleLobby(hostName));
@@ -502,9 +512,11 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     closingRoomRef.current = false;
     setError(null);
     setStatus("hosting");
+    setRoomJoinCode(null);
     try {
-      const descriptor = await requestWssRoom();
-      const session = configureSecureRoom(descriptor, "host", name.trim() || "المضيف");
+      const issued = await requestWssRoom();
+      setRoomJoinCode(issued.joinCode);
+      const session = configureSecureRoom(issued.descriptor, "host", name.trim() || "المضيف");
       await session.connect();
     } catch (cause) {
       closeSecureRoom();
@@ -553,6 +565,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     setStatus("joining");
     setRole("client");
+    setRoomJoinCode(null);
     partnerChoicesRef.current.clear();
     setPartnerChoiceState("random");
     setRoomDetails(details);
@@ -654,12 +667,12 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     }
   }, [clearJoinTimeout, game, nativeSupported, setMemberList]);
 
-  const joinWssRoom = useCallback(async (descriptorValue: string, name: string) => {
+  const joinWssRoomDescriptor = useCallback(async (descriptor: RoomDescriptor, name: string) => {
     closingRoomRef.current = false;
     setError(null);
     setStatus("joining");
+    setRoomJoinCode(null);
     try {
-      const descriptor = resolveWssDescriptor(descriptorValue);
       const session = configureSecureRoom(descriptor, "guest", name.trim() || "لاعب");
       await session.connect();
     } catch (cause) {
@@ -670,6 +683,25 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       void recordDiagnostic({ kind: "network", message });
     }
   }, [closeSecureRoom, configureSecureRoom]);
+
+  const joinWssRoom = useCallback(async (descriptorValue: string, name: string) => {
+    if (isShortCode(descriptorValue)) {
+      const resolved = await resolveShortCode(getApiBaseUrl(), "lan", descriptorValue);
+      if (!resolved) {
+        setError("الرمز غير صحيح أو انتهت الغرفة.");
+        setStatus("error");
+        return;
+      }
+      await joinWssRoomDescriptor(resolved, name);
+      return;
+    }
+    try {
+      await joinWssRoomDescriptor(resolveWssDescriptor(descriptorValue), name);
+    } catch {
+      setError("رمز الدعوة غير صالح.");
+      setStatus("error");
+    }
+  }, [joinWssRoomDescriptor]);
 
   const broadcastGameState = useCallback(() => {
     if (role !== "host" || !hostRef.current || game.state.phase === "home") return;
@@ -961,6 +993,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     createWssRoom,
     joinRoom,
     joinWssRoom,
+    joinWssRoomDescriptor,
+    roomJoinCode,
     startRoomMatch,
     setVirtualPersona,
     partnerChoice,
@@ -974,7 +1008,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     requestCard,
     requestNextTrick,
     requestNextRound,
-  }), [createRoom, createWssRoom, customPartnerName, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, leaveRoom, localSeat, members, nativeSupported, partnerChoice, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomQrData, secureRoom, setPartnerChoice, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
+  }), [createRoom, createWssRoom, customPartnerName, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, joinWssRoomDescriptor, leaveRoom, localSeat, members, nativeSupported, partnerChoice, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomJoinCode, roomQrData, secureRoom, setPartnerChoice, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
 
   return <LocalRoomContext.Provider value={value}>{children}</LocalRoomContext.Provider>;
 }
