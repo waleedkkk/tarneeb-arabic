@@ -325,8 +325,10 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const createRtcRoom = useCallback(async (name: string) => {
     try {
       const issued = await requestRtcRoom();
-      setRtcJoinCode(issued.joinCode);
+      // التثبيت بعد الاتصال: connectDescriptor ينظف الحالة القديمة أولًا.
+      // (عند فشل مبكر تُعرض شاشة خطأ لا الردهة، فيبقى الرمز مخفيًا.)
       await connectDescriptor(issued.descriptor, "host", name);
+      setRtcJoinCode(issued.joinCode);
     } catch (cause) {
       setConnectionError("DESCRIPTOR_ERROR", cause instanceof Error ? cause.message : "تعذر إنشاء رمز الدعوة.");
     }

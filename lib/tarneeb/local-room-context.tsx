@@ -515,8 +515,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     setRoomJoinCode(null);
     try {
       const issued = await requestWssRoom();
-      setRoomJoinCode(issued.joinCode);
+      // التثبيت بعد الإعداد: configureSecureRoom ينظف الحالة القديمة أولًا.
       const session = configureSecureRoom(issued.descriptor, "host", name.trim() || "المضيف");
+      setRoomJoinCode(issued.joinCode);
       await session.connect();
     } catch (cause) {
       closeSecureRoom();
