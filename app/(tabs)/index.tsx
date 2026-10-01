@@ -1,4 +1,4 @@
-import { arabicRow } from "@/lib/rtl-style";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, Platform } from "react-native";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -756,8 +756,8 @@ const styles = StyleSheet.create({
   gameMenuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(3,20,14,0.78)" },
   gameMenuSheet: { width: "100%", maxWidth: 500, alignSelf: "center", backgroundColor: APP_COLORS.cream, borderRadius: 26, padding: 20, shadowColor: "#000", shadowOpacity: 0.32, shadowRadius: 18, elevation: 12 },
   gameMenuHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: "#C9C1AF", alignSelf: "center", marginBottom: 16 },
-  gameMenuTitle: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  gameMenuDescription: { color: APP_COLORS.slate, fontSize: 13, lineHeight: 20, textAlign: "right", marginTop: 5, marginBottom: 18, writingDirection: "rtl" },
+  gameMenuTitle: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  gameMenuDescription: { color: APP_COLORS.slate, fontSize: 13, lineHeight: 20, textAlign: rtlTextAlign(), marginTop: 5, marginBottom: 18, writingDirection: "rtl" },
   matchAction: { flexDirection: arabicRow(), alignItems: "center", gap: 12, minHeight: 72, borderRadius: 17, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, marginTop: 10 },
   matchActionRestart: { backgroundColor: "#E8F6EF", borderColor: "#B9E2CC" },
   matchActionExit: { backgroundColor: "#FFF1EE", borderColor: "#F3C7C0" },
@@ -776,21 +776,21 @@ const styles = StyleSheet.create({
   confirmationDestructiveText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   logSheet: { width: "100%", maxWidth: 540, maxHeight: "82%", alignSelf: "center", backgroundColor: APP_COLORS.cream, borderRadius: 26, padding: 20, shadowColor: "#000", shadowOpacity: 0.32, shadowRadius: 18, elevation: 12 },
   logSheetHeader: { flexDirection: arabicRow(), alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 },
-  logSheetTitle: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  logSheetSubtitle: { color: "#63746C", fontSize: 12, marginTop: 3, textAlign: "right", writingDirection: "rtl" },
+  logSheetTitle: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  logSheetSubtitle: { color: "#63746C", fontSize: 12, marginTop: 3, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   logCloseButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: "#E8F0E9", alignItems: "center", justifyContent: "center" },
   logCloseButtonText: { color: APP_COLORS.ink, fontSize: 26, fontWeight: "700", lineHeight: 28 },
   logContent: { paddingBottom: 8 },
-  logSectionTitle: { color: APP_COLORS.ink, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl", marginBottom: 8 },
+  logSectionTitle: { color: APP_COLORS.ink, fontSize: 15, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl", marginBottom: 8 },
   logTricksTitle: { marginTop: 20 },
-  logEmpty: { color: "#718178", fontSize: 13, lineHeight: 20, textAlign: "right", writingDirection: "rtl" },
+  logEmpty: { color: "#718178", fontSize: 13, lineHeight: 20, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   logBidRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", minHeight: 42, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#EDF5EF", marginBottom: 6 },
-  logPlayer: { flex: 1, color: APP_COLORS.ink, fontSize: 13, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  logPlayer: { flex: 1, color: APP_COLORS.ink, fontSize: 13, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   logBidValue: { color: APP_COLORS.ink, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
   logPassValue: { color: "#8E594C" },
   logTrickCard: { borderRadius: 14, padding: 12, borderWidth: 1, borderColor: "#D6E6DB", backgroundColor: "#FAFCFA", marginBottom: 8 },
-  logTrickWinner: { color: APP_COLORS.ink, fontSize: 13, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  logTrickPlays: { color: APP_COLORS.slate, fontSize: 12, lineHeight: 19, textAlign: "right", marginTop: 5, writingDirection: "rtl" },
+  logTrickWinner: { color: APP_COLORS.ink, fontSize: 13, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  logTrickPlays: { color: APP_COLORS.slate, fontSize: 12, lineHeight: 19, textAlign: rtlTextAlign(), marginTop: 5, writingDirection: "rtl" },
   logDoneButton: { minHeight: 48, borderRadius: 14, backgroundColor: APP_COLORS.ink, alignItems: "center", justifyContent: "center", marginTop: 12 },
   logDoneButtonText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
 });

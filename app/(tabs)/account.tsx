@@ -25,8 +25,11 @@ import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { suitSymbol } from "@/lib/tarneeb/engine";
 import { resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { arabicRow } from "@/lib/rtl-style";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
+
+/** محاذاة عناوين البطاقات المشتركة — شاشة حسابي شجرة RTL غير مثبتة. */
+const sectionTextAlign = { textAlign: rtlTextAlign() };
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
@@ -185,7 +188,7 @@ function AnimatedNumber({ value, reduceMotion }: { value: number; reduceMotion: 
 }
 
 function CareerSection({ career }: { career: CareerSummary }) {
-  return <SectionCard title="نبض المسيرة" hint="أهم أرقامك في مكان واحد."><View style={styles.careerGrid}><CareerTile value={`${career.roundWinRate}%`} label="نسبة الفوز" accent="gold" /><CareerTile value={`${career.currentWinStreak}`} label="سلسلة حالية" accent="mint" /><CareerTile value={`${career.ownContractRate}%`} label="نجاح العقود" accent="gold" /><CareerTile value={career.favoriteTrump ? suitSymbol(career.favoriteTrump) : "—"} label="الطرنيب المفضل" accent="mint" /><CareerTile value={`${career.kabwaCount}`} label="كبوة" accent="gold" /><CareerTile value={`+${career.bestSingleRoundScore}`} label="أفضل جولة" accent="mint" /></View></SectionCard>;
+  return <SectionCard title="نبض المسيرة" hint="أهم أرقامك في مكان واحد." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}><View style={styles.careerGrid}><CareerTile value={`${career.roundWinRate}%`} label="نسبة الفوز" accent="gold" /><CareerTile value={`${career.currentWinStreak}`} label="سلسلة حالية" accent="mint" /><CareerTile value={`${career.ownContractRate}%`} label="نجاح العقود" accent="gold" /><CareerTile value={career.favoriteTrump ? suitSymbol(career.favoriteTrump) : "—"} label="الطرنيب المفضل" accent="mint" /><CareerTile value={`${career.kabwaCount}`} label="كبوة" accent="gold" /><CareerTile value={`+${career.bestSingleRoundScore}`} label="أفضل جولة" accent="mint" /></View></SectionCard>;
 }
 
 function CareerTile({ value, label, accent }: { value: string; label: string; accent: "gold" | "mint" }) {
@@ -195,7 +198,7 @@ function CareerTile({ value, label, accent }: { value: string; label: string; ac
 function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; unlockedCount: number }) {
   const [expanded, setExpanded] = useState(false);
   const visible = expanded ? badges : badges.filter((badge) => badge.unlocked || (badge.target && badge.progress > 0));
-  return <SectionCard title="الأوسمة" hint={`${unlockedCount} من ${badges.length} مفتوحة`} action={<TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? "طي الأوسمة" : "عرض جميع الأوسمة"} onPress={() => setExpanded((value) => !value)} style={styles.sectionAction}><Text style={styles.sectionActionText}>{expanded ? "طي" : "عرض الكل"}</Text></TouchableOpacity>}>{visible.length === 0 ? <Text style={styles.emptyText}>أكمل أول جولة لتبدأ هذه المجموعة.</Text> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalRail}>{visible.map((badge) => <View key={badge.id} accessibilityLabel={`${badge.title}، ${badge.description}`} style={[styles.badgeTile, !badge.unlocked && styles.badgeTileLocked]}><Text style={styles.badgeIcon}>{badge.unlocked ? badge.icon : "🔒"}</Text><Text style={styles.badgeTitle}>{badge.title}</Text><Text style={styles.badgeDescription}>{badge.description}</Text>{!badge.unlocked && badge.target !== undefined && <Text style={styles.badgeProgress}>{badge.progress} / {badge.target}</Text>}</View>)}</ScrollView>}</SectionCard>;
+  return <SectionCard titleStyle={sectionTextAlign} hintStyle={sectionTextAlign} title="الأوسمة" hint={`${unlockedCount} من ${badges.length} مفتوحة`} action={<TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? "طي الأوسمة" : "عرض جميع الأوسمة"} onPress={() => setExpanded((value) => !value)} style={styles.sectionAction}><Text style={styles.sectionActionText}>{expanded ? "طي" : "عرض الكل"}</Text></TouchableOpacity>}>{visible.length === 0 ? <Text style={styles.emptyText}>أكمل أول جولة لتبدأ هذه المجموعة.</Text> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalRail}>{visible.map((badge) => <View key={badge.id} accessibilityLabel={`${badge.title}، ${badge.description}`} style={[styles.badgeTile, !badge.unlocked && styles.badgeTileLocked]}><Text style={styles.badgeIcon}>{badge.unlocked ? badge.icon : "🔒"}</Text><Text style={styles.badgeTitle}>{badge.title}</Text><Text style={styles.badgeDescription}>{badge.description}</Text>{!badge.unlocked && badge.target !== undefined && <Text style={styles.badgeProgress}>{badge.progress} / {badge.target}</Text>}</View>)}</ScrollView>}</SectionCard>;
 }
 
 function EvolutionSection({ controller }: { controller: AccountController }) {
@@ -203,7 +206,7 @@ function EvolutionSection({ controller }: { controller: AccountController }) {
   const records = controller.snapshot.evolvedPersonas;
   const reduceMotion = useReduceMotion();
   const visible = expanded ? AVAILABLE_AI_PERSONAS : AVAILABLE_AI_PERSONAS.filter((persona) => Boolean(records[persona.id]));
-  return <SectionCard title="سجل التطور" hint="شخصيات تعلمت من مبارياتك." action={<TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? "طي إحصاءات التطور" : "عرض إحصاءات التطور"} onPress={() => setExpanded((value) => !value)} style={styles.sectionAction}><Text style={styles.sectionActionText}>{expanded ? "طي" : "الكل"}</Text></TouchableOpacity>}>{visible.length === 0 ? <Text style={styles.emptyText}>العب مباراة ليبدأ سجل التطور.</Text> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalRail}>{visible.map((persona) => { const record = records[persona.id]; const summary = formatEvolutionSummary(record ?? null); const fitness = record ? Math.round(record.lastFitness * 100) : 0; return <View key={persona.id} style={styles.evolutionCard}><Image source={getAiPersona(persona.id).avatarSource ?? { uri: persona.avatarUri }} style={styles.evolutionAvatar} /><Text style={styles.evolutionName}>{persona.name}</Text><Text style={styles.evolutionMeta}>{summary.generationLine}</Text>{record && <FitnessBar percent={fitness} reduceMotion={reduceMotion} />}</View>; })}</ScrollView>}</SectionCard>;
+  return <SectionCard titleStyle={sectionTextAlign} hintStyle={sectionTextAlign} title="سجل التطور" hint="شخصيات تعلمت من مبارياتك." action={<TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? "طي إحصاءات التطور" : "عرض إحصاءات التطور"} onPress={() => setExpanded((value) => !value)} style={styles.sectionAction}><Text style={styles.sectionActionText}>{expanded ? "طي" : "الكل"}</Text></TouchableOpacity>}>{visible.length === 0 ? <Text style={styles.emptyText}>العب مباراة ليبدأ سجل التطور.</Text> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalRail}>{visible.map((persona) => { const record = records[persona.id]; const summary = formatEvolutionSummary(record ?? null); const fitness = record ? Math.round(record.lastFitness * 100) : 0; return <View key={persona.id} style={styles.evolutionCard}><Image source={getAiPersona(persona.id).avatarSource ?? { uri: persona.avatarUri }} style={styles.evolutionAvatar} /><Text style={styles.evolutionName}>{persona.name}</Text><Text style={styles.evolutionMeta}>{summary.generationLine}</Text>{record && <FitnessBar percent={fitness} reduceMotion={reduceMotion} />}</View>; })}</ScrollView>}</SectionCard>;
 }
 
 function FitnessBar({ percent, reduceMotion }: { percent: number; reduceMotion: boolean }) {
@@ -225,8 +228,8 @@ const styles = StyleSheet.create({
   eyebrowDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: APP_COLORS.gold },
   eyebrowText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   headerHint: { color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" },
-  pageTitle: { color: APP_COLORS.cream, fontSize: 30, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl", marginTop: 4 },
-  pageSubtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 20, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
+  pageTitle: { color: APP_COLORS.cream, fontSize: 30, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 4 },
+  pageSubtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 20, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
   syncStatus: { minHeight: 36, flexDirection: arabicRow(), alignItems: "center", gap: 8, paddingHorizontal: 12, marginBottom: 10, borderRadius: 12, backgroundColor: "rgba(227,179,65,0.12)", borderWidth: 1, borderColor: "rgba(227,179,65,0.3)" },
   syncStatusError: { backgroundColor: "rgba(220,80,80,0.1)", borderColor: "rgba(220,80,80,0.35)" },
   syncStatusText: { flex: 1, color: APP_COLORS.goldPale, fontSize: 11, writingDirection: "rtl" },
@@ -238,7 +241,7 @@ const styles = StyleSheet.create({
   avatarBadge: { position: "absolute", bottom: -2, left: -2, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold, borderWidth: 2, borderColor: APP_COLORS.pine },
   avatarBadgeText: { color: APP_COLORS.night, fontSize: 11, fontWeight: "900" },
   profileCopy: { flex: 1, alignItems: "flex-start" },
-  profileName: { color: APP_COLORS.cream, fontSize: 20, lineHeight: 27, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  profileName: { color: APP_COLORS.cream, fontSize: 20, lineHeight: 27, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   titleRow: { flexDirection: arabicRow(), alignItems: "center", gap: 7, marginTop: 5 },
   titlePill: { minHeight: 44, paddingHorizontal: 11, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.22)", borderWidth: 1, borderColor: APP_COLORS.gold },
   titlePillText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
@@ -254,7 +257,7 @@ const styles = StyleSheet.create({
   progressValue: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
   heroProgressTrack: { height: 8, borderRadius: 4, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden" },
   heroProgressFill: { height: "100%", borderRadius: 4, backgroundColor: APP_COLORS.gold },
-  progressHint: { color: APP_COLORS.mint, fontSize: 10, textAlign: "right", writingDirection: "rtl" },
+  progressHint: { color: APP_COLORS.mint, fontSize: 10, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   metricsRow: { flexDirection: arabicRow(), alignItems: "stretch", marginTop: 2 },
   metric: { flex: 1, alignItems: "center", justifyContent: "center" },
   metricDivider: { width: 1, backgroundColor: "rgba(255,248,231,0.15)", marginVertical: 3 },
@@ -262,8 +265,8 @@ const styles = StyleSheet.create({
   metricLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 1, writingDirection: "rtl" },
   sectionIntro: { marginTop: 18, marginBottom: 8 },
   sectionKicker: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  sectionTitle: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
-  sectionDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
+  sectionTitle: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
+  sectionDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
   partnerCard: { flexDirection: arabicRow(), alignItems: "center", gap: 10, padding: 14, borderRadius: 18, backgroundColor: "rgba(227,179,65,0.1)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", marginBottom: 12 },
   partnerAvatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: APP_COLORS.deepGreen },
   partnerIcon: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: APP_COLORS.gold },
@@ -294,22 +297,22 @@ const styles = StyleSheet.create({
   badgeProgress: { color: APP_COLORS.goldPale, fontSize: 10, marginTop: 5, writingDirection: "rtl" },
   evolutionCard: { width: 156, minHeight: 142, padding: 12, borderRadius: 16, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(180,214,199,0.22)" },
   evolutionAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: APP_COLORS.deepGreen, alignSelf: "flex-end" },
-  evolutionName: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: "right", writingDirection: "rtl", marginTop: 8 },
-  evolutionMeta: { color: APP_COLORS.mint, fontSize: 10, lineHeight: 15, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
+  evolutionName: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 8 },
+  evolutionMeta: { color: APP_COLORS.mint, fontSize: 10, lineHeight: 15, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
   barTrack: { height: 5, borderRadius: 3, marginTop: 8, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", alignSelf: "stretch" },
   barFill: { height: "100%", borderRadius: 3, backgroundColor: APP_COLORS.gold },
-  emptyText: { color: APP_COLORS.mint, fontSize: 12, lineHeight: 19, textAlign: "right", writingDirection: "rtl" },
-  notice: { color: APP_COLORS.goldPale, fontSize: 12, lineHeight: 18, textAlign: "right", writingDirection: "rtl", marginTop: 14 },
+  emptyText: { color: APP_COLORS.mint, fontSize: 12, lineHeight: 19, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  notice: { color: APP_COLORS.goldPale, fontSize: 12, lineHeight: 18, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 14 },
   sheetModal: { flex: 1, justifyContent: "flex-end" },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(5,25,18,0.78)" },
   sheet: { maxHeight: "82%", borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, paddingBottom: 24, backgroundColor: APP_COLORS.ink, borderTopWidth: 1, borderColor: APP_COLORS.gold },
-  sheetTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  sheetTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   sheetScroll: { paddingTop: 12, paddingBottom: 14 },
   titleOption: { minHeight: 58, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.2)", marginBottom: 8 },
   titleOptionSelected: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.16)" },
   titleOptionLocked: { opacity: 0.5 },
-  titleOptionLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  titleOptionDescription: { color: APP_COLORS.mint, fontSize: 11, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
+  titleOptionLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  titleOptionDescription: { color: APP_COLORS.mint, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
   sheetClose: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
   sheetCloseText: { color: APP_COLORS.night, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
 });

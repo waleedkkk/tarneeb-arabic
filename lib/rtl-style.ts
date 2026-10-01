@@ -41,3 +41,18 @@ export function startAlign(): TextStyle["textAlign"] {
 export function rtlText(): TextStyle["writingDirection"] {
   return "rtl";
 }
+
+/**
+ * محاذاة يمين تتفق عليها المنصتان داخل شجرة RTL غير مثبتة (حسابي والنوافذ).
+ *
+ * السبب: React Native على Android يقلب textAlign يمين↔يسار تلقائيًا متى كانت
+ * YogaDirection للعقدة RTL (ReactBaseTextShadowNode.getTextAlign)، بينما الويب
+ * لا يقلب أبدًا — فـ textAlign: "right" الحرفية تظهر يسارًا في APK فقط.
+ * بإعادة "left" على الأصلي ينقلب ثانيةً إلى يمين، وعلى الويب تبقى "right".
+ *
+ * يُستخدم فقط داخل الشجرات التي ترث RTL (لا تثبّت direction ltr). داخل الشجرات
+ * المثبتة ltr تبقى القيمة الحرفية "right" صحيحة على المنصتين ولا تُمس.
+ */
+export function rtlTextAlign(): "left" | "right" {
+  return Platform.OS === "web" ? "right" : "left";
+}

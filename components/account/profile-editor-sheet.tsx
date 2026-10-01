@@ -15,7 +15,7 @@ import {
 
 import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { arabicRow } from "@/lib/rtl-style";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import type { AccountController } from "@/hooks/useAccountController";
 
 export function ProfileEditorSheet({
@@ -128,9 +128,9 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(5,25,18,0.72)" },
   sheet: { maxHeight: "82%", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 24, backgroundColor: APP_COLORS.ink, borderTopWidth: 1, borderColor: APP_COLORS.gold },
   handle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, backgroundColor: APP_COLORS.gold, marginBottom: 10 },
-  title: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  title: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   content: { paddingTop: 14, paddingBottom: 18, gap: 8 },
-  label: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  label: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   input: { minHeight: 48, borderRadius: 12, paddingHorizontal: 12, color: APP_COLORS.cream, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", textAlign: "right", writingDirection: "rtl" },
   avatarRow: { flexDirection: arabicRow(), gap: 10 },
   avatarChoice: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(255,248,231,0.08)" },

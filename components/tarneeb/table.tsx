@@ -18,6 +18,7 @@ import { TrickHistoryModal } from "./trick-history-modal";
 import type { AnimationSpeed, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
 import { getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
@@ -798,13 +799,13 @@ const styles = StyleSheet.create({
   personaCardAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: APP_COLORS.gold, borderWidth: 2, borderColor: APP_COLORS.ink },
   personaCardTitleGroup: { flex: 1, alignItems: "flex-end" },
   personaCardEyebrow: { color: "#6F5A22", fontSize: 11, lineHeight: 14, fontWeight: "800", writingDirection: "rtl" },
-  personaCardTitle: { color: APP_COLORS.ink, fontSize: 18, lineHeight: 24, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  personaCardTitle: { color: APP_COLORS.ink, fontSize: 18, lineHeight: 24, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   personaTendencyPill: { alignSelf: "flex-end", marginTop: 14, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: APP_COLORS.mintPale },
   personaTendencyText: { color: APP_COLORS.ink, fontSize: 12, lineHeight: 16, fontWeight: "800", writingDirection: "rtl" },
   evolutionSection: { alignSelf: "stretch", marginTop: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: APP_COLORS.mintPale },
-  evolutionTitle: { color: "#6F5A22", fontSize: 11, lineHeight: 14, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
-  evolutionLine: { color: APP_COLORS.ink, fontSize: 13, lineHeight: 18, fontWeight: "800", textAlign: "right", writingDirection: "rtl", marginTop: 2 },
-  personaCardDescription: { marginTop: 12, color: "#40544B", fontSize: 14, lineHeight: 21, textAlign: "right", writingDirection: "rtl" },
+  evolutionTitle: { color: "#6F5A22", fontSize: 11, lineHeight: 14, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionLine: { color: APP_COLORS.ink, fontSize: 13, lineHeight: 18, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
+  personaCardDescription: { marginTop: 12, color: "#40544B", fontSize: 14, lineHeight: 21, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   personaCloseButton: { alignSelf: "stretch", alignItems: "center", marginTop: 18, paddingVertical: 11, borderRadius: 13, backgroundColor: APP_COLORS.ink },
   personaCloseButtonPressed: { opacity: 0.84, transform: [{ scale: 0.98 }] },
   personaCloseText: { color: APP_COLORS.cream, fontSize: 14, lineHeight: 18, fontWeight: "900", writingDirection: "rtl" },

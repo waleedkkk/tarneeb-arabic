@@ -18,9 +18,12 @@ import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, resolveAvatarSource } from "@/lib/t
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import type { CustomPartnerData } from "@/lib/tarneeb/storage";
 import type { AiPersonaId } from "@/lib/tarneeb/types";
-import { arabicRow } from "@/lib/rtl-style";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { SectionCard } from "@/components/ui/section-card";
 import type { AccountController, AccountPartnerInput } from "@/hooks/useAccountController";
+
+/** محاذاة عناوين البطاقات المشتركة — هذا الملف شجرة RTL غير مثبتة. */
+const sectionTextAlign = { textAlign: rtlTextAlign() };
 
 interface PartnerEditorState {
   mode: "create" | "rename";
@@ -69,7 +72,7 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
   };
 
   return (
-    <SectionCard title="إدارة الشركاء" hint="اختر شريكك أو أنشئ شريكًا بأسلوبك.">
+    <SectionCard title="إدارة الشركاء" hint="اختر شريكك أو أنشئ شريكًا بأسلوبك." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}>
       <View style={styles.authRow}>
         <View style={styles.authCopy}>
           <Text style={styles.authTitle}>{snapshot.user ? "الحساب مسجّل" : "وضع الضيف"}</Text>
@@ -308,7 +311,7 @@ const styles = StyleSheet.create({
   disabledButton: { opacity: 0.5 },
   emptyState: { paddingVertical: 18, alignItems: "center" },
   emptyTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
-  emptyText: { color: APP_COLORS.mint, fontSize: 12, lineHeight: 19, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
+  emptyText: { color: APP_COLORS.mint, fontSize: 12, lineHeight: 19, marginTop: 4, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   partnerRow: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.12)", gap: 8 },
   partnerRowActive: { borderRadius: 14, paddingHorizontal: 10, backgroundColor: "rgba(227,179,65,0.09)", borderWidth: 1, borderColor: APP_COLORS.gold },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: APP_COLORS.pine },
@@ -330,9 +333,9 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(5,25,18,0.72)" },
   sheet: { maxHeight: "88%", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 24, backgroundColor: APP_COLORS.ink, borderTopWidth: 1, borderColor: APP_COLORS.gold },
   sheetHandle: { alignSelf: "center", width: 42, height: 4, borderRadius: 2, backgroundColor: APP_COLORS.gold, marginBottom: 10 },
-  sheetTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  sheetTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   sheetContent: { paddingTop: 14, paddingBottom: 18, gap: 8 },
-  fieldLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  fieldLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   input: { minHeight: 48, borderRadius: 12, paddingHorizontal: 12, color: APP_COLORS.cream, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", textAlign: "right", writingDirection: "rtl" },
   avatarRow: { flexDirection: arabicRow(), gap: 10 },
   avatarChoice: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(255,248,231,0.08)" },

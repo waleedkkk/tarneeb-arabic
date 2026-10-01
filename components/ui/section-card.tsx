@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, Text, View, type TextStyle } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
@@ -21,6 +21,12 @@ interface SectionCardProps {
   action?: ReactNode;
   /** ترتيب البطاقة للقائمة للدخول المتدرج (يتجاهل بعد 8). */
   index?: number;
+  /**
+   * تجاوز محاذاة العنوان والتلميح — للمضيفين داخل شجرة RTL غير مثبتة (حسابي)
+   * حيث تُمرَّر قيمة rtlTextAlign()، وبقية الشاشات المثبتة ltr لا تمرر شيئًا.
+   */
+  titleStyle?: TextStyle;
+  hintStyle?: TextStyle;
   children: ReactNode;
 }
 
@@ -28,7 +34,7 @@ interface SectionCardProps {
  * بطاقة قسم موحدة لكل الشاشات الثانوية: حاوية بلون الصنوبر وحد ذهبي خفيف،
  * عنوان اختياري، ودخول متدرج خفيف يحترم تقليل الحركة.
  */
-export function SectionCard({ title, hint, action, index = 0, children }: SectionCardProps) {
+export function SectionCard({ title, hint, action, index = 0, titleStyle, hintStyle, children }: SectionCardProps) {
   const reduceMotion = useReduceMotion();
   return (
     <Animated.View
@@ -37,11 +43,11 @@ export function SectionCard({ title, hint, action, index = 0, children }: Sectio
     >
       {(title || action) && (
         <View style={styles.header}>
-          {title ? <Text style={styles.title}>{title}</Text> : <View />}
+          {title ? <Text style={[styles.title, titleStyle]}>{title}</Text> : <View />}
           {action}
         </View>
       )}
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {hint ? <Text style={[styles.hint, hintStyle]}>{hint}</Text> : null}
       {children}
     </Animated.View>
   );
