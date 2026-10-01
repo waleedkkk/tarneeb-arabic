@@ -100,14 +100,6 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         <View style={styles.centerEmblem} pointerEvents="none">
           <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
-
-        {/* Bottom-right inverted corner index */}
-        {!compact && (
-          <View style={[styles.cornerIndex, styles.bottomRightCorner]}>
-            <Text style={[styles.rank, faceInk]}>{rankLabel(card.rank)}</Text>
-            <Text style={[styles.suit, faceInk]}>{suitSymbol(card.suit)}</Text>
-          </View>
-        )}
       </Animated.View>
       {dealFlip && <Animated.View pointerEvents="none" style={[styles.cardBackFace, backFlipStyle]}><CardBack compact={compact} pattern={cardBackPattern} size="card" /></Animated.View>}
     </Animated.View>
@@ -237,20 +229,19 @@ const styles = StyleSheet.create({
   card: { width: 68, height: 102, borderRadius: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D5CFBF", padding: 5, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 4, elevation: 3, position: "relative" },
   compactCard: { width: 54, height: 78, borderRadius: 8, padding: 4 },
   cornerIndex: { position: "absolute", top: 1, left: 2, alignItems: "center", minWidth: 14 },
-  bottomRightCorner: { top: undefined, left: undefined, bottom: 1, right: 2, transform: [{ rotate: "180deg" }] },
-  centerEmblem: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", paddingTop: 18 },
+  centerEmblem: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", transform: [{ translateX: 3 }] },
   cardFace: { position: "absolute", backfaceVisibility: "hidden" },
   cardFaceRim: { borderWidth: 1.5 },
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
   edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: APP_COLORS.gold, borderWidth: 2 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
   disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(180,214,199,0.52)", zIndex: 10 },
-  rank: { fontSize: 15, fontWeight: "900", lineHeight: 17 },
-  compactRank: { fontSize: 13, fontWeight: "900", lineHeight: 15 },
-  suit: { fontSize: 13, fontWeight: "900", lineHeight: 15 },
-  compactSuit: { fontSize: 11, fontWeight: "900", lineHeight: 13 },
-  centerSuit: { alignSelf: "center", fontSize: 34, fontWeight: "800", lineHeight: 38, opacity: 0.82 },
-  compactCenterSuit: { fontSize: 22, lineHeight: 26 },
+  rank: { fontSize: 17, fontWeight: "900", lineHeight: 19 },
+  compactRank: { fontSize: 15, fontWeight: "900", lineHeight: 17 },
+  suit: { fontSize: 15, fontWeight: "900", lineHeight: 17 },
+  compactSuit: { fontSize: 13, fontWeight: "900", lineHeight: 15 },
+  centerSuit: { alignSelf: "center", fontSize: 44, fontWeight: "800", lineHeight: 48, opacity: 0.86 },
+  compactCenterSuit: { fontSize: 29, lineHeight: 33 },
   back: { width: 35, height: 50, padding: 2, borderRadius: 7, backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: "#D8CDAF", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, elevation: 2 },
   compactBack: { width: 27, height: 38, borderRadius: 6 },
   fullCardBack: { width: 68, height: 102, borderRadius: 11, padding: 4 },
