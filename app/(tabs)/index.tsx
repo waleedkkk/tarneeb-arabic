@@ -72,6 +72,13 @@ export default function GameScreen() {
     syncTranscriptGame(state);
   }, [state]);
 
+  const trickNoticeText = useTrickAdvanceNotice({
+    state,
+    onNext: rtcIsActive ? rtc.requestNextTrick : isNetworkMatch ? room.requestNextTrick : game.nextTrick,
+    canAdvance: !isNetworkMatch || (rtcIsActive ? rtc.role === "host" : room.role === "host"),
+    enabled: game.settings.showTrickAdvanceNotice,
+  });
+
   if (isNetworkMatch && room.status === "error" && !rtc.isActive) return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
   if (isNetworkMatch && rtc.role !== null && rtc.status === "error") return <ConnectionLostScreen message={rtc.error ?? "تعذر متابعة غرفة WebRTC."} onReturn={() => { void rtc.leaveRtcRoom().finally(() => game.exitMatch()); }} />;
   if (!hasPlayableSeats) return <StateRecoveryScreen />;
@@ -82,9 +89,7 @@ export default function GameScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} />
-       {state.phase === "trickResult" && <TrickResultOverlay state={state} onNext={rtcIsActive ? rtc.requestNextTrick : isNetworkMatch ? room.requestNextTrick : game.nextTrick} canAdvance={!isNetworkMatch || (rtcIsActive ? rtc.role === "host" : room.role === "host")} />}
-
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} bottomNoticeText={trickNoticeText} />
     </SafeAreaView>
   );
 }
@@ -93,7 +98,7 @@ function StateRecoveryScreen() {
   return <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={[styles.safe, styles.recoveryScreen]}><Text style={styles.recoveryText}>نعيد تجهيز المباراة…</Text></SafeAreaView>;
 }
 
-function TrickResultOverlay({ state, onNext, canAdvance }: { state: MatchState; onNext: () => void; canAdvance: boolean }) {
+function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: MatchState; onNext: () => void; canAdvance: boolean; enabled: boolean }): string | null {
   const [isAdvancing, setIsAdvancing] = useState(false);
   const advancedTrickKey = useRef<string | null>(null);
   const trickKey = state.lastTrick ? `${state.lastTrick.winnerId}-${state.lastTrick.plays.map((play) => play.card.id).join("-")}` : null;
@@ -101,6 +106,9 @@ function TrickResultOverlay({ state, onNext, canAdvance }: { state: MatchState; 
 
   useEffect(() => {
     setIsAdvancing(false);
+    // يعمل التقدّم التلقائي في طور حسم اللمّة فقط (كان مربوطًا بتركيب
+    // طبقة الإشعار التي لا تُركَّب إلا في هذا الطور).
+    if (state.phase !== "trickResult") return;
     if (!trickKey || !canAdvance || advancedTrickKey.current === trickKey) return;
     const timer = setTimeout(() => {
       if (advancedTrickKey.current === trickKey) return;
@@ -109,11 +117,17 @@ function TrickResultOverlay({ state, onNext, canAdvance }: { state: MatchState; 
       onNext();
     }, isFinal ? FINAL_TRICK_ADVANCE_MS : STANDARD_TRICK_ADVANCE_MS);
     return () => clearTimeout(timer);
-  }, [canAdvance, onNext, trickKey, isFinal]);
+  }, [canAdvance, onNext, trickKey, isFinal, state.phase]);
 
-  if (!canAdvance) return <View style={styles.resultOverlay}><Text style={styles.collectionWait}>بانتظار المضيف لبدء اللطش التالية…</Text></View>;
-  if (isFinal) return <View style={styles.resultOverlay}><Text style={styles.collectionWait}>{isAdvancing ? "تُحسم الجولة…" : "اكتملت الجولة…"}</Text></View>;
-  return <View style={styles.resultOverlay}><Text style={styles.collectionWait}>{isAdvancing ? "تبدأ اللطش التالية…" : "تبدأ اللطش التالية تلقائيًا…"}</Text></View>;
+  // لا إشعار خارج طور حسم اللمّة.
+  if (state.phase !== "trickResult") return null;
+  // إشعار الانتقال: يظهر داخل الجبال أسفل منطقة اللعب (لا أسفل أوراق اللاعب).
+  // انتظار المضيف حالة شبكة لازمة تبقى ظاهرة دائمًا، أما إشعار التقدّم
+  // التلقائي فيخضع لمفتاح الإعدادات showTrickAdvanceNotice.
+  if (!canAdvance) return "بانتظار المضيف لبدء اللطش التالية…";
+  if (!enabled) return null;
+  if (isFinal) return isAdvancing ? "تُحسم الجولة…" : "اكتملت الجولة…";
+  return isAdvancing ? "تبدأ اللطش التالية…" : "تبدأ اللطش التالية تلقائيًا…";
 }
 
 function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }) {
@@ -707,7 +721,6 @@ const styles = StyleSheet.create({
   scoreDivider: { width: 1, height: 70, backgroundColor: "rgba(255,248,231,0.2)" },
   exitButton: { padding: 12, marginTop: 12 },
   exitText: { color: APP_COLORS.mint, fontSize: 14, writingDirection: "rtl" },
-  resultOverlay: { position: "absolute", left: 0, right: 0, bottom: 2, alignItems: "center" },
   collectionWait: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", marginBottom: 18, writingDirection: "rtl" },
   localMatchButton: { width: "100%", marginTop: 12, minHeight: 58, borderRadius: 17, borderWidth: 1, borderColor: "rgba(227,179,65,0.8)", backgroundColor: "rgba(255,248,231,0.08)", alignItems: "center", justifyContent: "center" },
   localMatchButtonText: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", writingDirection: "rtl" },

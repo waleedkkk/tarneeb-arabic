@@ -373,6 +373,12 @@ export default function SettingsScreen() {
                 value={settings.showTranscriptButton}
                 onChange={(showTranscriptButton) => updateSettings({ showTranscriptButton })}
               />
+              <ToggleRow
+                label="إشعار تقدّم اللطش"
+                description="يعرض عبارة «تبدأ اللطش التالية تلقائيًا» داخل الطاولة بعد حسم اللمّة. أوقفه لتلخيص اللعب."
+                value={settings.showTrickAdvanceNotice}
+                onChange={(showTrickAdvanceNotice) => updateSettings({ showTrickAdvanceNotice })}
+              />
             </Section>
 
             <DiagnosticPanel />

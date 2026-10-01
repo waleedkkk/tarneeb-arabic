@@ -103,6 +103,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const animationSpeed = parsed.animationSpeed === "هادئة" || parsed.animationSpeed === "متوازنة" || parsed.animationSpeed === "سريعة" ? parsed.animationSpeed : "متوازنة";
     const showOpponentProfileCards = typeof parsed.showOpponentProfileCards === "boolean" ? parsed.showOpponentProfileCards : true;
     const showTranscriptButton = typeof parsed.showTranscriptButton === "boolean" ? parsed.showTranscriptButton : false;
+    const showTrickAdvanceNotice = typeof parsed.showTrickAdvanceNotice === "boolean" ? parsed.showTrickAdvanceNotice : true;
     const storedPersonas = parsed.opponentPersonas;
     const personaFor = (seat: 1 | 2 | 3) => storedPersonas?.[seat] && storedPersonas[seat] in AI_PERSONAS ? storedPersonas[seat] : DEFAULT_OPPONENT_PERSONAS[seat];
     const opponentPersonas = { 1: personaFor(1), 2: personaFor(2), 3: personaFor(3) };
@@ -139,6 +140,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       animationSpeed,
       showOpponentProfileCards,
       showTranscriptButton,
+      showTrickAdvanceNotice,
       opponentPersonas,
       activePartnerId,
       opponentSelectionMode,

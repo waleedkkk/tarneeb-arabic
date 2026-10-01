@@ -154,6 +154,8 @@ export interface GameSettings {
   showStrengthIndicator: boolean;
   showOpponentProfileCards: boolean;
   showTranscriptButton: boolean;
+  /** إشعار «تبدأ اللطش التالية تلقائيًا» داخل الطاولة بعد حسم اللمّة. */
+  showTrickAdvanceNotice: boolean;
   cardFanCurve: CardFanCurve;
   fontTheme: FontTheme;
   tableTextSize: TableTextSize;
