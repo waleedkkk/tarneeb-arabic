@@ -18,7 +18,8 @@ UI language is Arabic (RTL). Portrait 9:16 table game: bidding (7–13) → trum
 - `lib/tarneeb/ai.ts` + `ai-knowledge.ts` + `ai-probability.ts` + `ai-endgame.ts` — AI (bid/trump/lead/follow logic, Monte-Carlo endgame)
 - `lib/tarneeb/personas.ts` — 10 AI personas (Arabic names, bid/trump biases)
 - `lib/tarneeb/network-protocol.ts` + `local-room-transport.ts` — LAN rooms (host-authoritative TCP + QR join, JSON-lines messages)
-- `lib/rtl.ts` + `lib/rtl-style.ts` — single source of truth for RTL (`arabicRow()`); `components/tarneeb/table.tsx` is intentionally an isolated `ltr` island
+- `lib/rtl.ts` + `lib/rtl-style.ts` — single source of truth for RTL (`arabicRow()`)؛ `components/tarneeb/table.tsx` is intentionally an isolated `ltr` island
+- **عقد الاتجاه (لا تكسره):** جذور الشاشات كلّها تثبّت `direction: "ltr"`، ولهذا `arabicRow()` تعيد دائمًا `"row-reverse"`. Yoga لا يقلب `row` تلقائيًا مع `I18nManager.forceRTL` (فقط حين تكون `direction` في العقدة `rtl` — `ReactCommon/yoga/algorithm/FlexDirection.h`)، فالحفاظ على `direction: "ltr"` شرط لصحة الصف العربي على APK. تحقّقها بـ `tests/rtl-direction-contract.test.ts`
 - `components/tarneeb/` — table, card fan, bidding UI
 - `tests/` — vitest suites (engine, AI fairness, endgame, Android layouts 360×800 & 412×915, RTL, network protocol)
 

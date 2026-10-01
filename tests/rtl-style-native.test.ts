@@ -5,7 +5,7 @@ describe("RTL الأصلي بعد إعادة تشغيل Android", () => {
     vi.resetModules();
   });
 
-  it("تعيد arabicRow قيمة row عندما يكون I18nManager.isRTL مفعّلًا", async () => {
+  it("تعيد arabicRow قيمة row-reverse حتى مع isRTL مفعّلًا (جذور الشاشات تثبّت direction ltr)", async () => {
     vi.doMock("react-native", () => ({
       I18nManager: { isRTL: true, allowRTL: vi.fn(), forceRTL: vi.fn() },
       Platform: { OS: "android", select: (options: { android?: unknown; default?: unknown }) => options.android ?? options.default },
@@ -13,7 +13,10 @@ describe("RTL الأصلي بعد إعادة تشغيل Android", () => {
     const { arabicRow, isNativeRTL, isRTL } = await import("../lib/rtl-style");
     expect(isNativeRTL).toBe(true);
     expect(isRTL).toBe(true);
-    expect(arabicRow()).toBe("row");
+    // Yoga يقلب row↔row-reverse فقط حين تكون خاصية direction في العقدة rtl
+    // (ReactCommon/yoga/algorithm/FlexDirection.h → resolveDirection).
+    // كل جذر شاشة يثبّت direction: "ltr"، لذا الصف العربي يجب أن يبقى row-reverse.
+    expect(arabicRow()).toBe("row-reverse");
   });
 
   it("لا يعيد طلب RTL عند تفعيله سابقًا", async () => {

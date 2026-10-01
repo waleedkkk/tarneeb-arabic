@@ -23,13 +23,11 @@ describe("rtl-style", () => {
     expect(isWebRTL).toBe(false);
   });
 
-  it("arabicRow تعيد row-reverse في المعاينة وrow عند RTL أصلي", () => {
+  it("arabicRow تعيد row-reverse دائمًا (المعاينة وAPK) لثبات الاتجاه", () => {
     // المعاينة: ويب، RTL بصري عبر row-reverse
     expect(arabicRow()).toBe("row-reverse");
-    // عند التفعيل الأصلي على الهاتف: native يقلب row تلقائيًا
-    if (isNativeRTL) {
-      expect(arabicRow()).toBe("row");
-    }
+    // على الهاتف: الجذور تثبّت direction ltr فيبقى row-reverse هو الاتجاه العربي
+    expect(isNativeRTL).toBe(false);
   });
 
   it("enableRTL دالة قابلة للاستدعاء دون رمي أخطاء", () => {

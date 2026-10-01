@@ -2,10 +2,11 @@ import { I18nManager, Platform, type ViewStyle, type TextStyle } from "react-nat
 
 /**
  * مصدر حقيقة واحد لاتجاه RTL عبر المنصات:
- * - على Android/iOS (APK): يعتمد التطبيق الآن على I18nManager.isRTL الذي يفعّل
- *   عبر enableRTL() في app/_layout.tsx؛ React Native يقلب row إلى row-reverse تلقائيًا.
- * - على الويب: I18nManager.isRTL عادة false، لكن مستند HTML يحمل dir="rtl"
- *   فيقلب CSS منطقيًا. لذا يُعامل الويب أيضًا كـ RTL لأغراض التنسيق.
+ * - على Android/iOS (APK): يبقى I18nManager مفعّلًا عبر enableRTL() في app/_layout.tsx
+ *   ليضبط محاذاة النصوص وwritingDirection، لكن اتجاه الصفوف يبقى يدويًا عبر
+ *   arabicRow() لأن جذور الشاشات تثبّت `direction: "ltr"` (Yoga لا يقلب row تلقائيًا).
+ * - على الويب: مستند HTML يحمل dir="rtl" فيقلب CSS المنطقي، وتبقى الصفوف
+ *   row-reverse صراحةً ليطابق سلوك الهاتف.
  */
 export const isNativeRTL: boolean = I18nManager.isRTL;
 export const isWebRTL: boolean =
@@ -15,15 +16,19 @@ export const isWebRTL: boolean =
 export const isRTL: boolean = isNativeRTL || isWebRTL;
 
 /**
- * اتجاه صف عربي يجب أن يبدأ فيه العنصر الأول من اليمين.
- * قبل تفعيل RTL الأصلي: root LTR + row-reverse يدوي.
- * بعد التفعيل: RTL أصلي يقلب row تلقائيًا، لذا يصبح row العادي RTL بصريًا.
- * على الويب (dir=rtl) يُعامل row أيضًا كـ RTL بصريًا، لكن NativeWind/CSS
- * لا يقلب row العادي؛ لذلك على الويب نحتاج row-reverse يدويًا ما لم يكن
- * dir="rtl" مفعّلًا على جذر الحاوية (وهو كذلك في معاينة التطبيق).
+ * اتجاه صف عربي يبدأ فيه العنصر الأول من اليمين.
+ *
+ * يُعيد دائمًا "row-reverse" على كل المنصات، لأن جذور الشاشات في التطبيق
+ * (app/(tabs)/* وcomponents/tarneeb/*) تثبّت `direction: "ltr"`.
+ *
+ * لا نعتمد على I18nManager.isRTL هنا: Yoga يقلب row↔row-reverse فقط حين تكون
+ * خاصية `direction` في العقدة هي rtl (ReactCommon/yoga/algorithm/FlexDirection.h
+ * → resolveDirection). تفعيل I18nManager.forceRTL على Android لا يغيّر اتجاه
+ * عقدة الجذر، لذا كان reliance عليه يقلب الصفوف إلى LTR داخل APK — بينما يبقى
+ * الويب (dir="rtl" + row-reverse) سليمًا، فيظهر الخلل في الهاتف فقط.
+ * الطاولة (components/tarneeb/table.tsx) جزيرة LTR مقصودة ولا تستخدم هذه الدالة.
  */
 export function arabicRow(): ViewStyle["flexDirection"] {
-  if (isNativeRTL) return "row";
   return "row-reverse";
 }
 
