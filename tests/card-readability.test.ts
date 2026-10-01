@@ -47,4 +47,10 @@ describe("player card readability", () => {
     expect(cardSource).not.toContain('centerSuit: { alignSelf: "center", fontSize: 28');
     expect(cardSource).not.toContain("centerSuit: { alignSelf: \"center\", fontSize: 44");
   });
+
+  it("الرمز الصغير بوزن 700 والرقم يبقى 900", () => {
+    expect(cardSource).toContain('suit: { fontSize: 18, fontWeight: "700"');
+    expect(cardSource).toContain('compactSuit: { fontSize: 14, fontWeight: "700"');
+    expect(cardSource).toContain('rank: { fontSize: 20, fontWeight: "900"');
+  });
 });
