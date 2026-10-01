@@ -79,7 +79,7 @@ describe("أحجام رموز البطاقات القابلة للضبط", () =>
 
   it("إزاحة الأوسط للأسفل-اليمين خاصة بمقاس large فقط", () => {
     expect(cardSource).toContain('emblemSize === "large"');
-    expect(cardSource).toContain("x: 6, y: 10");
+    expect(cardSource).toContain("x: 6, y: 14");
     expect(cardSource).toContain("x: 3, y: 4");
   });
 
