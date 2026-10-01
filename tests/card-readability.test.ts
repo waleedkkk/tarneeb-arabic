@@ -32,4 +32,14 @@ describe("player card readability", () => {
     );
     expect(cardSource).not.toContain("paddingTop: 18");
   });
+
+  it("المصغّر (54×78 — ما يظهر فعليًا على هاتف 360px) يبقى أرشق بنحو ثلث عرضه", () => {
+    // ratio ≈ 19/54 = 0.35 (الكرت المرجعي ~0.37)
+    expect(cardSource).toContain("compactCenterSuit: { fontSize: 19");
+    expect(cardSource).toContain("compactRank: { fontSize: 16");
+    expect(cardSource).toContain("compactSuit: { fontSize: 14");
+    // ممنوع رجوع الرمز الأوسط إلى الحجم الطاغي في أي من النسختين
+    expect(cardSource).not.toContain("compactCenterSuit: { fontSize: 22");
+    expect(cardSource).not.toContain("centerSuit: { alignSelf: \"center\", fontSize: 44");
+  });
 });

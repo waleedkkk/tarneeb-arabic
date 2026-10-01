@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   suit: { fontSize: 16, fontWeight: "900", lineHeight: 18 },
   compactSuit: { fontSize: 14, fontWeight: "900", lineHeight: 16 },
   centerSuit: { alignSelf: "center", fontSize: 28, fontWeight: "800", lineHeight: 32, opacity: 0.86 },
-  compactCenterSuit: { fontSize: 22, lineHeight: 26 },
+  compactCenterSuit: { fontSize: 19, lineHeight: 22 },
   back: { width: 35, height: 50, padding: 2, borderRadius: 7, backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: "#D8CDAF", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, elevation: 2 },
   compactBack: { width: 27, height: 38, borderRadius: 6 },
   fullCardBack: { width: 68, height: 102, borderRadius: 11, padding: 4 },
