@@ -101,3 +101,32 @@ export function resolveCardFace(pack: ThemePack, color: string | null | undefine
   if (color === "white") return { ...pack.cardFace, bg: "#FFFFFF" };
   return pack.cardFace;
 }
+
+/** حجم رموز وجه البطاقة القابل للضبط من الإعدادات — المتوسط هو القيم الأصلية. */
+export type CardSymbolSize = "small" | "medium" | "large";
+
+/** الرمز الصغير: رمز الفهرس تحت الرقم في زاوية البطاقة (كاملة/مصغّرة). */
+export const CARD_PIP_SIZES: Record<CardSymbolSize, { full: number; compact: number }> = {
+  small: { full: 14, compact: 11 },
+  medium: { full: 18, compact: 14 },
+  large: { full: 25, compact: 20 },
+};
+
+/** الرمز الكبير: الشعار الأوسط للبطاقة (كاملة/مصغّرة). */
+export const CARD_EMBLEM_SIZES: Record<CardSymbolSize, { full: number; compact: number }> = {
+  small: { full: 26, compact: 20 },
+  medium: { full: 33, compact: 26 },
+  large: { full: 40, compact: 32 },
+};
+
+/** نمط نص الرمز الصغير — lineHeight أكبر دائمًا من fontSize حتى لا يُقصّ النص. */
+export function getCardPipStyle(size: CardSymbolSize, compact: boolean): { fontSize: number; lineHeight: number } {
+  const fontSize = compact ? CARD_PIP_SIZES[size].compact : CARD_PIP_SIZES[size].full;
+  return { fontSize, lineHeight: fontSize + 2 };
+}
+
+/** نمط نص الرمز الكبير — lineHeight أكبر دائمًا من fontSize حتى لا يُقصّ النص. */
+export function getCardEmblemStyle(size: CardSymbolSize, compact: boolean): { fontSize: number; lineHeight: number } {
+  const fontSize = compact ? CARD_EMBLEM_SIZES[size].compact : CARD_EMBLEM_SIZES[size].full;
+  return { fontSize, lineHeight: fontSize + 4 };
+}

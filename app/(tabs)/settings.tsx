@@ -14,7 +14,7 @@ import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
-import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
+import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { THEME_PACKS, getThemePack, type ThemePack } from "@/lib/tarneeb/themes";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
@@ -51,6 +51,11 @@ const OPPONENT_CARD_DENSITIES: { value: OpponentCardDensity; label: string }[] =
   { value: "compact", label: "متقارب" },
   { value: "balanced", label: "متوازن" },
   { value: "spacious", label: "متباعد" },
+];
+const CARD_SYMBOL_SIZES: { value: CardSymbolSize; label: string }[] = [
+  { value: "small", label: "صغير" },
+  { value: "medium", label: "متوسط" },
+  { value: "large", label: "كبير" },
 ];
 const TURN_TIMER_OPTIONS: { value: TurnTimerSeconds; label: string }[] = [
   { value: 0, label: "معطّل" },
@@ -278,6 +283,38 @@ export default function SettingsScreen() {
               </View>
               <Text style={styles.curveDescription}>
                 يكبّر أسماء اللاعبين والنتائج وبيانات الطرنيب داخل الطاولة لتسهيل القراءة. يُطبّق فورًا ويُحفظ على جهازك.
+              </Text>
+            </Section>
+
+            <Section title="الرمز الصغير">
+              <View style={styles.choiceRow}>
+                {CARD_SYMBOL_SIZES.map((size) => (
+                  <Choice
+                    key={size.value}
+                    label={size.label}
+                    active={settings.cardPipSize === size.value}
+                    onPress={() => updateSettings({ cardPipSize: size.value })}
+                  />
+                ))}
+              </View>
+              <Text style={styles.curveDescription}>
+                حجم رمز الفهرس تحت الرقم في زاوية البطاقة. جرّب الكبير إن بدا لك صغيرًا، ثم ثبّت ما يناسبك. يُطبّق فورًا ويُحفظ على جهازك.
+              </Text>
+            </Section>
+
+            <Section title="الرمز الكبير">
+              <View style={styles.choiceRow}>
+                {CARD_SYMBOL_SIZES.map((size) => (
+                  <Choice
+                    key={size.value}
+                    label={size.label}
+                    active={settings.cardEmblemSize === size.value}
+                    onPress={() => updateSettings({ cardEmblemSize: size.value })}
+                  />
+                ))}
+              </View>
+              <Text style={styles.curveDescription}>
+                حجم الشعار الأوسط للبطاقة. يُطبّق فورًا على اليد والطاولة ويُحفظ على جهازك.
               </Text>
             </Section>
 

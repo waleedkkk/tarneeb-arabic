@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, type Insets, View } from "react-native";
 import { cardLabel, rankLabel, suitSymbol } from "@/lib/tarneeb/engine";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
-import { THEME_PACKS, type CardFacePalette } from "@/lib/tarneeb/themes";
+import { getCardEmblemStyle, getCardPipStyle, THEME_PACKS, type CardFacePalette, type CardSymbolSize } from "@/lib/tarneeb/themes";
 import type { AnimationSpeed, Card as CardType, CardBackPattern } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
@@ -21,13 +21,18 @@ interface CardProps {
   cardBackPattern?: CardBackPattern;
   /** لوحة وجه البطاقة من حزمة الثيم → انظر lib/tarneeb/themes.ts. */
   cardFace?: CardFacePalette;
+  /** حجم الرمز الصغير (الفهرس) والرمز الكبير (الأوسط) من الإعدادات. */
+  pipSize?: CardSymbolSize;
+  emblemSize?: CardSymbolSize;
   animationSpeed?: AnimationSpeed;
 }
 
-export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, animationSpeed = "متوازنة" }: CardProps) {
+export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, pipSize = "medium", emblemSize = "medium", animationSpeed = "متوازنة" }: CardProps) {
   const red = card.suit === "hearts" || card.suit === "diamonds";
   const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
   const faceInk = red ? { color: facePalette.red } : { color: facePalette.black };
+  const pipTextStyle = getCardPipStyle(pipSize, compact);
+  const emblemTextStyle = getCardEmblemStyle(emblemSize, compact);
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
   const reveal = useSharedValue(0);
   const flip = useSharedValue(dealFlip ? 0 : 1);
@@ -93,12 +98,12 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>
           <Text style={[styles.rank, compact && styles.compactRank, faceInk]}>{rankLabel(card.rank)}</Text>
-          <Text style={[styles.suit, compact && styles.compactSuit, faceInk]}>{suitSymbol(card.suit)}</Text>
+          <Text style={[styles.suit, compact && styles.compactSuit, pipTextStyle, faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
 
         {/* Center: Large Crisp Suit Emblem */}
         <View style={styles.centerEmblem} pointerEvents="none">
-          <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, faceInk]}>{suitSymbol(card.suit)}</Text>
+          <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, emblemTextStyle, faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
       </Animated.View>
       {dealFlip && <Animated.View pointerEvents="none" style={[styles.cardBackFace, backFlipStyle]}><CardBack compact={compact} pattern={cardBackPattern} size="card" /></Animated.View>}

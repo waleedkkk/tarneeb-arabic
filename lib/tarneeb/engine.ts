@@ -38,6 +38,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   opponentPersonas: DEFAULT_OPPONENT_PERSONAS,
   themePack: "classic",
   cardFaceColor: "ivory",
+  cardPipSize: "medium",
+  cardEmblemSize: "medium",
   soundProfile: "متوازنة",
   animationSpeed: "متوازنة",
   hapticsEnabled: true,

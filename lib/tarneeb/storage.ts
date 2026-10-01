@@ -122,6 +122,8 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       : null;
     const opponentSelectionMode = parsed.opponentSelectionMode === "custom" ? "custom" : "random";
     const cardFaceColor = parsed.cardFaceColor === "white" ? "white" : "ivory";
+    const cardPipSize = parsed.cardPipSize === "small" || parsed.cardPipSize === "large" ? parsed.cardPipSize : "medium";
+    const cardEmblemSize = parsed.cardEmblemSize === "small" || parsed.cardEmblemSize === "large" ? parsed.cardEmblemSize : "medium";
     return {
       ...rest,
       themePack,
@@ -145,6 +147,8 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       activePartnerId,
       opponentSelectionMode,
       cardFaceColor,
+      cardPipSize,
+      cardEmblemSize,
     };
   } catch {
     return null;

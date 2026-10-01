@@ -1,4 +1,6 @@
-import type { CardBackKey, ThemePackId } from "./themes";
+import type { CardBackKey, CardSymbolSize, ThemePackId } from "./themes";
+
+export type { CardSymbolSize };
 
 export const SUITS = ["clubs", "diamonds", "hearts", "spades"] as const;
 export type Suit = (typeof SUITS)[number];
@@ -147,6 +149,10 @@ export interface GameSettings {
   themePack: ThemePackId;
   /** لون وجه الورق فوق الحزمة: عاجي أو أبيض. */
   cardFaceColor: CardFaceColor;
+  /** حجم الرمز الصغير (رمز الفهرس في زاوية البطاقة). */
+  cardPipSize: CardSymbolSize;
+  /** حجم الرمز الكبير (الشعار الأوسط للبطاقة). */
+  cardEmblemSize: CardSymbolSize;
   soundProfile: SoundProfile;
   animationSpeed: AnimationSpeed;
   hapticsEnabled: boolean;

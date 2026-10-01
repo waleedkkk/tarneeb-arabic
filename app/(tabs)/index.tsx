@@ -2,7 +2,7 @@ import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, Platform } from "react-native";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigation } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGame } from "@/lib/tarneeb/game-context";
@@ -89,7 +89,7 @@ export default function GameScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} bottomNoticeText={trickNoticeText} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} bottomNoticeText={trickNoticeText} />
     </SafeAreaView>
   );
 }
@@ -172,6 +172,7 @@ function MatchActions() {
   const rtc = useRtcRoom();
   const [visible, setVisible] = useState(false);
   const [confirmation, setConfirmation] = useState<"restart" | "exit" | null>(null);
+  const router = useRouter();
   const isRoomMatch = game.state.matchMode === "localRoom";
   const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
   const canRestart = !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
@@ -200,7 +201,7 @@ function MatchActions() {
     game.exitMatch();
   };
 
-  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="خيارات المباراة" hitSlop={8} activeOpacity={0.82} onPress={() => setVisible(true)} style={styles.matchActionsButton}><Text style={styles.matchActionsButtonText}>⋮</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={close}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق خيارات المباراة" style={styles.gameMenuBackdrop} onPress={() => confirmation ? setConfirmation(null) : close()} />{confirmation ? <View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>{isRestartConfirmation ? "إعادة بدء المباراة؟" : "العودة للرئيسية؟"}</Text><Text style={styles.gameMenuDescription}>{isRestartConfirmation ? (isRoomMatch ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر." : "سيجري توزيع أوراق جديدة وستعود نقاط الفريقين إلى الصفر.") : (isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة.")}</Text><View style={styles.confirmationButtons}><TouchableOpacity activeOpacity={0.82} onPress={() => setConfirmation(null)} style={styles.confirmationCancel}><Text style={styles.confirmationCancelText}>إلغاء</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={isRestartConfirmation ? restart : exit} style={styles.confirmationDestructive}><Text style={styles.confirmationDestructiveText}>{isRestartConfirmation ? "إعادة البدء" : "إنهاء المباراة"}</Text></TouchableOpacity></View></View> : <View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>خيارات المباراة</Text><Text style={styles.gameMenuDescription}>تحكم في المباراة الحالية من دون مغادرة الطاولة.</Text>{canRestart ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة بدء المباراة" activeOpacity={0.82} onPress={() => setConfirmation("restart")} style={[styles.matchAction, styles.matchActionRestart]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>توزيع جديد وتصفير النقاط</Text></View></TouchableOpacity> : <View style={[styles.matchAction, styles.matchActionDisabled]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>متاح للمضيف فقط</Text></View></View>}<TouchableOpacity accessibilityRole="button" accessibilityLabel="إنهاء المباراة والعودة للرئيسية" activeOpacity={0.82} onPress={() => setConfirmation("exit")} style={[styles.matchAction, styles.matchActionExit]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>⌂</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إنهاء المباراة</Text><Text style={styles.matchActionSubtitle}>العودة إلى الشاشة الرئيسية</Text></View></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={close} style={styles.gameMenuCancel}><Text style={styles.gameMenuCancelText}>إلغاء</Text></TouchableOpacity></View>}</View></Modal></>;
+  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="خيارات المباراة" hitSlop={8} activeOpacity={0.82} onPress={() => setVisible(true)} style={styles.matchActionsButton}><Text style={styles.matchActionsButtonText}>⋮</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={close}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق خيارات المباراة" style={styles.gameMenuBackdrop} onPress={() => confirmation ? setConfirmation(null) : close()} />{confirmation ? <View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>{isRestartConfirmation ? "إعادة بدء المباراة؟" : "العودة للرئيسية؟"}</Text><Text style={styles.gameMenuDescription}>{isRestartConfirmation ? (isRoomMatch ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر." : "سيجري توزيع أوراق جديدة وستعود نقاط الفريقين إلى الصفر.") : (isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة.")}</Text><View style={styles.confirmationButtons}><TouchableOpacity activeOpacity={0.82} onPress={() => setConfirmation(null)} style={styles.confirmationCancel}><Text style={styles.confirmationCancelText}>إلغاء</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={isRestartConfirmation ? restart : exit} style={styles.confirmationDestructive}><Text style={styles.confirmationDestructiveText}>{isRestartConfirmation ? "إعادة البدء" : "إنهاء المباراة"}</Text></TouchableOpacity></View></View> : <View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>خيارات المباراة</Text><Text style={styles.gameMenuDescription}>تحكم في المباراة الحالية من دون مغادرة الطاولة.</Text>{canRestart ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة بدء المباراة" activeOpacity={0.82} onPress={() => setConfirmation("restart")} style={[styles.matchAction, styles.matchActionRestart]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>توزيع جديد وتصفير النقاط</Text></View></TouchableOpacity> : <View style={[styles.matchAction, styles.matchActionDisabled]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>متاح للمضيف فقط</Text></View></View>}<TouchableOpacity accessibilityRole="button" accessibilityLabel="إنهاء المباراة والعودة للرئيسية" activeOpacity={0.82} onPress={() => setConfirmation("exit")} style={[styles.matchAction, styles.matchActionExit]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>⌂</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إنهاء المباراة</Text><Text style={styles.matchActionSubtitle}>العودة إلى الشاشة الرئيسية</Text></View></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="الإعدادات" activeOpacity={0.82} onPress={() => { close(); router.push("/settings"); }} style={[styles.matchAction]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>⚙</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>الإعدادات</Text><Text style={styles.matchActionSubtitle}>أحجام الرموز والمظهر والطاولة</Text></View></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={close} style={styles.gameMenuCancel}><Text style={styles.gameMenuCancelText}>إلغاء</Text></TouchableOpacity></View>}</View></Modal></>;
 }
 
 function MatchLogButton({ compact = false }: { compact?: boolean }) {
@@ -301,6 +302,8 @@ function Bidding() {
             curveStrength={game.settings.cardFanCurve}
             cardBackPattern={activeCardBack}
             cardFace={activeCardFace}
+            pipSize={game.settings.cardPipSize}
+            emblemSize={game.settings.cardEmblemSize}
             animationSpeed={game.settings.animationSpeed}
             accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ للمزايدة"
           />
@@ -420,6 +423,8 @@ function TrumpSelection() {
             curveStrength={game.settings.cardFanCurve}
             cardBackPattern={activeCardBack}
             cardFace={activeCardFace}
+            pipSize={game.settings.cardPipSize}
+            emblemSize={game.settings.cardEmblemSize}
             animationSpeed={game.settings.animationSpeed}
             accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ لاختيار الطرنيب"
           />
