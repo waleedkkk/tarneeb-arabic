@@ -34,9 +34,9 @@ describe("إشعار تقدّم اللطش داخل الطاولة", () => {
     expect(noticeIndex).toBeLessThan(handAreaIndex);
   });
 
-  it("مفتاح الإعداد يعرض أو يخفي الإشعار (الافتراضي ظاهر)", () => {
+  it("مفتاح الإعداد يعرض أو يخفي الإشعار (الافتراضي معطّل)", () => {
     expect(types).toContain("showTrickAdvanceNotice: boolean;");
-    expect(engine).toContain("showTrickAdvanceNotice: true,");
+    expect(engine).toContain("showTrickAdvanceNotice: false,");
     expect(screen).toContain("game.settings.showTrickAdvanceNotice");
     expect(settingsScreen).toContain("showTrickAdvanceNotice");
     expect(settingsScreen).toContain("إشعار تقدّم اللطش");
@@ -46,9 +46,9 @@ describe("إشعار تقدّم اللطش داخل الطاولة", () => {
     expect(screen).toContain("بانتظار المضيف لبدء اللطش التالية…");
   });
 
-  it("الإعدادات المحفوظة القديمة تُطبَّع إلى true (الإشعار ظاهر افتراضيًا)", () => {
+  it("الإعدادات المحفوظة القديمة تُطبَّع إلى false (الإشعار معطّل افتراضيًا)", () => {
     const storage = read("lib/tarneeb/storage.ts");
-    expect(storage).toContain('parsed.showTrickAdvanceNotice === "boolean" ? parsed.showTrickAdvanceNotice : true');
+    expect(storage).toContain('parsed.showTrickAdvanceNotice === "boolean" ? parsed.showTrickAdvanceNotice : false');
     expect(storage).toContain("showTrickAdvanceNotice,");
   });
 });

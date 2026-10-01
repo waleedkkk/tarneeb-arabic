@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showStrengthIndicator: false,
   showOpponentProfileCards: true,
   showTranscriptButton: false,
-  showTrickAdvanceNotice: true,
+  showTrickAdvanceNotice: false,
   cardFanCurve: "balanced",
   fontTheme: "plex-cairo",
   tableTextSize: "normal",
