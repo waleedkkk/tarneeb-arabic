@@ -64,8 +64,23 @@ describe("أحجام رموز البطاقات القابلة للضبط", () =>
       });
     });
     // القيمة الكبيرة التي طلبها المستخدم (مضاعفة المساحة المرئية)
-    expect(getCardPipStyle("large", false)).toEqual({ fontSize: 25, lineHeight: 27 });
-    expect(getCardPipStyle("large", true)).toEqual({ fontSize: 20, lineHeight: 22 });
+    expect(getCardPipStyle("large", false)).toEqual({ fontSize: 25, lineHeight: 27, marginTop: -2 });
+    expect(getCardPipStyle("large", true)).toEqual({ fontSize: 20, lineHeight: 22, marginTop: -1 });
+    // العملاق: قريب من الحافتين السفلية واليمنى (large فقط)
+    expect(CARD_EMBLEM_SIZES.large).toEqual({ full: 50, compact: 40 });
+    expect(getCardEmblemStyle("large", false)).toEqual({ fontSize: 50, lineHeight: 54 });
+    expect(getCardEmblemStyle("large", true)).toEqual({ fontSize: 40, lineHeight: 44 });
+  });
+
+  it("الرمز الصغير مرفوع قليلًا نحو الرقم دون لمسه", () => {
+    expect(getCardPipStyle("medium", false).marginTop).toBe(-2);
+    expect(getCardPipStyle("medium", true).marginTop).toBe(-1);
+  });
+
+  it("إزاحة الأوسط للأسفل-اليمين خاصة بمقاس large فقط", () => {
+    expect(cardSource).toContain('emblemSize === "large"');
+    expect(cardSource).toContain("x: 6, y: 10");
+    expect(cardSource).toContain("x: 3, y: 4");
   });
 
   it("الافتراضيات متوسط/متوسط", () => {

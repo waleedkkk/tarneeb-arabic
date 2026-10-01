@@ -33,6 +33,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const faceInk = red ? { color: facePalette.red } : { color: facePalette.black };
   const pipTextStyle = getCardPipStyle(pipSize, compact);
   const emblemTextStyle = getCardEmblemStyle(emblemSize, compact);
+  // العملاق فقط يُدفع نحو الأسفل-اليمين؛ غيره يبقى على الإزاحة المعتمدة.
+  const emblemShift = emblemSize === "large" ? { x: 6, y: 10 } : { x: 3, y: 4 };
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
   const reveal = useSharedValue(0);
   const flip = useSharedValue(dealFlip ? 0 : 1);
@@ -102,7 +104,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         </View>
 
         {/* Center: Large Crisp Suit Emblem */}
-        <View style={styles.centerEmblem} pointerEvents="none">
+        <View style={[styles.centerEmblem, { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]} pointerEvents="none">
           <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, emblemTextStyle, faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
       </Animated.View>
