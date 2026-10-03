@@ -8,6 +8,7 @@ import {
   estimateBubbleWidth,
   getBubbleMaxWidth,
   getBubbleTailLeft,
+  pickBottomSpotIndex,
 } from "../lib/tarneeb/bubble-layout";
 
 describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", () => {
@@ -86,11 +87,24 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(estimateBubbleWidth(40, false, 187)).toBe(187);
   });
 
-  it("المكوّن يستخدم التقدير المتصل وفقاعة الذات في زاوية اللباد", () => {
+  it("المكوّن يستخدم التقدير المتصل وفقاعة الذات عشوائية البقعة", () => {
     const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
     expect(content).toContain("estimateBubbleWidth");
     expect(content).not.toContain("isShortPhrase");
-    // فقاعة الذات فوق اليد لا فوق الأوراق: زاوية اللباد السفلية-اليمنى
-    expect(content).toContain("bubbleBottom: {\n    bottom: 6,\n    right: 10,");
+    // فقاعة الذات فوق اليد لا فوق الأوراق، وبقعة عشوائية لا ثابتة
+    expect(content).toContain("pickBottomSpotIndex");
+    expect(content).toContain("BOTTOM_SPOTS");
+    expect(content).not.toContain("bubbleBottom");
+  });
+
+  it("بقعة فقاعة الذات: 4 خيارات صالحة مع تقييد الحدود", () => {
+    expect(pickBottomSpotIndex(() => 0)).toBe(0);
+    expect(pickBottomSpotIndex(() => 0.24)).toBe(0);
+    expect(pickBottomSpotIndex(() => 0.25)).toBe(1);
+    expect(pickBottomSpotIndex(() => 0.5)).toBe(2);
+    expect(pickBottomSpotIndex(() => 0.75)).toBe(3);
+    expect(pickBottomSpotIndex(() => 0.999)).toBe(3);
+    expect(pickBottomSpotIndex(() => 1)).toBe(3);
+    expect(pickBottomSpotIndex(() => -0.5)).toBe(0);
   });
 });

@@ -1,8 +1,8 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
-import { clampBubbleShift, estimateBubbleWidth, getBubbleMaxWidth, getBubbleTailLeft } from "@/lib/tarneeb/bubble-layout";
+import { clampBubbleShift, estimateBubbleWidth, getBubbleMaxWidth, getBubbleTailLeft, pickBottomSpotIndex } from "@/lib/tarneeb/bubble-layout";
 import type { BubbleSeatPosition } from "@/lib/tarneeb/bubble-layout";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 
@@ -21,6 +21,9 @@ export const SpeechBubble = memo(function SpeechBubble({
 }: SpeechBubbleProps) {
   const { width: screenWidth } = useWindowDimensions();
   const [shift, setShift] = useState(0);
+  // بقعة فقاعة الذات العشوائية — تُختار مرة واحدة مع كل نص جديد وتبقى ثابتة
+  // أثناء إعادة الرسم، وقياس clampBubbleShift يضمن بقاءها داخل الشاشة.
+  const [spotIndex, setSpotIndex] = useState(0);
   const boxRef = useRef<View>(null);
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
@@ -34,6 +37,7 @@ export const SpeechBubble = memo(function SpeechBubble({
 
   useEffect(() => {
     setShift(0);
+    if (position === "bottom") setSpotIndex(pickBottomSpotIndex());
   }, [text, position]);
 
   const bubbleMaxWidth = getBubbleMaxWidth(screenWidth, position);
@@ -66,7 +70,7 @@ export const SpeechBubble = memo(function SpeechBubble({
       ? styles.bubbleLeft
       : position === "right"
       ? styles.bubbleRight
-      : styles.bubbleBottom;
+      : BOTTOM_SPOTS[spotIndex] ?? { bottom: 6, right: 10 };
 
   // الذيل يشير للمتكلم دائمًا: الجانبيان لأسفل فوق الصورة، والشريك بذيل جانبي.
   const tailBase =
@@ -137,10 +141,7 @@ const styles = StyleSheet.create({
     bottom: 74,
     right: 10,
   },
-  bubbleBottom: {
-    bottom: 6,
-    right: 10,
-  },
+
   bubbleBox: {
     backgroundColor: APP_COLORS.parchment,
     borderWidth: 1.4,
@@ -218,3 +219,15 @@ const styles = StyleSheet.create({
     borderLeftColor: APP_COLORS.parchment,
   },
 });
+
+/**
+ * بقع فقاعة الذات الأربع فوق اليد (تُختار واحدة عشوائيًا مع كل نص جديد):
+ * الزاوية اليمنى، الوسط-يمين، الوسط-يسار، الزاوية اليسرى. الإزاحات الجانبية
+ * فيزيائية (اللباد جزيرة ltr)، وقياس clampBubbleShift يبقيها داخل الشاشة.
+ */
+const BOTTOM_SPOTS: ViewStyle[] = [
+  { bottom: 6, right: 10 },
+  { bottom: 6, alignSelf: "center", marginLeft: 70 },
+  { bottom: 6, alignSelf: "center", marginRight: 70 },
+  { bottom: 6, left: 10 },
+];

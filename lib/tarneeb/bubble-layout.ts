@@ -25,6 +25,15 @@ export function estimateBubbleWidth(textLength: number, hasEmoji: boolean, maxWi
 }
 
 /**
+ * بقعة أفقية عشوائية لفقاعة الذات (0=الزاوية اليمنى، 1=الوسط-يمين،
+ * 2=الوسط-يسار، 3=الزاوية اليسرى) حتى لا تظهر كل مرة في نفس المكان.
+ * يقبل مولّدًا عشوائيًا للحقن في الاختبارات.
+ */
+export function pickBottomSpotIndex(random: () => number = Math.random): number {
+  return Math.min(3, Math.max(0, Math.floor(random() * 4)));
+}
+
+/**
  * إزاحة أفقية تُبقي الفقاعة داخل الشاشة: تُحسب من الإحداثي الأيسر الفعلي
  * للفقاعة وعرضها المحدد. موجبة = حرّك لليمين، سالبة = لليسار.
  */
