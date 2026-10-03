@@ -1,9 +1,10 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { PlayingCard } from "./card";
+import { resolveTapAction } from "@/lib/tarneeb/tap-select";
 import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics } from "@/lib/tarneeb/card-fan-layout";
 import type { AnimationSpeed, Card, CardBackPattern, CardFanCurve } from "@/lib/tarneeb/types";
 import type { CardFacePalette, CardSymbolSize } from "@/lib/tarneeb/themes";
@@ -75,6 +76,21 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     [cards.length, metrics.fanWidth, metrics.cardFootprint, metrics.compact, curveStrength],
   );
 
+  // الإبراز قبل الرمي: الضغطة الأولى ترفع الورقة، والثانية على نفسها ترميها.
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  // مسح الإبراز عند تغيّر اليد أو انتهاء الدور (الطول يكفي: اللعب ينقصه دائمًا).
+  useEffect(() => {
+    setSelectedCardId(null);
+  }, [cards.length, dragEnabled]);
+  const handleConfirmedPlay = useCallback((cardId: string) => {
+    setSelectedCardId(null);
+    onCardPress?.(cardId);
+  }, [onCardPress]);
+  const handleTapCard = useCallback((cardId: string) => {
+    if (resolveTapAction(selectedCardId, cardId) === "play") handleConfirmedPlay(cardId);
+    else setSelectedCardId(cardId);
+  }, [selectedCardId, handleConfirmedPlay]);
+
   if (!interactive) {
     return (
       <View
@@ -112,16 +128,17 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     >
       {cards.map((card, index) => {
         const disabled = disabledCardIds.includes(card.id);
-        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} onPlay={onCardPress ? () => onCardPress(card.id) : undefined} />;
+        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? () => handleConfirmedPlay(card.id) : undefined} />;
       })}
     </View>
   );
 });
 
-const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, pipSize, emblemSize, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onPlay }: {
+const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selected, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, pipSize, emblemSize, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onTapCard, onPlay }: {
   card: Card;
   compact: boolean;
   disabled: boolean;
+  selected: boolean;
   dragEnabled: boolean;
   dragProgress?: SharedValue<number>;
   entranceDelay: number;
@@ -135,6 +152,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   hitSlop: ReturnType<typeof getFanEdgeHitSlop>;
   position: ReturnType<typeof getBalancedFanCardPosition>;
   onDragStateChange?: (dragging: boolean) => void;
+  onTapCard?: (cardId: string) => void;
   onPlay?: () => void;
 }) {
   const dragX = useSharedValue(0);
@@ -147,6 +165,11 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   // اللعب فوري بلا مؤثر مغادرة: الورقة تختفي من اليد وتظهر على الطاولة مباشرة.
   const playCard = () => {
     onPlay?.();
+  };
+  // النقر لا يرمي مباشرة: يُبرز أو يرمي حسب الإبراز الحالي (يقررها الأب).
+  const handleTap = () => {
+    if (onTapCard) onTapCard(card.id);
+    else playCard();
   };
   const notifyDragState = (dragging: boolean) => onDragStateChange?.(dragging);
   const bumpPressSignal = () => setPressTick((tick) => tick + 1);
@@ -200,14 +223,14 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
   // يُدار النقر والسحب عبر GestureDetector واحد. لا نمرر onPress إلى
   // PlayingCard كي لا تختلط Pressable الداخلية مع RNGH على Android الحقيقي.
   const tap = Gesture.Tap()
-    .enabled(Boolean(onPlay) && !disabled)
+    .enabled(Boolean(onTapCard ?? onPlay) && !disabled)
     .maxDuration(400)
     .hitSlop(hitSlop)
     .onBegin(() => {
       runOnJS(bumpPressSignal)();
     })
     .onEnd((_event, success) => {
-      if (success) runOnJS(playCard)();
+      if (success) runOnJS(handleTap)();
     });
   const composedGesture = Gesture.Race(drag, tap);
 
@@ -215,7 +238,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, dragEna
     <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, dragStyle]}>
       <GestureDetector gesture={composedGesture}>
         <View collapsable={false}>
-          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} />
+          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} selected={selected} />
         </View>
       </GestureDetector>
     </Animated.View>

@@ -28,4 +28,18 @@ describe("card-fan.tsx: لا تعارض بين Pressable وGestureDetector", () 
     expect(src).not.toMatch(/isCardDragDrop\(/);
     expect(src).toMatch(/event\.translationY\s*<=\s*-dropThreshold/);
   });
+
+  it("النقر يُوجَّه للإبراز-أو-الرمي لا للرمي المباشر", () => {
+    // Tap success ينادي onTapCard (يقرر CurvedCardHand: إبراز أم رمي)،
+    // والرمي المباشر من النقر ممنوع — الرمي الفوري للسحب-إفلات فقط.
+    expect(src).toContain("onTapCard");
+    expect(src).toContain("resolveTapAction");
+    expect(src).not.toMatch(/\.onEnd\(\(_event, success\) => \{\s*if \(success\) runOnJS\(playCard\)\(\);\s*\}\)/);
+  });
+
+  it("اليد تحمل معرف الورقة المبرزة وتمرره وتُصفّره", () => {
+    expect(src).toContain("selectedCardId");
+    expect(src).toContain("setSelectedCardId(null)");
+    expect(playingCardCalls.some((call) => /selected=/.test(call))).toBe(true);
+  });
 });
