@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
-import { clampBubbleShift, getBubbleMaxWidth, getBubbleTailLeft } from "@/lib/tarneeb/bubble-layout";
+import { clampBubbleShift, estimateBubbleWidth, getBubbleMaxWidth, getBubbleTailLeft } from "@/lib/tarneeb/bubble-layout";
 import type { BubbleSeatPosition } from "@/lib/tarneeb/bubble-layout";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 
@@ -38,14 +38,10 @@ export const SpeechBubble = memo(function SpeechBubble({
 
   const bubbleMaxWidth = getBubbleMaxWidth(screenWidth, position);
 
-  // عرض مضغوط يتناسب مع طول النص: يلتصق بالنص بهامش ~6px ويبقى سطرًا واحدًا حتمًا.
-  // تقدير 7.2px للحرف (ملاصق لمتوسط العربي الفعلي ~7px) + 12px حشوة + 17px للإيموجي،
-  // وأرضية 68px تتسع لأطول كلمة مفردة (~7 أحرف) فلا يعود تكديس كلمة-بسطر أبدًا.
+  // عرض متصل يتناسب مع طول النص لكل الأطوال: يلتصق بالنص بهامش ~6px،
+  // والطويل يُقيَّد بالأقصى ويلتف كما قبل — بلا عتبة طول تُضخّم المتوسط.
   const textLen = text.trim().length;
-  const isShortPhrase = textLen <= 12;
-  const bubbleWidth = isShortPhrase
-    ? Math.min(bubbleMaxWidth, Math.max(68, Math.round(textLen * 7.2) + 12 + (emoji ? 17 : 0)))
-    : bubbleMaxWidth;
+  const bubbleWidth = estimateBubbleWidth(textLen, Boolean(emoji), bubbleMaxWidth);
 
   const handleLayout = () => {
     // القياس داخل onLayout مباشرة يعيد قيمًا قديمة/صفرية على أندرويد —
@@ -142,9 +138,8 @@ const styles = StyleSheet.create({
     right: 10,
   },
   bubbleBottom: {
-    bottom: 44,
-    alignSelf: "center",
-    alignItems: "center",
+    bottom: 6,
+    right: 10,
   },
   bubbleBox: {
     backgroundColor: APP_COLORS.parchment,

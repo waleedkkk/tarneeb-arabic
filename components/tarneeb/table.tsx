@@ -299,19 +299,19 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               {state.trick.plays.length === 0 && humanTurn && <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>}
               {bottomNoticeText ? <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text> : null}
             </View>
+            {!isChatMuted && activeReaction?.playerId === 0 && (
+              <SpeechBubble
+                text={activeReaction.text}
+                emoji={activeReaction.emoji}
+                position="bottom"
+                onDismiss={dismissReaction}
+              />
+            )}
           </View>
         </View>
       </View>
 
       <View style={[styles.handArea, { height: nativeLayout.handAreaHeight, marginTop: nativeLayout.handTopMargin }]} collapsable={false}>
-        {!isChatMuted && activeReaction?.playerId === 0 && (
-          <SpeechBubble
-            text={activeReaction.text}
-            emoji={activeReaction.emoji}
-            position="bottom"
-            onDismiss={dismissReaction}
-          />
-        )}
         {showEmotePicker && (
           <View style={styles.emotePickerRow}>
             <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("كفو والله!", "👏")} style={styles.emoteChip}>

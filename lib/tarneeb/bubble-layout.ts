@@ -14,6 +14,17 @@ export function getBubbleMaxWidth(screenWidth: number, position: BubbleSeatPosit
 }
 
 /**
+ * عرض الفقاعة من طول النص بلا عتبات: تقدير 7.2px للحرف (ملاصق لمتوسط العربي
+ * الفعلي ~7px) + 12px حشوة + 17px للإيموجي، وأرضية 68px تتسع لأطول كلمة
+ * مفردة (~7 أحرف) فلا يعود تكديس كلمة-بسطر أبدًا، وسقف العرض الأقصى الذي
+ * تلتف عنده النصوص الطويلة كما قبل — فلا هوامش فارغة للجمل المتوسطة.
+ */
+export function estimateBubbleWidth(textLength: number, hasEmoji: boolean, maxWidth: number): number {
+  const estimated = Math.round(textLength * 7.2) + 12 + (hasEmoji ? 17 : 0);
+  return Math.min(maxWidth, Math.max(68, estimated));
+}
+
+/**
  * إزاحة أفقية تُبقي الفقاعة داخل الشاشة: تُحسب من الإحداثي الأيسر الفعلي
  * للفقاعة وعرضها المحدد. موجبة = حرّك لليمين، سالبة = لليسار.
  */

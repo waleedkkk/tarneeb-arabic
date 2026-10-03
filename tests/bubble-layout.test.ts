@@ -5,6 +5,7 @@ import { join } from "path";
 import {
   BUBBLE_SCREEN_MARGIN,
   clampBubbleShift,
+  estimateBubbleWidth,
   getBubbleMaxWidth,
   getBubbleTailLeft,
 } from "../lib/tarneeb/bubble-layout";
@@ -71,5 +72,25 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     const table = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
     expect(table).toContain("dismissReaction = useCallback(() => setActiveReaction(null), [])");
     expect(table).not.toContain("onDismissReaction={() => setActiveReaction(null)}");
+  });
+
+  it("عرض الفقاعة تقدير متصل بلا عتبة 12 حرفًا", () => {
+    // قصيرة: ملاصقة للنص
+    expect(estimateBubbleWidth(11, false, 187)).toBe(91);
+    // متوسطة (14 حرفًا): تقدير ضيق لا العرض الأقصى
+    expect(estimateBubbleWidth(14, true, 187)).toBe(130);
+    expect(estimateBubbleWidth(14, true, 187)).toBeLessThan(187);
+    // قصيرة جدًا: أرضية 68 لأطول كلمة مفردة
+    expect(estimateBubbleWidth(3, false, 187)).toBe(68);
+    // طويلة: تُقيَّد بالأقصى وتلتف كما قبل
+    expect(estimateBubbleWidth(40, false, 187)).toBe(187);
+  });
+
+  it("المكوّن يستخدم التقدير المتصل وفقاعة الذات في زاوية اللباد", () => {
+    const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
+    expect(content).toContain("estimateBubbleWidth");
+    expect(content).not.toContain("isShortPhrase");
+    // فقاعة الذات فوق اليد لا فوق الأوراق: زاوية اللباد السفلية-اليمنى
+    expect(content).toContain("bubbleBottom: {\n    bottom: 6,\n    right: 10,");
   });
 });
