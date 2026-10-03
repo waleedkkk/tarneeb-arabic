@@ -34,6 +34,15 @@ export function pickBottomSpotIndex(random: () => number = Math.random): number 
 }
 
 /**
+ * بقعة فقاعة الشريك (0=يسار الصورة، 1=يمينها) حتى لا تظهر كل مرة في نفس
+ * المكان. فوق الصورة شريط النقاط وتحتها أوراقه فالجانبان هما الفضاء السليم.
+ * يقبل مولّدًا عشوائيًا للحقن في الاختبارات.
+ */
+export function pickPartnerSpotIndex(random: () => number = Math.random): number {
+  return Math.min(1, Math.max(0, Math.floor(random() * 2)));
+}
+
+/**
  * إزاحة أفقية تُبقي الفقاعة داخل الشاشة: تُحسب من الإحداثي الأيسر الفعلي
  * للفقاعة وعرضها المحدد. موجبة = حرّك لليمين، سالبة = لليسار.
  */

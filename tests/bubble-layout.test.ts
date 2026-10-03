@@ -9,6 +9,7 @@ import {
   getBubbleMaxWidth,
   getBubbleTailLeft,
   pickBottomSpotIndex,
+  pickPartnerSpotIndex,
 } from "../lib/tarneeb/bubble-layout";
 
 describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", () => {
@@ -106,5 +107,25 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(pickBottomSpotIndex(() => 0.999)).toBe(3);
     expect(pickBottomSpotIndex(() => 1)).toBe(3);
     expect(pickBottomSpotIndex(() => -0.5)).toBe(0);
+  });
+
+  it("بقعة فقاعة الشريك: يمين الصورة أو يسارها", () => {
+    expect(pickPartnerSpotIndex(() => 0)).toBe(0);
+    expect(pickPartnerSpotIndex(() => 0.49)).toBe(0);
+    expect(pickPartnerSpotIndex(() => 0.5)).toBe(1);
+    expect(pickPartnerSpotIndex(() => 0.999)).toBe(1);
+    expect(pickPartnerSpotIndex(() => 1)).toBe(1);
+    expect(pickPartnerSpotIndex(() => -0.2)).toBe(0);
+  });
+
+  it("المكوّن يعكس فقاعة الشريك للجانب الآخر مع ذيل معكوس", () => {
+    const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
+    expect(content).toContain("pickPartnerSpotIndex");
+    expect(content).toContain("TOP_SPOTS");
+    expect(content).toContain("tailSideLeftOuter");
+    expect(content).toContain("tailSideLeftInner");
+    // الجانب الأيسر الأصلي باقٍ كما هو
+    expect(content).toContain("tailSideRightOuter");
+    expect(content).toContain("top: 8");
   });
 });

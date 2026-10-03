@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
-import { clampBubbleShift, estimateBubbleWidth, getBubbleMaxWidth, getBubbleTailLeft, pickBottomSpotIndex } from "@/lib/tarneeb/bubble-layout";
+import { clampBubbleShift, estimateBubbleWidth, getBubbleMaxWidth, getBubbleTailLeft, pickBottomSpotIndex, pickPartnerSpotIndex } from "@/lib/tarneeb/bubble-layout";
 import type { BubbleSeatPosition } from "@/lib/tarneeb/bubble-layout";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 
@@ -38,6 +38,7 @@ export const SpeechBubble = memo(function SpeechBubble({
   useEffect(() => {
     setShift(0);
     if (position === "bottom") setSpotIndex(pickBottomSpotIndex());
+    else if (position === "top") setSpotIndex(pickPartnerSpotIndex());
   }, [text, position]);
 
   const bubbleMaxWidth = getBubbleMaxWidth(screenWidth, position);
@@ -65,7 +66,7 @@ export const SpeechBubble = memo(function SpeechBubble({
 
   const positionStyle =
     position === "top"
-      ? styles.bubbleTop
+      ? TOP_SPOTS[spotIndex] ?? TOP_SPOTS[0]
       : position === "left"
       ? styles.bubbleLeft
       : position === "right"
@@ -87,6 +88,14 @@ export const SpeechBubble = memo(function SpeechBubble({
   // ليبدو مندمجًا بلا فاصل ذهبي داخل الفقاعة
   const sideTailLeft = Math.min(bubbleWidth - 2, Math.max(10, bubbleWidth - 2 - shift));
   const isSideTail = position === "top";
+  // الصندوق يمين الصورة: الذيل على الحافة اليسرى يشير يسارًا نحو الصورة،
+  // ويعوَّض عكس الإزاحة كما الأصلي ليبقى مشيرًا للمتكلم.
+  const isPartnerRight = position === "top" && spotIndex === 1;
+  const mirrorTailLeft = Math.max(-12, Math.min(2, -10 - shift));
+  const sideTailOuterStyle = isPartnerRight ? styles.tailSideLeftOuter : styles.tailSideRightOuter;
+  const sideTailInnerStyle = isPartnerRight ? styles.tailSideLeftInner : styles.tailSideRightInner;
+  const sideTailOuterLeft = isPartnerRight ? mirrorTailLeft : sideTailLeft;
+  const sideTailInnerLeft = isPartnerRight ? mirrorTailLeft + 2 : sideTailLeft - 2;
 
   return (
     <Animated.View
@@ -106,8 +115,8 @@ export const SpeechBubble = memo(function SpeechBubble({
         </Text>
         {isSideTail ? (
           <>
-            <View style={[styles.tailSideRightOuter, { left: sideTailLeft }]} />
-            <View style={[styles.tailSideRightInner, { left: sideTailLeft - 2 }]} />
+            <View style={[sideTailOuterStyle, { left: sideTailOuterLeft }]} />
+            <View style={[sideTailInnerStyle, { left: sideTailInnerLeft }]} />
           </>
         ) : (
           <>
@@ -124,12 +133,6 @@ const styles = StyleSheet.create({
   bubbleContainer: {
     position: "absolute",
     zIndex: 999,
-  },
-  bubbleTop: {
-    // بجانب صورة الشريك (زاوية فارغة فوق الطاولة) بدل التمدد فوق الأوراق
-    top: 8,
-    right: 64,
-    alignItems: "flex-start",
   },
   bubbleLeft: {
     // فوق صورة الخصم الأيسر، تفتح يمينًا نحو وسط الطاولة فلا تخرج من الشاشة
@@ -218,6 +221,32 @@ const styles = StyleSheet.create({
     borderBottomColor: "transparent",
     borderLeftColor: APP_COLORS.parchment,
   },
+  tailSideLeftOuter: {
+    position: "absolute",
+    top: "50%",
+    marginTop: -9,
+    width: 0,
+    height: 0,
+    borderTopWidth: 9,
+    borderBottomWidth: 9,
+    borderRightWidth: 12,
+    borderTopColor: "transparent",
+    borderBottomColor: "transparent",
+    borderRightColor: APP_COLORS.goldDeep,
+  },
+  tailSideLeftInner: {
+    position: "absolute",
+    top: "50%",
+    marginTop: -6.5,
+    width: 0,
+    height: 0,
+    borderTopWidth: 6.5,
+    borderBottomWidth: 6.5,
+    borderRightWidth: 8.5,
+    borderTopColor: "transparent",
+    borderBottomColor: "transparent",
+    borderRightColor: APP_COLORS.parchment,
+  },
 });
 
 /**
@@ -230,4 +259,14 @@ const BOTTOM_SPOTS: ViewStyle[] = [
   { bottom: 6, alignSelf: "center", marginLeft: 70 },
   { bottom: 6, alignSelf: "center", marginRight: 70 },
   { bottom: 6, left: 10 },
+];
+
+/**
+ * بقعتا فقاعة الشريك بجانب الصورة (تُختار واحدة عشوائيًا مع كل نص جديد):
+ * يسار الصورة (الموضع الأصلي) ويمينها. فوق الصورة شريط النقاط وتحتها
+ * أوراقه فلا فضاء سليم غير الجانبين.
+ */
+const TOP_SPOTS: ViewStyle[] = [
+  { top: 8, right: 64 },
+  { top: 8, left: 64 },
 ];
