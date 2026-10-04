@@ -1,5 +1,6 @@
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import { useCallback, useEffect, useMemo } from "react";
+import { replayPlayerSound } from "./sound-playback";
 import type { SoundProfile } from "./types";
 
 const shuffleSource = require("../../assets/sounds/card-shuffle.mp3");
@@ -11,13 +12,7 @@ const SOUND_VOLUME: Record<SoundProfile, number> = { "هادئة": 0.42, "متو
 
 function replay(player: ReturnType<typeof useAudioPlayer>, enabled: boolean, profile: SoundProfile) {
   if (!enabled) return;
-  try {
-    player.volume = SOUND_VOLUME[profile];
-    player.seekTo(0);
-    player.play();
-  } catch {
-    // يظل اللعب متاحًا إذا رفض الجهاز تشغيل الصوت أو قاطعه.
-  }
+  replayPlayerSound(player, SOUND_VOLUME[profile]);
 }
 
 export function useGameSounds(enabled: boolean, profile: SoundProfile) {
