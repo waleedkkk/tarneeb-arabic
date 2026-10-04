@@ -53,6 +53,10 @@ export interface RtcPeerConnectionLike {
   addIceCandidate(candidate: RtcIceCandidateLike): Promise<void>;
   close(): void;
   restartIce?: () => void;
+  /** للمصافحة اليدوية non-trickle: قراءة SDP الكامل بعد اكتمال الجمع. */
+  localDescription?: RtcSessionDescriptionLike | null;
+  iceGatheringState?: string;
+  onicegatheringstatechange?: (() => void) | null;
   onicecandidate: ((event: { candidate: RtcIceCandidateLike | null }) => void) | null;
   ondatachannel: ((event: { channel: RtcDataChannelLike }) => void) | null;
   onconnectionstatechange: (() => void) | null;

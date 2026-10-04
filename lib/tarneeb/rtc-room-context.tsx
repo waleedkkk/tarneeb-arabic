@@ -6,6 +6,8 @@ import { getCustomPersona } from "./personas";
 import { chooseRtcDescriptor, isShortCode, resolveShortCode, SHORT_CODE_REQUEST_TIMEOUT_MS } from "./network/short-code";
 import { recordDiagnostic } from "./diagnostics";
 import { createRtcRoomConnection, type RtcRoomConnection } from "./network/rtc-signaling-client";
+import { ManualRtcRoomTransport } from "./network/manual-rtc-transport";
+import { decodeManualRtcPayload } from "./network/manual-rtc-signaling";
 import { parseRoomDescriptor, RoomDescriptorSchema, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
 import { createRoomSession, type RoomSession } from "./network/room-session";
 import type { RoomRole } from "./network/protocol-v2";
@@ -33,6 +35,18 @@ export interface RtcRoomContextValue {
   startRtcMatch: () => void;
   setRtcVirtualPersona: (seat: Seat, personaId: AiPersonaId) => void;
   joinRtcRoomDescriptor: (descriptor: RoomDescriptor, name: string) => Promise<void>;
+  /** غرفة يدوية دون إنترنت (QR مزدوج): ينشئ المضيف رمز عرض. */
+  createManualRoom: (name: string) => Promise<void>;
+  /** الضيف: يقبل رمز العرض ويُخرج رمز الجواب للعرض. */
+  joinManualOffer: (offerText: string, name: string) => Promise<void>;
+  /** المضيف: يقبل رمز جواب الضيف لإتمام الاتصال. */
+  acceptManualAnswer: (answerText: string) => Promise<void>;
+  /** المضيف: رمز عرض جديد للضيف التالي دون قطع المتصلين. */
+  refreshManualOffer: () => Promise<void>;
+  /** رمز العرض اليدوي المعروض حاليًا (null خارج المسار اليدوي). */
+  manualOfferPayload: string | null;
+  /** رمز الجواب اليدوي المعروض حاليًا (null خارج المسار اليدوي). */
+  manualAnswerPayload: string | null;
   /** رمز الدعوة الرقمي لغرفة RTC المُنشأة هنا (null للضيف أو المولدة محليًا). */
   rtcJoinCode: string | null;
   /** اختيار الشريك لهذا الجهاز: مخصص (من الإعدادات) أو عشوائي — الافتراضي عشوائي. */
@@ -163,6 +177,9 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const rtcCustomPartnerName = getCustomPersona(game.settings.activePartnerId)?.name ?? null;
   const [rtcJoinCode, setRtcJoinCode] = useState<string | null>(null);
   const connectionRef = useRef<RtcRoomConnection | null>(null);
+  const manualTransportRef = useRef<ManualRtcRoomTransport | null>(null);
+  const [manualOfferPayload, setManualOfferPayload] = useState<string | null>(null);
+  const [manualAnswerPayload, setManualAnswerPayload] = useState<string | null>(null);
   const sessionRef = useRef<RoomSession | null>(null);
   const leavingRef = useRef(false);
 
@@ -178,8 +195,10 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     leavingRef.current = true;
     sessionRef.current?.close();
     connectionRef.current?.close();
+    manualTransportRef.current?.close();
     sessionRef.current = null;
     connectionRef.current = null;
+    manualTransportRef.current = null;
   }, []);
 
   const setTransportStatus = useCallback((nextStatus: RoomTransportStatus) => {
@@ -362,10 +381,171 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     await connectDescriptor(parsed.descriptor, "guest", name);
   }, [connectDescriptor]);
 
+  /**
+   * يربط جلسة فوق النقل اليدوي — مرآة توصيل connectDescriptor للمسار الخلفي،
+   * دون مساسه. رسائل الحالة هنا بلا ذكر خادم (لا يوجد خادم أصلًا).
+   */
+  const attachManualSession = useCallback(async (
+    transport: ManualRtcRoomTransport,
+    nextRole: RoomRole,
+    name: string,
+    peerId: string,
+    nextRoomId: string,
+    beforeConnect?: () => Promise<void>,
+  ) => {
+    const session = createRoomSession({
+      roomId: nextRoomId,
+      peerId,
+      role: nextRole,
+      playerName: name.trim() || (nextRole === "host" ? "المضيف" : "لاعب"),
+      transport,
+      onMembersChange: (nextMembers) => {
+        setMembers(nextMembers);
+        if (nextRole === "guest" && canStartFlexibleRoom(nextMembers)) setStatus("ready");
+      },
+      onStateChange: (nextState) => {
+        setLocalSeat(session.localPlayerSeat);
+        game.applyNetworkState(nextState, false);
+      },
+      onStatusChange: (nextStatus) => {
+        if (nextStatus === "active") {
+          setStatus("playing");
+          setStatusMessage(statusText("playing"));
+        } else if (!leavingRef.current) {
+          setStatus("error");
+          setStatusMessage("انتهت جلسة الغرفة.");
+        }
+      },
+      onTransportStatusChange: (nextStatus) => {
+        if (nextStatus === "connected") {
+          setStatus("joining");
+          setStatusMessage(nextRole === "host" ? "القناة المباشرة جاهزة — بانتظار انضمام الضيوف." : "القناة المباشرة جاهزة.");
+          return;
+        }
+        setTransportStatus(nextStatus);
+      },
+      onError: (message) => {
+        if (!leavingRef.current) setConnectionError(message === "HOST_CLOSED" ? "HOST_CLOSED" : "SESSION_ERROR", message);
+      },
+    });
+    manualTransportRef.current = transport;
+    sessionRef.current = session;
+    setLocalSeat(session.localPlayerSeat);
+    setMembers(session.currentMembers);
+    await session.connect(beforeConnect);
+  }, [game, setTransportStatus]);
+
+  const createManualRoom = useCallback(async (name: string) => {
+    if (!support.supported) {
+      setError(support.message ?? "المتصفح لا يدعم WebRTC الآمن.");
+      setStatus("error");
+      setStatusMessage(support.message ?? "المتصفح لا يدعم WebRTC الآمن.");
+      return;
+    }
+    closeConnection();
+    leavingRef.current = false;
+    setError(null);
+    setManualOfferPayload(null);
+    setManualAnswerPayload(null);
+    setRtcPartnerChoiceState("random");
+    setRtcJoinCode(null);
+    setRole("host");
+    setStatus("hosting");
+    setStatusMessage("جارٍ إنشاء رمز الدعوة دون إنترنت.");
+    const roomId = randomToken(24);
+    const secret = randomToken(32);
+    const peerId = randomToken(16);
+    setRoomId(roomId);
+    try {
+      const transport = new ManualRtcRoomTransport({ roomId, peerId, role: "host", secret });
+      await attachManualSession(transport, "host", name, peerId, roomId);
+      const offer = await transport.createOfferPayload();
+      setManualOfferPayload(offer);
+      setStatusMessage("امسح الضيف رمز الدعوة، ثم امسح جوابه من جهازك للدخول.");
+    } catch (cause) {
+      if (!leavingRef.current) setConnectionError("MANUAL_ROOM_ERROR", cause instanceof Error ? cause.message : "تعذر إنشاء الغرفة اليدوية.");
+    }
+  }, [attachManualSession, closeConnection, setConnectionError, support.message, support.supported]);
+
+  const joinManualOffer = useCallback(async (offerText: string, name: string) => {
+    if (!support.supported) {
+      setError(support.message ?? "المتصفح لا يدعم WebRTC الآمن.");
+      setStatus("error");
+      setStatusMessage(support.message ?? "المتصفح لا يدعم WebRTC الآمن.");
+      return;
+    }
+    let offer;
+    try {
+      offer = decodeManualRtcPayload(offerText);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "رمز الدعوة غير صالح.";
+      setError(message);
+      setStatus("error");
+      setStatusMessage(message);
+      return;
+    }
+    if (offer.kind !== "offer") {
+      setError("الرمز ليس عرض دعوة — امسح رمز العرض من جهاز المضيف.");
+      setStatus("error");
+      setStatusMessage("الرمز ليس عرض دعوة.");
+      return;
+    }
+    closeConnection();
+    leavingRef.current = false;
+    setError(null);
+    setManualOfferPayload(null);
+    setManualAnswerPayload(null);
+    setRtcPartnerChoiceState("random");
+    setRtcJoinCode(null);
+    setRole("guest");
+    setStatus("joining");
+    setStatusMessage("جارٍ تجهيز رمز الجواب دون إنترنت.");
+    setRoomId(offer.roomId);
+    const peerId = randomToken(16);
+    try {
+      const transport = new ManualRtcRoomTransport({ roomId: offer.roomId, peerId, role: "guest", secret: offer.secret });
+      await attachManualSession(transport, "guest", name, peerId, offer.roomId, async () => {
+        const answer = await transport.acceptOfferPayload(offerText);
+        setManualAnswerPayload(answer);
+        setStatusMessage("اعرض رمز الجواب على المضيف ليمسحه للدخول.");
+      });
+    } catch (cause) {
+      if (!leavingRef.current) setConnectionError("MANUAL_ROOM_ERROR", cause instanceof Error ? cause.message : "تعذر الانضمام اليدوي.");
+    }
+  }, [attachManualSession, closeConnection, setConnectionError, support.message, support.supported]);
+
+  const acceptManualAnswer = useCallback(async (answerText: string) => {    const transport = manualTransportRef.current;
+    if (!transport || transport.role !== "host") {
+      setError("لا عرض معلق — أنشئ رمز دعوة أولًا.");
+      setStatus("error");
+      return;
+    }
+    try {
+      await transport.acceptAnswerPayload(answerText);
+      setStatusMessage("تم قبول الجواب — بانتظار فتح القناة المباشرة.");
+    } catch (cause) {
+      if (!leavingRef.current) setConnectionError("MANUAL_ROOM_ERROR", cause instanceof Error ? cause.message : "تعذر قبول الجواب.");
+    }
+  }, [setConnectionError]);
+
+  const refreshManualOffer = useCallback(async () => {
+    const transport = manualTransportRef.current;
+    if (!transport || transport.role !== "host") return;
+    try {
+      const offer = await transport.createOfferPayload();
+      setManualOfferPayload(offer);
+      setStatusMessage("رمز جديد جاهز — ليمسحه الضيف التالي ثم تمسح جوابه.");
+    } catch (cause) {
+      if (!leavingRef.current) setConnectionError("MANUAL_ROOM_ERROR", cause instanceof Error ? cause.message : "تعذر إنشاء رمز جديد.");
+    }
+  }, [setConnectionError]);
+
   const leaveRtcRoom = useCallback(async () => {
     closeConnection();
     setRtcPartnerChoiceState("random");
     setRtcJoinCode(null);
+    setManualOfferPayload(null);
+    setManualAnswerPayload(null);
     setRole(null);
     setLocalSeat(0);
     setRoomId(null);
@@ -440,6 +620,12 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     isActive: role !== null && status !== "idle" && status !== "error",
     createRtcRoom,
     joinRtcRoom,
+    createManualRoom,
+    joinManualOffer,
+    acceptManualAnswer,
+    refreshManualOffer,
+    manualOfferPayload,
+    manualAnswerPayload,
     leaveRtcRoom,
     startRtcMatch,
     setRtcVirtualPersona,
@@ -453,7 +639,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     requestCard,
     requestNextTrick,
     requestNextRound,
-  }), [createRtcRoom, error, joinRtcRoom, joinRtcRoomDescriptor, leaveRtcRoom, localSeat, members, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump,     role, roomId, roomQrData, rtcCustomPartnerName, rtcJoinCode, rtcPartnerChoice, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
+  }), [acceptManualAnswer, createManualRoom, createRtcRoom, error, joinManualOffer, joinRtcRoom, joinRtcRoomDescriptor, leaveRtcRoom, localSeat, manualAnswerPayload, manualOfferPayload, members, refreshManualOffer, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomId, roomQrData, rtcCustomPartnerName, rtcJoinCode, rtcPartnerChoice, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
 
   return <RtcRoomContext.Provider value={value}>{children}</RtcRoomContext.Provider>;
 }
