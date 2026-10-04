@@ -1,4 +1,5 @@
-import { readFileSync, statSync } from "fs";
+import { execFileSync } from "child_process";
+import { readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
 
@@ -26,5 +27,26 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
     expect(width).toBe(1024);
     expect(height).toBe(1024);
     expect(statSync(join(process.cwd(), file)).size).toBeLessThanOrEqual(1.1 * 1024 * 1024);
+  });
+
+  it("الأفاتار ≤160px (ضعف أكبر عرض 76) ومجموعها ≤200KB", () => {
+    const dir = join(process.cwd(), "assets/images/avatars");
+    const files = readdirSync(dir).filter((name) => name.endsWith(".jpg"));
+    expect(files.length).toBeGreaterThan(0);
+    let total = 0;
+    for (const name of files) {
+      const file = join(dir, name);
+      const [width, height] = execFileSync(
+        "ffprobe",
+        ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file],
+        { encoding: "utf8" },
+      )
+        .trim()
+        .split(",")
+        .map(Number);
+      expect(Math.max(width, height), name).toBeLessThanOrEqual(160);
+      total += statSync(file).size;
+    }
+    expect(total).toBeLessThanOrEqual(200 * 1024);
   });
 });
