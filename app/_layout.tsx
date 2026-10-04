@@ -15,12 +15,10 @@ import { DiagnosticErrorBoundary } from "@/components/diagnostic-error-boundary"
 import { installGlobalDiagnosticHandler } from "@/lib/tarneeb/diagnostics";
 import "@/lib/_core/nativewind-pressable";
 import * as SplashScreen from "expo-splash-screen";
-import {
-  useFonts,
-  NotoSansArabic_400Regular,
-  NotoSansArabic_700Bold,
-  NotoSansArabic_800ExtraBold,
-} from "@expo-google-fonts/noto-sans-arabic";
+import { useFonts } from "expo-font";
+import { NotoSansArabic_400Regular } from "@expo-google-fonts/noto-sans-arabic/400Regular";
+import { NotoSansArabic_700Bold } from "@expo-google-fonts/noto-sans-arabic/700Bold";
+import { NotoSansArabic_800ExtraBold } from "@expo-google-fonts/noto-sans-arabic/800ExtraBold";
 import { loadStoredSettings } from "@/lib/tarneeb/storage";
 import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 
@@ -37,11 +35,8 @@ export default function RootLayout() {
     NotoSansArabic_700Bold,
     NotoSansArabic_800ExtraBold,
     IBMPlexSansArabic_400Regular: require("../assets/fonts/IBMPlexSansArabic_400Regular.ttf"),
-    IBMPlexSansArabic_500Medium: require("../assets/fonts/IBMPlexSansArabic_500Medium.ttf"),
     IBMPlexSansArabic_700Bold: require("../assets/fonts/IBMPlexSansArabic_700Bold.ttf"),
-    Cairo_700Bold: require("../assets/fonts/Cairo_700Bold.ttf"),
     Cairo_800ExtraBold: require("../assets/fonts/Cairo_800ExtraBold.ttf"),
-    Cairo_900Black: require("../assets/fonts/Cairo_900Black.ttf"),
   });
   const [storedFontTheme, setStoredFontTheme] = useState<AppFontTheme | null>(null);
   useEffect(() => {
