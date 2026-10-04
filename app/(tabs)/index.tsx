@@ -545,7 +545,7 @@ function RoundHeader({ round, label, action }: { round: number; label: string; a
 
 function ScoreBlock({ label, score, change }: { label: string; score: number; change: number }) {
   const formattedChange = formatScoreChange(change);
-  return <View style={styles.scoreBlock}><Text style={styles.scoreBlockLabel}>{label}</Text><Text style={styles.scoreBlockValue}>{score}</Text>{formattedChange !== null && <Text style={[styles.scoreChange, change < 0 && styles.negativeChange]}>{formattedChange}</Text>}</View>;
+  return <View style={styles.scoreBlock}><Text style={styles.scoreBlockLabel}>{label}</Text><Text style={styles.scoreBlockValue}>{score}</Text>{formattedChange !== null ? <Text style={[styles.scoreChange, change < 0 && styles.negativeChange]}>{formattedChange}</Text> : <Text style={[styles.scoreChange, styles.hiddenChange]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>{"\u00A0"}</Text>}</View>;
 }
 
 function PrimaryButton({ label, onPress, large = false }: { label: string; onPress: () => void; large?: boolean }) {
@@ -726,6 +726,7 @@ const styles = StyleSheet.create({
   scoreBlockLabel: { color: APP_COLORS.mint, fontSize: 13, writingDirection: "rtl" },
   scoreBlockValue: { color: APP_COLORS.cream, fontSize: 39, fontWeight: "900", marginTop: 2 },
   scoreChange: { color: "#6EE7B7", fontSize: 14, fontWeight: "800" },
+  hiddenChange: { opacity: 0 },
   negativeChange: { color: APP_COLORS.dangerSoft },
   scoreDivider: { width: 1, height: 70, backgroundColor: "rgba(255,248,231,0.2)" },
   exitButton: { padding: 12, marginTop: 12 },
