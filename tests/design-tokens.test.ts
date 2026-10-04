@@ -60,7 +60,7 @@ describe("نظام التصميم المركزي", () => {
 
   it("الخط العربي المدمج يُحمّل عند الإقلاع مع بوابة لا تعلق", () => {
     const layout = source("app/_layout.tsx");
-    expect(layout).toContain("NotoSansArabic_700Bold");
+    expect(layout).toContain("THEME_FONT_FILES");
     expect(layout).toContain("preventAutoHideAsync");
     expect(layout).toContain("hideAsync");
   });

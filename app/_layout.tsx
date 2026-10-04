@@ -15,12 +15,10 @@ import { DiagnosticErrorBoundary } from "@/components/diagnostic-error-boundary"
 import { installGlobalDiagnosticHandler } from "@/lib/tarneeb/diagnostics";
 import "@/lib/_core/nativewind-pressable";
 import * as SplashScreen from "expo-splash-screen";
-import { useFonts } from "expo-font";
-import { NotoSansArabic_400Regular } from "@expo-google-fonts/noto-sans-arabic/400Regular";
-import { NotoSansArabic_700Bold } from "@expo-google-fonts/noto-sans-arabic/700Bold";
-import { NotoSansArabic_800ExtraBold } from "@expo-google-fonts/noto-sans-arabic/800ExtraBold";
+import { loadAsync as loadThemeFontsAsync } from "expo-font";
 import { loadStoredSettings } from "@/lib/tarneeb/storage";
 import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/tarneeb/font-theme";
+import { THEME_FONT_FILES } from "@/lib/tarneeb/theme-font-files";
 
 // تفعيل RTL على مستوى native فور تحميل الملف، قبل أي رندر.
 // في APK يأخذ React Native الاتجاه من I18nManager لا من dir="rtl" في الويب.
@@ -30,28 +28,24 @@ installGlobalDiagnosticHandler();
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
-    NotoSansArabic_400Regular,
-    NotoSansArabic_700Bold,
-    NotoSansArabic_800ExtraBold,
-    IBMPlexSansArabic_400Regular: require("../assets/fonts/IBMPlexSansArabic_400Regular.ttf"),
-    IBMPlexSansArabic_700Bold: require("../assets/fonts/IBMPlexSansArabic_700Bold.ttf"),
-    Cairo_800ExtraBold: require("../assets/fonts/Cairo_800ExtraBold.ttf"),
-  });
+  // تُحمَّل خطوط الثيمة النشطة فقط (لا الكل): التبديل من الإعدادات يعيد
+  // التشغيل فيحمّل الجديد. الفشل يكمل بخط النظام ولا يعلق البداية أبدًا.
   const [storedFontTheme, setStoredFontTheme] = useState<AppFontTheme | null>(null);
+  const [themeFontsReady, setThemeFontsReady] = useState(false);
   useEffect(() => {
     let mounted = true;
     void loadStoredSettings()
-      .then((stored) => {
-        if (!mounted) return;
-        const theme = resolveAppFontTheme(stored?.fontTheme);
+      .then((stored) => resolveAppFontTheme(stored?.fontTheme))
+      .catch(() => "plex-cairo" as const)
+      .then(async (theme) => {
         setAppFontTheme(theme);
-        setStoredFontTheme(theme);
-      })
-      .catch(() => {
-        if (!mounted) return;
-        setAppFontTheme("plex-cairo");
-        setStoredFontTheme("plex-cairo");
+        if (mounted) setStoredFontTheme(theme);
+        try {
+          await loadThemeFontsAsync(THEME_FONT_FILES[theme]);
+        } catch {
+          // مثل fontError سابقًا: نكمل بخط النظام
+        }
+        if (mounted) setThemeFontsReady(true);
       });
     return () => {
       mounted = false;
@@ -64,11 +58,11 @@ export default function RootLayout() {
     setWebMounted(true);
   }, []);
   useEffect(() => {
-    // عند الفشل نكمل بخط النظام حتى لا تعلق الشاشة أبدًا.
-    if (fontsLoaded || fontError) {
+    // عند فشل الخطوط نكمل بخط النظام حتى لا تعلق الشاشة أبدًا.
+    if (themeFontsReady) {
       void SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [fontsLoaded, fontError]);
+  }, [themeFontsReady]);
   // عند أول تشغيل بعد التثبيت أو بعد تفعيل RTL: إعادة تشغيل كاملة
   // لأن علم forceRTL يُقرأ مرة واحدة عند إنشاء Activity في Android.
   useEffect(() => {
@@ -90,7 +84,7 @@ export default function RootLayout() {
     }
     return undefined;
   }, []);
-  if (!storedFontTheme || (!fontsLoaded && !fontError) || !resolveWebMountGate(Platform.OS, webMounted)) return null;
+  if (!storedFontTheme || !themeFontsReady || !resolveWebMountGate(Platform.OS, webMounted)) return null;
   return (
     <GestureHandlerRootView style={styles.gestureRoot}>
       <DiagnosticErrorBoundary><SafeAreaProvider>

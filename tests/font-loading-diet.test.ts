@@ -3,30 +3,27 @@ import { join } from "path";
 import { describe, expect, it } from "vitest";
 
 /**
- * حمية خطوط الإقلاع: الاستيراد من مسارات الأوزان (لا جذر الحزمة الذي يجر
- * الأوزان التسعة كلها)، وبلا أوزان ميتة لا theme يستخدمها (Plex500 و
- * Cairo700/900) — كلها تُحمَل قبل اختفاء البداية فتحجب الرسم.
+ * حمية خطوط الإقلاع (بعد P1: الملفات في font-theme.ts والتحميل للثيمة النشطة):
+ * لا استيراد خطوط في _layout إطلاقًا، وبلا أوزان ميتة في أي مكان يُحمَّل.
  */
-const layout = () => readFileSync(join(process.cwd(), "app/_layout.tsx"), "utf8");
+const layoutSrc = () => readFileSync(join(process.cwd(), "app/_layout.tsx"), "utf8");
+const themeSrc = () => readFileSync(join(process.cwd(), "lib/tarneeb/font-theme.ts"), "utf8");
 
 describe("حمية خطوط الإقلاع", () => {
-  it("Noto من مسارات الأوزان لا من جذر الحزمة", () => {
-    const src = layout();
-    expect(src).toContain('"@expo-google-fonts/noto-sans-arabic/400Regular"');
-    expect(src).toContain('"@expo-google-fonts/noto-sans-arabic/700Bold"');
-    expect(src).toContain('"@expo-google-fonts/noto-sans-arabic/800ExtraBold"');
-    expect(src).not.toContain('from "@expo-google-fonts/noto-sans-arabic"');
+  it("لا ملفات خطوط مستوردة في _layout (الخريطة في font-theme)", () => {
+    expect(layoutSrc()).not.toContain("noto-sans-arabic");
+    expect(layoutSrc()).not.toContain('require("../assets/fonts/');
   });
 
-  it("بلا أوزان ميتة في useFonts", () => {
-    const src = layout();
+  it("بلا أوزان ميتة في خريطة الملفات", () => {
+    const src = themeSrc();
     expect(src).not.toContain("500Medium");
     expect(src).not.toContain("Cairo_700Bold");
     expect(src).not.toContain("Cairo_900Black");
   });
 
-  it("العائلات الست المستخدمة فعليًا ما زالت تُحمَل", () => {
-    const src = layout();
+  it("العائلات الست المستخدمة فعليًا موجودة في الخريطة", () => {
+    const src = themeSrc();
     for (const family of [
       "IBMPlexSansArabic_400Regular",
       "IBMPlexSansArabic_700Bold",
