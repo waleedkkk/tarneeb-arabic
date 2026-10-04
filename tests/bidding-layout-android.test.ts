@@ -67,7 +67,7 @@ describe("Android SafeArea layout for bidding screens", () => {
     expect(src).toContain('<ScrollView style={styles.formScroll} contentContainerStyle={[styles.trumpContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>');
     expect(src).toContain('<ScrollView style={styles.formScroll} contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>');
     expect(src).toContain('formScroll: { flex: 1 }');
-    expect(src).toContain('scrollContent: { flexGrow: 1, padding: 20, paddingBottom: 34 }');
+    expect(src).toContain('scrollContent: { flexGrow: 1, padding: 10, paddingBottom: 34 }');
     expect(src).toContain('resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 }');
   });
 

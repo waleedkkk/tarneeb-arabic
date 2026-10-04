@@ -611,7 +611,9 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.45 },
   formScroll: { flex: 1 },
-  scrollContent: { flexGrow: 1, padding: 20, paddingBottom: 34 },
+  // حشوة 10 (لا 20): عرض المحتوى يتسع لمروحة 13 ورقة داخل حد الإطار
+  // (انظر tests/bidding-frame-fit — أي توسيع يكسر الملاءمة ويفشل الاختبار).
+  scrollContent: { flexGrow: 1, padding: 10, paddingBottom: 34 },
   roundHeader: { flexDirection: arabicRow(), justifyContent: "space-between", alignItems: "center", marginBottom: 24 },
   roundBrand: { color: APP_COLORS.gold, fontSize: 25, fontWeight: "900", writingDirection: "rtl" },
   roundNumber: { color: APP_COLORS.cream, textAlign: "right", fontWeight: "800", writingDirection: "rtl" },
