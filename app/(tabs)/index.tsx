@@ -20,6 +20,7 @@ import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLi
 import { getBidGridLayout, getStrengthColumns, getSuitButtonSize } from "@/lib/tarneeb/responsive-layout";
 import { getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
+import { formatScoreChange } from "@/lib/tarneeb/score-display";
 import { FINAL_TRICK_ADVANCE_MS, STANDARD_TRICK_ADVANCE_MS, isFinalTrickCompleted } from "@/lib/tarneeb/trick-advance";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
@@ -543,7 +544,8 @@ function RoundHeader({ round, label, action }: { round: number; label: string; a
 }
 
 function ScoreBlock({ label, score, change }: { label: string; score: number; change: number }) {
-  return <View style={styles.scoreBlock}><Text style={styles.scoreBlockLabel}>{label}</Text><Text style={styles.scoreBlockValue}>{score}</Text><Text style={[styles.scoreChange, change < 0 && styles.negativeChange]}>{change > 0 ? `+${change}` : change}</Text></View>;
+  const formattedChange = formatScoreChange(change);
+  return <View style={styles.scoreBlock}><Text style={styles.scoreBlockLabel}>{label}</Text><Text style={styles.scoreBlockValue}>{score}</Text>{formattedChange !== null && <Text style={[styles.scoreChange, change < 0 && styles.negativeChange]}>{formattedChange}</Text>}</View>;
 }
 
 function PrimaryButton({ label, onPress, large = false }: { label: string; onPress: () => void; large?: boolean }) {
