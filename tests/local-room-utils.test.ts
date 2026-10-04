@@ -1,5 +1,5 @@
 import { createHomeState, createNetworkRound } from "../lib/tarneeb/engine";
-import { generateNumericRoomCode, LOCAL_ROOM_JOIN_TIMEOUT_MS, normalizeRoomCodeInput, parseRoomQrData, resolveRoomInput, roomConnectionCountdownCopy, roomDetailsToQrData, shouldPromptProfileSave, stateForViewer, validateRoomQrData } from "../lib/tarneeb/local-room-utils";
+import { generateNumericRoomCode, LOCAL_ROOM_JOIN_TIMEOUT_MS, normalizeRoomCodeInput, parseManualRoomDetails, parseRoomQrData, resolveRoomInput, roomConnectionCountdownCopy, roomDetailsToQrData, shouldPromptProfileSave, stateForViewer, validateRoomQrData } from "../lib/tarneeb/local-room-utils";
 import { describe, expect, it } from "vitest";
 
 describe("الغرفة المحلية", () => {
@@ -101,5 +101,18 @@ describe("الغرفة المحلية", () => {
     expect(shouldPromptProfileSave("أحمد", "سارة")).toBe(false);
     expect(shouldPromptProfileSave(null, "")).toBe(false);
     expect(shouldPromptProfileSave(null, "   ")).toBe(false);
+  });
+
+  it("الإدخال اليدوي الكامل (IP ومنفذ ورمز ومفتاح) يتصل دون إنترنت", () => {
+    const parsed = parseManualRoomDetails({ host: "192.168.1.21", port: "42872", roomId: "045821", key: "a3F9xQ2mZ7tY1wE5r" });
+    expect(parsed.message).toBeNull();
+    expect(parsed.details).toEqual({ host: "192.168.1.21", port: 42872, roomId: "045821", key: "a3F9xQ2mZ7tY1wE5r" });
+  });
+
+  it("الإدخال اليدوي يرفض المضيف والمنفذ والمفتاح الفاسد برسائل عربية", () => {
+    expect(parseManualRoomDetails({ host: "999.1.1.1", port: "42872", roomId: "045821", key: "k".repeat(16) }).message).toContain("عنوان شبكة");
+    expect(parseManualRoomDetails({ host: "192.168.1.21", port: "80", roomId: "045821", key: "k".repeat(16) }).message).toContain("منفذ");
+    expect(parseManualRoomDetails({ host: "192.168.1.21", port: "42872", roomId: "", key: "k".repeat(16) }).message).toContain("ناقص");
+    expect(parseManualRoomDetails({ host: "192.168.1.21", port: "42872", roomId: "045821", key: "  " }).message).toContain("ناقص");
   });
 });

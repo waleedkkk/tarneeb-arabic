@@ -104,14 +104,47 @@ export function validateRoomQrData(value: string): RoomQrValidation {
   if (!normalized) return { details: null, message: "ضع رمز الغرفة أو امسحه من جهاز المضيف أولًا." };
   if (!normalized.startsWith("tarneeb://local?")) return { details: null, message: "هذا ليس رمز غرفة طرنيب. امسح رمز QR المعروض على جهاز المضيف." };
   const parameters = new URLSearchParams(normalized.slice("tarneeb://local?".length));
-  const host = parameters.get("host")?.trim() ?? "";
-  const port = Number(parameters.get("port"));
-  const roomId = parameters.get("room")?.trim() ?? "";
-  const key = parameters.get("key")?.trim() ?? "";
+  const fieldError = validateRoomDetailsFields(
+    parameters.get("host")?.trim() ?? "",
+    Number(parameters.get("port")),
+    parameters.get("room")?.trim() ?? "",
+    parameters.get("key")?.trim() ?? "",
+  );
+  if (fieldError) return { details: null, message: fieldError };
+  return {
+    details: {
+      host: parameters.get("host")?.trim() ?? "",
+      port: Number(parameters.get("port")),
+      roomId: parameters.get("room")?.trim() ?? "",
+      key: parameters.get("key")?.trim() ?? "",
+    },
+    message: null,
+  };
+}
+
+/**
+ * تحقق مشترك من حقول الاتصال الأربعة (QR والإدخال اليدوي بنفس القواعد حرفيًا).
+ * يعيد رسالة الخطأ العربية أو null عند السلامة.
+ */
+function validateRoomDetailsFields(host: string, port: number, roomId: string, key: string): string | null {
   const validIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) && host.split(".").every((part) => Number(part) <= 255);
-  if (!validIpv4) return { details: null, message: "رمز الغرفة لا يحتوي على عنوان شبكة محلية صالح." };
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) return { details: null, message: "رمز الغرفة يحتوي على منفذ اتصال غير صالح." };
-  if (!roomId || !key) return { details: null, message: "رمز الغرفة ناقص. اطلب من المضيف عرض رمز جديد." };
+  if (!validIpv4) return "رمز الغرفة لا يحتوي على عنوان شبكة محلية صالح.";
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return "رمز الغرفة يحتوي على منفذ اتصال غير صالح.";
+  if (!roomId || !key) return "رمز الغرفة ناقص. اطلب من المضيف عرض رمز جديد.";
+  return null;
+}
+
+/**
+ * الإدخال اليدوي لبيانات الغرفة (IP + منفذ + رمز + مفتاح) — يعمل دون إنترنت
+ * تمامًا: تحقق محلي خالص ثم نفس كائن الاتصال الذي ينتجه QR.
+ */
+export function parseManualRoomDetails(input: { host: string; port: string; roomId: string; key: string }): RoomQrValidation {
+  const host = input.host.trim();
+  const port = Number(input.port.trim());
+  const roomId = input.roomId.trim();
+  const key = input.key.trim();
+  const fieldError = validateRoomDetailsFields(host, port, roomId, key);
+  if (fieldError) return { details: null, message: fieldError };
   return { details: { host, port, roomId, key }, message: null };
 }
 
