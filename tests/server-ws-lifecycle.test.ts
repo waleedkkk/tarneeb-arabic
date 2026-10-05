@@ -46,7 +46,9 @@ async function createHarness(): Promise<{
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as AddressInfo).port;
-  const transport = new WsTransport(server, rooms, matches);
+  // نافذة محدد معدل واسعة (٦٠ ثانية) حتى تتراكم رسائل الاختبار في نافذة
+  // واحدة مهما تأخرت معالجة CI — فالاختبار يثبت الحدود (عدد الرسائل) لا الزمن.
+  const transport = new WsTransport(server, rooms, matches, "/ws", { windowMs: 60_000 });
   transports.push(transport);
   servers.push(server);
   return { rooms, matches, transport, port };
@@ -56,6 +58,8 @@ function createClient(port: number): Promise<TestClient> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     const client: TestClient = { ws, log: [], closed: false };
+    // مؤقت اتصال يُمسح عند الفتح أو الخطأ — لا يبقى مؤقت مرفوض مسرّبًا.
+    const timeout = setTimeout(() => reject(new Error("connect timeout")), 3000);
     ws.on("message", (data) => {
       try {
         client.log.push(JSON.parse(data.toString()));
@@ -67,11 +71,14 @@ function createClient(port: number): Promise<TestClient> {
       client.closed = true;
     });
     ws.on("open", () => {
+      clearTimeout(timeout);
       clients.push(client);
       resolve(client);
     });
-    ws.on("error", () => reject(new Error("connect failed")));
-    setTimeout(() => reject(new Error("connect timeout")), 3000);
+    ws.on("error", () => {
+      clearTimeout(timeout);
+      reject(new Error("connect failed"));
+    });
   });
 }
 

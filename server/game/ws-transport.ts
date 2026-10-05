@@ -15,7 +15,7 @@ import type { IncomingMessage, Server } from "http";
 import type { Duplex } from "stream";
 import { RoomManager } from "./room-manager";
 import { MatchManager } from "./match-manager";
-import { WsRateLimiter } from "./ws-rate-limiter";
+import { WsRateLimiter, type RateLimiterOptions } from "./ws-rate-limiter";
 import {
   normalizeClientMessage,
   PROTOCOL_VERSION,
@@ -79,15 +79,17 @@ export class WsTransport {
   /** Heartbeat interval handle */
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 
-  /** Per-socket rate limiter: max 30 messages/second */
-  private readonly rateLimiter = new WsRateLimiter({ windowMs: 1_000, maxMessages: 30 });
+  /** Per-socket rate limiter: max 30 messages/second (injectable so tests can widen the window and stay deterministic) */
+  private readonly rateLimiter: WsRateLimiter;
 
   constructor(
     httpServer: Server,
     rooms: RoomManager,
     matches: MatchManager,
     path = "/ws",
+    rateLimiterOptions?: RateLimiterOptions,
   ) {
+    this.rateLimiter = new WsRateLimiter({ windowMs: 1_000, maxMessages: 30, ...rateLimiterOptions });
     this.rooms = rooms;
     this.matches = matches;
     this.httpServer = httpServer;

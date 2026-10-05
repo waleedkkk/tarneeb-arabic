@@ -101,3 +101,46 @@ describe("WsRateLimiter", () => {
     limiter.destroy();
   });
 });
+
+describe("WsRateLimiter — checkScoped (حدود متعددة كما في الإنتاج)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("يفرض حدًا مختلفًا لكل مفتاح ويسجل المخالفة على المتجاوز فقط", () => {
+    const limiter = new WsRateLimiter({ windowMs: 1000 });
+    const entries = [
+      { key: "socket:a", maxMessages: 2 },
+      { key: "ip:1.2.3.4", maxMessages: 100 },
+    ];
+
+    expect(limiter.checkScoped(entries)).toBe(true);
+    expect(limiter.checkScoped(entries)).toBe(true);
+    expect(limiter.checkScoped(entries)).toBe(false); // socket:a تجاوز 2
+
+    expect(limiter.violations("socket:a")).toBe(1);
+    expect(limiter.violations("ip:1.2.3.4")).toBe(0);
+
+    limiter.destroy();
+  });
+
+  it("ينجح فقط إذا نجحت كل المفاتيح معًا", () => {
+    const limiter = new WsRateLimiter({ windowMs: 1000 });
+    const tight = [
+      { key: "socket:a", maxMessages: 1 },
+      { key: "ip:1.2.3.4", maxMessages: 100 },
+    ];
+
+    expect(limiter.checkScoped(tight)).toBe(true);
+    // الثانية: socket:a تجاوز فالمجموعة تُرفض رغم أن IP بعيد عن حده
+    expect(limiter.checkScoped(tight)).toBe(false);
+    expect(limiter.violations("socket:a")).toBe(1);
+    expect(limiter.violations("ip:1.2.3.4")).toBe(0);
+
+    limiter.destroy();
+  });
+});
