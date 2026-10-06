@@ -301,7 +301,7 @@ function PartnerEditorSheet({
 
 const styles = StyleSheet.create({
   authRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10, marginBottom: 14 },
-  authCopy: { flex: 1, alignItems: "flex-start" },
+  authCopy: { flex: 1, alignItems: "flex-end" },
   authTitle: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   authDescription: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
   primaryButton: { minHeight: 44, minWidth: 96, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   partnerRow: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.12)", gap: 8 },
   partnerRowActive: { borderRadius: 14, paddingHorizontal: 10, backgroundColor: "rgba(227,179,65,0.09)", borderWidth: 1, borderColor: APP_COLORS.gold },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: APP_COLORS.pine },
-  partnerCopy: { alignItems: "flex-start" },
+  partnerCopy: { alignItems: "flex-end" },
   partnerName: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   partnerMeta: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
   partnerActions: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },

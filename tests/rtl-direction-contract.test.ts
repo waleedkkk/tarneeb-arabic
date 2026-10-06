@@ -14,6 +14,7 @@ const RTL_ROOTS = [
   "app/(tabs)/settings.tsx",
   "app/(tabs)/stats.tsx",
   "app/(tabs)/rules.tsx",
+  "app/(tabs)/account.tsx",
   "components/tarneeb/local-room-sheet.tsx",
   "components/tarneeb/table.tsx",
 ];
@@ -87,6 +88,19 @@ describe("محاذاة النصوص فيزيائية يمين (لا قلب تل�
     const table = read("components/tarneeb/table.tsx");
     const uses = table.match(/textAlign: rtlTextAlign\(\)/g) ?? [];
     expect(uses.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("لا alignItems flex-start في شجرة الحساب (يسار تحت ltr المثبت — استخدم flex-end لليمين)", () => {
+    // داخل جذر مثبت ltr تعني flex-start اليسار فيزيائيًا في الأعمدة، فتثبت
+    // كتل النصوص العربية يسارًا على المنصتين. flex-end تعني اليمين (بداية RTL).
+    // (مسموح في الصفوف للمحاذاة الرأسية فقط — ولا يوجد هناك.)
+    for (const file of [
+      "app/(tabs)/account.tsx",
+      "components/account/account-management-section.tsx",
+      "components/account/profile-editor-sheet.tsx",
+    ]) {
+      expect(read(file), file).not.toContain('alignItems: "flex-start"');
+    }
   });
 
   it("SectionCard المشتركة تسمح للمضيف بتمرير المحاذاة", () => {

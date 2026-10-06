@@ -217,7 +217,7 @@ function FitnessBar({ percent, reduceMotion }: { percent: number; reduceMotion: 
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: APP_COLORS.ink },
+  safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   content: { paddingHorizontal: 20, paddingTop: 10 },
   loading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   loadingText: { color: APP_COLORS.mint, writingDirection: "rtl" },
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   profileAvatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: APP_COLORS.deepGreen },
   avatarBadge: { position: "absolute", bottom: -2, left: -2, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold, borderWidth: 2, borderColor: APP_COLORS.pine },
   avatarBadgeText: { color: APP_COLORS.night, fontSize: 11, fontWeight: "900" },
-  profileCopy: { flex: 1, alignItems: "flex-start" },
+  profileCopy: { flex: 1, alignItems: "flex-end" },
   profileName: { color: APP_COLORS.cream, fontSize: 20, lineHeight: 27, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   titleRow: { flexDirection: arabicRow(), alignItems: "center", gap: 7, marginTop: 5 },
   titlePill: { minHeight: 44, paddingHorizontal: 11, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.22)", borderWidth: 1, borderColor: APP_COLORS.gold },
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
   partnerAvatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: APP_COLORS.deepGreen },
   partnerIcon: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: APP_COLORS.gold },
   partnerIconText: { color: APP_COLORS.goldPale, fontSize: 26, fontWeight: "900" },
-  partnerCopy: { flex: 1, alignItems: "flex-start" },
+  partnerCopy: { flex: 1, alignItems: "flex-end" },
   partnerNameRow: { flexDirection: arabicRow(), alignItems: "center", gap: 7 },
   partnerTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
   partnerMeta: { color: APP_COLORS.mint, fontSize: 11, marginTop: 3, writingDirection: "rtl" },
