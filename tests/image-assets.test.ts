@@ -1,4 +1,3 @@
-import { execFileSync } from "child_process";
 import { readFileSync, readdirSync, statSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
@@ -10,6 +9,34 @@ function pngDimensions(relative: string): { width: number; height: number } {
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
   );
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}
+
+/** يقرأ أبعاد JPEG من علامة SOF دون مكتبات خارجية (يعمل في CI بلا ffprobe). */
+function jpegDimensions(relative: string): { width: number; height: number } {
+  const buffer = readFileSync(join(process.cwd(), relative));
+  expect(buffer[0]).toBe(0xff);
+  expect(buffer[1]).toBe(0xd8); // SOI
+  let offset = 2;
+  for (;;) {
+    while (offset < buffer.length && buffer[offset] !== 0xff) offset += 1;
+    let mark = offset + 1;
+    while (mark < buffer.length && buffer[mark] === 0xff) mark += 1; // بايتات الحشو
+    if (mark + 7 >= buffer.length) throw new Error(`SOF not found in ${relative}`);
+    const marker = buffer[mark];
+    if (marker === 0x00) {
+      offset = mark + 1;
+      continue; // محشو (لا يحدث قبل SOS لكنه آمن)
+    }
+    // SOF0..SOF15 باستثناء DHT (C4) وDAC (C8) وJPG (CC) — تسبق SOS دائمًا فلا بيانات إنتروبية هنا
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: buffer.readUInt16BE(mark + 4), width: buffer.readUInt16BE(mark + 6) };
+    }
+    if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+      offset = mark + 1; // مقاطع بلا طول
+    } else {
+      offset = mark + 1 + buffer.readUInt16BE(mark + 1);
+    }
+  }
 }
 
 describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
@@ -35,17 +62,10 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
     expect(files.length).toBeGreaterThan(0);
     let total = 0;
     for (const name of files) {
-      const file = join(dir, name);
-      const [width, height] = execFileSync(
-        "ffprobe",
-        ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file],
-        { encoding: "utf8" },
-      )
-        .trim()
-        .split(",")
-        .map(Number);
+      const file = join("assets/images/avatars", name);
+      const { width, height } = jpegDimensions(file);
       expect(Math.max(width, height), name).toBeLessThanOrEqual(160);
-      total += statSync(file).size;
+      total += statSync(join(process.cwd(), file)).size;
     }
     expect(total).toBeLessThanOrEqual(200 * 1024);
   });
