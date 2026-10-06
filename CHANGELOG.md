@@ -1,5 +1,13 @@
 # طرنيب — سجل التنفيذ والتشغيل
 
+## إصلاح RTL شاشة الحساب على APK — مؤكد على الجهاز (1.0.42)
+
+- **العرض:** شاشة «حسابي» رُسمت LTR على APK رغم صحة المساعدات (`row-reverse`/`right`) في الكود.
+- **السبب الجذري:** `account.tsx` كانت شاشة التبويب الوحيدة بلا تثبيت `direction: ltr` (stats/rules/settings/index تثبّت) فورثت RTL من `I18nManager`، فانقلب `row-reverse` إلى صفوف LTR وانقلب `textAlign:right` إلى يسار على Android — وفوقها 4× `alignItems: flex-start` تثبّت الكتل يسارًا.
+- **الإصلاح** (`26d5a34`): تثبيت `ltr` على جذر الحساب + `flex-start`→`flex-end` في (profileCopy/partnerCopy/authCopy/partnerCopy)؛ والعقد رُدّ له الحساب وحُظر `flex-start` في شجرتها.
+- **التحقق:** 716/716 · tsc/lint نظيف · CI أخضر · ويب منشور · **مؤكد ميدانيًا على 1.0.42 بصور من الجهاز**.
+- ملاحظة: بايت Hermes يخزّن العربي UTF-16LE (grep للأصول داخل APK يجب أن يطابق `utf-16-le` لا `utf-8`).
+
 ## بوابة CI + إصلاح اختبار متذبذب (2026-10-05)
 
 - **بوابة CI** (`.github/workflows/ci.yml`): تشغيل تلقائي لـ`tsc` + `vitest` + `expo lint` عند كل دفع إلى `main` وكل pull request — تحمي الاختبارات من انحدار يُنشر.
