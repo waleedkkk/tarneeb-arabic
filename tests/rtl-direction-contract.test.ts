@@ -37,27 +37,44 @@ describe("عقد اتجاه RTL", () => {
   });
 });
 
-describe("محاذاة النصوص في الشجرات RTL (الأصلي يقلب textAlign)", () => {
-  it("rtlTextAlign موجودة: يمين للويب ويسار للأصلي (ينقلب يمينًا تحت RTL)", () => {
+describe("محاذاة النصوص فيزيائية يمين (لا قلب تلقائي في textAlign)", () => {
+  // تصحيح فرضية قديمة: كان يُظن أن Android يقلب textAlign يمين↔يسار تلقائيًا
+  // فيُعاد "left" على الأصلي. مصدر RN 0.81 يكذّبها:
+  // TextAttributeProps.getTextAlignment تُعيد Gravity.LEFT الحرفية متى كانت
+  // الـView غير RTL — وشجرة الـViews فعليًا LTR (بينما Yoga قد يتصرّف RTL)،
+  // فكانت كل عناوين rtlTextAlign() تُرسم يسارًا على APK ويمينًا على الويب.
+  // القاعدة الآن: يمين حرفية دائمًا على المنصتين.
+  it("rtlTextAlign تعيد يمينًا دائمًا بلا تشعب منصات", () => {
     const rtlStyle = read("lib/rtl-style.ts");
     expect(rtlStyle).toContain("rtlTextAlign");
-    expect(rtlStyle).toContain('"web"');
+    // نستهدف جسم الدالة نفسها (لا الملف كله — فـ startAlign تعيد right أصلًا).
+    const body = rtlStyle.slice(rtlStyle.indexOf("export function rtlTextAlign"));
+    expect(body).toContain('return "right"');
+    expect(body).not.toContain("left");
   });
 
-  it("لا textAlign يمين حرفي في ملفات شجرة RTL غير المثبتة", () => {
+  it("لا textAlign يسار في نصوص عربية (الاستثناء: حقول ltr والتشخيص)", () => {
     for (const file of [
       "app/(tabs)/account.tsx",
+      "app/(tabs)/index.tsx",
       "components/account/account-management-section.tsx",
       "components/account/profile-editor-sheet.tsx",
     ]) {
-      // استثناء مقصود: input (TextInput) — سلوك gravity لحقل الإدخال الأصلي غير
-      // مؤكد من المصدر وغير مبلغ عنه، فيبقى حرفيًا حتى يرد دليل.
-      const withoutInputs = read(file)
+      // استثناء مقصود: حقول إدخال ltr صراحةً (writingDirection: "ltr").
+      const arabicLines = read(file)
         .split("\n")
-        .filter((line) => !line.trim().startsWith("input:"))
+        .filter((line) => !line.includes('writingDirection: "ltr"'))
         .join("\n");
-      expect(withoutInputs, file).not.toContain('textAlign: "right"');
+      expect(arabicLines, file).not.toContain('textAlign: "left"');
     }
+  });
+
+  it("ورقتا المباراة والسجل تثبتان direction rtl (نافذة Modal الأصلية LTR)", () => {
+    // نافذة Modal على Android لا ترث RTL (نافذة منفصلة)، فصفوف row-reverse
+    // فيها معكوسة عن الويب (بوابة فوق dir=rtl). التثبيت الصريح يوحد المنصتين.
+    const index = read("app/(tabs)/index.tsx");
+    expect(index).toMatch(/gameMenuSheet:\s*\{[^}]*direction:\s*"rtl"/);
+    expect(index).toMatch(/logSheet:\s*\{[^}]*direction:\s*"rtl"/);
   });
 
   it("عناوين ورقة المباراة والسجل (Modal) تستخدم المساعدة", () => {
