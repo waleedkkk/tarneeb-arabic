@@ -7,6 +7,8 @@ import type { ChatLevel, DialogueCategory } from "../chat-types";
 import type { MatchState, ResolvedTrick, Seat } from "../types";
 import {
   CHAT_TUNING,
+  consumeCrossPraise,
+  crossPraiseLeft,
   levelForImportance,
   memory,
   playerPersonaOf,
@@ -21,6 +23,7 @@ import {
   pickMoodFor,
   primaryCategoryFor,
   recencyPenaltyFor,
+  resolveTargetSeat,
   traitRelevanceFor,
 } from "./speakers";
 import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./lines";
@@ -123,6 +126,15 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
   const targetSeat = ((chosen.candidate.seat + 2) % 4) as Seat;
   const isTargetHuman = input.state.players[targetSeat]?.isHuman === true;
   const speakerName = eligibleSpeakerName(isTargetHuman, input.humanName, rng, 0.35);
+  // حقائق اللطشة لفرض شروط requires (لا ادعاء كاذب) — وميزانية الروح النادرة.
+  const speakerWon =
+    teamOf(chosen.candidate.seat as Seat) === teamOf(ctx.trick.winnerSeat as Seat);
+  const trickFacts = {
+    wasTrumpCut: ctx.trick.wasTrumpCut,
+    speakerWon,
+    notablePlay: ctx.trick.highCardCaptured || ctx.trick.wasUnexpectedCut,
+    crossPraiseLeft: crossPraiseLeft(),
+  };
   const line = selectDialogueLine({
     personaId,
     category: chosen.category,
@@ -137,9 +149,22 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
       speaker: chosen.candidate.seat,
       target: targetSeat,
     },
+    trickFacts,
   });
   if (!line) return silent(importance, level);
 
+  // استهلاك الروح النادرة عند النطق فعلًا (لا في المرشح — لتفادي الخصم المزدوج).
+  if (line.allowCrossTeamGrace === true && !speakerWon && trickFacts.notablePlay) {
+    consumeCrossPraise();
+  }
+  // توجيه المخاطَب من السطر نفسه (تحدي الخصم للخصم — لا للشريك دائمًا).
+  // ملاحظة: سطر {name} موجه لخصم يحتفظ باسم الشريك الافتراضي (تجميل لاحق).
+  const routedTarget = resolveTargetSeat(
+    line.target,
+    chosen.candidate.seat,
+    input.state,
+    ctx.trick.winnerSeat,
+  );
   commitSpokenLine(chosen.candidate.seat, chosen.category, line.text, input.state.round);
   return {
     shouldSpeak: true,
@@ -148,7 +173,7 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
     category: chosen.category,
     mood,
     speaker: chosen.candidate.seat,
-    target: targetSeat,
+    target: routedTarget,
     intent: openerIntentFor(chosen.category),
     text: line.text,
     emoji: line.emoji,

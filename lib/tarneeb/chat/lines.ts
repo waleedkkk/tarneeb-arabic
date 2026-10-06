@@ -6,7 +6,7 @@ import { getPersonaLibrary, getPersonalityProfile } from "../persona-dialogue";
 import type { DialogueCategory, DialogueIntent, DialogueLine, DialogueMood } from "../chat-types";
 import type { MatchState } from "../types";
 import { linePassesStance, type ContractStance } from "./context";
-import { CHAT_TUNING, memory, syncLifecycle, type DirectorRng } from "./state";
+import { CHAT_TUNING, crossPraiseLeft, memory, syncLifecycle, type DirectorRng } from "./state";
 
 export interface LineSelection {
   personaId: string;
@@ -35,11 +35,44 @@ export interface LineSelection {
    * سطر موسوم بلا سياق (null) يُستبعد — لا تخمين للضمير أبدًا.
    */
   stanceCtx?: { stance: ContractStance | null; speaker: number | null; target: number | null } | null;
+  /**
+   * حقائق اللطشة الحالية (مسار الافتتاحية فقط): تُفرض بها شروط requires.
+   * غيابها (ردود/اجتماعي/إيموجي) يعني تخطي الشروط — لا ادعاء بلا سياق أصلًا.
+   */
+  trickFacts?: {
+    wasTrumpCut: boolean;
+    speakerWon: boolean;
+    notablePlay: boolean;
+  } | null;
+}
+
+/**
+ * بوابة الوقائع: سطر مشروط (requires) بلا حقائق مطابقة يُستبعد (صمت).
+ * تُفرض فقط عند توفر trickFacts (مسار الافتتاحية) — غيابها (ردود/اجتماعي)
+ * يعني تخطي الشروط (الردود استدعائية لماضٍ محقق، لا ادعاء عن الحاضر).
+ * الروح الرياضية النادرة: سطر موسوم allowCrossTeamGrace يُقبل من الخاسر
+ * فقط للعبة مميزة فعلًا وبميزانية (تُستهلك عند النطق لا هنا — قراءة فقط).
+ */
+export function linePassesTrickFacts(
+  line: DialogueLine,
+  trickFacts: NonNullable<LineSelection["trickFacts"]> | null | undefined,
+): boolean {
+  if (!trickFacts || !line.requires) return true;
+  const req = line.requires;
+  if (req.trumpCut === true && trickFacts.wasTrumpCut !== true) return false;
+  if (req.loserTeam === true && trickFacts.speakerWon !== false) return false;
+  if (req.winnerTeam === true && trickFacts.speakerWon !== true) {
+    const grace =
+      line.allowCrossTeamGrace === true &&
+      trickFacts.notablePlay === true &&
+      crossPraiseLeft() > 0;
+    if (!grace) return false;
+  }
+  return true;
 }
 
 /** اختيار مرجح من المؤهلين (فئة + نطاق أهمية + خارج السجل) بتفضيل الشخصية. */
-export function selectDialogueLine(selection: LineSelection): DialogueLine | null {
-  const {
+export function selectDialogueLine(selection: LineSelection): DialogueLine | null {  const {
     personaId,
     category,
     mood,
@@ -74,6 +107,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
     if (line.isCallback === true && !callbackActive) return false;
     if (line.text.includes("{name}") && speakerName === null) return false;
     if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
+    if (!linePassesTrickFacts(line, selection.trickFacts)) return false;
     return true;
   });
   const pool =
@@ -93,6 +127,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
           if (line.isCallback === true && !callbackActive) return false;
           if (line.text.includes("{name}") && speakerName === null) return false;
           if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
+          if (!linePassesTrickFacts(line, selection.trickFacts)) return false;
           return true;
         });
   if (pool.length === 0) return null;

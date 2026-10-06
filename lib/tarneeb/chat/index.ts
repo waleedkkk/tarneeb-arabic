@@ -8,6 +8,9 @@
  */
 export {
   CHAT_TUNING,
+  consumeCrossPraise,
+  CROSS_PRAISE_MATCH_CAP,
+  crossPraiseLeft,
   levelForImportance,
   memory,
   playerPersonaOf,
@@ -33,6 +36,7 @@ export {
   pickMoodFor,
   primaryCategoryFor,
   recencyPenaltyFor,
+  resolveTargetSeat,
   traitRelevanceFor,
   type SpeakerCandidate,
 } from "./speakers";

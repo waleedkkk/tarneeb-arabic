@@ -259,7 +259,8 @@ describe("Test 6 — ردود البشري جديدة ومربوطة بالمك�
     ], "clubs");
     const decision = evaluateTrickMoment({ state, lastTrick: trick, humanName: "وليد" }, zero);
     expect(decision.shouldSpeak).toBe(true);
-    expect(decision.target).toBe(0);
+    // كلام طاولة (target table) بلا استهداف — لا "←" مضلل للشريك (إصلاح التوجيه).
+    expect(decision.target).toBeNull();
     const speakerPersona = String(state.players[decision.speaker!].personaId);
     const line = getPersonaLibrary(speakerPersona).find((l) => {
       const raw = l.text.replace("{name}", "وليد");

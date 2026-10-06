@@ -131,7 +131,8 @@ describe("خيط مزاح كامل: مشاكس → تحدٍّ → رد ثم صم
     expect(opener.shouldSpeak).toBe(true);
     expect(opener.speaker).toBe(1);
     expect(opener.category).toBe("teasing");
-    expect(opener.target).toBe(3);
+    // تحدّي الخصم يُوجَّه للفاعل (السارق وليد 2) لا للشريك — إصلاح توجيه الهدف.
+    expect(opener.target).toBe(2);
     expect(opener.intent).toBe("TEASE");
     // الطاولة تفعل ما تفعله emitBotBubble: تسجيل الدور لفتح الخيط.
     registerSpokenTurn(opener.speaker!, opener.category!, opener.target, opener.intent, opener.importance, state);

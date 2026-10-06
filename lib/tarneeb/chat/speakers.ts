@@ -108,11 +108,23 @@ export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole, speakerS
   if (ctx.roundEvent === "contract-broken" && ctx.contract) {
     return teamOf(speakerSeat as Seat) === ctx.contract.bidderTeam ? "failure" : "success";
   }
-  if (ctx.trick.wasUnexpectedCut) return "surprise";
+  if (ctx.trick.wasUnexpectedCut) {
+    // الدهشة لمن فوجئ بفعل الخصم فقط — الفائز بقطعه المفاجئ يحتفل لا يندهش
+    // (يا ساتر بعد فوزه الخاص غير منطقية).
+    return teamOf(speakerSeat as Seat) === teamOf(ctx.trick.winnerSeat) ? "success" : "surprise";
+  }
   // اللمّة المسروقة من عقد الطالب: لحظة المشاكس — الساخر يتفوق هنا.
   if (ctx.trick.stolenByOpponent) return role === "opponent" ? "teasing" : "trump";
   if (ctx.trick.wasTrumpCut) return role === "opponent" ? "opponent" : "trump";
-  if (ctx.trick.highCardCaptured) return "trick";
+  if (ctx.trick.highCardCaptured) {
+    // مديح اللطشة المميزة للفائز فقط — الخاسر يأسف لطشة الخصم (لطشة حلوة
+    // بعد فوز الخصم غير منطقية)، إلا ارتياح العقد المحقق فيُحتفل بالجولة.
+    const speakerTeam = teamOf(speakerSeat as Seat);
+    if (speakerTeam === teamOf(ctx.trick.winnerSeat)) return "trick";
+    const relieved =
+      ctx.roundEvent === "contract-fulfilled" && ctx.contract?.bidderTeam === speakerTeam;
+    return relieved ? "success" : "failure";
+  }
   if (ctx.roundEvent === "losing") return "failure";
   if (ctx.roundEvent === "crisis") return "contract";
   if (ctx.roundEvent === "contract-fulfilled") return "success";
@@ -121,8 +133,33 @@ export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole, speakerS
   return "success";
 }
 
-/** المزاج الأنسب للفئة حسب بصمة الشخصية — الجاد يبقى جادًا. */
-export function pickMoodFor(
+/**
+ * توجيه المخاطَب من target السطر نفسه (لا الشريك دائمًا):
+ * - partner → الشريك. opponent → الأكثر صلة: الفائز الخصم (مخاطبة الفاعل:
+ *   تحدّي السارق لا بريء)، وإلا البشري الخصم (إشراك اللاعب)، وإلا أول بوت خصم.
+ * - table/self/none → null (كلام طاولة بلا استهداف — لا "←" مضلل في السجل).
+ */
+export function resolveTargetSeat(
+  lineTarget: DialogueLine["target"],
+  speakerSeat: number,
+  state: MatchState,
+  winnerSeat?: number,
+): Seat | null {
+  if (lineTarget === "partner") return ((speakerSeat + 2) % 4) as Seat;
+  if (lineTarget === "opponent") {
+    const seats = [0, 1, 2, 3];
+    const isOpp = (seat: number) => teamOf(seat as Seat) !== teamOf(speakerSeat as Seat);
+    // الفائز الخصم أولًا (مخاطبة الفاعل)، ثم البشري الخصم، ثم أول بوت خصم.
+    if (winnerSeat !== undefined && isOpp(winnerSeat)) return winnerSeat as Seat;
+    const humanOpp = seats.find((seat) => isOpp(seat) && state.players[seat]?.isHuman);
+    if (humanOpp !== undefined) return humanOpp as Seat;
+    const aiOpp = seats.find((seat) => isOpp(seat) && !state.players[seat]?.isHuman);
+    return ((aiOpp ?? speakerSeat + 1) % 4) as Seat;
+  }
+  return null;
+}
+
+/** المزاج الأنسب للفئة حسب بصمة الشخصية — الجاد يبقى جادًا. */export function pickMoodFor(
   profile: { seriousness: number; excitement: number; emotionality: number; sarcasm: number; teasing: number },
   category: DialogueCategory,
   importance: number,

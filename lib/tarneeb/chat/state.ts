@@ -62,9 +62,14 @@ interface DirectorMemory {
   latestBanterTicketId: number;
   /** آخر موضوع منطوق (للـcallback القصير) أو null. */
   lastTopic: { category: DialogueCategory; clock: number; round: number } | null;
+  /** مديح الخصم النادر المستهلَك هذه المباراة (سقف CROSS_PRAISE_MATCH_CAP). */
+  crossPraiseUsed: number;
   matchId: string | null;
   roundNo: number | null;
 }
+
+/** سقف الروح الرياضية: مديحان عابران للفريق في المباراة كاملة — نادر فعلًا. */
+export const CROSS_PRAISE_MATCH_CAP = 2;
 
 function freshMemory(): DirectorMemory {
   return {
@@ -83,6 +88,7 @@ function freshMemory(): DirectorMemory {
     banterTicketSeq: 0,
     latestBanterTicketId: 0,
     lastTopic: null,
+    crossPraiseUsed: 0,
     matchId: null,
     roundNo: null,
   };
@@ -93,6 +99,18 @@ export let memory: DirectorMemory = freshMemory();
 /** تصفير ذاكرة المخرج — للاختبارات وبداية المباريات فقط. */
 export function resetChatDirector(): void {
   memory = freshMemory();
+}
+
+/** المتبقي من ميزانية مديح الخصم النادر (قراءة بلا أثر — للمرشح). */
+export function crossPraiseLeft(): number {
+  return Math.max(0, CROSS_PRAISE_MATCH_CAP - memory.crossPraiseUsed);
+}
+
+/** استهلاك وحدة عند نطق مديح عابر فعلًا (false إن نفدت — يمنع spam). */
+export function consumeCrossPraise(): boolean {
+  if (memory.crossPraiseUsed >= CROSS_PRAISE_MATCH_CAP) return false;
+  memory.crossPraiseUsed += 1;
+  return true;
 }
 
 /**
