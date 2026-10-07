@@ -44,6 +44,17 @@ export interface LineSelection {
     speakerWon: boolean;
     notablePlay: boolean;
   } | null;
+  /**
+   * أمزجة مسموحة حصرًا (مسار الإيموجي للحزين/الغاضب): سطر بمزاج خارجها
+   * يُستبعد — لا ضحك ولا سخرية على 😭/😡 أبدًا (الصمت البديل المشروع).
+   * غيابها = كل الأمزجة (توافق خلفي).
+   */
+  allowedMoods?: DialogueMood[] | null;
+  /**
+   * جمهور اجتماعي (مسار الإيموجي): مستجيب من فريق الخصم لا يلتقط سطرًا
+   * مخصصًا للشريك (معك يا وحش للخصم ممنوعة). غيابه = بلا قيد (توافق).
+   */
+  socialCtx?: { responderTeam: 0 | 1; senderTeam: 0 | 1 } | null;
 }
 
 /**
@@ -69,6 +80,32 @@ export function linePassesTrickFacts(
     if (!grace) return false;
   }
   return true;
+}
+
+/**
+ * بوابة الجمهور: مستجيب خصم لا يلتقط سطرًا مخصصًا للشريك
+ * (معك يا وحش من الخصم ممنوعة). بلا socialCtx (غير اجتماعي) = سماح.
+ */
+export function linePassesAudience(
+  line: DialogueLine,
+  socialCtx: LineSelection["socialCtx"],
+): boolean {
+  if (!socialCtx) return true;
+  if (line.target !== "partner") return true;
+  return socialCtx.responderTeam === socialCtx.senderTeam;
+}
+
+/**
+ * بوابة المزاج: للحزين/الغاضب تُقبل الهادئة/الجادة فقط (مواساة رصينة)،
+ * فيُستبعد المرح/السعيد/المتحمس (لا ضحك ولا سخرية ولا احتفال على حزن).
+ * بلا allowedMoods = كل الأمزجة (توافق خلفي).
+ */
+export function linePassesMoods(
+  line: DialogueLine,
+  allowedMoods: LineSelection["allowedMoods"],
+): boolean {
+  if (!allowedMoods || allowedMoods.length === 0) return true;
+  return allowedMoods.includes(line.mood);
 }
 
 /** اختيار مرجح من المؤهلين (فئة + نطاق أهمية + خارج السجل) بتفضيل الشخصية. */
@@ -108,6 +145,8 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
     if (line.text.includes("{name}") && speakerName === null) return false;
     if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
     if (!linePassesTrickFacts(line, selection.trickFacts)) return false;
+    if (!linePassesAudience(line, selection.socialCtx)) return false;
+    if (!linePassesMoods(line, selection.allowedMoods)) return false;
     return true;
   });
   const pool =
@@ -116,6 +155,11 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
       : getPersonaLibrary(personaId).filter((line) => {
           if (line.category !== category) return false;
           if (isRecent(line)) return false;
+          // الاحتياطي لا يتجاوز الحد الأدنى للموسومة بمنظور أو العالية (≥65) —
+          // دردشة الواطئ (min منخفض بلا stance) وحدها تتجاوزه عند الحاجة.
+          if ((line.stance !== undefined || line.minImportance >= 65) && importance < line.minImportance) {
+            return false;
+          }
           if (intent !== null) {
             if (line.intent !== intent) return false;
             if (!line.replyTo || replyToCategory === null || !line.replyTo.includes(replyToCategory)) {
@@ -128,6 +172,8 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
           if (line.text.includes("{name}") && speakerName === null) return false;
           if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
           if (!linePassesTrickFacts(line, selection.trickFacts)) return false;
+          if (!linePassesAudience(line, selection.socialCtx)) return false;
+          if (!linePassesMoods(line, selection.allowedMoods)) return false;
           return true;
         });
   if (pool.length === 0) return null;

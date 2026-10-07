@@ -208,17 +208,19 @@ describe("التبريد والتجاوز الملحمي", () => {
 
 describe("منع التكرار", () => {
   it("نفس السطر لا يتكرر فورًا", () => {
+    const stance = { stance: { bidderSeat: 1 as Seat, bidderTeam: 1 as 0 | 1, broken: true }, speaker: 2, target: 0 };
     const first = selectDialogueLine({
       personaId: "humam", category: "contract", mood: "excited",
-      importance: 85, recentTexts: [], rng: zero,
+      importance: 85, recentTexts: [], rng: zero, stanceCtx: stance,
     });
     expect(first).not.toBeNull();
+    expect(first!.text).toContain("انكسر");
+    // الاستنفاد = صمت (لا تكرار ولا سطر بمنظور/أهمية خاطئة) — إصلاح العيب 4.
     const second = selectDialogueLine({
       personaId: "humam", category: "contract", mood: "excited",
-      importance: 85, recentTexts: [first!.text], rng: zero,
+      importance: 85, recentTexts: [first!.text], rng: zero, stanceCtx: stance,
     });
-    expect(second).not.toBeNull();
-    expect(second!.text).not.toBe(first!.text);
+    expect(second).toBeNull();
   });
 });
 

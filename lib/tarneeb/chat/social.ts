@@ -5,7 +5,7 @@
  */
 import { teamOf } from "../engine";
 import { getPersonalityProfile, getRoundTeamStatus, speechThresholdFor } from "../persona-dialogue";
-import type { ChatContext, DialogueCategory } from "../chat-types";
+import type { ChatContext, DialogueCategory, DialogueMood } from "../chat-types";
 import type { MatchState, Seat } from "../types";
 import {
   CHAT_TUNING,
@@ -104,8 +104,21 @@ export function calculateEmojiImportance(ctx: ChatContext): number {
   return Math.max(0, Math.min(42, Math.round(score)));
 }
 
-/** مرشحو الرد الاجتماعي: شريك المرسل أولًا، ثم بقية مقاعد AI (لا رد ذاتي). */
-export function candidateSpeakersForEmoji(ctx: ChatContext, state: MatchState): SpeakerCandidate[] {
+/** تصنيف الإيموجي لحالات مفهومة (يؤثر فعليًا في الفئة والمزاج).
+ * بلا تصنيف كانت كل الإيموجي ترد اجتماعيًا مرحًا — بما فيها الحزين والغاضب. */
+export type EmojiKind = "laugh" | "sad" | "angry" | "celebrate" | "neutral";
+
+export function classifyEmoji(emoji: string): EmojiKind {
+  if (!emoji) return "neutral";
+  const first = [...emoji][0] ?? "";
+  if (["😂", "🤣", "😹", "😆"].includes(first)) return "laugh";
+  if (["😭", "😢", "🥲", "😞", "😔"].includes(first)) return "sad";
+  if (["😡", "🤬", "😠", "👿"].includes(first)) return "angry";
+  if (["🎉", "👏", "🔥", "💪", "🎊", "🥳", "👍"].includes(first)) return "celebrate";
+  return "neutral";
+}
+
+/** مرشحو الرد الاجتماعي: شريك المرسل أولًا، ثم بقية مقاعد AI (لا رد ذاتي). */export function candidateSpeakersForEmoji(ctx: ChatContext, state: MatchState): SpeakerCandidate[] {
   const sender = ctx.social?.senderSeat ?? 0;
   const isAi = (seat: number) => seat !== sender && !state.players[seat]?.isHuman;
   const seats = [0, 1, 2, 3].filter(isAi);
@@ -149,7 +162,18 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     return silent(importance);
   }
 
-  const category: DialogueCategory = "social";
+  const category: DialogueCategory =
+    classifyEmoji(input.emoji) === "laugh"
+      ? "humor"
+      : classifyEmoji(input.emoji) === "celebrate"
+        ? "success"
+        : "social";
+  // الحزين/الغاضب: مواساة هادئة حصرًا (لا مرح/سعيد/متحمس) — وإلا صمت مشروع.
+  // المحتفل/الضاحك: سلوك سابق (بلا قيد مزاج) — توافق خلفي.
+  const allowedMoods: DialogueMood[] | null =
+    classifyEmoji(input.emoji) === "sad" || classifyEmoji(input.emoji) === "angry"
+      ? ["calm"]
+      : null;
   const scored = candidateSpeakersForEmoji(ctx, input.state)
     .map((candidate) => {
       const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
@@ -186,7 +210,9 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
   if (!chosen) return silent(importance);
 
   const personaId = playerPersonaOf(input.state, chosen.candidate.seat);
-  const mood = pickMoodFor(chosen.profile, category, importance);
+  const kind = classifyEmoji(input.emoji);
+  // الحزين/الغاضب: مزاج هادئ مثبت (لا مرح محسوب قد يفلت) — مع allowedMoods الحاسمة.
+  const mood = kind === "sad" || kind === "angry" ? "calm" : pickMoodFor(chosen.profile, category, importance);
   // المخاطَب هو المرسل نفسه (بشريًا غالبًا) — يُنادى باسمه عند توفره.
   const senderSeat = ctx.social!.senderSeat;
   const isTargetHuman = input.state.players[senderSeat]?.isHuman === true;
@@ -204,6 +230,11 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
       stance: contractStanceOf(input.state),
       speaker: chosen.candidate.seat,
       target: senderSeat,
+    },
+    allowedMoods,
+    socialCtx: {
+      responderTeam: teamOf(chosen.candidate.seat as Seat) as 0 | 1,
+      senderTeam: ctx.social!.senderTeam,
     },
   });
   if (!line) return silent(importance);

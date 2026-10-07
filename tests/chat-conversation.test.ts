@@ -372,10 +372,11 @@ describe("انعدام المسارات الجانبية", () => {
 });
 
 describe("المكتبة محفوظة", () => {
-  it("إجمالي الأسطر = 160 سياقية جديدة فقط (بلا قديم)", () => {
+  it("إجمالي الأسطر = 161 سياقية جديدة فقط (بلا قديم)", () => {
     const personas = ["walid", "jihad", "layaan", "hassan", "rania", "abdulsalam", "humam"];
     const total = personas.reduce((sum, p) => sum + getPersonaLibrary(p).length, 0);
-    expect(total).toBe(160);
+    // 161 = 160 + سطر {name} فكاهي لهمام (يحفظ التخصيص بعد تمييز الضاحك→humor، عيب 5).
+    expect(total).toBe(161);
   });
 
   it("خطوط الرد لا تتسرب لفقاعات اللعب المباشرة", () => {

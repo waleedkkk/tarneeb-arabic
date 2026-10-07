@@ -57,6 +57,14 @@ export function buildTrickContext(
   // قطع مرصود لعقد الطالب: حقيقة من الحالة (الفائز ≠ فريق الطالب)، لا استنتاج نية.
   const stolenByOpponent =
     wasTrumpCut && contract !== null && winnerTeam !== contract.bidderTeam;
+  // انتقالية الكسر: قارن حالة ما قبل اللمّة (بخصم مساهمتها) بما بعدها.
+  // مرة واحدة فقط — اللمم التالية (مكسور→مكسور) ليست انتقالًا.
+  const winnerIsDefender = contract !== null && winnerTeam !== contract.bidderTeam;
+  const prevDefenderTricks =
+    (contract?.defenderTricks ?? 0) - (winnerIsDefender ? 1 : 0);
+  const wasBrokenBefore =
+    contract !== null && prevDefenderTricks >= 14 - (contract?.target ?? 14);
+  const justBroken = (contract?.broken ?? false) && !wasBrokenBefore;
   return {
     trickNumber,
     totalTricksWon: state.tricksWon[winnerTeam] ?? 0,
@@ -70,6 +78,7 @@ export function buildTrickContext(
       highCardCaptured,
       winnerIsHuman: state.players[winnerSeat]?.isHuman ?? winnerSeat === 0,
       stolenByOpponent,
+      justBroken,
     },
     gamePhase: trickNumber <= 4 ? "early" : trickNumber <= 9 ? "mid" : trickNumber <= 12 ? "late" : "decisive",
     relationship: {
@@ -102,7 +111,9 @@ export function calculateImportance(ctx: ChatContext): number {
   if (ctx.trick.highCardCaptured) score += 10;
   // صلة اجتماعية: فوز البشري يستحق تعليق الشريك — يسمع اللاعب ردًا على لعبه.
   if (ctx.trick.winnerIsHuman) score += 8;
-  if (ctx.roundEvent === "contract-broken") {
+  // الكسر حدث انتقالي (+60 لمرة الانتقال فقط) لا حالة مستمرة —
+  // اللمم التالية (مكسور قديم) تعود لأهمية عادية (لا EPIC من قديم).
+  if (ctx.trick.justBroken === true) {
     score += 60;
   } else {
     score += contractPressureBonus(ctx.contract);
@@ -171,6 +182,21 @@ export function praiseReplyAllowed(
     const winner = state.lastTrick?.winnerId;
     if (winner !== undefined && winner !== null && teamOf(winner) !== teamOf(responderSeat as Seat)) {
       return false;
+    }
+    // الجولة محسومة ضد المستجيب: لا احتفال (مدافع بعد تحقق الخصم،
+    // أو طالب بعد كسره) — أسف أو صمت فقط. الفائز بالجولة يحتفل مشروعًا.
+    const bidder = state.bidding.highestBidder;
+    const target = state.bidding.highestBid;
+    if (bidder !== null && target !== null) {
+      const bidderTeam = teamOf(bidder);
+      const responderTeam = teamOf(responderSeat as Seat);
+      const bidderTricks = state.tricksWon[bidderTeam] ?? 0;
+      const defenderTricks = state.tricksWon[bidderTeam === 0 ? 1 : 0] ?? 0;
+      const fulfilled = bidderTricks >= target;
+      const broken = defenderTricks >= 14 - target;
+      if ((fulfilled && responderTeam !== bidderTeam) || (broken && responderTeam === bidderTeam)) {
+        return false;
+      }
     }
   }
   if (threadCategory === "contract") {

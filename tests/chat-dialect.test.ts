@@ -123,8 +123,9 @@ describe("طول الفقاعات", () => {
 });
 
 describe("حجم المكتبة بعد التعريب", () => {
-  it("160 سطرًا سياقيًا: بلا حذف من الجديدة", () => {
+  it("161 سطرًا سياقيًا: بلا حذف من الجديدة", () => {
     const total = PERSONAS.reduce((sum, p) => sum + getPersonaLibrary(p).length, 0);
-    expect(total).toBe(160);
+    // 161 = 160 + سطر {name} فكاهي لهمام (عيب 5).
+    expect(total).toBe(161);
   });
 });

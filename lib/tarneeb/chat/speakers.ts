@@ -110,8 +110,14 @@ export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole, speakerS
   }
   if (ctx.trick.wasUnexpectedCut) {
     // الدهشة لمن فوجئ بفعل الخصم فقط — الفائز بقطعه المفاجئ يحتفل لا يندهش
-    // (يا ساتر بعد فوزه الخاص غير منطقية).
-    return teamOf(speakerSeat as Seat) === teamOf(ctx.trick.winnerSeat) ? "success" : "surprise";
+    // (يا ساتر بعد فوزه الخاص غير منطقية). لكن إن حُسمت الجولة ضد المتكلم
+    // (تحقق الخصم/كسر طلبه) فالمرارة أولى باللطشة — لا احتفال بعد الحسم.
+    const speakerTeam = teamOf(speakerSeat as Seat);
+    const decidedAgainst =
+      (ctx.contract?.fulfilled === true && speakerTeam !== ctx.contract.bidderTeam) ||
+      (ctx.contract?.broken === true && speakerTeam === ctx.contract.bidderTeam);
+    if (decidedAgainst) return "failure";
+    return speakerTeam === teamOf(ctx.trick.winnerSeat) ? "success" : "surprise";
   }
   // اللمّة المسروقة من عقد الطالب: لحظة المشاكس — الساخر يتفوق هنا.
   if (ctx.trick.stolenByOpponent) return role === "opponent" ? "teasing" : "trump";
@@ -127,7 +133,14 @@ export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole, speakerS
   }
   if (ctx.roundEvent === "losing") return "failure";
   if (ctx.roundEvent === "crisis") return "contract";
-  if (ctx.roundEvent === "contract-fulfilled") return "success";
+  if (ctx.roundEvent === "contract-fulfilled") {
+    // تحقق العقد يفرح صاحبه فقط — المدافع الفائز بلمّة بعد تحقق الخصم
+    // يأسف (لا success أبدًا) أو يصمت. (الخاسر المرتاح يُعالج ببديله.)
+    if (ctx.contract && teamOf(speakerSeat as Seat) === ctx.contract.bidderTeam) {
+      return "success";
+    }
+    return "failure";
+  }
   if (role === "partner") return "partner";
   if (role === "opponent") return "opponent";
   return "success";

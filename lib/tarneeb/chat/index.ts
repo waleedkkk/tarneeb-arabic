@@ -63,7 +63,9 @@ export {
   buildEmojiContext,
   calculateEmojiImportance,
   candidateSpeakersForEmoji,
+  classifyEmoji,
   evaluateEmojiMoment,
+  type EmojiKind,
   type EmojiMomentInput,
 } from "./social";
 export {

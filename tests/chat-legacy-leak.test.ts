@@ -234,10 +234,11 @@ describe("Test 5 — ردود الإيموجي جديدة فقط", () => {
     state.players[2].personaId = "humam";
     const decision = evaluateEmojiMoment({ state, emoji: "😂", senderId: 0 as Seat }, zero);
     expect(decision.shouldSpeak).toBe(true);
-    expect(decision.category).toBe("social");
+    // الضاحك يُصنف humor (لا social عام) — تمييز النوع إلزامي (عيب 5).
+    expect(decision.category).toBe("humor");
     const line = getPersonaLibrary("humam").find((l) => l.text === decision.text);
     expect(line).toBeDefined();
-    expect(line!.category).toBe("social");
+    expect(line!.category).toBe("humor");
     expect(isLegacy(decision.text!)).toBe(false);
   });
 });
@@ -253,9 +254,10 @@ describe("Test 6 — ردود البشري جديدة ومربوطة بالمك�
       matchLog: { bids: [], tricks: Array.from({ length: 9 }, (_, k) => trickEntry(k + 1, 0 as Seat)) },
     });
     state.players[2].personaId = "walid";
+    // قطع بشري مفاجئ متأخر بعد كسر قديم: الأهمية من القطع (شرعية) لا من +60 الكسر القديم (ملغاة).
     const trick = lastTrick(0 as Seat, [
       { playerId: 2 as Seat, card: card("a", "clubs", 7) },
-      { playerId: 0 as Seat, card: card("b", "clubs", 14) },
+      { playerId: 0 as Seat, card: card("b", "hearts", 5) },
     ], "clubs");
     const decision = evaluateTrickMoment({ state, lastTrick: trick, humanName: "وليد" }, zero);
     expect(decision.shouldSpeak).toBe(true);
