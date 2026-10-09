@@ -1,4 +1,6 @@
 import type { AiLevel, AiStyle, Card, MatchState, Seat, Suit } from "./types";
+import type { AdaptiveProfile } from "./adaptive-profile";
+import type { PlayerLearningSummary } from "./player-learning";
 
 export type AiDecisionKind = "bid" | "trump" | "card";
 export type AiRandom = () => number;
@@ -8,6 +10,10 @@ export interface AiDecisionOptions {
   rng?: AiRandom;
   /** seed صريح لإعادة تشغيل قرار بعينه. */
   seed?: number;
+  /** ملف تكيف مؤقت؛ لا يغير الجينوم المحفوظ ولا السلوك الافتراضي. */
+  adaptiveProfile?: AdaptiveProfile;
+  /** ذاكرة طويلة المدى؛ تُحوّل إلى سياسات محدودة قبل القرار. */
+  learningSummary?: PlayerLearningSummary;
 }
 
 export interface AiPerformanceSnapshot {

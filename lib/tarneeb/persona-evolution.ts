@@ -44,13 +44,18 @@ export const EVOLUTION_CONFIG = {
 export type EvolutionRng = () => number;
 
 const EPS = 1e-9;
-const NUMERIC_GENOME_KEYS = ["bidBias", "trumpLengthBias", "trumpHonorBias", "leadRankBias"] as const;
+const NUMERIC_GENOME_KEYS = [
+  "bidBias", "trumpLengthBias", "trumpHonorBias", "leadRankBias",
+  "trumpControlBias", "partnerSupportBias", "cutRiskBias",
+  "contractSuccessBias", "trickDiffBias", "trumpWasteBias",
+] as const;
 
 export function mutateGenome(genome: PersonaGenome, rng: EvolutionRng = Math.random): PersonaGenome {
-  const mutated: PersonaGenome = { ...genome };
+  const mutated: PersonaGenome = { ...clampGenome(genome) };
   for (const key of NUMERIC_GENOME_KEYS) {
-    const magnitude = Math.max(Math.abs(mutated[key]) * EVOLUTION_CONFIG.mutationRate, EVOLUTION_CONFIG.minAbsStep);
-    mutated[key] += (rng() * 2 - 1) * magnitude;
+    const value = mutated[key] ?? 0.5;
+    const magnitude = Math.max(Math.abs(value) * EVOLUTION_CONFIG.mutationRate, EVOLUTION_CONFIG.minAbsStep);
+    mutated[key] = value + (rng() * 2 - 1) * magnitude;
   }
   if (rng() < EVOLUTION_CONFIG.booleanFlipProbability) mutated.preserveTrump = !mutated.preserveTrump;
   if (rng() < EVOLUTION_CONFIG.booleanFlipProbability) mutated.preferWinningPressure = !mutated.preferWinningPressure;
@@ -273,5 +278,4 @@ export async function evolveOnePersona(
     bestFitness,
   };
 }
-
 

@@ -15,6 +15,12 @@ export interface AiPersona {
   leadRankBias: number;
   preserveTrump: boolean;
   preferWinningPressure: boolean;
+  trumpControlBias?: number;
+  partnerSupportBias?: number;
+  cutRiskBias?: number;
+  contractSuccessBias?: number;
+  trickDiffBias?: number;
+  trumpWasteBias?: number;
 }
 
 export function getPersonaAvatarSource(avatarUri: string): any {
@@ -170,6 +176,13 @@ export interface PersonaGenome {
   leadRankBias: number;
   preserveTrump: boolean;
   preferWinningPressure: boolean;
+  /** أوزان المرحلة الثانية اختيارية للتوافق مع سجلات الأجيال القديمة. */
+  trumpControlBias?: number;
+  partnerSupportBias?: number;
+  cutRiskBias?: number;
+  contractSuccessBias?: number;
+  trickDiffBias?: number;
+  trumpWasteBias?: number;
 }
 
 /** الشخصيات القابلة للتطور: المتاحة فقط. الأسماء المستعارة للتوافق الرجعي
@@ -185,6 +198,24 @@ export const GENOME_BOUNDS: Record<"bidBias" | "trumpLengthBias" | "trumpHonorBi
   leadRankBias: { min: -0.5, max: 0.5 },
 };
 
+const EVOLVED_WEIGHT_BOUNDS = {
+  trumpControlBias: { min: 0, max: 1.2 },
+  partnerSupportBias: { min: 0, max: 1.2 },
+  cutRiskBias: { min: 0, max: 1.2 },
+  contractSuccessBias: { min: 0, max: 1.2 },
+  trickDiffBias: { min: 0, max: 1.2 },
+  trumpWasteBias: { min: 0, max: 1.2 },
+} as const;
+
+export const DEFAULT_EVOLVED_WEIGHTS = {
+  trumpControlBias: 0.5,
+  partnerSupportBias: 0.5,
+  cutRiskBias: 0.5,
+  contractSuccessBias: 0.5,
+  trickDiffBias: 0.5,
+  trumpWasteBias: 0.5,
+} as const;
+
 export function clampGenome(genome: PersonaGenome): PersonaGenome {
   const clamp = (value: number, bounds: { min: number; max: number }) =>
     Math.min(bounds.max, Math.max(bounds.min, value));
@@ -195,6 +226,12 @@ export function clampGenome(genome: PersonaGenome): PersonaGenome {
     leadRankBias: clamp(genome.leadRankBias, GENOME_BOUNDS.leadRankBias),
     preserveTrump: genome.preserveTrump === true,
     preferWinningPressure: genome.preferWinningPressure === true,
+    trumpControlBias: clamp(genome.trumpControlBias ?? DEFAULT_EVOLVED_WEIGHTS.trumpControlBias, EVOLVED_WEIGHT_BOUNDS.trumpControlBias),
+    partnerSupportBias: clamp(genome.partnerSupportBias ?? DEFAULT_EVOLVED_WEIGHTS.partnerSupportBias, EVOLVED_WEIGHT_BOUNDS.partnerSupportBias),
+    cutRiskBias: clamp(genome.cutRiskBias ?? DEFAULT_EVOLVED_WEIGHTS.cutRiskBias, EVOLVED_WEIGHT_BOUNDS.cutRiskBias),
+    contractSuccessBias: clamp(genome.contractSuccessBias ?? DEFAULT_EVOLVED_WEIGHTS.contractSuccessBias, EVOLVED_WEIGHT_BOUNDS.contractSuccessBias),
+    trickDiffBias: clamp(genome.trickDiffBias ?? DEFAULT_EVOLVED_WEIGHTS.trickDiffBias, EVOLVED_WEIGHT_BOUNDS.trickDiffBias),
+    trumpWasteBias: clamp(genome.trumpWasteBias ?? DEFAULT_EVOLVED_WEIGHTS.trumpWasteBias, EVOLVED_WEIGHT_BOUNDS.trumpWasteBias),
   };
 }
 
@@ -206,6 +243,12 @@ export function genomeFromPersona(persona: AiPersona): PersonaGenome {
     leadRankBias: persona.leadRankBias,
     preserveTrump: persona.preserveTrump,
     preferWinningPressure: persona.preferWinningPressure,
+    trumpControlBias: persona.trumpControlBias ?? DEFAULT_EVOLVED_WEIGHTS.trumpControlBias,
+    partnerSupportBias: persona.partnerSupportBias ?? DEFAULT_EVOLVED_WEIGHTS.partnerSupportBias,
+    cutRiskBias: persona.cutRiskBias ?? DEFAULT_EVOLVED_WEIGHTS.cutRiskBias,
+    contractSuccessBias: persona.contractSuccessBias ?? DEFAULT_EVOLVED_WEIGHTS.contractSuccessBias,
+    trickDiffBias: persona.trickDiffBias ?? DEFAULT_EVOLVED_WEIGHTS.trickDiffBias,
+    trumpWasteBias: persona.trumpWasteBias ?? DEFAULT_EVOLVED_WEIGHTS.trumpWasteBias,
   };
 }
 

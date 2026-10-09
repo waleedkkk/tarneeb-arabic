@@ -3,10 +3,14 @@ import { analyzePartnerSignals } from "./partner-signals";
 import { buildAiVisibleKnowledge, countShownVoids, getAiContractPosture, getPartnerDiscardSignals, isBossCard, isKnownSuitControl } from "./ai-knowledge";
 import { estimateAiDistribution, estimateOpponentTrumpRisk, estimatePartnerSuitSupport, inferBiddingConstraints } from "./ai-probability";
 import { solveEndgame, solveMidgameRollout } from "./ai-endgame";
+import { chooseAiPlan, scoreLeadPlan } from "./ai-planning";
+import { recordAiBidDecision, recordAiCardDecision, recordAiTrumpDecision } from "./ai-analysis";
 import { getAiPersona } from "./personas";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, Card, MatchState, Seat, Suit } from "./types";
 import { SUITS } from "./types";
 import { measureAiDecision, resolveAiRng, type AiDecisionOptions, type AiRandom } from "./ai-runtime";
+import { getAdaptiveAdjustments, type AdaptiveProfile } from "./adaptive-profile";
+import { resolveAdaptiveProfile } from "./adaptation-policy";
 
 const HIGH_CARD_POINTS: Partial<Record<Card["rank"], number>> = { 10: 0.5, 11: 0.9, 12: 1.25, 13: 2, 14: 3.25 };
 
@@ -60,12 +64,14 @@ export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, pers
     .filter((card) => card.rank >= 13)
     .reduce((total, card) => total + (card.rank === 14 ? 0.45 : 0.25), 0);
   const skillOffset = level === "خبير" ? 0.35 : level === "مبتدئ" ? -0.55 : 0;
-  const raw = 6 + Math.floor((strongestSuit + outsideControls + styleOffset(style) + skillOffset + persona.bidBias) / 3.7);
+  const contractConfidence = persona.contractSuccessBias ?? 0.5;
+  const raw = 6 + Math.floor((strongestSuit + outsideControls + styleOffset(style) + skillOffset + persona.bidBias + (contractConfidence - 0.5) * 1.2) / 3.7);
   return Math.max(7, Math.min(13, raw));
 }
 
-function chooseAiBidImpl(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string): number | null {
-  const estimate = estimateAiBid(hand, level, style, personaId);
+function chooseAiBidImpl(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, adaptiveProfile?: AdaptiveProfile): number | null {
+  const adjustment = getAdaptiveAdjustments(adaptiveProfile).bidAggression;
+  const estimate = Math.max(7, Math.min(13, estimateAiBid(hand, level, style, personaId) + Math.round(adjustment * 3)));
   if (highestBid === null) {
     // المبتدئ يفضّل عدم فتح مزايدة من يد ضعيفة؛ الخصم الخبير يثق بتقديره عندما تكون اليد متماسكة.
     const openThreshold = level === "مبتدئ" ? 8 : 7;
@@ -76,23 +82,35 @@ function chooseAiBidImpl(hand: Card[], highestBid: number | null, level: AiLevel
 }
 
 export function chooseAiBid(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, _options?: AiDecisionOptions): number | null {
-  return measureAiDecision("bid", () => chooseAiBidImpl(hand, highestBid, level, style, personaId));
+  return measureAiDecision("bid", () => {
+    const profile = resolveAdaptiveProfile(_options?.learningSummary, level, _options?.adaptiveProfile);
+    const bid = chooseAiBidImpl(hand, highestBid, level, style, personaId, profile);
+    recordAiBidDecision(hand, highestBid, bid);
+    return bid;
+  });
 }
 
-function chooseAiTrumpImpl(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string): Suit {
+function chooseAiTrumpImpl(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, adaptiveProfile?: AdaptiveProfile): Suit {
   const persona = getAiPersona(personaId);
+  const adaptive = getAdaptiveAdjustments(adaptiveProfile);
   return [...SUITS].sort((left, right) => {
     const leftCards = cardsOfSuit(hand, left);
     const rightCards = cardsOfSuit(hand, right);
     const levelWeight = level === "مبتدئ" ? 0.2 : level === "خبير" ? 1.2 : 0.7;
-    const leftScore = leftCards.length * (1.1 + levelWeight + persona.trumpLengthBias * 0.45) + aiSuitStrength(hand, left) * (1 + persona.trumpHonorBias * 0.08) + (style === "مبادر" && leftCards.some((card) => card.rank === 14) ? 0.4 : 0);
-    const rightScore = rightCards.length * (1.1 + levelWeight + persona.trumpLengthBias * 0.45) + aiSuitStrength(hand, right) * (1 + persona.trumpHonorBias * 0.08) + (style === "مبادر" && rightCards.some((card) => card.rank === 14) ? 0.4 : 0);
+    const controlBias = persona.trumpControlBias ?? 0.5;
+    const leftScore = leftCards.length * (1.1 + levelWeight + persona.trumpLengthBias * 0.45) + aiSuitStrength(hand, left) * (1 + persona.trumpHonorBias * 0.08) + leftCards.filter((card) => card.rank >= 12).length * controlBias * 0.12 + (style === "مبادر" && leftCards.some((card) => card.rank === 14) ? 0.4 : 0) - leftCards.length * adaptive.trumpPreservation * 0.2;
+    const rightScore = rightCards.length * (1.1 + levelWeight + persona.trumpLengthBias * 0.45) + aiSuitStrength(hand, right) * (1 + persona.trumpHonorBias * 0.08) + rightCards.filter((card) => card.rank >= 12).length * controlBias * 0.12 + (style === "مبادر" && rightCards.some((card) => card.rank === 14) ? 0.4 : 0) - rightCards.length * adaptive.trumpPreservation * 0.2;
     return rightScore - leftScore || rightCards.length - leftCards.length || left.localeCompare(right);
   })[0];
 }
 
 export function chooseAiTrump(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, _options?: AiDecisionOptions): Suit {
-  return measureAiDecision("trump", () => chooseAiTrumpImpl(hand, level, style, personaId));
+  return measureAiDecision("trump", () => {
+    const profile = resolveAdaptiveProfile(_options?.learningSummary, level, _options?.adaptiveProfile);
+    const trump = chooseAiTrumpImpl(hand, level, style, personaId, profile);
+    recordAiTrumpDecision(hand, trump);
+    return trump;
+  });
 }
 
 function currentWinningPlay(state: MatchState) {
@@ -173,8 +191,9 @@ export function thirdHandHighCard(
   return [...winningOptions].sort(byLowestRank)[0];
 }
 
-function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random) {
+function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile) {
   const persona = getAiPersona(personaId);
+  const adaptive = getAdaptiveAdjustments(adaptiveProfile);
   if (level === "مبتدئ") return [...playable].sort(persona.leadRankBias > 0.1 ? byHighestRank : byLowestRank)[0];
   const trump = state.bidding.trumpSuit!;
   const team = teamOf(playerId);
@@ -281,7 +300,7 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
     const trumpRisk = distribution && card.suit !== trump
       ? estimateOpponentTrumpRisk(state, playerId, card.suit, trump, distribution)
       : 0;
-    const partnershipWeight = posture === "make-contract" || posture === "urgent-attack" ? 1.8 : 1.15;
+    const partnershipWeight = (posture === "make-contract" || posture === "urgent-attack" ? 1.8 : 1.15) * (0.75 + (persona.partnerSupportBias ?? 0.5) * 0.5);
     const rankIntent = (style === "مبادر" ? card.rank * 0.12 : style === "حذر" ? -card.rank * 0.04 : 0) + card.rank * persona.leadRankBias;
     // تسليم اللعب للشريك صاحب الطلب: أفضلية لقيادة لون يملكه الشريك أو لون خالٍ منه يستطيع قطعه بطرنيبه
     const deliverToPartnerBonus = partnerIsBidder && card.suit !== trump
@@ -305,11 +324,27 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
         + deliverToPartnerBonus
         + partnerVoidCutBonus
         + discardSignalBonus
-        - trumpRisk * 3.2
+        + partnerSupport * adaptive.partnerReliance
+        + (opponentIsBidder ? trumpRisk * adaptive.opponentPressure : 0)
+        - (card.suit === trump ? adaptive.trumpPreservation * 0.2 : 0)
+        - trumpRisk * 3.2 * (0.75 + (persona.cutRiskBias ?? 0.5) * 0.5)
         - exposedVoidPenalty,
     };
   });
   const bestScore = Math.max(...scored.map((entry) => entry.score));
+  // المرحلة الثالثة: لا تتجاوز الخطة التكتيك الأساسي؛ تُستخدم فقط عند تقارب
+  // أفضل مرشحين، وبذلك يبقى السلوك القديم ثابتًا في القرارات الواضحة.
+  const plan = chooseAiPlan(state, playerId);
+  const rankedByStaticScore = [...scored].sort((left, right) => right.score - left.score);
+  const planIsRelevant = rankedByStaticScore.length > 1
+    && rankedByStaticScore[0].score - rankedByStaticScore[1].score <= 0.45;
+  const plannedBest = planIsRelevant
+    ? rankedByStaticScore.reduce((best, entry) => {
+      const entryScore = entry.score + scoreLeadPlan(state, playerId, entry.card, plan);
+      const bestScoreWithPlan = best.score + scoreLeadPlan(state, playerId, best.card, plan);
+      return entryScore > bestScoreWithPlan ? entry : best;
+    })
+    : null;
   // المرحلة 3 — لفة PIMC للأدوار المتوسطة: عند تقارب أفضل المرشحين (ضمن 1.2)
   // من اللمّة 6 فصاعدًا، تحسم اللفة الإحصائية التعادل بدل التخمين.
   if (level === "خبير" && scored.length >= 2 && state.matchLog.tricks.length >= 5) {
@@ -324,7 +359,9 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
       if (rollout && pool.some((card) => card.id === rollout.card.id)) return rollout.card;
     }
   }
-  const bestSuitCards = scored.filter((entry) => entry.score === bestScore).map((entry) => entry.card);
+  const bestSuitCards = plannedBest
+    ? [plannedBest.card]
+    : scored.filter((entry) => entry.score === bestScore).map((entry) => entry.card);
 
   // تكتيك استدراج الآص لحماية الشايب/البنت (Under-leading to flush honors):
   // إذا كان السوت المختار للقيادة ليس طرنيباً، ويملك البوت فيه ورقة شرف (K أو Q)،
@@ -348,7 +385,7 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   return [...bestSuitCards].sort(style === "مبادر" || persona.preferWinningPressure ? byHighestRank : byLowestRank)[0];
 }
 
-function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random): Card {
+function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile): Card {
   const persona = getAiPersona(personaId);
   const hand = state.players[playerId].hand;
   const playable = legalCards(hand, state.trick);
@@ -367,7 +404,11 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
     // AI 3.0: عند قيادة لمّة جديدة في نهاية الجولة، يحسم حلّ نهاية الجولة الورقة
     // عبر محاكاة مونت كارلو لبقية الجولة، ويستخدم قيادتها كأول ورقة في المحاكاة.
     // الحلّ مقيّد بحارس معرفة ظاهرة داخل solveEndgame فلا يُفعّل عشوائيًا.
-    const endgameLead = solveEndgame(state, playerId, level);
+    const endgameLead = solveEndgame(state, playerId, level, {
+      contractSuccessWeight: persona.contractSuccessBias ?? 0.5,
+      trickDifferenceWeight: persona.trickDiffBias ?? 0.5,
+      trumpWastePenalty: persona.trumpWasteBias ?? 0.5,
+    });
     if (endgameLead) {
       if (!(opponentTrumpVoids === 2 && nonTrumpPlayable.length > 0 && endgameLead.card.suit === trumpSuit)) {
         return endgameLead.card;
@@ -386,7 +427,7 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
       }
     }
 
-    return chooseLeadCard(state, playerId, playable, level, style, personaId, rng);
+    return chooseLeadCard(state, playerId, playable, level, style, personaId, rng, adaptiveProfile);
   }
 
   const winner = currentWinningPlay(state);
@@ -449,5 +490,10 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
 }
 
 export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, options?: AiDecisionOptions): Card {
-  return measureAiDecision("card", () => chooseAiCardImpl(state, playerId, level, style, personaId, resolveAiRng(state, playerId, "card", options)));
+  return measureAiDecision("card", () => {
+    const profile = resolveAdaptiveProfile(options?.learningSummary, level, options?.adaptiveProfile);
+    const card = chooseAiCardImpl(state, playerId, level, style, personaId, resolveAiRng(state, playerId, "card", options), profile);
+    recordAiCardDecision(state, playerId, card);
+    return card;
+  });
 }

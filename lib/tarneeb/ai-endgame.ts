@@ -296,6 +296,10 @@ export interface EndgameOptions {
    * كي لا يطمس الحلّ العشوائي قرارات AI 2.x عند غياب المعرفة.
    */
   allowPureEndgame?: boolean;
+  /** أوزان جينومية اختيارية؛ 0.5 تعني التقييم الافتراضي المتوازن. */
+  contractSuccessWeight?: number;
+  trickDifferenceWeight?: number;
+  trumpWastePenalty?: number;
 }
 
 export function solveEndgame(
@@ -393,7 +397,21 @@ export function solveEndgame(
       });
       return penalty;
     })();
-    return { card, expectedTricksDiff: totalDiff / validSamples + certaintyBoost - exposedVoidPenalty };
+    const expectedDiff = totalDiff / validSamples;
+    const contractWeight = options.contractSuccessWeight ?? 0.5;
+    const trickWeight = options.trickDifferenceWeight ?? 0.5;
+    const wasteWeight = options.trumpWastePenalty ?? 0.5;
+    const bidderTeam = state.bidding.highestBidder === null ? null : teamOf(state.bidding.highestBidder);
+    const contractSignal = bidderTeam === null
+      ? 0
+      : team === bidderTeam ? (expectedDiff >= 0 ? 1 : -1) : (expectedDiff < 0 ? 1 : -1);
+    const trumpWaste = card.suit === trumpSuit && card.rank <= 10 ? 0.12 : 0;
+    const weightedScore = expectedDiff * (0.7 + trickWeight * 0.6)
+      + contractSignal * contractWeight * 0.35
+      + certaintyBoost
+      - exposedVoidPenalty
+      - trumpWaste * wasteWeight;
+    return { card, expectedTricksDiff: weightedScore };
   });
 
   scores.sort((left, right) => right.expectedTricksDiff - left.expectedTricksDiff || right.card.rank - left.card.rank);

@@ -40,7 +40,7 @@ export const RoomMemberSchema = z.object({
 });
 export type ProtocolRoomMember = z.infer<typeof RoomMemberSchema>;
 
-/** الجينوم القابل للتطور: ستة حقول سلوكية فقط — لا أوراق ولا معلومات مخفية. */
+/** الجينوم القابل للتطور: أوزان سلوكية فقط — الحقول الجديدة اختيارية للتوافق الرجعي. */
 export const PersonaGenomeSchema = z.object({
   bidBias: z.number().finite(),
   trumpLengthBias: z.number().finite(),
@@ -48,6 +48,12 @@ export const PersonaGenomeSchema = z.object({
   leadRankBias: z.number().finite(),
   preserveTrump: z.boolean(),
   preferWinningPressure: z.boolean(),
+  trumpControlBias: z.number().finite().optional(),
+  partnerSupportBias: z.number().finite().optional(),
+  cutRiskBias: z.number().finite().optional(),
+  contractSuccessBias: z.number().finite().optional(),
+  trickDiffBias: z.number().finite().optional(),
+  trumpWasteBias: z.number().finite().optional(),
 });
 export type ProtocolPersonaGenome = z.infer<typeof PersonaGenomeSchema>;
 

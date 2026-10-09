@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildEvolutionQueue, isEvolutionWarmupRound } from "../lib/tarneeb/evolution-queue";
 import {
   AI_PERSONAS,
+  clampGenome,
   clearPersonaGenomeOverrides,
   EVOLVABLE_PERSONA_IDS,
   genomeFromPersona,
@@ -61,8 +62,28 @@ describe("تطور الشخصية الواحدة", () => {
       leadRankBias: expect.any(Number),
       preserveTrump: expect.any(Boolean),
       preferWinningPressure: expect.any(Boolean),
+      trumpControlBias: expect.any(Number),
+      partnerSupportBias: expect.any(Number),
+      contractSuccessBias: expect.any(Number),
+      trickDiffBias: expect.any(Number),
     }));
   }, 30000);
+
+  it("يملأ أوزان المرحلة الثانية عند قراءة جينوم قديم دون تغيير سلوكه الأساسي", () => {
+    const legacy = genomeFromPersona(AI_PERSONAS.layaan);
+    delete legacy.trumpControlBias;
+    delete legacy.partnerSupportBias;
+    delete legacy.cutRiskBias;
+    delete legacy.contractSuccessBias;
+    delete legacy.trickDiffBias;
+    delete legacy.trumpWasteBias;
+    const normalized = clampGenome(legacy);
+    expect(normalized.trumpControlBias).toBe(0.5);
+    expect(normalized.partnerSupportBias).toBe(0.5);
+    expect(normalized.contractSuccessBias).toBe(0.5);
+    expect(normalized.preserveTrump).toBe(legacy.preserveTrump);
+    expect(normalized.preferWinningPressure).toBe(legacy.preferWinningPressure);
+  });
 
   it("لا يغيّر المرجع الثابت", async () => {
     const before = JSON.stringify({ personas: AI_PERSONAS });
