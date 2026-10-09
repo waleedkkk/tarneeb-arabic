@@ -4,6 +4,7 @@ import {
   buildTrickContext,
   calculateImportance,
   CHAT_TUNING,
+  commitSpokenLine,
   evaluateBidMoment,
   evaluateTrickMoment,
   levelForImportance,
@@ -175,6 +176,7 @@ describe("التبريد والتجاوز الملحمي", () => {
     ], "clubs");
     const first = evaluateTrickMoment({ state, lastTrick: trick }, zero);
     expect(first.shouldSpeak).toBe(true);
+    commitSpokenLine(first.speaker!, first.category!, first.text!, state.round);
     const second = evaluateTrickMoment({ state, lastTrick: trick }, zero);
     expect(second.shouldSpeak).toBe(false);
   });
@@ -264,7 +266,10 @@ describe("تنوع المتكلمين", () => {
         { playerId: winner, card: card("b", "hearts", rank) },
       ], "spades");
       const decision = evaluateTrickMoment({ state, lastTrick: trick }, zero);
-      if (decision.shouldSpeak && decision.speaker !== null) speakers.push(decision.speaker);
+      if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
+        speakers.push(decision.speaker);
+        commitSpokenLine(decision.speaker, decision.category, decision.text, state.round);
+      }
     });
     expect(speakers.length).toBeGreaterThan(0);
     expect(speakers.length).toBeLessThan(winners.length);

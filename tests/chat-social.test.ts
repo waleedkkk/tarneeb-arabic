@@ -202,7 +202,9 @@ describe("الجولة والمباراة", () => {
       { playerId: 2 as Seat, card: card("a", "clubs", 7) },
       { playerId: 0 as Seat, card: card("b", "clubs", 12) },
     ], "clubs");
-    expect(evaluateTrickMoment({ state, lastTrick: trick }, zero).shouldSpeak).toBe(true);
+    const first = evaluateTrickMoment({ state, lastTrick: trick }, zero);
+    expect(first.shouldSpeak).toBe(true);
+    commitSpokenLine(first.speaker!, first.category!, first.text!, state.round);
     expect(evaluateTrickMoment({ state, lastTrick: trick }, zero).shouldSpeak).toBe(false);
     expect(evaluateTrickMoment({ state: { ...state, matchId: "m2" }, lastTrick: trick }, zero).shouldSpeak).toBe(true);
   });

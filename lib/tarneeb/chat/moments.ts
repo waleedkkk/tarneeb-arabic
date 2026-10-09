@@ -165,7 +165,6 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
     input.state,
     ctx.trick.winnerSeat,
   );
-  commitSpokenLine(chosen.candidate.seat, chosen.category, line.text, input.state.round);
   return {
     shouldSpeak: true,
     importance,
@@ -226,7 +225,6 @@ export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math
   };
   const line = selectDialogueLine({ personaId, category: "contract", mood, importance, recentTexts: memory.recentTexts, rng, speakerName, callbackActive: isCallbackActive(input.state, importance), stanceCtx: { stance, speaker: partnerSeat, target: input.bidderId } });
   if (!line) return silentWith(importance);
-  commitSpokenLine(partnerSeat, "contract", line.text, input.state.round);
   return {
     shouldSpeak: true,
     importance,

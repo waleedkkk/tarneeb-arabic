@@ -225,6 +225,7 @@ describe("رد على افتتاحية عقد (مزايدة عالية)", () => 
     const state = baseState();
     const first = evaluateBidMoment({ state, bidderId: 1 as Seat, bid: 10 }, zero);
     expect(first.shouldSpeak).toBe(true);
+    commitSpokenLine(first.speaker!, first.category!, first.text!, state.round);
     const second = evaluateBidMoment({ state, bidderId: 1 as Seat, bid: 12 }, zero);
     expect(second.shouldSpeak).toBe(false);
     expect(second.importance).toBe(60);
