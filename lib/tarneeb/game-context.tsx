@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { InteractionManager } from "react-native";
+import { AppState, InteractionManager } from "react-native";
 import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
-import { appendRoundRecord, clearAllGameData, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveCustomPartners, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
-import { applyStoredGenomesToRegistry, EVOLUTION_CONFIG, evolveCustomPartner, evolveOnePersona } from "./persona-evolution";
+import { appendRoundRecord, clearAllGameData, clearCustomPartnerTrainingProgress, loadCustomPartnerTrainingProgress, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveCustomPartnerTrainingProgress, saveCustomPartnersChecked, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
+import { applyStoredGenomesToRegistry, createCustomPartnerTrainingProgress, EVOLUTION_CONFIG, evolveOnePersona, runCustomPartnerTrainingBatch } from "./persona-evolution";
 import { buildEvolutionQueue, isEvolutionWarmupRound } from "./evolution-queue";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
 import { formatRoundTimings } from "./perf-format";
@@ -17,6 +17,7 @@ import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
 import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
 import { networkPartnerId, partnerSeat } from "./local-room-plan";
+import { cancelTrainingSimulation, runTrainingSimulation } from "./training-executor";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -124,6 +125,14 @@ function sameTurnTimer(left: TurnTimerState, right: TurnTimerState) {
     && left.remainingSeconds === right.remainingSeconds
     && left.isActive === right.isActive
     && left.isExpired === right.isExpired;
+}
+
+function isAppForeground(): boolean {
+  return AppState.currentState !== "background" && AppState.currentState !== "inactive";
+}
+
+function isEvolutionIdlePhase(state: MatchState): boolean {
+  return state.phase === "home" || state.phase === "roundResult";
 }
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
@@ -289,28 +298,40 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (pumpingRef.current) return;
     pumpingRef.current = true;
     void (async () => {
+      let deferDrain = false;
       try {
         const st = stateRef.current;
-        if (st.phase !== "roundResult") return;
-        const queueKey = `${st.matchId}:${st.round}`;
+        if (!isEvolutionIdlePhase(st)) return;
+        const queueKey = `${st.matchId}:${st.round}:${st.phase}`;
         if (evoQueueRoundRef.current !== queueKey) {
-          const [stored, partners] = await Promise.all([
+          const [stored, partners, savedProgress] = await Promise.all([
             loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
             loadCustomPartners().catch(() => []),
+            loadCustomPartnerTrainingProgress().catch(() => null),
           ]);
-          const tableIds = st.matchMode === "solo" && !isEvolutionWarmupRound(st.round)
+          let progress = savedProgress;
+          if (progress) {
+            const progressPartner = partners.find((entry) => entry.id === progress!.partnerId);
+            const alreadyCommitted = progressPartner?.lastTrainedAt !== undefined
+              && progressPartner.lastTrainedAt >= progress.startedAt;
+            if (!progressPartner || progressPartner.updatedAt !== progress.partnerUpdatedAt || alreadyCommitted) {
+              await clearCustomPartnerTrainingProgress();
+              progress = null;
+            }
+          }
+          const tableIds = st.phase === "roundResult" && st.matchMode === "solo" && !isEvolutionWarmupRound(st.round)
             ? ([1, 2, 3] as const)
               .map((seat) => toStrictPersonaId(st.players.find((p) => p.id === seat)?.personaId))
               .filter((id): id is AiPersonaId => id !== undefined)
             : [];
           const queue: EvolutionQueueItem[] = buildEvolutionQueue(tableIds, stored)
             .map((item) => ({ ...item, kind: "persona" as const }));
-          const customPartnerId = customPartnerUsedByState(st, settings.activePartnerId);
+          const customPartnerId = progress?.partnerId ?? customPartnerUsedByState(st, settings.activePartnerId);
           if (customPartnerId) {
             const partner = partners.find((entry) => entry.id === customPartnerId);
             const lastTrainedAt = partner?.lastTrainedAt;
-            const isDue = partner && (lastTrainedAt === undefined || Date.now() - lastTrainedAt >= EVOLUTION_CONFIG.customPartnerMinGenerationIntervalMs);
-            const shadow = await ensureEvoShadow(st.round, st.matchId);
+            const isDue = partner && (progress?.partnerId === customPartnerId || lastTrainedAt === undefined || Date.now() - lastTrainedAt >= EVOLUTION_CONFIG.customPartnerMinGenerationIntervalMs);
+            const shadow = progress?.shadow ?? await ensureEvoShadow(st.round, st.matchId);
             if (partner && isDue && shadow) {
               queue.unshift({ kind: "customPartner", id: customPartnerId, hands: EVOLUTION_CONFIG.customPartnerHands });
             }
@@ -323,27 +344,75 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           finishEvolutionTimings(st.round);
           return;
         }
-        const shadow = await ensureEvoShadow(st.round, st.matchId);
         const started = Date.now();
         const stored = await loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap));
         if (item.kind === "customPartner") {
           const partners = await loadCustomPartners().catch(() => []);
           const current = partners.find((entry) => entry.id === item.id);
-          if (current && shadow) {
-            const outcome = await evolveCustomPartner(current, stored, {
-              hands: item.hands,
-              mutations: EVOLUTION_CONFIG.customPartnerMutationsPerGeneration,
-              shadow,
-            });
-            await saveCustomPartners(partners.map((entry) => entry.id === item.id ? outcome.partner : entry));
-            registerCustomPersona(outcome.partner);
+          if (current) {
+            const savedProgress = await loadCustomPartnerTrainingProgress();
+            let progress = savedProgress?.partnerId === current.id && savedProgress.partnerUpdatedAt === current.updatedAt
+              ? savedProgress
+              : null;
+            if (!progress) {
+              const shadow = await ensureEvoShadow(st.round, st.matchId);
+              if (!shadow) return;
+              progress = createCustomPartnerTrainingProgress(current, {
+                hands: item.hands,
+                mutations: EVOLUTION_CONFIG.customPartnerMutationsPerGeneration,
+                shadow,
+              });
+              if (!await saveCustomPartnerTrainingProgress(progress)) {
+                void recordDiagnostic({ kind: "state", message: `تعذر حفظ checkpoint تدريب الشريك ${item.id}` });
+                evoQueueRoundRef.current = null;
+                deferDrain = true;
+                return;
+              }
+            }
+            let batch: Awaited<ReturnType<typeof runCustomPartnerTrainingBatch>>;
+            try {
+              batch = await runCustomPartnerTrainingBatch(current, stored, progress, {
+                batchHands: EVOLUTION_CONFIG.customPartnerBatchHands,
+                shouldPause: () => !isAppForeground() || !isEvolutionIdlePhase(stateRef.current),
+                runSimulation: runTrainingSimulation,
+              });
+            } catch (error) {
+              const checkpointSaved = await saveCustomPartnerTrainingProgress(progress);
+              void recordDiagnostic({
+                kind: "state",
+                message: `توقف عامل تدريب الشريك ${item.id}${checkpointSaved ? " مع حفظ التقدم" : " وتعذر حفظ التقدم"}: ${error instanceof Error ? error.message : String(error)}`,
+              });
+              evoQueueRef.current.unshift(item);
+              deferDrain = true;
+              return;
+            }
+            const checkpointSaved = await saveCustomPartnerTrainingProgress(batch.progress);
+            if (!checkpointSaved) {
+              void recordDiagnostic({ kind: "state", message: `تعذر حفظ تقدم تدريب الشريك ${item.id}` });
+              evoQueueRoundRef.current = null;
+              deferDrain = true;
+              return;
+            }
+            if (!batch.completed || !batch.outcome) {
+              evoQueueRef.current.unshift(item);
+              return;
+            }
+            const savedPartner = await saveCustomPartnersChecked(partners.map((entry) => entry.id === item.id ? batch.outcome!.partner : entry));
+            if (!savedPartner) {
+              evoQueueRoundRef.current = null;
+              deferDrain = true;
+              return;
+            }
+            await clearCustomPartnerTrainingProgress();
+            registerCustomPersona(batch.outcome.partner);
             const ms = Date.now() - started;
             if (evoTimingsRef.current?.round === st.round) {
               evoTimingsRef.current.timings.push({ name: `تدريب:${item.id}`, ms });
             }
-            void recordDiagnostic({ kind: "state", message: `تدريب الشريك المخصص ${item.id}: جيل ${outcome.partner.generation}${outcome.adopted ? " (تحسن)" : " (ثبات)"}، ${ms}ms` });
+            void recordDiagnostic({ kind: "state", message: `تدريب الشريك المخصص ${item.id}: جيل ${batch.outcome.partner.generation}${batch.outcome.adopted ? " (تحسن)" : " (ثبات)"}، ${ms}ms` });
           }
         } else {
+          const shadow = await ensureEvoShadow(st.round, st.matchId);
           const outcome = await evolveOnePersona(item.id, stored[item.id] ?? null, stored, { hands: item.hands, shadow });
           stored[item.id] = outcome.record;
           await saveEvolvedPersonas(stored);
@@ -357,13 +426,39 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       } finally {
         pumpingRef.current = false;
         const current = stateRef.current;
-        if (evoQueueRef.current.length > 0 && current.phase === "roundResult") {
+        if (!deferDrain && evoQueueRef.current.length > 0 && isEvolutionIdlePhase(current) && isAppForeground()) {
           InteractionManager.runAfterInteractions(drainEvolutionQueue);
         }
       }
     })();
   }, [ensureEvoShadow, finishEvolutionTimings, settings.activePartnerId]);
   drainEvolutionQueueRef.current = drainEvolutionQueue;
+
+  useEffect(() => {
+    if (!hydrated || !isEvolutionIdlePhase(state)) return;
+    let cancelled = false;
+    void loadCustomPartnerTrainingProgress().then((progress) => {
+      const completedRoundUsedPartner = customPartnerUsedByState(state, settings.activePartnerId);
+      if (!cancelled && (progress || completedRoundUsedPartner)) {
+        drainEvolutionQueueRef.current();
+      }
+    });
+    return () => { cancelled = true; };
+  }, [hydrated, settings.activePartnerId, state]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active") cancelTrainingSimulation();
+      if (nextState === "active" && isEvolutionIdlePhase(stateRef.current)) {
+        drainEvolutionQueueRef.current();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!isEvolutionIdlePhase(state)) cancelTrainingSimulation();
+  }, [state.phase]);
 
   useEffect(() => {
     const signature = state.lastTrick

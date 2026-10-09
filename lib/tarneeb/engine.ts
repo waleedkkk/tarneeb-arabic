@@ -3,7 +3,6 @@ import type {
   Card,
   GameSettings,
   MatchState,
-  MatchStatus,
   NetworkPlayerConfig,
   Player,
   Rank,
@@ -114,20 +113,24 @@ export function createDeck(): Card[] {
   return SUITS.flatMap((suit) => RANKS.map((rank) => ({ id: `${suit}-${rank}`, suit, rank })));
 }
 
-export function shuffle<T>(items: T[]): T[] {
+export function shuffle<T>(items: T[], rng: () => number = Math.random): T[] {
   const shuffled = [...items];
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const randomIndex = Math.floor(Math.random() * (index + 1));
+    const randomIndex = Math.floor(rng() * (index + 1));
     [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
   }
   return shuffled;
 }
 
-function dealPlayers(personas = DEFAULT_OPPONENT_PERSONAS): Player[] {
-  const deck = shuffle(createDeck());
+function dealPlayers(
+  personas = DEFAULT_OPPONENT_PERSONAS,
+  rng: () => number = Math.random,
+  playerNames?: Partial<Record<Seat, string>>,
+): Player[] {
+  const deck = shuffle(createDeck(), rng);
   return SEATS.map((seat) => ({
     id: seat,
-    name: seat === 0 ? "أنت" : getAiPersona(personas[seat as 1 | 2 | 3]).name,
+    name: seat === 0 ? "أنت" : playerNames?.[seat] ?? getAiPersona(personas[seat as 1 | 2 | 3]).name,
     seat,
     team: teamOf(seat),
     hand: sortHand(deck.slice(seat * 13, seat * 13 + 13)),
@@ -181,7 +184,15 @@ export function createRound(
   previous: MatchState,
   resetScores = false,
   personas = DEFAULT_OPPONENT_PERSONAS,
-  options?: { targetScore?: 31 | 41 | 61; ruleset?: TarneebRuleset; matchId?: string; roomId?: string },
+  options?: {
+    targetScore?: 31 | 41 | 61;
+    ruleset?: TarneebRuleset;
+    matchId?: string;
+    roomId?: string;
+    rng?: () => number;
+    turnStartedAt?: number;
+    playerNames?: Partial<Record<Seat, string>>;
+  },
 ): MatchState {
   const targetScore = options?.targetScore ?? previous.targetScore ?? 31;
   const ruleset = options?.ruleset ?? previous.ruleset ?? (`tarneeb${targetScore}` as TarneebRuleset);
@@ -192,7 +203,7 @@ export function createRound(
     phase: "bidding",
     status: "active",
     round: previous.round + 1,
-    players: dealPlayers(personas),
+    players: dealPlayers(personas, options?.rng, options?.playerNames),
     bidding: emptyBidding(),
     trick: emptyTrick(0),
     lastTrick: null,
@@ -200,7 +211,7 @@ export function createRound(
     scores: resetScores ? { 0: 0, 1: 0 } : previous.scores,
     targetScore,
     ruleset,
-    turnStartedAt: Date.now(),
+    turnStartedAt: options?.turnStartedAt ?? Date.now(),
     turnDeadline: null,
     sequence: (previous.sequence ?? 0) + 1,
     roundSummary: null,

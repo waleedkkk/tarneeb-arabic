@@ -5,7 +5,7 @@ import { estimateAiDistribution, estimateOpponentTrumpRisk, estimatePartnerSuitS
 import { solveEndgame, solveMidgameRollout } from "./ai-endgame";
 import { chooseAiPlan, scoreLeadPlan } from "./ai-planning";
 import { recordAiBidDecision, recordAiCardDecision, recordAiTrumpDecision } from "./ai-analysis";
-import { getAiPersona } from "./personas";
+import { getAiPersona, type AiPersona } from "./personas";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, Card, MatchState, Seat, Suit } from "./types";
 import { SUITS } from "./types";
 import { measureAiDecision, resolveAiRng, type AiDecisionOptions, type AiRandom } from "./ai-runtime";
@@ -56,8 +56,8 @@ export function aiTurnDelayMs(
 }
 
 /** يعيد تقديرًا مُقيَّدًا من 7 إلى 13 قبل مقارنته بالطلب الحالي. */
-export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string): number {
-  const persona = getAiPersona(personaId);
+export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, personaOverride?: AiPersona): number {
+  const persona = personaOverride ?? getAiPersona(personaId);
   const suitScores = SUITS.map((suit) => aiSuitStrength(hand, suit));
   const strongestSuit = Math.max(...suitScores);
   const outsideControls = hand
@@ -69,9 +69,9 @@ export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, pers
   return Math.max(7, Math.min(13, raw));
 }
 
-function chooseAiBidImpl(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, adaptiveProfile?: AdaptiveProfile): number | null {
+function chooseAiBidImpl(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, adaptiveProfile?: AdaptiveProfile, personaOverride?: AiPersona): number | null {
   const adjustment = getAdaptiveAdjustments(adaptiveProfile).bidAggression;
-  const estimate = Math.max(7, Math.min(13, estimateAiBid(hand, level, style, personaId) + Math.round(adjustment * 3)));
+  const estimate = Math.max(7, Math.min(13, estimateAiBid(hand, level, style, personaId, personaOverride) + Math.round(adjustment * 3)));
   if (highestBid === null) {
     // المبتدئ يفضّل عدم فتح مزايدة من يد ضعيفة؛ الخصم الخبير يثق بتقديره عندما تكون اليد متماسكة.
     const openThreshold = level === "مبتدئ" ? 8 : 7;
@@ -82,16 +82,17 @@ function chooseAiBidImpl(hand: Card[], highestBid: number | null, level: AiLevel
 }
 
 export function chooseAiBid(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, _options?: AiDecisionOptions): number | null {
-  return measureAiDecision("bid", () => {
+  const decide = () => {
     const profile = resolveAdaptiveProfile(_options?.learningSummary, level, _options?.adaptiveProfile);
-    const bid = chooseAiBidImpl(hand, highestBid, level, style, personaId, profile);
-    recordAiBidDecision(hand, highestBid, bid);
-    return bid;
-  });
+    return chooseAiBidImpl(hand, highestBid, level, style, personaId, profile, _options?.personaOverride);
+  };
+  const bid = _options?.recordMetrics === false ? decide() : measureAiDecision("bid", decide);
+  if (_options?.recordDecision !== false) recordAiBidDecision(hand, highestBid, bid);
+  return bid;
 }
 
-function chooseAiTrumpImpl(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, adaptiveProfile?: AdaptiveProfile): Suit {
-  const persona = getAiPersona(personaId);
+function chooseAiTrumpImpl(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, adaptiveProfile?: AdaptiveProfile, personaOverride?: AiPersona): Suit {
+  const persona = personaOverride ?? getAiPersona(personaId);
   const adaptive = getAdaptiveAdjustments(adaptiveProfile);
   return [...SUITS].sort((left, right) => {
     const leftCards = cardsOfSuit(hand, left);
@@ -105,12 +106,13 @@ function chooseAiTrumpImpl(hand: Card[], level: AiLevel, style: AiStyle, persona
 }
 
 export function chooseAiTrump(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, _options?: AiDecisionOptions): Suit {
-  return measureAiDecision("trump", () => {
+  const decide = () => {
     const profile = resolveAdaptiveProfile(_options?.learningSummary, level, _options?.adaptiveProfile);
-    const trump = chooseAiTrumpImpl(hand, level, style, personaId, profile);
-    recordAiTrumpDecision(hand, trump);
-    return trump;
-  });
+    return chooseAiTrumpImpl(hand, level, style, personaId, profile, _options?.personaOverride);
+  };
+  const trump = _options?.recordMetrics === false ? decide() : measureAiDecision("trump", decide);
+  if (_options?.recordDecision !== false) recordAiTrumpDecision(hand, trump);
+  return trump;
 }
 
 function currentWinningPlay(state: MatchState) {
@@ -191,8 +193,8 @@ export function thirdHandHighCard(
   return [...winningOptions].sort(byLowestRank)[0];
 }
 
-function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile) {
-  const persona = getAiPersona(personaId);
+function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile, personaOverride?: AiPersona) {
+  const persona = personaOverride ?? getAiPersona(personaId);
   const adaptive = getAdaptiveAdjustments(adaptiveProfile);
   if (level === "مبتدئ") return [...playable].sort(persona.leadRankBias > 0.1 ? byHighestRank : byLowestRank)[0];
   const trump = state.bidding.trumpSuit!;
@@ -385,8 +387,8 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   return [...bestSuitCards].sort(style === "مبادر" || persona.preferWinningPressure ? byHighestRank : byLowestRank)[0];
 }
 
-function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile): Card {
-  const persona = getAiPersona(personaId);
+function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile, personaOverride?: AiPersona): Card {
+  const persona = personaOverride ?? getAiPersona(personaId);
   const hand = state.players[playerId].hand;
   const playable = legalCards(hand, state.trick);
   const leadSuit = state.trick.leadSuit;
@@ -427,7 +429,7 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
       }
     }
 
-    return chooseLeadCard(state, playerId, playable, level, style, personaId, rng, adaptiveProfile);
+    return chooseLeadCard(state, playerId, playable, level, style, personaId, rng, adaptiveProfile, personaOverride);
   }
 
   const winner = currentWinningPlay(state);
@@ -490,10 +492,11 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
 }
 
 export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, options?: AiDecisionOptions): Card {
-  return measureAiDecision("card", () => {
+  const decide = () => {
     const profile = resolveAdaptiveProfile(options?.learningSummary, level, options?.adaptiveProfile);
-    const card = chooseAiCardImpl(state, playerId, level, style, personaId, resolveAiRng(state, playerId, "card", options), profile);
-    recordAiCardDecision(state, playerId, card);
-    return card;
-  });
+    return chooseAiCardImpl(state, playerId, level, style, personaId, resolveAiRng(state, playerId, "card", options), profile, options?.personaOverride);
+  };
+  const card = options?.recordMetrics === false ? decide() : measureAiDecision("card", decide);
+  if (options?.recordDecision !== false) recordAiCardDecision(state, playerId, card);
+  return card;
 }

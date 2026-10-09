@@ -10,6 +10,7 @@ export const STATS_KEY = "tarneeb.stats.v1";
 export const EVOLVED_PERSONAS_KEY = "tarneeb.evolvedPersonas.v1";
 const PROFILE_KEY = "tarneeb.playerProfile.v1";
 const CUSTOM_PARTNERS_KEY = "tarneeb.customPartners.v1";
+const CUSTOM_PARTNER_TRAINING_KEY = "tarneeb.customPartnerTrainingProgress.v1";
 export const LOCAL_GAME_DATA_KEYS = [
   MATCH_KEY,
   SETTINGS_KEY,
@@ -20,6 +21,7 @@ export const LOCAL_GAME_DATA_KEYS = [
   "tarneeb.partnershipLedger.v1",
   PROFILE_KEY,
   CUSTOM_PARTNERS_KEY,
+  CUSTOM_PARTNER_TRAINING_KEY,
 ] as const;
 
 export async function loadStoredMatch(): Promise<MatchState | null> {
@@ -230,6 +232,21 @@ export interface CustomPartnerData {
   updatedAt: number;
 }
 
+/** Checkpoint محلي؛ لا يخزن قرارات أو أوراق خامًا، بل الجينومات ومجاميع اللياقة فقط. */
+export interface CustomPartnerTrainingProgress {
+  version: 1;
+  partnerId: string;
+  partnerUpdatedAt: number;
+  startedAt: number;
+  seed: number;
+  candidates: PersonaGenome[];
+  shadow: PersonaGenome | null;
+  handsPerScenario: number;
+  step: number;
+  scoreSums: number[][];
+  handsPlayed: number[][];
+}
+
 function sanitizeAvatarUri(value: unknown): string | undefined {
   return isValidCustomAvatarUri(value) ? value : undefined;
 }
@@ -318,14 +335,108 @@ export async function loadCustomPartners(): Promise<CustomPartnerData[]> {
   }
 }
 
-export async function saveCustomPartners(partners: CustomPartnerData[]): Promise<void> {
+async function writeCustomPartners(partners: CustomPartnerData[]): Promise<boolean> {
   try {
     const sanitized = partners
       .map((entry) => sanitizePartner(entry))
       .filter((entry): entry is CustomPartnerData => entry !== null);
     await AsyncStorage.setItem(CUSTOM_PARTNERS_KEY, JSON.stringify(sanitized));
+    return true;
   } catch {
     // فشل الحفظ لا يوقف الواجهة.
+    return false;
+  }
+}
+
+export async function saveCustomPartners(partners: CustomPartnerData[]): Promise<void> {
+  await writeCustomPartners(partners);
+}
+
+export async function saveCustomPartnersChecked(partners: CustomPartnerData[]): Promise<boolean> {
+  return writeCustomPartners(partners);
+}
+
+function sanitizeTrainingGenome(value: unknown): PersonaGenome | null {
+  if (!value || typeof value !== "object") return null;
+  const genome = value as Record<string, unknown>;
+  for (const key of ["bidBias", "trumpLengthBias", "trumpHonorBias", "leadRankBias"] as const) {
+    if (typeof genome[key] !== "number" || !Number.isFinite(genome[key])) return null;
+  }
+  if (typeof genome.preserveTrump !== "boolean" || typeof genome.preferWinningPressure !== "boolean") return null;
+  return clampGenome({ ...genomeFromPersona(AI_PERSONAS.walid), ...genome } as PersonaGenome);
+}
+
+function sanitizeTrainingProgress(value: unknown): CustomPartnerTrainingProgress | null {
+  if (!value || typeof value !== "object") return null;
+  const progress = value as Record<string, unknown>;
+  if (progress.version !== 1 || typeof progress.partnerId !== "string" || progress.partnerId.length === 0 || progress.partnerId.length > 36) return null;
+  if (![progress.partnerUpdatedAt, progress.startedAt].every((item) => typeof item === "number" && Number.isFinite(item))) return null;
+  if (typeof progress.seed !== "number" || !Number.isInteger(progress.seed) || progress.seed < 0 || progress.seed > 0xffffffff) return null;
+  if (typeof progress.handsPerScenario !== "number" || !Number.isInteger(progress.handsPerScenario) || progress.handsPerScenario < 1 || progress.handsPerScenario > 30) return null;
+  if (typeof progress.step !== "number" || !Number.isInteger(progress.step) || progress.step < 0) return null;
+  if (!Array.isArray(progress.candidates) || progress.candidates.length < 2 || progress.candidates.length > 4) return null;
+  const candidates = progress.candidates.map(sanitizeTrainingGenome);
+  if (candidates.some((genome) => genome === null)) return null;
+  const shadow = progress.shadow === null ? null : sanitizeTrainingGenome(progress.shadow);
+  if (progress.shadow !== null && shadow === null) return null;
+  const scenarioCount = shadow ? 2 : 1;
+  const handsPerScenario = progress.handsPerScenario as number;
+  const maxSteps = candidates.length * scenarioCount * handsPerScenario;
+  if (progress.step > maxSteps || !Array.isArray(progress.scoreSums) || !Array.isArray(progress.handsPlayed)) return null;
+  if (progress.scoreSums.length !== candidates.length || progress.handsPlayed.length !== candidates.length) return null;
+  const scoreSums: number[][] = [];
+  const handsPlayed: number[][] = [];
+  for (let index = 0; index < candidates.length; index += 1) {
+    const sums = progress.scoreSums[index];
+    const played = progress.handsPlayed[index];
+    if (!Array.isArray(sums) || !Array.isArray(played) || sums.length !== scenarioCount || played.length !== scenarioCount) return null;
+    if (sums.some((item) => typeof item !== "number" || !Number.isFinite(item) || item < 0)) return null;
+    if (played.some((item) => typeof item !== "number" || !Number.isInteger(item) || item < 0 || item > handsPerScenario)) return null;
+    scoreSums.push(sums as number[]);
+    handsPlayed.push(played as number[]);
+  }
+  return {
+    version: 1,
+    partnerId: progress.partnerId,
+    partnerUpdatedAt: progress.partnerUpdatedAt as number,
+    startedAt: progress.startedAt as number,
+    seed: progress.seed,
+    candidates: candidates as PersonaGenome[],
+    shadow,
+    handsPerScenario,
+    step: progress.step,
+    scoreSums,
+    handsPlayed,
+  };
+}
+
+/** يقرأ آخر نقطة حفظ محلية للتدريب، أو null إذا لم توجد/لم تجتز التحقق. */
+export async function loadCustomPartnerTrainingProgress(): Promise<CustomPartnerTrainingProgress | null> {
+  try {
+    const raw = await AsyncStorage.getItem(CUSTOM_PARTNER_TRAINING_KEY);
+    return raw ? sanitizeTrainingProgress(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** يحفظ checkpoint محليًا ويعيد false عند فشل الكتابة حتى لا يتقدم التدريب دون حفظ. */
+export async function saveCustomPartnerTrainingProgress(progress: CustomPartnerTrainingProgress): Promise<boolean> {
+  try {
+    const sanitized = sanitizeTrainingProgress(progress);
+    if (!sanitized) return false;
+    await AsyncStorage.setItem(CUSTOM_PARTNER_TRAINING_KEY, JSON.stringify(sanitized));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function clearCustomPartnerTrainingProgress(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(CUSTOM_PARTNER_TRAINING_KEY);
+  } catch {
+    // إن تعذر حذف checkpoint قديم، سيُهمل عند اختلاف updatedAt للشريك.
   }
 }
 

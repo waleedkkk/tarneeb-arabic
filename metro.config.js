@@ -1,5 +1,6 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
+const { withWorkers } = require("@ammarahmed/react-native-workers/metro");
 const path = require("path");
 
 const config = getDefaultConfig(__dirname);
@@ -25,6 +26,6 @@ config.resolver.blockList = [
   /.*\/\.git\/.*/,
 ];
 
-module.exports = withNativeWind(config, {
+module.exports = withNativeWind(withWorkers(config), {
   input: "./global.css",
 });

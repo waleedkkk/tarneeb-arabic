@@ -7,4 +7,7 @@ export const ENV = {
   isProduction: process.env.NODE_ENV === "production",
   forgeApiUrl: process.env.BUILT_IN_FORGE_API_URL ?? "",
   forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
+  corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS ?? "",
+  trustedProxyCidrs: process.env.TRUST_PROXY_CIDRS ?? "",
+  publicServerUrl: process.env.PUBLIC_SERVER_URL ?? "",
 };

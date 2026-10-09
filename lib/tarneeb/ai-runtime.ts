@@ -1,6 +1,7 @@
-import type { AiLevel, AiStyle, Card, MatchState, Seat, Suit } from "./types";
+import type { Card, MatchState, Seat, Suit } from "./types";
 import type { AdaptiveProfile } from "./adaptive-profile";
 import type { PlayerLearningSummary } from "./player-learning";
+import type { AiPersona } from "./personas";
 
 export type AiDecisionKind = "bid" | "trump" | "card";
 export type AiRandom = () => number;
@@ -14,6 +15,11 @@ export interface AiDecisionOptions {
   adaptiveProfile?: AdaptiveProfile;
   /** ذاكرة طويلة المدى؛ تُحوّل إلى سياسات محدودة قبل القرار. */
   learningSummary?: PlayerLearningSummary;
+  /** ملف قرار صريح للمحاكاة؛ يمنع الاعتماد على سجل الشخصيات العام. */
+  personaOverride?: AiPersona;
+  /** يعطّل عدادات القرار العامة داخل محاكاة معزولة. */
+  recordDecision?: boolean;
+  recordMetrics?: boolean;
 }
 
 export interface AiPerformanceSnapshot {
@@ -35,6 +41,18 @@ const metrics: AiPerformanceSnapshot = {
   cacheHits: 0,
   cacheMisses: 0,
 };
+
+let metricsSuppressionDepth = 0;
+
+/** يشغّل حسابًا داخليًا دون إضافته إلى تشخيصات قرارات اللاعب الحية. */
+export function withAiMetricsSuppressed<T>(operation: () => T): T {
+  metricsSuppressionDepth++;
+  try {
+    return operation();
+  } finally {
+    metricsSuppressionDepth--;
+  }
+}
 
 function hashString(value: string): number {
   let hash = 2166136261;
@@ -88,6 +106,7 @@ export function measureAiDecision<T>(kind: AiDecisionKind, decision: () => T): T
 }
 
 export function noteAiCache(hit: boolean): void {
+  if (metricsSuppressionDepth > 0) return;
   if (hit) metrics.cacheHits += 1;
   else metrics.cacheMisses += 1;
 }

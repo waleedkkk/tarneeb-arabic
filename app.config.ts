@@ -89,6 +89,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
+    ["@ammarahmed/react-native-workers", { androidNativeModules: false, releaseBundling: true }],
     "expo-font",
     "expo-web-browser",
     [

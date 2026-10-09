@@ -16,6 +16,9 @@ import { ShortCodeDirectory } from "../game/short-code-directory";
 import { createHttpRateLimiter } from "../game/http-rate-limit";
 import { handleResolveByCode } from "../game/short-code-http";
 import { sdk } from "./sdk";
+import { createCorsMiddleware, parseCorsAllowedOrigins } from "./cors";
+import { ENV } from "./env";
+import { buildPublicWssUrl } from "./public-url";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -49,33 +52,15 @@ const rtcRoomCreateAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 }
 
 async function startServer() {
   const app = express();
-  app.set("trust proxy", true);
+  const trustedProxyCidrs = ENV.trustedProxyCidrs.split(",").map((value: string) => value.trim()).filter(Boolean);
+  app.set("trust proxy", trustedProxyCidrs.length > 0 ? trustedProxyCidrs : false);
   const server = createServer(app);
 
   const _wsTransport = new WsTransport(server, roomManager, matchManager, "/ws");
   const _rtcSignalingServer = new RtcSignalingServer(server);
   const _lanRoomGateway = new LanRoomGateway(server, { store: lanRoomStore });
 
-  // Enable CORS for all routes - reflect the request origin to support credentials
-  app.use((req, res, next) => {
-    const origin = req.headers.origin;
-    if (origin) {
-      res.header("Access-Control-Allow-Origin", origin);
-    }
-    res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-    res.header(
-      "Access-Control-Allow-Headers",
-      "Origin, X-Requested-With, Content-Type, Accept, Authorization",
-    );
-    res.header("Access-Control-Allow-Credentials", "true");
-
-    // Handle preflight requests
-    if (req.method === "OPTIONS") {
-      res.sendStatus(200);
-      return;
-    }
-    next();
-  });
+  app.use(createCorsMiddleware(parseCorsAllowedOrigins(ENV.corsAllowedOrigins)));
 
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -94,21 +79,9 @@ async function startServer() {
       res.status(401).json({ error: "Authentication required" });
       return;
     }
-    const forwardedProto = req.header("x-forwarded-proto")?.split(",")[0]?.trim();
-    const protocol = forwardedProto === "https" || req.protocol === "https" ? "https" : null;
-    const forwardedHost = req.header("x-forwarded-host")?.split(",")[0]?.trim();
-    const host = forwardedHost || req.get("host");
-    if (!protocol || !host) {
-      res.status(400).json({ error: "A trusted HTTPS host is required" });
-      return;
-    }
-    let gatewayUrl: string;
-    try {
-      const parsed = new URL(`wss://${host}/ws/lan/v2`);
-      if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== "/ws/lan/v2") throw new Error("invalid host");
-      gatewayUrl = parsed.toString();
-    } catch {
-      res.status(400).json({ error: "A trusted HTTPS host is required" });
+    const gatewayUrl = buildPublicWssUrl(ENV.publicServerUrl, "/ws/lan/v2");
+    if (!gatewayUrl) {
+      res.status(503).json({ error: "Public HTTPS server URL is not configured" });
       return;
     }
     try {
@@ -136,21 +109,9 @@ async function startServer() {
       res.status(429).json({ error: "Too many requests" });
       return;
     }
-    const forwardedProto = req.header("x-forwarded-proto")?.split(",")[0]?.trim();
-    const protocol = forwardedProto === "https" || req.protocol === "https" ? "https" : null;
-    const forwardedHost = req.header("x-forwarded-host")?.split(",")[0]?.trim();
-    const host = forwardedHost || req.get("host");
-    if (!protocol || !host) {
-      res.status(400).json({ error: "A trusted HTTPS host is required" });
-      return;
-    }
-    let signalingUrl: string;
-    try {
-      const parsed = new URL(`wss://${host}${RTC_SIGNALING_PATH}`);
-      if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== RTC_SIGNALING_PATH) throw new Error("invalid host");
-      signalingUrl = parsed.toString();
-    } catch {
-      res.status(400).json({ error: "A trusted HTTPS host is required" });
+    const signalingUrl = buildPublicWssUrl(ENV.publicServerUrl, RTC_SIGNALING_PATH);
+    if (!signalingUrl) {
+      res.status(503).json({ error: "Public HTTPS server URL is not configured" });
       return;
     }
     try {

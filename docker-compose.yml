@@ -30,6 +30,9 @@ services:
       NODE_ENV: development
       PORT: 3000
       EXPO_OFFLINE: 1
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      PUBLIC_SERVER_URL: ${PUBLIC_SERVER_URL:-}
+      TRUST_PROXY_CIDRS: ${TRUST_PROXY_CIDRS:-}
     command: ["sh", "-lc", "pnpm dev:server & exec pnpm web:serve"]
     stdin_open: true
     tty: true

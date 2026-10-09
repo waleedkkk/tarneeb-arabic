@@ -1,19 +1,16 @@
-import { advanceTrick, createHomeState, createRound, playCard, selectTrump, submitBid, teamOf } from "./engine";
-import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import {
   AI_PERSONAS,
   AVAILABLE_AI_PERSONA_IDS,
   EVOLVABLE_PERSONA_IDS,
   clampGenome,
   genomeFromPersona,
-  registerCustomPersona,
   setPersonaGenomeOverride,
-  unregisterCustomPersona,
   type PersonaGenome,
 } from "./personas";
-import type { CustomPartnerData, EvolvedPersonaMap, EvolvedPersonaRecord } from "./storage";
+import { simulateTrainingHand, type TrainingSimulationInput, type TrainingSparringSetup } from "./training-simulation-core";
+import type { CustomPartnerData, CustomPartnerTrainingProgress, EvolvedPersonaMap, EvolvedPersonaRecord } from "./storage";
 import { describeGenomeShift } from "./evolution-display";
-import type { AiLevel, AiPersonaId, AiStyle, MatchState, PersonaRef, Seat } from "./types";
+import type { AiLevel, AiPersonaId, AiStyle, PersonaRef, Seat } from "./types";
 
 /**
  * نظام التطور الذاتي للشخصيات (self-play): بعد كل مباراة حقيقية تتطور
@@ -40,6 +37,8 @@ export const EVOLUTION_CONFIG = {
   customPartnerMinGenerationIntervalMs: 10 * 60 * 1000,
   customPartnerHands: 12,
   customPartnerMutationsPerGeneration: 2,
+  /** يد واحدة ثم yield وحفظ checkpoint؛ لا يبدأ تنفيذ اليد التالية قبل فحص حالة اللعبة. */
+  customPartnerBatchHands: 1,
   /** مستوى المحاكاة ثابت: يمرّن الأوزان دون مسارات مونت كارلو الثقيلة. */
   simLevel: "متوازن" as AiLevel,
   simStyle: "متوازن" as AiStyle,
@@ -82,78 +81,8 @@ export function applyStoredGenomesToRegistry(stored: EvolvedPersonaMap): void {
   for (const personaId of EVOLVABLE_PERSONA_IDS) restoreRegistryOverride(personaId, stored);
 }
 
-function personaOfSeat(seat: Seat, subjectId: PersonaRef, seatPersonas: Record<Seat, PersonaRef>, subjectSeat: Seat): PersonaRef {
-  return seat === subjectSeat ? subjectId : seatPersonas[seat];
-}
-
-/** إعداد المبارزة: الظل-الإنسان على مقعده (0) بجينوم ظله، والذات على مقعد السيناريو. */
-export interface SparringSetup {
-  seat: Seat;
-  genome: import("./personas").PersonaGenome;
-  subjectSeat: Seat;
-}
-
-/** يد وهمية كاملة (توزيع + مزايدة + طرنيب + 13 لمّة) ببوتات فقط، بلا UI. */
-function simulateHand(subjectId: PersonaRef, seatPersonas: Record<Seat, PersonaRef>, sparring: SparringSetup | null = null): number | null {
-  try {
-    const subjectSeat = sparring?.subjectSeat ?? EVOLUTION_CONFIG.testSeat;
-    let state: MatchState = createRound(createHomeState(), true, {
-      1: seatPersonas[1],
-      2: seatPersonas[2],
-      3: seatPersonas[3],
-    });
-    state = {
-      ...state,
-      players: state.players.map((player) => ({
-        ...player,
-        isHuman: false,
-        personaId: player.id === subjectSeat ? subjectId : seatPersonas[player.id as Seat],
-      })),
-    };
-
-    let guard = 0;
-    while (state.phase === "bidding" && guard++ < 24) {
-      const seat = state.bidding.currentPlayer;
-      const hand = state.players[seat].hand;
-      const bid = chooseAiBid(hand, state.bidding.highestBid, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(seat, subjectId, seatPersonas, subjectSeat));
-      const next = submitBid(state, seat, bid);
-      if (next === state) return null;
-      state = next;
-    }
-    if (state.phase !== "trump" || state.bidding.highestBidder === null) return null;
-    const bidder = state.bidding.highestBidder;
-    const trump = chooseAiTrump(state.players[bidder].hand, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(bidder, subjectId, seatPersonas, subjectSeat));
-    state = selectTrump(state, bidder, trump);
-    if (state.phase !== "playing") return null;
-
-    guard = 0;
-    while (state.phase !== "roundResult" && guard++ < 260) {
-      if (state.phase === "playing") {
-        const seat: Seat = state.trick.plays.length === 0
-          ? state.trick.leaderId
-          : (((state.trick.plays.at(-1)!.playerId + 1) % 4) as Seat);
-        const card = chooseAiCard(state, seat as 1 | 2 | 3, EVOLUTION_CONFIG.simLevel, EVOLUTION_CONFIG.simStyle, personaOfSeat(seat, subjectId, seatPersonas, subjectSeat));
-        const next = playCard(state, seat, card.id);
-        if (next === state) return null;
-        state = next;
-      } else if (state.phase === "trickResult") {
-        state = advanceTrick(state);
-      } else {
-        return null;
-      }
-    }
-    const summary = state.phase === "roundResult" ? state.roundSummary : null;
-    if (!summary || state.bidding.highestBid === null) return null;
-    const myTeam = teamOf(subjectSeat);
-    const trickShare = (state.tricksWon[myTeam] ?? 0) / 13;
-    const contractAccuracy = summary.bidderTeam === myTeam
-      ? (summary.madeContract ? 1 : 0)
-      : (summary.madeContract ? 0 : 1);
-    return 0.5 * trickShare + 0.5 * contractAccuracy;
-  } catch {
-    return null;
-  }
-}
+/** إعداد المبارزة: الظل-الإنسان على مقعده بجينومه، والذات على مقعد السيناريو. */
+export type SparringSetup = TrainingSparringSetup;
 
 export interface CandidateEvaluation {
   fitness: number;
@@ -168,7 +97,11 @@ export async function evaluateCandidate(
   hands: number,
   sparring: SparringSetup | null = null,
   customTemplate?: CustomPartnerData,
+  rng: EvolutionRng = Math.random,
+  runSimulation?: (input: TrainingSimulationInput) => Promise<number | null>,
 ): Promise<CandidateEvaluation> {
+  // يبقى الوسيط للتوافق مع المستدعين الحاليين؛ النواة لا تقرأ سجل الجينومات.
+  void stored;
   const fillers = AVAILABLE_AI_PERSONA_IDS.filter((id) => id !== subjectId).slice(0, 3);
   const seatPersonas: Record<Seat, PersonaRef> = {
     0: fillers[0],
@@ -176,34 +109,29 @@ export async function evaluateCandidate(
     2: fillers[1],
     3: fillers[2],
   };
-  const sparringPersona = sparring ? seatPersonas[sparring.seat] : null;
   let total = 0;
   let played = 0;
-  try {
-    if (customTemplate) {
-      registerCustomPersona({ ...customTemplate, id: subjectId, genome: { ...genome } });
-    } else {
-      setPersonaGenomeOverride(subjectId as AiPersonaId, genome);
+  for (let hand = 0; hand < hands; hand++) {
+    const seed = Math.floor(rng() * 0x1_0000_0000) >>> 0;
+    const input: TrainingSimulationInput = {
+      subjectId,
+      candidateGenome: genome,
+      seatPersonas,
+      seed,
+      sparring,
+      customTemplate: customTemplate
+        ? { id: customTemplate.id, name: customTemplate.name, templateId: customTemplate.templateId }
+        : undefined,
+      level: EVOLUTION_CONFIG.simLevel,
+      style: EVOLUTION_CONFIG.simStyle,
+    };
+    const fitness = runSimulation ? await runSimulation(input) : simulateTrainingHand(input);
+    if (fitness !== null) {
+      total += fitness;
+      played++;
     }
-    for (const filler of fillers) {
-      setPersonaGenomeOverride(filler, genomeFromPersona(AI_PERSONAS[filler]));
-    }
-    // الظل-الإنسان يحل محل جينوم شاغل مقعده أثناء المحاكاة فقط
-    if (sparring && sparringPersona) setPersonaGenomeOverride(sparringPersona as AiPersonaId, sparring.genome);
-    for (let hand = 0; hand < hands; hand++) {
-      const fitness = simulateHand(subjectId, seatPersonas, sparring);
-      if (fitness !== null) {
-        total += fitness;
-        played++;
-      }
-      // تنازل تعاوني متقارب جدًا (كل يدين) حتى لا تتجمد الواجهة:
-      // أسوأ حجب متواصل ~0.2s على الهاتف — نقرات المستخدم تُعالَج بين الشرائح.
-      if (hand % 2 === 1) await yieldToUI();
-    }
-  } finally {
-    if (customTemplate) unregisterCustomPersona(subjectId);
-    else restoreRegistryOverride(subjectId as AiPersonaId, stored);
-    for (const filler of fillers) restoreRegistryOverride(filler, stored);
+    // تبقى جدولة الاستجابة في الطبقة المنسقة، لا داخل نواة المحاكاة.
+    if (hand % 2 === 1) await yieldToUI();
   }
   return { fitness: played > 0 ? total / played : 0, handsPlayed: played };
 }
@@ -295,60 +223,150 @@ export async function evolveOnePersona(
  * يطوّر الشريك المخصص على نفس محاكاة الذات، مع اختبار توافقه مع ظلّ أسلوب
  * شريكه البشري وضده. لا يغيّر AI_PERSONAS أو سجل الشريك الحي أثناء التقييم.
  */
-export async function evolveCustomPartner(
+export interface CustomPartnerTrainingOutcome {
+  partner: CustomPartnerData;
+  adopted: boolean;
+  parentFitness: number;
+  bestFitness: number;
+}
+
+function seededTrainingRng(seed: number): EvolutionRng {
+  let value = seed >>> 0;
+  return () => {
+    value = (value + 0x6d2b79f5) >>> 0;
+    let result = value;
+    result = Math.imul(result ^ (result >>> 15), result | 1);
+    result ^= result + Math.imul(result ^ (result >>> 7), result | 61);
+    return ((result ^ (result >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function createCustomPartnerTrainingProgress(
+  partner: CustomPartnerData,
+  options?: { mutations?: number; hands?: number; rng?: EvolutionRng; shadow?: PersonaGenome | null },
+): CustomPartnerTrainingProgress {
+  const seed = Math.floor((options?.rng ?? Math.random)() * 0x1_0000_0000) >>> 0;
+  const parentGenome = clampGenome(partner.genome);
+  const candidates = [
+    parentGenome,
+    ...createMutations(
+      parentGenome,
+      options?.mutations ?? EVOLUTION_CONFIG.customPartnerMutationsPerGeneration,
+      seededTrainingRng(seed ^ 0xa511e9b3),
+    ),
+  ];
+  const shadow = options?.shadow ?? null;
+  const requestedHands = Math.max(1, Math.floor(options?.hands ?? EVOLUTION_CONFIG.customPartnerHands));
+  const handsPerScenario = shadow ? Math.max(1, Math.floor(requestedHands / 2)) : requestedHands;
+  const scenarioCount = shadow ? 2 : 1;
+  return {
+    version: 1,
+    partnerId: partner.id,
+    partnerUpdatedAt: partner.updatedAt,
+    startedAt: now(),
+    seed,
+    candidates,
+    shadow: shadow ? clampGenome(shadow) : null,
+    handsPerScenario,
+    step: 0,
+    scoreSums: candidates.map(() => Array.from({ length: scenarioCount }, () => 0)),
+    handsPlayed: candidates.map(() => Array.from({ length: scenarioCount }, () => 0)),
+  };
+}
+
+export async function runCustomPartnerTrainingBatch(
   partner: CustomPartnerData,
   stored: EvolvedPersonaMap,
-  options?: { mutations?: number; hands?: number; rng?: EvolutionRng; shadow?: PersonaGenome | null },
-): Promise<{ partner: CustomPartnerData; adopted: boolean; parentFitness: number; bestFitness: number }> {
-  const rng = options?.rng ?? Math.random;
-  const parentGenome = clampGenome(partner.genome);
-  const candidates = [parentGenome, ...createMutations(parentGenome, options?.mutations ?? EVOLUTION_CONFIG.mutationsPerGeneration, rng)];
-  const hands = options?.hands ?? EVOLUTION_CONFIG.fullRateHands;
-  const shadow = options?.shadow ?? null;
-  const scenarioHands = Math.max(1, Math.floor(hands / 2));
-  const scenarios: SparringSetup[] = shadow
+  progress: CustomPartnerTrainingProgress,
+  options?: {
+    batchHands?: number;
+    shouldPause?: () => boolean;
+    runSimulation?: (input: TrainingSimulationInput) => Promise<number | null>;
+  },
+): Promise<{ progress: CustomPartnerTrainingProgress; completed: boolean; outcome?: CustomPartnerTrainingOutcome }> {
+  const scenarios: SparringSetup[] = progress.shadow
     ? [
-      { seat: 0, genome: shadow, subjectSeat: 1 },
-      { seat: 0, genome: shadow, subjectSeat: 2 },
+      { seat: 0, genome: progress.shadow, subjectSeat: 1 },
+      { seat: 0, genome: progress.shadow, subjectSeat: 2 },
     ]
     : [];
+  const scenarioCount = scenarios.length || 1;
+  const totalSteps = progress.candidates.length * scenarioCount * progress.handsPerScenario;
+  const batchHands = Math.max(1, Math.floor(options?.batchHands ?? 1));
   const simulationId = `__training_${partner.id}`;
   const simulationTemplate: CustomPartnerData = { ...partner, id: simulationId };
+  let simulated = 0;
 
-  let bestIndex = 0;
-  let bestFitness = -Infinity;
-  let parentFitness = 0;
-  for (let index = 0; index < candidates.length; index++) {
-    let fitness: number;
-    if (scenarios.length === 0) {
-      fitness = (await evaluateCandidate(candidates[index], simulationId, stored, hands, null, simulationTemplate)).fitness;
-    } else {
-      let combined = 0;
-      for (const scenario of scenarios) {
-        combined += (await evaluateCandidate(candidates[index], simulationId, stored, scenarioHands, scenario, simulationTemplate)).fitness;
-      }
-      fitness = combined / scenarios.length;
+  while (progress.step < totalSteps && simulated < batchHands) {
+    if (options?.shouldPause?.()) break;
+    const candidateIndex = Math.floor(progress.step / (scenarioCount * progress.handsPerScenario));
+    const withinCandidate = progress.step % (scenarioCount * progress.handsPerScenario);
+    const scenarioIndex = Math.floor(withinCandidate / progress.handsPerScenario);
+    const handIndex = withinCandidate % progress.handsPerScenario;
+    const scenario = scenarios[scenarioIndex] ?? null;
+    // البذرة تعتمد على السيناريو واليد فقط، لذا كل المرشحين يقارنون التوزيعات نفسها
+    // وتظل اليد التالية قابلة لإعادة البناء بعد إغلاق التطبيق.
+    const handSeed = (progress.seed ^ Math.imul(scenarioIndex + 1, 0x9e3779b1) ^ Math.imul(handIndex + 1, 0x85ebca6b)) >>> 0;
+    const result = await evaluateCandidate(
+      progress.candidates[candidateIndex],
+      simulationId,
+      stored,
+      1,
+      scenario,
+      simulationTemplate,
+      seededTrainingRng(handSeed),
+      options?.runSimulation,
+    );
+    if (result.handsPlayed > 0) {
+      progress.scoreSums[candidateIndex][scenarioIndex] += result.fitness * result.handsPlayed;
+      progress.handsPlayed[candidateIndex][scenarioIndex] += result.handsPlayed;
     }
-    if (index === 0) parentFitness = fitness;
-    if (fitness > bestFitness + EPS) {
-      bestFitness = fitness;
-      bestIndex = index;
-    }
+    progress.step += 1;
+    simulated += 1;
+    await yieldToUI();
   }
 
+  if (progress.step < totalSteps) return { progress, completed: false };
+
+  const candidateFitness = progress.candidates.map((_, candidateIndex) => {
+    const scenarioFitness = Array.from({ length: scenarioCount }, (_, scenarioIndex) => {
+      const played = progress.handsPlayed[candidateIndex][scenarioIndex];
+      return played > 0 ? progress.scoreSums[candidateIndex][scenarioIndex] / played : 0;
+    });
+    return scenarioFitness.reduce((sum, fitness) => sum + fitness, 0) / scenarioCount;
+  });
+  let bestIndex = 0;
+  for (let index = 1; index < candidateFitness.length; index += 1) {
+    if (candidateFitness[index] > candidateFitness[bestIndex] + EPS) bestIndex = index;
+  }
   const adopted = bestIndex > 0;
   const updatedAt = now();
-  return {
+  const outcome: CustomPartnerTrainingOutcome = {
     partner: {
       ...partner,
-      genome: adopted ? { ...candidates[bestIndex] } : parentGenome,
+      genome: adopted ? { ...progress.candidates[bestIndex] } : { ...progress.candidates[0] },
       generation: adopted ? partner.generation + 1 : partner.generation,
       stagnantGenerations: adopted ? 0 : partner.stagnantGenerations + 1,
       lastTrainedAt: updatedAt,
       updatedAt,
     },
     adopted,
-    parentFitness,
-    bestFitness,
+    parentFitness: candidateFitness[0] ?? 0,
+    bestFitness: candidateFitness[bestIndex] ?? 0,
   };
+  return { progress, completed: true, outcome };
+}
+
+/** واجهة التوافق للاختبارات/المستهلكين الذين يريدون إتمام التدريب في استدعاء واحد. */
+export async function evolveCustomPartner(
+  partner: CustomPartnerData,
+  stored: EvolvedPersonaMap,
+  options?: { mutations?: number; hands?: number; rng?: EvolutionRng; shadow?: PersonaGenome | null },
+): Promise<CustomPartnerTrainingOutcome> {
+  const progress = createCustomPartnerTrainingProgress(partner, options);
+  const scenarioCount = progress.shadow ? 2 : 1;
+  const totalSteps = progress.candidates.length * scenarioCount * progress.handsPerScenario;
+  const result = await runCustomPartnerTrainingBatch(partner, stored, progress, { batchHands: totalSteps });
+  if (!result.outcome) throw new Error("custom partner training did not complete");
+  return result.outcome;
 }
