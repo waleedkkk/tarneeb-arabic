@@ -25,3 +25,32 @@ jobs:
         run: pnpm exec vitest run --retry=2
       - name: Lint (expo lint)
         run: pnpm lint
+      - name: Export web bundle
+        run: pnpm export:web
+      - name: Verify web export manifest
+        run: |
+          test -f web-dist/index.html
+          test -f web-dist/sw.js
+          test -f web-dist/precache-manifest.json
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+
+          const manifest = JSON.parse(await readFile("web-dist/precache-manifest.json", "utf8"));
+          if (manifest.version.length !== 64 || !/^[a-f0-9]+$/.test(manifest.version)) {
+            throw new Error("Invalid precache manifest version");
+          }
+          if (!manifest.shell.includes("/index.html")) {
+            throw new Error("Web export shell is missing /index.html");
+          }
+          if (!manifest.assets.length) {
+            throw new Error("Web export contains no precache assets");
+          }
+          console.log(`Verified web export: ${manifest.assets.length} precache assets`);
+          NODE
+      - name: Upload web export for debugging
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-export-debug
+          path: web-dist/
+          if-no-files-found: ignore
