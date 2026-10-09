@@ -6,16 +6,18 @@ import {
   EVOLVABLE_PERSONA_IDS,
   clampGenome,
   genomeFromPersona,
+  registerCustomPersona,
   setPersonaGenomeOverride,
+  unregisterCustomPersona,
   type PersonaGenome,
 } from "./personas";
-import type { EvolvedPersonaMap, EvolvedPersonaRecord } from "./storage";
+import type { CustomPartnerData, EvolvedPersonaMap, EvolvedPersonaRecord } from "./storage";
 import { describeGenomeShift } from "./evolution-display";
-import type { AiLevel, AiPersonaId, AiStyle, MatchState, Seat } from "./types";
+import type { AiLevel, AiPersonaId, AiStyle, MatchState, PersonaRef, Seat } from "./types";
 
 /**
  * نظام التطور الذاتي للشخصيات (self-play): بعد كل مباراة حقيقية تتطور
- * الحقول الرقمية الستة لكل شخصية عبر طفرات تُقيَّم بمحاكاة بوت-ضد-بوت
+ * أوزان الجينوم القابلة للتطور لكل شخصية عبر طفرات تُقيَّم بمحاكاة بوت-ضد-بوت
  * أمام المرجع الثابت (anchor) لمنع الانجراف الذاتي.
  *
  * حدود صارمة: لا يمس طبقة AI 4.0 الحتمية إطلاقًا — التطور يغيّر فقط
@@ -34,7 +36,11 @@ export const EVOLUTION_CONFIG = {
   stagnantLimit: 3,
   /** الفاصل الأدنى بين جيلين لنفس الشخصية (تطور بطيء: جيل لكل جلسة طويلة تقريبًا). */
   minGenerationIntervalMs: 45 * 60 * 1000,
-  /** مستوى المحاكاة ثابت: يُمرّن الحقول الستة كلها دون مسارات مونت كارلو الثقيلة. */
+  /** الشريك المخصص يتدرب بوتيرة أوضح، لكن بمحاكاة أقصر لتقليل حمل الهاتف. */
+  customPartnerMinGenerationIntervalMs: 10 * 60 * 1000,
+  customPartnerHands: 12,
+  customPartnerMutationsPerGeneration: 2,
+  /** مستوى المحاكاة ثابت: يمرّن الأوزان دون مسارات مونت كارلو الثقيلة. */
   simLevel: "متوازن" as AiLevel,
   simStyle: "متوازن" as AiStyle,
   /** مقعد الاختبار الثابت في كل الأيدي الوهمية. */
@@ -76,7 +82,7 @@ export function applyStoredGenomesToRegistry(stored: EvolvedPersonaMap): void {
   for (const personaId of EVOLVABLE_PERSONA_IDS) restoreRegistryOverride(personaId, stored);
 }
 
-function personaOfSeat(seat: Seat, subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPersonaId>, subjectSeat: Seat): AiPersonaId {
+function personaOfSeat(seat: Seat, subjectId: PersonaRef, seatPersonas: Record<Seat, PersonaRef>, subjectSeat: Seat): PersonaRef {
   return seat === subjectSeat ? subjectId : seatPersonas[seat];
 }
 
@@ -88,7 +94,7 @@ export interface SparringSetup {
 }
 
 /** يد وهمية كاملة (توزيع + مزايدة + طرنيب + 13 لمّة) ببوتات فقط، بلا UI. */
-function simulateHand(subjectId: AiPersonaId, seatPersonas: Record<Seat, AiPersonaId>, sparring: SparringSetup | null = null): number | null {
+function simulateHand(subjectId: PersonaRef, seatPersonas: Record<Seat, PersonaRef>, sparring: SparringSetup | null = null): number | null {
   try {
     const subjectSeat = sparring?.subjectSeat ?? EVOLUTION_CONFIG.testSeat;
     let state: MatchState = createRound(createHomeState(), true, {
@@ -157,13 +163,14 @@ export interface CandidateEvaluation {
 /** يقيّم مرشحًا بعدد من الأيدي على طاولة مرجعية ثابتة (anchor) لمنع الانجراف. */
 export async function evaluateCandidate(
   genome: PersonaGenome,
-  subjectId: AiPersonaId,
+  subjectId: PersonaRef,
   stored: EvolvedPersonaMap,
   hands: number,
   sparring: SparringSetup | null = null,
+  customTemplate?: CustomPartnerData,
 ): Promise<CandidateEvaluation> {
   const fillers = AVAILABLE_AI_PERSONA_IDS.filter((id) => id !== subjectId).slice(0, 3);
-  const seatPersonas: Record<Seat, AiPersonaId> = {
+  const seatPersonas: Record<Seat, PersonaRef> = {
     0: fillers[0],
     1: subjectId,
     2: fillers[1],
@@ -173,12 +180,16 @@ export async function evaluateCandidate(
   let total = 0;
   let played = 0;
   try {
-    setPersonaGenomeOverride(subjectId, genome);
+    if (customTemplate) {
+      registerCustomPersona({ ...customTemplate, id: subjectId, genome: { ...genome } });
+    } else {
+      setPersonaGenomeOverride(subjectId as AiPersonaId, genome);
+    }
     for (const filler of fillers) {
       setPersonaGenomeOverride(filler, genomeFromPersona(AI_PERSONAS[filler]));
     }
     // الظل-الإنسان يحل محل جينوم شاغل مقعده أثناء المحاكاة فقط
-    if (sparring && sparringPersona) setPersonaGenomeOverride(sparringPersona, sparring.genome);
+    if (sparring && sparringPersona) setPersonaGenomeOverride(sparringPersona as AiPersonaId, sparring.genome);
     for (let hand = 0; hand < hands; hand++) {
       const fitness = simulateHand(subjectId, seatPersonas, sparring);
       if (fitness !== null) {
@@ -190,7 +201,8 @@ export async function evaluateCandidate(
       if (hand % 2 === 1) await yieldToUI();
     }
   } finally {
-    restoreRegistryOverride(subjectId, stored);
+    if (customTemplate) unregisterCustomPersona(subjectId);
+    else restoreRegistryOverride(subjectId as AiPersonaId, stored);
     for (const filler of fillers) restoreRegistryOverride(filler, stored);
   }
   return { fitness: played > 0 ? total / played : 0, handsPlayed: played };
@@ -279,3 +291,64 @@ export async function evolveOnePersona(
   };
 }
 
+/**
+ * يطوّر الشريك المخصص على نفس محاكاة الذات، مع اختبار توافقه مع ظلّ أسلوب
+ * شريكه البشري وضده. لا يغيّر AI_PERSONAS أو سجل الشريك الحي أثناء التقييم.
+ */
+export async function evolveCustomPartner(
+  partner: CustomPartnerData,
+  stored: EvolvedPersonaMap,
+  options?: { mutations?: number; hands?: number; rng?: EvolutionRng; shadow?: PersonaGenome | null },
+): Promise<{ partner: CustomPartnerData; adopted: boolean; parentFitness: number; bestFitness: number }> {
+  const rng = options?.rng ?? Math.random;
+  const parentGenome = clampGenome(partner.genome);
+  const candidates = [parentGenome, ...createMutations(parentGenome, options?.mutations ?? EVOLUTION_CONFIG.mutationsPerGeneration, rng)];
+  const hands = options?.hands ?? EVOLUTION_CONFIG.fullRateHands;
+  const shadow = options?.shadow ?? null;
+  const scenarioHands = Math.max(1, Math.floor(hands / 2));
+  const scenarios: SparringSetup[] = shadow
+    ? [
+      { seat: 0, genome: shadow, subjectSeat: 1 },
+      { seat: 0, genome: shadow, subjectSeat: 2 },
+    ]
+    : [];
+  const simulationId = `__training_${partner.id}`;
+  const simulationTemplate: CustomPartnerData = { ...partner, id: simulationId };
+
+  let bestIndex = 0;
+  let bestFitness = -Infinity;
+  let parentFitness = 0;
+  for (let index = 0; index < candidates.length; index++) {
+    let fitness: number;
+    if (scenarios.length === 0) {
+      fitness = (await evaluateCandidate(candidates[index], simulationId, stored, hands, null, simulationTemplate)).fitness;
+    } else {
+      let combined = 0;
+      for (const scenario of scenarios) {
+        combined += (await evaluateCandidate(candidates[index], simulationId, stored, scenarioHands, scenario, simulationTemplate)).fitness;
+      }
+      fitness = combined / scenarios.length;
+    }
+    if (index === 0) parentFitness = fitness;
+    if (fitness > bestFitness + EPS) {
+      bestFitness = fitness;
+      bestIndex = index;
+    }
+  }
+
+  const adopted = bestIndex > 0;
+  const updatedAt = now();
+  return {
+    partner: {
+      ...partner,
+      genome: adopted ? { ...candidates[bestIndex] } : parentGenome,
+      generation: adopted ? partner.generation + 1 : partner.generation,
+      stagnantGenerations: adopted ? 0 : partner.stagnantGenerations + 1,
+      lastTrainedAt: updatedAt,
+      updatedAt,
+    },
+    adopted,
+    parentFitness,
+    bestFitness,
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeHumanFingerprint, neutralFingerprint } from "../lib/tarneeb/human-fingerprint";
+import { computeHumanFingerprint, neutralFingerprint, shadowGenomeFromFingerprint } from "../lib/tarneeb/human-fingerprint";
 import type { RoundRecord } from "../lib/tarneeb/types";
 
 const record = (patch: Partial<RoundRecord>): RoundRecord => ({
@@ -73,6 +73,43 @@ describe("ظل الإنسان (shadowGenomeFromFingerprint)", () => {
     const { shadowGenomeFromFingerprint } = await import("../lib/tarneeb/human-fingerprint");
     const { neutralFingerprint } = await import("../lib/tarneeb/human-fingerprint");
     expect(shadowGenomeFromFingerprint(neutralFingerprint())).toBeNull();
+  });
+
+  it("يستنتج ظلًا أوليًا من قرارات الورق حتى قبل توفر سجل مزايدات", () => {
+    const shadow = shadowGenomeFromFingerprint(neutralFingerprint(), {
+      totalDecisions: 20,
+      duckCount: 12,
+      duckRate: 0.6,
+      trumpLeadCount: 10,
+      trumpLeadRate: 0.5,
+      averageRank: 11,
+      confidenceLevel: "medium",
+    });
+    expect(shadow).not.toBeNull();
+    expect(shadow!.partnerSupportBias).toBeGreaterThan(0.5);
+    expect(shadow!.trumpControlBias).toBeGreaterThan(0.5);
+  });
+
+  it("يستخدم مزايدات واختيارات الطرنيب المسجلة من اللعب الشبكي", () => {
+    const shadow = shadowGenomeFromFingerprint(neutralFingerprint(), {
+      totalDecisions: 40,
+      duckCount: 0,
+      duckRate: 0,
+      trumpLeadCount: 0,
+      trumpLeadRate: 0,
+      averageRank: 0,
+      cardDecisionCount: 0,
+      averageBid: 13,
+      bidDecisionCount: 20,
+      passRate: 0,
+      favoriteTrump: "hearts",
+      favoriteTrumpShare: 1,
+      trumpChoiceCount: 12,
+      confidenceLevel: "high",
+    });
+    expect(shadow).not.toBeNull();
+    expect(shadow!.bidBias).toBeGreaterThan(0.5);
+    expect(shadow!.trumpLengthBias).toBeGreaterThan(0.5);
   });
 
   it("المبالغ المغامر: مزايدة موجبة ولا حفاظ على الطرنيب", async () => {

@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { Card, MatchState, Seat, Suit } from "./types";
+import type { Card, MatchState, Suit } from "./types";
 
 export interface HumanCardDecision {
   /** هل كان بإمكان اللاعب الفوز باللطش لكنه رمى ورقة أصغر؟ */
@@ -13,12 +13,35 @@ export interface HumanCardDecision {
   timestamp: number;
 }
 
+export interface HumanBidDecision {
+  kind: "bid";
+  bid: number | null;
+  timestamp: number;
+}
+
+export interface HumanTrumpDecision {
+  kind: "trump";
+  suit: Suit;
+  timestamp: number;
+}
+
+export type HumanStyleDecision = HumanCardDecision | HumanBidDecision | HumanTrumpDecision;
+
 export interface PlayStyleProfile {
   totalDecisions: number;
   duckCount: number;
   duckRate: number; // 0 to 1
   trumpLeadCount: number;
   trumpLeadRate: number; // 0 to 1
+  /** متوسط رتبة الأوراق التي لعبها اللاعب (2–14). */
+  averageRank: number;
+  cardDecisionCount?: number;
+  averageBid?: number;
+  bidDecisionCount?: number;
+  passRate?: number;
+  favoriteTrump?: Suit | null;
+  favoriteTrumpShare?: number;
+  trumpChoiceCount?: number;
   /** ثقة الشريك في إشارات اللاعب (تعتمد على عدد العينات) */
   confidenceLevel: "low" | "medium" | "high";
 }
@@ -55,7 +78,21 @@ export function analyzeHumanDecision(
   };
 }
 
-export function summarizePlayStyle(decisions: HumanCardDecision[]): PlayStyleProfile {
+function isCardDecision(decision: HumanStyleDecision): decision is HumanCardDecision {
+  return typeof (decision as HumanCardDecision).rank === "number";
+}
+
+export function summarizePlayStyle(decisions: HumanStyleDecision[]): PlayStyleProfile {
+  const cards = decisions.filter(isCardDecision);
+  const bids = decisions.filter((decision): decision is HumanBidDecision => "kind" in decision && decision.kind === "bid");
+  const trumpChoices = decisions.filter((decision): decision is HumanTrumpDecision => "kind" in decision && decision.kind === "trump");
+  const numericBids = bids.filter((decision) => typeof decision.bid === "number");
+  const suitCounts: Record<Suit, number> = { spades: 0, hearts: 0, clubs: 0, diamonds: 0 };
+  trumpChoices.forEach((decision) => { suitCounts[decision.suit] += 1; });
+  const favoriteTrump = trumpChoices.length > 0
+    ? (Object.keys(suitCounts) as Suit[]).reduce((best, suit) => suitCounts[suit] > suitCounts[best] ? suit : best, "spades")
+    : null;
+  const favoriteTrumpShare = favoriteTrump ? suitCounts[favoriteTrump] / trumpChoices.length : 0;
   if (decisions.length === 0) {
     return {
       totalDecisions: 0,
@@ -63,13 +100,21 @@ export function summarizePlayStyle(decisions: HumanCardDecision[]): PlayStylePro
       duckRate: 0,
       trumpLeadCount: 0,
       trumpLeadRate: 0,
+      averageRank: 0,
+      cardDecisionCount: 0,
+      averageBid: 0,
+      bidDecisionCount: 0,
+      passRate: 0,
+      favoriteTrump: null,
+      favoriteTrumpShare: 0,
+      trumpChoiceCount: 0,
       confidenceLevel: "low",
     };
   }
 
   const total = decisions.length;
-  const duckCount = decisions.filter(d => d.duckedTrick).length;
-  const trumpLeadCount = decisions.filter(d => d.ledTrump).length;
+  const duckCount = cards.filter((decision) => decision.duckedTrick).length;
+  const trumpLeadCount = cards.filter((decision) => decision.ledTrump).length;
 
   let confidenceLevel: "low" | "medium" | "high" = "low";
   if (total >= 40) confidenceLevel = "high";
@@ -78,14 +123,22 @@ export function summarizePlayStyle(decisions: HumanCardDecision[]): PlayStylePro
   return {
     totalDecisions: total,
     duckCount,
-    duckRate: duckCount / total,
+    duckRate: cards.length > 0 ? duckCount / cards.length : 0,
     trumpLeadCount,
-    trumpLeadRate: trumpLeadCount / total,
+    trumpLeadRate: cards.length > 0 ? trumpLeadCount / cards.length : 0,
+    averageRank: cards.length > 0 ? cards.reduce((sum, decision) => sum + decision.rank, 0) / cards.length : 0,
+    cardDecisionCount: cards.length,
+    averageBid: numericBids.length > 0 ? numericBids.reduce((sum, decision) => sum + decision.bid!, 0) / numericBids.length : 0,
+    bidDecisionCount: bids.length,
+    passRate: bids.length > 0 ? bids.filter((decision) => decision.bid === null).length / bids.length : 0,
+    favoriteTrump,
+    favoriteTrumpShare,
+    trumpChoiceCount: trumpChoices.length,
     confidenceLevel,
   };
 }
 
-export async function loadPlayStyleMemory(): Promise<HumanCardDecision[]> {
+export async function loadPlayStyleMemory(): Promise<HumanStyleDecision[]> {
   try {
     const raw = await AsyncStorage.getItem(MEMORY_STORAGE_KEY);
     if (!raw) return [];
@@ -101,9 +154,9 @@ export async function loadPlayStyleMemory(): Promise<HumanCardDecision[]> {
  * مخزن مؤقت للقرارات: تُجمَّع أثناء الجولة دون أي كتابة تخزين (كانت كل
  * ورقة تسبب قراءة+كتابة على الجسر)، وتُكتب دفعة واحدة عند التفريغ.
  */
-let pendingDecisions: HumanCardDecision[] = [];
+let pendingDecisions: HumanStyleDecision[] = [];
 
-export function appendPlayStyleDecision(decision: HumanCardDecision): void {
+export function appendPlayStyleDecision(decision: HumanStyleDecision): void {
   pendingDecisions.push(decision);
 }
 

@@ -118,6 +118,7 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
               <Text style={styles.partnerName} numberOfLines={2}>{partner.name}</Text>
               <Text style={styles.partnerMeta}>
                 {partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId].tendency : "دعم"} · الجيل {partner.generation}
+                {partner.lastTrainedAt ? " · تدرّب على أسلوبك" : " · بانتظار أول تدريب"}
                 {active ? " · شريكك النشط" : ""}
               </Text>
             </View>

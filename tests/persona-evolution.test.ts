@@ -5,17 +5,20 @@ import {
   AI_PERSONAS,
   clampGenome,
   clearPersonaGenomeOverrides,
+  clearCustomPersonas,
   EVOLVABLE_PERSONA_IDS,
   genomeFromPersona,
+  getCustomPersona,
   getEffectivePersona,
   setPersonaGenomeOverride,
 } from "../lib/tarneeb/personas";
 import {
   createMutations,
   evaluateCandidate,
+  evolveCustomPartner,
   evolveOnePersona,
 } from "../lib/tarneeb/persona-evolution";
-import type { EvolvedPersonaMap, EvolvedPersonaRecord } from "../lib/tarneeb/storage";
+import type { CustomPartnerData, EvolvedPersonaMap, EvolvedPersonaRecord } from "../lib/tarneeb/storage";
 
 function seededRng(seed: number) {
   let state = seed >>> 0;
@@ -42,6 +45,7 @@ function record(personaId: keyof typeof AI_PERSONAS, updatedAt: number, override
 
 afterEach(() => {
   clearPersonaGenomeOverrides();
+  clearCustomPersonas();
 });
 
 describe("تطور الشخصية الواحدة", () => {
@@ -104,6 +108,30 @@ describe("تطور الشخصية الواحدة", () => {
     expect(effective.name).toBe(AI_PERSONAS.hassan.name);
     expect(effective.avatarUri).toBe(AI_PERSONAS.hassan.avatarUri);
   });
+
+  it("يدرّب الشريك المخصص بمحاكاة أسلوب اللاعب ويحفظ تقدمه محليًا", async () => {
+    const partner: CustomPartnerData = {
+      id: "partner-test",
+      name: "شريكي",
+      avatarKey: "male",
+      genome: genomeFromPersona(AI_PERSONAS.walid),
+      generation: 0,
+      stagnantGenerations: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const outcome = await evolveCustomPartner(partner, {}, {
+      mutations: 1,
+      hands: 2,
+      rng: seededRng(19),
+      shadow: genomeFromPersona(AI_PERSONAS.layaan),
+    });
+
+    expect(outcome.partner.lastTrainedAt).toBeGreaterThan(0);
+    expect(outcome.partner.updatedAt).toBe(outcome.partner.lastTrainedAt);
+    expect(outcome.partner.generation).toBeGreaterThanOrEqual(partner.generation);
+    expect(getCustomPersona("__training_partner-test")).toBeUndefined();
+  }, 30000);
 });
 
 describe("تقييم المرشحين", () => {

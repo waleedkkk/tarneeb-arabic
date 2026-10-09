@@ -224,6 +224,8 @@ export interface CustomPartnerData {
   genome: PersonaGenome;
   generation: number;
   stagnantGenerations: number;
+  /** آخر تدريب ناجح/محاولة محلية، لمنع محاكاة متكررة لكل جولة؛ لا يلزم للبيانات القديمة. */
+  lastTrainedAt?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -272,6 +274,7 @@ function sanitizePartner(value: unknown): CustomPartnerData | null {
     genome,
     generation: Math.max(0, Math.floor(partner.generation)),
     stagnantGenerations: Math.max(0, Math.floor(partner.stagnantGenerations)),
+    lastTrainedAt: typeof partner.lastTrainedAt === "number" ? partner.lastTrainedAt : undefined,
     createdAt: partner.createdAt,
     updatedAt: partner.updatedAt,
   };

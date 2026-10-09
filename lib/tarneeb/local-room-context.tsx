@@ -10,6 +10,7 @@ import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
 import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
+import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
 import { parseRoomChatPayload } from "./room-chat";
 import {
   LOCAL_ROOM_PORT,
@@ -961,6 +962,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const requestBid = useCallback((bid: number | null) => {
+    appendPlayStyleDecision({ kind: "bid", bid, timestamp: Date.now() });
     const secureSession = secureSessionRef.current;
     if (secureSession) {
       secureSession.sendIntent(randomToken(8), { type: "bid", bid });
@@ -971,6 +973,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, [game, role, sendIntent]);
 
   const requestTrump = useCallback((suit: Suit) => {
+    appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
     const secureSession = secureSessionRef.current;
     if (secureSession) {
       secureSession.sendIntent(randomToken(8), { type: "trump", suit });
@@ -981,6 +984,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, [game, role, sendIntent]);
 
   const requestCard = useCallback((cardId: string) => {
+    const player = game.state.players.find((entry) => entry.id === localSeat);
+    const playedCard = player?.hand.find((card) => card.id === cardId);
+    if (player?.isHuman && playedCard) appendPlayStyleDecision(analyzeHumanDecision(playedCard, game.state, player.hand));
     const secureSession = secureSessionRef.current;
     if (secureSession) {
       secureSession.sendIntent(randomToken(8), { type: "playCard", cardId });
@@ -988,7 +994,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     }
     if (role === "host") game.playNetworkCard(0, cardId);
     else sendIntent({ type: "intent", requestId: randomToken(8), intent: { type: "playCard", cardId } });
-  }, [game, role, sendIntent]);
+  }, [game, localSeat, role, sendIntent]);
 
   const requestNextTrick = useCallback(() => {
     const secureSession = secureSessionRef.current;

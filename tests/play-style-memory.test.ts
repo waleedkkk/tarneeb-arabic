@@ -58,7 +58,7 @@ describe("ذاكرة أسلوب اللعب الورقي (play-style-memory)", ()
 
     await flushPlayStyleMemory();
     expect(storageMock.setItem).toHaveBeenCalledTimes(1);
-    expect((await loadPlayStyleMemory()).map((d) => d.rank)).toEqual([10, 11, 12]);
+    expect((await loadPlayStyleMemory()).filter((d): d is HumanCardDecision => "rank" in d).map((d) => d.rank)).toEqual([10, 11, 12]);
 
     await flushPlayStyleMemory();
     expect(storageMock.setItem).toHaveBeenCalledTimes(1);
@@ -78,5 +78,19 @@ describe("ذاكرة أسلوب اللعب الورقي (play-style-memory)", ()
     expect(summary.confidenceLevel).toBe("medium");
     expect(summary.duckCount).toBe(5);
     expect(summary.duckRate).toBe(0.25);
+  });
+
+  it("يلخص المزايدات والطرنيب البشرية حتى في اللعب الشبكي فقط", () => {
+    const summary = summarizePlayStyle([
+      { kind: "bid", bid: 10, timestamp: 1 },
+      { kind: "bid", bid: null, timestamp: 2 },
+      { kind: "trump", suit: "hearts", timestamp: 3 },
+      { kind: "trump", suit: "hearts", timestamp: 4 },
+    ]);
+    expect(summary.bidDecisionCount).toBe(2);
+    expect(summary.averageBid).toBe(10);
+    expect(summary.passRate).toBe(0.5);
+    expect(summary.favoriteTrump).toBe("hearts");
+    expect(summary.favoriteTrumpShare).toBe(1);
   });
 });

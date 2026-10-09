@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useGame } from "./game-context";
 import { canStartFlexibleRoom, partnerSeat } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
+import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
 import { chooseRtcDescriptor, isShortCode, resolveShortCode, SHORT_CODE_REQUEST_TIMEOUT_MS } from "./network/short-code";
 import { recordDiagnostic } from "./diagnostics";
 import { createRtcRoomConnection, type RtcRoomConnection } from "./network/rtc-signaling-client";
@@ -587,14 +588,19 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   }, [game.settings.activePartnerId]);
 
   const requestBid = useCallback((bid: number | null) => {
+    appendPlayStyleDecision({ kind: "bid", bid, timestamp: Date.now() });
     sessionRef.current?.sendIntent(randomToken(8), { type: "bid", bid });
   }, []);
   const requestTrump = useCallback((suit: Suit) => {
+    appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
     sessionRef.current?.sendIntent(randomToken(8), { type: "trump", suit });
   }, []);
   const requestCard = useCallback((cardId: string) => {
+    const player = game.state.players.find((entry) => entry.id === localSeat);
+    const playedCard = player?.hand.find((card) => card.id === cardId);
+    if (player?.isHuman && playedCard) appendPlayStyleDecision(analyzeHumanDecision(playedCard, game.state, player.hand));
     sessionRef.current?.sendIntent(randomToken(8), { type: "playCard", cardId });
-  }, []);
+  }, [game.state, localSeat]);
   const requestNextTrick = useCallback(() => {
     sessionRef.current?.sendIntent(randomToken(8), { type: "nextTrick" });
   }, []);

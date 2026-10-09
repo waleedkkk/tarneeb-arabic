@@ -5,17 +5,18 @@ import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
-import { appendRoundRecord, clearAllGameData, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
-import { applyStoredGenomesToRegistry, evolveOnePersona } from "./persona-evolution";
+import { appendRoundRecord, clearAllGameData, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveCustomPartners, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
+import { applyStoredGenomesToRegistry, EVOLUTION_CONFIG, evolveCustomPartner, evolveOnePersona } from "./persona-evolution";
 import { buildEvolutionQueue, isEvolutionWarmupRound } from "./evolution-queue";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
 import { formatRoundTimings } from "./perf-format";
 import { recordPartnershipRound } from "./partnership-ledger";
-import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDecisions, flushPlayStyleMemory } from "./play-style-memory";
-import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
+import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDecisions, flushPlayStyleMemory, loadPlayStyleMemory, summarizePlayStyle } from "./play-style-memory";
+import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, registerCustomPersona, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
 import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
+import { networkPartnerId, partnerSeat } from "./local-room-plan";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -97,6 +98,25 @@ interface GameContextValue {
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
+
+type EvolutionQueueItem =
+  | { kind: "persona"; id: AiPersonaId; hands: number }
+  | { kind: "customPartner"; id: string; hands: number };
+
+function customPartnerUsedByState(state: MatchState, activePartnerId: string | null): string | null {
+  if (!activePartnerId) return null;
+  if (state.matchMode === "solo") {
+    const partner = state.players.find((player) => player.id === 2);
+    return partner && !partner.isHuman && partner.personaId === activePartnerId ? activePartnerId : null;
+  }
+  for (const partner of state.players) {
+    if (partner.isHuman || !partner.personaId) continue;
+    const ownerSeat = partnerSeat(partner.id);
+    const owner = state.players.find((player) => player.id === ownerSeat);
+    if (owner?.isHuman && partner.personaId === networkPartnerId(ownerSeat, activePartnerId)) return activePartnerId;
+  }
+  return null;
+}
 const TurnTimerContext = createContext<TurnTimerState>({ durationSeconds: 0, remainingSeconds: 0, isActive: false, isExpired: false });
 
 function sameTurnTimer(left: TurnTimerState, right: TurnTimerState) {
@@ -121,9 +141,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const readyToRecordStats = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
-  const evoQueueRef = useRef<{ id: AiPersonaId; hands: number }[]>([]);
-  const evoQueueRoundRef = useRef<number | null>(null);
-  const evoShadowRef = useRef<{ round: number; shadow: PersonaGenome | null } | null>(null);
+  const evoQueueRef = useRef<EvolutionQueueItem[]>([]);
+  const evoQueueRoundRef = useRef<string | null>(null);
+  const evoShadowRef = useRef<{ key: string; shadow: PersonaGenome | null } | null>(null);
+  const customTrainingRoundRef = useRef<string | null>(null);
   const evoTimingsRef = useRef<{ round: number; timings: { name: string; ms: number }[] } | null>(null);
   const pumpingRef = useRef(false);
   const persistencePausedRef = useRef(false);
@@ -170,16 +191,29 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (!readyToRecordStats.current) {
       readyToRecordStats.current = true;
       if (state.phase === "roundResult") {
-        recordedRoundKey.current = `${state.round}-${state.scores[0]}-${state.scores[1]}`;
+        recordedRoundKey.current = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
       }
       return;
     }
-    if (state.phase !== "roundResult" || state.matchMode !== "solo" || !state.roundSummary || state.bidding.highestBidder === null || !state.bidding.trumpSuit) {
-      if (state.phase !== "roundResult") recordedRoundKey.current = null;
+    if (state.phase !== "roundResult") {
+      recordedRoundKey.current = null;
+      customTrainingRoundRef.current = null;
       return;
     }
+    if (!state.roundSummary || state.bidding.highestBidder === null || !state.bidding.trumpSuit) return;
 
-    const recordKey = `${state.round}-${state.scores[0]}-${state.scores[1]}`;
+    const recordKey = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
+    const customPartnerId = customPartnerUsedByState(state, settings.activePartnerId);
+    if (state.matchMode === "localRoom") {
+      if (customPartnerId && customTrainingRoundRef.current !== recordKey) {
+        customTrainingRoundRef.current = recordKey;
+        void (async () => {
+          await flushPlayStyleMemory();
+          drainEvolutionQueueRef.current();
+        })();
+      }
+      return;
+    }
     if (recordedRoundKey.current === recordKey) return;
     const bidder = state.players.find((player) => player.id === state.bidding.highestBidder);
     const record: RoundRecord = {
@@ -214,20 +248,24 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       } catch {
         evoTimingsRef.current = { round: state.round, timings: [] };
       }
-      if (!isEvolutionWarmupRound(state.round)) drainEvolutionQueueRef.current();
+      await flushPlayStyleMemory();
+      drainEvolutionQueueRef.current();
     })();
-  }, [hydrated, state]);
+  }, [hydrated, settings.activePartnerId, state]);
 
-  const ensureEvoShadow = useCallback(async (round: number): Promise<PersonaGenome | null> => {
-    if (evoShadowRef.current?.round === round) return evoShadowRef.current.shadow;
+  const ensureEvoShadow = useCallback(async (round: number, matchId: string): Promise<PersonaGenome | null> => {
+    const key = `${matchId}:${round}`;
+    if (evoShadowRef.current?.key === key) return evoShadowRef.current.shadow;
     try {
       const started = Date.now();
-      const [stats, profile] = await Promise.all([
+      const [stats, profile, decisions] = await Promise.all([
         loadStoredStats().catch(() => []),
         loadPlayerProfile().catch(() => null),
+        loadPlayStyleMemory().catch(() => []),
       ]);
-      const shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null));
-      evoShadowRef.current = { round, shadow };
+      const style = summarizePlayStyle(decisions);
+      const shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null), style);
+      evoShadowRef.current = { key, shadow };
       const ms = Date.now() - started;
       if (evoTimingsRef.current?.round === round) evoTimingsRef.current.timings.push({ name: "البصمة والظل", ms });
       void recordDiagnostic({ kind: "state", message: `البصمة والظل (الجولة ${round}): ${ms}ms` });
@@ -241,7 +279,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const current = evoTimingsRef.current;
     if (!current || current.round !== round || current.timings.some((timing) => timing.name === "التطور الكلي")) return;
     const total = current.timings
-      .filter((timing) => timing.name.startsWith("تطور:"))
+      .filter((timing) => timing.name.startsWith("تطور:") || timing.name.startsWith("تدريب:"))
       .reduce((sum, timing) => sum + timing.ms, 0);
     current.timings.push({ name: "التطور الكلي", ms: total });
     void recordDiagnostic({ kind: "state", message: formatRoundTimings(round, current.timings) });
@@ -253,42 +291,78 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       try {
         const st = stateRef.current;
-        if (st.phase !== "trickResult" && st.phase !== "roundResult") return;
-        if (isEvolutionWarmupRound(st.round)) return;
-        if (evoQueueRoundRef.current !== st.round) {
-          const stored = await loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap));
-          const tableIds = ([1, 2, 3] as const)
-            .map((seat) => toStrictPersonaId(st.players.find((p) => p.id === seat)?.personaId))
-            .filter((id): id is AiPersonaId => id !== undefined);
-          evoQueueRef.current = buildEvolutionQueue(tableIds, stored);
-          evoQueueRoundRef.current = st.round;
+        if (st.phase !== "roundResult") return;
+        const queueKey = `${st.matchId}:${st.round}`;
+        if (evoQueueRoundRef.current !== queueKey) {
+          const [stored, partners] = await Promise.all([
+            loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
+            loadCustomPartners().catch(() => []),
+          ]);
+          const tableIds = st.matchMode === "solo" && !isEvolutionWarmupRound(st.round)
+            ? ([1, 2, 3] as const)
+              .map((seat) => toStrictPersonaId(st.players.find((p) => p.id === seat)?.personaId))
+              .filter((id): id is AiPersonaId => id !== undefined)
+            : [];
+          const queue: EvolutionQueueItem[] = buildEvolutionQueue(tableIds, stored)
+            .map((item) => ({ ...item, kind: "persona" as const }));
+          const customPartnerId = customPartnerUsedByState(st, settings.activePartnerId);
+          if (customPartnerId) {
+            const partner = partners.find((entry) => entry.id === customPartnerId);
+            const lastTrainedAt = partner?.lastTrainedAt;
+            const isDue = partner && (lastTrainedAt === undefined || Date.now() - lastTrainedAt >= EVOLUTION_CONFIG.customPartnerMinGenerationIntervalMs);
+            const shadow = await ensureEvoShadow(st.round, st.matchId);
+            if (partner && isDue && shadow) {
+              queue.unshift({ kind: "customPartner", id: customPartnerId, hands: EVOLUTION_CONFIG.customPartnerHands });
+            }
+          }
+          evoQueueRef.current = queue;
+          evoQueueRoundRef.current = queueKey;
         }
         const item = evoQueueRef.current.shift();
         if (!item) {
           finishEvolutionTimings(st.round);
           return;
         }
-        const shadow = await ensureEvoShadow(st.round);
+        const shadow = await ensureEvoShadow(st.round, st.matchId);
         const started = Date.now();
         const stored = await loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap));
-        const outcome = await evolveOnePersona(item.id, stored[item.id] ?? null, stored, { hands: item.hands, shadow });
-        stored[item.id] = outcome.record;
-        await saveEvolvedPersonas(stored);
-        applyStoredGenomesToRegistry(stored);
-        const ms = Date.now() - started;
-        if (evoTimingsRef.current?.round === st.round) {
-          evoTimingsRef.current.timings.push({ name: `تطور:${item.id}`, ms });
+        if (item.kind === "customPartner") {
+          const partners = await loadCustomPartners().catch(() => []);
+          const current = partners.find((entry) => entry.id === item.id);
+          if (current && shadow) {
+            const outcome = await evolveCustomPartner(current, stored, {
+              hands: item.hands,
+              mutations: EVOLUTION_CONFIG.customPartnerMutationsPerGeneration,
+              shadow,
+            });
+            await saveCustomPartners(partners.map((entry) => entry.id === item.id ? outcome.partner : entry));
+            registerCustomPersona(outcome.partner);
+            const ms = Date.now() - started;
+            if (evoTimingsRef.current?.round === st.round) {
+              evoTimingsRef.current.timings.push({ name: `تدريب:${item.id}`, ms });
+            }
+            void recordDiagnostic({ kind: "state", message: `تدريب الشريك المخصص ${item.id}: جيل ${outcome.partner.generation}${outcome.adopted ? " (تحسن)" : " (ثبات)"}، ${ms}ms` });
+          }
+        } else {
+          const outcome = await evolveOnePersona(item.id, stored[item.id] ?? null, stored, { hands: item.hands, shadow });
+          stored[item.id] = outcome.record;
+          await saveEvolvedPersonas(stored);
+          applyStoredGenomesToRegistry(stored);
+          const ms = Date.now() - started;
+          if (evoTimingsRef.current?.round === st.round) {
+            evoTimingsRef.current.timings.push({ name: `تطور:${item.id}`, ms });
+          }
+          void recordDiagnostic({ kind: "state", message: `تطور ${item.id}: ${ms}ms (الجولة ${st.round})` });
         }
-        void recordDiagnostic({ kind: "state", message: `تطور ${item.id}: ${ms}ms (الجولة ${st.round})` });
       } finally {
         pumpingRef.current = false;
         const current = stateRef.current;
-        if (evoQueueRef.current.length > 0 && (current.phase === "trickResult" || current.phase === "roundResult")) {
+        if (evoQueueRef.current.length > 0 && current.phase === "roundResult") {
           InteractionManager.runAfterInteractions(drainEvolutionQueue);
         }
       }
     })();
-  }, [ensureEvoShadow, finishEvolutionTimings]);
+  }, [ensureEvoShadow, finishEvolutionTimings, settings.activePartnerId]);
   drainEvolutionQueueRef.current = drainEvolutionQueue;
 
   useEffect(() => {
@@ -305,7 +379,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           else if (milestone) sounds.playContractFailure();
         }
       }
-      if (state.phase === "trickResult" && !isEvolutionWarmupRound(state.round)) drainEvolutionQueueRef.current();
     }
     previousTrick.current = signature;
   }, [sounds, state.bidding.highestBid, state.bidding.highestBidder, state.lastTrick, state.phase, state.round, state.tricksWon]);
@@ -448,10 +521,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       },
       submitHumanBid: (bid) => {
         feedback();
+        appendPlayStyleDecision({ kind: "bid", bid, timestamp: Date.now() });
         dispatch({ type: "BID", playerId: 0, bid });
       },
       selectHumanTrump: (suit) => {
         feedback();
+        appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
         dispatch({ type: "TRUMP", playerId: 0, suit });
       },
       playHumanCard: (card) => {
