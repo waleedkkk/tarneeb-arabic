@@ -89,3 +89,5 @@ curl -i -H 'Origin: https://untrusted.example' https://api.example.com/api/healt
 ## اختبارات التحقق
 
 أضيفت اختبارات لقائمة CORS، وبناء WSS ثابت، ورفض تزوير `X-Forwarded-Proto`، وتمرير simulation callback للعامل، إضافة إلى اختبارات الاستئناف الموجودة. راجع نتائج الفحوص النهائية في تسليم المهمة.
+
+لإعداد النشر التلقائي بعد نجاح CI إلى حاوية VPS عبر SSH، راجع [`notes/vps-deployment-workflow.md`](vps-deployment-workflow.md). لا يرفع workflow ملف `.env`، ويحتاج إعداد GitHub Environment باسم `production` قبل أن ينفذ الاتصال.
