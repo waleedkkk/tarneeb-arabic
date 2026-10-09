@@ -1,8 +1,10 @@
 import { teamOf } from "./engine";
 import type { Card, MatchState, Seat, Suit, Team } from "./types";
 import { SUITS } from "./types";
+import { noteAiCache } from "./ai-runtime";
 
 const SEATS: Seat[] = [0, 1, 2, 3];
+let knowledgeCache = new WeakMap<object, Map<Seat, AiVisibleKnowledge>>();
 
 /**
  * معرفة الخصم المسموح بها فقط: أوراقه، الأوراق الظاهرة على الطاولة،
@@ -38,6 +40,13 @@ function registerVoids(voidSuitsBySeat: Record<Seat, Suit[]>, plays: Array<{ pla
 
 /** يبني معرفة الخصم من السجل العام واللمّة الجارية، مع يده الخاصة فقط. */
 export function buildAiVisibleKnowledge(state: MatchState, playerId: Seat): AiVisibleKnowledge {
+  const cachedBySeat = knowledgeCache.get(state as object);
+  const cached = cachedBySeat?.get(playerId);
+  if (cached) {
+    noteAiCache(true);
+    return cached;
+  }
+  noteAiCache(false);
   const voidSuitsBySeat = emptyVoids();
   const completedPlays = state.matchLog.tricks.flatMap((trick) => {
     registerVoids(voidSuitsBySeat, trick.plays, trick.plays[0]?.card.suit ?? null);
@@ -47,7 +56,14 @@ export function buildAiVisibleKnowledge(state: MatchState, playerId: Seat): AiVi
 
   const seenCards = uniqueCards([...completedPlays.map((play) => play.card), ...state.trick.plays.map((play) => play.card)]);
   const ownHand = state.players[playerId]?.hand ?? [];
-  return { seenCards, knownCards: uniqueCards([...ownHand, ...seenCards]), voidSuitsBySeat };
+  const result = { seenCards, knownCards: uniqueCards([...ownHand, ...seenCards]), voidSuitsBySeat };
+  (cachedBySeat ?? new Map<Seat, AiVisibleKnowledge>()).set(playerId, result);
+  if (!cachedBySeat) knowledgeCache.set(state as object, new Map([[playerId, result]]));
+  return result;
+}
+
+export function clearAiKnowledgeCache(): void {
+  knowledgeCache = new WeakMap<object, Map<Seat, AiVisibleKnowledge>>();
 }
 
 /** هل كل الأوراق الأعلى من الورقة معروفة للخصم بأنها خرجت أو في يده؟ */

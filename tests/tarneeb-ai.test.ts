@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chooseAiBid, chooseAiCard, chooseAiTrump, estimateAiBid } from "../lib/tarneeb/ai";
 import { buildAiVisibleKnowledge, getAiContractPosture, isKnownSuitControl } from "../lib/tarneeb/ai-knowledge";
 import { estimateAiDistribution, estimateOpponentTrumpRisk, estimatePartnerSuitSupport } from "../lib/tarneeb/ai-probability";
+import { getAiPerformanceSnapshot, resetAiPerformanceMetrics } from "../lib/tarneeb/ai-runtime";
 import { createHomeState, createRound } from "../lib/tarneeb/engine";
 import type { Card, MatchState } from "../lib/tarneeb/types";
 
@@ -19,6 +20,32 @@ describe("ذكاء خصوم طرنيب", () => {
     card("spades", 14), card("spades", 13), card("spades", 12), card("spades", 10), card("spades", 8), card("spades", 4),
     card("hearts", 14), card("clubs", 7), card("diamonds", 3),
   ];
+
+  it("يعيد قرار الورقة نفسه للحالة نفسها ولا يعتمد على عشوائية النظام", () => {
+    const round = createRound(createHomeState(), true);
+    const state = withAiHand({
+      ...round,
+      phase: "playing",
+      bidding: { ...round.bidding, trumpSuit: "hearts" },
+      trick: { leaderId: 1, leadSuit: null, plays: [] },
+    }, 1, [card("hearts", 14), card("clubs", 3), card("diamonds", 9)]);
+    expect(chooseAiCard(state, 1, "خبير", "متوازن", "layaan")).toEqual(
+      chooseAiCard(state, 1, "خبير", "متوازن", "layaan"),
+    );
+  });
+
+  it("يقيس قرارات الذكاء ويحتسب إصابات cache التوزيع", () => {
+    resetAiPerformanceMetrics();
+    const round = createRound(createHomeState(), true);
+    const state = withAiHand(round, 1, [card("clubs", 10), card("spades", 4)]);
+    estimateAiDistribution(state, 1);
+    estimateAiDistribution(state, 1);
+    chooseAiBid(state.players[1].hand, null, "متوازن", "متوازن");
+    const snapshot = getAiPerformanceSnapshot();
+    expect(snapshot.cacheHits).toBeGreaterThan(0);
+    expect(snapshot.cacheMisses).toBeGreaterThan(0);
+    expect(snapshot.byKind.bid.decisions).toBe(1);
+  });
 
   it("يجعل المتقدم أكثر جرأة من المبتدئ عند مزايدة قريبة من تقدير اليد", () => {
     const estimate = estimateAiBid(strongSpades, "خبير", "متوازن");

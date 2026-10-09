@@ -2,8 +2,10 @@ import { createDeck, teamOf } from "./engine";
 import { buildAiVisibleKnowledge } from "./ai-knowledge";
 import type { Card, MatchState, Seat, Suit } from "./types";
 import { SUITS } from "./types";
+import { noteAiCache } from "./ai-runtime";
 
 const SEATS: Seat[] = [0, 1, 2, 3];
+let distributionCache = new WeakMap<object, Map<Seat, AiDistributionEstimate>>();
 
 export interface AiDistributionEstimate {
   /** الأوراق التي لا يملك AI معلومات مؤكدة عنها؛ لا تُستمد من أيدي الخصوم. */
@@ -91,6 +93,13 @@ export function inferBiddingConstraints(state: MatchState): AiBiddingInference {
  * والممررون تُخفض احتمالية امتلاكهم للآصات.
  */
 export function estimateAiDistribution(state: MatchState, playerId: Seat): AiDistributionEstimate {
+  const cachedBySeat = distributionCache.get(state as object);
+  const cached = cachedBySeat?.get(playerId);
+  if (cached) {
+    noteAiCache(true);
+    return cached;
+  }
+  noteAiCache(false);
   const knowledge = buildAiVisibleKnowledge(state, playerId);
   const knownIds = new Set(knowledge.knownCards.map((card) => card.id));
   const unseenCards = createDeck().filter((card) => !knownIds.has(card.id));
@@ -118,7 +127,14 @@ export function estimateAiDistribution(state: MatchState, playerId: Seat): AiDis
   applyBidderTrumpDensity(state, playerId, knowledge, unseenCards, suitPresenceBySeat, expectedSuitCardsBySeat);
   const acePresenceBySeat = estimateAcePresence(state, playerId, knowledge, unseenCards, expectedSuitCardsBySeat);
 
-  return { unseenCards, suitPresenceBySeat, expectedSuitCardsBySeat, acePresenceBySeat };
+  const result = { unseenCards, suitPresenceBySeat, expectedSuitCardsBySeat, acePresenceBySeat };
+  (cachedBySeat ?? new Map<Seat, AiDistributionEstimate>()).set(playerId, result);
+  if (!cachedBySeat) distributionCache.set(state as object, new Map([[playerId, result]]));
+  return result;
+}
+
+export function clearAiDistributionCache(): void {
+  distributionCache = new WeakMap<object, Map<Seat, AiDistributionEstimate>>();
 }
 
 /**
