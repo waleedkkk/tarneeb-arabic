@@ -3,7 +3,7 @@ import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { cardLabel, legalCards, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
-import { getContractMilestone } from "@/lib/tarneeb/contract-milestone";
+import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat";
@@ -40,6 +40,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   // لحظة حسم العقد أثناء اللعب: بانر خاطف يظهر مرة واحدة لكل جولة
   const milestoneBidderTeam = state.bidding.highestBidder === null ? null : teamOf(state.bidding.highestBidder);
   const milestone = getContractMilestone({ bidderTeam: milestoneBidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
+  const contractDecisiveTrick = state.phase === "trickResult" && isContractDecisiveTrick({ bidderTeam: milestoneBidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon, trick: state.lastTrick });
   const milestoneKey = milestone ? `${state.round}-${milestone.kind}` : null;
   const [dismissedMilestoneKey, setDismissedMilestoneKey] = useState<string | null>(null);
   useEffect(() => {
@@ -311,10 +312,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
             <View style={styles.trickArea}>
               <DropTarget visible={humanTurn} progress={dragProgress} />
-              {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
-              {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} />}
+              {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 2} />}
+              {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 3} />}
+              {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} />}
+              {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} />}
               {state.trick.plays.length === 0 && humanTurn && <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>}
               {bottomNoticeText ? <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text> : null}
             </View>
@@ -431,12 +432,14 @@ function DropTarget(_props: { visible: boolean; progress: SharedValue<number> })
   return null;
 }
 
-const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emblemSize, accent, animationSpeed, isTrumpCut = false, collectingWinner }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFace: CardFacePalette; pipSize: CardSymbolSize; emblemSize: CardSymbolSize; accent: string; animationSpeed: AnimationSpeed; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null }) {
+const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emblemSize, accent, animationSpeed, isTrumpCut = false, collectingWinner, contractDecisive = false }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFace: CardFacePalette; pipSize: CardSymbolSize; emblemSize: CardSymbolSize; accent: string; animationSpeed: AnimationSpeed; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null; contractDecisive?: boolean }) {
   const progress = useSharedValue(0);
   const gather = useSharedValue(0);
   const sweep = useSharedValue(0);
   const highlight = useSharedValue(0);
   const impact = useSharedValue(0);
+  const contractGlow = useSharedValue(0);
+  const contractShake = useSharedValue(0);
   const travel = TRICK_TRAVEL[seat];
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
   const isWinnerCard = collectingWinner !== null && collectingWinner === seat;
@@ -455,7 +458,27 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
         ),
       );
     }
-  }, [card.id, impact, isTrumpCut, motion, progress]);
+    contractGlow.value = 0;
+    contractShake.value = 0;
+    if (contractDecisive) {
+      contractShake.value = withDelay(
+        320 * motion,
+        withSequence(
+          withTiming(-1.5, { duration: 45 * motion, easing: Easing.out(Easing.cubic) }),
+          withTiming(1.5, { duration: 45 * motion, easing: Easing.out(Easing.cubic) }),
+          withTiming(-0.8, { duration: 40 * motion, easing: Easing.out(Easing.cubic) }),
+          withTiming(0, { duration: 45 * motion, easing: Easing.out(Easing.cubic) }),
+        ),
+      );
+      contractGlow.value = withDelay(
+        320 * motion,
+        withSequence(
+          withTiming(0.8, { duration: 120 * motion, easing: Easing.out(Easing.cubic) }),
+          withTiming(0, { duration: 420 * motion, easing: Easing.inOut(Easing.cubic) }),
+        ),
+      );
+    }
+  }, [card.id, contractDecisive, contractGlow, contractShake, impact, isTrumpCut, motion, progress]);
 
   useEffect(() => {
     gather.value = 0;
@@ -497,6 +520,11 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
     opacity: impact.value * 0.85,
   }));
 
+  const contractGlowStyle = useAnimatedStyle(() => ({
+    opacity: contractGlow.value,
+    transform: [{ translateX: contractShake.value }, { scale: 1 + contractGlow.value * 0.05 }],
+  }));
+
   return (
     <Animated.View style={[styles.playSlot, styles[travel.slot], travelStyle]}>
       <Animated.View style={liftStyle}>
@@ -506,6 +534,9 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
         )}
         {isTrumpCut && (
           <Animated.View pointerEvents="none" style={[styles.trumpFlash, flashStyle]} />
+        )}
+        {contractDecisive && (
+          <Animated.View pointerEvents="none" style={[styles.contractDecisiveGlow, contractGlowStyle]} />
         )}
       </Animated.View>
     </Animated.View>
@@ -774,6 +805,7 @@ const styles = StyleSheet.create({
   playSlot: { position: "absolute", shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
   winnerGlow: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.18)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
   trumpFlash: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: "#EF4444", backgroundColor: "rgba(239, 68, 68, 0.22)", shadowColor: "#EF4444", shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
+  contractDecisiveGlow: { position: "absolute", top: -4, left: -4, right: -4, bottom: -4, borderRadius: 13, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(227, 179, 65, 0.12)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.75, shadowRadius: 8, elevation: 8 },
   milestoneBanner: { position: "absolute", bottom: 14, alignSelf: "center", alignItems: "center", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, borderWidth: 2, zIndex: 500, elevation: 12, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   milestoneGood: { backgroundColor: "rgba(20, 60, 44, 0.96)", borderColor: APP_COLORS.goldBright, shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.6 },
   milestoneBad: { backgroundColor: "rgba(60, 18, 18, 0.96)", borderColor: "rgba(239, 68, 68, 0.8)", shadowColor: "#EF4444", shadowOpacity: 0.5 },

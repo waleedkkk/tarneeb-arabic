@@ -1,4 +1,4 @@
-import type { Team } from "./types";
+import type { ResolvedTrick, Team } from "./types";
 
 export type ContractMilestoneKind = "own-secured" | "opponent-broken" | "own-broken" | "opponent-secured";
 
@@ -39,4 +39,29 @@ export function getContractMilestone(params: {
        : { kind: "opponent-broken", isGood: true, title: "كسرتم طلب الخصم! 🎯", subtitle: `جمعتم ${tricksWon[0]} لطش — طلبه سقط رسميًا!` };
   }
   return null;
+}
+
+/**
+ * هل كانت هذه اللمّة هي التي نقلت العقد من غير محسوم إلى محسوم؟
+ * تُستخدم للـ feedback البصري مرة واحدة على بطاقة الفائز، لا على كل ورقة.
+ */
+export function isContractDecisiveTrick(params: {
+  bidderTeam: Team | null;
+  bid: number | null;
+  tricksWon: Record<Team, number>;
+  trick: ResolvedTrick | null;
+}): boolean {
+  const { bidderTeam, bid, tricksWon, trick } = params;
+  if (trick === null) return false;
+  const winnerTeam: Team = trick.winnerId % 2 === 0 ? 0 : 1;
+  if (tricksWon[winnerTeam] <= 0) return false;
+
+  const previousTricksWon: Record<Team, number> = {
+    0: tricksWon[0],
+    1: tricksWon[1],
+  };
+  previousTricksWon[winnerTeam] -= 1;
+
+  return getContractMilestone({ bidderTeam, bid, tricksWon }) !== null
+    && getContractMilestone({ bidderTeam, bid, tricksWon: previousTricksWon }) === null;
 }

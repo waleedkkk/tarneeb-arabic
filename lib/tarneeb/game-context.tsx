@@ -15,6 +15,7 @@ import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDec
 import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
+import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -296,10 +297,18 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       : null;
     if (signature && signature !== previousTrick.current) {
       sounds.playTrick();
+      if (state.phase === "trickResult" && state.lastTrick) {
+        const bidderTeam = state.bidding.highestBidder === null ? null : (state.bidding.highestBidder % 2 === 0 ? 0 : 1);
+        if (isContractDecisiveTrick({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon, trick: state.lastTrick })) {
+          const milestone = getContractMilestone({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
+          if (milestone?.isGood) sounds.playContractSuccess();
+          else if (milestone) sounds.playContractFailure();
+        }
+      }
       if (state.phase === "trickResult" && !isEvolutionWarmupRound(state.round)) drainEvolutionQueueRef.current();
     }
     previousTrick.current = signature;
-  }, [sounds, state.lastTrick]);
+  }, [sounds, state.bidding.highestBid, state.bidding.highestBidder, state.lastTrick, state.phase, state.round, state.tricksWon]);
 
   const humanSoloTurn = state.matchMode === "solo" && (
     (state.phase === "bidding" && state.bidding.currentPlayer === 0)
