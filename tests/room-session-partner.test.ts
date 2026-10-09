@@ -41,7 +41,7 @@ function stubTransport() {
   return { transport, sent, handlers: () => handlers };
 }
 
-async function hostWithGuest() {
+async function hostWithGuest(onChatMessage?: (message: { speakerSeat: Seat; text: string; emoji: string }) => void) {
   const { transport, sent, handlers } = stubTransport();
   const session = createRoomSession({
     roomId: ROOM_ID,
@@ -49,6 +49,7 @@ async function hostWithGuest() {
     role: "host",
     playerName: "أحمد",
     transport,
+    onChatMessage,
   });
   await session.connect();
   const onMessage = handlers()?.onMessage;
@@ -139,5 +140,13 @@ describe("اختيار الشريك المخصص في غرف الشبكة", () =
     expect(session.setPartnerChoice(0 as Seat, {
       useCustom: true, partnerId: "uuid-y", name: "ص", genome,
     })).toBe(false);
+  });
+
+  it("يتحقق من إيموجي الضيف ويعيد بثه بالمقعد الحقيقي", async () => {
+    const received: Array<{ speakerSeat: Seat; text: string; emoji: string }> = [];
+    const { sent, guestSend } = await hostWithGuest((message) => received.push(message));
+    guestSend({ type: "chat", text: "كفو والله!", emoji: "👏", speakerSeat: 3 });
+    expect(sent.some((item) => item.message.type === "chat")).toBe(false);
+    expect(received).toEqual([{ speakerSeat: 1, text: "كفو والله!", emoji: "👏" }]);
   });
 });

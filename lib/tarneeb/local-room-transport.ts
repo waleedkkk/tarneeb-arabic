@@ -170,6 +170,12 @@ export class LocalRoomHost {
     this.clients.forEach((socket) => sendLocalRoomMessage(socket, message));
   }
 
+  broadcastExcept(excluded: Socket, message: LocalRoomSocketMessage) {
+    this.clients.forEach((socket) => {
+      if (socket !== excluded) sendLocalRoomMessage(socket, message);
+    });
+  }
+
   send(socket: Socket, message: LocalRoomSocketMessage) {
     sendLocalRoomMessage(socket, message);
   }

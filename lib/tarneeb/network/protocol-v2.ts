@@ -5,6 +5,7 @@ import {
   RoomMemberSchema,
   SeatSchema,
 } from "../network-protocol";
+import { RoomChatPayloadSchema } from "../room-chat";
 
 export const ROOM_PROTOCOL_VERSION = 2;
 export const ROOM_PROTOCOL_NAME = "tarneeb-room";
@@ -53,6 +54,8 @@ const RoomIntentMessageSchema = z.object({
   intent: IntentPayloadSchema,
 }).strict();
 
+const RoomChatMessageSchema = RoomChatPayloadSchema;
+
 const RoomGameStateMessageSchema = z.object({
   type: z.literal("game_state"),
   sequence: z.number().int().nonnegative(),
@@ -97,6 +100,7 @@ export const RoomMessageSchema = z.discriminatedUnion("type", [
   RoomWelcomeMessageSchema,
   RoomStateMessageSchema,
   RoomIntentMessageSchema,
+  RoomChatMessageSchema,
   RoomGameStateMessageSchema,
   RoomReadyMessageSchema,
   RoomPeerJoinedMessageSchema,

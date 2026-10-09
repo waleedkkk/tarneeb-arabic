@@ -58,6 +58,10 @@ export default function GameScreen() {
     }
   }, [game, isNetworkMatch, rtc, rtcIsActive, room, state]);
 
+  const handleHumanEmote = useCallback((text: string, emoji: string) => {
+    if (isNetworkMatch) room.sendChat(text, emoji);
+  }, [isNetworkMatch, room]);
+
   useEffect(() => {
     if (!hasPlayableSeats) game.exitMatch();
   }, [game, hasPlayableSeats]);
@@ -90,7 +94,7 @@ export default function GameScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} bottomNoticeText={trickNoticeText} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={room.latestChatMessage} bottomNoticeText={trickNoticeText} />
     </SafeAreaView>
   );
 }

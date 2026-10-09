@@ -13,6 +13,7 @@ import {
   ServerMessageSchema,
   PROTOCOL_VERSION,
 } from "../lib/tarneeb/network-protocol";
+import { RoomChatPayloadSchema } from "../lib/tarneeb/room-chat";
 
 describe("بروتوكول الشبكة - التحقق من الرسائل", () => {
   /** حالة حقيقية كاملة من المحرك لاختبار قبول البنية الصحيحة. */
@@ -118,6 +119,17 @@ describe("بروتوكول الشبكة - التحقق من الرسائل", () 
       intent: { type: "playCard", cardId: "AS" },
     });
     expect(msg).not.toBeNull();
+  });
+
+  it("يقبل رسالة إيموجي غرفة صالحة ويرفض النص الطويل أو الإيموجي غير المدعوم", () => {
+    expect(RoomChatPayloadSchema.safeParse({
+      type: "chat",
+      text: "كفو والله!",
+      emoji: "👏",
+      speakerSeat: 1,
+    }).success).toBe(true);
+    expect(RoomChatPayloadSchema.safeParse({ type: "chat", text: "x".repeat(81), emoji: "👏" }).success).toBe(false);
+    expect(RoomChatPayloadSchema.safeParse({ type: "chat", text: "نص", emoji: "💣" }).success).toBe(false);
   });
 
   it("يولّد requestId تلقائياً عند غياب رسالة intent قديمة الصياغة", () => {

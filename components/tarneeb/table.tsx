@@ -22,7 +22,7 @@ import { rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, bottomNoticeText }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, bottomNoticeText, onHumanEmote, remoteReaction }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null }) {
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -167,6 +167,24 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     };
   }, []);
 
+  useEffect(() => {
+    if (!remoteReaction) return;
+    const current = stateRef.current;
+    setActiveReaction({ playerId: remoteReaction.speakerSeat, text: remoteReaction.text, emoji: remoteReaction.emoji });
+    recordTranscriptBubble({
+      matchId: current.matchId,
+      round: current.round,
+      speakerSeat: remoteReaction.speakerSeat,
+      speakerName: current.players[remoteReaction.speakerSeat]?.name ?? `اللاعب ${remoteReaction.speakerSeat + 1}`,
+      speakerHuman: current.players[remoteReaction.speakerSeat]?.isHuman === true,
+      targetName: null,
+      text: `${remoteReaction.emoji} ${remoteReaction.text}`,
+      category: null,
+      intent: null,
+      importance: null,
+    });
+  }, [remoteReaction]);
+
   // مسجل سجل المباراة للتطوير: المزامنة تعيش في GameScreen (تبقى حية في
   // كل الأطوار بما فيها نتيجة الجولة) — انظر app/(tabs)/index.tsx.
 
@@ -222,6 +240,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       intent: null,
       importance: null,
     });
+    onHumanEmote?.(text, emoji);
     if (isChatMuted) return;
     // رد الشريك: عبر المخرج المركزي فقط — قرار جاف الآن، وإظهار بعد
     // التأخير فقط إن بقي صالحًا (لا فقاعة/لمّة/طور/إيموجي أحدث).

@@ -10,6 +10,7 @@ import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
 import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
+import { parseRoomChatPayload } from "./room-chat";
 import {
   LOCAL_ROOM_PORT,
   discoverLocalRooms,
@@ -41,6 +42,7 @@ export type LocalRoomStatus = "idle" | "hosting" | "joining" | "ready" | "playin
 export type LocalRoomRole = "host" | "client" | null;
 
 export type RoomMember = LocalRoomMember;
+export type RoomChatMessage = { id: string; speakerSeat: Seat; text: string; emoji: string };
 
 interface LocalRoomContextValue {
   status: LocalRoomStatus;
@@ -74,6 +76,8 @@ interface LocalRoomContextValue {
   requestCard: (cardId: string) => void;
   requestNextTrick: () => void;
   requestNextRound: () => void;
+  latestChatMessage: RoomChatMessage | null;
+  sendChat: (text: string, emoji: string) => boolean;
 }
 
 const LocalRoomContext = createContext<LocalRoomContextValue | null>(null);
@@ -121,6 +125,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [discoveredRooms, setDiscoveredRooms] = useState<DiscoveredLocalRoom[]>([]);
   const [roomJoinCode, setRoomJoinCode] = useState<string | null>(null);
+  const [latestChatMessage, setLatestChatMessage] = useState<RoomChatMessage | null>(null);
   const hostRef = useRef<LocalRoomHost | null>(null);
   const clientRef = useRef<LocalRoomClient | null>(null);
   const secureSessionRef = useRef<RoomSession | null>(null);
@@ -139,6 +144,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const hostNameRef = useRef("");
   const closingRoomRef = useRef(false);
   const joinTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const publishChatMessage = useCallback((speakerSeat: Seat, text: string, emoji: string) => {
+    setLatestChatMessage({ id: `${Date.now()}-${randomToken(6)}`, speakerSeat, text, emoji });
+  }, []);
 
   const clearJoinTimeout = useCallback(() => {
     if (joinTimeoutRef.current) clearTimeout(joinTimeoutRef.current);
@@ -192,6 +201,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
         setLocalSeat(session.localPlayerSeat);
         game.applyNetworkState(nextState, false);
       },
+      onChatMessage: (message) => publishChatMessage(message.speakerSeat, message.text, message.emoji),
       onStatusChange: (nextStatus) => {
         if (nextStatus === "active") setStatus("playing");
       },
@@ -216,7 +226,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     setRoomDetails({ host: descriptor.signalingUrl, port: 0, roomId: descriptor.roomId, key: descriptor.secret });
     setRoomQrData(serializeRoomDescriptor(descriptor));
     return session;
-  }, [closeSecureRoom, game, setMemberList]);
+  }, [closeSecureRoom, game, publishChatMessage, setMemberList]);
 
   const broadcastLobby = useCallback(() => {
     const members = membersRef.current;
@@ -486,6 +496,12 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
           const seat = socketToSeatRef.current.get(socket);
           if (seat === undefined) return;
+          const chat = parseRoomChatPayload(message);
+          if (chat) {
+            publishChatMessage(seat, chat.text, chat.emoji);
+            host.broadcastExcept(socket, { type: "chat", speakerSeat: seat, text: chat.text, emoji: chat.emoji });
+            return;
+          }
           dispatchHostIntent(seat, message, socket);
         },
       });
@@ -501,7 +517,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       setRoomDetails(null);
       roomRef.current = null;
     }
-  }, [broadcastLobby, dispatchHostIntent, game.state.phase, game.state.sequence, nativeSupported, setMemberList, updateHostMembersForDisconnect]);
+  }, [broadcastLobby, dispatchHostIntent, game.state.phase, game.state.sequence, nativeSupported, publishChatMessage, setMemberList, updateHostMembersForDisconnect]);
 
   const createWssRoom = useCallback(async (name: string) => {
     if (!nativeSupported) {
@@ -609,6 +625,11 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
         },
         onMessage: (rawMessage) => {
           const message = normalizeServerMessage(rawMessage) ?? (rawMessage as any);
+          const chat = parseRoomChatPayload(message);
+          if (chat && chat.speakerSeat !== undefined) {
+            publishChatMessage(chat.speakerSeat, chat.text, chat.emoji);
+            return;
+          }
           if (message.type === "error" && typeof message.message === "string") {
             clearJoinTimeout();
             rejectedByHost = true;
@@ -666,7 +687,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       clientRef.current?.disconnect();
       clientRef.current = null;
     }
-  }, [clearJoinTimeout, game, nativeSupported, setMemberList]);
+  }, [clearJoinTimeout, game, nativeSupported, publishChatMessage, setMemberList]);
 
   const joinWssRoomDescriptor = useCallback(async (descriptor: RoomDescriptor, name: string) => {
     closingRoomRef.current = false;
@@ -739,6 +760,23 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       void recordDiagnostic({ kind: "network", message: error, stack: cause instanceof Error ? cause.stack : undefined });
     }
   }, []);
+
+  const sendChat = useCallback((text: string, emoji: string): boolean => {
+    const chat = parseRoomChatPayload({ type: "chat", text, emoji });
+    if (!chat) return false;
+    const secureSession = secureSessionRef.current;
+    if (secureSession) return secureSession.sendChat(chat.text, chat.emoji);
+    if (role === "host") return Boolean(hostRef.current);
+    try {
+      clientRef.current?.send(chat);
+      return Boolean(clientRef.current);
+    } catch (cause) {
+      const error = cause instanceof Error ? cause.message : "تعذر إرسال الإيموجي إلى المضيف.";
+      setError(error);
+      void recordDiagnostic({ kind: "network", message: error, stack: cause instanceof Error ? cause.stack : undefined });
+      return false;
+    }
+  }, [role]);
 
   const setVirtualPersona = useCallback((seat: Seat, personaId: AiPersonaId) => {
     if (game.state.phase !== "home") return;
@@ -1009,7 +1047,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     requestCard,
     requestNextTrick,
     requestNextRound,
-  }), [createRoom, createWssRoom, customPartnerName, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, joinWssRoomDescriptor, leaveRoom, localSeat, members, nativeSupported, partnerChoice, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomJoinCode, roomQrData, secureRoom, setPartnerChoice, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
+    latestChatMessage,
+    sendChat,
+  }), [createRoom, createWssRoom, customPartnerName, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, joinWssRoomDescriptor, latestChatMessage, leaveRoom, localSeat, members, nativeSupported, partnerChoice, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomJoinCode, roomQrData, secureRoom, sendChat, setPartnerChoice, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
 
   return <LocalRoomContext.Provider value={value}>{children}</LocalRoomContext.Provider>;
 }

@@ -28,6 +28,7 @@ import {
 import type { RoomTransport, RoomTransportHandlers, RoomTransportStatus } from "./room-transport";
 import { IntentPayloadSchema, MatchStateSchema, type IntentPayload } from "../network-protocol";
 import type { LocalRoomMember, MatchState, Seat } from "../types";
+import { RoomChatPayloadSchema, type RoomChatPayload } from "../room-chat";
 
 export interface RoomSessionOptions {
   roomId: string;
@@ -39,6 +40,7 @@ export interface RoomSessionOptions {
   initialMembers?: LocalRoomMember[];
   onMembersChange?: (members: LocalRoomMember[]) => void;
   onStateChange?: (state: MatchState) => void;
+  onChatMessage?: (message: { speakerSeat: Seat; text: string; emoji: string }) => void;
   onStatusChange?: (status: "active" | "ended") => void;
   onTransportStatusChange?: (status: RoomTransportStatus) => void;
   onError?: (message: string) => void;
@@ -117,6 +119,16 @@ export class RoomSession {
       requestId,
       intent: parsed.data,
     });
+  }
+
+  sendChat(text: string, emoji: string): boolean {
+    const parsed = RoomChatPayloadSchema.safeParse({ type: "chat", text, emoji });
+    if (!parsed.success) return false;
+    if (this.role === "host") {
+      this.broadcastChat(this.localSeat, parsed.data);
+      return true;
+    }
+    return this.send(parsed.data);
   }
 
   /**
@@ -218,6 +230,11 @@ export class RoomSession {
     if (message.type === "intent") {
       const seat = this.peerSeats.get(senderId);
       if (seat !== undefined) this.handleIntent(seat, message.intent);
+      return;
+    }
+    if (message.type === "chat") {
+      const seat = this.peerSeats.get(senderId);
+      if (seat !== undefined) this.broadcastChat(seat, message, senderId);
     }
   }
 
@@ -241,6 +258,10 @@ export class RoomSession {
       this.state = parsed.data;
       this.started = this.state.phase !== "home";
       this.options.onStateChange?.(this.state);
+      return;
+    }
+    if (message.type === "chat" && message.speakerSeat !== undefined) {
+      this.options.onChatMessage?.({ speakerSeat: message.speakerSeat, text: message.text, emoji: message.emoji });
     }
   }
 
@@ -314,6 +335,16 @@ export class RoomSession {
   private broadcastState(): void {
     if (!this.started) return;
     for (const peerId of this.peerSeats.keys()) this.sendStateTo(peerId);
+  }
+
+  private broadcastChat(speakerSeat: Seat, message: RoomChatPayload, excludedPeerId?: string): void {
+    if (speakerSeat !== this.localSeat) {
+      this.options.onChatMessage?.({ speakerSeat, text: message.text, emoji: message.emoji });
+    }
+    for (const peerId of this.peerSeats.keys()) {
+      if (peerId === excludedPeerId) continue;
+      this.sendTo(peerId, { ...message, speakerSeat });
+    }
   }
 
   private sendStateTo(peerId: string): void {
