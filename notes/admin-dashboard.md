@@ -30,7 +30,7 @@
 4. إذا طُبّق إصدار يدويًا، نفّذ بعد مزامنة ملفات الإصدار وتثبيت الاعتماديات:
 
    ```bash
-   docker compose run --rm --no-deps tarneeb-app pnpm exec drizzle-kit migrate
+   docker compose -f docker-compose.production.yml run --rm --no-deps tarneeb-migrate
    ```
 
 راجع [خطة ترحيل MySQL الإنتاجية](production-migration-plan.md) لمعرفة فحوص الإصدار والحجم والأقفال والنسخ الاحتياطي، وكيفية التعامل مع فشل جزئي قبل تشغيل النشر على قاعدة حيّة.

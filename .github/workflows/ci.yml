@@ -48,6 +48,28 @@ jobs:
           }
           console.log(`Verified web export: ${manifest.assets.length} precache assets`);
           NODE
+      - name: Validate production Compose configuration
+        env:
+          VITE_APP_ID: ci-app
+          JWT_SECRET: ci-only-placeholder
+          DATABASE_URL: mysql://ci:ci@127.0.0.1:3306/tarneeb
+          OAUTH_SERVER_URL: https://oauth.invalid
+          VITE_OAUTH_PORTAL_URL: https://oauth.invalid
+          OWNER_OPEN_ID: ci-owner
+          PUBLIC_SERVER_URL: https://api.invalid
+        run: docker compose -f docker-compose.production.yml config -q
+
+      - name: Build production Docker targets
+        env:
+          VITE_APP_ID: ci-app
+          JWT_SECRET: ci-only-placeholder
+          DATABASE_URL: mysql://ci:ci@127.0.0.1:3306/tarneeb
+          OAUTH_SERVER_URL: https://oauth.invalid
+          VITE_OAUTH_PORTAL_URL: https://oauth.invalid
+          OWNER_OPEN_ID: ci-owner
+          PUBLIC_SERVER_URL: https://api.invalid
+        run: docker compose -f docker-compose.production.yml build tarneeb-app tarneeb-migrate
+
       - name: Upload web export for debugging
         if: failure()
         uses: actions/upload-artifact@v4
@@ -90,8 +112,8 @@ jobs:
           done
           if (( configured == 0 )); then
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::VPS deployment skipped: configure the production environment variables and SSH key described in notes/vps-deployment-workflow.md."
-            exit 0
+            echo "::error::VPS deployment is not configured. Add the production environment variables and SSH private key described in notes/vps-deployment-workflow.md before merging to main."
+            exit 1
           fi
           if (( missing > 0 )); then
             echo "Some VPS deployment settings are missing from the production environment." >&2
@@ -142,7 +164,7 @@ jobs:
             -e "ssh -i $RUNNER_TEMP/tarneeb-vps-key -p $VPS_SSH_PORT -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/tarneeb-known-hosts" \
             ./ "$VPS_SSH_USER@$VPS_SSH_HOST:$VPS_APP_DIR/"
 
-      - name: Install dependencies, export web, and recreate container
+      - name: Build production image, migrate database, and recreate container
         if: steps.config.outputs.configured == 'true'
         shell: bash
         run: |
@@ -155,20 +177,20 @@ jobs:
           set -Eeuo pipefail
           APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
           cd -- "$APP_DIR"
-          test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
-          docker compose config -q
-          docker compose run --rm --no-deps tarneeb-app pnpm install --frozen-lockfile
-          docker compose run --rm --no-deps tarneeb-app pnpm exec drizzle-kit migrate
-          docker compose run --rm --no-deps tarneeb-app pnpm export:web
-          docker compose up -d --build --force-recreate tarneeb-app
+          test -f docker-compose.production.yml || { echo "docker-compose.production.yml not found in VPS_APP_DIR." >&2; exit 1; }
+          test -f Dockerfile.production || { echo "Dockerfile.production not found in VPS_APP_DIR." >&2; exit 1; }
+          docker compose -f docker-compose.production.yml config -q
+          docker compose -f docker-compose.production.yml build tarneeb-app tarneeb-migrate
+          docker compose -f docker-compose.production.yml run --rm --no-deps tarneeb-migrate
+          docker compose -f docker-compose.production.yml up -d --force-recreate tarneeb-app
           for attempt in $(seq 1 30); do
-            if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' >/dev/null 2>&1; then
-              echo "VPS container health check passed."
+            if docker compose -f docker-compose.production.yml exec -T tarneeb-app node -e 'Promise.all([fetch("http://127.0.0.1:3000/api/health"),fetch("http://127.0.0.1:8081/")]).then((responses) => process.exit(responses.every((response) => response.ok) ? 0 : 1)).catch(() => process.exit(1))' >/dev/null 2>&1; then
+              echo "VPS production API and web health checks passed."
               exit 0
             fi
             sleep 2
           done
           echo "VPS container did not become healthy within 60 seconds." >&2
-          docker compose ps
+          docker compose -f docker-compose.production.yml ps
           exit 1
           REMOTE

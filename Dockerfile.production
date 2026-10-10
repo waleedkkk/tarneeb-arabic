@@ -1,0 +1,38 @@
+# Build from the lockfile and export the web app with only public build-time settings.
+FROM node:22-alpine AS dependencies
+WORKDIR /app
+RUN npm install --global pnpm@9.12.0
+COPY package.json pnpm-lock.yaml .npmrc ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+
+FROM dependencies AS migrator
+CMD ["pnpm", "exec", "drizzle-kit", "migrate"]
+
+FROM dependencies AS build
+ARG VITE_APP_ID=
+ARG OAUTH_SERVER_URL=
+ARG VITE_OAUTH_PORTAL_URL=
+ARG OWNER_OPEN_ID=
+ARG OWNER_NAME=
+ARG EXPO_PUBLIC_API_BASE_URL=
+RUN VITE_APP_ID="$VITE_APP_ID" \
+    OAUTH_SERVER_URL="$OAUTH_SERVER_URL" \
+    VITE_OAUTH_PORTAL_URL="$VITE_OAUTH_PORTAL_URL" \
+    OWNER_OPEN_ID="$OWNER_OPEN_ID" \
+    OWNER_NAME="$OWNER_NAME" \
+    EXPO_PUBLIC_API_BASE_URL="$EXPO_PUBLIC_API_BASE_URL" \
+    pnpm export:web && pnpm build
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+RUN npm install --global pnpm@9.12.0
+COPY package.json pnpm-lock.yaml .npmrc ./
+RUN pnpm install --prod --frozen-lockfile
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --from=build --chown=node:node /app/web-dist ./web-dist
+COPY --chown=node:node scripts/run-production.mjs scripts/serve-web.mjs ./scripts/
+ENV NODE_ENV=production PORT=3000 WEB_PORT=8081 WEB_HOST=0.0.0.0
+EXPOSE 3000 8081
+USER node
+CMD ["node", "scripts/run-production.mjs"]

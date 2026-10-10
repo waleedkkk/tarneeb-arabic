@@ -48,12 +48,16 @@ VITE_APP_ID=<معرّف التطبيق>
 JWT_SECRET=<سر عشوائي قوي>
 DATABASE_URL=mysql://<user>:<password>@<host>:3306/<database>
 OAUTH_SERVER_URL=https://<oauth-server>
+VITE_OAUTH_PORTAL_URL=https://<oauth-portal>
 OWNER_OPEN_ID=<معرّف حساب المالك لدى OAuth>
+OWNER_NAME=<اسم المالك المعروض اختياريًا>
 BUILT_IN_FORGE_API_URL=https://<api-endpoint>
 BUILT_IN_FORGE_API_KEY=<مفتاح API>
 
 CORS_ALLOWED_ORIGINS=https://game.example.com
 PUBLIC_SERVER_URL=https://api.example.com
+# ضعها فقط إذا كان أصل API مختلفًا عن أصل الويب؛ تُضمّن وقت بناء web-dist.
+EXPO_PUBLIC_API_BASE_URL=https://api.example.com
 # اختياري فقط إذا كان التطبيق خلف reverse proxy موثوق:
 TRUST_PROXY_CIDRS=172.20.0.1/32
 ```
@@ -62,14 +66,14 @@ TRUST_PROXY_CIDRS=172.20.0.1/32
 
 لا تستبدل أقواس المثال وتضع أسرارًا في المستودع أو GitHub Actions. ينبغي أن تكون قاعدة MySQL منشأة، وأن يمتلك مستخدمها صلاحيات الهجرة. قبل أول نشر لميزات لوحة الإدارة، خذ نسخة احتياطية معتادة؛ workflow النشر يطبق ملفات Drizzle الملتزم بها قبل إعادة إنشاء التطبيق.
 
-بعد حفظ `.env`، افحص صيغة الإعداد ثم أعد إنشاء الخدمة لتطبيق البيئة:
+بعد حفظ `.env`، افحص تعريف الإنتاج وصيغة الإعداد. لا تستخدم Compose التطوير المحلي لتطبيق تغييرات الإنتاج:
 
 ```bash
 chmod 600 .env
-docker compose config -q
-docker compose up -d --build --force-recreate tarneeb-app
-docker compose exec tarneeb-app node -e 'for (const k of ["CORS_ALLOWED_ORIGINS","PUBLIC_SERVER_URL","TRUST_PROXY_CIDRS"]) console.log(`${k}=${process.env[k] ?? ""}`)'
+docker compose -f docker-compose.production.yml config -q
 ```
+
+فحص الإعداد فقط لا يطبق التغييرات على الحاوية. عند نشر إصدار يتضمن مخطط قاعدة بيانات، استخدم GitHub Actions بعد النسخة الاحتياطية؛ يطبق workflow الهجرات قبل إعادة إنشاء الخدمة. لا تتجاوز هذه الخطوة بإعادة إنشاء التطبيق يدويًا.
 
 اختبر أن الأصل المسموح يحصل على ترويسة CORS، وأن الأصل غير المسموح يُرفض:
 
@@ -78,7 +82,7 @@ curl -i -H 'Origin: https://game.example.com' https://api.example.com/api/health
 curl -i -H 'Origin: https://untrusted.example' https://api.example.com/api/health
 ```
 
-المتوقع هو `Access-Control-Allow-Origin: https://game.example.com` للأول، ورد `403` للثاني. إذا كان API على نطاق منفصل، يجب أيضًا ضبط `EXPO_PUBLIC_API_BASE_URL=https://api.example.com` **وقت بناء الواجهة** ثم إعادة تصديرها؛ تغيير متغير الخادم بعد إنشاء `web-dist` لا يعيد كتابة ملفات JavaScript. انتبه إلى أن Compose الموجود في هذا المستودع مهيأ للتطوير (`NODE_ENV=development`)، لذلك استخدم ملف Compose الإنتاج الفعلي لديك إن كان مختلفًا، مع تمرير المتغيرات الثلاثة بالطريقة نفسها.
+المتوقع هو `Access-Control-Allow-Origin: https://game.example.com` للأول، ورد `403` للثاني. إذا كان API على نطاق منفصل، اضبط `EXPO_PUBLIC_API_BASE_URL=https://api.example.com` **وقت بناء صورة الإنتاج**؛ تغيير متغير الخادم بعد البناء لا يحدّث ملفات JavaScript. يستخدم النشر الآلي `docker-compose.production.yml`، بينما يبقى `docker-compose.yml` للتطوير المحلي.
 
 ### إزالة البيانات الحساسة من السجلات
 
