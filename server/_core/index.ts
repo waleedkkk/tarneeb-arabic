@@ -19,6 +19,7 @@ import { sdk } from "./sdk";
 import { createCorsMiddleware, parseCorsAllowedOrigins } from "./cors";
 import { ENV } from "./env";
 import { buildPublicWssUrl } from "./public-url";
+import { getGameAdminConfig } from "../admin-db";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -37,6 +38,18 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
     }
   }
   throw new Error(`No available port found starting from ${startPort}`);
+}
+
+async function allowNetworkRooms(res: express.Response): Promise<boolean> {
+  try {
+    const config = await getGameAdminConfig();
+    if (config.features.networkRoomsEnabled) return true;
+    res.status(503).json({ error: "Network rooms are temporarily disabled by the game administrator" });
+    return false;
+  } catch {
+    res.status(503).json({ error: "Game configuration is temporarily unavailable" });
+    return false;
+  }
 }
 
 // Singleton managers (shared across all connections)
@@ -79,6 +92,7 @@ async function startServer() {
       res.status(401).json({ error: "Authentication required" });
       return;
     }
+    if (!await allowNetworkRooms(res)) return;
     const gatewayUrl = buildPublicWssUrl(ENV.publicServerUrl, "/ws/lan/v2");
     if (!gatewayUrl) {
       res.status(503).json({ error: "Public HTTPS server URL is not configured" });
@@ -92,18 +106,22 @@ async function startServer() {
   });
 
   app.get("/api/lan/rooms/by-code/:code", (req, res) => {
-    const result = handleResolveByCode(
-      lanShortCodes,
-      lanCodeResolveAllowed,
-      req.params.code,
-      req.ip ?? "unknown",
-      (roomId) => lanRoomStore.has(roomId),
-    );
-    if (result.status === 429) res.setHeader("Retry-After", String(result.retryAfter ?? 60));
-    res.status(result.status).json(result.body);
+    void allowNetworkRooms(res).then((allowed) => {
+      if (!allowed) return;
+      const result = handleResolveByCode(
+        lanShortCodes,
+        lanCodeResolveAllowed,
+        req.params.code,
+        req.ip ?? "unknown",
+        (roomId) => lanRoomStore.has(roomId),
+      );
+      if (result.status === 429) res.setHeader("Retry-After", String(result.retryAfter ?? 60));
+      res.status(result.status).json(result.body);
+    });
   });
 
-  app.post("/api/rtc/rooms", (req, res) => {
+  app.post("/api/rtc/rooms", async (req, res) => {
+    if (!await allowNetworkRooms(res)) return;
     if (!rtcRoomCreateAllowed(req.ip ?? "unknown")) {
       res.setHeader("Retry-After", "60");
       res.status(429).json({ error: "Too many requests" });
@@ -121,7 +139,8 @@ async function startServer() {
     }
   });
 
-  app.get("/api/rtc/rooms/by-code/:code", (req, res) => {
+  app.get("/api/rtc/rooms/by-code/:code", async (req, res) => {
+    if (!await allowNetworkRooms(res)) return;
     // بلا فحص حياة: غرف RTC تُنشأ ضمنيًا عند انضمام المضيف عبر WS، فأي
     // فحص هنا سيفشل قبل اتصاله دائمًا. رمز ميت يحل لواصف ميت ويفشل
     // الانضمام مغلقًا (ROOM_NOT_FOUND/HOST_REQUIRED) — بحد TTL نفسه.

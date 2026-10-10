@@ -41,9 +41,17 @@ TRUST_PROXY_CIDRS=10.0.0.12/32,172.20.0.1/32
 
 ### إعداد القيم مع Docker Compose على VPS
 
-يمرر `docker-compose.yml` الآن `CORS_ALLOWED_ORIGINS` و`PUBLIC_SERVER_URL` و`TRUST_PROXY_CIDRS` إلى خدمة `tarneeb-app` عبر قيم Compose. أنشئ ملف `.env` في مجلد ملف Compose (وهو مستثنى من Git):
+يمرر `docker-compose.yml` الآن متغيرات الخادم وOAuth وقاعدة البيانات، إضافةً إلى `CORS_ALLOWED_ORIGINS` و`PUBLIC_SERVER_URL` و`TRUST_PROXY_CIDRS`، إلى خدمة `tarneeb-app` عبر قيم Compose. أنشئ ملف `.env` في مجلد ملف Compose (وهو مستثنى من Git)، وأكمل القيم الفعلية محليًا فقط:
 
 ```dotenv
+VITE_APP_ID=<معرّف التطبيق>
+JWT_SECRET=<سر عشوائي قوي>
+DATABASE_URL=mysql://<user>:<password>@<host>:3306/<database>
+OAUTH_SERVER_URL=https://<oauth-server>
+OWNER_OPEN_ID=<معرّف حساب المالك لدى OAuth>
+BUILT_IN_FORGE_API_URL=https://<api-endpoint>
+BUILT_IN_FORGE_API_KEY=<مفتاح API>
+
 CORS_ALLOWED_ORIGINS=https://game.example.com
 PUBLIC_SERVER_URL=https://api.example.com
 # اختياري فقط إذا كان التطبيق خلف reverse proxy موثوق:
@@ -51,6 +59,8 @@ TRUST_PROXY_CIDRS=172.20.0.1/32
 ```
 
 استبدل النطاقات بعنوان الموقع وAPI الفعليين. إذا كانت الواجهة والـAPI تحت النطاق نفسه، استخدم ذلك العنوان لـ`PUBLIC_SERVER_URL` واجعل الوكيل يمرر `/api/` و`/ws/` إلى خادم API. إذا كان لهما نطاقان منفصلان، تكون `CORS_ALLOWED_ORIGINS` هي **أصل الواجهة** فقط ويكون `PUBLIC_SERVER_URL` أصل الـAPI. لا تضع مسارًا في أي منهما.
+
+لا تستبدل أقواس المثال وتضع أسرارًا في المستودع أو GitHub Actions. ينبغي أن تكون قاعدة MySQL منشأة، وأن يمتلك مستخدمها صلاحيات الهجرة. قبل أول نشر لميزات لوحة الإدارة، خذ نسخة احتياطية معتادة؛ workflow النشر يطبق ملفات Drizzle الملتزم بها قبل إعادة إنشاء التطبيق.
 
 بعد حفظ `.env`، افحص صيغة الإعداد ثم أعد إنشاء الخدمة لتطبيق البيئة:
 
@@ -91,3 +101,5 @@ curl -i -H 'Origin: https://untrusted.example' https://api.example.com/api/healt
 أضيفت اختبارات لقائمة CORS، وبناء WSS ثابت، ورفض تزوير `X-Forwarded-Proto`، وتمرير simulation callback للعامل، إضافة إلى اختبارات الاستئناف الموجودة. راجع نتائج الفحوص النهائية في تسليم المهمة.
 
 لإعداد النشر التلقائي بعد نجاح CI إلى حاوية VPS عبر SSH، راجع [`notes/vps-deployment-workflow.md`](vps-deployment-workflow.md). لا يرفع workflow ملف `.env`، ويحتاج إعداد GitHub Environment باسم `production` قبل أن ينفذ الاتصال.
+
+لتشغيل لوحة الإدارة، إعداد صلاحيات المسؤولين، والهجرة الجديدة لقاعدة البيانات، راجع [`notes/admin-dashboard.md`](admin-dashboard.md). مرّر `DATABASE_URL` و`OWNER_OPEN_ID` وبيانات OAuth المطلوبة إلى الحاوية عبر `.env` المحلي على VPS؛ لا ترفعها إلى Git.

@@ -94,7 +94,8 @@ export default function RootLayout() {
              <LocalRoomProvider>
 
               <Stack screenOptions={{ headerShown: false }}>
-                <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="admin" options={{ headerShown: false, title: "إدارة اللعبة" }} />
               </Stack>
               <StatusBar style="light" />
              </LocalRoomProvider>

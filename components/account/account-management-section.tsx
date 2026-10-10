@@ -20,10 +20,21 @@ import type { CustomPartnerData } from "@/lib/tarneeb/storage";
 import type { AiPersonaId } from "@/lib/tarneeb/types";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { SectionCard } from "@/components/ui/section-card";
-import type { AccountController, AccountPartnerInput } from "@/hooks/useAccountController";
+import type { AccountController } from "@/hooks/useAccountController";
 
 /** محاذاة عناوين البطاقات المشتركة — هذا الملف شجرة RTL غير مثبتة. */
 const sectionTextAlign = { textAlign: rtlTextAlign() };
+
+function conflictFieldLabel(field: string): string {
+  const labels: Record<string, string> = {
+    name: "الاسم",
+    avatarKey: "الصورة",
+    genome: "أسلوب اللعب",
+    generation: "جيل التطور",
+    stagnantGenerations: "ثبات التطور",
+  };
+  return labels[field] ?? "بيانات الشريك";
+}
 
 interface PartnerEditorState {
   mode: "create" | "rename";
@@ -35,7 +46,7 @@ interface PartnerEditorState {
 }
 
 export function AccountManagementSection({ controller }: { controller: AccountController }) {
-  const { snapshot, pendingAction, setActivePartner } = controller;
+  const { snapshot, pendingAction, setActivePartner, partnerConflicts } = controller;
   const [editor, setEditor] = useState<PartnerEditorState | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const partners = useMemo(() => [...snapshot.partners].sort((left, right) => {
@@ -111,6 +122,11 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
       ) : partners.map((partner) => {
         const active = partner.id === snapshot.activePartnerId;
         const deleting = deleteId === partner.id;
+        const conflict = partnerConflicts.find((entry) => entry.id === partner.id);
+        const conflictFieldLabels = conflict?.fields
+          .map(conflictFieldLabel)
+          .filter((label, index, labels) => labels.indexOf(label) === index)
+          .join("، ");
         return (
           <View key={partner.id} style={[styles.partnerRow, active && styles.partnerRowActive]}>
             <Image source={resolveAvatarSource(partner)} style={styles.avatar} />
@@ -149,6 +165,33 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                 <Text style={styles.deleteButtonText}>{deleting ? "تأكيد؟" : "حذف"}</Text>
               </TouchableOpacity>
             </View>
+            {conflict && (
+              <View style={styles.conflictPanel}>
+                <Text style={styles.conflictText}>تعارضت حقول {conflictFieldLabels || "بيانات الشريك"} بين الجهاز والخادم. اختر النسخة التي تريد الاحتفاظ بها.</Text>
+                <View style={styles.conflictActions}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`الاحتفاظ بنسخة الجهاز من ${partner.name}`}
+                    accessibilityState={{ busy: pendingAction === "partner-conflict", disabled: pendingAction === "partner-conflict" }}
+                    disabled={pendingAction === "partner-conflict"}
+                    onPress={() => void controller.resolvePartnerConflict(partner.id, "local")}
+                    style={styles.compactButton}
+                  >
+                    <Text style={styles.compactButtonText}>الاحتفاظ بنسخة الجهاز</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={conflict.serverPartner ? `اعتماد نسخة الخادم من ${partner.name}` : `اعتماد حذف ${partner.name} من الخادم`}
+                    accessibilityState={{ busy: pendingAction === "partner-conflict", disabled: pendingAction === "partner-conflict" }}
+                    disabled={pendingAction === "partner-conflict"}
+                    onPress={() => void controller.resolvePartnerConflict(partner.id, "server")}
+                    style={[styles.compactButton, styles.compactButtonActive]}
+                  >
+                    <Text style={styles.compactButtonTextActive}>{conflict.serverPartner ? "اعتماد نسخة الخادم" : "اعتماد الحذف"}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
             {deleting && (
               <View style={styles.confirmRow}>
                 <Text style={styles.confirmText}>لا يمكن التراجع عن الحذف المحلي.</Text>
@@ -206,12 +249,6 @@ function PartnerEditorSheet({
   onSave: () => void;
 }) {
   if (!editor) return null;
-  const input: AccountPartnerInput = {
-    name: editor.name,
-    avatarKey: editor.avatarKey,
-    avatarUri: editor.avatarUri,
-    templateId: editor.templateId,
-  };
   return (
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
@@ -328,6 +365,9 @@ const styles = StyleSheet.create({
   deleteButtonText: { color: APP_COLORS.danger, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
   confirmRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, padding: 8, borderRadius: 10, backgroundColor: "rgba(220,80,80,0.08)" },
   confirmText: { flex: 1, color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" },
+  conflictPanel: { gap: 8, padding: 10, borderRadius: 12, backgroundColor: "rgba(220,80,80,0.1)", borderWidth: 1, borderColor: APP_COLORS.danger },
+  conflictText: { color: APP_COLORS.cream, fontSize: 11, lineHeight: 18, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  conflictActions: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
   createButton: { minHeight: 48, marginTop: 14, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
   createButtonText: { color: APP_COLORS.night, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   modalRoot: { flex: 1, justifyContent: "flex-end" },

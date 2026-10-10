@@ -2,14 +2,14 @@
 
 أضيف إلى سير عمل `ci` في `.github/workflows/ci.yml` مهمة `deploy-vps`. لا تُنفّذ المهمة إلا بعد نجاح فحوص `verify`، وعند دفع إلى `main` أو تشغيل workflow يدويًا على `main`. إذا لم تكن إعدادات VPS قد أُضيفت بعد إلى بيئة GitHub، تتخطى المهمة النشر برسالة تنبيه بدل محاولة اتصال غير مهيأة.
 
-ينقل workflow ملفات المستودع إلى مجلد المشروع على VPS عبر SSH مع تثبيت بصمة مفتاح الخادم، ثم يشغّل `pnpm install --frozen-lockfile` و`pnpm export:web` ويعيد إنشاء خدمة `tarneeb-app`. بعد التشغيل يفحص `/api/health` من داخل الحاوية. لا يرفع ملفات `.env`، ولا يزامن مجلدات `node_modules` أو الإصدارات الأصلية المولدة.
+ينقل workflow ملفات المستودع إلى مجلد المشروع على VPS عبر SSH مع تثبيت بصمة مفتاح الخادم، ثم يشغّل `pnpm install --frozen-lockfile`، ويطبق migrations الملتزم بها عبر `pnpm exec drizzle-kit migrate`، ويشغّل `pnpm export:web` ثم يعيد إنشاء خدمة `tarneeb-app`. بعد التشغيل يفحص `/api/health` من داخل الحاوية. لا يرفع ملفات `.env`، ولا يزامن مجلدات `node_modules` أو الإصدارات الأصلية المولدة.
 
 ## المتطلبات على VPS
 
 - مستخدم نشر مخصص يستطيع تسجيل الدخول عبر SSH ويشغّل `docker compose` على مشروع طرنيب.
 - تثبيت Docker Engine وملحق Docker Compose و`rsync` على VPS.
 - وجود `docker-compose.yml` ومجلد المشروع في المسار الذي ستسجله كـ`VPS_APP_DIR`.
-- ضبط ملف `.env` على VPS بالقيم التشغيلية، وعدم حفظه في Git. يحتاج إعداد CORS إلى أصل واجهة الويب الدقيق، ويحتاج `PUBLIC_SERVER_URL` إلى عنوان HTTPS العام لخادم API. راجع قسم «إعداد القيم مع Docker Compose على VPS» في `notes/security-remediation.md`.
+- ضبط ملف `.env` على VPS بالقيم التشغيلية، وعدم حفظه في Git. يحتاج إعداد CORS إلى أصل واجهة الويب الدقيق، ويحتاج `PUBLIC_SERVER_URL` إلى عنوان HTTPS العام لخادم API. يجب أيضًا تمرير `DATABASE_URL` الصحيح إلى الحاوية حتى تعمل جلسات الحساب ولوحة الإدارة والهجرات. راجع قسم «إعداد القيم مع Docker Compose على VPS» في `notes/security-remediation.md` ودليل [`notes/admin-dashboard.md`](admin-dashboard.md).
 - يسبب تحديث الاعتماديات وإعادة إنشاء الحاوية فترة انقطاع قصيرة. هذا workflow لا ينفذ نشرًا صفري الانقطاع.
 
 > عضوية المستخدم في مجموعة `docker` تمنحه عمليًا صلاحيات root على الخادم. استخدم مستخدم نشر مخصصًا، ومفتاحًا مخصصًا لهذا الغرض، وقيّد وصوله إلى الخادم قدر الإمكان.

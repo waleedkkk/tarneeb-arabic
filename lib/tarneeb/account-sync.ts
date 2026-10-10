@@ -2,7 +2,29 @@ import { createTRPCProxyClient, httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 
 import type { AppRouter } from "@/server/routers";
-import type { CustomPartnerData, PlayerProfileData } from "./storage";
+import type { CustomPartnerData, PartnerSyncBase, PlayerProfileData } from "./storage";
+
+export interface RemotePartnerRecord {
+  id: string;
+  name: string;
+  avatarKey: string;
+  genome: string;
+  generation: number;
+  stagnantGenerations: number;
+  version: number;
+  createdAt: number | Date;
+  updatedAt: number | Date;
+}
+
+export type SavePartnerResponse =
+  | { kind: "saved"; partner: RemotePartnerRecord }
+  | { kind: "conflict"; partner: RemotePartnerRecord | null };
+
+export interface PartnerSyncConflict {
+  id: string;
+  fields: string[];
+  serverPartner: CustomPartnerData | null;
+}
 
 /**
  * مزامنة الحساب (بروفايل + شركاء مخصصون) مع السيرفر.
@@ -20,9 +42,9 @@ export interface SyncTransport {
   logout: () => Promise<unknown>;
   deletePartner: (id: string) => Promise<unknown>;
   getProfile: () => Promise<{ name: string; avatarKey: string; updatedAt: number | Date } | null | undefined>;
-  listPartners: () => Promise<Array<{ id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number; createdAt: number | Date; updatedAt: number | Date }>>;
+  listPartners: () => Promise<RemotePartnerRecord[]>;
   saveProfile: (input: { name: string; avatarKey: string }) => Promise<unknown>;
-  savePartner: (input: { id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number }) => Promise<unknown>;
+  savePartner: (input: { id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number; baseVersion: number }) => Promise<SavePartnerResponse>;
 }
 
 export function createSyncTransport(options: { apiBaseUrl: string; getToken: () => Promise<string | null>; webCookieAuth?: boolean }): SyncTransport {
@@ -131,50 +153,156 @@ export interface PartnersMerge {
   partners: CustomPartnerData[];
   saveLocal: boolean;
   toUpload: CustomPartnerData[];
+  conflicts: PartnerSyncConflict[];
 }
 
-/** اتحاد حسب المعرف مع فوز الأحدث لكل شريك. */
+const PARTNER_SYNC_FIELDS = ["name", "avatarKey", "genome", "generation", "stagnantGenerations"] as const;
+type PartnerSyncField = (typeof PARTNER_SYNC_FIELDS)[number];
+
+function sameValue(left: unknown, right: unknown): boolean {
+  const stable = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(stable);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+          .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey))
+          .map(([key, entry]) => [key, stable(entry)]),
+      );
+    }
+    return value;
+  };
+  return JSON.stringify(stable(left)) === JSON.stringify(stable(right));
+}
+
+export function remotePartnerToLocal(entry: RemotePartnerRecord, current?: CustomPartnerData): CustomPartnerData | null {
+  let genome: CustomPartnerData["genome"];
+  try {
+    genome = JSON.parse(entry.genome) as CustomPartnerData["genome"];
+  } catch {
+    return null;
+  }
+  const updatedAt = toMs(entry.updatedAt);
+  const syncBase: PartnerSyncBase = {
+    version: entry.version,
+    name: entry.name,
+    avatarKey: entry.avatarKey,
+    genome,
+    generation: entry.generation,
+    stagnantGenerations: entry.stagnantGenerations,
+    updatedAt,
+  };
+  return {
+    id: entry.id,
+    name: entry.name,
+    avatarKey: entry.avatarKey,
+    genome,
+    generation: entry.generation,
+    stagnantGenerations: entry.stagnantGenerations,
+    serverVersion: entry.version,
+    syncBase,
+    ...(current?.templateId ? { templateId: current.templateId } : {}),
+    ...(current?.avatarUri ? { avatarUri: current.avatarUri } : {}),
+    ...(current?.lastTrainedAt !== undefined ? { lastTrainedAt: current.lastTrainedAt } : {}),
+    createdAt: toMs(entry.createdAt),
+    updatedAt,
+  };
+}
+
+function mergePartnerAgainstServer(
+  local: CustomPartnerData,
+  remote: CustomPartnerData,
+): { partner: CustomPartnerData; upload: boolean; conflicts: PartnerSyncField[] } {
+  const base = local.syncBase;
+  if (!base || local.serverVersion === undefined || local.serverVersion === 0) {
+    return { partner: local, upload: false, conflicts: [...PARTNER_SYNC_FIELDS] };
+  }
+
+  const localChanged = PARTNER_SYNC_FIELDS.filter((field) => !sameValue(local[field], base[field]));
+  const remoteChanged = PARTNER_SYNC_FIELDS.filter((field) => !sameValue(remote[field], base[field]));
+  const conflicts = localChanged.filter((field) =>
+    remoteChanged.includes(field) && !sameValue(local[field], remote[field]),
+  );
+  if (conflicts.length > 0) return { partner: local, upload: false, conflicts };
+
+  const partner: CustomPartnerData = { ...remote };
+  for (const field of localChanged) {
+    partner[field] = local[field] as never;
+  }
+  partner.templateId = local.templateId ?? remote.templateId;
+  partner.avatarUri = local.avatarUri ?? remote.avatarUri;
+  partner.lastTrainedAt = local.lastTrainedAt ?? remote.lastTrainedAt;
+  partner.serverVersion = remote.serverVersion;
+  partner.syncBase = remote.syncBase;
+  partner.updatedAt = localChanged.some((field) => !sameValue(local[field], remote[field]))
+    ? local.updatedAt
+    : remote.updatedAt;
+  const upload = PARTNER_SYNC_FIELDS.some((field) => !sameValue(partner[field], remote[field]));
+  return { partner, upload, conflicts: [] };
+}
+
+function acceptServerPartner(local: CustomPartnerData, remote: RemotePartnerRecord): CustomPartnerData | null {
+  return remotePartnerToLocal(remote, local);
+}
+
+/** دمج حسب المعرف؛ عند وجود قاعدة محفوظة يُدمج حقول غير متعارضة ويحتفظ بالتعارضات بدل الكتابة فوقها. */
 export function mergePartners(
   local: CustomPartnerData[],
-  remote: Array<{ id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number; createdAt: number | Date; updatedAt: number | Date }>,
+  remote: RemotePartnerRecord[],
 ): PartnersMerge {
   const byId = new Map<string, CustomPartnerData>();
   for (const entry of local) byId.set(entry.id, entry);
   const toUpload: CustomPartnerData[] = [];
   const seenRemote = new Set<string>();
+  const conflicts: PartnerSyncConflict[] = [];
   for (const entry of remote) {
     seenRemote.add(entry.id);
     const current = byId.get(entry.id);
-    let genome: CustomPartnerData["genome"];
-    try {
-      genome = JSON.parse(entry.genome) as CustomPartnerData["genome"];
-    } catch {
+    const normalized = remotePartnerToLocal(entry, current);
+    if (!normalized) continue;
+    if (!current) {
+      byId.set(entry.id, normalized);
       continue;
     }
-    const normalized: CustomPartnerData = {
-      id: entry.id,
-      name: entry.name,
-      avatarKey: entry.avatarKey,
-      genome,
-      generation: entry.generation,
-      stagnantGenerations: entry.stagnantGenerations,
-      ...(current?.templateId ? { templateId: current.templateId } : {}),
-      ...(current?.avatarUri ? { avatarUri: current.avatarUri } : {}),
-      createdAt: toMs(entry.createdAt),
-      updatedAt: toMs(entry.updatedAt),
-    };
-    if (!current || normalized.updatedAt > current.updatedAt) {
-      byId.set(entry.id, normalized);
-    } else if (normalized.updatedAt < current.updatedAt) {
-      toUpload.push(current);
+
+    if (current.serverVersion === undefined || !current.syncBase) {
+      // Older local records have no trustworthy server baseline. Never use the device clock
+      // to choose a winner; accept exact matches and surface divergent data for resolution.
+      const changedFields = PARTNER_SYNC_FIELDS.filter((field) => !sameValue(current[field], normalized[field]));
+      if (changedFields.length === 0) {
+        byId.set(entry.id, normalized);
+      } else {
+        conflicts.push({ id: entry.id, fields: ["legacy-baseline-missing", ...changedFields], serverPartner: normalized });
+        byId.set(entry.id, current);
+      }
+      continue;
     }
+
+    if (entry.version < current.serverVersion) {
+      conflicts.push({ id: entry.id, fields: ["server-version-regressed"], serverPartner: normalized });
+      byId.set(entry.id, current);
+      continue;
+    }
+
+    const merged = mergePartnerAgainstServer(current, normalized);
+    if (merged.conflicts.length > 0) {
+      conflicts.push({ id: entry.id, fields: merged.conflicts, serverPartner: normalized });
+      byId.set(entry.id, current);
+      continue;
+    }
+    byId.set(entry.id, merged.partner);
+    if (merged.upload) toUpload.push(merged.partner);
   }
   const partners = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   for (const entry of local) {
-    if (!seenRemote.has(entry.id)) toUpload.push(entry);
+    if (seenRemote.has(entry.id)) continue;
+    if ((entry.serverVersion ?? 0) > 0) {
+      conflicts.push({ id: entry.id, fields: ["server-deleted"], serverPartner: null });
+    } else {
+      toUpload.push(entry);
+    }
   }
   const saveLocal = JSON.stringify(partners) !== JSON.stringify(local);
-  return { partners, saveLocal, toUpload };
+  return { partners, saveLocal, toUpload, conflicts };
 }
 
 export interface SyncDeps {
@@ -185,48 +313,75 @@ export interface SyncDeps {
   loadPartners: () => Promise<CustomPartnerData[]>;
   saveProfile: (profile: PlayerProfileData) => Promise<void>;
   savePartners: (partners: CustomPartnerData[]) => Promise<void>;
+  loadPendingPartnerDeletions?: () => Promise<string[]>;
+  savePendingPartnerDeletions?: (ids: string[]) => Promise<boolean>;
 }
 
 /** سحب عند الدخول: دمج ثم حفظ محلي ورفع ما فاز محليًا. صامت تمامًا عند الفشل. */
-export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean }> {
-  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) return { pulled: false };
+export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean; partnerConflicts: PartnerSyncConflict[]; pendingUploads: boolean }> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) return { pulled: false, partnerConflicts: [], pendingUploads: false };
   try {
-    const [localProfile, localPartners, remoteProfile, remotePartners] = await Promise.all([
+    const [localProfile, storedPartners, remoteProfile, remoteRecords, pendingDeletions] = await Promise.all([
       deps.loadProfile(),
       deps.loadPartners(),
       deps.transport.getProfile(),
       deps.transport.listPartners(),
+      deps.loadPendingPartnerDeletions?.() ?? Promise.resolve([]),
     ]);
+    const pendingDeletionIds = [...new Set(pendingDeletions)];
+    let pendingUploads = false;
+    const pendingSet = new Set(pendingDeletionIds);
+    const localPartners = storedPartners.filter((partner) => !pendingSet.has(partner.id));
+    const remotePartners = remoteRecords.filter((partner) => !pendingSet.has(partner.id));
+    if (localPartners.length !== storedPartners.length) await deps.savePartners(localPartners);
+    if (pendingDeletionIds.length > 0) {
+      const stillPending: string[] = [];
+      for (const partnerId of pendingDeletionIds) {
+        try {
+          await deps.transport.deletePartner(partnerId);
+        } catch {
+          stillPending.push(partnerId);
+        }
+      }
+      if (stillPending.length > 0) pendingUploads = true;
+      if (deps.savePendingPartnerDeletions && !(await deps.savePendingPartnerDeletions(stillPending))) {
+        pendingUploads = true;
+      }
+    }
     const profileMerge = mergeProfile(localProfile, remoteProfile);
     if (profileMerge.saveLocal && profileMerge.profile) await deps.saveProfile(profileMerge.profile);
     if (profileMerge.upload && profileMerge.profile) {
       const guarded = sanitizeAvatarKeyForSync(profileMerge.profile.avatarKey);
-      await deps.transport
-        .saveProfile({ name: profileMerge.profile.name, avatarKey: guarded.avatarKey })
-        .catch(() => undefined);
+      try {
+        await deps.transport.saveProfile({ name: profileMerge.profile.name, avatarKey: guarded.avatarKey });
+      } catch {
+        pendingUploads = true;
+      }
     }
     const partnersMerge = mergePartners(localPartners, remotePartners);
-    if (partnersMerge.saveLocal) await deps.savePartners(partnersMerge.partners);
+    let mergedPartners = partnersMerge.partners;
+    if (partnersMerge.saveLocal) await deps.savePartners(mergedPartners);
+    const partnerConflicts = [...partnersMerge.conflicts];
     for (const partner of partnersMerge.toUpload) {
-      const guarded = sanitizeAvatarKeyForSync(partner.avatarKey);
-      await deps.transport.savePartner({
-        id: partner.id,
-        name: partner.name,
-        avatarKey: guarded.avatarKey,
-        genome: JSON.stringify(partner.genome),
-        generation: partner.generation,
-        stagnantGenerations: partner.stagnantGenerations,
-      }).catch(() => undefined);
+      const result = await pushPartnerToCloud(deps, partner);
+      if (!result.uploaded && !result.conflict) pendingUploads = true;
+      if (result.partner) {
+        mergedPartners = mergedPartners.map((entry) => entry.id === partner.id ? result.partner! : entry);
+        await deps.savePartners(mergedPartners);
+      }
+      if (result.conflict) partnerConflicts.push(result.conflict);
     }
-    return { pulled: true };
+    return { pulled: true, partnerConflicts, pendingUploads };
   } catch {
-    return { pulled: false };
+    return { pulled: false, partnerConflicts: [], pendingUploads: true };
   }
 }
 
 export interface PushResult {
   uploaded: boolean;
   substituted: boolean;
+  partner?: CustomPartnerData;
+  conflict?: PartnerSyncConflict;
 }
 
 /** رفع صامت بعد تعديل محلي: بلا جلسة يُتخطى، والفشل لا يرمي أبدًا. */
@@ -278,18 +433,66 @@ export async function pushPartnerToCloud(
       message: "partner avatarKey exceeded sync limit; uploaded default avatar instead (local photo kept on device)",
     });
   }
-  try {
-    await deps.transport.savePartner({
-      id: partner.id,
-      name: partner.name,
-      avatarKey: guarded.avatarKey,
-      genome: JSON.stringify(partner.genome),
-      generation: partner.generation,
-      stagnantGenerations: partner.stagnantGenerations,
+  let substituted = guarded.substituted;
+  const write = (candidate: CustomPartnerData, baseVersion: number) => {
+    const candidateAvatar = sanitizeAvatarKeyForSync(candidate.avatarKey);
+    substituted ||= candidateAvatar.substituted;
+    return deps.transport.savePartner({
+      baseVersion,
+      id: candidate.id,
+      name: candidate.name,
+      avatarKey: candidateAvatar.avatarKey,
+      genome: JSON.stringify(candidate.genome),
+      generation: candidate.generation,
+      stagnantGenerations: candidate.stagnantGenerations,
     });
-    return { uploaded: true, substituted: guarded.substituted };
+  };
+
+  const asConflict = (remote: CustomPartnerData | null, fields: string[]): PartnerSyncConflict => ({
+    id: partner.id,
+    fields,
+    serverPartner: remote,
+  });
+
+  try {
+    const first = await write(partner, partner.serverVersion ?? 0);
+    if (first.kind === "saved") {
+      const saved = acceptServerPartner(partner, first.partner);
+      return { uploaded: true, substituted: guarded.substituted, ...(saved ? { partner: saved } : {}) };
+    }
+
+    if (!first.partner) {
+      return {
+        uploaded: false,
+        substituted: guarded.substituted,
+        conflict: asConflict(null, ["server-deleted-or-id-collision"]),
+      };
+    }
+    const remote = remotePartnerToLocal(first.partner, partner);
+    if (!remote) {
+      return { uploaded: false, substituted: guarded.substituted, conflict: asConflict(null, ["invalid-server-record"]) };
+    }
+    const merged = mergePartnerAgainstServer(partner, remote);
+    if (merged.conflicts.length > 0) {
+      return { uploaded: false, substituted: guarded.substituted, conflict: asConflict(remote, merged.conflicts) };
+    }
+    if (!merged.upload) {
+      return { uploaded: true, substituted: guarded.substituted, partner: remote };
+    }
+
+    const retry = await write(merged.partner, remote.serverVersion ?? remote.syncBase?.version ?? 0);
+    if (retry.kind === "saved") {
+      const saved = acceptServerPartner(merged.partner, retry.partner);
+      return { uploaded: true, substituted: guarded.substituted, ...(saved ? { partner: saved } : {}) };
+    }
+    const latest = retry.partner ? remotePartnerToLocal(retry.partner, partner) : null;
+    return {
+      uploaded: false,
+      substituted: guarded.substituted,
+      conflict: asConflict(latest, latest ? PARTNER_SYNC_FIELDS.filter((field) => !sameValue(merged.partner[field], latest[field])) : ["server-deleted-or-id-collision"]),
+    };
   } catch {
-    // فشل الشبكة لا يوقف اللعب.
+    // فشل الشبكة لا يوقف اللعب؛ يبقى الإصدار المحلي محفوظًا لإعادة المحاولة.
     return { uploaded: false, substituted: guarded.substituted };
   }
 }

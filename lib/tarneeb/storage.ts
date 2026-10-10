@@ -10,6 +10,7 @@ export const STATS_KEY = "tarneeb.stats.v1";
 export const EVOLVED_PERSONAS_KEY = "tarneeb.evolvedPersonas.v1";
 const PROFILE_KEY = "tarneeb.playerProfile.v1";
 const CUSTOM_PARTNERS_KEY = "tarneeb.customPartners.v1";
+const CUSTOM_PARTNER_DELETIONS_KEY = "tarneeb.customPartnerDeletions.v1";
 const CUSTOM_PARTNER_TRAINING_KEY = "tarneeb.customPartnerTrainingProgress.v1";
 export const LOCAL_GAME_DATA_KEYS = [
   MATCH_KEY,
@@ -21,6 +22,7 @@ export const LOCAL_GAME_DATA_KEYS = [
   "tarneeb.partnershipLedger.v1",
   PROFILE_KEY,
   CUSTOM_PARTNERS_KEY,
+  CUSTOM_PARTNER_DELETIONS_KEY,
   CUSTOM_PARTNER_TRAINING_KEY,
 ] as const;
 
@@ -216,6 +218,16 @@ export interface PlayerProfileData {
   updatedAt: number;
 }
 
+export interface PartnerSyncBase {
+  version: number;
+  name: string;
+  avatarKey: string;
+  genome: PersonaGenome;
+  generation: number;
+  stagnantGenerations: number;
+  updatedAt: number;
+}
+
 export interface CustomPartnerData {
   id: string;
   name: string;
@@ -226,6 +238,10 @@ export interface CustomPartnerData {
   genome: PersonaGenome;
   generation: number;
   stagnantGenerations: number;
+  /** آخر إصدار أكده الخادم؛ 0 يعني أن الشريك لم يُرفع بعد. */
+  serverVersion?: number;
+  /** آخر نسخة خادمية مؤكدة، تستخدم كقاعدة لدمج تعديلات الأجهزة. */
+  syncBase?: PartnerSyncBase;
   /** آخر تدريب ناجح/محاولة محلية، لمنع محاكاة متكررة لكل جولة؛ لا يلزم للبيانات القديمة. */
   lastTrainedAt?: number;
   createdAt: number;
@@ -280,6 +296,34 @@ function sanitizePartner(value: unknown): CustomPartnerData | null {
   } catch {
     return null;
   }
+  const rawSyncBase = partner.syncBase;
+  let syncBase: PartnerSyncBase | undefined;
+  if (rawSyncBase && typeof rawSyncBase === "object") {
+    const base = rawSyncBase as Record<string, unknown>;
+    const baseGenome = sanitizeTrainingGenome(base.genome);
+    if (
+      baseGenome &&
+      Number.isInteger(base.version) && (base.version as number) >= 1 &&
+      typeof base.name === "string" && base.name.trim().length > 0 && base.name.length <= 30 &&
+      typeof base.avatarKey === "string" && base.avatarKey.length > 0 && base.avatarKey.length <= 64 &&
+      typeof base.generation === "number" && Number.isInteger(base.generation) && base.generation >= 0 &&
+      typeof base.stagnantGenerations === "number" && Number.isInteger(base.stagnantGenerations) && base.stagnantGenerations >= 0 &&
+      typeof base.updatedAt === "number" && Number.isFinite(base.updatedAt)
+    ) {
+      syncBase = {
+        version: base.version as number,
+        name: base.name.trim(),
+        avatarKey: base.avatarKey,
+        genome: baseGenome,
+        generation: base.generation,
+        stagnantGenerations: base.stagnantGenerations,
+        updatedAt: base.updatedAt,
+      };
+    }
+  }
+  const serverVersion = Number.isInteger(partner.serverVersion) && (partner.serverVersion as number) >= 0
+    ? partner.serverVersion as number
+    : undefined;
   return {
     id: partner.id,
     name: partner.name.trim(),
@@ -291,6 +335,8 @@ function sanitizePartner(value: unknown): CustomPartnerData | null {
     genome,
     generation: Math.max(0, Math.floor(partner.generation)),
     stagnantGenerations: Math.max(0, Math.floor(partner.stagnantGenerations)),
+    ...(serverVersion !== undefined ? { serverVersion } : {}),
+    ...(syncBase ? { syncBase } : {}),
     lastTrainedAt: typeof partner.lastTrainedAt === "number" ? partner.lastTrainedAt : undefined,
     createdAt: partner.createdAt,
     updatedAt: partner.updatedAt,
@@ -354,6 +400,40 @@ export async function saveCustomPartners(partners: CustomPartnerData[]): Promise
 
 export async function saveCustomPartnersChecked(partners: CustomPartnerData[]): Promise<boolean> {
   return writeCustomPartners(partners);
+}
+
+export async function loadPendingPartnerDeletions(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(CUSTOM_PARTNER_DELETIONS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 36))].slice(0, 1000);
+  } catch {
+    return [];
+  }
+}
+
+export async function savePendingPartnerDeletions(ids: string[]): Promise<boolean> {
+  try {
+    const safeIds = [...new Set(ids.filter((id) => typeof id === "string" && id.length > 0 && id.length <= 36))];
+    if (safeIds.length > 1000) return false;
+    await AsyncStorage.setItem(CUSTOM_PARTNER_DELETIONS_KEY, JSON.stringify(safeIds));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function queuePendingPartnerDeletion(id: string): Promise<boolean> {
+  const current = await loadPendingPartnerDeletions();
+  if (current.includes(id)) return true;
+  return savePendingPartnerDeletions([...current, id]);
+}
+
+export async function clearPendingPartnerDeletion(id: string): Promise<boolean> {
+  const current = await loadPendingPartnerDeletions();
+  return savePendingPartnerDeletions(current.filter((entry) => entry !== id));
 }
 
 function sanitizeTrainingGenome(value: unknown): PersonaGenome | null {

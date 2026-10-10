@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,8 @@ import {
   View,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
+import { Link } from "expo-router";
+import * as Network from "expo-network";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
@@ -27,6 +30,7 @@ import { resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
+import { getAppApi } from "@/lib/admin-client";
 
 /** محاذاة عناوين البطاقات المشتركة — شاشة حسابي شجرة RTL غير مثبتة. */
 const sectionTextAlign = { textAlign: rtlTextAlign() };
@@ -34,13 +38,43 @@ const sectionTextAlign = { textAlign: rtlTextAlign() };
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const controller = useAccountController();
+  const refreshAccount = controller.refresh;
   const scrollRef = useRef<ScrollView>(null);
   const [profileEditorVisible, setProfileEditorVisible] = useState(false);
   const [partnerSectionY, setPartnerSectionY] = useState(0);
+  const [canManageGame, setCanManageGame] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void getAppApi().auth.me.query().then((user) => {
+      if (mounted) setCanManageGame(user?.role === "admin");
+    }).catch(() => {
+      if (mounted) setCanManageGame(false);
+    });
+    return () => { mounted = false; };
+  }, []);
 
   useFocusEffect(useCallback(() => {
-    void controller.refresh();
-  }, [controller.refresh]));
+    void refreshAccount();
+  }, [refreshAccount]));
+
+  useEffect(() => {
+    let disposed = false;
+    let wasOnline: boolean | null = null;
+    const observeNetwork = (state: Network.NetworkState) => {
+      const online = state.isConnected === true && state.isInternetReachable !== false;
+      if (!disposed && wasOnline === false && online) void refreshAccount();
+      wasOnline = online;
+    };
+    void Network.getNetworkStateAsync().then(observeNetwork).catch(() => {
+      wasOnline = false;
+    });
+    const subscription = Network.addNetworkStateListener(observeNetwork);
+    return () => {
+      disposed = true;
+      subscription.remove();
+    };
+  }, [refreshAccount]);
 
   const choosePartner = () => scrollRef.current?.scrollTo({ y: Math.max(0, partnerSectionY - 16), animated: true });
   const { snapshot, loadState } = controller;
@@ -74,6 +108,7 @@ export default function AccountScreen() {
           <Text style={styles.pageSubtitle}>مسارتك، شريكك، وكل ما بنيته في اللعب.</Text>
         </View>
         <SyncStatus state={controller.syncState} pendingAction={controller.pendingAction} />
+        {Platform.OS === "web" && canManageGame && <Link href="/admin" style={{ color: APP_COLORS.gold, textAlign: "right", fontFamily: APP_FONTS.bold, paddingVertical: 8 }}>فتح لوحة إدارة اللعبة</Link>}
         <ProfileHero controller={controller} career={career} titles={titles} displayTitle={displayTitle} unlockedBadges={unlockedBadges} onEdit={() => setProfileEditorVisible(true)} />
         <View style={styles.sectionIntro}><Text style={styles.sectionKicker}>التشكيل الآن</Text><Text style={styles.sectionTitle}>من يجلس معك؟</Text><Text style={styles.sectionDescription}>اختر شريكك أو عدّل أسلوب المباراة القادمة.</Text></View>
         <ActivePartnerCard controller={controller} onChoose={choosePartner} />
@@ -101,17 +136,21 @@ function SyncStatus({ state, pendingAction }: { state: AccountSyncState; pending
         ? "جارٍ إعادة التسمية"
         : pendingAction === "partner-delete"
           ? "جارٍ حذف الشريك"
+          : pendingAction === "partner-conflict"
+            ? "جارٍ حل تعارض الشريك"
           : state === "syncing" ? "جارٍ المزامنة" : null;
   const text = state === "synced"
     ? "متزامن مع الحساب"
     : state === "pending"
       ? "محفوظ على الجهاز · المزامنة معلقة"
+      : state === "conflict"
+        ? "تعارض مزامنة · احتفظنا بالبيانات المحلية"
       : state === "offline"
         ? "غير متصل · سيُعاد المحاولة لاحقًا"
         : state === "error"
           ? "تعذر الاتصال · البيانات المحلية سليمة"
           : action ?? "جارٍ المزامنة";
-  return <View accessibilityRole="text" accessibilityLiveRegion="polite" style={[styles.syncStatus, (state === "error" || state === "offline") && styles.syncStatusError]}>{state === "syncing" && <ActivityIndicator color={APP_COLORS.gold} size="small" />}<Text style={styles.syncStatusText}>{text}</Text></View>;
+  return <View accessibilityRole="text" accessibilityLiveRegion="polite" style={[styles.syncStatus, (state === "error" || state === "offline" || state === "conflict") && styles.syncStatusError]}>{state === "syncing" && <ActivityIndicator color={APP_COLORS.gold} size="small" />}<Text style={styles.syncStatusText}>{text}</Text></View>;
 }
 
 function ProfileHero({ controller, career, titles, displayTitle, unlockedBadges, onEdit }: { controller: AccountController; career: CareerSummary; titles: PlayerTitleState[]; displayTitle: PlayerTitleState; unlockedBadges: number; onEdit: () => void }) {

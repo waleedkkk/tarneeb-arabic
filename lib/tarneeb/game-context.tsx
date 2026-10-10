@@ -18,6 +18,8 @@ import { useGameSounds } from "./use-game-sounds";
 import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
 import { networkPartnerId, partnerSeat } from "./local-room-plan";
 import { cancelTrainingSimulation, runTrainingSimulation } from "./training-executor";
+import { getAppApi } from "@/lib/admin-client";
+import { DEFAULT_GAME_ADMIN_CONFIG, type GameAdminConfig } from "@/shared/game-admin-config";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -142,6 +144,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     DEFAULT_SETTINGS,
   );
   const [hydrated, setHydrated] = useState(false);
+  const [adminConfig, setAdminConfig] = useState<GameAdminConfig>(DEFAULT_GAME_ADMIN_CONFIG);
+  const [adminConfigReady, setAdminConfigReady] = useState(false);
+  const hasStoredSettingsRef = useRef<boolean | null>(null);
+  const pendingAdminConfigRef = useRef<GameAdminConfig | null>(null);
   const [pendingTrump, setPendingTrump] = useState<PendingTrumpChoice | null>(null);
   const [turnTimer, setTurnTimer] = useState<TurnTimerState>({ durationSeconds: 0, remainingSeconds: 0, isActive: false, isExpired: false });
   const sounds = useGameSounds(settings.soundEnabled, settings.soundProfile);
@@ -164,6 +170,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
     Promise.all([loadStoredMatch(), loadStoredSettings(), loadCustomPartners()]).then(([storedMatch, storedSettings, storedPartners]) => {
       if (!mounted) return;
+      hasStoredSettingsRef.current = storedSettings !== null;
+      if (!storedSettings && pendingAdminConfigRef.current) {
+        setSettings({
+          targetScore: pendingAdminConfigRef.current.defaults.targetScore,
+          turnTimerSeconds: pendingAdminConfigRef.current.defaults.turnTimerSeconds,
+        });
+      }
       loadCustomPersonasIntoRegistry(storedPartners);
       if (storedMatch) dispatch({ type: "HYDRATE", state: storedMatch });
       if (storedSettings) {
@@ -173,6 +186,18 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setSettings({ ...storedSettings, activePartnerId });
       }
       setHydrated(true);
+    });
+    void getAppApi().gameConfig.public.query().then((remoteConfig) => {
+      if (!mounted) return;
+      pendingAdminConfigRef.current = remoteConfig;
+      setAdminConfig(remoteConfig);
+      if (hasStoredSettingsRef.current === false) {
+        setSettings({ targetScore: remoteConfig.defaults.targetScore, turnTimerSeconds: remoteConfig.defaults.turnTimerSeconds });
+      }
+    }).catch(() => {
+      // تبقى اللعبة قابلة للعمل دون الشبكة وتستخدم القيم المضمنة.
+    }).finally(() => {
+      if (mounted) setAdminConfigReady(true);
     });
     void loadEvolvedPersonas().then((stored) => applyStoredGenomesToRegistry(stored));
     return () => { mounted = false; };
@@ -295,6 +320,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const drainEvolutionQueue = useCallback(() => {
+    if (!adminConfigReady) return;
     if (pumpingRef.current) return;
     pumpingRef.current = true;
     void (async () => {
@@ -327,7 +353,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           const queue: EvolutionQueueItem[] = buildEvolutionQueue(tableIds, stored)
             .map((item) => ({ ...item, kind: "persona" as const }));
           const customPartnerId = progress?.partnerId ?? customPartnerUsedByState(st, settings.activePartnerId);
-          if (customPartnerId) {
+          if (customPartnerId && adminConfig.features.customPartnerTrainingEnabled) {
             const partner = partners.find((entry) => entry.id === customPartnerId);
             const lastTrainedAt = partner?.lastTrainedAt;
             const isDue = partner && (progress?.partnerId === customPartnerId || lastTrainedAt === undefined || Date.now() - lastTrainedAt >= EVOLUTION_CONFIG.customPartnerMinGenerationIntervalMs);
@@ -431,7 +457,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         }
       }
     })();
-  }, [ensureEvoShadow, finishEvolutionTimings, settings.activePartnerId]);
+  }, [adminConfig.features.customPartnerTrainingEnabled, adminConfigReady, ensureEvoShadow, finishEvolutionTimings, settings.activePartnerId]);
   drainEvolutionQueueRef.current = drainEvolutionQueue;
 
   useEffect(() => {
@@ -444,7 +470,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       }
     });
     return () => { cancelled = true; };
-  }, [hydrated, settings.activePartnerId, state]);
+  }, [adminConfigReady, hydrated, settings.activePartnerId, state]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {

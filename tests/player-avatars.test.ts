@@ -64,6 +64,20 @@ describe("صور البروفايل والشريك: افتراضية ومخصص�
       saveProfile: async () => undefined,
       savePartner: async (input: Record<string, unknown>) => {
         sent = input;
+        return {
+          kind: "saved" as const,
+          partner: {
+            id: String(input.id),
+            name: String(input.name),
+            avatarKey: String(input.avatarKey),
+            genome: String(input.genome),
+            generation: Number(input.generation),
+            stagnantGenerations: Number(input.stagnantGenerations),
+            version: Number(input.baseVersion) + 1,
+            createdAt: 1,
+            updatedAt: 2,
+          },
+        };
       },
       deletePartner: async () => undefined,
     };

@@ -10,6 +10,8 @@ import {
   pushPartnerDeletionToCloud,
   pushPartnerToCloud,
   pushProfileToCloud,
+  remotePartnerToLocal,
+  type PartnerSyncConflict,
 } from "@/lib/tarneeb/account-sync";
 import { recordDiagnostic } from "@/lib/tarneeb/diagnostics";
 import {
@@ -22,8 +24,12 @@ import {
 import {
   loadCustomPartners,
   loadEvolvedPersonas,
+  loadPendingPartnerDeletions,
   loadPlayerProfile,
   loadStoredStats,
+  clearPendingPartnerDeletion,
+  queuePendingPartnerDeletion,
+  savePendingPartnerDeletions,
   saveCustomPartners,
   savePlayerProfile,
   type CustomPartnerData,
@@ -33,8 +39,8 @@ import {
 import type { RoundRecord } from "@/lib/tarneeb/types";
 
 export type AccountLoadState = "loading" | "ready" | "error";
-export type AccountSyncState = "idle" | "syncing" | "synced" | "pending" | "offline" | "error";
-export type AccountPendingAction = "profile" | "partner-create" | "partner-rename" | "partner-delete" | "login" | "logout" | null;
+export type AccountSyncState = "idle" | "syncing" | "synced" | "pending" | "offline" | "error" | "conflict";
+export type AccountPendingAction = "profile" | "partner-create" | "partner-rename" | "partner-delete" | "partner-conflict" | "login" | "logout" | null;
 
 export interface AccountSnapshot {
   user: User | null;
@@ -59,6 +65,7 @@ export interface AccountController {
   snapshot: AccountSnapshot;
   loadState: AccountLoadState;
   syncState: AccountSyncState;
+  partnerConflicts: PartnerSyncConflict[];
   pendingAction: AccountPendingAction;
   notice: string | null;
   refresh: () => Promise<void>;
@@ -69,6 +76,7 @@ export interface AccountController {
   createPartner: (input: AccountPartnerInput) => Promise<boolean>;
   renamePartner: (partnerId: string, name: string) => Promise<boolean>;
   deletePartner: (partnerId: string) => Promise<boolean>;
+  resolvePartnerConflict: (partnerId: string, choice: "local" | "server") => Promise<boolean>;
   login: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -87,6 +95,7 @@ export function useAccountController(): AccountController {
   const [snapshot, setSnapshot] = useState<AccountSnapshot>(EMPTY_SNAPSHOT);
   const [loadState, setLoadState] = useState<AccountLoadState>("loading");
   const [syncState, setSyncState] = useState<AccountSyncState>("idle");
+  const [partnerConflicts, setPartnerConflicts] = useState<PartnerSyncConflict[]>([]);
   const [pendingAction, setPendingAction] = useState<AccountPendingAction>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const requestRef = useRef(0);
@@ -128,6 +137,7 @@ export function useAccountController(): AccountController {
     });
     setLoadState("ready");
     if (!local.user) {
+      setPartnerConflicts([]);
       setSyncState("idle");
       return;
     }
@@ -138,7 +148,7 @@ export function useAccountController(): AccountController {
     }
     setSyncState("syncing");
     try {
-      const { pulled } = await pullAccountData({
+      const { pulled, partnerConflicts: pulledConflicts, pendingUploads } = await pullAccountData({
         sessionToken,
         allowCookieAuth: Platform.OS === "web",
         transport,
@@ -146,12 +156,15 @@ export function useAccountController(): AccountController {
         loadPartners: loadCustomPartners,
         saveProfile: savePlayerProfile,
         savePartners: saveCustomPartners,
+        loadPendingPartnerDeletions,
+        savePendingPartnerDeletions,
       });
       if (requestId !== requestRef.current) return;
       if (!pulled) {
         setSyncState("error");
         return;
       }
+      setPartnerConflicts(pulledConflicts);
       const [freshProfile, freshPartners] = await Promise.all([loadPlayerProfile(), loadCustomPartners()]);
       if (requestId !== requestRef.current) return;
       loadCustomPersonasIntoRegistry(freshPartners);
@@ -165,7 +178,15 @@ export function useAccountController(): AccountController {
         partners: freshPartners,
         activePartnerId,
       }));
-      setSyncState("synced");
+      if (pulledConflicts.length > 0) {
+        setSyncState("conflict");
+        setNotice("توجد تعديلات متعارضة على شريك مخصص؛ احتفظنا بنسختك المحلية ولم نستبدل نسخة الخادم.");
+      } else if (pendingUploads) {
+        setSyncState("pending");
+        setNotice("تم تحديث البيانات المحلية، وما زال رفع بعضها معلقًا حتى يتوفر الاتصال.");
+      } else {
+        setSyncState("synced");
+      }
     } catch {
       if (requestId === requestRef.current) setSyncState("error");
     }
@@ -261,6 +282,7 @@ export function useAccountController(): AccountController {
         genome: evolved ? { ...evolved.genome } : genomeFromPersona(AI_PERSONAS[templateId]),
         generation: evolved?.generation ?? 0,
         stagnantGenerations: 0,
+        serverVersion: 0,
         createdAt: now,
         updatedAt: now,
       };
@@ -282,8 +304,20 @@ export function useAccountController(): AccountController {
           void recordDiagnostic({ kind: "network", message: entry.message });
         },
       }, partner);
-      setSyncState(result.uploaded ? "synced" : "pending");
-      setNotice(result.uploaded ? "تم إنشاء الشريك ومزامنته." : "تم إنشاء الشريك، والمزامنة معلقة.");
+      if (result.partner) {
+        const acknowledged = partners.map((entry) => entry.id === partner.id ? result.partner! : entry);
+        await saveCustomPartners(acknowledged);
+        setSnapshot((state) => ({ ...state, partners: acknowledged }));
+      }
+      if (result.conflict) {
+        setPartnerConflicts((current) => [...current.filter((entry) => entry.id !== partner.id), result.conflict!]);
+        setSyncState("conflict");
+        setNotice("تعارضت نسخة الشريك مع نسخة الخادم؛ احتفظنا بالنسختين ولم نستبدل بياناتك.");
+      } else {
+        setPartnerConflicts((current) => current.filter((entry) => entry.id !== partner.id));
+        setSyncState(result.uploaded ? "synced" : "pending");
+        setNotice(result.uploaded ? "تم إنشاء الشريك ومزامنته." : "تم إنشاء الشريك، والمزامنة معلقة.");
+      }
       return true;
     } catch {
       setSyncState(localSaved ? "pending" : "error");
@@ -322,9 +356,21 @@ export function useAccountController(): AccountController {
             void recordDiagnostic({ kind: "network", message: entry.message });
           },
         }, updated);
-        setSyncState(result.uploaded ? "synced" : "pending");
+        if (result.partner) {
+          const acknowledged = partners.map((entry) => entry.id === partnerId ? result.partner! : entry);
+          await saveCustomPartners(acknowledged);
+          setSnapshot((state) => ({ ...state, partners: acknowledged }));
+        }
+        if (result.conflict) {
+          setPartnerConflicts((current) => [...current.filter((entry) => entry.id !== partnerId), result.conflict!]);
+          setSyncState("conflict");
+          setNotice("تعارضت إعادة التسمية مع تعديل على جهاز آخر؛ احتفظنا بنسختك المحلية ولم نكتب فوق الخادم.");
+        } else {
+          setPartnerConflicts((current) => current.filter((entry) => entry.id !== partnerId));
+          setSyncState(result.uploaded ? "synced" : "pending");
+          setNotice("تمت إعادة التسمية.");
+        }
       }
-      setNotice("تمت إعادة التسمية.");
       return true;
     } catch {
       setSyncState(localSaved ? "pending" : "error");
@@ -339,20 +385,27 @@ export function useAccountController(): AccountController {
     setPendingAction("partner-delete");
     let localSaved = false;
     try {
+      const sessionToken = await getSessionToken().catch(() => null);
+      const shouldSyncDelete = Boolean(sessionToken) || (Platform.OS === "web" && Boolean(snapshot.user));
+      if (shouldSyncDelete && !(await queuePendingPartnerDeletion(partnerId))) {
+        throw new Error("Could not persist partner deletion intent");
+      }
       const partners = snapshot.partners.filter((partner) => partner.id !== partnerId);
       await saveCustomPartners(partners);
       localSaved = true;
+      setPartnerConflicts((current) => current.filter((entry) => entry.id !== partnerId));
       unregisterCustomPersona(partnerId);
       if (snapshot.activePartnerId === partnerId) setActivePartner(null);
       setSnapshot((state) => ({ ...state, partners, activePartnerId: state.activePartnerId === partnerId ? null : state.activePartnerId }));
-      const sessionToken = await getSessionToken().catch(() => null);
       const cloudDeleted = await pushPartnerDeletionToCloud({
         sessionToken,
         allowCookieAuth: Platform.OS === "web",
         transport,
       }, partnerId);
-      setSyncState(cloudDeleted ? "synced" : sessionToken || Platform.OS === "web" ? "pending" : "idle");
-      setNotice(cloudDeleted ? "تم حذف الشريك ومزامنته." : "تم الحذف من الجهاز، والمزامنة معلقة.");
+      const tombstoneCleared = !shouldSyncDelete || (cloudDeleted && await clearPendingPartnerDeletion(partnerId));
+      const synced = cloudDeleted && tombstoneCleared;
+      setSyncState(synced ? "synced" : shouldSyncDelete ? "pending" : "idle");
+      setNotice(synced ? "تم حذف الشريك ومزامنة الحذف." : "تم الحذف من الجهاز؛ سيُعاد إرسال الحذف عند توفر الاتصال.");
       return true;
     } catch {
       setSyncState(localSaved ? "pending" : "error");
@@ -361,7 +414,86 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [setActivePartner, snapshot.activePartnerId, snapshot.partners, transport]);
+  }, [setActivePartner, snapshot.activePartnerId, snapshot.partners, snapshot.user, transport]);
+
+  const resolvePartnerConflict = useCallback(async (partnerId: string, choice: "local" | "server") => {
+    const conflict = partnerConflicts.find((entry) => entry.id === partnerId);
+    const local = snapshot.partners.find((entry) => entry.id === partnerId);
+    if (!conflict || !local) return false;
+    setPendingAction("partner-conflict");
+    try {
+      if (choice === "server") {
+        const latestRecords = await transport.listPartners();
+        const latestRecord = latestRecords.find((entry) => entry.id === partnerId);
+        const latestServerPartner = latestRecord ? remotePartnerToLocal(latestRecord, local) : null;
+        if (latestRecord && !latestServerPartner) {
+          throw new Error("The latest server partner record is invalid");
+        }
+        const partners = latestServerPartner
+          ? snapshot.partners.map((entry) => entry.id === partnerId ? latestServerPartner : entry)
+          : snapshot.partners.filter((entry) => entry.id !== partnerId);
+        if (latestServerPartner) registerCustomPersona(latestServerPartner);
+        else unregisterCustomPersona(partnerId);
+        if (!latestServerPartner && snapshot.activePartnerId === partnerId) setActivePartner(null);
+        await saveCustomPartners(partners);
+        setSnapshot((current) => ({
+          ...current,
+          partners,
+          activePartnerId: !latestServerPartner && current.activePartnerId === partnerId ? null : current.activePartnerId,
+        }));
+        const remaining = partnerConflicts.filter((entry) => entry.id !== partnerId);
+        setPartnerConflicts(remaining);
+        setSyncState(remaining.length > 0 ? "conflict" : "synced");
+        setNotice(latestServerPartner ? "اعتمدنا أحدث نسخة من الخادم لهذا الشريك." : "تأكدنا من حذف الشريك من الخادم واعتمدنا الحذف.");
+        return true;
+      }
+
+      const candidate: CustomPartnerData = conflict.serverPartner
+        ? { ...local, serverVersion: conflict.serverPartner.serverVersion, syncBase: conflict.serverPartner.syncBase }
+        : { ...local, serverVersion: 0, syncBase: undefined };
+      const staged = snapshot.partners.map((entry) => entry.id === partnerId ? candidate : entry);
+      await saveCustomPartners(staged);
+      registerCustomPersona(candidate);
+      setSnapshot((current) => ({ ...current, partners: staged }));
+
+      const sessionToken = await getSessionToken().catch(() => null);
+      if (!sessionToken && Platform.OS !== "web") {
+        const remaining = partnerConflicts.filter((entry) => entry.id !== partnerId);
+        setPartnerConflicts(remaining);
+        setSyncState("pending");
+        setNotice("احتفظنا بنسختك على الجهاز؛ ستُرفع عند تسجيل الدخول وعودة الاتصال.");
+        return true;
+      }
+
+      const result = await pushPartnerToCloud({
+        sessionToken,
+        allowCookieAuth: Platform.OS === "web",
+        transport,
+      }, candidate);
+      if (result.partner) {
+        const acknowledged = staged.map((entry) => entry.id === partnerId ? result.partner! : entry);
+        await saveCustomPartners(acknowledged);
+        setSnapshot((current) => ({ ...current, partners: acknowledged }));
+      }
+      if (result.conflict) {
+        setPartnerConflicts((current) => [...current.filter((entry) => entry.id !== partnerId), result.conflict!]);
+        setSyncState("conflict");
+        setNotice("ظهر تعديل جديد أثناء الحل؛ لم نستبدل أي نسخة. أعد اختيار النسخة المطلوبة.");
+        return false;
+      }
+      const remaining = partnerConflicts.filter((entry) => entry.id !== partnerId);
+      setPartnerConflicts(remaining);
+      setSyncState(result.uploaded ? (remaining.length ? "conflict" : "synced") : "pending");
+      setNotice(result.uploaded ? "احتفظنا بنسخة هذا الجهاز ومزامنتها مع الخادم." : "احتفظنا بنسختك على الجهاز؛ المزامنة معلقة.");
+      return true;
+    } catch {
+      setSyncState("error");
+      setNotice("تعذر حل التعارض الآن؛ لم نحذف بياناتك المحلية.");
+      return false;
+    } finally {
+      setPendingAction(null);
+    }
+  }, [partnerConflicts, setActivePartner, snapshot.activePartnerId, snapshot.partners, transport]);
 
   const login = useCallback(async () => {
     setPendingAction("login");
@@ -385,6 +517,7 @@ export function useAccountController(): AccountController {
       }
       await clearUserInfo();
       await removeSessionToken();
+      setPartnerConflicts([]);
       setSnapshot((state) => ({ ...state, user: null }));
       setSyncState("idle");
       setNotice("تم تسجيل الخروج. البيانات المحلية باقية على هذا الجهاز.");
@@ -410,6 +543,8 @@ export function useAccountController(): AccountController {
     createPartner,
     renamePartner,
     deletePartner,
+    partnerConflicts,
+    resolvePartnerConflict,
     login,
     logout,
   };

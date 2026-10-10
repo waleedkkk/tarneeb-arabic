@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { customPartners, InsertCustomPartner, InsertPlayerProfile, InsertUser, playerProfiles, users } from "../drizzle/schema";
+import { customPartners, InsertPlayerProfile, InsertUser, playerProfiles, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -132,8 +132,7 @@ export async function getCustomPartners(userId: number) {
 export async function deleteCustomPartner(userId: number, partnerId: string): Promise<void> {
   const db = await getDb();
   if (!db) {
-    console.warn("[Database] Cannot delete custom partner: database not available");
-    return;
+    throw new Error("Database unavailable while deleting custom partner");
   }
   try {
     await db.delete(customPartners).where(and(eq(customPartners.userId, userId), eq(customPartners.id, partnerId)));
@@ -143,27 +142,79 @@ export async function deleteCustomPartner(userId: number, partnerId: string): Pr
   }
 }
 
-export async function upsertCustomPartner(partner: InsertCustomPartner): Promise<void> {
+export interface VersionedCustomPartnerInput {
+  id: string;
+  name: string;
+  avatarKey: string;
+  genome: string;
+  generation: number;
+  stagnantGenerations: number;
+  baseVersion?: number;
+}
+
+export async function saveCustomPartnerVersioned(
+  userId: number,
+  partner: VersionedCustomPartnerInput,
+): Promise<
+  | { kind: "saved"; partner: typeof customPartners.$inferSelect }
+  | { kind: "conflict"; partner: typeof customPartners.$inferSelect | null }
+> {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot upsert custom partner: database not available");
-    return;
-  }
+  if (!db) throw new Error("Database unavailable while saving custom partner");
+
   try {
-    await db
-      .insert(customPartners)
-      .values(partner)
-      .onDuplicateKeyUpdate({
-        set: {
+    return await db.transaction(async (tx) => {
+      const wherePartner = and(eq(customPartners.id, partner.id), eq(customPartners.userId, userId));
+      const [current] = await tx.select().from(customPartners).where(wherePartner).limit(1).for("update");
+
+      if (!current) {
+        if (partner.baseVersion !== undefined && partner.baseVersion !== 0) return { kind: "conflict", partner: null } as const;
+        try {
+          await tx.insert(customPartners).values({
+            id: partner.id,
+            userId,
+            name: partner.name,
+            avatarKey: partner.avatarKey,
+            genome: partner.genome,
+            generation: partner.generation,
+            stagnantGenerations: partner.stagnantGenerations,
+            version: 1,
+          });
+        } catch (error) {
+          // A concurrent request may have created this id after the initial read.
+          const [concurrent] = await tx.select().from(customPartners).where(wherePartner).limit(1).for("update");
+          if (concurrent) return { kind: "conflict", partner: concurrent } as const;
+          throw error;
+        }
+        const [created] = await tx.select().from(customPartners).where(wherePartner).limit(1);
+        if (!created) throw new Error("Inserted custom partner could not be read back");
+        return { kind: "saved", partner: created } as const;
+      }
+
+      if (partner.baseVersion === undefined || current.version !== partner.baseVersion) {
+        return { kind: "conflict", partner: current } as const;
+      }
+
+      await tx
+        .update(customPartners)
+        .set({
           name: partner.name,
           avatarKey: partner.avatarKey,
           genome: partner.genome,
           generation: partner.generation,
           stagnantGenerations: partner.stagnantGenerations,
-        },
-      });
+          version: current.version + 1,
+          updatedAt: sql`CURRENT_TIMESTAMP(3)`,
+        })
+        .where(and(wherePartner, eq(customPartners.version, partner.baseVersion)));
+
+      const [saved] = await tx.select().from(customPartners).where(wherePartner).limit(1);
+      if (!saved) throw new Error("Updated custom partner could not be read back");
+      if (saved.version !== partner.baseVersion + 1) return { kind: "conflict", partner: saved } as const;
+      return { kind: "saved", partner: saved } as const;
+    });
   } catch (error) {
-    console.error("[Database] Failed to upsert custom partner:", error);
+    console.error("[Database] Failed to save custom partner with version:", error);
     throw error;
   }
 }

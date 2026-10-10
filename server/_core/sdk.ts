@@ -282,6 +282,12 @@ class SDKServer {
       throw ForbiddenError("User not found");
     }
 
+    // الدور والحالة يُقرآن من قاعدة البيانات لكل طلب، لذلك يسري خفض الصلاحية
+    // أو إيقاف الحساب فورًا ولا يعتمد القرار على بيانات JWT قديمة.
+    if (user.status === "suspended") {
+      throw ForbiddenError("Account suspended");
+    }
+
     await db.upsertUser({
       openId: user.openId,
       lastSignedIn: signedInAt,
