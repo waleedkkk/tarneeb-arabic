@@ -31,6 +31,7 @@ export type FontTheme = "plex-cairo" | "plex" | "noto";
 /** لون وجه الورق: عاجي (افتراضي الحزم) أو أبيض ناصع — يستبدل الخلفية فقط. */
 export type CardFaceColor = "ivory" | "white";
 export type SoundProfile = "هادئة" | "متوازنة" | "بارزة";
+export type ContractHapticsStrength = "هادئة" | "متوازنة" | "بارزة";
 export type AnimationSpeed = "هادئة" | "متوازنة" | "سريعة";
 
 export interface Card {
@@ -153,10 +154,13 @@ export interface GameSettings {
   cardPipSize: CardSymbolSize;
   /** حجم الرمز الكبير (الشعار الأوسط للبطاقة). */
   cardEmblemSize: CardSymbolSize;
-  soundProfile: SoundProfile;
-  animationSpeed: AnimationSpeed;
+	  soundProfile: SoundProfile;
+	  animationSpeed: AnimationSpeed;
   hapticsEnabled: boolean;
-  soundEnabled: boolean;
+  /** اهتزاز مستقل عند حسم عقد الجولة، بالإضافة إلى الاهتزازات العامة. */
+  contractHapticsEnabled: boolean;
+  contractHapticsStrength: ContractHapticsStrength;
+	  soundEnabled: boolean;
   showStrengthIndicator: boolean;
   showOpponentProfileCards: boolean;
   showTranscriptButton: boolean;

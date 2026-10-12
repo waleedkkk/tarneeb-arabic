@@ -42,6 +42,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   soundProfile: "متوازنة",
   animationSpeed: "متوازنة",
   hapticsEnabled: true,
+  contractHapticsEnabled: true,
+  contractHapticsStrength: "متوازنة",
   soundEnabled: true,
   showStrengthIndicator: false,
   showOpponentProfileCards: true,

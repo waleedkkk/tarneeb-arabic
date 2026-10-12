@@ -123,8 +123,24 @@ if (decisive && settings.hapticsEnabled) {
 - نجاح: نبضة نجاح خفيفة.
 - فشل: نبضة تحذير أو خطأ متوسطة.
 - لا تعتمد على Haptic وحده لتمييز الحالة؛ يجب أن يبقى الوميض والصوت واضحين.
-- يبقى التأثير البصري والصوتي فعالين حتى عند تعطيل `hapticsEnabled`.
+- يبقى التأثير البصري والصوتي فعالين حتى عند تعطيل `contractHapticsEnabled`.
 - يمنع `lib/haptics.ts` التشغيل تلقائيًا على الويب عبر فحص `Platform.OS`.
+
+يظهر الخيار في إعدادات اللعبة باسم **«اهتزاز بطاقة حسم العقد»**، وهو مستقل عن **«الاهتزاز للمسات المهمة»** (`hapticsEnabled`). كما يمكن ضبط قوته من خلال `contractHapticsStrength`:
+
+| القيمة | نمط Expo Haptics |
+|---|---|
+| `هادئة` | `ImpactFeedbackStyle.Light` |
+| `متوازنة` | `ImpactFeedbackStyle.Medium` |
+| `بارزة` | `ImpactFeedbackStyle.Heavy` |
+
+يتم تمرير المستوى إلى:
+
+```ts
+if (settings.contractHapticsEnabled) {
+  haptic.contract(settings.contractHapticsStrength);
+}
+```
 
 ## 6. إضافة صوت جديد
 

@@ -14,7 +14,7 @@ import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
-import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
+import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { THEME_PACKS, getThemePack, type ThemePack } from "@/lib/tarneeb/themes";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
@@ -62,6 +62,11 @@ const TURN_TIMER_OPTIONS: { value: TurnTimerSeconds; label: string }[] = [
   { value: 30, label: "30 ث" },
   { value: 45, label: "45 ث" },
   { value: 60, label: "60 ث" },
+];
+const CONTRACT_HAPTICS_STRENGTHS: { value: ContractHapticsStrength; label: string }[] = [
+  { value: "هادئة", label: "هادئة" },
+  { value: "متوازنة", label: "متوازنة" },
+  { value: "بارزة", label: "بارزة" },
 ];
 const AI_LEVELS: { value: AiLevel; label: string }[] = [
   { value: "مبتدئ", label: "مبتدئ" },
@@ -346,6 +351,23 @@ export default function SettingsScreen() {
                 value={settings.hapticsEnabled}
                 onChange={(hapticsEnabled) => updateSettings({ hapticsEnabled })}
               />
+              <ToggleRow
+                label="اهتزاز بطاقة حسم العقد"
+                description="اهتزاز مستقل عند تأمين العقد أو كسره."
+                value={settings.contractHapticsEnabled}
+                onChange={(contractHapticsEnabled) => updateSettings({ contractHapticsEnabled })}
+              />
+              <Text style={styles.curveDescription}>قوة اهتزاز بطاقة الحسم</Text>
+              <View style={styles.choiceRow}>
+                {CONTRACT_HAPTICS_STRENGTHS.map((strength) => (
+                  <Choice
+                    key={strength.value}
+                    label={strength.label}
+                    active={settings.contractHapticsStrength === strength.value}
+                    onPress={() => updateSettings({ contractHapticsStrength: strength.value })}
+                  />
+                ))}
+              </View>
               <ToggleRow
                 label="المؤثرات الصوتية"
                 description="أصوات خفيفة للتوزيع ولعب الورق وحسم اللمّة."

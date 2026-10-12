@@ -472,16 +472,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           const milestone = getContractMilestone({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
           if (milestone?.isGood) {
             sounds.playContractSuccess();
-            if (settings.hapticsEnabled) haptic.success();
+            if (settings.contractHapticsEnabled) haptic.contract(settings.contractHapticsStrength);
           } else if (milestone) {
             sounds.playContractFailure();
-            if (settings.hapticsEnabled) haptic.error();
+            if (settings.contractHapticsEnabled) haptic.contract(settings.contractHapticsStrength);
           }
         }
       }
     }
     previousTrick.current = signature;
-  }, [sounds, state.bidding.highestBid, state.bidding.highestBidder, state.lastTrick, state.phase, state.round, state.tricksWon]);
+  }, [settings.contractHapticsEnabled, settings.contractHapticsStrength, sounds, state.bidding.highestBid, state.bidding.highestBidder, state.lastTrick, state.phase, state.round, state.tricksWon]);
 
   const humanSoloTurn = state.matchMode === "solo" && (
     (state.phase === "bidding" && state.bidding.currentPlayer === 0)

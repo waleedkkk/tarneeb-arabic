@@ -111,6 +111,8 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const opponentPersonas = { 1: personaFor(1), 2: personaFor(2), 3: personaFor(3) };
     const targetScore = parsed.targetScore === 41 || parsed.targetScore === 61 ? parsed.targetScore : 31;
     const hapticsEnabled = typeof parsed.hapticsEnabled === "boolean" ? parsed.hapticsEnabled : true;
+    const contractHapticsEnabled = typeof parsed.contractHapticsEnabled === "boolean" ? parsed.contractHapticsEnabled : true;
+    const contractHapticsStrength = parsed.contractHapticsStrength === "هادئة" || parsed.contractHapticsStrength === "بارزة" ? parsed.contractHapticsStrength : "متوازنة";
     const soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
     const showStrengthIndicator = typeof parsed.showStrengthIndicator === "boolean" ? parsed.showStrengthIndicator : false;
     const cardFanCurve = parsed.cardFanCurve === "gentle" || parsed.cardFanCurve === "deep" ? parsed.cardFanCurve : "balanced";
@@ -133,6 +135,8 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       aiLevel,
       aiStyle,
       hapticsEnabled,
+      contractHapticsEnabled,
+      contractHapticsStrength,
       soundEnabled,
       showStrengthIndicator,
       cardFanCurve,
