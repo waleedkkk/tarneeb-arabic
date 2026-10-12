@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const platform = { OS: "web" as "web" | "android" | "ios" };
 const impactAsync = vi.fn(() => Promise.resolve());
 const notificationAsync = vi.fn(() => Promise.resolve());
+const getBatteryLevelAsync = vi.fn(() => Promise.resolve(1));
+const isLowPowerModeEnabledAsync = vi.fn(() => Promise.resolve(false));
 
 vi.mock("react-native", () => ({ Platform: platform }));
 vi.mock("expo-haptics", () => ({
@@ -11,6 +13,7 @@ vi.mock("expo-haptics", () => ({
   impactAsync,
   notificationAsync,
 }));
+vi.mock("expo-battery", () => ({ getBatteryLevelAsync, isLowPowerModeEnabledAsync }));
 
 async function loadHaptic() {
   vi.resetModules();
@@ -22,6 +25,10 @@ describe("Haptic Feedback عبر المنصات", () => {
     platform.OS = "web";
     impactAsync.mockClear();
     notificationAsync.mockClear();
+    getBatteryLevelAsync.mockClear();
+    isLowPowerModeEnabledAsync.mockClear();
+    getBatteryLevelAsync.mockResolvedValue(1);
+    isLowPowerModeEnabledAsync.mockResolvedValue(false);
   });
 
   it.each(["android", "ios"] as const)("يشغل feedback الأصلي على %s", async (os) => {
@@ -56,8 +63,29 @@ describe("Haptic Feedback عبر المنصات", () => {
     platform.OS = "android";
     const { haptic } = await loadHaptic();
 
-    haptic.contract(strength);
+    await haptic.contract(strength);
 
     expect(impactAsync).toHaveBeenCalledWith(style);
+  });
+
+  it("يخفض القوة درجة واحدة تحت 30%", async () => {
+    platform.OS = "android";
+    getBatteryLevelAsync.mockResolvedValue(0.2);
+    const { haptic } = await loadHaptic();
+
+    await haptic.contract("بارزة");
+
+    expect(impactAsync).toHaveBeenCalledWith("medium");
+  });
+
+  it("يستخدم Light عند البطارية الحرجة أو وضع توفير الطاقة", async () => {
+    platform.OS = "android";
+    getBatteryLevelAsync.mockResolvedValue(0.5);
+    isLowPowerModeEnabledAsync.mockResolvedValue(true);
+    const { haptic } = await loadHaptic();
+
+    await haptic.contract("بارزة");
+
+    expect(impactAsync).toHaveBeenCalledWith("light");
   });
 });

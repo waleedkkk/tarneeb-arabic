@@ -63,6 +63,7 @@ Thumbs.db
 *.tar.gz
 *.apk
 .cache/
+artifacts/haptics-performance/
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/

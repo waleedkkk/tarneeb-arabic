@@ -472,10 +472,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           const milestone = getContractMilestone({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
           if (milestone?.isGood) {
             sounds.playContractSuccess();
-            if (settings.contractHapticsEnabled) haptic.contract(settings.contractHapticsStrength);
+            if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);
           } else if (milestone) {
             sounds.playContractFailure();
-            if (settings.contractHapticsEnabled) haptic.contract(settings.contractHapticsStrength);
+            if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);
           }
         }
       }

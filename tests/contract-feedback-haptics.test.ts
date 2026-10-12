@@ -11,7 +11,7 @@ const storageSource = readFileSync(join(root, "lib/tarneeb/storage.ts"), "utf8")
 
 describe("Haptic Feedback لحسم العقد", () => {
   it("يشغل نجاح أو خطأ اللمس داخل مسار حسم العقد فقط", () => {
-    expect(contextSource).toContain("if (settings.contractHapticsEnabled) haptic.contract(settings.contractHapticsStrength);");
+    expect(contextSource).toContain("if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);");
     expect(contextSource).toContain("isContractDecisiveTrick");
   });
 
