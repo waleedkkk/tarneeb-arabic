@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { assessBenchmark, runBenchmark, runSelfPlayBenchmark, serializeBenchmarkReport } from "../lib/tarneeb/benchmark";
+import { assessBenchmark, createBenchmarkScenarios, runBenchmark, runSelfPlayBenchmark, serializeBenchmarkReport } from "../lib/tarneeb/benchmark";
 
 describe("Benchmark الذكاء الاصطناعي", () => {
+  it("يحتوي على 20 سيناريو متنوعًا للتعاون وحماية الشريك", () => {
+    expect(createBenchmarkScenarios(42)).toHaveLength(20);
+  });
+
   it("يعيد التقرير نفسه عند استخدام seed نفسه ولا يكشف أيديًا مخفية", () => {
     const first = runBenchmark({ seed: 42, personaId: "walid", generation: 3 });
     const second = runBenchmark({ seed: 42, personaId: "walid", generation: 3 });

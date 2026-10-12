@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPartnerBeliefs, chooseAiPlan, scoreLeadPlan } from "../lib/tarneeb/ai-planning";
+import { buildPartnerBeliefs, chooseAiPlan, scoreLeadPlan, scorePartnerCardInterest } from "../lib/tarneeb/ai-planning";
 import { createHomeState, createRound } from "../lib/tarneeb/engine";
 import type { Card, MatchState, Suit } from "../lib/tarneeb/types";
 
@@ -40,5 +40,38 @@ describe("التخطيط القصير للذكاء الاصطناعي", () => {
     const value = scoreLeadPlan(state, 2, card("hearts", 14));
     expect(Number.isFinite(value)).toBe(true);
     expect(Math.abs(value)).toBeLessThanOrEqual(0.5);
+  });
+
+  it("يفصل مصلحة الشريك عن القرار ويكافئ تسليم اللعب لصاحب الطلب", () => {
+    const state = stateWith();
+    const helpful = scorePartnerCardInterest(state, 2, card("hearts", 14));
+    const neutral = scorePartnerCardInterest(state, 2, card("clubs", 3));
+
+    expect(helpful.deliversLead).toBe(true);
+    expect(helpful.score).toBeGreaterThan(neutral.score);
+  });
+
+  it("يحمي لمّة الشريك الرابحة ويقلل قيمة إهدار الطرنيب فوقها", () => {
+    const state = stateWith({
+      trick: {
+        leaderId: 1,
+        leadSuit: "hearts",
+        plays: [
+          { playerId: 1, card: card("hearts", 5) },
+          { playerId: 0, card: card("hearts", 14) },
+        ],
+      },
+      players: [
+        ...stateWith().players.slice(0, 2),
+        { ...stateWith().players[2], hand: [card("hearts", 9), card("spades", 13)], handCount: 2 },
+        ...stateWith().players.slice(3),
+      ],
+    });
+    const sideSuit = scorePartnerCardInterest(state, 2, card("hearts", 9));
+    const trump = scorePartnerCardInterest(state, 2, card("spades", 13));
+
+    expect(sideSuit.protectsWinningPartner).toBe(true);
+    expect(trump.avoidsUnnecessaryPartnerCut).toBe(true);
+    expect(sideSuit.score).toBeGreaterThan(trump.score);
   });
 });

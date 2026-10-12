@@ -3,7 +3,7 @@ import { analyzePartnerSignals } from "./partner-signals";
 import { buildAiVisibleKnowledge, countShownVoids, getAiContractPosture, getPartnerDiscardSignals, isBossCard, isKnownSuitControl } from "./ai-knowledge";
 import { estimateAiDistribution, estimateOpponentTrumpRisk, estimatePartnerSuitSupport, inferBiddingConstraints } from "./ai-probability";
 import { solveEndgame, solveMidgameRollout } from "./ai-endgame";
-import { chooseAiPlan, scoreLeadPlan } from "./ai-planning";
+import { chooseAiPlan, scoreLeadPlan, scorePartnerCardInterest } from "./ai-planning";
 import { recordAiBidDecision, recordAiCardDecision, recordAiTrumpDecision } from "./ai-analysis";
 import { getAiPersona, type AiPersona } from "./personas";
 import type { AiLevel, AiPersonaId, AiStyle, AnimationSpeed, Card, MatchState, Seat, Suit } from "./types";
@@ -437,7 +437,10 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
   const partnerIsWinning = teamOf(winner.playerId) === teamOf(playerId);
   const losingOptions = playable.filter((card) => !winningOptions.some((option) => option.id === card.id));
   if (playerId === 2 && partnerIsWinning && losingOptions.length > 0) {
-    return [...losingOptions].sort(byLowestRank)[0];
+    return [...losingOptions].sort((left, right) => {
+      const interestDelta = scorePartnerCardInterest(state, playerId, right).score - scorePartnerCardInterest(state, playerId, left).score;
+      return interestDelta !== 0 ? interestDelta : left.rank - right.rank;
+    })[0];
   }
   const signals = analyzePartnerSignals(state, playerId);
 
@@ -450,7 +453,11 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
   if (partnerIsWinning && level !== "مبتدئ" && persona.preserveTrump) {
     // لا يهدر الخصم المتوازن أو الخبير ورقة رابحة فوق لمّة محسومة لفريقه.
     const nonTrump = playable.filter((card) => card.suit !== trumpSuit);
-    return [...(nonTrump.length > 0 ? nonTrump : playable)].sort(byLowestRank)[0];
+    const safeCards = nonTrump.length > 0 ? nonTrump : playable;
+    return [...safeCards].sort((left, right) => {
+      const interestDelta = scorePartnerCardInterest(state, playerId, right).score - scorePartnerCardInterest(state, playerId, left).score;
+      return interestDelta !== 0 ? interestDelta : left.rank - right.rank;
+    })[0];
   }
   if (winningOptions.length > 0) {
     // تكتيك استرداد اللطش بالقطع الفوقي (Over-trumping):
@@ -479,14 +486,26 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
       const thirdHigh = thirdHandHighCard(state, playable, winningOptions, partnerIsWinning, mustSecureThisTrick);
       if (thirdHigh) return thirdHigh;
     }
-    const ordered = [...winningOptions].sort(mustSecureThisTrick || !((style === "مبادر" && level !== "مبتدئ") || persona.preferWinningPressure) ? byLowestRank : byHighestRank);
+    const preferHigh = !mustSecureThisTrick && ((style === "مبادر" && level !== "مبتدئ") || persona.preferWinningPressure);
+    const ordered = [...winningOptions].sort((left, right) => {
+      const rankDelta = preferHigh ? right.rank - left.rank : left.rank - right.rank;
+      if (rankDelta !== 0) return rankDelta;
+      // المرحلة الثانية: عند تساوي الكلفة التكتيكية، نفضّل الورقة الأكثر خدمة للشريك.
+      return scorePartnerCardInterest(state, playerId, right).score - scorePartnerCardInterest(state, playerId, left).score;
+    });
     return ordered[0];
   }
   if (level === "خبير") {
     // عند عدم الإمكان، يتخلص الخبير من أعلى ورقة غير رابحة مع الحفاظ على الطرنيب ما استطاع.
     const discardPool = playable.filter((card) => card.suit !== trumpSuit);
     const preserveFutureControls = posture === "urgent-attack" || posture === "make-contract";
-    return [...(discardPool.length > 0 ? discardPool : playable)].sort(preserveFutureControls || style === "حذر" || persona.tendency === "استدراج" || persona.tendency === "مباغتة" ? byLowestRank : byHighestRank)[0];
+    const discardCards = discardPool.length > 0 ? discardPool : playable;
+    const preferLow = preserveFutureControls || style === "حذر" || persona.tendency === "استدراج" || persona.tendency === "مباغتة";
+    return [...discardCards].sort((left, right) => {
+      const rankDelta = preferLow ? left.rank - right.rank : right.rank - left.rank;
+      if (rankDelta !== 0) return rankDelta;
+      return scorePartnerCardInterest(state, playerId, right).score - scorePartnerCardInterest(state, playerId, left).score;
+    })[0];
   }
   return [...playable].sort(byLowestRank)[0];
 }

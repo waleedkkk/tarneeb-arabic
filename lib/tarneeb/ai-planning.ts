@@ -1,4 +1,4 @@
-import { teamOf } from "./engine";
+import { cardBeats, teamOf } from "./engine";
 import { buildAiVisibleKnowledge, getAiContractPosture, getPartnerDiscardSignals, countShownVoids } from "./ai-knowledge";
 import { estimateAiDistribution, estimatePartnerSuitSupport, estimateOpponentTrumpRisk } from "./ai-probability";
 import type { Card, MatchState, Seat, Suit } from "./types";
@@ -20,6 +20,16 @@ export interface AiShortPlan {
   depth: 1 | 2;
   confidence: number;
   nextSuit: Suit | null;
+}
+
+export interface PartnerCardInterest {
+  /** قيمة موجبة تعني أن الورقة تخدم الشريك، وسالبة تعني أنها تضر بخطته. */
+  score: number;
+  protectsWinningPartner: boolean;
+  avoidsUnnecessaryPartnerCut: boolean;
+  deliversLead: boolean;
+  preservesTrump: boolean;
+  followsSignal: boolean;
 }
 
 function clamp(value: number): number {
@@ -53,6 +63,47 @@ export function buildPartnerBeliefs(state: MatchState, playerId: Seat): PartnerB
     const confidence = knownVoid || signal !== "neutral" ? 0.85 : 0.35;
     return { suit, probabilityOfVoid, probabilityOfControl, probabilityOfTrumpSupport, preferredLead, confidence };
   });
+}
+
+/**
+ * يقيس مصلحة الشريك للورقة الحالية من المعلومات الظاهرة فقط.
+ * لا يقرر الورقة وحده؛ يستخدم كعامل مستقل وكاسر تعادل بعد القيود التكتيكية.
+ */
+export function scorePartnerCardInterest(state: MatchState, playerId: Seat, card: Card): PartnerCardInterest {
+  const partner = partnerSeatOf(playerId);
+  const partnerTeam = teamOf(partner);
+  const trump = state.bidding.trumpSuit;
+  const knowledge = buildAiVisibleKnowledge(state, playerId);
+  const signals = getPartnerDiscardSignals(state, playerId);
+  const belief = buildPartnerBeliefs(state, playerId).find((item) => item.suit === card.suit);
+  const partnerIsBidder = state.bidding.highestBidder === partner;
+  const signal = signals.bySuit[card.suit];
+  const winner = state.trick.plays.length > 0 && state.trick.leadSuit && trump
+    ? state.trick.plays.reduce((current, play) => cardBeats(play.card, current.card, state.trick.leadSuit!, trump) ? play : current)
+    : null;
+  const protectsWinningPartner = Boolean(winner && teamOf(winner.playerId) === partnerTeam && !cardBeats(card, winner.card, state.trick.leadSuit!, trump!));
+  const avoidsUnnecessaryPartnerCut = Boolean(winner && teamOf(winner.playerId) === partnerTeam && !protectsWinningPartner && card.suit === trump);
+  const preservesTrump = Boolean(partnerIsBidder && trump && card.suit !== trump);
+  const followsSignal = signal === "encourage" || signal === "avoid";
+  const partnerVoid = knowledge.voidSuitsBySeat[partner]?.includes(card.suit) ?? false;
+  const deliversLead = partnerIsBidder && card.suit !== trump && (
+    card.rank === 14
+    || partnerVoid
+    || (belief?.preferredLead ?? 0) >= 0.5
+  );
+
+  let score = 0;
+  if (protectsWinningPartner) score += 2.4;
+  if (avoidsUnnecessaryPartnerCut) score -= 3.2;
+  if (preservesTrump) score += 0.45;
+  if (deliversLead) score += card.rank === 14 ? 1.4 : 0.8;
+  if (belief) score += belief.preferredLead * 0.7 + belief.probabilityOfTrumpSupport * 0.25;
+  if (partnerVoid && card.suit !== trump) score += 0.5;
+  if (signal === "encourage") score += 1.2;
+  if (signal === "avoid") score -= 1.4;
+  if (winner && teamOf(winner.playerId) === partnerTeam && card.suit === trump) score -= 0.8;
+
+  return { score, protectsWinningPartner, avoidsUnnecessaryPartnerCut, deliversLead, preservesTrump, followsSignal };
 }
 
 export function chooseAiPlan(state: MatchState, playerId: Seat): AiShortPlan {
