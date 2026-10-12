@@ -470,8 +470,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const bidderTeam = state.bidding.highestBidder === null ? null : (state.bidding.highestBidder % 2 === 0 ? 0 : 1);
         if (isContractDecisiveTrick({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon, trick: state.lastTrick })) {
           const milestone = getContractMilestone({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
-          if (milestone?.isGood) sounds.playContractSuccess();
-          else if (milestone) sounds.playContractFailure();
+          if (milestone?.isGood) {
+            sounds.playContractSuccess();
+            if (settings.hapticsEnabled) haptic.success();
+          } else if (milestone) {
+            sounds.playContractFailure();
+            if (settings.hapticsEnabled) haptic.error();
+          }
         }
       }
     }
