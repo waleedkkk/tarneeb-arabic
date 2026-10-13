@@ -61,6 +61,10 @@ export default function RootLayout() {
     // عند فشل الخطوط نكمل بخط النظام حتى لا تعلق الشاشة أبدًا.
     if (themeFontsReady) {
       void SplashScreen.hideAsync().catch(() => undefined);
+      // إزالة لودر التحميل البارد من index.html عند البوابة نفسها (ويب فقط).
+      if (typeof document !== "undefined") {
+        document.getElementById("boot-loader")?.remove();
+      }
     }
   }, [themeFontsReady]);
   // عند أول تشغيل بعد التثبيت أو بعد تفعيل RTL: إعادة تشغيل كاملة
