@@ -66,6 +66,13 @@ function cloneForLongTerm(summary: PlayerLearningSummary): PlayerLearningSummary
   return { ...summary, recent: { ...summary.recent }, preferredLeadSuits: { ...summary.preferredLeadSuits } };
 }
 
+function scaleLearningForDifficulty(summary: PlayerLearningSummary, config: DifficultyAdaptationConfig, factor = 1): PlayerLearningSummary {
+  const next = cloneForLongTerm(summary);
+  // التخصيص يغير وزن الذاكرة فقط؛ لا يغير السجل الخام ولا يسمح بتجاوز الثقة القصوى.
+  next.confidence = Math.min(1, Math.max(0, summary.confidence * config.adaptationScale * factor));
+  return next;
+}
+
 export function evaluateFinalLearning(options: { summary?: PlayerLearningSummary; seed?: number; personaId?: string; difficulty?: AiLevel } = {}): FinalAiEvaluationReport {
   const seed = options.seed ?? 1;
   const personaId = options.personaId ?? "benchmark";
@@ -78,9 +85,18 @@ export function evaluateFinalLearning(options: { summary?: PlayerLearningSummary
     : createAdaptiveProfile(3);
   // التكيف المؤقت يُخفّف إلى نصف القوة، بينما التعلم طويل المدى يستخدم الثقة الكاملة.
   const adaptiveProfileForRun = { ...adaptiveProfile, confidence: adaptiveProfile.confidence * 0.5 };
-  const adaptiveReport = runBenchmark({ seed, personaId, generation: 0, adaptiveProfile: adaptiveProfileForRun });
+  const adaptiveLearning = summary && summary.confidence >= config.memoryConfidenceRequired
+    ? scaleLearningForDifficulty(summary, config, 0.5)
+    : undefined;
+  const adaptiveReport = runBenchmark({ seed, personaId, generation: 0, adaptiveProfile: adaptiveProfileForRun, learningSummary: adaptiveLearning });
   const longTermReport = summary && summary.confidence >= config.memoryConfidenceRequired
-    ? runBenchmark({ seed, personaId, generation: 0, adaptiveProfile: deriveAdaptiveProfile(cloneForLongTerm(summary), difficulty).profile })
+    ? runBenchmark({
+      seed,
+      personaId,
+      generation: 0,
+      adaptiveProfile: deriveAdaptiveProfile(cloneForLongTerm(summary), difficulty).profile,
+      learningSummary: scaleLearningForDifficulty(summary, config),
+    })
     : baselineReport;
   const baseline = metrics(baselineReport);
   const adaptive = metrics(adaptiveReport);
