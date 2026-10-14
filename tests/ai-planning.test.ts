@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildPartnerBeliefs, chooseAiPlan, scoreLeadPlan, scorePartnerCardInterest } from "../lib/tarneeb/ai-planning";
 import { createHomeState, createRound } from "../lib/tarneeb/engine";
+import { createPlayerLearningSummary, observeLearningEvent } from "../lib/tarneeb/player-learning";
 import type { Card, MatchState, Suit } from "../lib/tarneeb/types";
 
 const card = (suit: Suit, rank: Card["rank"]): Card => ({ id: `${suit}-${rank}`, suit, rank });
@@ -73,5 +74,17 @@ describe("التخطيط القصير للذكاء الاصطناعي", () => {
     expect(sideSuit.protectsWinningPartner).toBe(true);
     expect(trump.avoidsUnnecessaryPartnerCut).toBe(true);
     expect(sideSuit.score).toBeGreaterThan(trump.score);
+  });
+
+  it("يستخدم ذاكرة التعاون كتعزيز محدود عند حفظ طرنيب الشريك", () => {
+    const state = stateWith();
+    let summary = createPlayerLearningSummary("partner-model");
+    for (let index = 0; index < 12; index += 1) {
+      summary = observeLearningEvent(summary, { bid: 9, preservedTrumpForPartner: true });
+    }
+    const withoutLearning = scorePartnerCardInterest(state, 2, card("hearts", 14));
+    const withLearning = scorePartnerCardInterest(state, 2, card("hearts", 14), summary);
+
+    expect(withLearning.score).toBeGreaterThan(withoutLearning.score);
   });
 });

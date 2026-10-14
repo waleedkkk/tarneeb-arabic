@@ -11,6 +11,7 @@ import { SUITS } from "./types";
 import { measureAiDecision, resolveAiRng, type AiDecisionOptions, type AiRandom } from "./ai-runtime";
 import { getAdaptiveAdjustments, type AdaptiveProfile } from "./adaptive-profile";
 import { resolveAdaptiveProfile } from "./adaptation-policy";
+import type { PlayerLearningSummary } from "./player-learning";
 
 const HIGH_CARD_POINTS: Partial<Record<Card["rank"], number>> = { 10: 0.5, 11: 0.9, 12: 1.25, 13: 2, 14: 3.25 };
 
@@ -387,7 +388,7 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   return [...bestSuitCards].sort(style === "مبادر" || persona.preferWinningPressure ? byHighestRank : byLowestRank)[0];
 }
 
-function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile, personaOverride?: AiPersona): Card {
+function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile, personaOverride?: AiPersona, learningSummary?: PlayerLearningSummary): Card {
   const persona = personaOverride ?? getAiPersona(personaId);
   const hand = state.players[playerId].hand;
   const playable = legalCards(hand, state.trick);
@@ -438,7 +439,7 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
   const losingOptions = playable.filter((card) => !winningOptions.some((option) => option.id === card.id));
   if (playerId === 2 && partnerIsWinning && losingOptions.length > 0) {
     return [...losingOptions].sort((left, right) => {
-      const interestDelta = scorePartnerCardInterest(state, playerId, right).score - scorePartnerCardInterest(state, playerId, left).score;
+      const interestDelta = scorePartnerCardInterest(state, playerId, right, learningSummary).score - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
       return interestDelta !== 0 ? interestDelta : left.rank - right.rank;
     })[0];
   }
@@ -455,7 +456,7 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
     const nonTrump = playable.filter((card) => card.suit !== trumpSuit);
     const safeCards = nonTrump.length > 0 ? nonTrump : playable;
     return [...safeCards].sort((left, right) => {
-      const interestDelta = scorePartnerCardInterest(state, playerId, right).score - scorePartnerCardInterest(state, playerId, left).score;
+      const interestDelta = scorePartnerCardInterest(state, playerId, right, learningSummary).score - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
       return interestDelta !== 0 ? interestDelta : left.rank - right.rank;
     })[0];
   }
@@ -491,7 +492,7 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
       const rankDelta = preferHigh ? right.rank - left.rank : left.rank - right.rank;
       if (rankDelta !== 0) return rankDelta;
       // المرحلة الثانية: عند تساوي الكلفة التكتيكية، نفضّل الورقة الأكثر خدمة للشريك.
-      return scorePartnerCardInterest(state, playerId, right).score - scorePartnerCardInterest(state, playerId, left).score;
+      return scorePartnerCardInterest(state, playerId, right, learningSummary).score - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
     });
     return ordered[0];
   }
@@ -504,7 +505,7 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
     return [...discardCards].sort((left, right) => {
       const rankDelta = preferLow ? left.rank - right.rank : right.rank - left.rank;
       if (rankDelta !== 0) return rankDelta;
-      return scorePartnerCardInterest(state, playerId, right).score - scorePartnerCardInterest(state, playerId, left).score;
+      return scorePartnerCardInterest(state, playerId, right, learningSummary).score - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
     })[0];
   }
   return [...playable].sort(byLowestRank)[0];
@@ -513,7 +514,7 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
 export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, options?: AiDecisionOptions): Card {
   const decide = () => {
     const profile = resolveAdaptiveProfile(options?.learningSummary, level, options?.adaptiveProfile);
-    return chooseAiCardImpl(state, playerId, level, style, personaId, resolveAiRng(state, playerId, "card", options), profile, options?.personaOverride);
+    return chooseAiCardImpl(state, playerId, level, style, personaId, resolveAiRng(state, playerId, "card", options), profile, options?.personaOverride, options?.learningSummary);
   };
   const card = options?.recordMetrics === false ? decide() : measureAiDecision("card", decide);
   if (options?.recordDecision !== false) recordAiCardDecision(state, playerId, card);

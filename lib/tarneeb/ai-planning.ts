@@ -3,6 +3,7 @@ import { buildAiVisibleKnowledge, getAiContractPosture, getPartnerDiscardSignals
 import { estimateAiDistribution, estimatePartnerSuitSupport, estimateOpponentTrumpRisk } from "./ai-probability";
 import type { Card, MatchState, Seat, Suit } from "./types";
 import { SUITS } from "./types";
+import { getLearningConfidence, type PlayerLearningSummary } from "./player-learning";
 
 export type AiPlanGoal = "make-contract" | "set-contract" | "draw-trump" | "deliver-lead" | "preserve-control";
 
@@ -69,7 +70,7 @@ export function buildPartnerBeliefs(state: MatchState, playerId: Seat): PartnerB
  * يقيس مصلحة الشريك للورقة الحالية من المعلومات الظاهرة فقط.
  * لا يقرر الورقة وحده؛ يستخدم كعامل مستقل وكاسر تعادل بعد القيود التكتيكية.
  */
-export function scorePartnerCardInterest(state: MatchState, playerId: Seat, card: Card): PartnerCardInterest {
+export function scorePartnerCardInterest(state: MatchState, playerId: Seat, card: Card, learningSummary?: PlayerLearningSummary): PartnerCardInterest {
   const partner = partnerSeatOf(playerId);
   const partnerTeam = teamOf(partner);
   const trump = state.bidding.trumpSuit;
@@ -91,12 +92,21 @@ export function scorePartnerCardInterest(state: MatchState, playerId: Seat, card
     || partnerVoid
     || (belief?.preferredLead ?? 0) >= 0.5
   );
+  // المرحلة الرابعة: مكافأة تعلم online محدودة؛ تتأثر فقط بنتائج التعاون السابقة
+  // ولا يمكنها تجاوز القيود القانونية أو قرار حماية لمّة رابحة.
+  const learningConfidence = learningSummary ? getLearningConfidence(learningSummary) : 0;
+  const learnedTrumpPreservationReward = learningSummary
+    ? (0.35 + learningSummary.partnerTrumpPreservationRate * 0.65) * learningConfidence
+    : 0;
+  const learnedLeadDeliveryReward = learningSummary
+    ? (0.25 + learningSummary.partnerLeadDeliveryRate * 0.45) * learningConfidence
+    : 0;
 
   let score = 0;
   if (protectsWinningPartner) score += 2.4;
   if (avoidsUnnecessaryPartnerCut) score -= 3.2;
-  if (preservesTrump) score += 0.45;
-  if (deliversLead) score += card.rank === 14 ? 1.4 : 0.8;
+  if (preservesTrump) score += 0.45 + learnedTrumpPreservationReward;
+  if (deliversLead) score += (card.rank === 14 ? 1.4 : 0.8) + learnedLeadDeliveryReward;
   if (belief) score += belief.preferredLead * 0.7 + belief.probabilityOfTrumpSupport * 0.25;
   if (partnerVoid && card.suit !== trump) score += 0.5;
   if (signal === "encourage") score += 1.2;

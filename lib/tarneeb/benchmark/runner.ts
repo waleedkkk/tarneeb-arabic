@@ -3,6 +3,7 @@ import { getAiAnalysisSnapshot, resetAiAnalysis } from "../ai-analysis";
 import { legalCards } from "../engine";
 import { createBenchmarkScenarios } from "./scenarios";
 import type { AdaptiveProfile } from "../adaptive-profile";
+import type { PlayerLearningSummary } from "../player-learning";
 import { emptyBenchmarkReport, type BenchmarkProperty, type BenchmarkReport, type BenchmarkScenario, type ScenarioResult } from "./types";
 
 function hasProperty(property: BenchmarkProperty, scenario: BenchmarkScenario, selectedSuit: string, selectedRank: number, trace: ReturnType<typeof getAiAnalysisSnapshot>["recent"][number] | undefined): boolean {
@@ -14,7 +15,7 @@ function hasProperty(property: BenchmarkProperty, scenario: BenchmarkScenario, s
   return false;
 }
 
-export function runBenchmark(options: { seed?: number; personaId?: string; generation?: number; adaptiveProfile?: AdaptiveProfile } = {}): BenchmarkReport {
+export function runBenchmark(options: { seed?: number; personaId?: string; generation?: number; adaptiveProfile?: AdaptiveProfile; learningSummary?: PlayerLearningSummary } = {}): BenchmarkReport {
   const seed = options.seed ?? 1;
   const scenarios = createBenchmarkScenarios(seed);
   const report = emptyBenchmarkReport(seed, options.personaId ?? "benchmark", options.generation ?? 0);
@@ -26,7 +27,7 @@ export function runBenchmark(options: { seed?: number; personaId?: string; gener
   for (const scenario of scenarios) {
     const playable = legalCards(scenario.state.players[scenario.playerId].hand, scenario.state.trick);
     const started = typeof performance !== "undefined" ? performance.now() : Date.now();
-    const selected = chooseAiCard(scenario.state, scenario.playerId, "خبير", "متوازن", scenario.state.players[scenario.playerId].personaId, { adaptiveProfile: options.adaptiveProfile, seed });
+    const selected = chooseAiCard(scenario.state, scenario.playerId, "خبير", "متوازن", scenario.state.players[scenario.playerId].personaId, { adaptiveProfile: options.adaptiveProfile, learningSummary: options.learningSummary, seed });
     const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - started;
     totalMs += elapsed;
     maxMs = Math.max(maxMs, elapsed);

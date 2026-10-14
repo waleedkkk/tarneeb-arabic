@@ -31,6 +31,20 @@ describe("ذاكرة اللاعب طويلة المدى", () => {
     expect(summary).not.toHaveProperty("players");
   });
 
+  it("يتعلم مكافأة حفظ طرنيب الشريك وتسليم القيادة تدريجيًا", () => {
+    let summary = createPlayerLearningSummary("partner-model");
+    for (let index = 0; index < 10; index += 1) {
+      summary = observeLearningEvent(summary, {
+        bid: 9,
+        previousBid: 8,
+        preservedTrumpForPartner: true,
+        partnerLeadDelivered: index % 2 === 0,
+      });
+    }
+    expect(summary.partnerTrumpPreservationRate).toBeGreaterThan(0.8);
+    expect(summary.partnerLeadDeliveryRate).toBeGreaterThan(0.4);
+  });
+
   it("يضمحل بعد مدة طويلة ويمكن إعادة ضبطه أو تنظيفه بأمان", () => {
     let summary = createPlayerLearningSummary("player-3", { now: 0 });
     summary = observeLearningEvent(summary, { bid: 11, previousBid: 7, usedTrump: true }, { now: 1 });
