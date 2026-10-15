@@ -42,13 +42,13 @@ export default function StatsScreen() {
         <View style={styles.metricGrid}>
           <Metric label="الجولات" value={String(summary.totalRounds)} />
           <Metric label="نجاح طلباتك" value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`} detail={summary.ownContractAttempts === 0 ? "لم تطلب بعد" : `${summary.ownContractsMade} من ${summary.ownContractAttempts}`} />
-          <Metric label="لمم فريقك" value={String(summary.tricksTeam0)} detail={`مقابل ${summary.tricksTeam1}`} />
+          <Metric label="لطوش فريقك" value={String(summary.tricksTeam0)} detail={`مقابل ${summary.tricksTeam1}`} />
           <Metric label="صافي النقاط" value={`${summary.netScoreTeam0 >= 0 ? "+" : ""}${summary.netScoreTeam0}`} positive={summary.netScoreTeam0 >= 0} />
         </View>
         <View style={styles.historyHeader}><Text style={styles.historyTitle}>سجل الجولات</Text>{records.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="مسح سجل الإحصاءات" onPress={clearHistory} style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}><Text style={styles.clearText}>مسح السجل</Text></Pressable>}</View>
       </>}
       renderItem={({ item, index }) => <RoundHistoryCard record={item} index={index} />}
-      ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>{loading ? "جارٍ تحميل الإحصاءات…" : "لا توجد جولات محفوظة بعد"}</Text><Text style={styles.emptyText}>{loading ? "" : "أكمل جولة لعب فردي لتظهر نتيجة الطلب واللمم والنقاط هنا."}</Text></View>}
+      ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>{loading ? "جارٍ تحميل الإحصاءات…" : "لا توجد جولات محفوظة بعد"}</Text><Text style={styles.emptyText}>{loading ? "" : "أكمل جولة لعب فردي لتظهر نتيجة الطلب واللطوش والنقاط هنا."}</Text></View>}
     />
   </SafeAreaView>;
 }
@@ -62,7 +62,7 @@ function RoundHistoryCard({ record, index }: { record: RoundRecord; index: numbe
   return <SectionCard index={index}>
     <View style={styles.cardTop}><View><Text style={styles.roundTitle}>الجولة {record.roundNumber}</Text><Text style={styles.date}>{formatDate(record.timestamp)}</Text></View><View style={[styles.resultBadge, record.madeContract ? styles.resultSuccess : styles.resultFailed]}><Text style={styles.resultText}>{record.madeContract ? "التزم بالطلب" : "لم يلتزم بالطلب"}</Text></View></View>
     <Text style={styles.contract}>{record.bidderName} طلب {record.bid} · {suitName(record.trump)} {suitSymbol(record.trump)}</Text>
-    <View style={styles.cardStats}><View><Text style={styles.cardStatValue}>{record.tricksTeam0}–{record.tricksTeam1}</Text><Text style={styles.cardStatLabel}>اللمم: فريقك / الخصم</Text></View><View><Text style={[styles.cardStatValue, score < 0 && styles.negative, score >= 0 && styles.positive]}>{score >= 0 ? "+" : ""}{score}</Text><Text style={styles.cardStatLabel}>نقاط فريقك</Text></View></View>
+    <View style={styles.cardStats}><View><Text style={styles.cardStatValue}>{record.tricksTeam0}–{record.tricksTeam1}</Text><Text style={styles.cardStatLabel}>اللطوش: فريقك / الخصم</Text></View><View><Text style={[styles.cardStatValue, score < 0 && styles.negative, score >= 0 && styles.positive]}>{score >= 0 ? "+" : ""}{score}</Text><Text style={styles.cardStatLabel}>نقاط فريقك</Text></View></View>
   </SectionCard>;
 }
 

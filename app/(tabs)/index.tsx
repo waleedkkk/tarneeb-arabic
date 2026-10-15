@@ -137,6 +137,8 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
 
 function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }) {
   const router = useRouter();
+  const { height } = useWindowDimensions();
+  const logoSize = Math.min(220, Math.max(164, Math.round(height * 0.275)));
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <View style={styles.homeAccentOne} /><View style={styles.homeAccentTwo} />
@@ -156,9 +158,13 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
               </TouchableOpacity>
             </View>
           </View>
-          <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={styles.homeLogo} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
+          <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={[styles.homeLogo, { width: logoSize, height: logoSize }]} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
           <Text style={styles.homeWelcome}>جاهز للجولة القادمة؟</Text>
-          <Text style={styles.subtitle}>اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
+          <Text style={styles.subtitle}>اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
+          <View style={styles.homeRoundPill} accessible accessibilityRole="text" accessibilityLabel="13 لطشة في كل جولة">
+            <Text style={styles.homeRoundNumber}>١٣</Text>
+            <Text style={styles.homeRoundLabel}>لطشة في كل جولة</Text>
+          </View>
         </View>
 
         {/* القسم الأوسط: بطاقات الميزات */}
@@ -421,7 +427,7 @@ function TrumpSelection() {
         <View style={styles.trumpTopBar}><View style={styles.headerActionRow}><MatchLogButton compact /><MatchActions /></View></View>
         <Text style={styles.trumpBidKicker}>الطلب {state.bidding.highestBid}</Text>
         <Text style={styles.pageTitle}>{humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب"}</Text>
-        <Text style={styles.pageSubtitle}>{humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللمم." : `${state.players[state.bidding.highestBidder!].name} يراجع أوراقه…`}</Text>
+        <Text style={styles.pageSubtitle}>{humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش." : `${state.players[state.bidding.highestBidder!].name} يراجع أوراقه…`}</Text>
         {revealedSuit !== null && revealerName !== null && (
           <Text style={styles.trumpRevealText} accessibilityRole="alert" accessibilityLiveRegion="polite">
             {revealerName} اختار {suitName(revealedSuit)}
@@ -620,6 +626,9 @@ const styles = StyleSheet.create({
   homeAccentTwo: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.18)", left: 40, bottom: 120 },
   homeWelcome: { color: APP_COLORS.goldPale, fontSize: 18, lineHeight: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   subtitle: { color: APP_COLORS.cream, fontSize: 15, lineHeight: 23, fontWeight: "700", textAlign: "center", marginTop: 3, maxWidth: 330, writingDirection: "rtl" },
+  homeRoundPill: { flexDirection: arabicRow(), alignItems: "center", gap: 8, marginTop: 9, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(227,179,65,0.10)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
+  homeRoundNumber: { color: APP_COLORS.gold, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
+  homeRoundLabel: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
   featureGrid: { flexDirection: arabicRow(), gap: 10, marginTop: 26 },
   feature: { width: 95, minHeight: 88, borderRadius: 16, padding: 10, paddingVertical: 12, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)", alignItems: "center", justifyContent: "center" },
   featureValue: { color: APP_COLORS.gold, fontSize: 21, fontWeight: "900", lineHeight: 24 },

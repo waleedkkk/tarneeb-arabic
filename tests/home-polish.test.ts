@@ -3,6 +3,9 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 const source = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
+const statsSource = readFileSync(join(process.cwd(), "app/(tabs)/stats.tsx"), "utf8");
+const htmlSource = readFileSync(join(process.cwd(), "app/+html.tsx"), "utf8");
+const manifestSource = readFileSync(join(process.cwd(), "public/manifest.webmanifest"), "utf8");
 
 describe("تلميع الشاشة الرئيسية", () => {
   it("يستخدم توزيع space-between لثلاث مناطق (شعار/ميزات/أزرار-حاشية)", () => {
@@ -13,6 +16,20 @@ describe("تلميع الشاشة الرئيسية", () => {
   it("بطاقات الميزات بقيمة بارزة ونص ثانوي", () => {
     expect(source).toContain("featureValue");
     expect(source).toContain("featureValueLabel");
+  });
+
+  it("يعرض 13 لطشة في شارة مرئية ومتجاوبة مع ارتفاع الشاشة", () => {
+    expect(source).toContain("homeRoundPill");
+    expect(source).toContain("homeRoundNumber");
+    expect(source).toContain("لطشة في كل جولة");
+    expect(source).toContain("Math.round(height * 0.275)");
+  });
+
+  it("يوحد مصطلح اللطوش في النصوص الظاهرة وبيانات PWA", () => {
+    const visibleCopy = [source, statsSource, htmlSource, manifestSource].join("\n");
+    expect(visibleCopy).toContain("اجمع اللطوش");
+    expect(visibleCopy).toContain("اللطوش");
+    expect(visibleCopy).not.toContain("اللمم");
   });
 
   it("الزخرفة السفلية مكتملة وخافتة ضمن الشاشة (بلا قطع)", () => {
