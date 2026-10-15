@@ -127,7 +127,7 @@ jobs:
             -e "ssh -i $RUNNER_TEMP/tarneeb-vps-key -p $VPS_SSH_PORT -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/tarneeb-known-hosts" \
             ./ "$VPS_SSH_USER@$VPS_SSH_HOST:$VPS_APP_DIR/"
 
-      - name: Export web bundle and restart without rebuilding
+      - name: Export web bundle without rebuilding or restarting
         if: steps.config.outputs.configured == 'true'
         shell: bash
         run: |
@@ -143,10 +143,9 @@ jobs:
           test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
           docker compose config -q
           docker compose run --rm --no-deps tarneeb-app pnpm export:web
-          docker compose restart tarneeb-app
           for attempt in $(seq 1 30); do
             if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' >/dev/null 2>&1; then
-              echo "Fast deployment health check passed without rebuilding the image."
+              echo "Fast deployment health check passed without rebuilding or restarting the container."
               docker compose ps
               exit 0
             fi
