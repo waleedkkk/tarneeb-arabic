@@ -17,7 +17,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="google" content="notranslate" />
         <meta
           name="description"
-          content="لعبة طرنيب العربية: اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف."
+          content="لعبة طرنيب العربية: اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف."
         />
 
         {/* PWA manifest. */}
