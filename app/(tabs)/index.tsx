@@ -157,7 +157,7 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
             </View>
           </View>
           <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={styles.homeLogo} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
-          <Text style={styles.homeWelcome}>جاهز للجولة؟</Text>
+          <Text style={styles.homeWelcome}>جاهز للجولة القادمة؟</Text>
           <Text style={styles.subtitle}>اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
         </View>
 
