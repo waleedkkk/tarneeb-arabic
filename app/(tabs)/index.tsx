@@ -136,13 +136,28 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
 }
 
 function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }) {
+  const router = useRouter();
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <View style={styles.homeAccentOne} /><View style={styles.homeAccentTwo} />
       <View style={styles.homeContent}>
         {/* القسم العلوي: الشعار والسطر التعريفي */}
         <View style={styles.homeTop}>
+          <View style={styles.homeUtilityRow}>
+            <Text style={styles.homeEyebrow}>مجلس طرنيب</Text>
+            <View style={styles.homeUtilityActions}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="فتح حسابي" activeOpacity={0.82} onPress={() => router.push("/(tabs)/account")} style={styles.homeUtilityButton}>
+                <Text style={styles.homeUtilityIcon}>◉</Text>
+                <Text style={styles.homeUtilityText}>حسابي</Text>
+              </TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="فتح الإعدادات" activeOpacity={0.82} onPress={() => router.push("/(tabs)/settings")} style={styles.homeUtilityButton}>
+                <Text style={styles.homeUtilityIcon}>⚙</Text>
+                <Text style={styles.homeUtilityText}>إعدادات</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
           <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={styles.homeLogo} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
+          <Text style={styles.homeWelcome}>جاهز للجولة؟</Text>
           <Text style={styles.subtitle}>اجمع اللمم، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
         </View>
 
@@ -591,13 +606,20 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   homeSafe: { flex: 1, backgroundColor: APP_COLORS.ink, overflow: "hidden", direction: "ltr" },
   homeContent: { flex: 1, paddingHorizontal: 24, paddingTop: 22, paddingBottom: 18, alignItems: "center", justifyContent: "space-between" },
-  homeTop: { alignItems: "center" },
+  homeTop: { width: "100%", alignItems: "center" },
+  homeUtilityRow: { width: "100%", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
+  homeEyebrow: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
+  homeUtilityActions: { flexDirection: arabicRow(), gap: 7 },
+  homeUtilityButton: { minHeight: 36, flexDirection: arabicRow(), alignItems: "center", gap: 5, paddingHorizontal: 9, borderRadius: 11, backgroundColor: "rgba(255,248,231,0.07)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)" },
+  homeUtilityIcon: { color: APP_COLORS.gold, fontSize: 13, fontWeight: "900" },
+  homeUtilityText: { color: APP_COLORS.mintPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
   homeMiddle: { alignItems: "center" },
   homeFooter: { width: "100%", alignItems: "stretch" },
   homeLogo: { width: 220, height: 220, marginBottom: 6 },
   homeAccentOne: { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: APP_COLORS.pine, right: -120, top: -120 },
   homeAccentTwo: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.18)", left: 40, bottom: 120 },
-  subtitle: { color: APP_COLORS.cream, fontSize: 17, lineHeight: 26, fontWeight: "700", textAlign: "center", marginTop: 4, maxWidth: 330, writingDirection: "rtl" },
+  homeWelcome: { color: APP_COLORS.goldPale, fontSize: 18, lineHeight: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
+  subtitle: { color: APP_COLORS.cream, fontSize: 15, lineHeight: 23, fontWeight: "700", textAlign: "center", marginTop: 3, maxWidth: 330, writingDirection: "rtl" },
   featureGrid: { flexDirection: arabicRow(), gap: 10, marginTop: 26 },
   feature: { width: 95, minHeight: 88, borderRadius: 16, padding: 10, paddingVertical: 12, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)", alignItems: "center", justifyContent: "center" },
   featureValue: { color: APP_COLORS.gold, fontSize: 21, fontWeight: "900", lineHeight: 24 },

@@ -108,7 +108,7 @@ export default function SettingsScreen() {
           </View>
           <View style={styles.localStatus}><View style={styles.localStatusDot} /><Text style={styles.localStatusText}>محفوظ محليًا</Text></View>
         </View>
-        <View style={styles.modeGrid}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.modeGrid}>
           {SETTINGS_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -127,7 +127,7 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
 
       <ScrollView
@@ -718,8 +718,8 @@ const styles = StyleSheet.create({
   localStatus: { minHeight: 30, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 9, borderRadius: 10, backgroundColor: "rgba(180,214,199,0.1)", borderWidth: 1, borderColor: "rgba(180,214,199,0.22)" },
   localStatusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: APP_COLORS.mint },
   localStatusText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
-  modeGrid: { flexDirection: arabicRow(), flexWrap: "nowrap", gap: 6 },
-  modeCard: { flex: 1, minWidth: 0, minHeight: 78, padding: 8, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.05)", borderWidth: 1, borderColor: "rgba(255,248,231,0.12)" },
+  modeGrid: { flexDirection: arabicRow(), gap: 8, paddingVertical: 2, paddingHorizontal: 1 },
+  modeCard: { width: 124, minHeight: 76, padding: 8, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.05)", borderWidth: 1, borderColor: "rgba(255,248,231,0.12)" },
   modeCardActive: { backgroundColor: "rgba(227,179,65,0.15)", borderColor: APP_COLORS.gold },
   modeIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.13)" },
   modeIconActive: { backgroundColor: APP_COLORS.gold },
