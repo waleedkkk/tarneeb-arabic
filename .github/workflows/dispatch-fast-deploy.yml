@@ -1,0 +1,120 @@
+name: dispatch-fast-deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "الفرع أو commit المراد نشره"
+        required: true
+        default: main
+        type: string
+      timeout_seconds:
+        description: "المهلة القصوى للمراقبة بالثواني"
+        required: true
+        default: "900"
+        type: string
+      interval_seconds:
+        description: "الفاصل بين قراءات الحالة بالثواني"
+        required: true
+        default: "10"
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: tarneeb-vps-dispatch-controller
+  cancel-in-progress: false
+
+jobs:
+  dispatch-and-monitor:
+    name: Dispatch and monitor fast deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      TARGET_REF: ${{ inputs.ref }}
+      MONITOR_TIMEOUT: ${{ inputs.timeout_seconds }}
+      MONITOR_INTERVAL: ${{ inputs.interval_seconds }}
+
+    steps:
+      - name: Validate inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Invalid ref format." >&2; exit 64; }
+          [[ "$MONITOR_TIMEOUT" =~ ^[0-9]+$ && "$MONITOR_TIMEOUT" -gt 0 ]] || { echo "Invalid timeout_seconds." >&2; exit 64; }
+          [[ "$MONITOR_INTERVAL" =~ ^[0-9]+$ && "$MONITOR_INTERVAL" -gt 0 ]] || { echo "Invalid interval_seconds." >&2; exit 64; }
+
+      - name: Checkout monitoring script
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Dispatch fast-deploy workflow
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dispatch_started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "dispatch_started_at=$dispatch_started_at" >> "$GITHUB_OUTPUT"
+          gh workflow run fast-deploy.yml \
+            --repo "$REPOSITORY" \
+            --ref "$TARGET_REF"
+          echo "Dispatched fast-deploy.yml for ref $TARGET_REF."
+
+      - name: Find dispatched run
+        id: find-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DISPATCH_STARTED_AT: ${{ steps.dispatch.outputs.dispatch_started_at }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          target_sha="$(git rev-parse HEAD)"
+          run_id=""
+          for attempt in $(seq 1 30); do
+            while IFS=$'\t' read -r candidate_id candidate_sha candidate_created candidate_status; do
+              [[ "$candidate_sha" == "$target_sha" ]] || continue
+              [[ "$candidate_created" > "$DISPATCH_STARTED_AT" || "$candidate_created" == "$DISPATCH_STARTED_AT" ]] || continue
+              run_id="$candidate_id"
+              break
+            done < <(
+              gh run list \
+                --repo "$REPOSITORY" \
+                --workflow fast-deploy.yml \
+                --branch "$TARGET_REF" \
+                --limit 20 \
+                --json databaseId,headSha,createdAt,status \
+                --jq '.[] | [.databaseId, .headSha, .createdAt, .status] | @tsv'
+            )
+            [[ -n "$run_id" ]] && break
+            echo "Waiting for fast-deploy run to appear (attempt $attempt/30)."
+            sleep 2
+          done
+          test -n "$run_id" || {
+            echo "Could not find the dispatched fast-deploy run for commit $target_sha." >&2
+            exit 1
+          }
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "Found fast-deploy run: $run_id"
+
+      - name: Monitor dispatched run
+        env:
+          RUN_ID: ${{ steps.find-run.outputs.run_id }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/monitor-gh-run.sh
+          ./scripts/monitor-gh-run.sh \
+            "$RUN_ID" \
+            "$REPOSITORY" \
+            "$MONITOR_TIMEOUT" \
+            "$MONITOR_INTERVAL"
