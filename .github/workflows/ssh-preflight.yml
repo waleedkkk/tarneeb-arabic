@@ -1,0 +1,94 @@
+name: ssh-preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tarneeb-vps-ssh-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Read-only SSH preflight
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    env:
+      VPS_SSH_HOST: ${{ vars.VPS_SSH_HOST }}
+      VPS_SSH_USER: ${{ vars.VPS_SSH_USER }}
+      VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT }}
+      VPS_APP_DIR: ${{ vars.VPS_APP_DIR }}
+      VPS_SSH_HOST_KEY_SHA256: ${{ vars.VPS_SSH_HOST_KEY_SHA256 }}
+    steps:
+      - name: Validate settings and test read-only SSH access
+        shell: bash
+        env:
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          required=(VPS_SSH_HOST VPS_SSH_USER VPS_SSH_PORT VPS_APP_DIR VPS_SSH_HOST_KEY_SHA256 VPS_SSH_PRIVATE_KEY)
+          missing=()
+          for name in "${required[@]}"; do
+            [[ -n "${!name:-}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing production setting(s): ${missing[*]}"
+            exit 1
+          fi
+
+          [[ "$VPS_SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "::error::VPS_SSH_USER has an invalid format."; exit 1; }
+          [[ "$VPS_SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::VPS_SSH_HOST must be a hostname or IPv4 address."; exit 1; }
+          [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]] && (( VPS_SSH_PORT >= 1 && VPS_SSH_PORT <= 65535 )) || { echo "::error::VPS_SSH_PORT must be between 1 and 65535."; exit 1; }
+          [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$VPS_APP_DIR" != *"/../"* && "$VPS_APP_DIR" != "/" && "$VPS_APP_DIR" != */.. ]] || { echo "::error::VPS_APP_DIR must be a safe absolute path without spaces or parent traversal."; exit 1; }
+          [[ "$VPS_SSH_HOST_KEY_SHA256" =~ ^SHA256:[A-Za-z0-9+/=]+$ ]] || { echo "::error::VPS_SSH_HOST_KEY_SHA256 has an invalid SHA256 fingerprint format."; exit 1; }
+
+          key_file="$RUNNER_TEMP/tarneeb-preflight-key"
+          known_hosts="$RUNNER_TEMP/tarneeb-preflight-known-hosts"
+          ssh_error="$RUNNER_TEMP/tarneeb-preflight-ssh-error"
+          trap 'rm -f "$key_file" "$known_hosts" "$ssh_error"' EXIT
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$key_file"
+          chmod 600 "$key_file"
+          if ! ssh-keygen -y -P "" -f "$key_file" >/dev/null 2>&1; then
+            echo "::error::The SSH secret is not a valid unencrypted private key; no VPS login was attempted."
+            exit 1
+          fi
+
+          if ! ssh-keyscan -T 5 -H -p "$VPS_SSH_PORT" -t ed25519 "$VPS_SSH_HOST" 2>/dev/null > "$known_hosts" || [[ ! -s "$known_hosts" ]]; then
+            echo "::error::Could not obtain the VPS ED25519 host key; no SSH login was attempted."
+            exit 1
+          fi
+          fingerprints="$(ssh-keygen -lf "$known_hosts" -E sha256 2>/dev/null | awk '{print $2}')"
+          if ! grep -Fxq "$VPS_SSH_HOST_KEY_SHA256" <<< "$fingerprints"; then
+            echo "::error::The VPS host key does not match the trusted fingerprint; no SSH login was attempted."
+            exit 1
+          fi
+
+          app_dir_b64="$(printf '%s' "$VPS_APP_DIR" | base64 -w0)"
+          if ssh -i "$key_file" -p "$VPS_SSH_PORT" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=8 \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$known_hosts" \
+            "$VPS_SSH_USER@$VPS_SSH_HOST" \
+            "APP_DIR_B64=$app_dir_b64 EXPECTED_USER=$VPS_SSH_USER bash -s" \
+            2>"$ssh_error" <<'REMOTE'
+          set -euo pipefail
+          [[ "$(id -un)" == "$EXPECTED_USER" ]]
+          APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
+          [[ -d "$APP_DIR" && -f "$APP_DIR/docker-compose.yml" ]]
+          command -v rsync >/dev/null
+          docker compose -f "$APP_DIR/docker-compose.yml" config -q >/dev/null 2>&1
+          docker compose -f "$APP_DIR/docker-compose.yml" config --services | grep -Fxq 'tarneeb-app'
+          REMOTE
+          then
+            echo "SSH login, trusted host key, configured identity, project path, rsync, and Compose configuration: OK."
+            echo "Read-only check only: no files were copied; no migration, build, or restart was run."
+          else
+            echo "::error::SSH or read-only VPS checks failed. No files were copied and no migration, build, or restart was run."
+            exit 1
+          fi
