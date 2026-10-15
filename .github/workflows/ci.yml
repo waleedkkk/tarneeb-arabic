@@ -9,8 +9,12 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      deploy_mode: ${{ steps.deploy-mode.outputs.deploy_mode }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 9.12.0
@@ -48,6 +52,33 @@ jobs:
           }
           console.log(`Verified web export: ${manifest.assets.length} precache assets`);
           NODE
+      - name: Classify deployment mode
+        id: deploy-mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "push" ]]; then
+            echo "deploy_mode=rebuild" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
+          needs_rebuild=false
+          while IFS= read -r file; do
+            [[ -z "$file" ]] && continue
+            case "$file" in
+              Dockerfile|Dockerfile.*|docker-compose.yml|package.json|pnpm-lock.yaml|server/*|scripts/serve-web.mjs|scripts/build-training-worker.mjs|metro.config.js|babel.config.js|app.config.*|eas.json)
+                needs_rebuild=true
+                break
+                ;;
+            esac
+          done <<< "$files"
+          if [[ "$needs_rebuild" == true ]]; then
+            echo "deploy_mode=rebuild" >> "$GITHUB_OUTPUT"
+            echo "Deployment mode: full rebuild"
+          else
+            echo "deploy_mode=fast; fast-deploy workflow owns VPS delivery" >> "$GITHUB_STEP_SUMMARY"
+            echo "deploy_mode=fast" >> "$GITHUB_OUTPUT"
+          fi
       - name: Upload web export for debugging
         if: failure()
         uses: actions/upload-artifact@v4
@@ -59,7 +90,7 @@ jobs:
   deploy-vps:
     name: Deploy to VPS container
     needs: verify
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.verify.outputs.deploy_mode == 'rebuild'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
