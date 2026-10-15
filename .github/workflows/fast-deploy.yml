@@ -61,6 +61,7 @@ jobs:
           fi
           [[ "$VPS_SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "VPS_SSH_HOST must be a hostname or IPv4 address." >&2; exit 1; }
           [[ "$VPS_SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "VPS_SSH_USER has an invalid format." >&2; exit 1; }
+          [[ "$VPS_SSH_USER" != "root" ]] || { echo "VPS_SSH_USER must be a dedicated non-root account." >&2; exit 1; }
           [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]] && (( VPS_SSH_PORT >= 1 && VPS_SSH_PORT <= 65535 )) || { echo "VPS_SSH_PORT must be between 1 and 65535." >&2; exit 1; }
           [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$VPS_APP_DIR" != *"/../"* && "$VPS_APP_DIR" != "/" ]] || { echo "VPS_APP_DIR must be a safe absolute path without spaces." >&2; exit 1; }
           [[ "$VPS_SSH_HOST_KEY_SHA256" =~ ^SHA256:[A-Za-z0-9+/=]+$ ]] || { echo "VPS_SSH_HOST_KEY_SHA256 must be an SHA256 SSH host-key fingerprint." >&2; exit 1; }
