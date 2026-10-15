@@ -41,7 +41,6 @@ jobs:
           fi
 
           [[ "$VPS_SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "::error::VPS_SSH_USER has an invalid format."; exit 1; }
-          [[ "$VPS_SSH_USER" != "root" ]] || { echo "::error::Use a dedicated non-root VPS_SSH_USER; no SSH connection was attempted."; exit 1; }
           [[ "$VPS_SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::VPS_SSH_HOST must be a hostname or IPv4 address."; exit 1; }
           [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]] && (( VPS_SSH_PORT >= 1 && VPS_SSH_PORT <= 65535 )) || { echo "::error::VPS_SSH_PORT must be between 1 and 65535."; exit 1; }
           [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$VPS_APP_DIR" != *"/../"* && "$VPS_APP_DIR" != "/" && "$VPS_APP_DIR" != */.. ]] || { echo "::error::VPS_APP_DIR must be a safe absolute path without spaces or parent traversal."; exit 1; }
@@ -79,7 +78,7 @@ jobs:
             "APP_DIR_B64=$app_dir_b64 EXPECTED_USER=$VPS_SSH_USER bash -s" \
             2>"$ssh_error" <<'REMOTE'
           set -euo pipefail
-          [[ "$(id -un)" == "$EXPECTED_USER" && "$(id -un)" != "root" ]]
+          [[ "$(id -un)" == "$EXPECTED_USER" ]]
           APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
           [[ -d "$APP_DIR" && -f "$APP_DIR/docker-compose.yml" ]]
           command -v rsync >/dev/null
@@ -87,7 +86,7 @@ jobs:
           docker compose -f "$APP_DIR/docker-compose.yml" config --services | grep -Fxq 'tarneeb-app'
           REMOTE
           then
-            echo "SSH login, trusted host key, non-root identity, project path, rsync, and Compose configuration: OK."
+            echo "SSH login, trusted host key, configured identity, project path, rsync, and Compose configuration: OK."
             echo "Read-only check only: no files were copied; no migration, build, or restart was run."
           else
             echo "::error::SSH or read-only VPS checks failed. No files were copied and no migration, build, or restart was run."

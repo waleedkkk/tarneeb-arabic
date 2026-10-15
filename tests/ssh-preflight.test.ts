@@ -3,6 +3,8 @@ import { readFileSync } from "fs";
 import { join } from "path";
 
 const workflow = readFileSync(join(process.cwd(), ".github/workflows/ssh-preflight.yml"), "utf8");
+const ciWorkflow = readFileSync(join(process.cwd(), ".github/workflows/ci.yml"), "utf8");
+const fastDeployWorkflow = readFileSync(join(process.cwd(), ".github/workflows/fast-deploy.yml"), "utf8");
 
 describe("فحص SSH التمهيدي للإنتاج", () => {
   it("يعمل يدويًا على main فقط وبصلاحية قراءة للمستودع", () => {
@@ -12,8 +14,9 @@ describe("فحص SSH التمهيدي للإنتاج", () => {
     expect(workflow).toContain("environment: production");
   });
 
-  it("يرفض root ويتحقق من المفتاح وبصمة الخادم قبل تسجيل الدخول", () => {
-    expect(workflow).toContain('[[ "$VPS_SSH_USER" != "root" ]]');
+  it("يحترم المستخدم المضبوط، بما فيه root، ويتحقق من المفتاح وبصمة الخادم", () => {
+    expect(workflow).toContain('[[ "$(id -un)" == "$EXPECTED_USER" ]]');
+    expect([workflow, ciWorkflow, fastDeployWorkflow].join("\n")).not.toContain('VPS_SSH_USER" != "root"');
     expect(workflow).toContain('ssh-keygen -y -P ""');
     expect(workflow).toContain("ssh-keyscan");
     expect(workflow).toContain("StrictHostKeyChecking=yes");
