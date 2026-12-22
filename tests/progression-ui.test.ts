@@ -50,4 +50,16 @@ describe("progression UI contracts", () => {
     expect(modal).toContain("أكملت تحدي:");
     expect(modal).toContain("accessibilityLabel");
   });
+
+  it("integrates ProgressionSection into stats screen with personal bests and rewards", () => {
+    const section = read("components/tarneeb/progression-section.tsx");
+    expect(section).toContain("أفضل أرقامي");
+    expect(section).toContain("يُفتح بالمستوى");
+    expect(section).toContain("arabicRow()");
+    expect(section).not.toMatch(/flexDirection:\s*["']row["']/);
+
+    const stats = read("app/(tabs)/stats.tsx");
+    expect(stats).toContain("ProgressionSection");
+    expect(stats).toContain("تقدّمك وملخص جولاتك على هذا الجهاز.");
+  });
 });
