@@ -16,13 +16,13 @@ import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
 import type { AnimationSpeed, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
-import { getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
+import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, bottomNoticeText, onHumanEmote, remoteReaction }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null }) {
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -55,7 +55,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [selectedPersona, setSelectedPersona] = useState<ReturnType<typeof getAiPersona> | null>(null);
   const largeText = tableTextSize === "large";
   const pack = getThemePack(themePack);
-  const cardBackPattern = pack.cardBack.key;
+  const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
   const cardFace = resolveCardFace(pack, cardFaceColor);
 
   useEffect(() => {

@@ -15,7 +15,9 @@ import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type Diagnos
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
 import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
-import { THEME_PACKS, getThemePack, type ThemePack } from "@/lib/tarneeb/themes";
+import { CARD_BACK_KEYS, THEME_PACKS, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
+import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
+import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
 const SWITCH_THUMB_COLOR = APP_COLORS.cream;
@@ -91,6 +93,7 @@ const ANIMATION_SPEEDS: { value: AnimationSpeed; label: string }[] = [
 
 export default function SettingsScreen() {
   const { settings, updateSettings, state } = useGame();
+  const progressionLevel = useProgression().level.level;
   const insets = useSafeAreaInsets();
   const activePartner = getCustomPersona(settings.activePartnerId);
   const resetSettings = () => updateSettings({ ...DEFAULT_SETTINGS });
@@ -223,23 +226,40 @@ export default function SettingsScreen() {
         {/* تبويب 2: المظهر والطاولة */}
         {activeTab === "appearance" && (
           <>
-            <AppearancePreview themePack={settings.themePack} tableTextSize={settings.tableTextSize} />
+            <AppearancePreview themePack={settings.themePack} cardBackOverride={settings.cardBackOverride} tableTextSize={settings.tableTextSize} />
             <FontThemeSection />
             <Section title="الثيم">
               <View style={styles.themePackGrid}>
-                {Object.values(THEME_PACKS).map((pack) => (
-                  <ThemePackCard
-                    key={pack.id}
-                    pack={pack}
-                    active={settings.themePack === pack.id}
-                    onPress={() => updateSettings({ themePack: pack.id })}
-                  />
-                ))}
+                {Object.values(THEME_PACKS).map((pack) => {
+                  const unlockLevel = cosmeticUnlockLevel("themePack", pack.id);
+                  return (
+                    <ThemePackCard
+                      key={pack.id}
+                      pack={pack}
+                      active={settings.themePack === pack.id}
+                      lockedLevel={progressionLevel < unlockLevel ? unlockLevel : null}
+                      onPress={() => updateSettings({ themePack: pack.id })}
+                    />
+                  );
+                })}
               </View>
               <Text style={styles.curveDescription}>
                 كل ثيم يشمل سطح الطاولة ووجه البطاقات وظهرها بتوافق واحد. يُطبّق التغيير فورًا ويُحفظ على جهازك.
               </Text>
             </Section>
+
+            <CardBackPicker
+              selected={settings.cardBackOverride}
+              themeBack={getThemePack(settings.themePack).cardBack.key}
+              level={progressionLevel}
+              onSelect={(cardBackOverride) => updateSettings({ cardBackOverride })}
+            />
+
+            <AvatarFramePicker
+              selected={settings.avatarFrame}
+              level={progressionLevel}
+              onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
+            />
 
             <Section title="لون وجه الورق">
               <View style={styles.choiceRow}>
@@ -466,10 +486,10 @@ function SettingsSnapshot({ targetScore, timer }: { targetScore: number; timer: 
   return <View style={styles.snapshotGrid}><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{targetScore}</Text><Text style={styles.snapshotLabel}>هدف الجولة</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>عشوائية</Text><Text style={styles.snapshotLabel}>البوتات</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{timer === 0 ? "—" : `${timer}ث`}</Text><Text style={styles.snapshotLabel}>المؤقت</Text></View></View>;
 }
 
-function AppearancePreview({ themePack, tableTextSize }: { themePack: ThemePack["id"]; tableTextSize: TableTextSize }) {
+function AppearancePreview({ themePack, cardBackOverride, tableTextSize }: { themePack: ThemePack["id"]; cardBackOverride: CardBackKey | null; tableTextSize: TableTextSize }) {
   const pack = getThemePack(themePack);
   const surface = pack.table;
-  const cardBackPattern = pack.cardBack.key;
+  const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
   return <SectionCard title="معاينة سريعة" hint="هكذا ستبدو الطاولة في المباراة القادمة."><View style={[styles.previewSurface, { backgroundColor: surface }]}><View style={styles.previewHeader}><View><Text style={styles.previewTitle}>طرنيب</Text><Text style={styles.previewSubtitle}>معاينة {tableTextSize === "large" ? "كبيرة" : "عادية"}</Text></View><View style={styles.previewLive}><View style={styles.previewLiveDot} /><Text style={styles.previewLiveText}>معاينة</Text></View></View><View style={styles.previewTable}><View style={styles.previewCenter}><Text style={styles.previewCenterText}>13</Text><Text style={styles.previewCenterCaption}>لمّة</Text></View><View style={styles.previewCards}><CardBack compact pattern={cardBackPattern} /><CardBack compact pattern={cardBackPattern} /><CardBack compact pattern={cardBackPattern} /></View></View></View></SectionCard>;
 }
 
@@ -545,15 +565,21 @@ function Choice({ label, active, onPress }: { label: string; active: boolean; on
   );
 }
 
-function ThemePackCard({ pack, active, onPress }: { pack: ThemePack; active: boolean; onPress: () => void }) {
+function lockCopy(level: number) {
+  return `🔒 يُفتح بالمستوى ${level}`;
+}
+
+function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack; active: boolean; lockedLevel: number | null; onPress: () => void }) {
+  const locked = lockedLevel !== null;
   return (
     <TouchableOpacity
       accessibilityRole="radio"
-      accessibilityState={{ selected: active }}
-      accessibilityLabel={`الثيم ${pack.label}`}
+      accessibilityState={{ selected: active, disabled: locked }}
+      accessibilityLabel={locked ? `الثيم ${pack.label}، يُفتح بالمستوى ${lockedLevel}` : `الثيم ${pack.label}`}
       activeOpacity={0.82}
+      disabled={locked}
       onPress={onPress}
-      style={[styles.themePackCard, { backgroundColor: pack.screen, borderColor: active ? pack.accent : "transparent" }]}
+      style={[styles.themePackCard, { backgroundColor: pack.screen, borderColor: active ? pack.accent : "transparent" }, locked && styles.lockedOption]}
     >
       <View style={[styles.themePackTable, { backgroundColor: pack.table, borderColor: pack.border }]}>
         <View style={styles.themePackFaces}>
@@ -567,7 +593,70 @@ function ThemePackCard({ pack, active, onPress }: { pack: ThemePack; active: boo
         <CardBack compact pattern={pack.cardBack.key} />
       </View>
       <Text style={[styles.themePackLabel, active && styles.themePackLabelActive]}>{pack.label}</Text>
+      {locked && <Text style={styles.lockText}>{lockCopy(lockedLevel)}</Text>}
     </TouchableOpacity>
+  );
+}
+
+function CosmeticOption({ label, active, lockedLevel, onPress, children }: { label: string; active: boolean; lockedLevel: number | null; onPress: () => void; children: React.ReactNode }) {
+  const locked = lockedLevel !== null;
+  return (
+    <TouchableOpacity
+      accessibilityRole="radio"
+      accessibilityState={{ selected: active, disabled: locked }}
+      accessibilityLabel={locked ? `${label}، يُفتح بالمستوى ${lockedLevel}` : label}
+      activeOpacity={0.82}
+      disabled={locked}
+      onPress={onPress}
+      style={[styles.cosmeticOption, active && styles.cosmeticOptionActive, locked && styles.lockedOption]}
+    >
+      {children}
+      <Text style={[styles.cosmeticLabel, active && styles.themePackLabelActive]} numberOfLines={1}>{label}</Text>
+      {locked && <Text style={styles.lockText}>{lockCopy(lockedLevel)}</Text>}
+    </TouchableOpacity>
+  );
+}
+
+function CardBackPicker({ selected, themeBack, level, onSelect }: { selected: CardBackKey | null; themeBack: CardBackKey; level: number; onSelect: (key: CardBackKey | null) => void }) {
+  return (
+    <Section title="ظهر الورق">
+      <View style={styles.cosmeticGrid}>
+        <CosmeticOption label="حسب الثيم" active={selected === null} lockedLevel={null} onPress={() => onSelect(null)}>
+          <CardBack compact pattern={themeBack} />
+        </CosmeticOption>
+        {CARD_BACK_KEYS.map((key) => {
+          const unlockLevel = cosmeticUnlockLevel("cardBack", key);
+          return (
+            <CosmeticOption key={key} label={CARD_BACK_LABELS[key]} active={selected === key} lockedLevel={level < unlockLevel ? unlockLevel : null} onPress={() => onSelect(key)}>
+              <CardBack compact pattern={key} />
+            </CosmeticOption>
+          );
+        })}
+      </View>
+      <Text style={styles.curveDescription}>ظهور جديدة تُفتح مع تقدّم مستواك. «حسب الثيم» يتبع ظهر الثيم المختار.</Text>
+    </Section>
+  );
+}
+
+function AvatarFramePicker({ selected, level, onSelect }: { selected: AvatarFrameId | null; level: number; onSelect: (id: AvatarFrameId | null) => void }) {
+  return (
+    <Section title="إطار الصورة">
+      <View style={styles.cosmeticGrid}>
+        <CosmeticOption label="بلا إطار" active={selected === null} lockedLevel={null} onPress={() => onSelect(null)}>
+          <View style={styles.framePreview} />
+        </CosmeticOption>
+        {AVATAR_FRAME_IDS.map((id) => {
+          const def = AVATAR_FRAMES[id];
+          const unlockLevel = cosmeticUnlockLevel("avatarFrame", id);
+          return (
+            <CosmeticOption key={id} label={def.label} active={selected === id} lockedLevel={level < unlockLevel ? unlockLevel : null} onPress={() => onSelect(id)}>
+              <View style={[styles.framePreview, { borderColor: def.color, backgroundColor: def.glow, borderWidth: 3 }]} />
+            </CosmeticOption>
+          );
+        })}
+      </View>
+      <Text style={styles.curveDescription}>يظهر الإطار حول صورتك في صفحة الحساب وبطاقة التقدّم الرئيسية.</Text>
+    </Section>
   );
 }
 
@@ -808,6 +897,13 @@ const styles = StyleSheet.create({
   themePackFace: { width: 16, height: 22, borderRadius: 3, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   themePackLabel: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   themePackLabelActive: { color: APP_COLORS.cream },
+  lockedOption: { opacity: 0.55 },
+  lockText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", writingDirection: "rtl", textAlign: "center" },
+  cosmeticGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8, justifyContent: "flex-start" },
+  cosmeticOption: { width: "30%", minHeight: 96, borderRadius: 12, padding: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", gap: 6 },
+  cosmeticOptionActive: { borderColor: APP_COLORS.gold },
+  cosmeticLabel: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
+  framePreview: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: "rgba(180,214,199,0.3)", backgroundColor: APP_COLORS.deepGreen },
   note: { backgroundColor: "rgba(227,179,65,0.13)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", borderRadius: 18, padding: 15, marginTop: 16 },
   noteTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   noteText: { color: APP_COLORS.mintPale, fontSize: 13, lineHeight: 20, textAlign: "right", marginTop: 5, writingDirection: "rtl" },

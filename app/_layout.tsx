@@ -8,6 +8,7 @@ import { Platform, StyleSheet } from "react-native";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { ProgressionProvider } from "@/lib/tarneeb/progression/progression-context";
 import { GameProvider } from "@/lib/tarneeb/game-context";
+import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
 import { RtcRoomProvider } from "@/lib/tarneeb/rtc-room-context";
 import { enableRTL } from "@/lib/rtl";
@@ -96,6 +97,7 @@ export default function RootLayout() {
         <ThemeProvider>
            <ProgressionProvider>
            <GameProvider>
+             <CosmeticsGuard />
              <RtcRoomProvider>
              <LocalRoomProvider>
 

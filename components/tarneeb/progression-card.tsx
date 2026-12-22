@@ -1,11 +1,14 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AvatarFrameRing } from "./avatar-frame-ring";
 
 export const PROGRESSION_CARD_HEIGHT = 76;
 
 export function ProgressionCard({ onOpenChallenges }: { onOpenChallenges: () => void }) {
+  const { settings } = useGame();
   const { state, level, daily } = useProgression();
   const ratio = level.xpForNext > 0 ? Math.min(1, Math.max(0, level.xpIntoLevel / level.xpForNext)) : 0;
   const completedCount = daily.filter((c) => c.completed).length;
@@ -19,9 +22,11 @@ export function ProgressionCard({ onOpenChallenges }: { onOpenChallenges: () => 
     >
       <View style={styles.topRow}>
         <View style={styles.levelGroup}>
-          <View style={styles.levelBadge}>
-            <Text style={styles.levelBadgeText}>{level.level}</Text>
-          </View>
+          <AvatarFrameRing frame={settings.avatarFrame} style={styles.levelBadgeRing}>
+            <View style={styles.levelBadge}>
+              <Text style={styles.levelBadgeText}>{level.level}</Text>
+            </View>
+          </AvatarFrameRing>
           <View style={styles.levelMeta}>
             <Text style={styles.levelTitle}>المستوى {level.level}</Text>
             <Text style={styles.xpText}>
@@ -82,6 +87,12 @@ const styles = StyleSheet.create({
     flexDirection: arabicRow(),
     alignItems: "center",
     gap: 9,
+  },
+  levelBadgeRing: {
+    padding: 2,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: "transparent",
   },
   levelBadge: {
     width: 34,

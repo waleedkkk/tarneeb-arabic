@@ -19,6 +19,9 @@ import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
 import { SectionCard, useReduceMotion } from "@/components/ui/section-card";
 import { useAccountController, type AccountController, type AccountPendingAction, type AccountSyncState } from "@/hooks/useAccountController";
 import { getUnlockedTitles, resolveDisplayTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
+import { useGame } from "@/lib/tarneeb/game-context";
+import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { AvatarFrameRing } from "@/components/tarneeb/avatar-frame-ring";
 import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievements";
 import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
@@ -45,7 +48,8 @@ export default function AccountScreen() {
   const choosePartner = () => scrollRef.current?.scrollTo({ y: Math.max(0, partnerSectionY - 16), animated: true });
   const { snapshot, loadState } = controller;
   const career = useMemo(() => summarizeCareer(snapshot.records), [snapshot.records]);
-  const titles = useMemo(() => getUnlockedTitles(career), [career]);
+  const progressionLevel = useProgression().level.level;
+  const titles = useMemo(() => getUnlockedTitles(career, progressionLevel), [career, progressionLevel]);
   const displayTitle = resolveDisplayTitle(titles, snapshot.profile?.titleKey ?? null);
   const badges = useMemo(() => evaluateAchievements(snapshot.records, snapshot.partners.length > 0), [snapshot.records, snapshot.partners.length]);
   const unlockedBadges = badges.filter((badge) => badge.unlocked).length;
@@ -120,14 +124,15 @@ function ProfileHero({ controller, career, titles, displayTitle, unlockedBadges,
   const profile = snapshot.profile;
   const reduceMotion = useReduceMotion();
   const maxGeneration = Math.max(...Object.values(snapshot.evolvedPersonas).map((record) => record?.generation ?? 0), ...snapshot.partners.map((partner) => partner.generation), 0);
+  const level = useProgression().level.level;
+  const avatarFrame = useGame().settings.avatarFrame;
   const nextTitle = titles.find((title) => !title.unlocked);
-  const titleProgress = nextTitle ? getTitleProgress(nextTitle.key, career) : 100;
-  const level = Math.min(9, 1 + Math.floor(career.totalRounds / 10));
+  const titleProgress = nextTitle ? getTitleProgress(nextTitle.key, career, level) : 100;
   return (
     <View style={styles.heroCard}>
       <View style={styles.heroGlow} />
       <View style={styles.profileLine}>
-        <View style={styles.avatarFrame}><Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.profileAvatar} /><View style={styles.avatarBadge}><Text style={styles.avatarBadgeText}>{level}</Text></View></View>
+        <AvatarFrameRing frame={avatarFrame} style={styles.avatarFrame}><Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.profileAvatar} /><View style={styles.avatarBadge}><Text style={styles.avatarBadgeText}>{level}</Text></View></AvatarFrameRing>
         <View style={styles.profileCopy}>
           <Text style={styles.profileName} numberOfLines={2}>{profile?.name ?? "لاعب طرنيب"}</Text>
           <View style={styles.titleRow}><TouchableOpacity accessibilityRole="button" accessibilityLabel="اختيار لقب اللاعب" onPress={() => setTitlePickerVisible(true)} style={styles.titlePill}><Text style={styles.titlePillText}>✦ {displayTitle.label}</Text></TouchableOpacity><View style={styles.localBadge}><Text style={styles.localBadgeText}>محلي</Text></View></View>
@@ -153,7 +158,11 @@ function ProfileHero({ controller, career, titles, displayTitle, unlockedBadges,
   );
 }
 
-function getTitleProgress(key: string, career: CareerSummary) {
+const LEVEL_TITLE_TARGETS: Record<string, number> = { rising: 2, "table-owner": 7, master: 15, sheikh: 30 };
+
+function getTitleProgress(key: string, career: CareerSummary, level: number) {
+  const levelTarget = LEVEL_TITLE_TARGETS[key];
+  if (levelTarget) return Math.min(100, Math.round((level / levelTarget) * 100));
   if (key === "risk-taker") return Math.min(100, Math.round((career.bestBidMade / 11) * 100));
   if (key === "accountant") return Math.min(100, Math.round((career.ownContractRate / 60) * Math.min(1, career.ownContractAttempts / 10) * 100));
   if (key === "sniper") return Math.min(100, Math.round((career.opponentBreaks / 5) * 100));
@@ -236,7 +245,7 @@ const styles = StyleSheet.create({
   heroCard: { overflow: "hidden", padding: 18, borderRadius: 26, backgroundColor: APP_COLORS.pine, borderWidth: 1, borderColor: "rgba(227,179,65,0.78)", shadowColor: APP_COLORS.gold, shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4, gap: 12 },
   heroGlow: { position: "absolute", width: 180, height: 180, borderRadius: 90, top: -100, left: -50, backgroundColor: "rgba(227,179,65,0.12)" },
   profileLine: { flexDirection: arabicRow(), alignItems: "center", gap: 12 },
-  avatarFrame: { padding: 2, borderRadius: 42, borderWidth: 2, borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.15)" },
+  avatarFrame: { padding: 2, borderRadius: 42, borderWidth: 2, borderColor: "rgba(255,248,231,0.28)", backgroundColor: "rgba(255,248,231,0.06)" },
   profileAvatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: APP_COLORS.deepGreen },
   avatarBadge: { position: "absolute", bottom: -2, left: -2, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold, borderWidth: 2, borderColor: APP_COLORS.pine },
   avatarBadgeText: { color: APP_COLORS.night, fontSize: 11, fontWeight: "900" },

@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { AiPersonaId, GameSettings, MatchState, RoundRecord } from "./types";
-import { THEME_PACKS, type ThemePackId } from "./themes";
+import { CARD_BACK_KEYS, THEME_PACKS, type ThemePackId } from "./themes";
+import { isAvatarFrameId } from "./progression/cosmetics";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
 
@@ -128,6 +129,11 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       : null;
     const opponentSelectionMode = parsed.opponentSelectionMode === "custom" ? "custom" : "random";
     const cardFaceColor = parsed.cardFaceColor === "white" ? "white" : "ivory";
+    /* الشكل فقط هنا؛ قفل المستوى يفرضه CosmeticsGuard بعد ترطيب التقدّم. */
+    const cardBackOverride = typeof parsed.cardBackOverride === "string" && (CARD_BACK_KEYS as readonly string[]).includes(parsed.cardBackOverride)
+      ? parsed.cardBackOverride
+      : null;
+    const avatarFrame = isAvatarFrameId(parsed.avatarFrame) ? parsed.avatarFrame : null;
     const cardPipSize = parsed.cardPipSize === "small" || parsed.cardPipSize === "large" ? parsed.cardPipSize : "medium";
     const cardEmblemSize = parsed.cardEmblemSize === "small" || parsed.cardEmblemSize === "large" ? parsed.cardEmblemSize : "medium";
     return {
@@ -155,6 +161,8 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       activePartnerId,
       opponentSelectionMode,
       cardFaceColor,
+      cardBackOverride,
+      avatarFrame,
       cardPipSize,
       cardEmblemSize,
     };

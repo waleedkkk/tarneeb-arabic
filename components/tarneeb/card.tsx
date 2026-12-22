@@ -128,7 +128,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
 });
 
 export const CardBack = memo(function CardBack({ compact = false, horizontal = false, pattern = "emerald", size = "seat" }: { compact?: boolean; horizontal?: boolean; pattern?: CardBackPattern; size?: "seat" | "card" }) {
-  const theme = CARD_BACK_THEMES[pattern];
+  const theme = CARD_BACK_THEMES[pattern] ?? CARD_BACK_THEMES.emerald;
   return (
     <View style={[
       styles.back,
@@ -201,7 +201,7 @@ export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern
 });
 
 function BackPattern({ pattern, colorStyle }: { pattern: CardBackPattern; colorStyle: object }) {
-  if (pattern === "navy") {
+  if (pattern === "navy" || pattern === "sadu") {
     return <View pointerEvents="none" style={styles.backPattern}>
       <View style={[styles.weaveLine, styles.weaveLineOne, colorStyle]} />
       <View style={[styles.weaveLine, styles.weaveLineTwo, colorStyle]} />
@@ -209,7 +209,7 @@ function BackPattern({ pattern, colorStyle }: { pattern: CardBackPattern; colorS
       <View style={[styles.weaveLine, styles.weaveLineFour, colorStyle]} />
     </View>;
   }
-  if (pattern === "emerald") {
+  if (pattern === "emerald" || pattern === "arabesque") {
     return <View pointerEvents="none" style={styles.backPattern}>
       <View style={[styles.rosette, styles.rosetteTopLeft, colorStyle]} />
       <View style={[styles.rosette, styles.rosetteTopRight, colorStyle]} />
@@ -318,6 +318,24 @@ const styles = StyleSheet.create({
   majestyMedallion: { backgroundColor: "#0F0F12", borderColor: "#E4CD8F" },
   majestyMedallionInner: { backgroundColor: "#26252C", borderColor: "#C9A84C" },
   majestyMark: { color: "#E4CD8F" },
+  arabesqueFrame: { backgroundColor: "#D9B65E", borderColor: "#0F4C4A" },
+  arabesqueInner: { backgroundColor: "#0F5E5A", borderColor: "#F2DFA6" },
+  arabesquePattern: { backgroundColor: "#D9B65E" },
+  arabesqueMedallion: { backgroundColor: "#0A403D", borderColor: "#F2DFA6" },
+  arabesqueMedallionInner: { backgroundColor: "#13706B", borderColor: "#D9B65E" },
+  arabesqueMark: { color: "#F7E9C0" },
+  saduFrame: { backgroundColor: "#F1E3C8", borderColor: "#1C1412" },
+  saduInner: { backgroundColor: "#8E1B1B", borderColor: "#F1E3C8" },
+  saduPattern: { backgroundColor: "#1C1412" },
+  saduMedallion: { backgroundColor: "#1C1412", borderColor: "#F1E3C8" },
+  saduMedallionInner: { backgroundColor: "#6F1414", borderColor: "#E9C46A" },
+  saduMark: { color: "#F1E3C8" },
+  palaceFrame: { backgroundColor: "#E9C46A", borderColor: "#3B1D4F" },
+  palaceInner: { backgroundColor: "#4A2463", borderColor: "#F6E3A1" },
+  palacePattern: { backgroundColor: "#E9C46A" },
+  palaceMedallion: { backgroundColor: "#2E1440", borderColor: "#F6E3A1" },
+  palaceMedallionInner: { backgroundColor: "#5E2F7D", borderColor: "#E9C46A" },
+  palaceMark: { color: "#FFF1C7" },
 });
 
 const CARD_BACK_THEMES = {
@@ -326,4 +344,7 @@ const CARD_BACK_THEMES = {
   emerald: { frame: styles.emeraldFrame, inner: styles.emeraldInner, pattern: styles.emeraldPattern, medallion: styles.emeraldMedallion, medallionInner: styles.emeraldMedallionInner, mark: styles.emeraldMark },
   walnut: { frame: styles.walnutFrame, inner: styles.walnutInner, pattern: styles.walnutPattern, medallion: styles.walnutMedallion, medallionInner: styles.walnutMedallionInner, mark: styles.walnutMark },
   majesty: { frame: styles.majestyFrame, inner: styles.majestyInner, pattern: styles.majestyPattern, medallion: styles.majestyMedallion, medallionInner: styles.majestyMedallionInner, mark: styles.majestyMark },
+  arabesque: { frame: styles.arabesqueFrame, inner: styles.arabesqueInner, pattern: styles.arabesquePattern, medallion: styles.arabesqueMedallion, medallionInner: styles.arabesqueMedallionInner, mark: styles.arabesqueMark },
+  sadu: { frame: styles.saduFrame, inner: styles.saduInner, pattern: styles.saduPattern, medallion: styles.saduMedallion, medallionInner: styles.saduMedallionInner, mark: styles.saduMark },
+  palace: { frame: styles.palaceFrame, inner: styles.palaceInner, pattern: styles.palacePattern, medallion: styles.palaceMedallion, medallionInner: styles.palaceMedallionInner, mark: styles.palaceMark },
 } as const;

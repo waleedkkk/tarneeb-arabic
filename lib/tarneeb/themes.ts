@@ -6,10 +6,10 @@
 
 import { APP_COLORS } from "./theme-tokens";
 
-export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty";
+export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty" | "desert" | "andalus";
 
 /** مفاتيح مجموعات أنماط ظهر البطاقة المتاحة — يطابق مفاتيح CARD_BACK_THEMES في components/tarneeb/card.tsx. */
-export const CARD_BACK_KEYS = ["royal", "navy", "emerald", "walnut", "majesty"] as const;
+export const CARD_BACK_KEYS = ["royal", "navy", "emerald", "walnut", "majesty", "arabesque", "sadu", "palace"] as const;
 export type CardBackKey = (typeof CARD_BACK_KEYS)[number];
 
 export interface CardFacePalette {
@@ -43,6 +43,8 @@ export interface ThemePack {
   cardBack: CardBackStyle;
   /** اللون المميز (أزرار/توهج الدور/توكيدات). */
   accent: string;
+  /** مكافأة التقدّم التي تفتح الحزمة (rewards.ts). غيابها = حزمة مجانية. */
+  rewardId?: string;
 }
 
 export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
@@ -86,7 +88,34 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     cardFace: { bg: "#FBF6E6", black: "#000000", red: "#C81E1E", rim: "#C9A84C" },
     cardBack: { key: "majesty" },
   },
+  desert: {
+    id: "desert",
+    label: "صحراء",
+    screen: "#3A2614",
+    table: "#8C6239",
+    border: "#E8C98A",
+    accent: "#E8B865",
+    cardFace: { bg: "#FBF1DC", black: "#000000", red: "#C81E1E" },
+    cardBack: { key: "arabesque" },
+    rewardId: "theme-desert",
+  },
+  andalus: {
+    id: "andalus",
+    label: "الأندلس",
+    screen: "#16232A",
+    table: "#2D5B57",
+    border: "#D9A35B",
+    accent: "#E0A458",
+    cardFace: { bg: "#FBF4E4", black: "#000000", red: "#C81E1E", rim: "#D9A35B" },
+    cardBack: { key: "sadu" },
+    rewardId: "theme-second",
+  },
 };
+
+/** ظهر الورق الفعلي: اختيار اللاعب إن وُجد، وإلا ظهر الحزمة. */
+export function effectiveCardBack(pack: ThemePack, override: CardBackKey | null | undefined): CardBackKey {
+  return override ?? pack.cardBack.key;
+}
 
 /** يعيد الحزمة المطلوبة، وعند معرّف غائب أو مجهول يعتمد `classic` دون أي تحطم. */
 export function getThemePack(id: string | null | undefined): ThemePack {
