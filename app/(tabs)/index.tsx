@@ -147,7 +147,7 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
     <>
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <View style={styles.homeAccentOne} /><View style={styles.homeAccentTwo} />
-      <View style={styles.homeContent}>
+      <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={styles.formScroll} contentContainerStyle={styles.homeContent}>
         {/* القسم العلوي: الشعار والسطر التعريفي */}
         <View style={styles.homeTop}>
           <View style={styles.homeUtilityRow}>
@@ -189,7 +189,7 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
           <TouchableOpacity activeOpacity={0.82} onPress={onLocal} style={styles.localMatchButton}><Text style={styles.localMatchButtonText}>لعب محلي عبر الشبكة</Text><Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text></TouchableOpacity>
           <Text style={styles.homeFootnote}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Text>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
     <ChallengesSheet visible={challengesVisible} onClose={() => setChallengesVisible(false)} />
     </>
@@ -620,7 +620,7 @@ const styles = StyleSheet.create({
   recoveryText: { color: APP_COLORS.cream, fontSize: 17, fontWeight: "700", writingDirection: "rtl" },
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   homeSafe: { flex: 1, backgroundColor: APP_COLORS.ink, overflow: "hidden", direction: "ltr" },
-  homeContent: { flex: 1, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 12, alignItems: "center", justifyContent: "space-between" },
+  homeContent: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 12, alignItems: "center", justifyContent: "space-between" },
   homeTop: { width: "100%", alignItems: "center" },
   homeUtilityRow: { width: "100%", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
   homeEyebrow: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },

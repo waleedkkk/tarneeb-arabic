@@ -1,7 +1,10 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { describe, expect, it } from "vitest";
 import { createHomeState } from "../lib/tarneeb/engine";
 import { stateForViewer } from "../lib/tarneeb/local-room-utils";
 import {
+  createMatchId,
   matchEventFromState,
   roundEventFromState,
 } from "../lib/tarneeb/progression/events";
@@ -165,5 +168,17 @@ describe("progression event adapters", () => {
       },
     });
     expect(roundEventFromState(noBidder, { key: "k", aiLevel: "مبتدئ", at: 1 })).toBeNull();
+  });
+
+  it("generates unique non-default matchIds and wires them into START_MATCH and START_NETWORK_MATCH", () => {
+    const id1 = createMatchId();
+    const id2 = createMatchId();
+    expect(id1).not.toBe("match-home");
+    expect(id2).not.toBe("match-home");
+    expect(id1).not.toBe(id2);
+
+    const gameContext = readFileSync(join(process.cwd(), "lib/tarneeb/game-context.tsx"), "utf8");
+    expect(gameContext).toMatch(/case "START_MATCH":[\s\S]*?createHomeState\(\{[\s\S]*?matchId:\s*createMatchId\(\)/);
+    expect(gameContext).toMatch(/case "START_NETWORK_MATCH":[\s\S]*?createHomeState\(\{[\s\S]*?matchId:\s*createMatchId\(\)/);
   });
 });

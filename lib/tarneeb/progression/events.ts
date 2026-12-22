@@ -1,6 +1,13 @@
 import type { AiLevel, MatchState } from "../types";
 import type { MatchEvent, ProgressionMode, RoundEvent } from "./types";
 
+let matchIdSeq = 0;
+
+export function createMatchId(prefix = "match"): string {
+  matchIdSeq += 1;
+  return `${prefix}-${Date.now()}-${matchIdSeq}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function resolveModeAndLevel(state: MatchState, aiLevel: AiLevel): { mode: ProgressionMode; aiLevel: AiLevel | null } {
   const hasOtherHuman = state.matchMode === "localRoom" && state.players.some((player) => player.seat !== 0 && player.isHuman);
   if (hasOtherHuman) {

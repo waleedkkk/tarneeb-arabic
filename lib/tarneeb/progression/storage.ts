@@ -21,12 +21,22 @@ function nonNegativeInt(value: unknown): number {
     : 0;
 }
 
+function isValidCalendarDay(key: string): boolean {
+  if (!DAY_KEY_RE.test(key)) return false;
+  const [y, m, d] = key.split("-").map(Number);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
 function optionalDayKey(value: unknown): string | null {
-  return typeof value === "string" && DAY_KEY_RE.test(value) ? value : null;
+  return typeof value === "string" && isValidCalendarDay(value) ? value : null;
 }
 
 function optionalWeekKey(value: unknown): string | null {
-  return typeof value === "string" && WEEK_KEY_RE.test(value) ? value : null;
+  return typeof value === "string" && WEEK_KEY_RE.test(value) && isValidCalendarDay(value.slice(2))
+    ? value
+    : null;
 }
 
 function normalizeChallengeProgress(raw: unknown): ChallengeProgress | null {

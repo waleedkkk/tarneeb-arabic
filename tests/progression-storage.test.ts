@@ -114,4 +114,26 @@ describe("progression local storage and normalization", () => {
     expect(normalized?.day).toBeNull();
     expect(normalized?.week).toBeNull();
   });
+
+  it("rejects impossible calendar dates such as 2026-02-31 and 2026-99-99", () => {
+    const normalized = normalizeProgression({
+      schemaVersion: 1,
+      totalXp: 50,
+      lastActiveDay: "2026-02-31",
+      freezeWeek: "W-2026-99-99",
+      day: {
+        key: "2026-02-31",
+        xp: 10,
+        challenges: [{ id: "play-3", progress: 1, completed: false }],
+      },
+      week: {
+        key: "W-2026-02-31",
+        challenge: { id: "w-win-3", progress: 1, completed: false },
+      },
+    });
+    expect(normalized?.lastActiveDay).toBeNull();
+    expect(normalized?.freezeWeek).toBeNull();
+    expect(normalized?.day).toBeNull();
+    expect(normalized?.week).toBeNull();
+  });
 });

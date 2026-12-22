@@ -18,7 +18,7 @@ import { useGameSounds } from "./use-game-sounds";
 import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
 import { networkPartnerId, partnerSeat } from "./local-room-plan";
 import { cancelTrainingSimulation, runTrainingSimulation } from "./training-executor";
-import { matchEventFromState, roundEventFromState } from "./progression/events";
+import { createMatchId, matchEventFromState, roundEventFromState } from "./progression/events";
 import { useProgression } from "./progression/progression-context";
 
 type Action =
@@ -44,7 +44,7 @@ interface TurnTimerState {
 function reducer(state: MatchState, action: Action): MatchState {
   switch (action.type) {
     case "START_MATCH":
-      return createRound(createHomeState({ targetScore: action.targetScore }), true, action.personas);
+      return createRound(createHomeState({ targetScore: action.targetScore, matchId: createMatchId() }), true, action.personas);
     case "BID":
       return submitBid(state, action.playerId, action.bid);
     case "TRUMP":
@@ -56,7 +56,7 @@ function reducer(state: MatchState, action: Action): MatchState {
     case "NEXT_ROUND":
       return createRound(state, false, action.personas);
     case "START_NETWORK_MATCH":
-      return createNetworkRound(createHomeState({ targetScore: action.targetScore }), action.playerConfig, true);
+      return createNetworkRound(createHomeState({ targetScore: action.targetScore, matchId: createMatchId() }), action.playerConfig, true);
     case "NEXT_NETWORK_ROUND": {
       // تُحفَظ الشخصيات كما هي — بما فيها الشركاء المخصصون المسجلون على
       // المضيف — فالتضييق للثابتة فقط كان يُسقط الشريك المخصص من الجولة الثانية.

@@ -25,6 +25,8 @@ describe("progression UI contracts", () => {
     expect(index).toContain("LevelUpModal");
     expect(index).toContain('justifyContent: "space-between"');
     expect(index).toContain("homeFooter");
+    expect(index).toContain("bounces={false}");
+    expect(index).toMatch(/homeContent:\s*\{[^}]*flexGrow:\s*1/);
   });
 
   it("exposes expected Arabic labels and accessibility labels on ProgressionCard and sheet/modal", () => {
