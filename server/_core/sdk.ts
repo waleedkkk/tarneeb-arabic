@@ -6,7 +6,7 @@ import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
-import { ENV } from "./env";
+import { ENV, validateSessionSecret } from "./env";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -71,13 +71,18 @@ const createOAuthHttpClient = (): AxiosInstance =>
     timeout: AXIOS_TIMEOUT_MS,
   });
 
-class SDKServer {
+export class SDKServer {
   private readonly client: AxiosInstance;
   private readonly oauthService: OAuthService;
+  private readonly getCookieSecret: () => string;
 
-  constructor(client: AxiosInstance = createOAuthHttpClient()) {
+  constructor(
+    client: AxiosInstance = createOAuthHttpClient(),
+    getCookieSecret: () => string = () => ENV.cookieSecret,
+  ) {
     this.client = client;
     this.oauthService = new OAuthService(this.client);
+    this.getCookieSecret = getCookieSecret;
   }
 
   private deriveLoginMethod(
@@ -136,8 +141,11 @@ class SDKServer {
   }
 
   private getSessionSecret() {
-    const secret = ENV.cookieSecret;
-    return new TextEncoder().encode(secret);
+    const result = validateSessionSecret(this.getCookieSecret());
+    if (!result.ok) {
+      throw new Error(result.reason);
+    }
+    return result.key;
   }
 
   /**
@@ -186,9 +194,14 @@ class SDKServer {
       return null;
     }
 
+    const secretValidation = validateSessionSecret(this.getCookieSecret());
+    if (!secretValidation.ok) {
+      console.warn("[Auth] Invalid JWT secret configuration:", secretValidation.reason);
+      return null;
+    }
+
     try {
-      const secretKey = this.getSessionSecret();
-      const { payload } = await jwtVerify(cookieValue, secretKey, {
+      const { payload } = await jwtVerify(cookieValue, secretValidation.key, {
         algorithms: ["HS256"],
       });
       const { openId, appId, name } = payload as Record<string, unknown>;

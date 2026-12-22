@@ -17,7 +17,7 @@ import { createHttpRateLimiter } from "../game/http-rate-limit";
 import { handleResolveByCode } from "../game/short-code-http";
 import { sdk } from "./sdk";
 import { createCorsMiddleware, parseCorsAllowedOrigins } from "./cors";
-import { ENV } from "./env";
+import { assertServerSecurityConfig, ENV } from "./env";
 import { buildPublicWssUrl } from "./public-url";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -51,12 +51,13 @@ const rtcCodeResolveAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 
 const rtcRoomCreateAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
 
 async function startServer() {
+  assertServerSecurityConfig(ENV);
   const app = express();
   const trustedProxyCidrs = ENV.trustedProxyCidrs.split(",").map((value: string) => value.trim()).filter(Boolean);
   app.set("trust proxy", trustedProxyCidrs.length > 0 ? trustedProxyCidrs : false);
   const server = createServer(app);
 
-  const _wsTransport = new WsTransport(server, roomManager, matchManager, "/ws");
+  const _wsTransport = new WsTransport(server, roomManager, matchManager, "/ws", { trustedProxyCidrs });
   const _rtcSignalingServer = new RtcSignalingServer(server);
   const _lanRoomGateway = new LanRoomGateway(server, { store: lanRoomStore });
 

@@ -11,3 +11,30 @@ export const ENV = {
   trustedProxyCidrs: process.env.TRUST_PROXY_CIDRS ?? "",
   publicServerUrl: process.env.PUBLIC_SERVER_URL ?? "",
 };
+
+export const MIN_SESSION_SECRET_BYTES = 32;
+
+export function validateSessionSecret(
+  secret: string,
+): { ok: true; key: Uint8Array } | { ok: false; reason: string } {
+  if (!secret || secret.trim().length === 0) {
+    return { ok: false, reason: "JWT_SECRET is not configured" };
+  }
+  if (Buffer.byteLength(secret, "utf8") < MIN_SESSION_SECRET_BYTES) {
+    return { ok: false, reason: `JWT_SECRET must be at least ${MIN_SESSION_SECRET_BYTES} bytes for HS256` };
+  }
+  return { ok: true, key: new TextEncoder().encode(secret) };
+}
+
+export function assertServerSecurityConfig(env: Pick<typeof ENV, "oAuthServerUrl" | "cookieSecret"> = ENV): void {
+  const hasOAuth = env.oAuthServerUrl.trim().length > 0;
+  const hasSecret = env.cookieSecret.trim().length > 0;
+  if (hasOAuth || hasSecret) {
+    const validation = validateSessionSecret(env.cookieSecret);
+    if (!validation.ok) {
+      throw new Error(validation.reason);
+    }
+    return;
+  }
+  console.warn("[Auth] JWT_SECRET is not configured; authenticated endpoints are disabled.");
+}

@@ -16,12 +16,17 @@ import type { Duplex } from "stream";
 import { RoomManager } from "./room-manager";
 import { MatchManager } from "./match-manager";
 import { WsRateLimiter, type RateLimiterOptions } from "./ws-rate-limiter";
+import { resolveClientIp } from "../_core/client-ip";
 import {
   normalizeClientMessage,
   PROTOCOL_VERSION,
 } from "../../lib/tarneeb/network-protocol";
 import type { ServerMessage } from "../../lib/tarneeb/network-protocol";
 import type { Seat } from "../../lib/tarneeb/types";
+
+export interface WsTransportOptions extends RateLimiterOptions {
+  trustedProxyCidrs?: readonly string[];
+}
 
 // ────────────────────────────────────────────────────────────────────────────
 // Types
@@ -67,6 +72,7 @@ export class WsTransport {
   private readonly upgradeHandler: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
   private readonly rooms: RoomManager;
   private readonly matches: MatchManager;
+  private readonly trustedProxyCidrs: readonly string[];
 
   /** Maps socketId → SocketMeta */
   private readonly meta = new Map<string, SocketMeta>();
@@ -87,8 +93,10 @@ export class WsTransport {
     rooms: RoomManager,
     matches: MatchManager,
     path = "/ws",
-    rateLimiterOptions?: RateLimiterOptions,
+    options?: WsTransportOptions,
   ) {
+    const { trustedProxyCidrs = [], ...rateLimiterOptions } = options ?? {};
+    this.trustedProxyCidrs = trustedProxyCidrs;
     this.rateLimiter = new WsRateLimiter({ windowMs: 1_000, maxMessages: 30, ...rateLimiterOptions });
     this.rooms = rooms;
     this.matches = matches;
@@ -112,7 +120,12 @@ export class WsTransport {
 
   private onConnection(ws: WebSocket, req: IncomingMessage): void {
     const socketId = nextSocketId();
-    const m: SocketMeta = { socketId, state: "new", ip: req.socket.remoteAddress ?? "unknown", isAlive: true };
+    const m: SocketMeta = {
+      socketId,
+      state: "new",
+      ip: resolveClientIp(req, this.trustedProxyCidrs),
+      isAlive: true,
+    };
     this.meta.set(socketId, m);
     this.sockets.set(socketId, ws);
 
