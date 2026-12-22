@@ -107,6 +107,7 @@ jobs:
 
       - name: Monitor dispatched run
         env:
+          GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.find-run.outputs.run_id }}
           REPOSITORY: ${{ github.repository }}
         shell: bash

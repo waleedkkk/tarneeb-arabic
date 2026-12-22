@@ -6,7 +6,7 @@ on:
     types: [created]
 jobs:
   opencode:
-    if: contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode')
+    if: (contains(github.event.comment.body, '/oc') || contains(github.event.comment.body, '/opencode')) && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     permissions:
       id-token: write
