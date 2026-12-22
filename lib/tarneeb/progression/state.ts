@@ -5,6 +5,7 @@ import {
   progressDelta,
   type ChallengeProgress,
 } from "./challenges";
+import { isAvatarFrameUnlocked, type AvatarFrameId } from "./cosmetics";
 import { rewardsUnlockedBetween, type RewardDef } from "./rewards";
 import {
   applyActiveDay,
@@ -32,6 +33,7 @@ export interface ProgressionState extends StreakState {
   countedRoundKeys: string[];
   countedMatchIds: string[];
   bests: PersonalBests;
+  avatarFrame: AvatarFrameId | null;
 }
 
 export type GainKind = "round" | "match" | "challenge" | "streak";
@@ -76,6 +78,7 @@ export function createInitialProgression(): ProgressionState {
       currentRoundWinStreak: 0,
       mostXpInDay: 0,
     },
+    avatarFrame: null,
   };
 }
 
@@ -299,5 +302,129 @@ export function seedFromLegacy(
     ...s,
     totalXp: s.totalXp + seedXp,
     seededAt: now,
+  };
+}
+
+function mergeChallengeEntry(a: ChallengeProgress, b: ChallengeProgress): ChallengeProgress {
+  const def = getChallenge(a.id);
+  const rawProgress = Math.max(a.progress, b.progress);
+  const progress = def ? Math.min(def.target, rawProgress) : rawProgress;
+  const completed = def ? progress >= def.target : a.completed || b.completed;
+  return { id: a.id, progress, completed };
+}
+
+function mergeTailUnion(primary: string[], secondary: string[], maxLen: number): string[] {
+  const primaryTail: string[] = [];
+  const primarySet = new Set<string>();
+  for (let i = primary.length - 1; i >= 0; i--) {
+    const key = primary[i];
+    if (!primarySet.has(key)) {
+      primarySet.add(key);
+      primaryTail.push(key);
+    }
+  }
+  primaryTail.reverse();
+  const secondaryUnique: string[] = [];
+  const seen = new Set(primarySet);
+  for (const key of secondary) {
+    if (!seen.has(key)) {
+      seen.add(key);
+      secondaryUnique.push(key);
+    }
+  }
+  return [...secondaryUnique, ...primaryTail].slice(-maxLen);
+}
+
+function pickPrimarySide(local: ProgressionState, remote: ProgressionState): { primary: ProgressionState; secondary: ProgressionState; sameActiveDay: boolean } {
+  if (local.lastActiveDay !== null && remote.lastActiveDay !== null) {
+    const diff = daysBetween(local.lastActiveDay, remote.lastActiveDay);
+    if (diff > 0) return { primary: remote, secondary: local, sameActiveDay: false };
+    if (diff < 0) return { primary: local, secondary: remote, sameActiveDay: false };
+    return remote.totalXp > local.totalXp
+      ? { primary: remote, secondary: local, sameActiveDay: true }
+      : { primary: local, secondary: remote, sameActiveDay: true };
+  }
+  if (remote.lastActiveDay !== null && local.lastActiveDay === null) {
+    return { primary: remote, secondary: local, sameActiveDay: false };
+  }
+  if (local.lastActiveDay !== null && remote.lastActiveDay === null) {
+    return { primary: local, secondary: remote, sameActiveDay: false };
+  }
+  return remote.totalXp > local.totalXp
+    ? { primary: remote, secondary: local, sameActiveDay: false }
+    : { primary: local, secondary: remote, sameActiveDay: false };
+}
+
+function mergeDay(primary: ProgressionState, secondary: ProgressionState): ProgressionState["day"] {
+  if (!primary.day) return secondary.day ? { key: secondary.day.key, xp: secondary.day.xp, challenges: secondary.day.challenges.map((c) => ({ ...c })) } : null;
+  if (!secondary.day) return { key: primary.day.key, xp: primary.day.xp, challenges: primary.day.challenges.map((c) => ({ ...c })) };
+  const diff = daysBetween(primary.day.key, secondary.day.key);
+  if (diff > 0) return { key: secondary.day.key, xp: secondary.day.xp, challenges: secondary.day.challenges.map((c) => ({ ...c })) };
+  if (diff < 0) return { key: primary.day.key, xp: primary.day.xp, challenges: primary.day.challenges.map((c) => ({ ...c })) };
+  const byId = new Map<string, ChallengeProgress>();
+  for (const entry of primary.day.challenges) {
+    byId.set(entry.id, { ...entry });
+  }
+  for (const entry of secondary.day.challenges) {
+    const existing = byId.get(entry.id);
+    byId.set(entry.id, existing ? mergeChallengeEntry(existing, entry) : { ...entry });
+  }
+  return {
+    key: primary.day.key,
+    xp: Math.max(primary.day.xp, secondary.day.xp),
+    challenges: Array.from(byId.values()),
+  };
+}
+
+function mergeWeek(primary: ProgressionState, secondary: ProgressionState): ProgressionState["week"] {
+  if (!primary.week) return secondary.week ? { key: secondary.week.key, challenge: { ...secondary.week.challenge } } : null;
+  if (!secondary.week) return { key: primary.week.key, challenge: { ...primary.week.challenge } };
+  const diff = daysBetween(primary.week.key.slice(2), secondary.week.key.slice(2));
+  if (diff > 0) return { key: secondary.week.key, challenge: { ...secondary.week.challenge } };
+  if (diff < 0) return { key: primary.week.key, challenge: { ...primary.week.challenge } };
+  if (primary.week.challenge.id === secondary.week.challenge.id) {
+    return {
+      key: primary.week.key,
+      challenge: mergeChallengeEntry(primary.week.challenge, secondary.week.challenge),
+    };
+  }
+  return { key: primary.week.key, challenge: { ...primary.week.challenge } };
+}
+
+export function mergeProgression(local: ProgressionState, remote: ProgressionState): ProgressionState {
+  const { primary, secondary, sameActiveDay } = pickPrimarySide(local, remote);
+  const totalXp = Math.max(local.totalXp, remote.totalXp);
+  const mergedLevel = levelFromXp(totalXp).level;
+  const streak = sameActiveDay ? Math.max(local.streak, remote.streak) : primary.streak;
+  const bestStreak = Math.max(local.bestStreak, remote.bestStreak, streak);
+  const freezeWeek = sameActiveDay ? (primary.freezeWeek ?? secondary.freezeWeek) : primary.freezeWeek;
+  const seededAt =
+    local.seededAt !== null && remote.seededAt !== null
+      ? Math.min(local.seededAt, remote.seededAt)
+      : (local.seededAt ?? remote.seededAt);
+  const avatarFrame =
+    primary.avatarFrame && isAvatarFrameUnlocked(primary.avatarFrame, mergedLevel)
+      ? primary.avatarFrame
+      : null;
+
+  return {
+    schemaVersion: 1,
+    totalXp,
+    seededAt,
+    lastActiveDay: primary.lastActiveDay,
+    streak,
+    bestStreak,
+    freezeWeek,
+    day: mergeDay(primary, secondary),
+    week: mergeWeek(primary, secondary),
+    countedRoundKeys: mergeTailUnion(primary.countedRoundKeys, secondary.countedRoundKeys, MAX_COUNTED_ROUND_KEYS),
+    countedMatchIds: mergeTailUnion(primary.countedMatchIds, secondary.countedMatchIds, MAX_COUNTED_MATCH_IDS),
+    bests: {
+      bestBidMade: Math.max(local.bests.bestBidMade, remote.bests.bestBidMade),
+      bestRoundWinStreak: Math.max(local.bests.bestRoundWinStreak, remote.bests.bestRoundWinStreak),
+      currentRoundWinStreak: primary.bests.currentRoundWinStreak,
+      mostXpInDay: Math.max(local.bests.mostXpInDay, remote.bests.mostXpInDay),
+    },
+    avatarFrame,
   };
 }

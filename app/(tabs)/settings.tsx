@@ -751,11 +751,11 @@ function DataResetSection() {
   return (
     <Section title="تصفير البيانات">
       <Text style={styles.curveDescription}>
-         يحذف المباراة والإعدادات والإحصاءات وتطور الشخصيات والتشخيص وذاكرة الأسلوب وسجل الشراكة والشركاء المخصصين من هذا الجهاز. لا يحذف الحساب أو البيانات السحابية.
+         يحذف المباراة والإعدادات والإحصاءات والتقدّم وتطور الشخصيات والتشخيص وذاكرة الأسلوب وسجل الشراكة والشركاء المخصصين من هذا الجهاز. لا يحذف الحساب أو البيانات السحابية.
       </Text>
       {confirming ? (
         <>
-          <Text style={styles.curveDescription}>متأكد؟ سيُحذف كل شيء نهائيًا ولا يمكن التراجع.</Text>
+          <Text style={styles.curveDescription}>متأكد؟ سيُحذف كل شيء من هذا الجهاز ولا يمكن التراجع. إذا كنت مسجّل الدخول، سيعود تقدّم حسابك من السيرفر عند الدخول.</Text>
           <View style={diagnosticStyles.actions}>
             <DiagnosticAction label="إلغاء" onPress={() => setConfirming(false)} />
             <DiagnosticAction label="تأكيد التصفير" destructive onPress={executeReset} />

@@ -57,3 +57,16 @@ export const customPartners = mysqlTable("custom_partners", {
 
 export type CustomPartner = typeof customPartners.$inferSelect;
 export type InsertCustomPartner = typeof customPartners.$inferInsert;
+
+/**
+ * حالة تقدّم لاعب طرنيب (XP، سلسلة أيام، تحديات، إطار الصورة) — صف واحد لكل مستخدم.
+ */
+export const playerProgress = mysqlTable("player_progress", {
+  userId: int("userId").notNull().primaryKey(),
+  data: text("data").notNull(),
+  totalXp: int("totalXp").default(0).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PlayerProgress = typeof playerProgress.$inferSelect;
+export type InsertPlayerProgress = typeof playerProgress.$inferInsert;

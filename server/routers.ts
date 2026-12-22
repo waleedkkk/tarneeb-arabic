@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { COOKIE_NAME } from "../shared/const.js";
 import { PersonaGenomeSchema } from "../lib/tarneeb/network-protocol";
+import { MAX_PROGRESS_BYTES, ProgressionStateSchema } from "../lib/tarneeb/progression/schema";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -35,6 +36,28 @@ export const appRouter = router({
     saveProfile: protectedProcedure
       .input(z.object({ name: z.string().min(1).max(30), avatarKey: z.string().min(1).max(64) }))
       .mutation(({ ctx, input }) => db.upsertPlayerProfile({ userId: ctx.user.id, ...input })),
+    getProgress: protectedProcedure.query(({ ctx }) => db.getPlayerProgress(ctx.user.id)),
+    saveProgress: protectedProcedure
+      .input(z.object({ data: z.string().min(2).max(MAX_PROGRESS_BYTES) }))
+      .mutation(async ({ ctx, input }) => {
+        if (Buffer.byteLength(input.data, "utf8") > MAX_PROGRESS_BYTES) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Progress payload exceeds maximum size" });
+        }
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(input.data);
+        } catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid progress JSON" });
+        }
+        const validated = ProgressionStateSchema.safeParse(parsed);
+        if (!validated.success) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid progress payload" });
+        }
+        const totalXp = validated.data.totalXp;
+        const data = JSON.stringify(validated.data);
+        await db.upsertPlayerProgress({ userId: ctx.user.id, data, totalXp });
+        return { ok: true, totalXp } as const;
+      }),
     listCustomPartners: protectedProcedure.query(({ ctx }) => db.getCustomPartners(ctx.user.id)),
     deleteCustomPartner: protectedProcedure
       .input(z.object({ id: z.string().min(1).max(36) }))

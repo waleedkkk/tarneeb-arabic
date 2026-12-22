@@ -7,10 +7,15 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import {
   createSyncTransport,
   pullAccountData,
+  pullProgressFromCloud,
   pushPartnerDeletionToCloud,
   pushPartnerToCloud,
   pushProfileToCloud,
 } from "@/lib/tarneeb/account-sync";
+import { isAvatarFrameUnlocked } from "@/lib/tarneeb/progression/cosmetics";
+import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { loadProgression } from "@/lib/tarneeb/progression/storage";
+import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { recordDiagnostic } from "@/lib/tarneeb/diagnostics";
 import {
   AI_PERSONAS,
@@ -84,6 +89,9 @@ const EMPTY_SNAPSHOT: AccountSnapshot = {
 
 export function useAccountController(): AccountController {
   const { settings, updateSettings } = useGame();
+  const { mergeRemote: mergeRemoteProgression } = useProgression();
+  const avatarFrameRef = useRef(settings.avatarFrame);
+  avatarFrameRef.current = settings.avatarFrame;
   const [snapshot, setSnapshot] = useState<AccountSnapshot>(EMPTY_SNAPSHOT);
   const [loadState, setLoadState] = useState<AccountLoadState>("loading");
   const [syncState, setSyncState] = useState<AccountSyncState>("idle");
@@ -138,16 +146,33 @@ export function useAccountController(): AccountController {
     }
     setSyncState("syncing");
     try {
-      const { pulled } = await pullAccountData({
-        sessionToken,
-        allowCookieAuth: Platform.OS === "web",
-        transport,
-        loadProfile: loadPlayerProfile,
-        loadPartners: loadCustomPartners,
-        saveProfile: savePlayerProfile,
-        savePartners: saveCustomPartners,
-      });
+      const [{ pulled }, progressPull] = await Promise.all([
+        pullAccountData({
+          sessionToken,
+          allowCookieAuth: Platform.OS === "web",
+          transport,
+          loadProfile: loadPlayerProfile,
+          loadPartners: loadCustomPartners,
+          saveProfile: savePlayerProfile,
+          savePartners: saveCustomPartners,
+        }),
+        pullProgressFromCloud({
+          sessionToken,
+          allowCookieAuth: Platform.OS === "web",
+          transport,
+          loadProgression,
+          applyMerged: mergeRemoteProgression,
+        }),
+      ]);
       if (requestId !== requestRef.current) return;
+      if (progressPull.pulled && progressPull.state) {
+        const mergedFrame = progressPull.state.avatarFrame;
+        const mergedLevel = levelFromXp(progressPull.state.totalXp).level;
+        const allowed = mergedFrame === null || isAvatarFrameUnlocked(mergedFrame, mergedLevel);
+        if (allowed && mergedFrame !== avatarFrameRef.current) {
+          updateSettings({ avatarFrame: mergedFrame });
+        }
+      }
       if (!pulled) {
         setSyncState("error");
         return;
@@ -169,7 +194,7 @@ export function useAccountController(): AccountController {
     } catch {
       if (requestId === requestRef.current) setSyncState("error");
     }
-  }, [settings.activePartnerId, transport, updateSettings]);
+  }, [mergeRemoteProgression, settings.activePartnerId, transport, updateSettings]);
 
   const setActivePartner = useCallback((partnerId: string | null) => {
     updateSettings({ activePartnerId: partnerId });

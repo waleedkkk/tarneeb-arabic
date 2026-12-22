@@ -1,9 +1,11 @@
+import type { AvatarFrameId } from "./cosmetics";
 import type { RewardDef } from "./rewards";
 import {
   applyMatch,
   applyRound,
   createInitialProgression,
   ensureDay,
+  mergeProgression,
   type Gain,
   type ProgressionResult,
   type ProgressionState,
@@ -21,6 +23,11 @@ export interface ProgressionSnapshot {
   hydrated: boolean;
   state: ProgressionState;
   celebration: Celebration | null;
+}
+
+export interface ProgressionPushEvent {
+  reason: "match" | "levelUp" | "frame" | "reset";
+  state: ProgressionState;
 }
 
 type PendingEvent =
@@ -72,11 +79,19 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
   let pending: PendingEvent[] = [];
   let queue: Promise<void> = Promise.resolve();
   const listeners = new Set<(next: ProgressionSnapshot) => void>();
+  const pushListeners = new Set<(event: ProgressionPushEvent) => void>();
 
   const emit = () => {
     if (disposed) return;
     for (const listener of listeners) {
       listener(snapshot);
+    }
+  };
+
+  const emitPush = (event: ProgressionPushEvent) => {
+    if (disposed) return;
+    for (const listener of pushListeners) {
+      listener(event);
     }
   };
 
@@ -94,6 +109,11 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
           celebration: mergeCelebration(snapshot.celebration, res),
         };
         emit();
+        if (item.kind === "match") {
+          emitPush({ reason: "match", state: res.state });
+        } else if (res.leveledUpTo !== null) {
+          emitPush({ reason: "levelUp", state: res.state });
+        }
         if (disposed || epoch !== capturedEpoch) return;
         await deps.save(res.state);
       })
@@ -141,6 +161,47 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     enqueue({ kind: "match", event });
   };
 
+  const applyMerged = (remote: ProgressionState): Promise<ProgressionState> => {
+    const capturedEpoch = epoch;
+    let mergedResult = snapshot.state;
+    const task = queue
+      .then(async () => {
+        if (disposed || epoch !== capturedEpoch) return;
+        const merged = ensureDay(mergeProgression(snapshot.state, remote), now());
+        mergedResult = merged;
+        snapshot = {
+          ...snapshot,
+          state: merged,
+        };
+        emit();
+        if (disposed || epoch !== capturedEpoch) return;
+        await deps.save(merged);
+      })
+      .catch(() => {
+        // نحافظ على استمرارية الطابور حتى لو تعذر الحفظ.
+      });
+    queue = task;
+    return task.then(() => mergedResult);
+  };
+
+  const setAvatarFrame = (frame: AvatarFrameId | null) => {
+    const capturedEpoch = epoch;
+    queue = queue
+      .then(async () => {
+        if (disposed || epoch !== capturedEpoch) return;
+        if (snapshot.state.avatarFrame === frame) return;
+        const nextState: ProgressionState = { ...snapshot.state, avatarFrame: frame };
+        snapshot = { ...snapshot, state: nextState };
+        emit();
+        emitPush({ reason: "frame", state: nextState });
+        if (disposed || epoch !== capturedEpoch) return;
+        await deps.save(nextState);
+      })
+      .catch(() => {
+        // نحافظ على استمرارية الطابور حتى لو تعذر الحفظ.
+      });
+  };
+
   const dismissCelebration = () => {
     if (!snapshot.celebration) return;
     snapshot = { ...snapshot, celebration: null };
@@ -161,6 +222,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
       celebration: null,
     };
     emit();
+    emitPush({ reason: "reset", state: snapshot.state });
   };
 
   const flush = async (): Promise<void> => {
@@ -174,17 +236,28 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     };
   };
 
+  const subscribePush = (listener: (event: ProgressionPushEvent) => void) => {
+    pushListeners.add(listener);
+    return () => {
+      pushListeners.delete(listener);
+    };
+  };
+
   const dispose = () => {
     disposed = true;
     listeners.clear();
+    pushListeners.clear();
   };
 
   return {
     getSnapshot: () => snapshot,
     subscribe,
+    subscribePush,
     hydrate,
     recordRound,
     recordMatch,
+    applyMerged,
+    setAvatarFrame,
     dismissCelebration,
     reset,
     flush,
