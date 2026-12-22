@@ -18,9 +18,10 @@ import { AccountManagementSection } from "@/components/account/account-managemen
 import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
 import { SectionCard, useReduceMotion } from "@/components/ui/section-card";
 import { useAccountController, type AccountController, type AccountPendingAction, type AccountSyncState } from "@/hooks/useAccountController";
-import { getUnlockedTitles, resolveDisplayTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
+import { getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { AvatarFrameRing } from "@/components/tarneeb/avatar-frame-ring";
 import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievements";
 import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
@@ -49,7 +50,8 @@ export default function AccountScreen() {
   const { snapshot, loadState } = controller;
   const career = useMemo(() => summarizeCareer(snapshot.records), [snapshot.records]);
   const progressionLevel = useProgression().level.level;
-  const titles = useMemo(() => getUnlockedTitles(career, progressionLevel), [career, progressionLevel]);
+  const campaignCompleted = useCampaign().isCompleted;
+  const titles = useMemo(() => withCampaignTitle(getUnlockedTitles(career, progressionLevel), campaignCompleted), [career, progressionLevel, campaignCompleted]);
   const displayTitle = resolveDisplayTitle(titles, snapshot.profile?.titleKey ?? null);
   const badges = useMemo(() => evaluateAchievements(snapshot.records, snapshot.partners.length > 0), [snapshot.records, snapshot.partners.length]);
   const unlockedBadges = badges.filter((badge) => badge.unlocked).length;

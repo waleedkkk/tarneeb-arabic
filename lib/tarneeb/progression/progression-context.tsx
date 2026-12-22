@@ -24,6 +24,7 @@ export interface ProgressionContextValue {
   weekly: (ChallengeProgress & { def: ChallengeDef }) | null;
   recordRound: (e: RoundEvent) => void;
   recordMatch: (e: MatchEvent) => void;
+  grantBonusXp: (xp: number, label: string, at?: number) => void;
   mergeRemote: (remote: ProgressionState) => Promise<ProgressionState>;
   setAvatarFrame: (frame: AvatarFrameId | null) => void;
   subscribePush: (listener: (event: ProgressionPushEvent) => void) => () => void;
@@ -76,6 +77,10 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     controller.recordMatch(event);
   }, [controller]);
 
+  const grantBonusXp = useCallback((xp: number, label: string, at?: number) => {
+    controller.grantBonusXp(xp, label, at);
+  }, [controller]);
+
   const mergeRemote = useCallback((remote: ProgressionState) => {
     return controller.applyMerged(remote);
   }, [controller]);
@@ -123,13 +128,14 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     weekly,
     recordRound,
     recordMatch,
+    grantBonusXp,
     mergeRemote,
     setAvatarFrame,
     subscribePush,
     celebration: snap.celebration,
     dismissCelebration,
     reset,
-  }), [snap, level, daily, weekly, recordRound, recordMatch, mergeRemote, setAvatarFrame, subscribePush, dismissCelebration, reset]);
+  }), [snap, level, daily, weekly, recordRound, recordMatch, grantBonusXp, mergeRemote, setAvatarFrame, subscribePush, dismissCelebration, reset]);
 
   return <ProgressionContext.Provider value={value}>{children}</ProgressionContext.Provider>;
 }

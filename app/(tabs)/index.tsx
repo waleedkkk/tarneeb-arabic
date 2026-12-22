@@ -24,7 +24,10 @@ import { formatScoreChange } from "@/lib/tarneeb/score-display";
 import { FINAL_TRICK_ADVANCE_MS, STANDARD_TRICK_ADVANCE_MS, isFinalTrickCompleted } from "@/lib/tarneeb/trick-advance";
 import { ProgressionCard } from "@/components/tarneeb/progression-card";
 import { ChallengesSheet } from "@/components/tarneeb/challenges-sheet";
+import { CampaignSheet } from "@/components/tarneeb/campaign-sheet";
 import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
+import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
+import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 
@@ -34,6 +37,7 @@ export default function GameScreen() {
   const rtc = useRtcRoom();
   const { state } = game;
   const [roomSheetVisible, setRoomSheetVisible] = useState(false);
+  const [campaignVisible, setCampaignVisible] = useState(false);
   const navigation = useNavigation();
   const screenInsets = useSafeAreaInsets();
   // شاشات اللعب (مزايدة/حكم/طاولة/نتائج) تخفي شريط التبويب بالكامل عبر
@@ -90,10 +94,43 @@ export default function GameScreen() {
   if (isNetworkMatch && room.status === "error" && !rtc.isActive) return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
   if (isNetworkMatch && rtc.role !== null && rtc.status === "error") return <ConnectionLostScreen message={rtc.error ?? "تعذر متابعة غرفة WebRTC."} onReturn={() => { void rtc.leaveRtcRoom().finally(() => game.exitMatch()); }} />;
   if (!hasPlayableSeats) return <StateRecoveryScreen />;
-  if (state.phase === "home") return <><Home onStart={game.startMatch} onLocal={() => setRoomSheetVisible(true)} /><LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} /></>;
+  if (state.phase === "home") {
+    return (
+      <>
+        <Home
+          onStart={game.startMatch}
+          onLocal={() => setRoomSheetVisible(true)}
+          onCampaign={() => setCampaignVisible(true)}
+        />
+        <LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} />
+        <CampaignSheet
+          visible={campaignVisible}
+          onClose={() => setCampaignVisible(false)}
+          onStartStage={(stageId) => {
+            setCampaignVisible(false);
+            game.startCampaignMatch(stageId);
+          }}
+        />
+      </>
+    );
+  }
   if (state.phase === "bidding") return <Bidding />;
   if (state.phase === "trump") return <TrumpSelection />;
-  if (state.phase === "roundResult") return <RoundResult />;
+  if (state.phase === "roundResult") {
+    return (
+      <>
+        <RoundResult onOpenCampaign={() => setCampaignVisible(true)} />
+        <CampaignSheet
+          visible={campaignVisible}
+          onClose={() => setCampaignVisible(false)}
+          onStartStage={(stageId) => {
+            setCampaignVisible(false);
+            game.startCampaignMatch(stageId);
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
@@ -138,8 +175,9 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
   return isAdvancing ? "تبدأ اللطش التالية…" : "تبدأ اللطش التالية تلقائيًا…";
 }
 
-function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }) {
+function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: () => void; onCampaign: () => void }) {
   const router = useRouter();
+  const { summary: campaignSummary } = useCampaign();
   const { height } = useWindowDimensions();
   const [challengesVisible, setChallengesVisible] = useState(false);
   const logoSize = Math.min(220, Math.max(164, Math.round(height * 0.275)));
@@ -186,7 +224,30 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
         {/* القسم السفلي: الإجراءات مثبتة أسفل الشاشة */}
         <View style={styles.homeFooter}>
           <PrimaryButton label="ابدأ مباراة جديدة" onPress={onStart} large />
-          <TouchableOpacity activeOpacity={0.82} onPress={onLocal} style={styles.localMatchButton}><Text style={styles.localMatchButtonText}>لعب محلي عبر الشبكة</Text><Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text></TouchableOpacity>
+          <View style={styles.secondaryActionRow}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="فتح رحلة المجلس طور الحملة"
+              activeOpacity={0.82}
+              onPress={onCampaign}
+              style={[styles.localMatchButton, styles.secondaryActionCard, styles.campaignButton]}
+            >
+              <Text style={styles.localMatchButtonText}>🏆 رحلة المجلس</Text>
+              <Text style={styles.localMatchButtonHint}>
+                {campaignSummary.clearedStages}/{campaignSummary.totalStages} · ★ {campaignSummary.totalStars}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="لعب محلي عبر الشبكة"
+              activeOpacity={0.82}
+              onPress={onLocal}
+              style={[styles.localMatchButton, styles.secondaryActionCard]}
+            >
+              <Text style={styles.localMatchButtonText}>لعب محلي</Text>
+              <Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text>
+            </TouchableOpacity>
+          </View>
           <Text style={styles.homeFootnote}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Text>
         </View>
       </ScrollView>
@@ -220,6 +281,7 @@ function MatchActions() {
     close();
     if (rtcIsRoomMatch) rtc.startRtcMatch();
     else if (isRoomMatch) room.startRoomMatch();
+    else if (game.activeCampaignStageId) game.startCampaignMatch(game.activeCampaignStageId);
     else game.startMatch();
   };
   const exit = () => {
@@ -471,12 +533,17 @@ function TrumpSelection() {
   );
 }
 
-function RoundResult() {
+function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   const game = useGame();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const { state } = game;
   const summary = state.roundSummary!;
+  const activeStage = game.activeCampaignStageId ? getCampaignStage(game.activeCampaignStageId) : null;
+  const nextStage = activeStage ? getNextCampaignStage(activeStage.id) : null;
+  const campaignOutcome = activeStage && game.lastCampaignOutcome?.stageId === activeStage.id
+    ? game.lastCampaignOutcome
+    : null;
   const matchWinner = state.scores[0] >= state.targetScore ? "فريقك" : state.scores[1] >= state.targetScore ? "الفريق المنافس" : null;
   const outcome = determineRoundOutcome({
     bidderTeam: summary.bidderTeam,
@@ -494,6 +561,7 @@ function RoundResult() {
   const restart = () => {
     if (rtcIsRoomMatch) rtc.startRtcMatch();
     else if (isRoomMatch) room.startRoomMatch();
+    else if (activeStage) game.startCampaignMatch(activeStage.id);
     else game.startMatch();
   };
   const exit = () => {
@@ -511,6 +579,13 @@ function RoundResult() {
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView style={styles.formScroll} contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>
+        {activeStage && (
+          <View style={styles.campaignStagePill}>
+            <Text style={styles.campaignStagePillText}>
+              {activeStage.boss ? "👑 " : "🏆 "}رحلة المجلس · المرحلة {activeStage.index}: {activeStage.title}
+            </Text>
+          </View>
+        )}
         <Text style={styles.kicker}>نهاية الجولة {state.round}</Text>
         <View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose]}>
           <Text style={styles.resultBadgeIcon}>{outcome.badge}</Text>
@@ -518,11 +593,46 @@ function RoundResult() {
         </View>
         <Text style={styles.pageTitle}>{outcome.title}</Text>
         <Text style={styles.pageSubtitle}>{outcome.subtitle}</Text>
+        {matchWinner && campaignOutcome && (
+          <View style={[styles.campaignOutcomeCard, campaignOutcome.won && styles.campaignOutcomeCardWin]}>
+            <Text style={styles.campaignStarsDisplay}>
+              {"★".repeat(campaignOutcome.starsEarned)}{"☆".repeat(3 - campaignOutcome.starsEarned)}
+            </Text>
+            <Text style={styles.campaignOutcomeTitle}>
+              {campaignOutcome.completedCampaignNow
+                ? "🏆 أتممت رحلة المجلس وفتحت لقب «بطل المجلس»!"
+                : campaignOutcome.won
+                  ? campaignOutcome.unlockedNextStageId
+                    ? "تم فتح المرحلة التالية في رحلة المجلس!"
+                    : "انتصار رائع في هذه المرحلة!"
+                  : "حاول مجددًا لتجاوز هذه المرحلة"}
+            </Text>
+            {campaignOutcome.xpAwarded > 0 && (
+              <Text style={styles.campaignXpBadge}>+{campaignOutcome.xpAwarded} XP مكافأة المرحلة</Text>
+            )}
+          </View>
+        )}
         <View style={[styles.finalScore, outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose]}><ScoreBlock label="فريقك" score={state.scores[0]} change={summary.scoreChange[0]} /><View style={styles.scoreDivider} /><ScoreBlock label="الخصم" score={state.scores[1]} change={summary.scoreChange[1]} /></View>
         <View style={styles.roundLogRow}><MatchLogButton /></View>
+        {matchWinner && activeStage && campaignOutcome?.won && nextStage && (
+          <View style={styles.campaignNextRow}>
+            <PrimaryButton label={`المرحلة التالية: ${nextStage.title}`} onPress={() => game.startCampaignMatch(nextStage.id)} large />
+          </View>
+        )}
+        {matchWinner && activeStage && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="فتح خريطة رحلة المجلس"
+            activeOpacity={0.82}
+            onPress={onOpenCampaign}
+            style={styles.campaignMapButton}
+          >
+            <Text style={styles.campaignMapButtonText}>خريطة رحلة المجلس</Text>
+          </TouchableOpacity>
+        )}
         {!matchWinner && (isRoomMatch && (rtcIsRoomMatch ? rtc.role !== "host" : room.role !== "host") ? <Text style={styles.collectionWait}>بانتظار المضيف للمتابعة</Text> : <PrimaryButton label="الجولة التالية" onPress={rtcIsRoomMatch ? rtc.requestNextRound : isRoomMatch ? room.requestNextRound : game.nextRound} />)}
         <View style={styles.roundShortcutRow}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة اللعب مباشرة" activeOpacity={0.82} disabled={!canRestart} onPress={restart} style={[styles.roundShortcut, styles.roundShortcutReplay, !canRestart && styles.roundShortcutDisabled]}><Text style={styles.roundShortcutIcon}>↻</Text><View><Text style={styles.roundShortcutTitle}>إعادة اللعب</Text><Text style={styles.roundShortcutHint}>{canRestart ? "مباراة جديدة فورًا" : "للمضيف فقط"}</Text></View></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة اللعب مباشرة" activeOpacity={0.82} disabled={!canRestart} onPress={restart} style={[styles.roundShortcut, styles.roundShortcutReplay, !canRestart && styles.roundShortcutDisabled]}><Text style={styles.roundShortcutIcon}>↻</Text><View><Text style={styles.roundShortcutTitle}>إعادة اللعب</Text><Text style={styles.roundShortcutHint}>{canRestart ? (activeStage ? "إعادة هذه المرحلة" : "مباراة جديدة فورًا") : "للمضيف فقط"}</Text></View></TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="خروج سريع من المباراة" activeOpacity={0.82} onPress={() => setExitConfirmationVisible(true)} style={[styles.roundShortcut, styles.roundShortcutExit]}><Text style={styles.roundShortcutIcon}>⌂</Text><View><Text style={styles.roundShortcutTitle}>خروج سريع</Text><Text style={styles.roundShortcutHint}>العودة للرئيسية</Text></View></TouchableOpacity>
         </View>
         <DevTranscriptGate />
@@ -777,6 +887,19 @@ const styles = StyleSheet.create({
   exitText: { color: APP_COLORS.mint, fontSize: 14, writingDirection: "rtl" },
   collectionWait: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", marginBottom: 18, writingDirection: "rtl" },
   localMatchButton: { width: "100%", marginTop: 12, minHeight: 58, borderRadius: 17, borderWidth: 1, borderColor: "rgba(227,179,65,0.8)", backgroundColor: "rgba(255,248,231,0.08)", alignItems: "center", justifyContent: "center" },
+  secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 10 },
+  secondaryActionCard: { flex: 1, width: undefined, marginTop: 0, paddingHorizontal: 8 },
+  campaignButton: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: APP_COLORS.gold },
+  campaignStagePill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 10 },
+  campaignStagePillText: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl", textAlign: "center" },
+  campaignOutcomeCard: { width: "100%", maxWidth: 340, borderRadius: 18, padding: 14, marginTop: 14, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", alignItems: "center", gap: 6 },
+  campaignOutcomeCardWin: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.65)" },
+  campaignStarsDisplay: { color: APP_COLORS.gold, fontSize: 28, letterSpacing: 4, fontWeight: "900" },
+  campaignOutcomeTitle: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
+  campaignXpBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
+  campaignNextRow: { width: "100%", maxWidth: 360, marginBottom: 10 },
+  campaignMapButton: { minHeight: 42, paddingHorizontal: 18, borderRadius: 13, borderWidth: 1, borderColor: "rgba(227,179,65,0.6)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  campaignMapButtonText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
   localMatchButtonText: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", writingDirection: "rtl" },
   localMatchButtonHint: { color: APP_COLORS.mint, fontSize: 11, marginTop: 3, writingDirection: "rtl" },
   connectionKicker: { color: APP_COLORS.gold, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },

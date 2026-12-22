@@ -1,6 +1,7 @@
 import type { AvatarFrameId } from "./cosmetics";
 import type { RewardDef } from "./rewards";
 import {
+  applyBonusXp,
   applyMatch,
   applyRound,
   createInitialProgression,
@@ -32,7 +33,8 @@ export interface ProgressionPushEvent {
 
 type PendingEvent =
   | { kind: "round"; event: RoundEvent }
-  | { kind: "match"; event: MatchEvent };
+  | { kind: "match"; event: MatchEvent }
+  | { kind: "bonus"; xp: number; label: string; at: number };
 
 export interface ProgressionControllerDeps {
   load: () => Promise<ProgressionState | null>;
@@ -101,7 +103,11 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
       .then(async () => {
         if (disposed || epoch !== capturedEpoch) return;
         const current = snapshot.state;
-        const res = item.kind === "round" ? applyRound(current, item.event) : applyMatch(current, item.event);
+        const res = item.kind === "round"
+          ? applyRound(current, item.event)
+          : item.kind === "match"
+            ? applyMatch(current, item.event)
+            : applyBonusXp(current, { xp: item.xp, label: item.label, at: item.at });
         if (res.state === current) return;
         snapshot = {
           ...snapshot,
@@ -109,7 +115,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
           celebration: mergeCelebration(snapshot.celebration, res),
         };
         emit();
-        if (item.kind === "match") {
+        if (item.kind === "match" || item.kind === "bonus") {
           emitPush({ reason: "match", state: res.state });
         } else if (res.leveledUpTo !== null) {
           emitPush({ reason: "levelUp", state: res.state });
@@ -159,6 +165,15 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
       return;
     }
     enqueue({ kind: "match", event });
+  };
+
+  const grantBonusXp = (xp: number, label: string, at?: number) => {
+    const item: PendingEvent = { kind: "bonus", xp, label, at: at ?? now().getTime() };
+    if (!snapshot.hydrated) {
+      pending.push(item);
+      return;
+    }
+    enqueue(item);
   };
 
   const applyMerged = (remote: ProgressionState): Promise<ProgressionState> => {
@@ -256,6 +271,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     hydrate,
     recordRound,
     recordMatch,
+    grantBonusXp,
     applyMerged,
     setAvatarFrame,
     dismissCelebration,
