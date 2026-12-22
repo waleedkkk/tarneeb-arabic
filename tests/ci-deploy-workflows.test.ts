@@ -198,6 +198,26 @@ describe("GitHub Actions workflow security and gating contracts", () => {
     expect(deployVps).toContain("docker compose logs --tail 80 tarneeb-app </dev/null");
   });
 
+  it("disables COMPOSE_BAKE before docker compose commands in VPS deploy jobs", () => {
+    const ciWorkflow = readWorkflow("ci.yml");
+    const fastDeployWorkflow = readWorkflow("fast-deploy.yml");
+    const targets = [
+      { label: "ci.yml deploy-vps", section: extractJobBlock(ciWorkflow, "deploy-vps") },
+      { label: "ci.yml fast-deploy-vps", section: extractJobBlock(ciWorkflow, "fast-deploy-vps") },
+      { label: "fast-deploy.yml fast-deploy", section: extractJobBlock(fastDeployWorkflow, "fast-deploy") },
+    ];
+
+    for (const { label, section } of targets) {
+      expect(section, label).not.toBe("");
+      const bakeMatch = section.match(/^\s*export COMPOSE_BAKE=false$/m);
+      expect(bakeMatch, `${label} should export COMPOSE_BAKE=false`).not.toBeNull();
+      const bakeIndex = bakeMatch?.index ?? -1;
+      const composeIndex = section.indexOf("docker compose");
+      expect(composeIndex, `${label} should invoke docker compose`).toBeGreaterThan(-1);
+      expect(bakeIndex, `${label} should export COMPOSE_BAKE=false before docker compose`).toBeLessThan(composeIndex);
+    }
+  });
+
   it("restricts opencode.yml to OWNER, MEMBER, or COLLABORATOR author associations", () => {
     const workflow = readWorkflow("opencode.yml");
     const job = extractJobBlock(workflow, "opencode");
