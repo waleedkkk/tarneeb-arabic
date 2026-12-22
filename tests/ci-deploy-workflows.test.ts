@@ -218,6 +218,28 @@ describe("GitHub Actions workflow security and gating contracts", () => {
     }
   });
 
+  it("builds image before replacing any unmanaged tarneeb-app container in deploy-vps", () => {
+    const ciWorkflow = readWorkflow("ci.yml");
+    const deployVps = extractJobBlock(ciWorkflow, "deploy-vps");
+
+    expect(deployVps).not.toBe("");
+    const buildCmd = "docker compose build tarneeb-app </dev/null";
+    const rmCmd = 'docker rm -f "$existing_id" </dev/null';
+    const upCmd = "docker compose up -d --no-build --force-recreate tarneeb-app </dev/null";
+
+    const buildIndex = deployVps.indexOf(buildCmd);
+    const rmIndex = deployVps.indexOf(rmCmd);
+    const upIndex = deployVps.indexOf(upCmd);
+
+    expect(buildIndex, "deploy-vps should build image separately").toBeGreaterThan(-1);
+    expect(rmIndex, "deploy-vps should remove unmanaged existing container").toBeGreaterThan(-1);
+    expect(upIndex, "deploy-vps should run compose up --no-build").toBeGreaterThan(-1);
+    expect(buildIndex).toBeLessThan(rmIndex);
+    expect(rmIndex).toBeLessThan(upIndex);
+    expect(deployVps).toContain('[[ -n "$existing_id" ]] && [[ "$existing_id" != "$compose_id" ]]');
+    expect(deployVps).not.toContain(".Config.Env");
+  });
+
   it("restricts opencode.yml to OWNER, MEMBER, or COLLABORATOR author associations", () => {
     const workflow = readWorkflow("opencode.yml");
     const job = extractJobBlock(workflow, "opencode");
