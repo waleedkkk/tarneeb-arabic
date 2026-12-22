@@ -18,6 +18,8 @@ import { useGameSounds } from "./use-game-sounds";
 import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
 import { networkPartnerId, partnerSeat } from "./local-room-plan";
 import { cancelTrainingSimulation, runTrainingSimulation } from "./training-executor";
+import { matchEventFromState, roundEventFromState } from "./progression/events";
+import { useProgression } from "./progression/progression-context";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -136,6 +138,7 @@ function isEvolutionIdlePhase(state: MatchState): boolean {
 }
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
+  const { recordRound, recordMatch, reset: resetProgression } = useProgression();
   const [state, dispatch] = useReducer(reducer, undefined, createHomeState);
   const [settings, setSettings] = useReducer(
     (current: GameSettings, patch: Partial<GameSettings>) => ({ ...current, ...patch }),
@@ -212,8 +215,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (!state.roundSummary || state.bidding.highestBidder === null || !state.bidding.trumpSuit) return;
 
     const recordKey = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
+    const eventAt = Date.now();
+    const recordProgressionEvents = () => {
+      const roundEvent = roundEventFromState(state, { key: recordKey, aiLevel: settings.aiLevel, at: eventAt });
+      if (roundEvent) recordRound(roundEvent);
+      const matchEvent = matchEventFromState(state, { aiLevel: settings.aiLevel, at: eventAt });
+      if (matchEvent) recordMatch(matchEvent);
+    };
     const customPartnerId = customPartnerUsedByState(state, settings.activePartnerId);
     if (state.matchMode === "localRoom") {
+      recordProgressionEvents();
       if (customPartnerId && customTrainingRoundRef.current !== recordKey) {
         customTrainingRoundRef.current = recordKey;
         void (async () => {
@@ -236,9 +247,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       tricksTeam1: state.roundSummary.roundTricks[1],
       scoreChange0: state.roundSummary.scoreChange[0],
       scoreChange1: state.roundSummary.scoreChange[1],
-      timestamp: Date.now(),
+      timestamp: eventAt,
     };
     recordedRoundKey.current = recordKey;
+    recordProgressionEvents();
 
     // تسجيل كيمياء الشراكة مع الشريك الحالي (مقعد 2)
     const partnerId = state.players[2]?.personaId;
@@ -260,7 +272,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       await flushPlayStyleMemory();
       drainEvolutionQueueRef.current();
     })();
-  }, [hydrated, settings.activePartnerId, state]);
+  }, [hydrated, recordMatch, recordRound, settings.activePartnerId, settings.aiLevel, state]);
 
   const ensureEvoShadow = useCallback(async (round: number, matchId: string): Promise<PersonaGenome | null> => {
     const key = `${matchId}:${round}`;
@@ -538,6 +550,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       persistencePausedRef.current = false;
       throw error;
     }
+    await resetProgression();
     clearPersonaGenomeOverrides();
     clearCustomPersonas();
     clearPendingPlayStyleDecisions();
@@ -554,7 +567,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => {
       persistencePausedRef.current = false;
     }, 0);
-  }, []);
+  }, [resetProgression]);
 
   useEffect(() => {
     const hasAiOpponent = state.matchMode === "solo" && state.players.some((player) => !player.isHuman);

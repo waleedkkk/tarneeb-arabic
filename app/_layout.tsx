@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Platform, StyleSheet } from "react-native";
 import { ThemeProvider } from "@/lib/theme-provider";
+import { ProgressionProvider } from "@/lib/tarneeb/progression/progression-context";
 import { GameProvider } from "@/lib/tarneeb/game-context";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
 import { RtcRoomProvider } from "@/lib/tarneeb/rtc-room-context";
@@ -93,6 +94,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.gestureRoot}>
       <DiagnosticErrorBoundary><SafeAreaProvider>
         <ThemeProvider>
+           <ProgressionProvider>
            <GameProvider>
              <RtcRoomProvider>
              <LocalRoomProvider>
@@ -104,6 +106,7 @@ export default function RootLayout() {
              </LocalRoomProvider>
              </RtcRoomProvider>
            </GameProvider>
+           </ProgressionProvider>
 
         </ThemeProvider>
       </SafeAreaProvider></DiagnosticErrorBoundary>
