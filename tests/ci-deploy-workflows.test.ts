@@ -172,6 +172,32 @@ describe("GitHub Actions workflow security and gating contracts", () => {
     }
   });
 
+  it("prevents docker compose run from consuming SSH heredoc stdin across deploy jobs", () => {
+    const ciWorkflow = readWorkflow("ci.yml");
+    const fastDeployWorkflow = readWorkflow("fast-deploy.yml");
+    const targets = [
+      { label: "ci.yml deploy-vps", section: extractJobBlock(ciWorkflow, "deploy-vps") },
+      { label: "ci.yml fast-deploy-vps", section: extractJobBlock(ciWorkflow, "fast-deploy-vps") },
+      { label: "fast-deploy.yml fast-deploy", section: extractJobBlock(fastDeployWorkflow, "fast-deploy") },
+    ];
+
+    for (const { label, section } of targets) {
+      expect(section, label).not.toBe("");
+      expect(section, label).not.toMatch(/docker compose run --rm\b/);
+      const runLines = section.split(/\r?\n/).filter((line) => line.includes("docker compose run"));
+      expect(runLines.length, `${label} should contain docker compose run`).toBeGreaterThan(0);
+      for (const line of runLines) {
+        expect(line, `${label}: ${line}`).toMatch(/docker compose run -T --rm\b/);
+        expect(line, `${label}: ${line}`).toContain("</dev/null");
+      }
+      expect(section, label).toMatch(/^\s*deploy\(\)\s*\{$/m);
+      expect(section, label).toMatch(/^\s*deploy\s+<\/dev\/null$/m);
+    }
+
+    const deployVps = extractJobBlock(ciWorkflow, "deploy-vps");
+    expect(deployVps).toContain("docker compose logs --tail 80 tarneeb-app </dev/null");
+  });
+
   it("restricts opencode.yml to OWNER, MEMBER, or COLLABORATOR author associations", () => {
     const workflow = readWorkflow("opencode.yml");
     const job = extractJobBlock(workflow, "opencode");
