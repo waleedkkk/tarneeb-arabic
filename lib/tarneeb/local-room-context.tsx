@@ -862,7 +862,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       const player = game.state.players[virtualTurn.seat];
       const secureSession = secureSessionRef.current;
       if (virtualTurn.kind === "bid") {
-        const bid = chooseAiBid(player.hand, game.state.bidding.highestBid, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
+        const bid = chooseAiBid(player.hand, game.state.bidding.highestBid, game.settings.aiLevel, game.settings.aiStyle, player.personaId, {
+          seat: virtualTurn.seat,
+          highestBidder: game.state.bidding.highestBidder,
+        });
         if (secureSession) secureSession.sendIntent(randomToken(8), { type: "bid", bid });
         else game.submitNetworkBid(virtualTurn.seat, bid);
         return;

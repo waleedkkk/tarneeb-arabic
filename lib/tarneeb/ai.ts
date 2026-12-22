@@ -35,10 +35,6 @@ export function aiSuitStrength(hand: Card[], suit: Suit): number {
   return cards.length * 1.15 + highPoints + lengthBonus;
 }
 
-function styleOffset(style: AiStyle) {
-  return style === "مبادر" ? 0.65 : style === "حذر" ? -0.6 : 0;
-}
-
 /**
  * مهلة دور البوت قبل تنفيذ قراره المحسوب — إيقاع مقصود ليرى اللاعب
  * اللعب، لا زمن تفكير. الخبير يتأنى أكثر والمبتدئ أسرع، والرمي أسرع
@@ -56,36 +52,146 @@ export function aiTurnDelayMs(
   return Math.round(base * factor);
 }
 
-/** يعيد تقديرًا مُقيَّدًا من 7 إلى 13 قبل مقارنته بالطلب الحالي. */
-export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, personaOverride?: AiPersona): number {
-  const persona = personaOverride ?? getAiPersona(personaId);
-  const suitScores = SUITS.map((suit) => aiSuitStrength(hand, suit));
-  const strongestSuit = Math.max(...suitScores);
-  const outsideControls = hand
-    .filter((card) => card.rank >= 13)
-    .reduce((total, card) => total + (card.rank === 14 ? 0.45 : 0.25), 0);
-  const skillOffset = level === "خبير" ? 0.35 : level === "مبتدئ" ? -0.55 : 0;
-  const contractConfidence = persona.contractSuccessBias ?? 0.5;
-  const raw = 6 + Math.floor((strongestSuit + outsideControls + styleOffset(style) + skillOffset + persona.bidBias + (contractConfidence - 0.5) * 1.2) / 3.7);
-  return Math.max(7, Math.min(13, raw));
+/** يقدّر عدد اللمم المتوقعة من اليد وحدها إذا كان `suit` هو الطرنيب (من اليد الخاصة فقط). */
+function evaluateTrumpSuitTricks(hand: Card[], suit: Suit): number {
+  const trumpCards = cardsOfSuit(hand, suit);
+  const len = trumpCards.length;
+  const hasRank = (cards: Card[], rank: number) => cards.some((card) => card.rank === rank);
+
+  let trumpTricks = 0;
+  if (hasRank(trumpCards, 14)) trumpTricks += 1.0;
+  if (hasRank(trumpCards, 13)) trumpTricks += len >= 2 ? 0.85 : 0.25;
+  if (hasRank(trumpCards, 12)) trumpTricks += len >= 3 ? 0.6 : len === 2 ? 0.2 : 0;
+  if (hasRank(trumpCards, 11)) trumpTricks += len >= 4 ? 0.35 : 0;
+  if (hasRank(trumpCards, 10)) trumpTricks += len >= 5 ? 0.15 : 0;
+
+  // طول الطرنيب يمنح لمم سيطرة وتقطيع بعد استنزاف طرنيب الخصوم
+  if (len === 4) trumpTricks += 0.85;
+  else if (len === 5) trumpTricks += 1.8;
+  else if (len === 6) trumpTricks += 2.8;
+  else if (len >= 7) trumpTricks += 2.8 + (len - 6) * 0.95;
+
+  let sideWinners = 0;
+  let ruffBonus = 0;
+  const isFullBiddingHand = hand.length >= 11;
+
+  for (const otherSuit of SUITS) {
+    if (otherSuit === suit) continue;
+    const otherCards = cardsOfSuit(hand, otherSuit);
+    const otherLen = otherCards.length;
+    const hasAce = hasRank(otherCards, 14);
+    const hasKing = hasRank(otherCards, 13);
+    if (hasAce) sideWinners += 0.95;
+    if (hasKing) sideWinners += otherLen >= 2 ? 0.55 : 0.12;
+    if (hasRank(otherCards, 12) && otherLen >= 3 && (hasAce || hasKing)) sideWinners += 0.3;
+
+    // قيمة التقطيع للألوان القصيرة (فراغ أو ورقة واحدة) في اليد الكاملة فقط مع طرنيب كافٍ
+    if (isFullBiddingHand && len >= 4) {
+      if (otherLen === 0) ruffBonus += 0.65;
+      else if (otherLen === 1 && !hasAce) ruffBonus += 0.3;
+    }
+  }
+
+  const cappedRuff = Math.min(ruffBonus, Math.max(0, len - 3) * 0.55);
+  return trumpTricks + sideWinners + cappedRuff;
 }
 
-function chooseAiBidImpl(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, adaptiveProfile?: AdaptiveProfile, personaOverride?: AiPersona): number | null {
+/** يعيد تقديرًا مستمرًا غير مقصوص لعدد اللمم المتوقع للفريق (تُستخدم لاتخاذ قرار التمرير أو المزايدة). */
+function estimateRawBidTricks(
+  hand: Card[],
+  level: AiLevel,
+  style: AiStyle,
+  personaId?: AiPersonaId | string,
+  personaOverride?: AiPersona,
+): { rawTricks: number; bestSuitLength: number; aceCount: number } {
+  const persona = personaOverride ?? getAiPersona(personaId);
+  const bestOwnTricks = Math.max(...SUITS.map((suit) => evaluateTrumpSuitTricks(hand, suit)));
+  const bestSuitLength = Math.max(...SUITS.map((suit) => cardsOfSuit(hand, suit).length));
+  const aceCount = hand.filter((card) => card.rank === 14).length;
+
+  // مساهمة الشريك تتناسب مع ثلث ما تبقى من اللمم الـ 13 (لا تتجاوز حدود الرزمة)
+  const partnerTricks = Math.max(0.5, (13 - Math.min(13, bestOwnTricks)) * 0.33);
+  const skillOffset = level === "خبير" ? 0.15 : level === "مبتدئ" ? -0.25 : 0;
+  const styleMod = style === "مبادر" ? 0.32 : style === "حذر" ? -0.32 : 0;
+  const contractConfidence = persona.contractSuccessBias ?? 0.5;
+  const personaMod = persona.bidBias * 0.42 + (contractConfidence - 0.5) * 0.45;
+
+  return {
+    rawTricks: bestOwnTricks + partnerTricks + skillOffset + styleMod + personaMod,
+    bestSuitLength,
+    aceCount,
+  };
+}
+
+/** يعيد تقديرًا مُقيَّدًا من 7 إلى 13 قبل مقارنته بالطلب الحالي. */
+export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, personaOverride?: AiPersona): number {
+  const { rawTricks } = estimateRawBidTricks(hand, level, style, personaId, personaOverride);
+  return Math.max(7, Math.min(13, Math.floor(rawTricks + 0.15)));
+}
+
+function chooseAiBidImpl(
+  hand: Card[],
+  highestBid: number | null,
+  level: AiLevel,
+  style: AiStyle,
+  personaId?: AiPersonaId | string,
+  adaptiveProfile?: AdaptiveProfile,
+  personaOverride?: AiPersona,
+  seat?: Seat,
+  highestBidder?: Seat | null,
+): number | null {
   const adjustment = getAdaptiveAdjustments(adaptiveProfile).bidAggression;
-  const estimate = Math.max(7, Math.min(13, estimateAiBid(hand, level, style, personaId, personaOverride) + Math.round(adjustment * 3)));
-  if (highestBid === null) {
-    // المبتدئ يفضّل عدم فتح مزايدة من يد ضعيفة؛ الخصم الخبير يثق بتقديره عندما تكون اليد متماسكة.
-    const openThreshold = level === "مبتدئ" ? 8 : 7;
-    return estimate >= openThreshold ? estimate : null;
+  const { rawTricks: baseRawTricks, bestSuitLength, aceCount } = estimateRawBidTricks(
+    hand,
+    level,
+    style,
+    personaId,
+    personaOverride,
+  );
+  const rawTricks = baseRawTricks + adjustment * 1.5;
+  const maxBid = Math.max(7, Math.min(13, Math.floor(rawTricks + 0.15)));
+
+  // تجنّب المزايدة فوق الشريك عندما يحمل الشريك أعلى طلب (معلومة ظاهرة للجميع)
+  const partnerHoldsBid = seat !== undefined
+    && highestBidder !== undefined
+    && highestBidder !== null
+    && teamOf(highestBidder) === teamOf(seat);
+  if (partnerHoldsBid && highestBid !== null) {
+    const slamTakeover = maxBid >= highestBid + 4 && maxBid >= 11 && bestSuitLength >= 7;
+    if (!slamTakeover) return null;
   }
+
+  if (highestBid === null) {
+    // لا يفتح البوت المزايدة بيد ضعيفة بلا طول طرنيب أو آصات كافية
+    const openThreshold = level === "مبتدئ" ? 7.3 : level === "خبير" ? 6.75 : 6.9;
+    const hasTrumpShape = hand.length < 11 || bestSuitLength >= 4 || (aceCount >= 2 && rawTricks >= 7.2);
+    if (rawTricks < openThreshold || !hasTrumpShape) return null;
+    // فتح منضبط: لا يحرق السقف الكامل من أول طلب
+    if (maxBid >= 10) return Math.min(maxBid, 9);
+    if (maxBid >= 9) return 8;
+    return 7;
+  }
+
   const requiredMargin = level === "مبتدئ" ? 2 : 1;
-  return estimate >= highestBid + requiredMargin ? estimate : null;
+  if (maxBid < highestBid + requiredMargin) return null;
+  // المزايدة التدريجية (+1 فوق الطلب الحالي) بدل القفز مباشرة إلى السقف الأقصى
+  return Math.min(13, highestBid + 1);
 }
 
 export function chooseAiBid(hand: Card[], highestBid: number | null, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, _options?: AiDecisionOptions): number | null {
   const decide = () => {
     const profile = resolveAdaptiveProfile(_options?.learningSummary, level, _options?.adaptiveProfile);
-    return chooseAiBidImpl(hand, highestBid, level, style, personaId, profile, _options?.personaOverride);
+    return chooseAiBidImpl(
+      hand,
+      highestBid,
+      level,
+      style,
+      personaId,
+      profile,
+      _options?.personaOverride,
+      _options?.seat,
+      _options?.highestBidder,
+    );
   };
   const bid = _options?.recordMetrics === false ? decide() : measureAiDecision("bid", decide);
   if (_options?.recordDecision !== false) recordAiBidDecision(hand, highestBid, bid);
@@ -388,6 +494,98 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   return [...bestSuitCards].sort(style === "مبادر" || persona.preferWinningPressure ? byHighestRank : byLowestRank)[0];
 }
 
+/**
+ * يختار آمن ورقة خاسرة للرمي فوق لمّة يربحها الشريك:
+ * - يحافظ على الطرنيب دائمًا إن توفرت أوراق غير طرنيب.
+ * - يحافظ على الأوراق العالية/الآمرة (الآص والشايب) عند وجود أوراق أقل.
+ * - يكسر التعادل وفق مصلحة الشريك ثم أدنى رتبة.
+ */
+function pickSafePartnerDiscard(
+  state: MatchState,
+  playerId: Seat,
+  losingOptions: Card[],
+  trumpSuit: Suit,
+  learningSummary?: PlayerLearningSummary,
+): Card {
+  const knowledge = buildAiVisibleKnowledge(state, playerId);
+  const nonTrump = losingOptions.filter((card) => card.suit !== trumpSuit);
+  const pool = nonTrump.length > 0 ? nonTrump : losingOptions;
+  const nonControlLow = pool.filter(
+    (card) => card.rank <= 12 && !isBossCard(card, knowledge) && !isKnownSuitControl(card, knowledge),
+  );
+  const safePool = nonControlLow.length > 0 ? nonControlLow : pool;
+  return [...safePool].sort((left, right) => {
+    const interestDelta = scorePartnerCardInterest(state, playerId, right, learningSummary).score
+      - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
+    return interestDelta !== 0 ? interestDelta : byLowestRank(left, right);
+  })[0];
+}
+
+/**
+ * قرار موحّد عندما يكون الشريك رابحًا حاليًا في اللمّة (كل المقاعد والشخصيات والمستويات):
+ * - في اليد الرابعة: اللمّة محسومة 100% للفريق، فلا قطع ولا تجاوز أبدًا إن وُجد خيار خاسر؛
+ *   وإن أُجبر على التجاوز يرمي أقل ورقة قانونية.
+ * - في اليد الثالثة: لا يقطع فوق الشريك بالطرنيب أبدًا إن وُجدت ورقة جانبية خاسرة،
+ *   ولا يتجاوز الشريك إذا كانت ورقة الشريك قوية (طرنيب أو ≥10 أو آمرة) أو كان الخصم الرابع خاليًا من النوع.
+ */
+function chooseCardWhenPartnerWinning(
+  state: MatchState,
+  playerId: Seat,
+  playable: Card[],
+  winningOptions: Card[],
+  losingOptions: Card[],
+  winner: { playerId: Seat; card: Card },
+  level: AiLevel,
+  learningSummary?: PlayerLearningSummary,
+): Card | null {
+  const leadSuit = state.trick.leadSuit!;
+  const trumpSuit = state.bidding.trumpSuit!;
+  const position = seatPositionInTrick(state);
+
+  // اليد الرابعة: لا أحد يلعب بعدنا؛ اللمّة محسومة للشريك بالكامل
+  if (position === 4) {
+    if (losingOptions.length > 0) {
+      return pickSafePartnerDiscard(state, playerId, losingOptions, trumpSuit, learningSummary);
+    }
+    return [...playable].sort(byLowestRank)[0];
+  }
+
+  // اليد الثالثة: الشريك قاد أولًا ولعب الخصم الثاني أدنى منه، والخصم الرابع سيلعب بعدنا
+  const followingLeadSuit = playable.some((card) => card.suit === leadSuit);
+  // عند عدم اتباع النوع، لا نقطع فوق لمّة الشريك بالطرنيب ما دامت لدينا ورقة خاسرة
+  if (!followingLeadSuit) {
+    if (losingOptions.length > 0) {
+      return pickSafePartnerDiscard(state, playerId, losingOptions, trumpSuit, learningSummary);
+    }
+    return [...playable].sort(byLowestRank)[0];
+  }
+
+  const knowledge = buildAiVisibleKnowledge(state, playerId);
+  const fourthSeat = trickOrderSeats(state)[3];
+  const fourthSeatKnownVoid = knowledge.voidSuitsBySeat[fourthSeat]?.includes(leadSuit) ?? false;
+  const partnerCardIsStrong = winner.card.suit === trumpSuit
+    || winner.card.rank >= 10
+    || isBossCard(winner.card, knowledge)
+    || isKnownSuitControl(winner.card, knowledge);
+
+  if (partnerCardIsStrong || fourthSeatKnownVoid || level === "مبتدئ" || winningOptions.length === 0) {
+    if (losingOptions.length > 0) {
+      return pickSafePartnerDiscard(state, playerId, losingOptions, trumpSuit, learningSummary);
+    }
+    return [...playable].sort(byLowestRank)[0];
+  }
+
+  // الشريك قاد ورقة منخفضة غير آمرة (≤9) والرابع غير معروف الفراغ:
+  // نغطّي من نفس النوع فقط (دون طرنيب) لحماية اللمّة من خطف رخيص في اليد الرابعة
+  const leadWins = winningOptions.filter((card) => card.suit === leadSuit);
+  if (leadWins.length > 0) {
+    return [...leadWins].sort(byHighestRank)[0];
+  }
+  return losingOptions.length > 0
+    ? pickSafePartnerDiscard(state, playerId, losingOptions, trumpSuit, learningSummary)
+    : [...playable].sort(byLowestRank)[0];
+}
+
 function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, rng: AiRandom = Math.random, adaptiveProfile?: AdaptiveProfile, personaOverride?: AiPersona, learningSummary?: PlayerLearningSummary): Card {
   const persona = personaOverride ?? getAiPersona(personaId);
   const hand = state.players[playerId].hand;
@@ -437,28 +635,18 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
   const winningOptions = playable.filter((card) => cardBeats(card, winner.card, leadSuit, trumpSuit));
   const partnerIsWinning = teamOf(winner.playerId) === teamOf(playerId);
   const losingOptions = playable.filter((card) => !winningOptions.some((option) => option.id === card.id));
-  if (playerId === 2 && partnerIsWinning && losingOptions.length > 0) {
-    return [...losingOptions].sort((left, right) => {
-      const interestDelta = scorePartnerCardInterest(state, playerId, right, learningSummary).score - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
-      return interestDelta !== 0 ? interestDelta : left.rank - right.rank;
-    })[0];
-  }
-  const signals = analyzePartnerSignals(state, playerId);
-
-  // إذا قطع الشريك بالطرنيب بالفعل، لا نهدر طرنيبًا فوقه
-  if (signals.partnerAlreadyCutWithTrump && partnerIsWinning && persona.preserveTrump) {
-    const nonTrump = playable.filter((card) => card.suit !== trumpSuit);
-    if (nonTrump.length > 0) return [...nonTrump].sort(byLowestRank)[0];
-  }
-
-  if (partnerIsWinning && level !== "مبتدئ" && persona.preserveTrump) {
-    // لا يهدر الخصم المتوازن أو الخبير ورقة رابحة فوق لمّة محسومة لفريقه.
-    const nonTrump = playable.filter((card) => card.suit !== trumpSuit);
-    const safeCards = nonTrump.length > 0 ? nonTrump : playable;
-    return [...safeCards].sort((left, right) => {
-      const interestDelta = scorePartnerCardInterest(state, playerId, right, learningSummary).score - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
-      return interestDelta !== 0 ? interestDelta : left.rank - right.rank;
-    })[0];
+  if (partnerIsWinning) {
+    const partnerProtected = chooseCardWhenPartnerWinning(
+      state,
+      playerId,
+      playable,
+      winningOptions,
+      losingOptions,
+      winner,
+      level,
+      learningSummary,
+    );
+    if (partnerProtected) return partnerProtected;
   }
   if (winningOptions.length > 0) {
     // تكتيك استرداد اللطش بالقطع الفوقي (Over-trumping):

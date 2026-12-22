@@ -598,7 +598,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const timeout = setTimeout(() => {
       if (isAiBidTurn) {
         const playerId = state.bidding.currentPlayer as 1 | 2 | 3;
-        const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId);
+        const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId, {
+          seat: playerId,
+          highestBidder: state.bidding.highestBidder,
+        });
         dispatch({ type: "BID", playerId, bid });
       }
       if (isAiPlayTurn) {

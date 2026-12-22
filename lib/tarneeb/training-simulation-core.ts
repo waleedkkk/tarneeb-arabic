@@ -116,7 +116,13 @@ function simulateTrainingHandCore(input: TrainingSimulationInput): number | null
         input.level,
         input.style,
         profile.id,
-        { personaOverride: profile, recordDecision: false, recordMetrics: false },
+        {
+          personaOverride: profile,
+          recordDecision: false,
+          recordMetrics: false,
+          seat,
+          highestBidder: state.bidding.highestBidder,
+        },
       );
       const next = submitBid(state, seat, bid);
       if (next === state) return null;

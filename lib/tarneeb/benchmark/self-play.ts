@@ -42,7 +42,10 @@ export function runSelfPlayBenchmark(options: { seed?: number; hands?: number; l
     let guard = 0;
     while (state.phase === "bidding" && guard++ < 24) {
       const seat = state.bidding.currentPlayer;
-      const bid = chooseAiBid(state.players[seat].hand, state.bidding.highestBid, level, style, state.players[seat].personaId);
+      const bid = chooseAiBid(state.players[seat].hand, state.bidding.highestBid, level, style, state.players[seat].personaId, {
+        seat,
+        highestBidder: state.bidding.highestBidder,
+      });
       const next = submitBid(state, seat, bid);
       if (next === state) break;
       state = next;
