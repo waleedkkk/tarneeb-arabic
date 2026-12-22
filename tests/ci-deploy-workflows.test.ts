@@ -1,0 +1,183 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = process.cwd();
+const classifierScript = join(root, "scripts/classify-deploy-mode.sh");
+
+function readWorkflow(name: string): string {
+  return readFileSync(join(root, ".github/workflows", name), "utf8");
+}
+
+function classify(event: string, input: string): string {
+  return execFileSync("bash", [classifierScript, "--event", event], {
+    input,
+    encoding: "utf8",
+  }).trim();
+}
+
+function extractTopLevelBlock(yaml: string, key: string): string {
+  const lines = yaml.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.startsWith(`${key}:`));
+  if (start < 0) return "";
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^[A-Za-z0-9_-]+:/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start, end).join("\n");
+}
+
+function extractJobBlock(yaml: string, jobName: string): string {
+  const jobsBlock = extractTopLevelBlock(yaml, "jobs");
+  const lines = jobsBlock.split(/\r?\n/);
+  const start = lines.findIndex((line) => line === `  ${jobName}:`);
+  if (start < 0) return "";
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^  [A-Za-z0-9_-]+:$/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start, end).join("\n");
+}
+
+function extractStepBlock(section: string, stepName: string): string {
+  const lines = section.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trim() === `- name: ${stepName}`);
+  if (start < 0) return "";
+  const indent = lines[start].match(/^(\s*)/)?.[1].length ?? 0;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.trim() === "") continue;
+    const lineIndent = line.match(/^(\s*)/)?.[1].length ?? 0;
+    if (lineIndent <= indent && line.trimStart().startsWith("- ")) {
+      end = i;
+      break;
+    }
+  }
+  return lines.slice(start, end).join("\n");
+}
+
+describe("scripts/classify-deploy-mode.sh", () => {
+  it("returns rebuild for non-push events even with empty stdin", () => {
+    expect(classify("workflow_dispatch", "")).toBe("rebuild");
+    expect(classify("pull_request", "")).toBe("rebuild");
+  });
+
+  it.each([
+    "server/routers.ts",
+    "Dockerfile",
+    "docker-compose.yml",
+    "package.json",
+    "pnpm-lock.yaml",
+    "shared/const.ts",
+    "drizzle/schema.ts",
+    "app.config.ts",
+    "scripts/serve-web.mjs",
+    "scripts/build-training-worker.mjs",
+    "metro.config.js",
+    "babel.config.js",
+    "eas.json",
+  ])("returns rebuild for push touching %s", (changedPath) => {
+    expect(classify("push", `${changedPath}\n`)).toBe("rebuild");
+  });
+
+  it.each([
+    "app/(tabs)/index.tsx",
+    "components/tarneeb/table.tsx",
+    "lib/tarneeb/themes.ts",
+    "public/sw.js",
+    "global.css",
+    "tailwind.config.js",
+    "theme.config.js",
+    "assets/images/icon.png",
+    "constants/theme.ts",
+    "hooks/use-colors.ts",
+  ])("returns fast for push touching web/UI path %s", (changedPath) => {
+    expect(classify("push", `${changedPath}\n`)).toBe("fast");
+  });
+
+  it("returns rebuild when UI and rebuild paths are mixed", () => {
+    expect(classify("push", "app/(tabs)/index.tsx\nserver/db.ts\n")).toBe("rebuild");
+  });
+
+  it("returns none for docs, tests, workflows, and empty stdin", () => {
+    expect(
+      classify(
+        "push",
+        "README.md\nnotes/vps-deployment-workflow.md\ntests/tarneeb-engine.test.ts\n.github/workflows/ci.yml\n",
+      ),
+    ).toBe("none");
+    expect(classify("push", "")).toBe("none");
+    expect(classify("push", "\n   \n")).toBe("none");
+  });
+});
+
+describe("GitHub Actions workflow security and gating contracts", () => {
+  it("passes GH_TOKEN to Monitor dispatched run in dispatch-fast-deploy.yml", () => {
+    const workflow = readWorkflow("dispatch-fast-deploy.yml");
+    const step = extractStepBlock(workflow, "Monitor dispatched run");
+    expect(step).not.toBe("");
+    expect(step).toMatch(/^\s*GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}\s*$/m);
+  });
+
+  it("keeps fast-deploy.yml manual-only, serialized on tarneeb-vps-production, and hardened", () => {
+    const workflow = readWorkflow("fast-deploy.yml");
+    const onBlock = extractTopLevelBlock(workflow, "on");
+    const concurrencyBlock = extractTopLevelBlock(workflow, "concurrency");
+
+    expect(onBlock).toContain("workflow_dispatch:");
+    expect(onBlock).not.toMatch(/^\s*push:/m);
+    expect(concurrencyBlock).toMatch(/group:\s*tarneeb-vps-production\b/);
+    expect(concurrencyBlock).toMatch(/cancel-in-progress:\s*false\b/);
+    expect(workflow).toContain("scripts/classify-deploy-mode.sh");
+    expect(workflow).toContain('"$VPS_APP_DIR" != */..');
+
+    const cleanupStep = extractStepBlock(workflow, "Clean up temporary SSH files");
+    expect(cleanupStep).toContain("if: always()");
+    expect(cleanupStep).toContain("tarneeb-vps-key");
+    expect(cleanupStep).toContain("tarneeb-known-hosts");
+  });
+
+  it("gates both deploy-vps and fast-deploy-vps behind verify in ci.yml with shared concurrency and cleanup", () => {
+    const workflow = readWorkflow("ci.yml");
+    const classifyStep = extractStepBlock(workflow, "Classify deployment mode");
+    expect(classifyStep).toContain("scripts/classify-deploy-mode.sh");
+    expect(classifyStep).not.toMatch(/^\s*run:[\s\S]*\$\{\{\s*github\.event\.before\s*\}\}/m);
+    expect(classifyStep).toMatch(/BEFORE_SHA:\s*\$\{\{\s*github\.event\.before\s*\}\}/);
+
+    for (const [jobName, expectedMode] of [
+      ["deploy-vps", "rebuild"],
+      ["fast-deploy-vps", "fast"],
+    ] as const) {
+      const job = extractJobBlock(workflow, jobName);
+      expect(job).not.toBe("");
+      expect(job).toMatch(/needs:\s*verify\b/);
+      expect(job).toContain(`needs.verify.outputs.deploy_mode == '${expectedMode}'`);
+      expect(job).toMatch(/environment:\s*production\b/);
+      expect(job).toMatch(/group:\s*tarneeb-vps-production\b/);
+      expect(job).toMatch(/cancel-in-progress:\s*false\b/);
+      expect(job).toContain('"$VPS_APP_DIR" != */..');
+
+      const cleanupStep = extractStepBlock(job, "Clean up temporary SSH files");
+      expect(cleanupStep).toContain("if: always()");
+      expect(cleanupStep).toContain("tarneeb-vps-key");
+      expect(cleanupStep).toContain("tarneeb-known-hosts");
+    }
+  });
+
+  it("restricts opencode.yml to OWNER, MEMBER, or COLLABORATOR author associations", () => {
+    const workflow = readWorkflow("opencode.yml");
+    const job = extractJobBlock(workflow, "opencode");
+    expect(job).toContain("author_association");
+    expect(job).toContain("OWNER");
+    expect(job).toContain("MEMBER");
+    expect(job).toContain("COLLABORATOR");
+  });
+});

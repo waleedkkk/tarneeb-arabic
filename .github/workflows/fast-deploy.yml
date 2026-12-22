@@ -1,25 +1,13 @@
 name: fast-deploy
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "components/**"
-      - "assets/**"
-      - "constants/**"
-      - "hooks/**"
-      - "lib/**"
-      - "public/**"
-      - "global.css"
-      - "tailwind.config.js"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: tarneeb-vps-fast-production
+  group: tarneeb-vps-production
   cancel-in-progress: false
 
 env:
@@ -62,7 +50,7 @@ jobs:
           [[ "$VPS_SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "VPS_SSH_HOST must be a hostname or IPv4 address." >&2; exit 1; }
           [[ "$VPS_SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "VPS_SSH_USER has an invalid format." >&2; exit 1; }
           [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]] && (( VPS_SSH_PORT >= 1 && VPS_SSH_PORT <= 65535 )) || { echo "VPS_SSH_PORT must be between 1 and 65535." >&2; exit 1; }
-          [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$VPS_APP_DIR" != *"/../"* && "$VPS_APP_DIR" != "/" ]] || { echo "VPS_APP_DIR must be a safe absolute path without spaces." >&2; exit 1; }
+          [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$VPS_APP_DIR" != *"/../"* && "$VPS_APP_DIR" != "/" && "$VPS_APP_DIR" != */.. ]] || { echo "VPS_APP_DIR must be a safe absolute path without spaces." >&2; exit 1; }
           [[ "$VPS_SSH_HOST_KEY_SHA256" =~ ^SHA256:[A-Za-z0-9+/=]+$ ]] || { echo "VPS_SSH_HOST_KEY_SHA256 must be an SHA256 SSH host-key fingerprint." >&2; exit 1; }
           echo "configured=true" >> "$GITHUB_OUTPUT"
 
@@ -77,21 +65,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "push" ]]; then
-            files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
-          else
-            files="$(git diff-tree --no-commit-id --name-only -r HEAD)"
+          mode="$(git diff-tree --no-commit-id --name-only -r HEAD | bash scripts/classify-deploy-mode.sh --event push)"
+          if [[ "$mode" == "rebuild" ]]; then
+            echo "Fast deployment cannot handle changes requiring a full rebuild; use ci.yml instead." >&2
+            exit 1
           fi
-          while IFS= read -r file; do
-            [[ -z "$file" ]] && continue
-            case "$file" in
-              Dockerfile|Dockerfile.*|docker-compose.yml|package.json|pnpm-lock.yaml|server/*|scripts/serve-web.mjs|scripts/build-training-worker.mjs|metro.config.js|babel.config.js|app.config.*|eas.json)
-                echo "Fast deployment cannot handle '$file'; use the full rebuild workflow." >&2
-                exit 1
-                ;;
-            esac
-          done <<< "$files"
-          echo "All changed files are eligible for fast deployment."
+          echo "All changed files are eligible for fast deployment (mode=$mode)."
 
       - name: Prepare pinned SSH connection
         if: steps.config.outputs.configured == 'true'
@@ -156,3 +135,8 @@ jobs:
           docker compose logs --tail 80 tarneeb-app
           exit 1
           REMOTE
+
+      - name: Clean up temporary SSH files
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/tarneeb-vps-key" "$RUNNER_TEMP/tarneeb-known-hosts"

@@ -55,30 +55,34 @@ jobs:
       - name: Classify deployment mode
         id: deploy-mode
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" != "push" ]]; then
-            echo "deploy_mode=rebuild" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
-          needs_rebuild=false
-          while IFS= read -r file; do
-            [[ -z "$file" ]] && continue
-            case "$file" in
-              Dockerfile|Dockerfile.*|docker-compose.yml|package.json|pnpm-lock.yaml|server/*|scripts/serve-web.mjs|scripts/build-training-worker.mjs|metro.config.js|babel.config.js|app.config.*|eas.json)
-                needs_rebuild=true
-                break
-                ;;
-            esac
-          done <<< "$files"
-          if [[ "$needs_rebuild" == true ]]; then
-            echo "deploy_mode=rebuild" >> "$GITHUB_OUTPUT"
-            echo "Deployment mode: full rebuild"
+          if [[ "$EVENT_NAME" != "push" ]]; then
+            mode="rebuild"
+          elif [[ -z "$BEFORE_SHA" ]] || [[ "$BEFORE_SHA" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            mode="rebuild"
           else
-            echo "deploy_mode=fast; fast-deploy workflow owns VPS delivery" >> "$GITHUB_STEP_SUMMARY"
-            echo "deploy_mode=fast" >> "$GITHUB_OUTPUT"
+            mode="$(git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" | bash scripts/classify-deploy-mode.sh --event push)"
           fi
+          echo "deploy_mode=$mode" >> "$GITHUB_OUTPUT"
+          case "$mode" in
+            rebuild)
+              echo "Deployment mode: full rebuild"
+              echo "deploy_mode=rebuild; deploy-vps job owns VPS delivery" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            fast)
+              echo "Deployment mode: fast web-only deploy"
+              echo "deploy_mode=fast; fast-deploy-vps job owns VPS delivery" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            none)
+              echo "Deployment mode: none (docs/tests/workflow-only changes)"
+              echo "deploy_mode=none; VPS deployment skipped" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
       - name: Upload web export for debugging
         if: failure()
         uses: actions/upload-artifact@v4
@@ -131,7 +135,7 @@ jobs:
           [[ "$VPS_SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "VPS_SSH_HOST must be a hostname or IPv4 address." >&2; exit 1; }
           [[ "$VPS_SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "VPS_SSH_USER has an invalid format." >&2; exit 1; }
           [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]] && (( VPS_SSH_PORT >= 1 && VPS_SSH_PORT <= 65535 )) || { echo "VPS_SSH_PORT must be between 1 and 65535." >&2; exit 1; }
-          [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$VPS_APP_DIR" != *"/../"* && "$VPS_APP_DIR" != "/" ]] || { echo "VPS_APP_DIR must be a safe absolute path without spaces." >&2; exit 1; }
+          [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$VPS_APP_DIR" != *"/../"* && "$VPS_APP_DIR" != "/" && "$VPS_APP_DIR" != */.. ]] || { echo "VPS_APP_DIR must be a safe absolute path without spaces." >&2; exit 1; }
           [[ "$VPS_SSH_HOST_KEY_SHA256" =~ ^SHA256:[A-Za-z0-9+/=]+$ ]] || { echo "VPS_SSH_HOST_KEY_SHA256 must be an SHA256 SSH host-key fingerprint." >&2; exit 1; }
           echo "configured=true" >> "$GITHUB_OUTPUT"
 
@@ -202,3 +206,129 @@ jobs:
           docker compose ps
           exit 1
           REMOTE
+
+      - name: Clean up temporary SSH files
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/tarneeb-vps-key" "$RUNNER_TEMP/tarneeb-known-hosts"
+
+  fast-deploy-vps:
+    name: Fast deploy to VPS container
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.verify.outputs.deploy_mode == 'fast'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+    concurrency:
+      group: tarneeb-vps-production
+      cancel-in-progress: false
+    env:
+      VPS_SSH_HOST: ${{ vars.VPS_SSH_HOST }}
+      VPS_SSH_USER: ${{ vars.VPS_SSH_USER }}
+      VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT }}
+      VPS_APP_DIR: ${{ vars.VPS_APP_DIR }}
+      VPS_SSH_HOST_KEY_SHA256: ${{ vars.VPS_SSH_HOST_KEY_SHA256 }}
+    steps:
+      - name: Check deployment configuration
+        id: config
+        shell: bash
+        env:
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          values=("$VPS_SSH_HOST" "$VPS_SSH_USER" "$VPS_SSH_PORT" "$VPS_APP_DIR" "$VPS_SSH_HOST_KEY_SHA256" "$VPS_SSH_PRIVATE_KEY")
+          configured=0
+          missing=0
+          for value in "${values[@]}"; do
+            if [[ -n "$value" ]]; then configured=$((configured + 1)); else missing=$((missing + 1)); fi
+          done
+          if (( configured == 0 )); then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Fast deployment skipped: configure the production environment variables and SSH key."
+            exit 0
+          fi
+          if (( missing > 0 )); then
+            echo "Some VPS deployment settings are missing from the production environment." >&2
+            exit 1
+          fi
+          [[ "$VPS_SSH_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "VPS_SSH_HOST must be a hostname or IPv4 address." >&2; exit 1; }
+          [[ "$VPS_SSH_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] || { echo "VPS_SSH_USER has an invalid format." >&2; exit 1; }
+          [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]] && (( VPS_SSH_PORT >= 1 && VPS_SSH_PORT <= 65535 )) || { echo "VPS_SSH_PORT must be between 1 and 65535." >&2; exit 1; }
+          [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9._/-]+$ && "$VPS_APP_DIR" != *"/../"* && "$VPS_APP_DIR" != "/" && "$VPS_APP_DIR" != */.. ]] || { echo "VPS_APP_DIR must be a safe absolute path without spaces." >&2; exit 1; }
+          [[ "$VPS_SSH_HOST_KEY_SHA256" =~ ^SHA256:[A-Za-z0-9+/=]+$ ]] || { echo "VPS_SSH_HOST_KEY_SHA256 must be an SHA256 SSH host-key fingerprint." >&2; exit 1; }
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout source
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Prepare pinned SSH connection
+        if: steps.config.outputs.configured == 'true'
+        shell: bash
+        env:
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/tarneeb-vps-key"
+          chmod 600 "$RUNNER_TEMP/tarneeb-vps-key"
+          ssh-keyscan -H -p "$VPS_SSH_PORT" -t ed25519 "$VPS_SSH_HOST" 2>/dev/null > "$RUNNER_TEMP/tarneeb-known-hosts"
+          test -s "$RUNNER_TEMP/tarneeb-known-hosts"
+          fingerprints="$(ssh-keygen -lf "$RUNNER_TEMP/tarneeb-known-hosts" -E sha256 | awk '{print $2}')"
+          grep -Fxq "$VPS_SSH_HOST_KEY_SHA256" <<< "$fingerprints" || { echo "The VPS SSH host key does not match the pinned fingerprint." >&2; exit 1; }
+          chmod 600 "$RUNNER_TEMP/tarneeb-known-hosts"
+
+      - name: Sync changed source to the VPS
+        if: steps.config.outputs.configured == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rsync -az --delete-delay \
+            --exclude='.git/' \
+            --exclude='node_modules/' \
+            --exclude='.expo/' \
+            --exclude='web-dist/' \
+            --exclude='dist/' \
+            --exclude='android/' \
+            --exclude='ios/' \
+            --exclude='.env' \
+            --exclude='.env.*' \
+            -e "ssh -i $RUNNER_TEMP/tarneeb-vps-key -p $VPS_SSH_PORT -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/tarneeb-known-hosts" \
+            ./ "$VPS_SSH_USER@$VPS_SSH_HOST:$VPS_APP_DIR/"
+
+      - name: Export web bundle without rebuilding or restarting
+        if: steps.config.outputs.configured == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_dir_b64="$(printf '%s' "$VPS_APP_DIR" | base64 -w0)"
+          ssh -i "$RUNNER_TEMP/tarneeb-vps-key" -p "$VPS_SSH_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/tarneeb-known-hosts" \
+            "$VPS_SSH_USER@$VPS_SSH_HOST" "APP_DIR_B64=$app_dir_b64 bash -s" <<'REMOTE'
+          set -Eeuo pipefail
+          APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
+          cd -- "$APP_DIR"
+          test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
+          docker compose config -q
+          docker compose run --rm --no-deps tarneeb-app pnpm export:web
+          for attempt in $(seq 1 30); do
+            if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' >/dev/null 2>&1; then
+              echo "Fast deployment health check passed without rebuilding or restarting the container."
+              docker compose ps
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "VPS container did not become healthy within 60 seconds." >&2
+          docker compose ps
+          docker compose logs --tail 80 tarneeb-app
+          exit 1
+          REMOTE
+
+      - name: Clean up temporary SSH files
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/tarneeb-vps-key" "$RUNNER_TEMP/tarneeb-known-hosts"
