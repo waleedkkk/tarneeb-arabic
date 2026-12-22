@@ -22,6 +22,9 @@ import { getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
 import { formatScoreChange } from "@/lib/tarneeb/score-display";
 import { FINAL_TRICK_ADVANCE_MS, STANDARD_TRICK_ADVANCE_MS, isFinalTrickCompleted } from "@/lib/tarneeb/trick-advance";
+import { ProgressionCard } from "@/components/tarneeb/progression-card";
+import { ChallengesSheet } from "@/components/tarneeb/challenges-sheet";
+import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 
@@ -138,8 +141,10 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
 function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }) {
   const router = useRouter();
   const { height } = useWindowDimensions();
+  const [challengesVisible, setChallengesVisible] = useState(false);
   const logoSize = Math.min(220, Math.max(164, Math.round(height * 0.275)));
   return (
+    <>
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <View style={styles.homeAccentOne} /><View style={styles.homeAccentTwo} />
       <View style={styles.homeContent}>
@@ -167,9 +172,10 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
           </View>
         </View>
 
-        {/* القسم الأوسط: بطاقات الميزات */}
+        {/* القسم الأوسط: التقدّم وبطاقات الميزات */}
         <View style={styles.homeMiddle}>
           <PwaInstallBanner />
+          <ProgressionCard onOpenChallenges={() => setChallengesVisible(true)} />
           <View style={styles.featureGrid}>
             <Feature label="4 لاعبين" text="فريقان متقابلان" value="4×2" />
             <Feature label="محلي" text="دون اتصال" value="📶" />
@@ -185,6 +191,8 @@ function Home({ onStart, onLocal }: { onStart: () => void; onLocal: () => void }
         </View>
       </View>
     </SafeAreaView>
+    <ChallengesSheet visible={challengesVisible} onClose={() => setChallengesVisible(false)} />
+    </>
   );
 }
 
@@ -520,6 +528,7 @@ function RoundResult() {
         <DevTranscriptGate />
       </ScrollView>
       <Modal transparent visible={exitConfirmationVisible} animationType="fade" onRequestClose={() => setExitConfirmationVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} /><View style={styles.gameMenuSheet}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>إنهاء المباراة؟</Text><Text style={styles.gameMenuDescription}>{isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}</Text><View style={styles.confirmationButtons}><TouchableOpacity activeOpacity={0.82} onPress={() => setExitConfirmationVisible(false)} style={styles.confirmationCancel}><Text style={styles.confirmationCancelText}>إلغاء</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={exit} style={styles.confirmationDestructive}><Text style={styles.confirmationDestructiveText}>إنهاء المباراة</Text></TouchableOpacity></View></View></View></Modal>
+      <LevelUpModal />
     </SafeAreaView>
   );
 }
@@ -611,7 +620,7 @@ const styles = StyleSheet.create({
   recoveryText: { color: APP_COLORS.cream, fontSize: 17, fontWeight: "700", writingDirection: "rtl" },
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   homeSafe: { flex: 1, backgroundColor: APP_COLORS.ink, overflow: "hidden", direction: "ltr" },
-  homeContent: { flex: 1, paddingHorizontal: 24, paddingTop: 22, paddingBottom: 18, alignItems: "center", justifyContent: "space-between" },
+  homeContent: { flex: 1, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 12, alignItems: "center", justifyContent: "space-between" },
   homeTop: { width: "100%", alignItems: "center" },
   homeUtilityRow: { width: "100%", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
   homeEyebrow: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
@@ -619,7 +628,7 @@ const styles = StyleSheet.create({
   homeUtilityButton: { minHeight: 36, flexDirection: arabicRow(), alignItems: "center", gap: 5, paddingHorizontal: 9, borderRadius: 11, backgroundColor: "rgba(255,248,231,0.07)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)" },
   homeUtilityIcon: { color: APP_COLORS.gold, fontSize: 13, fontWeight: "900" },
   homeUtilityText: { color: APP_COLORS.mintPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
-  homeMiddle: { alignItems: "center" },
+  homeMiddle: { width: "100%", alignItems: "center", gap: 10 },
   homeFooter: { width: "100%", alignItems: "stretch" },
   homeLogo: { width: 220, height: 220, marginBottom: 6 },
   homeAccentOne: { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: APP_COLORS.pine, right: -120, top: -120 },
@@ -629,7 +638,7 @@ const styles = StyleSheet.create({
   homeRoundPill: { flexDirection: arabicRow(), alignItems: "center", gap: 8, marginTop: 9, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(227,179,65,0.10)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
   homeRoundNumber: { color: APP_COLORS.gold, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
   homeRoundLabel: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
-  featureGrid: { flexDirection: arabicRow(), gap: 10, marginTop: 26 },
+  featureGrid: { flexDirection: arabicRow(), gap: 10 },
   feature: { width: 95, minHeight: 88, borderRadius: 16, padding: 10, paddingVertical: 12, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)", alignItems: "center", justifyContent: "center" },
   featureValue: { color: APP_COLORS.gold, fontSize: 21, fontWeight: "900", lineHeight: 24 },
   featureValueLabel: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", marginTop: 5, writingDirection: "rtl" },
