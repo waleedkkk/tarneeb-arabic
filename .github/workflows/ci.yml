@@ -192,6 +192,7 @@ jobs:
             APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
             cd -- "$APP_DIR"
             test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
+            export COMPOSE_BAKE=false
             docker compose config -q </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm install --frozen-lockfile </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm export:web </dev/null
@@ -317,6 +318,7 @@ jobs:
             APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
             cd -- "$APP_DIR"
             test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
+            export COMPOSE_BAKE=false
             docker compose config -q </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm export:web </dev/null
             for attempt in $(seq 1 30); do
