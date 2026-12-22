@@ -196,7 +196,21 @@ jobs:
             docker compose config -q </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm install --frozen-lockfile </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm export:web </dev/null
-            docker compose up -d --build --force-recreate tarneeb-app </dev/null
+            docker compose build tarneeb-app </dev/null
+            existing_id="$(docker inspect -f '{{.Id}}' tarneeb-app </dev/null 2>/dev/null || true)"
+            compose_ref="$(docker compose ps -aq tarneeb-app </dev/null 2>/dev/null | awk 'NR==1{print}' || true)"
+            compose_id=""
+            if [[ -n "$compose_ref" ]]; then
+              compose_id="$(docker inspect -f '{{.Id}}' "$compose_ref" </dev/null 2>/dev/null || true)"
+            fi
+            if [[ -n "$existing_id" ]] && [[ "$existing_id" != "$compose_id" ]]; then
+              existing_project="$(docker inspect -f '{{ index .Config.Labels "com.docker.compose.project" }}' "$existing_id" </dev/null 2>/dev/null || true)"
+              existing_image="$(docker inspect -f '{{.Config.Image}}' "$existing_id" </dev/null 2>/dev/null || true)"
+              existing_networks="$(docker inspect -f '{{ range $k, $v := .NetworkSettings.Networks }}{{ $k }} {{ end }}' "$existing_id" </dev/null 2>/dev/null || true)"
+              echo "Removing pre-existing /tarneeb-app container outside current compose project (project=${existing_project:-none}, image=${existing_image:-unknown}, networks=${existing_networks:-none})."
+              docker rm -f "$existing_id" </dev/null
+            fi
+            docker compose up -d --no-build --force-recreate tarneeb-app </dev/null
             for attempt in $(seq 1 30); do
               if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' </dev/null >/dev/null 2>&1; then
                 echo "VPS container health check passed."
