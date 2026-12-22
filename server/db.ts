@@ -143,26 +143,78 @@ export async function deleteCustomPartner(userId: number, partnerId: string): Pr
   }
 }
 
-export async function upsertCustomPartner(partner: InsertCustomPartner): Promise<void> {
-  const db = await getDb();
+export type DbClient = ReturnType<typeof drizzle>;
+
+export class CustomPartnerOwnershipError extends Error {
+  constructor(message = "Custom partner belongs to another user") {
+    super(message);
+    this.name = "CustomPartnerOwnershipError";
+  }
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  const candidates = [
+    error,
+    error && typeof error === "object" ? (error as { cause?: unknown }).cause : undefined,
+  ];
+  return candidates.some((candidate) => {
+    if (!candidate || typeof candidate !== "object") return false;
+    const record = candidate as { code?: unknown; errno?: unknown };
+    return record.code === "ER_DUP_ENTRY" || record.errno === 1062;
+  });
+}
+
+export async function upsertCustomPartner(partner: InsertCustomPartner, dbOverride?: DbClient): Promise<void> {
+  const db = dbOverride ?? (await getDb());
   if (!db) {
     console.warn("[Database] Cannot upsert custom partner: database not available");
     return;
   }
+
+  const updateOwnedPartner = () =>
+    db
+      .update(customPartners)
+      .set({
+        name: partner.name,
+        avatarKey: partner.avatarKey,
+        genome: partner.genome,
+        generation: partner.generation,
+        stagnantGenerations: partner.stagnantGenerations,
+      })
+      .where(and(eq(customPartners.id, partner.id), eq(customPartners.userId, partner.userId)));
+
   try {
-    await db
-      .insert(customPartners)
-      .values(partner)
-      .onDuplicateKeyUpdate({
-        set: {
-          name: partner.name,
-          avatarKey: partner.avatarKey,
-          genome: partner.genome,
-          generation: partner.generation,
-          stagnantGenerations: partner.stagnantGenerations,
-        },
-      });
+    const existing = await db
+      .select({ userId: customPartners.userId })
+      .from(customPartners)
+      .where(eq(customPartners.id, partner.id))
+      .limit(1);
+
+    if (existing.length > 0) {
+      if (existing[0].userId !== partner.userId) {
+        throw new CustomPartnerOwnershipError();
+      }
+      await updateOwnedPartner();
+      return;
+    }
+
+    await db.insert(customPartners).values(partner);
   } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      const raced = await db
+        .select({ userId: customPartners.userId })
+        .from(customPartners)
+        .where(eq(customPartners.id, partner.id))
+        .limit(1);
+      if (raced.length > 0 && raced[0].userId === partner.userId) {
+        await updateOwnedPartner();
+        return;
+      }
+      throw new CustomPartnerOwnershipError();
+    }
+    if (error instanceof CustomPartnerOwnershipError) {
+      throw error;
+    }
     console.error("[Database] Failed to upsert custom partner:", error);
     throw error;
   }

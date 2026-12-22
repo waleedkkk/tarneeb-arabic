@@ -1,9 +1,13 @@
+import { TRPCError } from "@trpc/server";
 import { COOKIE_NAME } from "../shared/const.js";
+import { PersonaGenomeSchema } from "../lib/tarneeb/network-protocol";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { deleteCustomPartner, getCustomPartners, getPlayerProfile, upsertCustomPartner, upsertPlayerProfile } from "./db";
+import * as db from "./db";
 import { z } from "zod";
+
+export const MAX_PARTNER_GENOME_BYTES = 4096;
 
 export const appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -27,30 +31,45 @@ export const appRouter = router({
   // }),
 
   tarneeb: router({
-    getProfile: protectedProcedure.query(({ ctx }) => getPlayerProfile(ctx.user.id)),
+    getProfile: protectedProcedure.query(({ ctx }) => db.getPlayerProfile(ctx.user.id)),
     saveProfile: protectedProcedure
       .input(z.object({ name: z.string().min(1).max(30), avatarKey: z.string().min(1).max(64) }))
-      .mutation(({ ctx, input }) => upsertPlayerProfile({ userId: ctx.user.id, ...input })),
-    listCustomPartners: protectedProcedure.query(({ ctx }) => getCustomPartners(ctx.user.id)),
+      .mutation(({ ctx, input }) => db.upsertPlayerProfile({ userId: ctx.user.id, ...input })),
+    listCustomPartners: protectedProcedure.query(({ ctx }) => db.getCustomPartners(ctx.user.id)),
     deleteCustomPartner: protectedProcedure
       .input(z.object({ id: z.string().min(1).max(36) }))
-      .mutation(({ ctx, input }) => deleteCustomPartner(ctx.user.id, input.id)),
+      .mutation(({ ctx, input }) => db.deleteCustomPartner(ctx.user.id, input.id)),
     saveCustomPartner: protectedProcedure
       .input(z.object({
         id: z.string().min(1).max(36),
         name: z.string().min(1).max(30),
         avatarKey: z.string().min(1).max(64),
-        genome: z.string().min(2),
+        genome: z.string().min(2).max(MAX_PARTNER_GENOME_BYTES),
         generation: z.number().int().min(0),
         stagnantGenerations: z.number().int().min(0),
       }))
-      .mutation(({ ctx, input }) => {
-        try {
-          JSON.parse(input.genome);
-        } catch {
-          throw new Error("Invalid partner genome JSON");
+      .mutation(async ({ ctx, input }) => {
+        if (Buffer.byteLength(input.genome, "utf8") > MAX_PARTNER_GENOME_BYTES) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Partner genome exceeds maximum size" });
         }
-        return upsertCustomPartner({ userId: ctx.user.id, ...input });
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(input.genome);
+        } catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid partner genome JSON" });
+        }
+        const validated = PersonaGenomeSchema.safeParse(parsed);
+        if (!validated.success) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid partner genome JSON" });
+        }
+        try {
+          await db.upsertCustomPartner({ userId: ctx.user.id, ...input });
+        } catch (error) {
+          if (error instanceof db.CustomPartnerOwnershipError) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "Custom partner does not belong to current user" });
+          }
+          throw error;
+        }
       }),
   }),
 });

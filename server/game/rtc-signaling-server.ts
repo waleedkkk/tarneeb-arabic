@@ -1,4 +1,4 @@
-import { createHash, randomBytes as secureRandomBytes } from "node:crypto";
+import { createHash, randomBytes as secureRandomBytes, timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import type { RawData } from "ws";
 import type { IncomingMessage, Server } from "http";
@@ -16,6 +16,11 @@ import type { ShortCodeDirectory } from "./short-code-directory";
 export const RTC_SIGNALING_PATH = "/ws/rtc/v2";
 const DEFAULT_ROOM_TTL_MS = 30 * 60_000;
 const DEFAULT_MAX_MESSAGE_BYTES = 1_100_000;
+const DEFAULT_MAX_ROOMS = 10_000;
+const DEFAULT_MAX_CONNECTIONS = 1_000;
+const DEFAULT_RATE_WINDOW_MS = 1_000;
+const DEFAULT_RATE_LIMIT = 60;
+const DEFAULT_AUTH_TIMEOUT_MS = 10_000;
 const MAX_ROOM_PARTICIPANTS = 4;
 
 interface SignalingParticipant {
@@ -34,20 +39,23 @@ interface SignalingRoom {
 
 export type SignalingJoinResult =
   | { ok: true; room: SignalingRoom; participant: SignalingParticipant }
-  | { ok: false; code: "ROOM_NOT_FOUND" | "INVALID_SECRET" | "ROOM_FULL" | "DUPLICATE_PEER" | "HOST_REQUIRED" };
+  | { ok: false; code: "ROOM_NOT_FOUND" | "INVALID_SECRET" | "ROOM_FULL" | "DUPLICATE_PEER" | "HOST_REQUIRED" | "SERVER_BUSY" };
 
 export interface RtcSignalingStoreOptions {
   roomTtlMs?: number;
+  maxRooms?: number;
   now?: () => number;
 }
 
 export class RtcSignalingStore {
   private readonly rooms = new Map<string, SignalingRoom>();
   private readonly roomTtlMs: number;
+  private readonly maxRooms: number;
   private readonly now: () => number;
 
   constructor(options: RtcSignalingStoreOptions = {}) {
     this.roomTtlMs = options.roomTtlMs ?? DEFAULT_ROOM_TTL_MS;
+    this.maxRooms = Math.max(1, options.maxRooms ?? DEFAULT_MAX_ROOMS);
     this.now = options.now ?? Date.now;
   }
 
@@ -59,12 +67,12 @@ export class RtcSignalingStore {
   join(roomId: string, peerId: string, role: "host" | "guest", secret: string, socketId: string): SignalingJoinResult {
     this.cleanup();
     const existing = this.rooms.get(roomId);
-    const secretHash = hashSecret(secret);
     if (!existing) {
       if (role !== "host") return { ok: false, code: "HOST_REQUIRED" };
+      if (this.rooms.size >= this.maxRooms) return { ok: false, code: "SERVER_BUSY" };
       const room: SignalingRoom = {
         roomId,
-        secretHash,
+        secretHash: hashSecret(secret),
         expiresAt: this.now() + this.roomTtlMs,
         hostPeerId: peerId,
         participants: new Map(),
@@ -74,7 +82,7 @@ export class RtcSignalingStore {
       this.rooms.set(roomId, room);
       return { ok: true, room, participant };
     }
-    if (existing.secretHash !== secretHash) return { ok: false, code: "INVALID_SECRET" };
+    if (!secretMatches(secret, existing.secretHash)) return { ok: false, code: "INVALID_SECRET" };
     if (existing.participants.has(peerId)) return { ok: false, code: "DUPLICATE_PEER" };
     if (role === "host") return { ok: false, code: "ROOM_NOT_FOUND" };
     if (existing.participants.size >= MAX_ROOM_PARTICIPANTS) return { ok: false, code: "ROOM_FULL" };
@@ -135,6 +143,12 @@ export class RtcSignalingStore {
 
 function hashSecret(secret: string): string {
   return createHash("sha256").update(secret).digest("hex");
+}
+
+function secretMatches(secret: string, expectedHash: string): boolean {
+  const actual = Buffer.from(hashSecret(secret), "hex");
+  const expected = Buffer.from(expectedHash, "hex");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 export interface CreateRtcRoomRegistrationOptions {
@@ -200,6 +214,10 @@ export function createRtcRoomRegistration(options: CreateRtcRoomRegistrationOpti
 export interface RtcSignalingServerOptions extends RtcSignalingStoreOptions {
   path?: string;
   maxMessageBytes?: number;
+  maxConnections?: number;
+  rateWindowMs?: number;
+  rateLimit?: number;
+  authTimeoutMs?: number;
   cleanupIntervalMs?: number;
   store?: RtcSignalingStore;
 }
@@ -207,6 +225,9 @@ export interface RtcSignalingServerOptions extends RtcSignalingStoreOptions {
 interface SocketMeta {
   roomId: string | null;
   peerId: string | null;
+  windowStartedAt: number;
+  messageCount: number;
+  authTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export class RtcSignalingServer {
@@ -216,6 +237,10 @@ export class RtcSignalingServer {
   private readonly upgradeHandler: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
   private readonly store: RtcSignalingStore;
   private readonly maxMessageBytes: number;
+  private readonly maxConnections: number;
+  private readonly rateWindowMs: number;
+  private readonly rateLimit: number;
+  private readonly authTimeoutMs: number;
   private readonly cleanupTimer: ReturnType<typeof setInterval>;
   private readonly socketIds = new Map<WebSocket, string>();
   private readonly metas = new WeakMap<WebSocket, SocketMeta>();
@@ -224,10 +249,18 @@ export class RtcSignalingServer {
 
   constructor(httpServer: Server, options: RtcSignalingServerOptions = {}) {
     this.store = options.store ?? new RtcSignalingStore(options);
-    this.maxMessageBytes = options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES;
+    this.maxMessageBytes = Math.max(1, options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES);
+    this.maxConnections = Math.max(1, options.maxConnections ?? DEFAULT_MAX_CONNECTIONS);
+    this.rateWindowMs = Math.max(1, options.rateWindowMs ?? DEFAULT_RATE_WINDOW_MS);
+    this.rateLimit = Math.max(1, options.rateLimit ?? DEFAULT_RATE_LIMIT);
+    this.authTimeoutMs = Math.max(1, options.authTimeoutMs ?? DEFAULT_AUTH_TIMEOUT_MS);
     this.httpServer = httpServer;
     this.path = options.path ?? RTC_SIGNALING_PATH;
-    this.wss = new WebSocketServer({ noServer: true });
+    this.wss = new WebSocketServer({
+      noServer: true,
+      maxPayload: this.maxMessageBytes + 1_024,
+      perMessageDeflate: false,
+    });
     this.upgradeHandler = (request, socket, head) => {
       const pathname = request.url?.split("?", 1)[0] ?? "";
       if (pathname !== this.path) return;
@@ -245,6 +278,15 @@ export class RtcSignalingServer {
     this.destroyed = true;
     clearInterval(this.cleanupTimer);
     this.httpServer.removeListener("upgrade", this.upgradeHandler);
+    for (const socket of this.socketIds.keys()) {
+      const meta = this.metas.get(socket);
+      if (meta?.authTimer) {
+        clearTimeout(meta.authTimer);
+        meta.authTimer = null;
+      }
+      socket.terminate();
+    }
+    this.socketIds.clear();
     this.wss.close();
   }
 
@@ -253,20 +295,51 @@ export class RtcSignalingServer {
   }
 
   private onConnection(socket: WebSocket): void {
+    if (this.destroyed || this.socketIds.size >= this.maxConnections) {
+      this.sendError(socket, "SERVER_BUSY", signalingErrorMessage("SERVER_BUSY"));
+      socket.close(1013, "SERVER_BUSY");
+      return;
+    }
     const socketId = `rtc-${++this.nextSocketId}`;
+    const meta: SocketMeta = {
+      roomId: null,
+      peerId: null,
+      windowStartedAt: Date.now(),
+      messageCount: 0,
+      authTimer: null,
+    };
+    meta.authTimer = setTimeout(() => {
+      if (meta.roomId || this.destroyed) return;
+      this.sendError(socket, "AUTH_TIMEOUT", signalingErrorMessage("AUTH_TIMEOUT"));
+      socket.close(1008, "AUTH_TIMEOUT");
+    }, this.authTimeoutMs);
     this.socketIds.set(socket, socketId);
-    this.metas.set(socket, { roomId: null, peerId: null });
+    this.metas.set(socket, meta);
     socket.on("message", (data, isBinary) => this.onMessage(socket, socketId, data, isBinary));
     socket.on("close", () => this.onClose(socket));
+    socket.on("error", () => undefined);
+  }
+
+  private allowRate(meta: SocketMeta): boolean {
+    const now = Date.now();
+    if (now - meta.windowStartedAt >= this.rateWindowMs) {
+      meta.windowStartedAt = now;
+      meta.messageCount = 0;
+    }
+    meta.messageCount += 1;
+    return meta.messageCount <= this.rateLimit;
   }
 
   private onMessage(socket: WebSocket, socketId: string, data: RawData, isBinary: boolean): void {
     if (this.destroyed) return;
-    const byteLength = isBinary
-      ? (Array.isArray(data) ? data.reduce((total, item) => total + item.byteLength, 0) : data.byteLength)
-      : Buffer.byteLength(data.toString());
-    if (byteLength > this.maxMessageBytes) {
-      this.sendError(socket, "MESSAGE_TOO_LARGE", "Signaling message is too large");
+    if (rawByteLength(data) > this.maxMessageBytes) {
+      this.sendError(socket, "MESSAGE_TOO_LARGE", signalingErrorMessage("MESSAGE_TOO_LARGE"));
+      return;
+    }
+    const meta = this.metas.get(socket);
+    if (!meta || !this.allowRate(meta)) {
+      this.sendError(socket, "RATE_LIMITED", signalingErrorMessage("RATE_LIMITED"));
+      socket.close(1008, "RATE_LIMITED");
       return;
     }
     if (isBinary) {
@@ -292,6 +365,10 @@ export class RtcSignalingServer {
     const meta = this.metas.get(socket);
     if (!meta) return;
     if (message.type === "join") {
+      if (meta.roomId !== null) {
+        this.sendError(socket, "DUPLICATE_PEER", signalingErrorMessage("DUPLICATE_PEER"));
+        return;
+      }
       const result = this.store.join(message.roomId, message.peerId, message.role, message.secret, socketId);
       if (!result.ok) {
         this.sendError(socket, result.code, signalingErrorMessage(result.code));
@@ -299,6 +376,10 @@ export class RtcSignalingServer {
       }
       meta.roomId = message.roomId;
       meta.peerId = message.peerId;
+      if (meta.authTimer) {
+        clearTimeout(meta.authTimer);
+        meta.authTimer = null;
+      }
       this.send(socket, {
         type: "joined",
         version: 2,
@@ -361,6 +442,10 @@ export class RtcSignalingServer {
     const socketId = this.socketIds.get(socket);
     this.socketIds.delete(socket);
     const meta = this.metas.get(socket);
+    if (meta?.authTimer) {
+      clearTimeout(meta.authTimer);
+      meta.authTimer = null;
+    }
     if (!socketId || !meta?.roomId || !meta.peerId) return;
     const roomId = meta.roomId;
     const peerId = meta.peerId;
@@ -398,6 +483,12 @@ export class RtcSignalingServer {
   }
 }
 
+function rawByteLength(data: RawData): number {
+  if (Array.isArray(data)) return data.reduce((total, item) => total + item.byteLength, 0);
+  if (data instanceof ArrayBuffer) return data.byteLength;
+  return data.byteLength;
+}
+
 function signalingErrorMessage(code: string): string {
   switch (code) {
     case "ROOM_NOT_FOUND":
@@ -410,6 +501,14 @@ function signalingErrorMessage(code: string): string {
       return "Peer is already connected";
     case "HOST_REQUIRED":
       return "Host has not joined";
+    case "SERVER_BUSY":
+      return "Signaling server is at capacity";
+    case "RATE_LIMITED":
+      return "Signaling message rate limit exceeded";
+    case "AUTH_TIMEOUT":
+      return "Signaling join timed out";
+    case "MESSAGE_TOO_LARGE":
+      return "Signaling message is too large";
     default:
       return "Signaling request was rejected";
   }
