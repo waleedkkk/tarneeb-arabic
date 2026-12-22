@@ -188,23 +188,27 @@ jobs:
             -o UserKnownHostsFile="$RUNNER_TEMP/tarneeb-known-hosts" \
             "$VPS_SSH_USER@$VPS_SSH_HOST" "APP_DIR_B64=$app_dir_b64 bash -s" <<'REMOTE'
           set -Eeuo pipefail
-          APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
-          cd -- "$APP_DIR"
-          test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
-          docker compose config -q
-          docker compose run --rm --no-deps tarneeb-app pnpm install --frozen-lockfile
-          docker compose run --rm --no-deps tarneeb-app pnpm export:web
-          docker compose up -d --build --force-recreate tarneeb-app
-          for attempt in $(seq 1 30); do
-            if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' >/dev/null 2>&1; then
-              echo "VPS container health check passed."
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "VPS container did not become healthy within 60 seconds." >&2
-          docker compose ps
-          exit 1
+          deploy() {
+            APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
+            cd -- "$APP_DIR"
+            test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
+            docker compose config -q </dev/null
+            docker compose run -T --rm --no-deps tarneeb-app pnpm install --frozen-lockfile </dev/null
+            docker compose run -T --rm --no-deps tarneeb-app pnpm export:web </dev/null
+            docker compose up -d --build --force-recreate tarneeb-app </dev/null
+            for attempt in $(seq 1 30); do
+              if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' </dev/null >/dev/null 2>&1; then
+                echo "VPS container health check passed."
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "VPS container did not become healthy within 60 seconds." >&2
+            docker compose ps </dev/null
+            docker compose logs --tail 80 tarneeb-app </dev/null
+            exit 1
+          }
+          deploy </dev/null
           REMOTE
 
       - name: Clean up temporary SSH files
@@ -309,23 +313,26 @@ jobs:
             -o UserKnownHostsFile="$RUNNER_TEMP/tarneeb-known-hosts" \
             "$VPS_SSH_USER@$VPS_SSH_HOST" "APP_DIR_B64=$app_dir_b64 bash -s" <<'REMOTE'
           set -Eeuo pipefail
-          APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
-          cd -- "$APP_DIR"
-          test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
-          docker compose config -q
-          docker compose run --rm --no-deps tarneeb-app pnpm export:web
-          for attempt in $(seq 1 30); do
-            if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' >/dev/null 2>&1; then
-              echo "Fast deployment health check passed without rebuilding or restarting the container."
-              docker compose ps
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "VPS container did not become healthy within 60 seconds." >&2
-          docker compose ps
-          docker compose logs --tail 80 tarneeb-app
-          exit 1
+          deploy() {
+            APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
+            cd -- "$APP_DIR"
+            test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
+            docker compose config -q </dev/null
+            docker compose run -T --rm --no-deps tarneeb-app pnpm export:web </dev/null
+            for attempt in $(seq 1 30); do
+              if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' </dev/null >/dev/null 2>&1; then
+                echo "Fast deployment health check passed without rebuilding or restarting the container."
+                docker compose ps </dev/null
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "VPS container did not become healthy within 60 seconds." >&2
+            docker compose ps </dev/null
+            docker compose logs --tail 80 tarneeb-app </dev/null
+            exit 1
+          }
+          deploy </dev/null
           REMOTE
 
       - name: Clean up temporary SSH files
