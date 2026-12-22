@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { SectionCard } from "@/components/ui/section-card";
+import { ProgressionSection } from "@/components/tarneeb/progression-section";
 import { clearStoredStats, loadStoredStats } from "@/lib/tarneeb/storage";
 import { summarizeRoundRecords } from "@/lib/tarneeb/stats";
 import type { RoundRecord } from "@/lib/tarneeb/types";
@@ -38,7 +39,8 @@ export default function StatsScreen() {
       contentContainerStyle={styles.content}
       ListHeaderComponent={<>
         <Text style={styles.title}>إحصاءاتك</Text>
-        <Text style={styles.subtitle}>ملخص محفوظ لجولات اللعب الفردي على هذا الجهاز.</Text>
+        <Text style={styles.subtitle}>تقدّمك وملخص جولاتك على هذا الجهاز.</Text>
+        <ProgressionSection />
         <View style={styles.metricGrid}>
           <Metric label="الجولات" value={String(summary.totalRounds)} />
           <Metric label="نجاح طلباتك" value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`} detail={summary.ownContractAttempts === 0 ? "لم تطلب بعد" : `${summary.ownContractsMade} من ${summary.ownContractAttempts}`} />

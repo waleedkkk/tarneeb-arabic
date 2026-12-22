@@ -1,0 +1,123 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { evaluateAchievements } from "../achievements";
+import { loadCustomPartners, loadStoredStats } from "../storage";
+import { getChallenge, type ChallengeDef, type ChallengeProgress } from "./challenges";
+import {
+  createProgressionController,
+  type Celebration,
+  type ProgressionSnapshot,
+} from "./controller";
+import { seedFromLegacy, type ProgressionState } from "./state";
+import { loadProgression, saveProgression } from "./storage";
+import type { LevelInfo, MatchEvent, RoundEvent } from "./types";
+import { levelFromXp } from "./xp";
+
+export type { Celebration };
+
+export interface ProgressionContextValue {
+  hydrated: boolean;
+  state: ProgressionState;
+  level: LevelInfo;
+  daily: Array<ChallengeProgress & { def: ChallengeDef }>;
+  weekly: (ChallengeProgress & { def: ChallengeDef }) | null;
+  recordRound: (e: RoundEvent) => void;
+  recordMatch: (e: MatchEvent) => void;
+  celebration: Celebration | null;
+  dismissCelebration: () => void;
+  reset: () => Promise<void>;
+}
+
+const ProgressionContext = createContext<ProgressionContextValue | null>(null);
+
+function makeDefaultController() {
+  return createProgressionController({
+    load: loadProgression,
+    save: saveProgression,
+    seedLegacy: async (initial, nowMs) => {
+      const [records, partners] = await Promise.all([
+        loadStoredStats().catch(() => []),
+        loadCustomPartners().catch(() => []),
+      ]);
+      const unlockedCount = evaluateAchievements(records, partners.length > 0).filter((b) => b.unlocked).length;
+      return seedFromLegacy(initial, records.length, unlockedCount, nowMs);
+    },
+  });
+}
+
+export function ProgressionProvider({ children }: { children: React.ReactNode }) {
+  const controllerRef = useRef<ReturnType<typeof createProgressionController> | null>(null);
+  if (!controllerRef.current) {
+    controllerRef.current = makeDefaultController();
+  }
+  const controller = controllerRef.current;
+
+  const [snap, setSnap] = useState<ProgressionSnapshot>(() => controller.getSnapshot());
+
+  useEffect(() => {
+    const unsubscribe = controller.subscribe(setSnap);
+    setSnap(controller.getSnapshot());
+    void controller.hydrate();
+    return () => {
+      unsubscribe();
+      controller.dispose();
+    };
+  }, [controller]);
+
+  const recordRound = useCallback((event: RoundEvent) => {
+    controller.recordRound(event);
+  }, [controller]);
+
+  const recordMatch = useCallback((event: MatchEvent) => {
+    controller.recordMatch(event);
+  }, [controller]);
+
+  const dismissCelebration = useCallback(() => {
+    controller.dismissCelebration();
+  }, [controller]);
+
+  const reset = useCallback(async () => {
+    await controller.reset();
+  }, [controller]);
+
+  const level = useMemo(() => levelFromXp(snap.state.totalXp), [snap.state.totalXp]);
+
+  const daily = useMemo(() => {
+    const list = snap.state.day?.challenges ?? [];
+    return list
+      .map((entry) => {
+        const def = getChallenge(entry.id);
+        return def ? { ...entry, def } : null;
+      })
+      .filter((item): item is ChallengeProgress & { def: ChallengeDef } => item !== null);
+  }, [snap.state.day]);
+
+  const weekly = useMemo(() => {
+    const entry = snap.state.week?.challenge;
+    if (!entry) return null;
+    const def = getChallenge(entry.id);
+    return def ? { ...entry, def } : null;
+  }, [snap.state.week]);
+
+  const value = useMemo<ProgressionContextValue>(() => ({
+    hydrated: snap.hydrated,
+    state: snap.state,
+    level,
+    daily,
+    weekly,
+    recordRound,
+    recordMatch,
+    celebration: snap.celebration,
+    dismissCelebration,
+    reset,
+  }), [snap, level, daily, weekly, recordRound, recordMatch, dismissCelebration, reset]);
+
+  return <ProgressionContext.Provider value={value}>{children}</ProgressionContext.Provider>;
+}
+
+export function useProgression(): ProgressionContextValue {
+  const context = useContext(ProgressionContext);
+  if (!context) {
+    throw new Error("يجب استخدام useProgression داخل ProgressionProvider");
+  }
+  return context;
+}
