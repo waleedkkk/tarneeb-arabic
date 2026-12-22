@@ -1,4 +1,5 @@
 import type { CardBackKey, CardSymbolSize, ThemePackId } from "./themes";
+import type { AvatarFrameId } from "./progression/cosmetics";
 
 export type { CardSymbolSize };
 
@@ -150,6 +151,10 @@ export interface GameSettings {
   themePack: ThemePackId;
   /** لون وجه الورق فوق الحزمة: عاجي أو أبيض. */
   cardFaceColor: CardFaceColor;
+  /** ظهر ورق يختاره اللاعب فوق الحزمة؛ null = حسب الثيم. */
+  cardBackOverride: CardBackKey | null;
+  /** إطار صورة اللاعب من مكافآت التقدّم؛ null = بلا إطار. */
+  avatarFrame: AvatarFrameId | null;
   /** حجم الرمز الصغير (رمز الفهرس في زاوية البطاقة). */
   cardPipSize: CardSymbolSize;
   /** حجم الرمز الكبير (الشعار الأوسط للبطاقة). */

@@ -10,7 +10,7 @@ import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
-import { getThemePack } from "@/lib/tarneeb/themes";
+import { effectiveCardBack, getThemePack } from "@/lib/tarneeb/themes";
 import type { MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
@@ -97,7 +97,7 @@ export default function GameScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={room.latestChatMessage} bottomNoticeText={trickNoticeText} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={room.latestChatMessage} bottomNoticeText={trickNoticeText} />
     </SafeAreaView>
   );
 }
@@ -264,7 +264,7 @@ function Bidding() {
   const rtc = useRtcRoom();
   const { state } = game;
   const activeThemePack = getThemePack(game.settings.themePack);
-  const activeCardBack = activeThemePack.cardBack.key;
+  const activeCardBack = effectiveCardBack(activeThemePack, game.settings.cardBackOverride);
   const activeCardFace = activeThemePack.cardFace;
   const highest = state.bidding.highestBid;
   const minBid = (highest ?? 6) + 1;
@@ -415,7 +415,7 @@ function TrumpSelection() {
   const rtc = useRtcRoom();
   const { state } = game;
   const activeThemePack = getThemePack(game.settings.themePack);
-  const activeCardBack = activeThemePack.cardBack.key;
+  const activeCardBack = effectiveCardBack(activeThemePack, game.settings.cardBackOverride);
   const activeCardFace = activeThemePack.cardFace;
   const humanIsBidder = state.bidding.highestBidder === 0;
   const trumpHand = state.players[0].hand;

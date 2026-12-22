@@ -7,8 +7,8 @@ import { CARD_BACK_KEYS, THEME_PACKS, getThemePack, resolveCardFace } from "../l
 const cardSource = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
 
 describe("حزم الثيم الموحّدة", () => {
-  it("تعرّف الحزم الأربع المعتمدة بالترتيب", () => {
-    expect(Object.keys(THEME_PACKS)).toEqual(["classic", "cafe", "midnight", "majesty"]);
+  it("تعرّف الحزم الست المعتمدة بالترتيب", () => {
+    expect(Object.keys(THEME_PACKS)).toEqual(["classic", "cafe", "midnight", "majesty", "desert", "andalus"]);
   });
 
   it("كل حزمة مكتملة الحقول بدون قيم فارغة", () => {
