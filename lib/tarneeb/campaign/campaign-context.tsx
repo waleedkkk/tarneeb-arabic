@@ -1,0 +1,97 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useProgression } from "../progression/progression-context";
+import { getCampaignStage, type CampaignStageId } from "./stages";
+import {
+  applyCampaignMatchResult,
+  createInitialCampaignState,
+  getCampaignSummary,
+  isCampaignCompleted,
+  isStageUnlocked,
+  type CampaignMatchInput,
+  type CampaignMatchOutcome,
+  type CampaignState,
+} from "./state";
+import { loadCampaignState, saveCampaignState } from "./storage";
+
+export interface CampaignContextValue {
+  hydrated: boolean;
+  state: CampaignState;
+  summary: ReturnType<typeof getCampaignSummary>;
+  isCompleted: boolean;
+  isUnlocked: (stageId: CampaignStageId) => boolean;
+  recordStageMatch: (input: CampaignMatchInput) => CampaignMatchOutcome;
+  reset: () => Promise<void>;
+}
+
+const CampaignContext = createContext<CampaignContextValue | null>(null);
+
+export function CampaignProvider({ children }: { children: React.ReactNode }) {
+  const { grantBonusXp } = useProgression();
+  const [state, setState] = useState<CampaignState>(createInitialCampaignState);
+  const [hydrated, setHydrated] = useState(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  useEffect(() => {
+    let active = true;
+    void loadCampaignState()
+      .then((loaded) => {
+        if (!active) return;
+        if (loaded) {
+          stateRef.current = loaded;
+          setState(loaded);
+        }
+      })
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const recordStageMatch = useCallback((input: CampaignMatchInput): CampaignMatchOutcome => {
+    const { state: nextState, outcome } = applyCampaignMatchResult(stateRef.current, input);
+    if (nextState !== stateRef.current) {
+      stateRef.current = nextState;
+      setState(nextState);
+      void saveCampaignState(nextState);
+    }
+    if (outcome.xpAwarded > 0) {
+      const stage = getCampaignStage(input.stageId);
+      grantBonusXp(outcome.xpAwarded, `رحلة المجلس · ${stage.title}`, input.at);
+    }
+    return outcome;
+  }, [grantBonusXp]);
+
+  const reset = useCallback(async () => {
+    const fresh = createInitialCampaignState();
+    stateRef.current = fresh;
+    setState(fresh);
+    await saveCampaignState(fresh);
+  }, []);
+
+  const isUnlocked = useCallback((stageId: CampaignStageId) => isStageUnlocked(state, stageId), [state]);
+  const summary = useMemo(() => getCampaignSummary(state), [state]);
+  const isCompleted = useMemo(() => isCampaignCompleted(state), [state]);
+
+  const value = useMemo<CampaignContextValue>(() => ({
+    hydrated,
+    state,
+    summary,
+    isCompleted,
+    isUnlocked,
+    recordStageMatch,
+    reset,
+  }), [hydrated, state, summary, isCompleted, isUnlocked, recordStageMatch, reset]);
+
+  return <CampaignContext.Provider value={value}>{children}</CampaignContext.Provider>;
+}
+
+export function useCampaign(): CampaignContextValue {
+  const context = useContext(CampaignContext);
+  if (!context) {
+    throw new Error("يجب استخدام useCampaign داخل CampaignProvider");
+  }
+  return context;
+}

@@ -36,7 +36,7 @@ export interface ProgressionState extends StreakState {
   avatarFrame: AvatarFrameId | null;
 }
 
-export type GainKind = "round" | "match" | "challenge" | "streak";
+export type GainKind = "round" | "match" | "challenge" | "streak" | "campaign";
 
 export interface Gain {
   kind: GainKind;
@@ -286,6 +286,36 @@ export function applyMatch(s: ProgressionState, e: MatchEvent): ProgressionResul
   };
 
   return finalizeResult(s, nextState, gains, completedChallengeIds);
+}
+
+/** يضيف مكافأة XP مباشرة (مثل مكافآت مراحل رحلة المجلس) ويحافظ على عدّاد اليوم والترقية. */
+export function applyBonusXp(
+  s: ProgressionState,
+  input: { xp: number; label: string; at: number },
+): ProgressionResult {
+  const safeXp = Number.isFinite(input.xp) && input.xp > 0 ? Math.floor(input.xp) : 0;
+  if (safeXp <= 0) return emptyResult(s);
+
+  const now = new Date(Number.isFinite(input.at) ? input.at : Date.now());
+  const today = dayKey(now);
+  const ensured = ensureDay(s, now);
+  let nextDay = ensured.day;
+  const isSameDay = nextDay !== null && daysBetween(nextDay.key, today) === 0;
+  if (isSameDay && nextDay) {
+    nextDay = { ...nextDay, xp: nextDay.xp + safeXp };
+  }
+
+  const nextState: ProgressionState = {
+    ...ensured,
+    totalXp: ensured.totalXp + safeXp,
+    day: nextDay,
+    bests: {
+      ...ensured.bests,
+      mostXpInDay: isSameDay && nextDay ? Math.max(ensured.bests.mostXpInDay, nextDay.xp) : ensured.bests.mostXpInDay,
+    },
+  };
+
+  return finalizeResult(s, nextState, [{ kind: "campaign", xp: safeXp, label: input.label }], []);
 }
 
 export function seedFromLegacy(

@@ -20,6 +20,9 @@ import { networkPartnerId, partnerSeat } from "./local-room-plan";
 import { cancelTrainingSimulation, runTrainingSimulation } from "./training-executor";
 import { createMatchId, matchEventFromState, roundEventFromState } from "./progression/events";
 import { useProgression } from "./progression/progression-context";
+import { useCampaign } from "./campaign/campaign-context";
+import { getCampaignStage, type CampaignStageId } from "./campaign/stages";
+import type { CampaignMatchOutcome } from "./campaign/state";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -80,7 +83,10 @@ function reducer(state: MatchState, action: Action): MatchState {
 interface GameContextValue {
   state: MatchState;
   settings: GameSettings;
+  activeCampaignStageId: CampaignStageId | null;
+  lastCampaignOutcome: CampaignMatchOutcome | null;
   startMatch: () => void;
+  startCampaignMatch: (stageId: CampaignStageId) => void;
   submitHumanBid: (bid: number | null) => void;
   selectHumanTrump: (suit: Suit) => void;
   /** اختيار البوت المعلن قبل إرساله (لإبرازه على الشاشة)، أو null. */
@@ -139,12 +145,21 @@ function isEvolutionIdlePhase(state: MatchState): boolean {
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const { recordRound, recordMatch, reset: resetProgression } = useProgression();
+  const { recordStageMatch, reset: resetCampaign } = useCampaign();
   const [state, dispatch] = useReducer(reducer, undefined, createHomeState);
   const [settings, setSettings] = useReducer(
     (current: GameSettings, patch: Partial<GameSettings>) => ({ ...current, ...patch }),
     DEFAULT_SETTINGS,
   );
   const [hydrated, setHydrated] = useState(false);
+  const [activeCampaignStageId, setActiveCampaignStageId] = useState<CampaignStageId | null>(null);
+  const [lastCampaignOutcome, setLastCampaignOutcome] = useState<CampaignMatchOutcome | null>(null);
+  const activeCampaignStage = useMemo(
+    () => (activeCampaignStageId ? getCampaignStage(activeCampaignStageId) : null),
+    [activeCampaignStageId],
+  );
+  const effectiveAiLevel = activeCampaignStage?.aiLevel ?? settings.aiLevel;
+  const effectiveAiStyle = activeCampaignStage?.aiStyle ?? settings.aiStyle;
   const [pendingTrump, setPendingTrump] = useState<PendingTrumpChoice | null>(null);
   const [turnTimer, setTurnTimer] = useState<TurnTimerState>({ durationSeconds: 0, remainingSeconds: 0, isActive: false, isExpired: false });
   const sounds = useGameSounds(settings.soundEnabled, settings.soundProfile);
@@ -217,10 +232,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const recordKey = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
     const eventAt = Date.now();
     const recordProgressionEvents = () => {
-      const roundEvent = roundEventFromState(state, { key: recordKey, aiLevel: settings.aiLevel, at: eventAt });
+      const roundEvent = roundEventFromState(state, { key: recordKey, aiLevel: effectiveAiLevel, at: eventAt });
       if (roundEvent) recordRound(roundEvent);
-      const matchEvent = matchEventFromState(state, { aiLevel: settings.aiLevel, at: eventAt });
+      const matchEvent = matchEventFromState(state, { aiLevel: effectiveAiLevel, at: eventAt });
       if (matchEvent) recordMatch(matchEvent);
+      if (activeCampaignStage && state.matchMode === "solo" && state.status === "completed") {
+        const outcome = recordStageMatch({
+          stageId: activeCampaignStage.id,
+          matchId: state.matchId,
+          scoreTeam0: state.scores[0],
+          scoreTeam1: state.scores[1],
+          targetScore: state.targetScore,
+          at: eventAt,
+        });
+        setLastCampaignOutcome(outcome);
+      }
     };
     const customPartnerId = customPartnerUsedByState(state, settings.activePartnerId);
     if (state.matchMode === "localRoom") {
@@ -272,7 +298,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       await flushPlayStyleMemory();
       drainEvolutionQueueRef.current();
     })();
-  }, [hydrated, recordMatch, recordRound, settings.activePartnerId, settings.aiLevel, state]);
+  }, [activeCampaignStage, effectiveAiLevel, hydrated, recordMatch, recordRound, recordStageMatch, settings.activePartnerId, state]);
 
   const ensureEvoShadow = useCallback(async (round: number, matchId: string): Promise<PersonaGenome | null> => {
     const key = `${matchId}:${round}`;
@@ -551,6 +577,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       throw error;
     }
     await resetProgression();
+    await resetCampaign();
+    setActiveCampaignStageId(null);
+    setLastCampaignOutcome(null);
     clearPersonaGenomeOverrides();
     clearCustomPersonas();
     clearPendingPlayStyleDecisions();
@@ -567,7 +596,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => {
       persistencePausedRef.current = false;
     }, 0);
-  }, [resetProgression]);
+  }, [resetCampaign, resetProgression]);
 
   useEffect(() => {
     const hasAiOpponent = state.matchMode === "solo" && state.players.some((player) => !player.isHuman);
@@ -583,7 +612,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // ليراه اللاعب مظللًا على الشاشة — نفس القرار، بلا أي تغيير شبكي.
     if (isAiTrumpTurn) {
       const playerId = state.bidding.highestBidder as 1 | 2 | 3;
-      const suit = chooseAiTrump(state.players[playerId].hand, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId);
+      const suit = chooseAiTrump(state.players[playerId].hand, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId);
       setPendingTrump({ suit, playerId });
       const speedFactor = settings.animationSpeed === "هادئة" ? 1.24 : settings.animationSpeed === "سريعة" ? 0.74 : 1;
       const revealTimer = setTimeout(() => {
@@ -598,7 +627,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const timeout = setTimeout(() => {
       if (isAiBidTurn) {
         const playerId = state.bidding.currentPlayer as 1 | 2 | 3;
-        const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId, {
+        const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
           seat: playerId,
           highestBidder: state.bidding.highestBidder,
         });
@@ -607,22 +636,26 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       if (isAiPlayTurn) {
         const lastPlayer = state.trick.plays.length > 0 ? state.trick.plays.at(-1)!.playerId : state.trick.leaderId;
         const playerId = ((lastPlayer + (state.trick.plays.length > 0 ? 1 : 0)) % 4) as 1 | 2 | 3;
-        const card = chooseAiCard(state, playerId, settings.aiLevel, settings.aiStyle, state.players[playerId].personaId);
+        const card = chooseAiCard(state, playerId, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId);
         sounds.playCard();
         dispatch({ type: "PLAY", playerId, cardId: card.id });
       }
-    }, aiTurnDelayMs(isAiPlayTurn ? "play" : "bid", settings.aiLevel, settings.animationSpeed));
+    }, aiTurnDelayMs(isAiPlayTurn ? "play" : "bid", effectiveAiLevel, settings.animationSpeed));
     return () => clearTimeout(timeout);
-  }, [settings.aiLevel, settings.aiStyle, settings.animationSpeed, sounds, state]);
+  }, [effectiveAiLevel, effectiveAiStyle, settings.animationSpeed, sounds, state]);
 
   const value = useMemo<GameContextValue>(
     () => ({
       state,
       settings,
+      activeCampaignStageId,
+      lastCampaignOutcome,
       pendingTrump,
        startMatch: () => {
          if (!hydrated) return;
          networkPersistenceRef.current = true;
+         setActiveCampaignStageId(null);
+         setLastCampaignOutcome(null);
          feedback();
         sounds.playShuffle();
         // البوتات عشوائية دائمًا — لا يُقرأ اختيار الإعدادات إطلاقًا
@@ -634,6 +667,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           settings.activePartnerId,
         );
          dispatch({ type: "START_MATCH", personas, targetScore: settings.targetScore });
+      },
+      startCampaignMatch: (stageId) => {
+        if (!hydrated) return;
+        const stage = getCampaignStage(stageId);
+        networkPersistenceRef.current = true;
+        setActiveCampaignStageId(stage.id);
+        setLastCampaignOutcome(null);
+        feedback();
+        sounds.playShuffle();
+        dispatch({ type: "START_MATCH", personas: stage.personas, targetScore: stage.targetScore });
       },
       submitHumanBid: (bid) => {
         feedback();
@@ -660,10 +703,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         feedback("success");
         sounds.playShuffle();
         void flushPlayStyleMemory();
-        dispatch({ type: "NEXT_ROUND", personas: currentSoloPersonas(state.players, randomizeOpponentPersonas()) });
+        const personas = activeCampaignStage
+          ? activeCampaignStage.personas
+          : currentSoloPersonas(state.players, randomizeOpponentPersonas());
+        dispatch({ type: "NEXT_ROUND", personas });
       },
       exitMatch: () => {
         networkPersistenceRef.current = true;
+        setActiveCampaignStageId(null);
+        setLastCampaignOutcome(null);
         dispatch({ type: "EXIT" });
       },
        updateSettings: (patch) => {
@@ -673,6 +721,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
        resetLocalData,
        startNetworkMatch: (playerConfig) => {
          networkPersistenceRef.current = true;
+         setActiveCampaignStageId(null);
+         setLastCampaignOutcome(null);
          feedback("success");
 
         sounds.playShuffle();
@@ -706,7 +756,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
        },
 
     }),
-    [feedback, hydrated, resetLocalData, settings, sounds, state, pendingTrump],
+    [activeCampaignStage, activeCampaignStageId, feedback, hydrated, lastCampaignOutcome, pendingTrump, resetLocalData, settings, sounds, state],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;
