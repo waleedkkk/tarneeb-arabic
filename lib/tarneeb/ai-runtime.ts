@@ -20,6 +20,10 @@ export interface AiDecisionOptions {
   /** يعطّل عدادات القرار العامة داخل محاكاة معزولة. */
   recordDecision?: boolean;
   recordMetrics?: boolean;
+  /** مقعد اللاعب الحالي في المزايدة لتجنّب المزايدة فوق الشريك (معلومة عامة). */
+  seat?: Seat;
+  /** صاحب أعلى طلب حاليًا في المزايدة (معلومة عامة). */
+  highestBidder?: Seat | null;
 }
 
 export interface AiPerformanceSnapshot {

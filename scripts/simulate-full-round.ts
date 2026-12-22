@@ -143,7 +143,10 @@ while (state.phase === "bidding" && guard++ < 12) {
   const seat = state.bidding.currentPlayer;
   const hand = state.players[seat].hand;
   const persona = seat === 0 ? "walid" : String(state.players[seat].personaId);
-  const bid = chooseAiBid(hand, state.bidding.highestBid, "مبتدئ", "متوازن", persona);
+  const bid = chooseAiBid(hand, state.bidding.highestBid, "مبتدئ", "متوازن", persona, {
+    seat,
+    highestBidder: state.bidding.highestBidder,
+  });
   state = submitBid(state, seat, bid);
   console.log(`💰 ${nameOf(state, seat)}: ${bid === null ? "تمرير" : `يطلب ${bid}`}`);
   if (bid !== null && bid >= 7) {

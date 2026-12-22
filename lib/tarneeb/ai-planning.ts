@@ -87,7 +87,8 @@ export function scorePartnerCardInterest(state: MatchState, playerId: Seat, card
   const preservesTrump = Boolean(partnerIsBidder && trump && card.suit !== trump);
   const followsSignal = signal === "encourage" || signal === "avoid";
   const partnerVoid = knowledge.voidSuitsBySeat[partner]?.includes(card.suit) ?? false;
-  const deliversLead = partnerIsBidder && card.suit !== trump && (
+  const isLeading = state.trick.plays.length === 0;
+  const deliversLead = isLeading && partnerIsBidder && card.suit !== trump && (
     card.rank === 14
     || partnerVoid
     || (belief?.preferredLead ?? 0) >= 0.5
