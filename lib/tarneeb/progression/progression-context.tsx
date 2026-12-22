@@ -2,9 +2,11 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { evaluateAchievements } from "../achievements";
 import { loadCustomPartners, loadStoredStats } from "../storage";
 import { getChallenge, type ChallengeDef, type ChallengeProgress } from "./challenges";
+import type { AvatarFrameId } from "./cosmetics";
 import {
   createProgressionController,
   type Celebration,
+  type ProgressionPushEvent,
   type ProgressionSnapshot,
 } from "./controller";
 import { seedFromLegacy, type ProgressionState } from "./state";
@@ -12,7 +14,7 @@ import { loadProgression, saveProgression } from "./storage";
 import type { LevelInfo, MatchEvent, RoundEvent } from "./types";
 import { levelFromXp } from "./xp";
 
-export type { Celebration };
+export type { Celebration, ProgressionPushEvent };
 
 export interface ProgressionContextValue {
   hydrated: boolean;
@@ -22,6 +24,9 @@ export interface ProgressionContextValue {
   weekly: (ChallengeProgress & { def: ChallengeDef }) | null;
   recordRound: (e: RoundEvent) => void;
   recordMatch: (e: MatchEvent) => void;
+  mergeRemote: (remote: ProgressionState) => Promise<ProgressionState>;
+  setAvatarFrame: (frame: AvatarFrameId | null) => void;
+  subscribePush: (listener: (event: ProgressionPushEvent) => void) => () => void;
   celebration: Celebration | null;
   dismissCelebration: () => void;
   reset: () => Promise<void>;
@@ -71,6 +76,18 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     controller.recordMatch(event);
   }, [controller]);
 
+  const mergeRemote = useCallback((remote: ProgressionState) => {
+    return controller.applyMerged(remote);
+  }, [controller]);
+
+  const setAvatarFrame = useCallback((frame: AvatarFrameId | null) => {
+    controller.setAvatarFrame(frame);
+  }, [controller]);
+
+  const subscribePush = useCallback((listener: (event: ProgressionPushEvent) => void) => {
+    return controller.subscribePush(listener);
+  }, [controller]);
+
   const dismissCelebration = useCallback(() => {
     controller.dismissCelebration();
   }, [controller]);
@@ -106,10 +123,13 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     weekly,
     recordRound,
     recordMatch,
+    mergeRemote,
+    setAvatarFrame,
+    subscribePush,
     celebration: snap.celebration,
     dismissCelebration,
     reset,
-  }), [snap, level, daily, weekly, recordRound, recordMatch, dismissCelebration, reset]);
+  }), [snap, level, daily, weekly, recordRound, recordMatch, mergeRemote, setAvatarFrame, subscribePush, dismissCelebration, reset]);
 
   return <ProgressionContext.Provider value={value}>{children}</ProgressionContext.Provider>;
 }

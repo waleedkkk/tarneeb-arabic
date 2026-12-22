@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { customPartners, InsertCustomPartner, InsertPlayerProfile, InsertUser, playerProfiles, users } from "../drizzle/schema";
+import { customPartners, InsertCustomPartner, InsertPlayerProfile, InsertPlayerProgress, InsertUser, playerProfiles, playerProgress, users } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -116,6 +116,35 @@ export async function upsertPlayerProfile(profile: InsertPlayerProfile): Promise
       });
   } catch (error) {
     console.error("[Database] Failed to upsert player profile:", error);
+    throw error;
+  }
+}
+
+export async function getPlayerProgress(userId: number, dbOverride?: DbClient) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot get player progress: database not available");
+    return undefined;
+  }
+  const result = await db.select().from(playerProgress).where(eq(playerProgress.userId, userId)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function upsertPlayerProgress(progress: InsertPlayerProgress, dbOverride?: DbClient): Promise<void> {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot upsert player progress: database not available");
+    return;
+  }
+  try {
+    await db
+      .insert(playerProgress)
+      .values(progress)
+      .onDuplicateKeyUpdate({
+        set: { data: progress.data, totalXp: progress.totalXp },
+      });
+  } catch (error) {
+    console.error("[Database] Failed to upsert player progress:", error);
     throw error;
   }
 }

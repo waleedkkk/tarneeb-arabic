@@ -3,9 +3,11 @@ import superjson from "superjson";
 
 import type { AppRouter } from "@/server/routers";
 import type { CustomPartnerData, PlayerProfileData } from "./storage";
+import { mergeProgression, type ProgressionState } from "./progression/state";
+import { normalizeProgression } from "./progression/storage";
 
 /**
- * مزامنة الحساب (بروفايل + شركاء مخصصون) مع السيرفر.
+ * مزامنة الحساب (بروفايل + شركاء مخصصون + التقدّم) مع السيرفر.
  *
  * مبدآن صارمان:
  * 1. التخزين المحلي مصدر الحقيقة أثناء اللعب دائمًا — السيرفر نسخة احتياطية.
@@ -23,6 +25,8 @@ export interface SyncTransport {
   listPartners: () => Promise<Array<{ id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number; createdAt: number | Date; updatedAt: number | Date }>>;
   saveProfile: (input: { name: string; avatarKey: string }) => Promise<unknown>;
   savePartner: (input: { id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number }) => Promise<unknown>;
+  getProgress?: () => Promise<{ data: string; totalXp: number; updatedAt: number | Date } | null | undefined>;
+  saveProgress?: (input: { data: string }) => Promise<unknown>;
 }
 
 export function createSyncTransport(options: { apiBaseUrl: string; getToken: () => Promise<string | null>; webCookieAuth?: boolean }): SyncTransport {
@@ -54,6 +58,8 @@ export function createSyncTransport(options: { apiBaseUrl: string; getToken: () 
     listPartners: () => proxy().tarneeb.listCustomPartners.query(),
     saveProfile: (input) => proxy().tarneeb.saveProfile.mutate(input),
     savePartner: (input) => proxy().tarneeb.saveCustomPartner.mutate(input),
+    getProgress: () => proxy().tarneeb.getProgress.query(),
+    saveProgress: (input) => proxy().tarneeb.saveProgress.mutate(input),
   };
 }
 
@@ -291,5 +297,81 @@ export async function pushPartnerToCloud(
   } catch {
     // فشل الشبكة لا يوقف اللعب.
     return { uploaded: false, substituted: guarded.substituted };
+  }
+}
+
+export interface ProgressSyncDeps {
+  sessionToken: string | null;
+  allowCookieAuth?: boolean;
+  transport: Pick<SyncTransport, "getProgress" | "saveProgress">;
+  loadProgression: () => Promise<ProgressionState | null>;
+  saveProgression?: (state: ProgressionState) => Promise<void>;
+  applyMerged?: (remote: ProgressionState) => Promise<ProgressionState>;
+}
+
+export interface ProgressPullResult {
+  pulled: boolean;
+  state: ProgressionState | null;
+  changed: boolean;
+}
+
+function hasMeaningfulProgress(state: ProgressionState): boolean {
+  return state.totalXp > 0 || state.lastActiveDay !== null || state.avatarFrame !== null;
+}
+
+/** سحب ودمج حالة التقدّم من السحابة. بلا جلسة = صفر شبكة، والفشل صامت تمامًا. */
+export async function pullProgressFromCloud(deps: ProgressSyncDeps): Promise<ProgressPullResult> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth) || !deps.transport.getProgress) {
+    return { pulled: false, state: null, changed: false };
+  }
+  try {
+    const [localState, remoteRow] = await Promise.all([
+      deps.loadProgression(),
+      deps.transport.getProgress(),
+    ]);
+    let remoteState: ProgressionState | null = null;
+    if (remoteRow && typeof remoteRow.data === "string") {
+      try {
+        remoteState = normalizeProgression(JSON.parse(remoteRow.data));
+      } catch {
+        remoteState = null;
+      }
+    }
+    if (remoteState) {
+      let merged: ProgressionState;
+      if (deps.applyMerged) {
+        merged = await deps.applyMerged(remoteState);
+      } else {
+        merged = localState ? mergeProgression(localState, remoteState) : remoteState;
+        if (deps.saveProgression) await deps.saveProgression(merged);
+      }
+      const changed = !localState || JSON.stringify(merged) !== JSON.stringify(localState);
+      if (deps.transport.saveProgress && JSON.stringify(merged) !== JSON.stringify(remoteState)) {
+        await deps.transport.saveProgress({ data: JSON.stringify(merged) }).catch(() => undefined);
+      }
+      return { pulled: true, state: merged, changed };
+    }
+    if (localState && hasMeaningfulProgress(localState) && deps.transport.saveProgress) {
+      await deps.transport.saveProgress({ data: JSON.stringify(localState) }).catch(() => undefined);
+    }
+    return { pulled: true, state: localState, changed: false };
+  } catch {
+    return { pulled: false, state: null, changed: false };
+  }
+}
+
+/** رفع حالة التقدّم للسحابة: بلا جلسة يُتخطى، والفشل لا يرمي أبدًا. */
+export async function pushProgressToCloud(
+  deps: Pick<ProgressSyncDeps, "sessionToken" | "allowCookieAuth" | "transport">,
+  state: ProgressionState,
+): Promise<{ uploaded: boolean }> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth) || !deps.transport.saveProgress) {
+    return { uploaded: false };
+  }
+  try {
+    await deps.transport.saveProgress({ data: JSON.stringify(state) });
+    return { uploaded: true };
+  } catch {
+    return { uploaded: false };
   }
 }
