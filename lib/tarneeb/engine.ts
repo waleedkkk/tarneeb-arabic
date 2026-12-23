@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   contractHapticsStrength: "متوازنة",
   soundEnabled: true,
   chatMuted: false,
+  chatDensity: "متوازن",
   showStrengthIndicator: false,
   showOpponentProfileCards: true,
   showTranscriptButton: false,

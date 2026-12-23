@@ -8,7 +8,7 @@ import type {
   ConversationThread,
   DialogueCategory,
 } from "../chat-types";
-import type { MatchState } from "../types";
+import type { ChatDensity, MatchState } from "../types";
 
 export type DirectorRng = () => number;
 
@@ -32,6 +32,54 @@ export const CHAT_TUNING = {
   /** عمر ذاكرة الموضوع (للـcallback) بالأحداث. */
   callbackTtlClocks: 6,
 } as const;
+
+export interface EffectiveChatTuning {
+  globalCooldownEvents: number;
+  speakerCooldownEvents: number;
+  categoryCooldownEvents: number;
+  /** إزاحة عتبة الكلام (موجب = أهدأ/أقل كلامًا، سالب = أكثر حيوية). */
+  thresholdDelta: number;
+  /** معامل فرصة الرد المتبادل داخل الخيط (1 = متوازن). */
+  banterChanceScale: number;
+}
+
+export const CHAT_DENSITY_PRESETS: Record<ChatDensity, EffectiveChatTuning> = {
+  "هادئ": {
+    globalCooldownEvents: 4,
+    speakerCooldownEvents: 6,
+    categoryCooldownEvents: 5,
+    thresholdDelta: 10,
+    banterChanceScale: 0.55,
+  },
+  "متوازن": {
+    globalCooldownEvents: CHAT_TUNING.globalCooldownEvents,
+    speakerCooldownEvents: CHAT_TUNING.speakerCooldownEvents,
+    categoryCooldownEvents: CHAT_TUNING.categoryCooldownEvents,
+    thresholdDelta: 0,
+    banterChanceScale: 1,
+  },
+  "حيوي": {
+    globalCooldownEvents: 1,
+    speakerCooldownEvents: 2,
+    categoryCooldownEvents: 2,
+    thresholdDelta: -8,
+    banterChanceScale: 1.25,
+  },
+};
+
+let activeChatDensity: ChatDensity = "متوازن";
+
+export function setChatDensity(density: ChatDensity): void {
+  activeChatDensity = density in CHAT_DENSITY_PRESETS ? density : "متوازن";
+}
+
+export function getChatDensity(): ChatDensity {
+  return activeChatDensity;
+}
+
+export function effectiveChatTuning(density: ChatDensity = activeChatDensity): EffectiveChatTuning {
+  return CHAT_DENSITY_PRESETS[density] ?? CHAT_DENSITY_PRESETS["متوازن"];
+}
 
 export interface DirectorResult extends ChatDecision {
   text: string | null;
@@ -99,6 +147,7 @@ export let memory: DirectorMemory = freshMemory();
 /** تصفير ذاكرة المخرج — للاختبارات وبداية المباريات فقط. */
 export function resetChatDirector(): void {
   memory = freshMemory();
+  activeChatDensity = "متوازن";
 }
 
 /** المتبقي من ميزانية مديح الخصم النادر (قراءة بلا أثر — للمرشح). */

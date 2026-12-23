@@ -9,6 +9,7 @@ import {
   CHAT_TUNING,
   consumeCrossPraise,
   crossPraiseLeft,
+  effectiveChatTuning,
   levelForImportance,
   memory,
   playerPersonaOf,
@@ -65,22 +66,23 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
   closeThreadOnBigEvent(level);
   if (level === "LOW") return silent(importance, level);
 
+  const tuning = effectiveChatTuning();
   const isEpic = level === "EPIC";
-  if (!isEpic && memory.clock - memory.lastGlobalBubble < CHAT_TUNING.globalCooldownEvents) {
+  if (!isEpic && memory.clock - memory.lastGlobalBubble < tuning.globalCooldownEvents) {
     return silent(importance, level);
   }
 
   const scored = candidateSpeakers(ctx, input.state)
     .map((candidate) => {
       const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
-      const threshold = speechThresholdFor(profile);
+      const threshold = Math.max(15, speechThresholdFor(profile) + tuning.thresholdDelta);
       const category = primaryCategoryFor(ctx, candidate.role, candidate.seat);
       const speakerCool = memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000);
       const categoryCool = memory.clock - (memory.lastCategoryEvent[category] ?? -1000);
       const passes =
         importance >= threshold &&
-        (isEpic || speakerCool >= CHAT_TUNING.speakerCooldownEvents) &&
-        (isEpic || categoryCool >= CHAT_TUNING.categoryCooldownEvents);
+        (isEpic || speakerCool >= tuning.speakerCooldownEvents) &&
+        (isEpic || categoryCool >= tuning.categoryCooldownEvents);
       return {
         candidate,
         profile,
@@ -114,7 +116,7 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
           rest: memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000),
         };
       })
-      .filter((entry) => importance >= speechThresholdFor(entry.profile))
+      .filter((entry) => importance >= Math.max(15, speechThresholdFor(entry.profile) + tuning.thresholdDelta))
       .sort((a, b) => b.rest - a.rest || a.candidate.seat - b.candidate.seat)[0];
     if (fallback) chosen = { ...fallback, passes: true };
   }
@@ -222,11 +224,12 @@ export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math
   const partner = input.state.players[partnerSeat];
   if (!partner || partner.isHuman || !partner.personaId) return silentWith(importance);
   const personaId = String(partner.personaId);
+  const tuning = effectiveChatTuning();
   const profile = getPersonalityProfile(personaId);
-  if (importance < speechThresholdFor(profile)) return silentWith(importance);
+  if (importance < Math.max(15, speechThresholdFor(profile) + tuning.thresholdDelta)) return silentWith(importance);
   const isEpic = importance >= CHAT_TUNING.epicImportance;
-  if (!isEpic && memory.clock - memory.lastGlobalBubble < CHAT_TUNING.globalCooldownEvents) return silentWith(importance);
-  if (memory.clock - (memory.lastSpeakerEvent[partnerSeat] ?? -1000) < CHAT_TUNING.speakerCooldownEvents && !isEpic) {
+  if (!isEpic && memory.clock - memory.lastGlobalBubble < tuning.globalCooldownEvents) return silentWith(importance);
+  if (memory.clock - (memory.lastSpeakerEvent[partnerSeat] ?? -1000) < tuning.speakerCooldownEvents && !isEpic) {
     return silentWith(importance);
   }
   const mood = pickMoodFor(profile, "contract", importance);

@@ -15,6 +15,7 @@ import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
+import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
 import type { AnimationSpeed, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
 import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -22,7 +23,9 @@ import { rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void }) {
+const MAX_CHAT_HISTORY_ENTRIES = 30;
+
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted, onBubblePop }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void }) {
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -70,16 +73,55 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   };
 
   const [activeReaction, setActiveReaction] = useState<PersonaReaction | null>(null);
-  const reactionNonceRef = useRef(0);
-  const showReaction = useCallback((reaction: Omit<PersonaReaction, "nonce">) => {
-    reactionNonceRef.current += 1;
-    setActiveReaction({ ...reaction, nonce: reactionNonceRef.current });
-  }, []);
+  const [showChatDrawer, setShowChatDrawer] = useState(false);
+  const showChatDrawerRef = useRef(showChatDrawer);
+  showChatDrawerRef.current = showChatDrawer;
+  const [chatHistory, setChatHistory] = useState<ChatDrawerEntry[]>([]);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [showEmotePicker, setShowEmotePicker] = useState(false);
   const [localChatMuted, setLocalChatMuted] = useState(false);
   const isChatMuted = chatMuted ?? localChatMuted;
   const isChatMutedRef = useRef(isChatMuted);
   isChatMutedRef.current = isChatMuted;
+  const onBubblePopRef = useRef(onBubblePop);
+  onBubblePopRef.current = onBubblePop;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const reactionNonceRef = useRef(0);
+  const showReaction = useCallback((reaction: Omit<PersonaReaction, "nonce">) => {
+    reactionNonceRef.current += 1;
+    const nonce = reactionNonceRef.current;
+    setActiveReaction({ ...reaction, nonce });
+    if (!isChatMutedRef.current) {
+      onBubblePopRef.current?.();
+    }
+    const current = stateRef.current;
+    const speakerSeat = reaction.playerId;
+    const speakerName = current.players[speakerSeat]?.name ?? (speakerSeat === 0 ? "أنت" : `اللاعب ${speakerSeat + 1}`);
+    const speakerRole = speakerSeat === 0 ? "self" : speakerSeat === 2 ? "partner" : "opponent";
+    const entry: ChatDrawerEntry = {
+      id: `${current.matchId ?? "m"}-${current.round}-${nonce}`,
+      speakerSeat,
+      speakerName,
+      speakerRole,
+      text: reaction.text,
+      emoji: reaction.emoji,
+      round: current.round,
+      timestamp: Date.now(),
+    };
+    setChatHistory((prev) => {
+      const next = [...prev, entry];
+      return next.length > MAX_CHAT_HISTORY_ENTRIES ? next.slice(next.length - MAX_CHAT_HISTORY_ENTRIES) : next;
+    });
+    if (!showChatDrawerRef.current) {
+      setUnreadChatCount((count) => Math.min(99, count + 1));
+    }
+  }, []);
+  useEffect(() => {
+    setChatHistory([]);
+    setUnreadChatCount(0);
+    setShowChatDrawer(false);
+  }, [state.matchId]);
   const [showTrickHistory, setShowTrickHistory] = useState(false);
   // دالة إغلاق ثابتة: توليد دالة جديدة كل رسم كان يُعيد تشغيل مؤقت الفقاعة
   // ويُعيد رسم المقاعد بلا داعٍ مع كل تحديث للمؤقت أو اللعب
@@ -115,11 +157,6 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       cancelled = true;
     };
   }, []);
-  // Latest-state ref: reaction effects must re-run only on their own
-  // triggers (not on every match-state update), so they read via ref.
-  const stateRef = useRef(state);
-  stateRef.current = state;
-
   // البوابة المركزية الوحيدة لفقاعات البوت: توثيق + خيط + عرض + رد متابعة.
   // فقاعة اللاعب نفسه (إيموجي المستخدم) خارجها — فعل مستخدم لا قرار بوت.
   const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number }) => {
@@ -391,11 +428,31 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         )}
         <View style={styles.handHeader}>
           <View style={styles.handMeta}>
-            <TouchableOpacity activeOpacity={0.8} accessibilityLabel="ردود سريعة" hitSlop={TOUCH_SLOP} onPress={() => setShowEmotePicker((p) => !p)} style={styles.emoteButton}>
+            <TouchableOpacity activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="ردود سريعة" hitSlop={TOUCH_SLOP} onPress={() => setShowEmotePicker((p) => !p)} style={styles.emoteButton}>
               <Text style={styles.emoteButtonText}>💬</Text>
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`فتح سجل الحوار${unreadChatCount > 0 ? `، ${unreadChatCount} رسائل غير مقروءة` : ""}`}
+              hitSlop={TOUCH_SLOP}
+              onPress={() => {
+                setShowEmotePicker(false);
+                setShowChatDrawer(true);
+                setUnreadChatCount(0);
+              }}
+              style={styles.emoteButton}
+            >
+              <Text style={styles.emoteButtonText}>📜</Text>
+              {unreadChatCount > 0 && (
+                <View style={styles.chatUnreadBadge}>
+                  <Text style={styles.chatUnreadBadgeText}>{unreadChatCount > 9 ? "9+" : unreadChatCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              accessibilityRole="button"
               accessibilityLabel={isChatMuted ? "تشغيل المحادثات" : "كتم المحادثات"}
               hitSlop={TOUCH_SLOP}
               onPress={() => {
@@ -425,6 +482,21 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         tricks={state.matchLog?.tricks ?? []}
         trumpSuit={state.bidding?.trumpSuit ?? null}
         currentRound={state.round}
+      />
+      <ChatDrawer
+        visible={showChatDrawer}
+        onClose={() => setShowChatDrawer(false)}
+        entries={chatHistory}
+        currentRound={state.round}
+        chatMuted={isChatMuted}
+        onToggleMute={() => {
+          if (!isChatMuted) {
+            clearPendingChatTimers();
+            setActiveReaction(null);
+          }
+          if (onToggleChatMuted) onToggleChatMuted();
+          else setLocalChatMuted((prev) => !prev);
+        }}
       />
     </View>
   );
@@ -870,9 +942,11 @@ const styles = StyleSheet.create({
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
   handHeader: { alignSelf: "stretch", flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", paddingHorizontal: 4, marginBottom: 4 },
   handMeta: { flexDirection: "row", alignItems: "center", gap: 7 },
-  emoteButton: { width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
+  emoteButton: { width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", position: "relative" },
   muteButtonActive: { backgroundColor: "rgba(196, 68, 58, 0.35)", borderColor: APP_COLORS.dangerSoft },
   emoteButtonText: { fontSize: 13 },
+  chatUnreadBadge: { position: "absolute", top: -5, right: -5, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: APP_COLORS.gold, borderWidth: 1, borderColor: APP_COLORS.ink, alignItems: "center", justifyContent: "center" },
+  chatUnreadBadgeText: { color: APP_COLORS.ink, fontSize: 8.5, fontWeight: "900", lineHeight: 10 },
   emotePickerRow: { flexDirection: "row-reverse", flexWrap: "wrap", maxWidth: "100%", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 4, zIndex: 120 },
   emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
   emoteChipText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },

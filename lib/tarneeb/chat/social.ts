@@ -8,7 +8,7 @@ import { getPersonalityProfile, getRoundTeamStatus, speechThresholdFor } from ".
 import type { ChatContext, DialogueCategory, DialogueMood } from "../chat-types";
 import type { MatchState, Seat } from "../types";
 import {
-  CHAT_TUNING,
+  effectiveChatTuning,
   levelForImportance,
   memory,
   playerPersonaOf,
@@ -161,7 +161,8 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
   if (recentGame.importance >= 60 && memory.clock - recentGame.clock <= 2) {
     return silent(importance);
   }
-  if (memory.clock - memory.lastGlobalBubble < CHAT_TUNING.globalCooldownEvents) {
+  const tuning = effectiveChatTuning();
+  if (memory.clock - memory.lastGlobalBubble < tuning.globalCooldownEvents) {
     return silent(importance);
   }
 
@@ -178,7 +179,7 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
   const scored = candidateSpeakersForEmoji(ctx, input.state)
     .map((candidate) => {
       const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
-      const threshold = speechThresholdFor(profile);
+      const threshold = Math.max(15, speechThresholdFor(profile) + tuning.thresholdDelta);
       const speakerCool = memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000);
       const isPartner = candidate.seat === (ctx.social!.senderSeat + 2) % 4;
       const category = categoryFor(isPartner);
@@ -191,8 +192,8 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
         candidate.seat === thread.lastSpeaker;
       const passes =
         importance >= threshold &&
-        speakerCool >= CHAT_TUNING.speakerCooldownEvents &&
-        categoryCool >= CHAT_TUNING.categoryCooldownEvents;
+        speakerCool >= tuning.speakerCooldownEvents &&
+        categoryCool >= tuning.categoryCooldownEvents;
       return {
         candidate,
         profile,

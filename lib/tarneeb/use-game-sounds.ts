@@ -9,12 +9,14 @@ const trickSource = require("../../assets/sounds/trick-win.mp3");
 const timerAlertSource = require("../../assets/sounds/timer-alert.mp3");
 const contractSuccessSource = require("../../assets/sounds/contract-success-glass.mp3");
 const contractFailureSource = require("../../assets/sounds/contract-failure-glass.mp3");
+const bubblePopSource = require("../../assets/sounds/bubble-pop.wav");
 
 const SOUND_VOLUME: Record<SoundProfile, number> = { "هادئة": 0.42, "متوازنة": 0.7, "بارزة": 0.95 };
+const BUBBLE_POP_VOLUME_SCALE = 0.55;
 
-function replay(player: ReturnType<typeof useAudioPlayer>, enabled: boolean, profile: SoundProfile) {
+function replay(player: ReturnType<typeof useAudioPlayer>, enabled: boolean, profile: SoundProfile, scale = 1) {
   if (!enabled) return;
-  replayPlayerSound(player, SOUND_VOLUME[profile]);
+  replayPlayerSound(player, Math.min(1, SOUND_VOLUME[profile] * scale));
 }
 
 interface UnlockablePlayer {
@@ -54,7 +56,7 @@ function useWebAudioUnlock(players: UnlockablePlayer[], enabled: boolean) {
       document.removeEventListener("pointerdown", unlock);
       document.removeEventListener("keydown", unlock);
     };
-  }, [enabled, players[0], players[1], players[2], players[3], players[4], players[5]]);
+  }, [enabled, players[0], players[1], players[2], players[3], players[4], players[5], players[6]]);
 }
 
 export function useGameSounds(enabled: boolean, profile: SoundProfile) {
@@ -64,13 +66,14 @@ export function useGameSounds(enabled: boolean, profile: SoundProfile) {
   const timerAlertPlayer = useAudioPlayer(timerAlertSource);
   const contractSuccessPlayer = useAudioPlayer(contractSuccessSource);
   const contractFailurePlayer = useAudioPlayer(contractFailureSource);
+  const bubblePopPlayer = useAudioPlayer(bubblePopSource);
 
   useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true }).catch(() => undefined);
   }, []);
 
   useWebAudioUnlock(
-    [shufflePlayer, cardPlayer, trickPlayer, timerAlertPlayer, contractSuccessPlayer, contractFailurePlayer],
+    [shufflePlayer, cardPlayer, trickPlayer, timerAlertPlayer, contractSuccessPlayer, contractFailurePlayer, bubblePopPlayer],
     enabled,
   );
 
@@ -80,6 +83,10 @@ export function useGameSounds(enabled: boolean, profile: SoundProfile) {
   const playTimerAlert = useCallback(() => replay(timerAlertPlayer, enabled, profile), [enabled, profile, timerAlertPlayer]);
   const playContractSuccess = useCallback(() => replay(contractSuccessPlayer, enabled, profile), [contractSuccessPlayer, enabled, profile]);
   const playContractFailure = useCallback(() => replay(contractFailurePlayer, enabled, profile), [contractFailurePlayer, enabled, profile]);
+  const playBubblePop = useCallback(() => replay(bubblePopPlayer, enabled, profile, BUBBLE_POP_VOLUME_SCALE), [bubblePopPlayer, enabled, profile]);
 
-  return useMemo(() => ({ playShuffle, playCard, playTrick, playTimerAlert, playContractSuccess, playContractFailure }), [playCard, playContractFailure, playContractSuccess, playShuffle, playTimerAlert, playTrick]);
+  return useMemo(
+    () => ({ playShuffle, playCard, playTrick, playTimerAlert, playContractSuccess, playContractFailure, playBubblePop }),
+    [playBubblePop, playCard, playContractFailure, playContractSuccess, playShuffle, playTimerAlert, playTrick],
+  );
 }

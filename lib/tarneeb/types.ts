@@ -34,6 +34,8 @@ export type CardFaceColor = "ivory" | "white";
 export type SoundProfile = "هادئة" | "متوازنة" | "بارزة";
 export type ContractHapticsStrength = "هادئة" | "متوازنة" | "بارزة";
 export type AnimationSpeed = "هادئة" | "متوازنة" | "سريعة";
+/** كثافة حوار الشخصيات داخل الطاولة. */
+export type ChatDensity = "هادئ" | "متوازن" | "حيوي";
 
 export interface Card {
   id: string;
@@ -168,6 +170,8 @@ export interface GameSettings {
 	  soundEnabled: boolean;
   /** كتم فقاعات الدردشة والحوارات عبر الجولات والمباريات. */
   chatMuted: boolean;
+  /** كثافة حوار الشخصيات داخل الطاولة: هادئ / متوازن / حيوي. */
+  chatDensity: ChatDensity;
   showStrengthIndicator: boolean;
   showOpponentProfileCards: boolean;
   showTranscriptButton: boolean;
