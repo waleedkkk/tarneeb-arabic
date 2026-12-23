@@ -171,6 +171,16 @@ describe("Wave 2 (Task 5): عقد مسرح الطاولة الموحّد Bidding
     expect(src).toContain("قوة الأنواع");
     expect(src).toMatch(/strengthPopover:\s*\{[^}]*position:\s*"absolute"[^}]*bottom:\s*"100%"/);
     expect(src).toMatch(/useEffect\(\(\) => \{\s*setStrengthOpen\(false\);\s*\}, \[phase, state\.round\]\)/);
+    // ترتيب Android: controlDock أعلى elevation من tableWoodFrame ومع collapsable={false} كي لا يُدفن البوب-أوفر خلف الطاولة
+    expect(src).toContain("<View style={styles.controlDock} collapsable={false}>");
+    const woodFrameBlock = src.match(/tableWoodFrame:\s*\{(?:[^{}]|\{[^}]*\})*\}/)?.[0] ?? "";
+    const controlDockBlock = src.match(/controlDock:\s*\{(?:[^{}]|\{[^}]*\})*\}/)?.[0] ?? "";
+    const woodFrameElevation = Number(woodFrameBlock.match(/elevation:\s*(\d+)/)?.[1]);
+    const controlDockElevation = Number(controlDockBlock.match(/elevation:\s*(\d+)/)?.[1]);
+    expect(Number.isFinite(woodFrameElevation)).toBe(true);
+    expect(Number.isFinite(controlDockElevation)).toBe(true);
+    expect(controlDockElevation).toBeGreaterThan(woodFrameElevation);
+    expect(src).toMatch(/hitSlop=\{TOUCH_SLOP\}[\s\S]*?styles\.strengthChipBtnCompact/);
 
     // حوض المزايدة (minBid..13 + تمرير) وحوض اختيار الطرنيب (4 أنواع بصف واحد)
     expect(src).toContain("getBidGridLayout(width)");

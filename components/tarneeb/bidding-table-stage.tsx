@@ -288,7 +288,7 @@ export function BiddingTableStage({
       </View>
 
       {/* الحوض السفلي الموحّد + بوب-أوفر قوة الأنواع الطافي */}
-      <View style={styles.controlDock}>
+      <View style={styles.controlDock} collapsable={false}>
         {strengthOpen && canShowStrength && (
           <Animated.View
             entering={FadeIn.duration(Math.round(140 * motion))}
@@ -414,6 +414,7 @@ export function BiddingTableStage({
                   accessibilityRole="button"
                   accessibilityLabel={strengthOpen ? "إخفاء قوة الأنواع" : "عرض قوة الأنواع"}
                   accessibilityState={{ expanded: strengthOpen }}
+                  hitSlop={TOUCH_SLOP}
                   onPress={() => setStrengthOpen((prev) => !prev)}
                   style={[styles.strengthChipBtn, styles.strengthChipBtnCompact, strengthOpen && styles.strengthChipBtnOpen]}
                 >
@@ -1091,6 +1092,7 @@ const styles = StyleSheet.create({
     position: "relative",
     overflow: "visible",
     zIndex: 40,
+    elevation: 20,
   },
   strengthPopover: {
     position: "absolute",
