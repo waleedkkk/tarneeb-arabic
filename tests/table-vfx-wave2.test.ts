@@ -168,3 +168,142 @@ describe("CelebrationParticles contract", () => {
   });
 });
 
+describe("Table dramatic VFX wave 2 contracts", () => {
+  const tableSrc = () => readSource("components/tarneeb/table.tsx");
+
+  it("TrumpRevealBurst consumes getTrumpRevealMode, triggers once per round trump, skips center bloom for crest-flash, and pulses crestShield with crestFlashStyle", () => {
+    const src = tableSrc();
+    expect(src).toContain("getTrumpRevealMode");
+    expect(src).toContain("getTrumpRevealMode(state.bidding.highestBidder, state.matchMode)");
+    expect(src).toContain("`${state.matchId}-${state.round}-${trump}`");
+    expect(src).toMatch(/const TrumpRevealBurst = memo\(function TrumpRevealBurst/);
+    expect(src).toContain("<TrumpRevealBurst");
+    expect(src).toContain('mode === "crest-flash"');
+    expect(src).toContain("crestFlashStyle");
+
+    const burstStart = src.indexOf("const TrumpRevealBurst = memo(");
+    const burstEnd = src.indexOf("const CUT_SPARK_ANGLES");
+    expect(burstStart).toBeGreaterThan(-1);
+    const burstSrc = src.slice(burstStart, burstEnd > burstStart ? burstEnd : src.indexOf("const styles ="));
+    expect(burstSrc).toContain('pointerEvents="none"');
+    expect(burstSrc).toContain('mode === "crest-flash"');
+    expect(burstSrc).toContain("cancelAnimation");
+    expect(burstSrc).toContain("clearTimeout");
+
+    const burstHostStyle = src.match(/trumpRevealHost:\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(burstHostStyle).toContain('top: "20%"');
+
+    const crestFn = extractFunctionBlock(src, "TrumpCrestShield");
+    expect(crestFn).toContain("crestFlashStyle");
+    expect(crestFn).toContain('pointerEvents="none"');
+  });
+
+  it("TrumpCutImpact renders dual shockwave rings and 6 diamond sparks on isTrumpCut and thumps trickArea ±2.5px via trumpCutPulseKey", () => {
+    const src = tableSrc();
+    expect(src).toMatch(/const TrumpCutImpact = memo\(function TrumpCutImpact/);
+    expect(src).toContain("<TrumpCutImpact");
+    expect(src).toContain("trumpCutPulseKey");
+    expect(src).toContain("trickAreaThumpStyle");
+
+    const sparkSectionStart = src.indexOf("const CUT_SPARK_ANGLES");
+    const impactStart = src.indexOf("const TrumpCutImpact = memo(");
+    const impactEnd = src.indexOf("const FloatingTrickGain = memo(");
+    expect(sparkSectionStart).toBeGreaterThan(-1);
+    expect(impactStart).toBeGreaterThan(sparkSectionStart);
+    const sparkSrc = src.slice(sparkSectionStart, impactStart);
+    const impactSrc = src.slice(impactStart, impactEnd > impactStart ? impactEnd : src.indexOf("const styles ="));
+    expect(impactSrc).toContain('pointerEvents="none"');
+    expect(impactSrc).toContain("trumpCutShockRingOuter");
+    expect(impactSrc).toContain("trumpCutShockRingInner");
+    expect(impactSrc).toContain("CUT_SPARK_ANGLES");
+    expect(impactSrc).toContain("0.75");
+    expect(impactSrc).toContain("0.73");
+    expect(impactSrc).toContain("0.9");
+    expect(impactSrc).toContain("480 * motion");
+    expect(impactSrc).toContain("cancelAnimation");
+
+    const sparkAngles = src.match(/const CUT_SPARK_ANGLES = \[([^\]]+)\]/);
+    expect(sparkAngles).not.toBeNull();
+    expect(sparkAngles![1].split(",").map((v) => v.trim()).filter(Boolean)).toHaveLength(6);
+
+    const sparkStyle = src.match(/trumpCutSpark:\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(sparkStyle).not.toBe("");
+    expect(sparkSrc).toContain('"45deg"');
+
+    // TrickCard preserves PR #35 split and renders TrumpCutImpact under isTrumpCut
+    const trickStart = src.indexOf("const TrickCard = memo(");
+    const trickEnd = src.indexOf("const TRICK_TRAVEL =");
+    const trickSrc = src.slice(trickStart, trickEnd);
+    expect(trickSrc).toContain("}, [card.id, cutRing, cutTag, impact, isTrumpCut, motion, progress]);");
+    expect(trickSrc).toContain("}, [contractDecisive, contractDecisiveTone, contractGlow, contractShake, motion]);");
+    expect(trickSrc).toMatch(/\{isTrumpCut && \([\s\S]*?<TrumpCutImpact/);
+
+    // Subtle ±2.5px (180ms * motion) micro-thump inside trickArea while preserving styles.trickArea}
+    expect(src).toContain("-2.5");
+    expect(src).toContain("2.5");
+    expect(src).toContain("180 * milestoneMotion");
+    expect(src).toContain("<View style={styles.trickArea}>");
+    expect(src).toContain("styles.trickAreaMotion, trickAreaThumpStyle");
+    expect(src).toContain("transform: [{ translateX: trickAreaThump.value }]");
+    expect(src).toContain("didInitTrumpCutRef");
+  });
+
+  it("FloatingTrickGain displays +1 gliding from trick center toward winnerId with pointerEvents none", () => {
+    const src = tableSrc();
+    expect(src).toMatch(/const FloatingTrickGain = memo\(function FloatingTrickGain/);
+    expect(src).toContain("<FloatingTrickGain");
+    expect(src).toContain("state.lastTrick?.winnerId");
+    expect(src).toContain("FLOATING_GAIN_TARGETS");
+
+    const gainStart = src.indexOf("const FloatingTrickGain = memo(");
+    const gainEnd = src.indexOf("const TrickCard = memo(");
+    expect(gainStart).toBeGreaterThan(-1);
+    const gainSrc = src.slice(gainStart, gainEnd > gainStart ? gainEnd : src.indexOf("const styles ="));
+    expect(gainSrc).toContain('pointerEvents="none"');
+    expect(gainSrc).toContain("+1");
+    expect(gainSrc).toContain("FLOATING_GAIN_TARGETS[winnerId]");
+    expect(gainSrc).toContain("cancelAnimation");
+    expect(gainSrc).toContain("clearTimeout");
+
+    const targetsMatch = src.match(/const FLOATING_GAIN_TARGETS = \{[\s\S]*?\} as const;/);
+    expect(targetsMatch).not.toBeNull();
+    for (const seat of ["0:", "1:", "2:", "3:"]) {
+      expect(targetsMatch![0]).toContain(seat);
+    }
+  });
+
+  it("PlayerSeat renders leader chip ◈ and warm hot-streak halo ring without elevation or nameRowSide shrinkage", () => {
+    const src = tableSrc();
+    expect(src).toContain("getActiveTrickStreak");
+    expect(src).toContain("getActiveTrickStreak(state.matchLog?.tricks ?? [])");
+
+    const seatCalls = [...src.matchAll(/<PlayerSeat\b[^>]*\/>/g)].map((m) => m[0]);
+    expect(seatCalls).toHaveLength(3);
+    for (const [idx, seat] of ([2, 3, 1] as const).entries()) {
+      expect(seatCalls[idx]).toContain(`isLeader={state.phase === "playing" && state.trick.leaderId === ${seat}}`);
+      expect(seatCalls[idx]).toContain(`isHotStreak={Boolean(trickStreak?.isHot && teamOf(${seat}) === trickStreak.team)}`);
+    }
+
+    const playerSeatSrc = src.slice(src.indexOf("const PlayerSeat = memo("), src.indexOf("function PersonaInfoCard("));
+    expect(playerSeatSrc).toMatch(/isLeader\?:\s*boolean/);
+    expect(playerSeatSrc).toMatch(/isHotStreak\?:\s*boolean/);
+    expect(playerSeatSrc).toContain("◈");
+    expect(playerSeatSrc).toContain("hotStreakRing");
+    expect(playerSeatSrc).toContain("leaderChip");
+    expect(playerSeatSrc).toContain("cancelAnimation(hotStreakPulse)");
+
+    // Keep leader chip inside avatarWrapper so nameRowSide keeps its full 66px budget
+    const avatarWrapEnd = playerSeatSrc.indexOf("styles.seatInfoRow");
+    const leaderChipIdx = playerSeatSrc.indexOf("styles.leaderChip");
+    expect(leaderChipIdx).toBeGreaterThan(-1);
+    expect(leaderChipIdx).toBeLessThan(avatarWrapEnd);
+
+    // No elevation on ring layers or avatar (preserves Android z-order contract)
+    const hotStreakRingStyle = src.match(/hotStreakRing:\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(hotStreakRingStyle).not.toBe("");
+    expect(hotStreakRingStyle).not.toContain("elevation:");
+    expect(src).toMatch(/nameRowSide:\s*\{[^}]*maxWidth:\s*66/);
+    expect(playerSeatSrc).toMatch(/pointerEvents="none"[\s\S]*?styles\.hotStreakRing/);
+    expect(playerSeatSrc).toMatch(/pointerEvents="none"[\s\S]*?styles\.leaderChip/);
+  });
+});
