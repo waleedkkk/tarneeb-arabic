@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const ROOM_CHAT_EMOJIS = ["👏", "🎯", "🔥", "😅"] as const;
+export const ROOM_CHAT_EMOJIS = ["👏", "🎯", "🔥", "😅", "😂", "😳"] as const;
 
 export const RoomChatPayloadSchema = z.object({
   type: z.literal("chat"),

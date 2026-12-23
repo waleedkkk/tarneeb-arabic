@@ -3,8 +3,8 @@
  * مع بيانات الخيوط (الفئات القابلة للرد وخريطة الرد).
  */
 import { getPersonaLibrary, getPersonalityProfile } from "../persona-dialogue";
-import type { DialogueCategory, DialogueIntent, DialogueLine, DialogueMood } from "../chat-types";
-import type { MatchState } from "../types";
+import type { DialogueCategory, DialogueIntent, DialogueLine, DialogueMood, DialogueTarget } from "../chat-types";
+import type { MatchState, Suit } from "../types";
 import { linePassesStance, type ContractStance } from "./context";
 import { CHAT_TUNING, crossPraiseLeft, memory, syncLifecycle, type DirectorRng } from "./state";
 
@@ -26,6 +26,11 @@ export interface LineSelection {
    */
   speakerName?: string | null;
   /**
+   * الأهداف التي يطابقها اسم البشري (مثل partner أو opponent أو table).
+   * يمنع نداء الخصم باسم الشريك البشري ويتيح نداء البشري في سطور opponent.
+   */
+  allowedNameTargets?: readonly DialogueTarget[] | null;
+  /**
    * تفعيل خطوط الاستدعاء (callback): سطر isCallback يُختار فقط عند نشاط
    * ذاكرة الموضوع — وإلا يُستبعد كأي سطر سياقي.
    */
@@ -43,6 +48,7 @@ export interface LineSelection {
     wasTrumpCut: boolean;
     speakerWon: boolean;
     notablePlay: boolean;
+    trumpSuit?: Suit | null;
   } | null;
   /**
    * أمزجة مسموحة حصرًا (مسار الإيموجي للحزين/الغاضب): سطر بمزاج خارجها
@@ -71,6 +77,9 @@ export function linePassesTrickFacts(
   if (!trickFacts || !line.requires) return true;
   const req = line.requires;
   if (req.trumpCut === true && trickFacts.wasTrumpCut !== true) return false;
+  if (req.trumpSuit !== undefined && trickFacts.trumpSuit !== undefined && trickFacts.trumpSuit !== req.trumpSuit) {
+    return false;
+  }
   if (req.loserTeam === true && trickFacts.speakerWon !== false) return false;
   if (req.winnerTeam === true && trickFacts.speakerWon !== true) {
     const grace =
@@ -109,7 +118,8 @@ export function linePassesMoods(
 }
 
 /** اختيار مرجح من المؤهلين (فئة + نطاق أهمية + خارج السجل) بتفضيل الشخصية. */
-export function selectDialogueLine(selection: LineSelection): DialogueLine | null {  const {
+export function selectDialogueLine(selection: LineSelection): DialogueLine | null {
+  const {
     personaId,
     category,
     mood,
@@ -119,14 +129,26 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
     intent = null,
     replyToCategory = null,
     speakerName = null,
+    allowedNameTargets = null,
     callbackActive = false,
     stanceCtx = null,
   } = selection;
   const profile = getPersonalityProfile(personaId);
+  // التحقق من تبريد الاسم قبل التصفية يمنع تسرّب "{name}" خامًا عند اختيار سطر اسم أثناء التبريد.
+  const effectiveName =
+    speakerName !== null && memory.clock - memory.lastNamedClock >= CHAT_TUNING.nameCooldownClocks
+      ? speakerName
+      : null;
+  const lineAllowsName = (line: DialogueLine): boolean => {
+    if (!line.text.includes("{name}")) return true;
+    if (effectiveName === null) return false;
+    if (allowedNameTargets && !allowedNameTargets.includes(line.target)) return false;
+    return true;
+  };
   // النص المخزن في السجل مُعوَّض — قارن بالصيغتين لمنع تكرار سطر الاسم.
   const isRecent = (line: DialogueLine): boolean =>
     recentTexts.includes(line.text) ||
-    (speakerName !== null && recentTexts.includes(line.text.replace("{name}", speakerName)));
+    (effectiveName !== null && recentTexts.includes(line.text.replace("{name}", effectiveName)));
   const eligible = getPersonaLibrary(personaId).filter((line) => {
     if (line.category !== category) return false;
     if (importance < line.minImportance || importance > line.maxImportance) return false;
@@ -142,7 +164,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
       return false;
     }
     if (line.isCallback === true && !callbackActive) return false;
-    if (line.text.includes("{name}") && speakerName === null) return false;
+    if (!lineAllowsName(line)) return false;
     if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
     if (!linePassesTrickFacts(line, selection.trickFacts)) return false;
     if (!linePassesAudience(line, selection.socialCtx)) return false;
@@ -169,7 +191,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
             return false;
           }
           if (line.isCallback === true && !callbackActive) return false;
-          if (line.text.includes("{name}") && speakerName === null) return false;
+          if (!lineAllowsName(line)) return false;
           if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
           if (!linePassesTrickFacts(line, selection.trickFacts)) return false;
           if (!linePassesAudience(line, selection.socialCtx)) return false;
@@ -187,15 +209,14 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
   let roll = rng() * total;
   for (let i = 0; i < pool.length; i++) {
     roll -= weights[i];
-    if (roll <= 0) return substituteName(pool[i], speakerName);
+    if (roll <= 0) return substituteName(pool[i], effectiveName);
   }
-  return substituteName(pool[pool.length - 1], speakerName);
+  return substituteName(pool[pool.length - 1], effectiveName);
 }
 
 /** تعويض "{name}" باسم المخاطَب الحقيقي (لا أسماء ثابتة في الكود أبدًا). */
 function substituteName(line: DialogueLine, speakerName: string | null): DialogueLine {
   if (speakerName === null || !line.text.includes("{name}")) return line;
-  if (memory.clock - memory.lastNamedClock < CHAT_TUNING.nameCooldownClocks) return line;
   memory.lastNamedClock = memory.clock;
   return { ...line, text: line.text.replace("{name}", speakerName) };
 }

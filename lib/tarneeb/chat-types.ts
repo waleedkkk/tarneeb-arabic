@@ -3,7 +3,7 @@
  * طبقة خالصة بلا اعتماديات تشغيل — تعمل محليًا بالكامل.
  */
 
-import type { Seat } from "./types";
+import type { Seat, Suit } from "./types";
 
 export type DialogueCategory =
   | "greeting"
@@ -88,6 +88,7 @@ export interface DialogueLine {
    */
   requires?: {
     trumpCut?: boolean;
+    trumpSuit?: Suit;
     winnerTeam?: boolean;
     loserTeam?: boolean;
   };
