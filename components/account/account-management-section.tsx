@@ -16,6 +16,7 @@ import {
 import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import type { CustomPartnerData } from "@/lib/tarneeb/storage";
 import type { AiPersonaId } from "@/lib/tarneeb/types";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
@@ -216,7 +217,7 @@ function PartnerEditorSheet({
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
         <Pressable accessibilityLabel="إغلاق محرر الشريك" onPress={onClose} style={styles.backdrop} />
-        <View accessibilityViewIsModal style={styles.sheet}>
+        <View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{editor.mode === "create" ? "إنشاء شريك" : "إعادة تسمية الشريك"}</Text>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>

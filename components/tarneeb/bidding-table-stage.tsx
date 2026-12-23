@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Image, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, type TextStyle } from "react-native";
+import { Image, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   Easing,
@@ -22,6 +22,7 @@ import { suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { getBidGridLayout, getStrengthColumns } from "@/lib/tarneeb/responsive-layout";
+import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import {
   effectiveCardBack,
@@ -136,7 +137,7 @@ export function BiddingTableStage({
   bidKickerStyle,
 }: BiddingTableStageProps) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width } = useEffectiveViewportWidth();
   const [strengthOpen, setStrengthOpen] = useState(false);
 
   const pack = getThemePack(themePack);

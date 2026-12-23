@@ -1,10 +1,11 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { StyleSheet, Text, View, type ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { clampBubbleShift, estimateBubbleWidth, getBubbleMaxWidth, getBubbleTailLeft, pickBottomSpotIndex, pickPartnerSpotIndex } from "@/lib/tarneeb/bubble-layout";
 import type { BubbleSeatPosition } from "@/lib/tarneeb/bubble-layout";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
+import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 
 interface SpeechBubbleProps {
   text: string;
@@ -19,7 +20,7 @@ export const SpeechBubble = memo(function SpeechBubble({
   position,
   onDismiss,
 }: SpeechBubbleProps) {
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, isDesktopFramed } = useEffectiveViewportWidth();
   const [shift, setShift] = useState(0);
   // بقعة فقاعة الذات العشوائية — تُختار مرة واحدة مع كل نص جديد وتبقى ثابتة
   // أثناء إعادة الرسم، وقياس clampBubbleShift يضمن بقاءها داخل الشاشة.
@@ -55,7 +56,11 @@ export const SpeechBubble = memo(function SpeechBubble({
       try {
         boxRef.current?.measure((_x, _y, _w, _h, pageX) => {
           if (pageX == null) return;
-          const next = clampBubbleShift(pageX, bubbleWidth, screenWidth);
+          const frameLeft =
+            isDesktopFramed && typeof window !== "undefined"
+              ? Math.max(0, (window.innerWidth - screenWidth) / 2)
+              : 0;
+          const next = clampBubbleShift(pageX - frameLeft, bubbleWidth, screenWidth);
           setShift((prev) => (Math.abs(prev - next) > 1 ? next : prev));
         });
       } catch {

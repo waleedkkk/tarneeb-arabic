@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 
 export type ChatSpeakerRole = "self" | "partner" | "opponent";
 
@@ -73,7 +74,7 @@ export function ChatDrawer({
           onPress={onClose}
           accessibilityLabel="إغلاق سجل الحوار"
         />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.header}>
             <View style={styles.headerTitles}>
               <Text style={styles.title}>حوار المجلس</Text>

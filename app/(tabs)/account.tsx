@@ -23,6 +23,7 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { AvatarFrameRing } from "@/components/tarneeb/avatar-frame-ring";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievements";
 import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
@@ -173,7 +174,7 @@ function getTitleProgress(key: string, career: CareerSummary, level: number) {
 }
 
 function TitlePickerSheet({ visible, titles, selected, onClose, onSelect }: { visible: boolean; titles: PlayerTitleState[]; selected: string; onClose: () => void; onSelect: (key: string) => void }) {
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}><View style={styles.sheetModal}><Pressable accessibilityLabel="إغلاق اختيار اللقب" style={styles.backdrop} onPress={onClose} /><View accessibilityViewIsModal style={styles.sheet}><Text style={styles.sheetTitle}>اختر لقبك</Text><ScrollView contentContainerStyle={styles.sheetScroll}>{titles.map((title) => <TouchableOpacity key={title.key} accessibilityRole="radio" accessibilityState={{ selected: selected === title.key, disabled: !title.unlocked }} disabled={!title.unlocked} onPress={() => onSelect(title.key)} style={[styles.titleOption, selected === title.key && styles.titleOptionSelected, !title.unlocked && styles.titleOptionLocked]}><Text style={styles.titleOptionLabel}>{title.unlocked ? "✦" : "🔒"} {title.label}</Text><Text style={styles.titleOptionDescription}>{title.description}</Text></TouchableOpacity>)}</ScrollView><TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق اختيار اللقب" onPress={onClose} style={styles.sheetClose}><Text style={styles.sheetCloseText}>إغلاق</Text></TouchableOpacity></View></View></Modal>;
+  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}><View style={styles.sheetModal}><Pressable accessibilityLabel="إغلاق اختيار اللقب" style={styles.backdrop} onPress={onClose} /><View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}><Text style={styles.sheetTitle}>اختر لقبك</Text><ScrollView contentContainerStyle={styles.sheetScroll}>{titles.map((title) => <TouchableOpacity key={title.key} accessibilityRole="radio" accessibilityState={{ selected: selected === title.key, disabled: !title.unlocked }} disabled={!title.unlocked} onPress={() => onSelect(title.key)} style={[styles.titleOption, selected === title.key && styles.titleOptionSelected, !title.unlocked && styles.titleOptionLocked]}><Text style={styles.titleOptionLabel}>{title.unlocked ? "✦" : "🔒"} {title.label}</Text><Text style={styles.titleOptionDescription}>{title.description}</Text></TouchableOpacity>)}</ScrollView><TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق اختيار اللقب" onPress={onClose} style={styles.sheetClose}><Text style={styles.sheetCloseText}>إغلاق</Text></TouchableOpacity></View></View></Modal>;
 }
 
 function ActivePartnerCard({ controller, onChoose }: { controller: AccountController; onChoose: () => void }) {

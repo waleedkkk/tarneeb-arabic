@@ -1,5 +1,6 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { CameraView, type BarcodeScanningResult, useCameraPermissions } from "expo-camera";
 import QRCode from "react-native-qrcode-svg";
 import { useEffect, useRef, useState } from "react";
@@ -319,7 +320,8 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => void closeOrLeave()}>
-      <SafeAreaView style={styles.page} edges={["top", "left", "right", "bottom"]}>
+      <View style={styles.modalBackdrop}>
+      <SafeAreaView style={[styles.page, WEB_MODAL_SHEET_FRAME]} edges={["top", "left", "right", "bottom"]}>
         <View style={styles.header}>
           <View><Text style={styles.title}>لعب محلي عبر الشبكة</Text><Text style={styles.subtitle}>من لاعبين إلى أربعة على Wi‑Fi أو نقطة الاتصال نفسها</Text></View>
           <TouchableOpacity activeOpacity={0.82} accessibilityLabel="إغلاق الغرفة المحلية" style={styles.close} onPress={() => void closeOrLeave()}><Text style={styles.closeText}>×</Text></TouchableOpacity>
@@ -336,6 +338,7 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
         {mode === "scanner" && <Scanner onBack={() => setMode("join")} onScanned={onBarcodeScanned} />}
         <JoinSuccessToast visible={showJoinSuccess} />
       </SafeAreaView>
+      </View>
     </Modal>
   );
 }
@@ -434,6 +437,7 @@ function Back({ onPress, label = "عودة" }: { onPress: () => void; label?: st
 function Action({ label, hint, onPress, disabled, primary = false, loading = false }: { label: string; hint: string; onPress: () => void; disabled?: boolean; primary?: boolean; loading?: boolean }) { return <TouchableOpacity activeOpacity={0.82} disabled={disabled || loading} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || loading) && styles.actionDisabled]}><View><Text style={[styles.actionLabel, primary && styles.actionLabelPrimary]}>{label}</Text>{hint ? <Text style={[styles.actionHint, primary && styles.actionHintPrimary]}>{hint}</Text> : null}</View>{loading ? <ActivityIndicator color={primary ? APP_COLORS.moss : APP_COLORS.ink} /> : <Text style={[styles.actionArrow, primary && styles.actionArrowPrimary]}>‹</Text>}</TouchableOpacity>; }
 
 const styles = StyleSheet.create({
+  modalBackdrop: { flex: 1, backgroundColor: "#04140E" },
   page: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   header: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 16, flexDirection: arabicRow(), justifyContent: "space-between", alignItems: "flex-start", borderBottomWidth: 1, borderColor: "rgba(255,248,231,0.15)" },
   title: { color: APP_COLORS.cream, fontSize: 23, fontWeight: "900", writingDirection: "rtl" },

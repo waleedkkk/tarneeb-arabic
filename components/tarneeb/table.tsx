@@ -1,4 +1,4 @@
-import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
@@ -13,6 +13,7 @@ import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
+import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
@@ -29,7 +30,7 @@ import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, 
 const MAX_CHAT_HISTORY_ENTRIES = 30;
 
 export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1 }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number }) {
-  const { width, height: windowHeight } = useWindowDimensions();
+  const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
   const nativeLayout = getNativeTableLayout({ width, height: contentHeight || windowHeight, insets, safeFrame: contentHeight > 0 });
@@ -1055,7 +1056,7 @@ function PersonaInfoCard({ persona, onClose }: { persona: ReturnType<typeof getA
       <View style={styles.personaModal}>
         <Pressable accessibilityRole="button" accessibilityLabel="إغلاق بطاقة تعريف الخصم" onPress={onClose} style={styles.personaBackdrop} />
         {persona && (
-          <View accessibilityViewIsModal style={styles.personaCard}>
+          <View accessibilityViewIsModal style={[styles.personaCard, WEB_MODAL_SHEET_FRAME]}>
             <View style={styles.personaCardHeader}>
               <Image source={persona.avatarSource ?? { uri: persona.avatarUri }} style={styles.personaCardAvatar} accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`} />
               <View style={styles.personaCardTitleGroup}>

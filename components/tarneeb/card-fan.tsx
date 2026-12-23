@@ -1,11 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { PlayingCard } from "./card";
 import { resolveTapAction } from "@/lib/tarneeb/tap-select";
 import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics } from "@/lib/tarneeb/card-fan-layout";
+import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import type { AnimationSpeed, Card, CardBackPattern, CardFanCurve, Suit } from "@/lib/tarneeb/types";
 import type { CardFacePalette, CardSymbolSize } from "@/lib/tarneeb/themes";
 
@@ -61,7 +62,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
   onCardDragStateChange,
   onCardPress,
 }: CurvedCardHandProps) {
-  const { width } = useWindowDimensions();
+  const { width } = useEffectiveViewportWidth();
   const metrics = getResponsiveFanMetrics(width, compactLayout);
   const motionFactor = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
   // المواضع محسوبة مرة واحدة لكل عدد أوراق/عرض: مراجع مستقرة تحافظ على memo.
