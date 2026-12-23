@@ -51,12 +51,14 @@ describe("J: إظهار اختيار الخصم للحكم قبل انتقال �
 
   it("شاشة الحكم تظلل النوع المختار وتعلن الاسم", () => {
     const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
-    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult()"));
+    const stageSrc = readFileSync(join(process.cwd(), "components/tarneeb/bidding-table-stage.tsx"), "utf8");
+    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult("));
     expect(trumpSection).toContain("game.pendingTrump");
-    expect(trumpSection).toContain("revealedSuit === suit && styles.suitButtonSelected");
-    expect(trumpSection).toContain("اختار");
-    expect(trumpSection).toContain("suitButtonSelected");
-    expect(trumpSection).toContain("trumpRevealText");
+    expect(trumpSection).toContain("<BiddingTableStage");
+    expect(stageSrc).toContain("revealedSuit === suit && styles.suitButtonSelected");
+    expect(stageSrc).toContain("اختار");
+    expect(stageSrc).toContain("suitButtonSelected");
+    expect(stageSrc).toContain("trumpRevealText");
   });
 
   it("GameContextValue يعرّض pendingTrump للمكونات", () => {
@@ -66,15 +68,14 @@ describe("J: إظهار اختيار الخصم للحكم قبل انتقال �
   });
 
   it("النوع المختار يتجاوز التعتيم (واضح تمامًا) وغيره يبقى معتمًا", () => {
-    const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
-    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult()"));
-    expect(trumpSection).toContain("revealedSuit !== suit && styles.buttonDisabled");
-    expect(trumpSection).not.toContain("!humanIsBidder && styles.buttonDisabled, revealedSuit");
+    const stageSrc = readFileSync(join(process.cwd(), "components/tarneeb/bidding-table-stage.tsx"), "utf8");
+    expect(stageSrc).toContain("revealedSuit !== suit && styles.buttonDisabled");
+    expect(stageSrc).not.toContain("!humanIsBidder && styles.buttonDisabled, revealedSuit");
   });
 
   it("العنوان يميز الشريك عن الخصم", () => {
     const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
-    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult()"));
+    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult("));
     expect(trumpSection).toContain("يختار شريكك الطرنيب");
     expect(trumpSection).toContain("يختار الخصم الطرنيب");
     expect(trumpSection).toContain("bidderIsPartner");
@@ -82,15 +83,21 @@ describe("J: إظهار اختيار الخصم للحكم قبل انتقال �
 
   it("رقم الطلب كبير وواضح بنمط مستقل", () => {
     const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
+    const stageSrc = readFileSync(join(process.cwd(), "components/tarneeb/bidding-table-stage.tsx"), "utf8");
     expect(src).toContain("trumpBidKicker");
     expect(src).toContain("fontSize: 22");
+    expect(stageSrc).toContain("trumpBidKicker");
+    expect(stageSrc).toContain("fontSize: 22");
   });
 
   it("أوراق اليد مخفية عندما لا يكون صاحب الطلب بشريًا", () => {
     const src = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
-    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult()"));
-    expect(trumpSection).toContain("humanIsBidder && (");
-    expect(trumpSection).toContain("styles.biddingHand");
+    const stageSrc = readFileSync(join(process.cwd(), "components/tarneeb/bidding-table-stage.tsx"), "utf8");
+    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult("));
+    expect(trumpSection).toContain("showHand={humanIsBidder}");
+    expect(stageSrc).toContain('const shouldShowHand = showHand ?? (phase === "bidding" || humanIsBidder);');
+    expect(stageSrc).toContain("{shouldShowHand && (");
+    expect(stageSrc).toContain("styles.biddingHand");
   });
 });
 

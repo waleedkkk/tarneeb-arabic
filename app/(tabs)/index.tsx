@@ -1,7 +1,7 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, Platform } from "react-native";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigation, useRouter } from "expo-router";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,15 +9,15 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
-import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
+import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards } from "@/lib/tarneeb/engine";
 import { effectiveCardBack, getThemePack } from "@/lib/tarneeb/themes";
 import type { MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
-import { CurvedCardHand } from "@/components/tarneeb/card-fan";
+import { BiddingTableStage } from "@/components/tarneeb/bidding-table-stage";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import * as Clipboard from "expo-clipboard";
-import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
-import { getBidGridLayout, getStrengthColumns, getSuitButtonSize } from "@/lib/tarneeb/responsive-layout";
+import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
+import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 import { getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
 import { formatScoreChange } from "@/lib/tarneeb/score-display";
@@ -33,8 +33,6 @@ import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/s
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
-
-const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 
 export default function GameScreen() {
   const game = useGame();
@@ -369,147 +367,48 @@ function Bidding() {
   const { state } = game;
   const activeThemePack = getThemePack(game.settings.themePack);
   const activeCardBack = effectiveCardBack(activeThemePack, game.settings.cardBackOverride);
-  const activeCardFace = activeThemePack.cardFace;
-  const highest = state.bidding.highestBid;
-  const minBid = (highest ?? 6) + 1;
-  const isHumanTurn = state.bidding.currentPlayer === 0;
   // يد اللاعب ثابتة المرجع طوال المزايدة (submitBid لا يمس الأوراق)،
   // فالقوة المحسوبة والمخطط يُعاد استخدامهما عبر كل re-render بدل إعادة الحساب.
   const biddingHand = state.players[0].hand;
   const strengths = useMemo(() => getHandStrengths(biddingHand), [biddingHand]);
-  const strongest = useMemo(() => [...strengths].sort((a, b) => b.score - a.score)[0], [strengths]);
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const bidLayout = getBidGridLayout(width);
+  const headerAction = useMemo(
+    () => (
+      <View style={styles.headerActionRow}>
+        <MatchLogButton compact />
+        <MatchActions />
+      </View>
+    ),
+    [],
+  );
+  const strengthInfo = useMemo(() => <StrengthInfoButton />, []);
+  const handleBid = useCallback(
+    (bid: number | null) => {
+      if (state.matchMode === "localRoom" && rtc.isActive) rtc.requestBid(bid);
+      else if (state.matchMode === "localRoom") room.requestBid(bid);
+      else game.submitHumanBid(bid);
+    },
+    [game, room, rtc, state.matchMode],
+  );
   return (
-    <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
-      <ScrollView style={styles.formScroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 34) }]}>
-        <RoundHeader round={state.round} label="المزايدة" action={<View style={styles.headerActionRow}><MatchLogButton compact /><MatchActions /></View>} />
-        <View style={styles.biddingStatusCard}>
-          <View style={styles.biddingStatusRow}>
-            <View style={styles.highestBidBox}>
-              <Text style={styles.highestBidLabel}>العرض الأعلى</Text>
-              <Text style={styles.highestBidNumber}>{highest ?? "—"}</Text>
-              <Text style={styles.highestBidOwner} numberOfLines={1}>
-                {highest === null ? "لا يوجد عرض" : state.players[state.bidding.highestBidder!].name}
-              </Text>
-            </View>
-            <View style={styles.biddingPlayersList}>
-              {state.players.map((player) => (
-                <View
-                  key={player.id}
-                  style={[
-                    styles.playerChipCompact,
-                    state.bidding.currentPlayer === player.id && styles.playerChipActive,
-                    !state.bidding.activeSeats[player.id] && styles.playerChipPassed,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.playerChipText,
-                      state.bidding.currentPlayer === player.id && styles.playerChipTextActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {player.name}
-                  </Text>
-                  <Text style={styles.playerChipSub}>
-                    {state.bidding.activeSeats[player.id]
-                      ? state.bidding.currentPlayer === player.id
-                        ? "دوره"
-                        : "انتظار"
-                      : "مرّ"}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        </View>
-        <View style={styles.biddingHand} accessibilityLabel="أوراقك الحالية للمزايدة">
-          <View style={styles.biddingHandHeader}>
-            <View>
-              <Text style={styles.biddingHandTitle}>أوراقك للمزايدة</Text>
-              <Text style={styles.biddingHandHint}>اسحب لمراجعة أوراقك</Text>
-            </View>
-            <Text style={styles.biddingHandCount}>{state.players[0].hand.length} ورقة</Text>
-          </View>
-          <CurvedCardHand
-            cards={state.players[0].hand}
-            compactLayout
-            interactive={false}
-            curveStrength={game.settings.cardFanCurve}
-            cardBackPattern={activeCardBack}
-            cardFace={activeCardFace}
-            pipSize={game.settings.cardPipSize}
-            emblemSize={game.settings.cardEmblemSize}
-            animationSpeed={game.settings.animationSpeed}
-            accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ للمزايدة"
-          />
-        </View>
-        <View style={styles.biddingActionPanel}>
-          <Text style={styles.sectionTitle}>{isHumanTurn ? "اختر طلبك" : `دور ${state.players[state.bidding.currentPlayer]?.name ?? "الخصم"}`}</Text>
-          <Text style={styles.sectionText}>
-            {isHumanTurn
-              ? minBid <= 13
-                ? `يمكنك المزايدة من ${minBid} إلى 13 أو التمرير:`
-                : "وصل العرض إلى الحد الأقصى (13)"
-              : "يفكر الخصم في المزايدة…"}
-          </Text>
-          <View style={styles.bidGrid}>
-            {(() => {
-              const bids = Array.from({ length: Math.max(0, 13 - minBid + 1) }, (_, i) => minBid + i);
-              const half = Math.ceil(bids.length / 2);
-              const rows = [bids.slice(0, half), bids.slice(half)];
-              return rows.map((row, ri) => (
-                <View key={ri} style={styles.bidGridRow}>
-                  {row.map((bid) => (
-                    <NumberButton
-                      key={bid}
-                      label={String(bid)}
-                      width={bidLayout.buttonWidth}
-                      disabled={!isHumanTurn}
-                       onPress={() => (state.matchMode === "localRoom" && rtc.isActive ? rtc.requestBid(bid) : state.matchMode === "localRoom" ? room.requestBid(bid) : game.submitHumanBid(bid))}
-
-                    />
-                  ))}
-                </View>
-              ));
-            })()}
-          </View>
-          <TouchableOpacity
-            activeOpacity={0.82}
-            disabled={!isHumanTurn}
-             onPress={() => (state.matchMode === "localRoom" && rtc.isActive ? rtc.requestBid(null) : state.matchMode === "localRoom" ? room.requestBid(null) : game.submitHumanBid(null))}
-
-            style={[
-              styles.secondaryButton,
-              !isHumanTurn && styles.buttonDisabled,
-            ]}
-          >
-            <Text style={styles.secondaryButtonText}>مرّر (تمرير الدور)</Text>
-          </TouchableOpacity>
-        </View>
-        {game.settings.showStrengthIndicator && (
-          <View style={styles.strengthPanel} accessibilityLabel="مؤشر قوة أنواع أوراقك">
-            <View style={styles.strengthHeader}>
-              <View>
-                <View style={styles.strengthTitleRow}>
-                  <Text style={styles.strengthTitle}>قوة الأنواع</Text>
-                  <StrengthInfoButton />
-                </View>
-                <Text style={styles.strengthDescription}>تُحسب من عدد الأوراق وA وK وQ وJ و10</Text>
-              </View>
-              <Text style={styles.strengthSuggestion}>الأقوى: {suitName(strongest.suit)}</Text>
-            </View>
-            <View style={styles.strengthGrid}>
-              {strengths.map((strength) => (
-                <SuitStrengthCard key={strength.suit} width={width} {...strength} />
-              ))}
-            </View>
-          </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+    <BiddingTableStage
+      phase="bidding"
+      state={state}
+      themePack={game.settings.themePack}
+      cardFaceColor={game.settings.cardFaceColor}
+      cardBackOverride={game.settings.cardBackOverride}
+      cardBackPattern={activeCardBack}
+      cardFanCurve={game.settings.cardFanCurve}
+      cardPipSize={game.settings.cardPipSize}
+      cardEmblemSize={game.settings.cardEmblemSize}
+      animationSpeed={game.settings.animationSpeed}
+      showStrengthIndicator={game.settings.showStrengthIndicator}
+      strengths={strengths}
+      headerAction={headerAction}
+      strengthInfoButton={strengthInfo}
+      handTitle="أوراقك لهذه الجولة"
+      showHand
+      onBid={handleBid}
+    />
   );
 }
 
@@ -520,58 +419,59 @@ function TrumpSelection() {
   const { state } = game;
   const activeThemePack = getThemePack(game.settings.themePack);
   const activeCardBack = effectiveCardBack(activeThemePack, game.settings.cardBackOverride);
-  const activeCardFace = activeThemePack.cardFace;
   const humanIsBidder = state.bidding.highestBidder === 0;
   const trumpHand = state.players[0].hand;
   const strengths = useMemo(() => getHandStrengths(trumpHand), [trumpHand]);
-  const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const suitSize = getSuitButtonSize(width);
   // اختيار الخصم المعلن (يظهر مظللًا نحو ثانية قبل إرساله وانتقال الطور).
   const revealedSuit = game.pendingTrump?.suit ?? null;
   const revealerName = game.pendingTrump ? (state.players[game.pendingTrump.playerId]?.name ?? null) : null;
   // صاحب الطلب: الشريك هو مقعد 2 (نفس فريق المقعد 0)، وغيره خصم.
   const bidderSeat = state.bidding.highestBidder;
   const bidderIsPartner = bidderSeat !== null && bidderSeat !== 0 && bidderSeat % 2 === 0;
+  const bidderName = bidderSeat !== null ? (state.players[bidderSeat]?.name ?? "") : "";
+  const headerAction = useMemo(
+    () => (
+      <View style={styles.headerActionRow}>
+        <MatchLogButton compact />
+        <MatchActions />
+      </View>
+    ),
+    [],
+  );
+  const strengthInfo = useMemo(() => <StrengthInfoButton />, []);
+  const handleSelectTrump = useCallback(
+    (suit: Suit) => {
+      if (state.matchMode === "localRoom" && rtc.isActive) rtc.requestTrump(suit);
+      else if (state.matchMode === "localRoom") room.requestTrump(suit);
+      else game.selectHumanTrump(suit);
+    },
+    [game, room, rtc, state.matchMode],
+  );
   return (
-    <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
-      <ScrollView style={styles.formScroll} contentContainerStyle={[styles.trumpContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>
-        <View style={styles.trumpTopBar}><View style={styles.headerActionRow}><MatchLogButton compact /><MatchActions /></View></View>
-        <Text style={styles.trumpBidKicker}>الطلب {state.bidding.highestBid}</Text>
-        <Text style={styles.pageTitle}>{humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب"}</Text>
-        <Text style={styles.pageSubtitle}>{humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش." : `${state.players[state.bidding.highestBidder!].name} يراجع أوراقه…`}</Text>
-        {revealedSuit !== null && revealerName !== null && (
-          <Text style={styles.trumpRevealText} accessibilityRole="alert" accessibilityLiveRegion="polite">
-            {revealerName} اختار {suitName(revealedSuit)}
-          </Text>
-        )}
-        {humanIsBidder && (
-          <View style={styles.biddingHand} accessibilityLabel="أوراقك لاختيار الطرنيب">
-          <View style={styles.biddingHandHeader}>
-            <View>
-              <Text style={styles.biddingHandTitle}>أوراقك</Text>
-              <Text style={styles.biddingHandHint}>راجع أوراقك قبل اختيار النوع</Text>
-            </View>
-            <Text style={styles.biddingHandCount}>{state.players[0].hand.length} ورقة</Text>
-          </View>
-          <CurvedCardHand
-            cards={state.players[0].hand}
-            compactLayout
-            interactive={false}
-            curveStrength={game.settings.cardFanCurve}
-            cardBackPattern={activeCardBack}
-            cardFace={activeCardFace}
-            pipSize={game.settings.cardPipSize}
-            emblemSize={game.settings.cardEmblemSize}
-            animationSpeed={game.settings.animationSpeed}
-            accessibilityLabel="أوراقك الحالية مرتبة ضمن قوس متساوٍ لاختيار الطرنيب"
-          />
-        </View>
-        )}
-        {humanIsBidder && game.settings.showStrengthIndicator && <View style={styles.trumpStrengthPanel}><View style={styles.strengthTitleRow}><Text style={styles.trumpStrengthTitle}>مؤشر قوة أوراقك</Text><StrengthInfoButton /></View><View style={styles.strengthGrid}>{strengths.map((strength) => <SuitStrengthCard key={strength.suit} width={width} {...strength} />)}</View></View>}
-        <View style={styles.suitGrid}>{SUITS.map((suit) => <TouchableOpacity key={suit} activeOpacity={0.82} disabled={!humanIsBidder} onPress={() => state.matchMode === "localRoom" && rtc.isActive ? rtc.requestTrump(suit) : state.matchMode === "localRoom" ? room.requestTrump(suit) : game.selectHumanTrump(suit)} style={[styles.suitButton, { width: suitSize.width, height: suitSize.height }, !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled, revealedSuit === suit && styles.suitButtonSelected]}><Text style={[styles.suitSymbol, (suit === "hearts" || suit === "diamonds") && styles.suitRed]}>{suitSymbol(suit)}</Text><Text style={styles.suitName}>{suitName(suit)}</Text></TouchableOpacity>)}</View>
-      </ScrollView>
-    </SafeAreaView>
+    <BiddingTableStage
+      phase="trump"
+      state={state}
+      themePack={game.settings.themePack}
+      cardFaceColor={game.settings.cardFaceColor}
+      cardBackOverride={game.settings.cardBackOverride}
+      cardBackPattern={activeCardBack}
+      cardFanCurve={game.settings.cardFanCurve}
+      cardPipSize={game.settings.cardPipSize}
+      cardEmblemSize={game.settings.cardEmblemSize}
+      animationSpeed={game.settings.animationSpeed}
+      showStrengthIndicator={game.settings.showStrengthIndicator}
+      strengths={strengths}
+      headerAction={headerAction}
+      strengthInfoButton={strengthInfo}
+      handTitle="أوراقك"
+      showHand={humanIsBidder}
+      onSelectTrump={handleSelectTrump}
+      revealedSuit={revealedSuit}
+      revealerName={revealerName}
+      trumpTitle={humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب"}
+      trumpSubtitle={humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش." : `${bidderName} يراجع أوراقه…`}
+      bidKickerStyle={styles.trumpBidKicker}
+    />
   );
 }
 
@@ -725,10 +625,6 @@ function DevTranscriptButton() {
   );
 }
 
-function RoundHeader({ round, label, action }: { round: number; label: string; action?: ReactNode }) {
-  return <View style={styles.roundHeader}><Text style={styles.roundBrand}>طرنيب</Text><View><Text style={styles.roundNumber}>الجولة {round}</Text><Text style={styles.roundLabel}>{label}</Text></View>{action}</View>;
-}
-
 function ScoreBlock({ label, score, change }: { label: string; score: number; change: number }) {
   const formattedChange = formatScoreChange(change);
   return <View style={styles.scoreBlock}><Text style={styles.scoreBlockLabel}>{label}</Text><Text style={styles.scoreBlockValue}>{score}</Text>{formattedChange !== null ? <Text style={[styles.scoreChange, change < 0 && styles.negativeChange]}>{formattedChange}</Text> : <Text style={[styles.scoreChange, styles.hiddenChange]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>{"\u00A0"}</Text>}</View>;
@@ -738,34 +634,10 @@ function PrimaryButton({ label, onPress, large = false }: { label: string; onPre
   return <TouchableOpacity activeOpacity={0.82} onPress={onPress} style={[styles.primaryButton, large && styles.primaryButtonLarge]}><Text style={styles.primaryButtonText}>{label}</Text></TouchableOpacity>;
 }
 
-function NumberButton({ label, disabled, onPress, width }: { label: string; disabled: boolean; onPress: () => void; width?: number }) {
-  return (
-    <TouchableOpacity
-      activeOpacity={0.82}
-      disabled={disabled}
-      onPress={onPress}
-      style={[
-        styles.numberButton,
-        width !== undefined && { width },
-        disabled && styles.numberButtonDisabled,
-        disabled && styles.buttonDisabled,
-      ]}
-    >
-      <Text style={[styles.numberText, disabled && styles.numberTextDisabled]}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
 function StrengthInfoButton() {
   const [visible, setVisible] = useState(false);
   return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="شرح احتساب قوة الأنواع" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={styles.infoButton}><Text style={styles.infoButtonText}>i</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}><View style={styles.infoModal}><Pressable accessibilityLabel="إغلاق الشرح" style={styles.infoBackdrop} onPress={() => setVisible(false)} /><View style={styles.infoSheet}><View style={styles.infoSheetHeader}><View><Text style={styles.infoTitle}>كيف نحسب قوة النوع؟</Text><Text style={styles.infoIntro}>هذا مؤشر إرشادي يساعدك على مقارنة أنواع يدك قبل اختيار الطرنيب.</Text></View><TouchableOpacity accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.infoClose}><Text style={styles.infoCloseText}>×</Text></TouchableOpacity></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>أولًا: عدد الأوراق</Text><Text style={styles.infoBody}>كل ورقة من النوع تضيف نقطتين. ويُضاف +2 عند امتلاك 5 أو 6 أوراق، و+4 عند امتلاك 7 أوراق أو أكثر.</Text></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>ثانيًا: الأوراق العالية</Text><View style={styles.rankPoints}><Text style={styles.rankPoint}>A = 5</Text><Text style={styles.rankPoint}>K = 4</Text><Text style={styles.rankPoint}>Q = 3</Text><Text style={styles.rankPoint}>J = 2</Text><Text style={styles.rankPoint}>10 = 1</Text></View></View><View style={styles.infoLevels}><Text style={styles.infoLevelsTitle}>المستويات</Text><Text style={styles.infoLevel}>محدود: أقل من 10</Text><Text style={styles.infoLevel}>متوسط: من 10 إلى 17</Text><Text style={styles.infoLevel}>قوي: 18 فأكثر</Text></View><Text style={styles.infoFootnote}>الأشرطة الخمسة تلخص إجمالي القوة بصريًا؛ وهي ليست ضمانًا للفوز، بل أداة للمقارنة بين الأنواع.</Text><TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.infoDone}><Text style={styles.infoDoneText}>فهمت</Text></TouchableOpacity></View></View></Modal></>;
 }
-
-const SuitStrengthCard = memo(function SuitStrengthCard({ suit, count, highCount, bars, label, width }: ReturnType<typeof suitStrength> & { width: number }) {
-  const red = suit === "hearts" || suit === "diamonds";
-  const columns = getStrengthColumns(width);
-  return <View style={[styles.strengthCard, { flexBasis: columns === 2 ? "47%" : "100%", flexGrow: 1 }]}><View style={styles.strengthCardTop}><Text style={[styles.strengthSuit, red && styles.strengthSuitRed]}>{suitSymbol(suit)}</Text><Text style={styles.strengthSuitName}>{suitName(suit)}</Text><Text style={[styles.strengthLabel, label === "قوي" && styles.strengthLabelStrong, label === "محدود" && styles.strengthLabelLow]}>{label}</Text></View><View style={styles.strengthBars}>{Array.from({ length: 5 }, (_, index) => <View key={index} style={[styles.strengthBar, index < bars && styles.strengthBarActive]} />)}</View><Text style={styles.strengthDetail}>{count} أوراق · {highCount} عالية</Text></View>;
-});
 
 const styles = StyleSheet.create({
   recoveryScreen: { alignItems: "center", justifyContent: "center" },
@@ -803,58 +675,7 @@ const styles = StyleSheet.create({
     shadowRadius: 1,
     shadowOffset: { width: 0, height: 1 },
   },
-  buttonDisabled: { opacity: 0.45 },
   formScroll: { flex: 1 },
-  // حشوة 10 (لا 20): عرض المحتوى يتسع لمروحة 13 ورقة داخل حد الإطار
-  // (انظر tests/bidding-frame-fit — أي توسيع يكسر الملاءمة ويفشل الاختبار).
-  scrollContent: { flexGrow: 1, padding: 10, paddingBottom: 34 },
-  roundHeader: { flexDirection: arabicRow(), justifyContent: "space-between", alignItems: "center", marginBottom: 24 },
-  roundBrand: { color: APP_COLORS.gold, fontSize: 25, fontWeight: "900", writingDirection: "rtl" },
-  roundNumber: { color: APP_COLORS.cream, textAlign: "right", fontWeight: "800", writingDirection: "rtl" },
-  roundLabel: { color: APP_COLORS.mint, textAlign: "right", fontSize: 12, writingDirection: "rtl" },
-  biddingStatusCard: { backgroundColor: "rgba(255,248,231,0.09)", borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", padding: 10, marginBottom: 10 },
-  biddingStatusRow: { flexDirection: arabicRow(), alignItems: "center", gap: 8 },
-  highestBidBox: { width: 96, borderRadius: 14, backgroundColor: APP_COLORS.cream, paddingVertical: 8, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", elevation: 3, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 3 },
-  highestBidLabel: { color: APP_COLORS.slate, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  highestBidNumber: { color: APP_COLORS.ink, fontSize: 32, fontWeight: "900", lineHeight: 36, marginVertical: 1 },
-  highestBidOwner: { color: APP_COLORS.pine, fontSize: 11, fontWeight: "800", textAlign: "center", writingDirection: "rtl" },
-  biddingPlayersList: { flex: 1, flexDirection: arabicRow(), flexWrap: "wrap", gap: 5, justifyContent: "flex-end" },
-  playerChipCompact: { width: "47%", minHeight: 38, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 10, backgroundColor: APP_COLORS.pine, borderWidth: 1, borderColor: "transparent", alignItems: "center", justifyContent: "center" },
-  playerChipTextActive: { color: APP_COLORS.info },
-  panel: { backgroundColor: APP_COLORS.cream, borderRadius: 24, padding: 22, alignItems: "center" },
-  panelEyebrow: { color: APP_COLORS.slate, fontSize: 13, writingDirection: "rtl" },
-  bidValue: { color: APP_COLORS.ink, fontSize: 58, fontWeight: "900", lineHeight: 64, marginVertical: 4 },
-  panelText: { color: APP_COLORS.slate, fontSize: 14, writingDirection: "rtl" },
-  playerStrip: { flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 16, justifyContent: "center" },
-  playerChip: { width: "46%", minHeight: 58, padding: 8, borderRadius: 14, backgroundColor: APP_COLORS.pine, borderWidth: 1, borderColor: "transparent", alignItems: "center", margin: 4 },
-  playerChipActive: { borderColor: APP_COLORS.info, backgroundColor: "#1A7358" },
-  playerChipPassed: { opacity: 0.45 },
-  playerChipText: { color: APP_COLORS.cream, fontWeight: "800", writingDirection: "rtl" },
-  playerChipSub: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
-  biddingHand: { backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", borderRadius: 18, marginTop: 10, paddingVertical: 8 },
-  biddingHandHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, marginBottom: 6 },
-  biddingHandTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  biddingHandHint: { color: APP_COLORS.mint, fontSize: 11, textAlign: "right", writingDirection: "rtl" },
-  biddingHandCount: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
-  strengthPanel: { backgroundColor: "rgba(56,189,248,0.09)", borderWidth: 1, borderColor: "rgba(56,189,248,0.28)", borderRadius: 20, marginTop: 14, padding: 14 },
-  strengthHeader: { flexDirection: arabicRow(), alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 12 },
-  strengthTitleRow: { flexDirection: arabicRow(), alignItems: "center", alignSelf: "flex-start", gap: 6 },
-  strengthTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  strengthDescription: { color: APP_COLORS.mint, fontSize: 10, marginTop: 3, textAlign: "right", writingDirection: "rtl" },
-  strengthSuggestion: { color: "#8DDBFF", backgroundColor: "rgba(56,189,248,0.15)", borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5, fontSize: 11, fontWeight: "800", textAlign: "center", writingDirection: "rtl" },
-  strengthGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
-  strengthCard: { backgroundColor: "rgba(14,59,46,0.48)", borderRadius: 13, padding: 9, borderWidth: 1, borderColor: "rgba(255,248,231,0.11)" },
-  strengthCardTop: { flexDirection: arabicRow(), alignItems: "center", gap: 5 },
-  strengthSuit: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900" },
-  strengthSuitRed: { color: APP_COLORS.dangerSoft },
-  strengthSuitName: { flex: 1, color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
-  strengthLabel: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
-  strengthLabelStrong: { color: "#6EE7B7" },
-  strengthLabelLow: { color: APP_COLORS.mint },
-  strengthBars: { flexDirection: arabicRow(), gap: 3, marginTop: 9 },
-  strengthBar: { flex: 1, height: 5, borderRadius: 3, backgroundColor: "rgba(255,248,231,0.15)" },
-  strengthBarActive: { backgroundColor: APP_COLORS.info },
-  strengthDetail: { color: APP_COLORS.mint, fontSize: 10, marginTop: 6, textAlign: "right", writingDirection: "rtl" },
   infoButton: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: "#8DDBFF", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(56,189,248,0.13)" },
   infoButtonPressed: { opacity: 0.72, transform: [{ scale: 0.94 }] },
   infoButtonText: { color: "#8DDBFF", fontSize: 14, fontWeight: "900", lineHeight: 17 },
@@ -877,33 +698,12 @@ const styles = StyleSheet.create({
   infoFootnote: { color: APP_COLORS.slate, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 14, writingDirection: "rtl" },
   infoDone: { minHeight: 44, borderRadius: 13, backgroundColor: APP_COLORS.ink, marginTop: 16, alignItems: "center", justifyContent: "center" },
   infoDoneText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
-  biddingActionPanel: { backgroundColor: "rgba(22,98,74,0.45)", borderRadius: 18, borderWidth: 1.5, borderColor: "rgba(227,179,65,0.45)", padding: 12, marginTop: 12, width: "100%", alignSelf: "stretch" },
-  sectionTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
-  sectionText: { color: APP_COLORS.mint, textAlign: "right", fontSize: 12, marginTop: 2, writingDirection: "rtl" },
-  bidGrid: { width: "100%", alignSelf: "stretch", flexDirection: "column", marginTop: 10, gap: 8 },
-  bidGridRow: { flexDirection: arabicRow(), justifyContent: "center", gap: 8 },
-  numberButton: { width: 56, height: 48, borderRadius: 13, backgroundColor: APP_COLORS.cream, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: APP_COLORS.gold, elevation: 4, shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
-  numberButtonDisabled: { backgroundColor: "rgba(255,248,231,0.2)", borderColor: "rgba(255,248,231,0.25)", elevation: 0 },
-  numberText: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
-  numberTextDisabled: { color: "#8EAB9E" },
-  secondaryButton: { minHeight: 48, borderRadius: 13, borderWidth: 1.5, borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.18)", alignItems: "center", justifyContent: "center", marginTop: 10, paddingHorizontal: 16, elevation: 2, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 2 },
-  secondaryButtonText: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   centerPage: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  trumpContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 24 },
   kicker: { color: APP_COLORS.gold, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
   trumpBidKicker: { color: APP_COLORS.gold, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   pageTitle: { color: APP_COLORS.cream, fontSize: 31, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 10, textAlign: "center", writingDirection: "rtl" },
   pageSubtitle: { color: APP_COLORS.mint, fontSize: 15, lineHeight: 23, textAlign: "center", marginTop: 8, writingDirection: "rtl" },
-  suitGrid: { flexDirection: arabicRow(), flexWrap: "wrap", marginTop: 34, justifyContent: "center", gap: 12 },
-  trumpStrengthPanel: { alignSelf: "stretch", backgroundColor: "rgba(56,189,248,0.09)", borderWidth: 1, borderColor: "rgba(56,189,248,0.28)", borderRadius: 20, padding: 14, marginTop: 18 },
-  trumpStrengthTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: "right", marginBottom: 10, writingDirection: "rtl" },
-  suitButton: { width: 134, height: 124, borderRadius: 22, backgroundColor: APP_COLORS.cream, alignItems: "center", justifyContent: "center" },
-  suitButtonSelected: { borderWidth: 3, borderColor: APP_COLORS.gold, backgroundColor: "#FFF3D6", elevation: 6, shadowColor: APP_COLORS.gold, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
-  trumpRevealText: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", marginTop: 10, writingDirection: "rtl" },
-  suitSymbol: { color: APP_COLORS.night, fontSize: 44, fontWeight: "900", lineHeight: 48 },
-  suitRed: { color: "#C9413A" },
-  suitName: { color: APP_COLORS.slate, marginTop: 3, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
   finalScore: { flexDirection: arabicRow(), alignItems: "center", backgroundColor: "rgba(255,248,231,0.1)", borderRadius: 24, padding: 20, marginVertical: 30, minWidth: 270 },
   finalScoreWin: { backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 2, borderColor: "rgba(227,179,65,0.75)" },
   finalScoreLose: { backgroundColor: "rgba(211,47,47,0.10)", borderWidth: 2, borderColor: "rgba(211,47,47,0.45)" },
@@ -968,7 +768,6 @@ const styles = StyleSheet.create({
   matchLogButtonPressed: { transform: [{ scale: 0.94 }], opacity: 0.74 },
   matchLogButtonText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
   matchLogButtonTextCompact: { fontSize: 20, lineHeight: 21, marginTop: -2 },
-  trumpTopBar: { alignSelf: "stretch", alignItems: "flex-start", marginBottom: 12 },
   gameMenuModal: { flex: 1, justifyContent: "flex-end", padding: 16 },
   gameMenuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(3,20,14,0.78)" },
   gameMenuSheet: { width: "100%", maxWidth: 500, alignSelf: "center", direction: "rtl", backgroundColor: APP_COLORS.cream, borderRadius: 26, padding: 20, shadowColor: "#000", shadowOpacity: 0.32, shadowRadius: 18, elevation: 12 },
