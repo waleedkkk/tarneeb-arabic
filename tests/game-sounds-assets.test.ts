@@ -80,23 +80,38 @@ describe("مكتبة أصوات المجلس التفاعلية", () => {
     for (const { file } of NEW_MAJLIS_SOUNDS) {
       expect(soundHook).toContain(`require("../../assets/sounds/${file}")`);
     }
+    const returnMemoMatch = soundHook.match(/return useMemo\(\s*\(\) => \(\{([\s\S]*?)\}\),\s*\[([\s\S]*?)\],?\s*\);/);
+    expect(returnMemoMatch).not.toBeNull();
+    const returnedObjectBlock = returnMemoMatch![1];
+    const returnedDepsBlock = returnMemoMatch![2];
     for (const callbackName of [
+      "playShuffle",
+      "playCard",
       "playCardSlam",
       "playTrumpCut",
       "playBidRaise",
       "playBidPass",
       "playTrumpReveal",
+      "playTrick",
       "playTrickLoss",
+      "playTimerAlert",
+      "playContractSuccess",
+      "playContractFailure",
+      "playBubblePop",
       "playMatchVictory",
       "playMatchDefeat",
       "playLevelUp",
     ]) {
-      expect(soundHook).toContain(callbackName);
+      expect(returnedObjectBlock).toMatch(new RegExp(`\\b${callbackName}\\b`));
+      expect(returnedDepsBlock).toMatch(new RegExp(`\\b${callbackName}\\b`));
     }
     expect(soundHook).toContain("ambientEnabled = false");
   });
 
   it("يشمل جميع المشغلات التفاعلية في useWebAudioUnlock دون فهارس مصفوفة ثابتة", () => {
+    const unlockCallMatch = soundHook.match(/\n\s*useWebAudioUnlock\(\s*\[([\s\S]*?)\],\s*enabled\b/);
+    expect(unlockCallMatch).not.toBeNull();
+    const unlockArrayBlock = unlockCallMatch![1];
     const interactivePlayers = [
       "shufflePlayer",
       "cardPlayer",
@@ -116,10 +131,10 @@ describe("مكتبة أصوات المجلس التفاعلية", () => {
       "levelUpPlayer",
     ];
     for (const playerName of interactivePlayers) {
-      expect(soundHook).toContain(playerName);
+      expect(unlockArrayBlock).toMatch(new RegExp(`\\b${playerName}\\b`));
     }
+    expect(unlockArrayBlock).toContain("...(ambientEnabled ? [ambientPlayer] : [])");
     expect(soundHook).not.toContain("players[0]");
-    expect(soundHook).toContain("...(ambientEnabled ? [ambientPlayer] : [])");
     expect(soundHook).toContain("playersRef");
   });
 
