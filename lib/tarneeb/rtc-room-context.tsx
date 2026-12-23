@@ -11,6 +11,8 @@ import { ManualRtcRoomTransport } from "./network/manual-rtc-transport";
 import { decodeManualRtcPayload } from "./network/manual-rtc-signaling";
 import { parseRoomDescriptor, RoomDescriptorSchema, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
 import { createRoomSession, type RoomSession } from "./network/room-session";
+import { parseRoomChatPayload } from "./room-chat";
+import type { RoomChatMessage } from "./local-room-context";
 import type { RoomRole } from "./network/protocol-v2";
 import type { RoomTransportStatus } from "./network/room-transport";
 import type { AiPersonaId, LocalRoomMember, Seat, Suit } from "./types";
@@ -30,6 +32,7 @@ export interface RtcRoomContextValue {
   roomQrData: string | null;
   error: string | null;
   isActive: boolean;
+  latestChatMessage: RoomChatMessage | null;
   createRtcRoom: (name: string) => Promise<void>;
   joinRtcRoom: (descriptor: string, name: string) => Promise<void>;
   leaveRtcRoom: () => Promise<void>;
@@ -59,6 +62,7 @@ export interface RtcRoomContextValue {
   requestCard: (cardId: string) => void;
   requestNextTrick: () => void;
   requestNextRound: () => void;
+  sendChat: (text: string, emoji: string) => boolean;
 }
 
 const RtcRoomContext = createContext<RtcRoomContextValue | null>(null);
@@ -181,8 +185,13 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const manualTransportRef = useRef<ManualRtcRoomTransport | null>(null);
   const [manualOfferPayload, setManualOfferPayload] = useState<string | null>(null);
   const [manualAnswerPayload, setManualAnswerPayload] = useState<string | null>(null);
+  const [latestChatMessage, setLatestChatMessage] = useState<RoomChatMessage | null>(null);
   const sessionRef = useRef<RoomSession | null>(null);
   const leavingRef = useRef(false);
+
+  const publishChatMessage = useCallback((speakerSeat: Seat, text: string, emoji: string) => {
+    setLatestChatMessage({ id: `${Date.now()}-${randomToken(6)}`, speakerSeat, text, emoji });
+  }, []);
 
   const setConnectionError = useCallback((code: string, fallback: string) => {
     const message = errorText(code, fallback);
@@ -200,6 +209,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     sessionRef.current = null;
     connectionRef.current = null;
     manualTransportRef.current = null;
+    setLatestChatMessage(null);
   }, []);
 
   const setTransportStatus = useCallback((nextStatus: RoomTransportStatus) => {
@@ -291,6 +301,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
         setLocalSeat(session.localPlayerSeat);
         game.applyNetworkState(nextState, false);
       },
+      onChatMessage: (message) => publishChatMessage(message.speakerSeat, message.text, message.emoji),
       onStatusChange: (nextStatus) => {
         if (nextStatus === "active") {
           setStatus("playing");
@@ -315,7 +326,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     } catch (cause) {
       if (!leavingRef.current) setConnectionError("SESSION_ERROR", cause instanceof Error ? cause.message : "تعذر فتح جلسة WebRTC.");
     }
-  }, [closeConnection, game, setConnectionError, setTransportStatus, support.message, support.supported]);
+  }, [closeConnection, game, publishChatMessage, setConnectionError, setTransportStatus, support.message, support.supported]);
 
   /**
    * إصدار غرفة RTC: يفضل واصف السيرفر (مع رمز دعوة)، ويعود للمولد محليًا
@@ -408,6 +419,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
         setLocalSeat(session.localPlayerSeat);
         game.applyNetworkState(nextState, false);
       },
+      onChatMessage: (message) => publishChatMessage(message.speakerSeat, message.text, message.emoji),
       onStatusChange: (nextStatus) => {
         if (nextStatus === "active") {
           setStatus("playing");
@@ -434,7 +446,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     setLocalSeat(session.localPlayerSeat);
     setMembers(session.currentMembers);
     await session.connect(beforeConnect);
-  }, [game, setTransportStatus]);
+  }, [game, publishChatMessage, setTransportStatus]);
 
   const createManualRoom = useCallback(async (name: string) => {
     if (!support.supported) {
@@ -607,6 +619,11 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const requestNextRound = useCallback(() => {
     sessionRef.current?.sendIntent(randomToken(8), { type: "nextRound" });
   }, []);
+  const sendChat = useCallback((text: string, emoji: string): boolean => {
+    const chat = parseRoomChatPayload({ type: "chat", text, emoji });
+    if (!chat) return false;
+    return sessionRef.current?.sendChat(chat.text, chat.emoji) ?? false;
+  }, []);
 
   useEffect(() => () => {
     closeConnection();
@@ -624,6 +641,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     roomQrData,
     error,
     isActive: role !== null && status !== "idle" && status !== "error",
+    latestChatMessage,
     createRtcRoom,
     joinRtcRoom,
     createManualRoom,
@@ -645,7 +663,8 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     requestCard,
     requestNextTrick,
     requestNextRound,
-  }), [acceptManualAnswer, createManualRoom, createRtcRoom, error, joinManualOffer, joinRtcRoom, joinRtcRoomDescriptor, leaveRtcRoom, localSeat, manualAnswerPayload, manualOfferPayload, members, refreshManualOffer, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomId, roomQrData, rtcCustomPartnerName, rtcJoinCode, rtcPartnerChoice, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
+    sendChat,
+  }), [acceptManualAnswer, createManualRoom, createRtcRoom, error, joinManualOffer, joinRtcRoom, joinRtcRoomDescriptor, latestChatMessage, leaveRtcRoom, localSeat, manualAnswerPayload, manualOfferPayload, members, refreshManualOffer, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomId, roomQrData, rtcCustomPartnerName, rtcJoinCode, rtcPartnerChoice, sendChat, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
 
   return <RtcRoomContext.Provider value={value}>{children}</RtcRoomContext.Provider>;
 }

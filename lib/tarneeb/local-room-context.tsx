@@ -7,7 +7,7 @@ import * as Auth from "@/lib/_core/auth";
 import { useGame } from "./game-context";
 import { recordDiagnostic } from "./diagnostics";
 import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
-import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
+import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, rotateSeat, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
 import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
@@ -500,7 +500,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           const chat = parseRoomChatPayload(message);
           if (chat) {
             publishChatMessage(seat, chat.text, chat.emoji);
-            host.broadcastExcept(socket, { type: "chat", speakerSeat: seat, text: chat.text, emoji: chat.emoji });
+            socketToSeatRef.current.forEach((viewerSeat, targetSocket) => {
+              if (targetSocket === socket) return;
+              host.send(targetSocket, { type: "chat", speakerSeat: rotateSeat(seat, viewerSeat), text: chat.text, emoji: chat.emoji });
+            });
             return;
           }
           dispatchHostIntent(seat, message, socket);
@@ -767,7 +770,14 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     if (!chat) return false;
     const secureSession = secureSessionRef.current;
     if (secureSession) return secureSession.sendChat(chat.text, chat.emoji);
-    if (role === "host") return Boolean(hostRef.current);
+    if (role === "host") {
+      const host = hostRef.current;
+      if (!host) return false;
+      socketToSeatRef.current.forEach((viewerSeat, targetSocket) => {
+        host.send(targetSocket, { type: "chat", speakerSeat: rotateSeat(0, viewerSeat), text: chat.text, emoji: chat.emoji });
+      });
+      return true;
+    }
     try {
       clientRef.current?.send(chat);
       return Boolean(clientRef.current);
@@ -946,6 +956,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     setMembers([]);
     setRoomDetails(null);
     setRoomQrData(null);
+    setLatestChatMessage(null);
     setError(null);
     setDiscoveredRooms([]);
   }, [clearJoinTimeout, closeSecureRoom]);

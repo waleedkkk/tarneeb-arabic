@@ -22,7 +22,7 @@ import { rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void }) {
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -71,13 +71,32 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
   const [activeReaction, setActiveReaction] = useState<PersonaReaction | null>(null);
   const [showEmotePicker, setShowEmotePicker] = useState(false);
-  const [isChatMuted, setIsChatMuted] = useState(false);
+  const [localChatMuted, setLocalChatMuted] = useState(false);
+  const isChatMuted = chatMuted ?? localChatMuted;
+  const isChatMutedRef = useRef(isChatMuted);
+  isChatMutedRef.current = isChatMuted;
   const [showTrickHistory, setShowTrickHistory] = useState(false);
   // دالة إغلاق ثابتة: توليد دالة جديدة كل رسم كان يُعيد تشغيل مؤقت الفقاعة
   // ويُعيد رسم المقاعد بلا داعٍ مع كل تحديث للمؤقت أو اللعب
   const dismissReaction = useCallback(() => setActiveReaction(null), []);
   const partnerResponseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const banterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearPendingChatTimers = useCallback(() => {
+    if (partnerResponseTimer.current) {
+      clearTimeout(partnerResponseTimer.current);
+      partnerResponseTimer.current = null;
+    }
+    if (banterTimer.current) {
+      clearTimeout(banterTimer.current);
+      banterTimer.current = null;
+    }
+  }, []);
+  useEffect(() => {
+    if (isChatMuted) {
+      clearPendingChatTimers();
+      setActiveReaction(null);
+    }
+  }, [isChatMuted, clearPendingChatTimers]);
   // اسم حساب البشري للمخاطبة (يُحمّل مرة واحدة، وديناميكي دائمًا — لا ثابت).
   const [profileName, setProfileName] = useState<string | null>(null);
   useEffect(() => {
@@ -99,6 +118,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   // البوابة المركزية الوحيدة لفقاعات البوت: توثيق + خيط + عرض + رد متابعة.
   // فقاعة اللاعب نفسه (إيموجي المستخدم) خارجها — فعل مستخدم لا قرار بوت.
   const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number }) => {
+    if (isChatMutedRef.current) return;
     const current = stateRef.current;
     commitSpokenLine(decision.speaker, decision.category, decision.text, current.round);
     registerSpokenTurn(decision.speaker, decision.category, decision.target, decision.intent, decision.importance, current);
@@ -120,6 +140,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     const ticket = scheduleBanterReply({ state: current });
     if (!ticket) return;
     banterTimer.current = setTimeout(() => {
+      if (isChatMutedRef.current) return;
       const latest = stateRef.current;
       if (!revalidateBanterTicket(ticket, latest)) return;
       commitBanterReply(ticket);
@@ -141,6 +162,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       const followUp = scheduleBanterReply({ state: stateRef.current });
       if (!followUp) return;
       banterTimer.current = setTimeout(() => {
+        if (isChatMutedRef.current) return;
         const newest = stateRef.current;
         if (!revalidateBanterTicket(followUp, newest)) return;
         commitBanterReply(followUp);
@@ -163,13 +185,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
   useEffect(() => {
     return () => {
-      if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
-      if (banterTimer.current) clearTimeout(banterTimer.current);
+      clearPendingChatTimers();
     };
-  }, []);
+  }, [clearPendingChatTimers]);
 
   useEffect(() => {
-    if (!remoteReaction) return;
+    if (!remoteReaction || isChatMutedRef.current) return;
     const current = stateRef.current;
     setActiveReaction({ playerId: remoteReaction.speakerSeat, text: remoteReaction.text, emoji: remoteReaction.emoji });
     recordTranscriptBubble({
@@ -208,22 +229,29 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     }
   }, [state.lastTrick, isChatMuted, profileName, emitBotBubble]);
 
-  const lastBid = state.bidding?.bids?.at(-1);
-  const lastBidRef = useRef(lastBid);
-  lastBidRef.current = lastBid;
+  // مفتاح آخر عقد عالٍ قيّمناه (تُركَّب GameTable بعد المزايدة والحكم، لذا نقرأ
+  // الطلب الفائز عند افتتاح اللعب بدل الاعتماد على آخر إدخال يكون غالبًا تمريرًا).
+  const lastEvaluatedBidKey = useRef<string | null>(null);
+  const highestBidder = state.bidding?.highestBidder ?? null;
+  const highestBid = state.bidding?.highestBid ?? null;
+  const completedTricksCount = state.matchLog?.tricks?.length ?? 0;
   useEffect(() => {
-    const bid = lastBidRef.current;
     const current = stateRef.current;
-    if (isChatMuted || !bid || bid.bid === null || !current.players || current.players.length < 4) return;
+    if (isChatMuted || !current.players || current.players.length < 4) return;
+    if (completedTricksCount > 0) return;
+    if (highestBidder === null || highestBid === null || highestBid < 9) return;
+    const bidKey = `${current.matchId}-${current.round}-${highestBidder}-${highestBid}`;
+    if (bidKey === lastEvaluatedBidKey.current) return;
+    lastEvaluatedBidKey.current = bidKey;
     try {
-      const decision = evaluateBidMoment({ state: current, bidderId: bid.playerId, bid: bid.bid, humanName: profileName ?? undefined });
+      const decision = evaluateBidMoment({ state: current, bidderId: highestBidder, bid: highestBid, humanName: profileName ?? undefined });
       if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
         emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
       }
     } catch {
       // safe fallback
     }
-  }, [lastBid?.playerId, lastBid?.bid, isChatMuted, profileName, emitBotBubble]);
+  }, [state.matchId, state.round, highestBidder, highestBid, completedTricksCount, isChatMuted, profileName, emitBotBubble]);
 
   const triggerHumanEmote = (text: string, emoji: string) => {
     // فقاعة اللاعب نفسه: فعل مستخدم مباشر، تُعرض فورًا (ليست قرار بوت).
@@ -249,6 +277,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     if (!ticket) return;
     if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
     partnerResponseTimer.current = setTimeout(() => {
+      if (isChatMutedRef.current) return;
       const current = stateRef.current;
       if (!revalidateEmojiTicket(ticket, current)) return;
       emitBotBubble({ speaker: ticket.speaker, category: ticket.category, text: ticket.text, emoji: ticket.emoji, target: 0, intent: ticket.intent, importance: ticket.importance });
@@ -358,10 +387,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               accessibilityLabel={isChatMuted ? "تشغيل المحادثات" : "كتم المحادثات"}
               hitSlop={TOUCH_SLOP}
               onPress={() => {
-                setIsChatMuted((prev) => {
-                  if (!prev) setActiveReaction(null);
-                  return !prev;
-                });
+                if (!isChatMuted) {
+                  clearPendingChatTimers();
+                  setActiveReaction(null);
+                }
+                if (onToggleChatMuted) onToggleChatMuted();
+                else setLocalChatMuted((prev) => !prev);
               }}
               style={[styles.emoteButton, isChatMuted && styles.muteButtonActive]}
             >

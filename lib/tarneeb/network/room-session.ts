@@ -6,7 +6,7 @@ import {
   selectTrump,
   submitBid,
 } from "../engine";
-import { stateForViewer } from "../local-room-utils";
+import { rotateSeat, stateForViewer } from "../local-room-utils";
 import {
   assignBotPersonas,
   canStartFlexibleRoom,
@@ -339,11 +339,15 @@ export class RoomSession {
 
   private broadcastChat(speakerSeat: Seat, message: RoomChatPayload, excludedPeerId?: string): void {
     if (speakerSeat !== this.localSeat) {
-      this.options.onChatMessage?.({ speakerSeat, text: message.text, emoji: message.emoji });
+      this.options.onChatMessage?.({
+        speakerSeat: rotateSeat(speakerSeat, this.localSeat),
+        text: message.text,
+        emoji: message.emoji,
+      });
     }
-    for (const peerId of this.peerSeats.keys()) {
+    for (const [peerId, viewerSeat] of this.peerSeats.entries()) {
       if (peerId === excludedPeerId) continue;
-      this.sendTo(peerId, { ...message, speakerSeat });
+      this.sendTo(peerId, { ...message, speakerSeat: rotateSeat(speakerSeat, viewerSeat) });
     }
   }
 
