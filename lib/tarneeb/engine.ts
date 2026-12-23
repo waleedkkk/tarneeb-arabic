@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   contractHapticsEnabled: true,
   contractHapticsStrength: "متوازنة",
   soundEnabled: true,
+  ambientAudioEnabled: false,
   chatMuted: false,
   chatDensity: "متوازن",
   dynamicBubblePlacement: false,

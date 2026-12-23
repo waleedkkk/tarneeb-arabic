@@ -168,6 +168,8 @@ export interface GameSettings {
   contractHapticsEnabled: boolean;
   contractHapticsStrength: ContractHapticsStrength;
 	  soundEnabled: boolean;
+  /** نغم عود هادئ اختياري في الخلفية؛ متوقف افتراضيًا. */
+  ambientAudioEnabled: boolean;
   /** كتم فقاعات الدردشة والحوارات عبر الجولات والمباريات. */
   chatMuted: boolean;
   /** كثافة حوار الشخصيات داخل الطاولة: هادئ / متوازن / حيوي. */
