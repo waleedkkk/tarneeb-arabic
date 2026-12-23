@@ -153,5 +153,12 @@ describe("الدفعة 3 — حزم الردود المفتوحة بالخبرة
     const indexSource = read("app/(tabs)/index.tsx");
     expect(indexSource).toContain("isNetworkMatch={isNetworkMatch}");
     expect(indexSource).toContain("progressionLevel={progressionLevelInfo.level}");
+
+    // حافظة الردود السريعة تطفو فوق منطقة الأوراق ولا تدفع مروحة الورق للأسفل
+    expect(tableSource).toMatch(/emotePickerWrap:\s*\{\s*position:\s*"absolute",\s*bottom:\s*"100%"/);
+
+    // خادم الويب الثابت يقدّم ملفات .wav بنوع MIME صحيح
+    const serveWebSource = read("scripts/serve-web.mjs");
+    expect(serveWebSource).toContain('".wav": "audio/wav"');
   });
 });

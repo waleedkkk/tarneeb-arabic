@@ -13,9 +13,12 @@ describe("تلميع الشاشة الرئيسية", () => {
     expect(source).toContain("homeFooter");
   });
 
-  it("بطاقات الميزات بقيمة بارزة ونص ثانوي", () => {
-    expect(source).toContain("featureValue");
-    expect(source).toContain("featureValueLabel");
+  it("يزيل بطاقات الميزات الثلاث الثابتة ويُبقي بطاقة التقدّم ولغز اليوم مع عنوان صفحة ويب", () => {
+    expect(source).not.toContain("featureGrid");
+    expect(source).not.toContain("featureValue");
+    expect(source).toContain("ProgressionCard");
+    expect(source).toContain("dailyPuzzleBanner");
+    expect(htmlSource).toContain("<title>طرنيب — لعبة الورق العربية</title>");
   });
 
   it("يعرض 13 لطشة في شارة مرئية ومتجاوبة مع ارتفاع الشاشة", () => {

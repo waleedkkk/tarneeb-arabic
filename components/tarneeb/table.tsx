@@ -1042,7 +1042,7 @@ const styles = StyleSheet.create({
   emoteButtonText: { fontSize: 13 },
   chatUnreadBadge: { position: "absolute", top: -5, right: -5, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: APP_COLORS.gold, borderWidth: 1, borderColor: APP_COLORS.ink, alignItems: "center", justifyContent: "center" },
   chatUnreadBadgeText: { color: APP_COLORS.ink, fontSize: 8.5, fontWeight: "900", lineHeight: 10 },
-  emotePickerWrap: { maxWidth: "100%", alignItems: "center", gap: 5, marginBottom: 4, zIndex: 120 },
+  emotePickerWrap: { position: "absolute", bottom: "100%", left: 4, right: 4, marginBottom: 6, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 16, backgroundColor: "rgba(7, 29, 22, 0.96)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.48)", shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, alignItems: "center", gap: 6, zIndex: 250, elevation: 40 },
   emotePackTabsRow: { flexDirection: arabicRow(), flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 4 },
   emotePackTab: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 10, backgroundColor: "rgba(10, 36, 28, 0.88)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   emotePackTabActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.goldBright },
