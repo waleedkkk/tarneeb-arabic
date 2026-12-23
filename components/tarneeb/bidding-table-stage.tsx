@@ -1174,7 +1174,8 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   strengthGrid: {
-    flexDirection: arabicRow(),
+    // مطابقة لترتيب الأنواع في المروحة السفلية (بستوني ← كبة ← سباتي ← ديناري من اليسار لليمين)
+    flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
   },
@@ -1382,7 +1383,8 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   suitDockRow: {
-    flexDirection: arabicRow(),
+    // مطابقة لترتيب الأنواع في المروحة السفلية (♠ بستوني | ♥ كبة | ♣ سباتي | ♦ ديناري)
+    flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     width: "100%",

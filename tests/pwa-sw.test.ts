@@ -20,6 +20,9 @@ function createWorker(entries: Record<string, Response> = {}, fetchImplementatio
   const cache = {
     match: vi.fn(async (input: string | { url: string }) => stores.get("tarneeb-cache-v1")?.get(requestKey(input))),
     put: vi.fn(async (input: string | { url: string }, response: Response) => {
+      if (response.status === 206) {
+        throw new TypeError("Failed to execute 'put' on 'Cache': Partial response (status code 206) is unsupported");
+      }
       const store = stores.get("tarneeb-cache-v1") ?? new Map<string, Response>();
       store.set(requestKey(input), response);
       stores.set("tarneeb-cache-v1", store);
@@ -124,6 +127,43 @@ describe("PWA service worker policy", () => {
     const response = await dispatchFetch(worker, { url: `${origin}/assets/app-12345678.js` });
     expect(response).toBe(asset);
     expect(worker.fetchImplementation).not.toHaveBeenCalled();
+  });
+
+  it("passes uncached audio Range requests straight through without crashing cache.put on 206", async () => {
+    const partial = new Response("abcd", {
+      status: 206,
+      headers: {
+        "Content-Type": "audio/mpeg",
+        "Content-Range": "bytes 0-3/10",
+        "Accept-Ranges": "bytes",
+      },
+    });
+    const fetchImplementation = vi.fn(async () => partial);
+    const worker = createWorker({}, fetchImplementation as never);
+    const response = await dispatchFetch(worker, {
+      url: `${origin}/assets/assets/sounds/card-place.12345678.mp3`,
+      headers: new Headers({ Range: "bytes=0-" }),
+    });
+    expect(fetchImplementation).toHaveBeenCalledOnce();
+    expect(worker.cache.put).not.toHaveBeenCalled();
+    expect(response?.status).toBe(206);
+    expect(await response?.text()).toBe("abcd");
+  });
+
+  it("slices a cached full 200 audio asset into a valid 206 Partial Content response", async () => {
+    const fullAudio = new Response("0123456789", {
+      status: 200,
+      headers: { "Content-Type": "audio/mpeg" },
+    });
+    const worker = createWorker({ "/assets/assets/sounds/card-place.12345678.mp3": fullAudio });
+    const response = await dispatchFetch(worker, {
+      url: `${origin}/assets/assets/sounds/card-place.12345678.mp3`,
+      headers: new Headers({ Range: "bytes=2-5" }),
+    });
+    expect(worker.fetchImplementation).not.toHaveBeenCalled();
+    expect(response?.status).toBe(206);
+    expect(response?.headers.get("Content-Range")).toBe("bytes 2-5/10");
+    expect(await response?.text()).toBe("2345");
   });
 
   it("keeps static background precache separate from shell activation", () => {

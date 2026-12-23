@@ -8,20 +8,20 @@ export const BUBBLE_SCREEN_MARGIN = 10;
  * دون ضغط أو التفاف كلمة بكلمة.
  */
 export function getBubbleMaxWidth(screenWidth: number, position: BubbleSeatPosition): number {
-  const ratio = position === "top" ? 0.48 : 0.52;
-  const cap = position === "top" ? 175 : 190;
+  const ratio = position === "top" ? 0.56 : 0.52;
+  const cap = position === "top" ? 200 : 190;
   return Math.min(cap, Math.round(screenWidth * ratio));
 }
 
 /**
  * عرض الفقاعة من طول النص بلا عتبات: تقدير 7.2px للحرف (ملاصق لمتوسط العربي
- * الفعلي ~7px) + 12px حشوة + 17px للإيموجي، وأرضية 68px تتسع لأطول كلمة
+ * الفعلي ~7px) + 18px حشوة + 17px للإيموجي، وأرضية 72px تتسع لأطول كلمة
  * مفردة (~7 أحرف) فلا يعود تكديس كلمة-بسطر أبدًا، وسقف العرض الأقصى الذي
  * تلتف عنده النصوص الطويلة كما قبل — فلا هوامش فارغة للجمل المتوسطة.
  */
 export function estimateBubbleWidth(textLength: number, hasEmoji: boolean, maxWidth: number): number {
-  const estimated = Math.round(textLength * 7.2) + 12 + (hasEmoji ? 17 : 0);
-  return Math.min(maxWidth, Math.max(68, estimated));
+  const estimated = Math.round(textLength * 7.2) + 18 + (hasEmoji ? 17 : 0);
+  return Math.min(maxWidth, Math.max(72, estimated));
 }
 
 /**
