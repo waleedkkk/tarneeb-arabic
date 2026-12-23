@@ -69,4 +69,57 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
     }
     expect(total).toBeLessThanOrEqual(200 * 1024);
   });
+
+  it("شعارات أوراق الصورة (A/K/Q/J) ≤128×128px وكل منها ≤12KB والمجموع ≤50KB", () => {
+    const names = ["court-ace.png", "court-king.png", "court-queen.png", "court-jack.png"];
+    let total = 0;
+    for (const name of names) {
+      const file = join("assets/images/cards", name);
+      const { width, height } = pngDimensions(file);
+      expect(width, name).toBeLessThanOrEqual(128);
+      expect(height, name).toBeLessThanOrEqual(128);
+      const size = statSync(join(process.cwd(), file)).size;
+      expect(size, name).toBeLessThanOrEqual(12 * 1024);
+      total += size;
+    }
+    expect(total).toBeLessThanOrEqual(50 * 1024);
+  });
+
+  it("ظهور البطاقات الفنية ≤140×204px وكل منها ≤22KB والمجموع ≤90KB", () => {
+    const names = ["back-emerald.jpg", "back-arabesque.jpg", "back-sadu.jpg", "back-palace.jpg"];
+    let total = 0;
+    for (const name of names) {
+      const file = join("assets/images/cards", name);
+      const { width, height } = jpegDimensions(file);
+      expect(width, name).toBeLessThanOrEqual(140);
+      expect(height, name).toBeLessThanOrEqual(204);
+      const size = statSync(join(process.cwd(), file)).size;
+      expect(size, name).toBeLessThanOrEqual(22 * 1024);
+      total += size;
+    }
+    expect(total).toBeLessThanOrEqual(90 * 1024);
+  });
+
+  it("نسيج الطاولة ≤256×256px وحجمه ≤45KB والعلامة المائية ≤256×256px وحجمها ≤35KB", () => {
+    const feltFile = "assets/images/table/felt-grain.png";
+    const felt = pngDimensions(feltFile);
+    expect(felt.width).toBeLessThanOrEqual(256);
+    expect(felt.height).toBeLessThanOrEqual(256);
+    expect(statSync(join(process.cwd(), feltFile)).size).toBeLessThanOrEqual(45 * 1024);
+
+    const watermarkFile = "assets/images/table/table-watermark.png";
+    const watermark = pngDimensions(watermarkFile);
+    expect(watermark.width).toBeLessThanOrEqual(256);
+    expect(watermark.height).toBeLessThanOrEqual(256);
+    expect(statSync(join(process.cwd(), watermarkFile)).size).toBeLessThanOrEqual(35 * 1024);
+  });
+
+  it("شارة النصر ≤160×160px وحجمها ≤30KB", () => {
+    const file = "assets/images/badges/victory-crest.png";
+    const { width, height } = pngDimensions(file);
+    expect(width).toBeLessThanOrEqual(160);
+    expect(height).toBeLessThanOrEqual(160);
+    expect(statSync(join(process.cwd(), file)).size).toBeLessThanOrEqual(30 * 1024);
+  });
 });
+
