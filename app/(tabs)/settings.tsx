@@ -7,6 +7,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
+import { SettingsLivePreview } from "@/components/tarneeb/settings-live-preview";
 import { SectionCard } from "@/components/ui/section-card";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
@@ -21,8 +22,6 @@ import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
 const SWITCH_THUMB_COLOR = APP_COLORS.cream;
-/** زرّ الترتيب لمحتوى التبويب: يشغّل في أعلى الـScrollView. */
-const WORKSPACE_HEADER_HEIGHT = 46;
 
 type SettingsTabId = "game" | "appearance" | "audio" | "advanced";
 
@@ -138,6 +137,20 @@ export default function SettingsScreen() {
         </ScrollView>
       </View>
 
+      {activeTab === "appearance" && (
+        <View style={styles.pinnedPreviewWrap}>
+          <SettingsLivePreview
+            themePack={settings.themePack}
+            cardBackOverride={settings.cardBackOverride}
+            cardFaceColor={settings.cardFaceColor}
+            cardPipSize={settings.cardPipSize}
+            cardEmblemSize={settings.cardEmblemSize}
+            cardFanCurve={settings.cardFanCurve}
+            tableTextSize={settings.tableTextSize}
+          />
+        </View>
+      )}
+
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -231,7 +244,6 @@ export default function SettingsScreen() {
         {/* تبويب 2: المظهر والطاولة */}
         {activeTab === "appearance" && (
           <>
-            <AppearancePreview themePack={settings.themePack} cardBackOverride={settings.cardBackOverride} tableTextSize={settings.tableTextSize} />
             <FontThemeSection />
             <Section title="الثيم">
               <View style={styles.themePackGrid}>
@@ -255,7 +267,7 @@ export default function SettingsScreen() {
 
             <CardBackPicker
               selected={settings.cardBackOverride}
-              themeBack={getThemePack(settings.themePack).cardBack.key}
+              themeBack={effectiveCardBack(getThemePack(settings.themePack), null)}
               level={progressionLevel}
               onSelect={(cardBackOverride) => updateSettings({ cardBackOverride })}
             />
@@ -512,13 +524,6 @@ export default function SettingsScreen() {
 
 function SettingsSnapshot({ targetScore, timer }: { targetScore: number; timer: TurnTimerSeconds }) {
   return <View style={styles.snapshotGrid}><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{targetScore}</Text><Text style={styles.snapshotLabel}>هدف الجولة</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>عشوائية</Text><Text style={styles.snapshotLabel}>البوتات</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{timer === 0 ? "—" : `${timer}ث`}</Text><Text style={styles.snapshotLabel}>المؤقت</Text></View></View>;
-}
-
-function AppearancePreview({ themePack, cardBackOverride, tableTextSize }: { themePack: ThemePack["id"]; cardBackOverride: CardBackKey | null; tableTextSize: TableTextSize }) {
-  const pack = getThemePack(themePack);
-  const surface = pack.table;
-  const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
-  return <SectionCard title="معاينة سريعة" hint="هكذا ستبدو الطاولة في المباراة القادمة."><View style={[styles.previewSurface, { backgroundColor: surface }]}><View style={styles.previewHeader}><View><Text style={styles.previewTitle}>طرنيب</Text><Text style={styles.previewSubtitle}>معاينة {tableTextSize === "large" ? "كبيرة" : "عادية"}</Text></View><View style={styles.previewLive}><View style={styles.previewLiveDot} /><Text style={styles.previewLiveText}>معاينة</Text></View></View><View style={styles.previewTable}><View style={styles.previewCenter}><Text style={styles.previewCenterText}>13</Text><Text style={styles.previewCenterCaption}>لمّة</Text></View><View style={styles.previewCards}><CardBack compact pattern={cardBackPattern} /><CardBack compact pattern={cardBackPattern} /><CardBack compact pattern={cardBackPattern} /></View></View></View></SectionCard>;
 }
 
 function restartForFontChange() {
@@ -891,18 +896,14 @@ const styles = StyleSheet.create({
   snapshotItem: { flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", borderRadius: 15, backgroundColor: "rgba(227,179,65,0.11)", borderWidth: 1, borderColor: "rgba(227,179,65,0.28)" },
   snapshotValue: { color: APP_COLORS.goldPale, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   snapshotLabel: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl", marginTop: 2 },
-  previewSurface: { minHeight: 168, borderRadius: 18, padding: 14, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,248,231,0.18)" },
-  previewHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between" },
-  previewTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
-  previewSubtitle: { color: APP_COLORS.mint, fontSize: 10, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
-  previewLive: { flexDirection: arabicRow(), alignItems: "center", gap: 5, paddingHorizontal: 8, minHeight: 26, borderRadius: 8, backgroundColor: "rgba(0,0,0,0.18)" },
-  previewLiveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: APP_COLORS.gold },
-  previewLiveText: { color: APP_COLORS.goldPale, fontSize: 9, fontWeight: "800", writingDirection: "rtl" },
-  previewTable: { flex: 1, minHeight: 92, marginTop: 12, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", justifyContent: "center" },
-  previewCenter: { width: 62, height: 62, borderRadius: 31, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: APP_COLORS.gold },
-  previewCenterText: { color: APP_COLORS.goldPale, fontSize: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
-  previewCenterCaption: { color: APP_COLORS.mint, fontSize: 9, writingDirection: "rtl" },
-  previewCards: { position: "absolute", bottom: 10, flexDirection: arabicRow(), gap: 6, opacity: 0.82 },
+  pinnedPreviewWrap: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 10,
+    backgroundColor: APP_COLORS.ink,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255,248,231,0.08)",
+  },
   section: { backgroundColor: APP_COLORS.pine, borderRadius: 20, padding: 16, marginTop: 14 },
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", fontFamily: APP_FONTS.bold, textAlign: "right", marginBottom: 13, writingDirection: "rtl" },
   choiceRow: { flexDirection: arabicRow(), gap: 8 },
