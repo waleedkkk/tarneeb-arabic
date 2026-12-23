@@ -28,7 +28,12 @@ import {
 import type { RoomTransport, RoomTransportHandlers, RoomTransportStatus } from "./room-transport";
 import { IntentPayloadSchema, MatchStateSchema, type IntentPayload } from "../network-protocol";
 import type { LocalRoomMember, MatchState, Seat } from "../types";
-import { RoomChatPayloadSchema, type RoomChatPayload } from "../room-chat";
+import {
+  FriendChatRateLimiter,
+  RoomChatPayloadSchema,
+  sanitizeFriendChatText,
+  type RoomChatPayload,
+} from "../room-chat";
 
 export interface RoomSessionOptions {
   roomId: string;
@@ -57,6 +62,7 @@ export class RoomSession {
   private readonly peerSeats = new Map<string, Seat>();
   /** اختيارات الشركاء المخصصين المحسومة (المفتاح: مقعد البشري) — تُطبَّق لحظة البدء فقط. */
   private readonly partnerChoices = new Map<Seat, CustomBotAssignment>();
+  private readonly chatLimiter = new FriendChatRateLimiter();
   private members: LocalRoomMember[];
   private localSeat: Seat;
   private state: MatchState;
@@ -100,6 +106,7 @@ export class RoomSession {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.chatLimiter.clear();
     this.options.onStatusChange?.("ended");
     this.transport.close();
   }
@@ -122,8 +129,11 @@ export class RoomSession {
   }
 
   sendChat(text: string, emoji: string): boolean {
-    const parsed = RoomChatPayloadSchema.safeParse({ type: "chat", text, emoji });
+    const cleanText = sanitizeFriendChatText(text);
+    if (!cleanText) return false;
+    const parsed = RoomChatPayloadSchema.safeParse({ type: "chat", text: cleanText, emoji });
     if (!parsed.success) return false;
+    if (!this.chatLimiter.allow(this.peerId).ok) return false;
     if (this.role === "host") {
       this.broadcastChat(this.localSeat, parsed.data);
       return true;
@@ -234,7 +244,13 @@ export class RoomSession {
     }
     if (message.type === "chat") {
       const seat = this.peerSeats.get(senderId);
-      if (seat !== undefined) this.broadcastChat(seat, message, senderId);
+      if (seat === undefined) return;
+      const cleanText = sanitizeFriendChatText(message.text);
+      if (!cleanText) return;
+      const parsed = RoomChatPayloadSchema.safeParse({ type: "chat", text: cleanText, emoji: message.emoji });
+      if (!parsed.success) return;
+      if (!this.chatLimiter.allow(senderId).ok) return;
+      this.broadcastChat(seat, parsed.data, senderId);
     }
   }
 

@@ -11,7 +11,7 @@ import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCo
 import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
-import { parseRoomChatPayload } from "./room-chat";
+import { parseRoomChatPayload, sanitizeFriendChatText } from "./room-chat";
 import {
   LOCAL_ROOM_PORT,
   discoverLocalRooms,
@@ -766,7 +766,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendChat = useCallback((text: string, emoji: string): boolean => {
-    const chat = parseRoomChatPayload({ type: "chat", text, emoji });
+    const cleanText = sanitizeFriendChatText(text);
+    if (!cleanText) return false;
+    const chat = parseRoomChatPayload({ type: "chat", text: cleanText, emoji });
     if (!chat) return false;
     const secureSession = secureSessionRef.current;
     if (secureSession) return secureSession.sendChat(chat.text, chat.emoji);

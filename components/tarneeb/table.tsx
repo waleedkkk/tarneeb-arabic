@@ -1,4 +1,4 @@
-import { Image, Modal, Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
@@ -6,7 +6,8 @@ import { cardLabel, legalCards, suitSymbol, teamOf } from "@/lib/tarneeb/engine"
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
-import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat";
+import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
+import { FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, sanitizeFriendChatText } from "@/lib/tarneeb/room-chat";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
@@ -20,13 +21,13 @@ import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
 import type { AnimationSpeed, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
 import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { rtlTextAlign } from "@/lib/rtl-style";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
 const MAX_CHAT_HISTORY_ENTRIES = 30;
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted, onBubblePop, campaignStageId = null }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1 }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number }) {
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -80,6 +81,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [chatHistory, setChatHistory] = useState<ChatDrawerEntry[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [showEmotePicker, setShowEmotePicker] = useState(false);
+  const [activeEmotePack, setActiveEmotePack] = useState<EmotePackId>("council");
+  const [lockedPackHint, setLockedPackHint] = useState<string | null>(null);
+  const [friendDraft, setFriendDraft] = useState("");
+  const [friendChatNotice, setFriendChatNotice] = useState<string | null>(null);
+  const friendRateLimiterRef = useRef(new FriendChatRateLimiter());
+  const activePackDef = getEmotePack(isEmotePackUnlocked(activeEmotePack, progressionLevel) ? activeEmotePack : "council");
   const [localChatMuted, setLocalChatMuted] = useState(false);
   const isChatMuted = chatMuted ?? localChatMuted;
   const isChatMutedRef = useRef(isChatMuted);
@@ -342,6 +349,20 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     }, 1900);
   };
 
+  const handleSendFriendText = () => {
+    if (!isNetworkMatch) return;
+    const clean = sanitizeFriendChatText(friendDraft);
+    if (!clean) return;
+    const limit = friendRateLimiterRef.current.allow("local");
+    if (!limit.ok) {
+      setFriendChatNotice("تمهّل لحظة قبل إرسال الرسالة التالية.");
+      return;
+    }
+    setFriendChatNotice(null);
+    setFriendDraft("");
+    triggerHumanEmote(clean, "💬");
+  };
+
   return (
     <View onLayout={(event) => {
       const measuredHeight = Math.round(event.nativeEvent.layout.height);
@@ -421,30 +442,57 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
       <View style={[styles.handArea, { height: nativeLayout.handAreaHeight, marginTop: nativeLayout.handTopMargin }]} collapsable={false}>
         {showEmotePicker && (
-          <View style={styles.emotePickerRow}>
-            <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("كفو والله!", "👏")} style={styles.emoteChip}>
-              <Text style={styles.emoteChipText}>👏 كفو</Text>
-            </TouchableOpacity>
-            <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("ملعوبة بذكاء!", "🎯")} style={styles.emoteChip}>
-              <Text style={styles.emoteChipText}>🎯 ملعوبة</Text>
-            </TouchableOpacity>
-            <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("شد حيلك يا شريك!", "🔥")} style={styles.emoteChip}>
-              <Text style={styles.emoteChipText}>🔥 شد حيلك</Text>
-            </TouchableOpacity>
-            <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("ههههه قوية!", "😂")} style={styles.emoteChip}>
-              <Text style={styles.emoteChipText}>😂 قوية</Text>
-            </TouchableOpacity>
-            <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("يا ساتر!", "😳")} style={styles.emoteChip}>
-              <Text style={styles.emoteChipText}>😳 يا ساتر</Text>
-            </TouchableOpacity>
-            <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("معوضة بالجايات!", "😅")} style={styles.emoteChip}>
-              <Text style={styles.emoteChipText}>😅 معوضة</Text>
-            </TouchableOpacity>
+          <View style={styles.emotePickerWrap}>
+            <View style={styles.emotePackTabsRow}>
+              {EMOTE_PACKS.map((packDef) => {
+                const unlocked = isEmotePackUnlocked(packDef.id, progressionLevel);
+                const selected = activePackDef.id === packDef.id;
+                return (
+                  <TouchableOpacity
+                    key={packDef.id}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={unlocked ? `حزمة ${packDef.title}` : `حزمة ${packDef.title} مقفلة حتى المستوى ${packDef.unlockLevel}`}
+                    onPress={() => {
+                      if (unlocked) {
+                        setActiveEmotePack(packDef.id);
+                        setLockedPackHint(null);
+                      } else {
+                        setLockedPackHint(`حزمة «${packDef.title}» تُفتح عند المستوى ${packDef.unlockLevel}`);
+                      }
+                    }}
+                    style={[
+                      styles.emotePackTab,
+                      selected && styles.emotePackTabActive,
+                      !unlocked && styles.emotePackTabLocked,
+                    ]}
+                  >
+                    <Text style={[styles.emotePackTabText, selected && styles.emotePackTabTextActive]}>
+                      {packDef.icon} {packDef.title}{!unlocked ? ` 🔒م${packDef.unlockLevel}` : ""}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {lockedPackHint ? <Text style={styles.emoteLockedHint}>{lockedPackHint}</Text> : null}
+            <View style={styles.emotePickerRow}>
+              {activePackDef.chips.map((chip) => (
+                <TouchableOpacity
+                  key={`${activePackDef.id}-${chip.label}`}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  onPress={() => triggerHumanEmote(chip.text, chip.emoji)}
+                  style={styles.emoteChip}
+                >
+                  <Text style={styles.emoteChipText}>{chip.emoji} {chip.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
         )}
         <View style={styles.handHeader}>
           <View style={styles.handMeta}>
-            <TouchableOpacity activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="ردود سريعة" hitSlop={TOUCH_SLOP} onPress={() => setShowEmotePicker((p) => !p)} style={styles.emoteButton}>
+            <TouchableOpacity activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="ردود سريعة" hitSlop={TOUCH_SLOP} onPress={() => { setShowEmotePicker((p) => !p); setLockedPackHint(null); }} style={styles.emoteButton}>
               <Text style={styles.emoteButtonText}>💬</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -513,6 +561,37 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           if (onToggleChatMuted) onToggleChatMuted();
           else setLocalChatMuted((prev) => !prev);
         }}
+        footer={isNetworkMatch ? (
+          <View style={styles.friendInputWrap}>
+            {friendChatNotice ? <Text style={styles.friendChatNotice}>{friendChatNotice}</Text> : null}
+            <View style={styles.friendInputRow}>
+              <TextInput
+                value={friendDraft}
+                onChangeText={(next) => {
+                  setFriendDraft(next);
+                  if (friendChatNotice) setFriendChatNotice(null);
+                }}
+                onSubmitEditing={handleSendFriendText}
+                maxLength={FRIEND_CHAT_MAX_LENGTH}
+                placeholder="اكتب رسالة قصيرة للأصدقاء…"
+                placeholderTextColor="rgba(217, 238, 228, 0.52)"
+                returnKeyType="send"
+                accessibilityLabel="رسالة قصيرة للأصدقاء"
+                style={styles.friendInput}
+              />
+              <TouchableOpacity
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="إرسال الرسالة للأصدقاء"
+                onPress={handleSendFriendText}
+                disabled={!friendDraft.trim()}
+                style={[styles.friendSendBtn, !friendDraft.trim() && styles.friendSendBtnDisabled]}
+              >
+                <Text style={styles.friendSendBtnText}>إرسال</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : undefined}
       />
     </View>
   );
@@ -963,9 +1042,24 @@ const styles = StyleSheet.create({
   emoteButtonText: { fontSize: 13 },
   chatUnreadBadge: { position: "absolute", top: -5, right: -5, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: APP_COLORS.gold, borderWidth: 1, borderColor: APP_COLORS.ink, alignItems: "center", justifyContent: "center" },
   chatUnreadBadgeText: { color: APP_COLORS.ink, fontSize: 8.5, fontWeight: "900", lineHeight: 10 },
-  emotePickerRow: { flexDirection: "row-reverse", flexWrap: "wrap", maxWidth: "100%", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 4, zIndex: 120 },
+  emotePickerWrap: { maxWidth: "100%", alignItems: "center", gap: 5, marginBottom: 4, zIndex: 120 },
+  emotePackTabsRow: { flexDirection: arabicRow(), flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 4 },
+  emotePackTab: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 10, backgroundColor: "rgba(10, 36, 28, 0.88)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
+  emotePackTabActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.goldBright },
+  emotePackTabLocked: { opacity: 0.65 },
+  emotePackTabText: { color: APP_COLORS.cream, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
+  emotePackTabTextActive: { color: APP_COLORS.ink },
+  emoteLockedHint: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "700", textAlign: "center", writingDirection: "rtl" },
+  emotePickerRow: { flexDirection: "row-reverse", flexWrap: "wrap", maxWidth: "100%", alignItems: "center", justifyContent: "center", gap: 6, zIndex: 120 },
   emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
   emoteChipText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  friendInputWrap: { gap: 6 },
+  friendChatNotice: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  friendInputRow: { flexDirection: arabicRow(), alignItems: "center", gap: 8 },
+  friendInput: { flex: 1, minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: "rgba(14, 59, 46, 0.72)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.38)", color: APP_COLORS.cream, fontSize: 13, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  friendSendBtn: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
+  friendSendBtnDisabled: { opacity: 0.45 },
+  friendSendBtnText: { color: APP_COLORS.ink, fontSize: 12.5, fontWeight: "900", writingDirection: "rtl" },
   timerBadge: { minWidth: 74, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 9, backgroundColor: "rgba(217,238,228,0.14)", borderWidth: 1, borderColor: "rgba(217,238,228,0.32)" },
   timerBadgeWarning: { backgroundColor: "rgba(227,179,65,0.22)", borderColor: APP_COLORS.gold },
   timerBadgeUrgent: { backgroundColor: "rgba(196,68,58,0.28)", borderColor: APP_COLORS.dangerSoft },
