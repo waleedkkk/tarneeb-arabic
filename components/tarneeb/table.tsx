@@ -4,6 +4,7 @@ import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { cardLabel, legalCards, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
+import { getContractMeterState, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState } from "@/lib/tarneeb/table-ux";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
@@ -18,9 +19,9 @@ import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
 import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
-import type { AnimationSpeed, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
+import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
 import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
@@ -44,6 +45,17 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   };
   // لحظة حسم العقد أثناء اللعب: بانر خاطف يظهر مرة واحدة لكل جولة
   const milestoneBidderTeam = state.bidding.highestBidder === null ? null : teamOf(state.bidding.highestBidder);
+  const team0Tricks = state.tricksWon[0];
+  const team1Tricks = state.tricksWon[1];
+  const contractMeter = useMemo(
+    () =>
+      getContractMeterState({
+        bidderTeam: milestoneBidderTeam,
+        bid: state.bidding.highestBid,
+        tricksWon: { 0: team0Tricks, 1: team1Tricks },
+      }),
+    [milestoneBidderTeam, state.bidding.highestBid, team0Tricks, team1Tricks],
+  );
   const milestone = getContractMilestone({ bidderTeam: milestoneBidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
   const contractDecisiveTrick = state.phase === "trickResult" && isContractDecisiveTrick({ bidderTeam: milestoneBidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon, trick: state.lastTrick });
   const milestoneKey = milestone ? `${state.round}-${milestone.kind}` : null;
@@ -54,6 +66,24 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     return () => clearTimeout(timer);
   }, [milestoneKey, dismissedMilestoneKey]);
   const visibleMilestone = milestoneKey && milestoneKey !== dismissedMilestoneKey ? milestone : null;
+  const milestoneScale = useSharedValue(1);
+  const milestoneMotion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+  useEffect(() => {
+    if (!visibleMilestone) return;
+    milestoneScale.value = 0.78;
+    milestoneScale.value = withSequence(
+      withTiming(1.04, { duration: 190 * milestoneMotion, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 160 * milestoneMotion, easing: Easing.inOut(Easing.cubic) }),
+    );
+  }, [milestoneKey, milestoneMotion, milestoneScale, visibleMilestone]);
+  const milestonePopStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: milestoneScale.value }],
+  }));
+  const [selectedHandCard, setSelectedHandCard] = useState<Card | null>(null);
+  useEffect(() => {
+    if (!humanTurn) setSelectedHandCard(null);
+  }, [humanTurn]);
+  const isHumanTrickWinner = state.phase === "trickResult" && state.lastTrick?.winnerId === 0;
   const bidder = state.bidding.highestBidder === null ? null : state.players[state.bidding.highestBidder];
   const hand = state.players[0].hand;
   const dragProgress = useSharedValue(0);
@@ -398,25 +428,37 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         </View>
       </View>
 
+      {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} />}
+
       <View style={styles.tableWoodFrame}>
         {visibleMilestone && (
           <Animated.View
-            entering={FadeIn.duration(220)}
-            exiting={FadeOut.duration(220)}
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(200)}
             pointerEvents="none"
-            style={[styles.milestoneBanner, visibleMilestone.isGood ? styles.milestoneGood : styles.milestoneBad]}
+            style={styles.milestoneBannerHost}
           >
-            <Text style={[styles.milestoneTitle, visibleMilestone.isGood ? styles.milestoneTitleGood : styles.milestoneTitleBad]}>{visibleMilestone.title}</Text>
-            <Text style={styles.milestoneSubtitle}>{visibleMilestone.subtitle}</Text>
+            <Animated.View
+              style={[
+                styles.milestoneBanner,
+                visibleMilestone.isGood ? styles.milestoneGood : styles.milestoneBad,
+                milestonePopStyle,
+              ]}
+            >
+              <Text style={[styles.milestoneTitle, visibleMilestone.isGood ? styles.milestoneTitleGood : styles.milestoneTitleBad]}>
+                {visibleMilestone.isGood ? "✦ " : "⚡ "}{visibleMilestone.title}
+              </Text>
+              <Text style={styles.milestoneSubtitle}>{visibleMilestone.subtitle}</Text>
+            </Animated.View>
           </Animated.View>
         )}
         <View style={[styles.tableGoldTrim, { borderColor: pack.border }]}>
           <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={dismissReaction} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={dismissReaction} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
 
             <View style={styles.trickArea}>
               <DropTarget visible={humanTurn} progress={dragProgress} />
@@ -441,6 +483,16 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       </View>
 
       <View style={[styles.handArea, { height: nativeLayout.handAreaHeight, marginTop: nativeLayout.handTopMargin }]} collapsable={false}>
+        {humanTurn && selectedHandCard && !showEmotePicker && (
+          <Animated.View
+            entering={FadeIn.duration(140)}
+            exiting={FadeOut.duration(120)}
+            pointerEvents="none"
+            style={styles.playHintPill}
+          >
+            <Text style={styles.playHintText}>اضغط مجددًا لرمي {cardLabel(selectedHandCard)}</Text>
+          </Animated.View>
+        )}
         {showEmotePicker && (
           <View style={styles.emotePickerWrap}>
             <View style={styles.emotePackTabsRow}>
@@ -531,13 +583,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             >
               <Text style={styles.emoteButtonText}>{isChatMuted ? "🔇" : "🔊"}</Text>
             </TouchableOpacity>
-            <View style={styles.cardCountPill}>
-               <Text style={styles.cardCountText}>{tricksBySeat[0]}</Text>
+            <View style={[styles.cardCountPill, styles.humanTricksPill, isHumanTrickWinner && styles.humanTricksPillWin]}>
+              <Text style={styles.cardCountText}>لطوشك {tricksBySeat[0]}</Text>
             </View>
             <TurnTimerBadge />
           </View>
         </View>
-        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} />
+        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} />
       </View>
       <PersonaInfoCard persona={showOpponentProfileCards ? selectedPersona : null} onClose={() => setSelectedPersona(null)} />
       <TrickHistoryModal
@@ -627,6 +679,65 @@ function TeamScorePod({ label, score, largeText }: { label: string; score: numbe
   );
 }
 
+const ContractProgressMeter = memo(function ContractProgressMeter({
+  meter,
+  animationSpeed,
+}: {
+  meter: ContractMeterState;
+  animationSpeed: AnimationSpeed;
+}) {
+  const pulse = useSharedValue(1);
+  const currentTricks = meter.current;
+  const prevCurrent = useRef(currentTricks);
+  const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+
+  useEffect(() => {
+    if (currentTricks > prevCurrent.current) {
+      pulse.value = withSequence(
+        withTiming(1.07, { duration: 140 * motion, easing: Easing.out(Easing.cubic) }),
+        withTiming(1, { duration: 220 * motion, easing: Easing.inOut(Easing.cubic) }),
+      );
+    }
+    prevCurrent.current = currentTricks;
+  }, [currentTricks, motion, pulse]);
+
+  const pulseStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulse.value }],
+  }));
+
+  const fillColor =
+    meter.status === "secured"
+      ? "#4ADE80"
+      : meter.status === "broken"
+        ? "#FCA5A5"
+        : meter.status === "one-away"
+          ? APP_COLORS.goldBright
+          : APP_COLORS.gold;
+
+  return (
+    <Animated.View
+      style={[
+        styles.contractMeterPill,
+        meter.status === "one-away" && styles.contractMeterOneAway,
+        meter.status === "secured" && styles.contractMeterSecured,
+        meter.status === "broken" && styles.contractMeterBroken,
+        pulseStyle,
+      ]}
+      accessibilityLabel={`${meter.label} ${meter.current} من ${meter.target}`}
+    >
+      <Text style={[styles.contractMeterLabel, { color: fillColor }]} numberOfLines={1}>
+        {meter.label}
+      </Text>
+      <View style={styles.contractMeterTrack}>
+        <View style={[styles.contractMeterFill, { width: `${meter.progressPct}%`, backgroundColor: fillColor }]} />
+      </View>
+      <Text style={[styles.contractMeterCount, { color: fillColor }]}>
+        {meter.current} / {meter.target}{meter.badge ? ` ${meter.badge}` : ""}
+      </Text>
+    </Animated.View>
+  );
+});
+
 function TurnTimerBadge() {
   const timer = useTurnTimer();
   if (timer.durationSeconds === 0 || (!timer.isActive && !timer.isExpired)) return null;
@@ -648,6 +759,8 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
   const sweep = useSharedValue(0);
   const highlight = useSharedValue(0);
   const impact = useSharedValue(0);
+  const cutRing = useSharedValue(0);
+  const cutTag = useSharedValue(0);
   const contractGlow = useSharedValue(0);
   const contractShake = useSharedValue(0);
   const travel = TRICK_TRAVEL[seat];
@@ -657,14 +770,27 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
   useEffect(() => {
     progress.value = 0;
     progress.value = withTiming(1, { duration: 320 * motion, easing: Easing.out(Easing.cubic) });
-    // ضربة القطع: نبضة سريعة ووميض لحظة استقرار الورقة على الطاولة
+    // ضربة القطع: نبضة سريعة وحلقة متوسعة وشارة «قطع!» لحظة استقرار الورقة على الطاولة
     impact.value = 0;
+    cutRing.value = 0;
+    cutTag.value = 0;
     if (isTrumpCut) {
       impact.value = withDelay(
-        300 * motion,
+        280 * motion,
         withSequence(
           withTiming(1, { duration: 110 * motion, easing: Easing.out(Easing.cubic) }),
           withTiming(0, { duration: 260 * motion, easing: Easing.out(Easing.cubic) }),
+        ),
+      );
+      cutRing.value = withDelay(
+        280 * motion,
+        withTiming(1, { duration: 520 * motion, easing: Easing.out(Easing.cubic) }),
+      );
+      cutTag.value = withDelay(
+        260 * motion,
+        withSequence(
+          withTiming(1, { duration: 130 * motion, easing: Easing.out(Easing.cubic) }),
+          withDelay(610 * motion, withTiming(0, { duration: 160 * motion, easing: Easing.in(Easing.cubic) })),
         ),
       );
     }
@@ -688,7 +814,7 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
         ),
       );
     }
-  }, [card.id, contractDecisive, contractGlow, contractShake, impact, isTrumpCut, motion, progress]);
+  }, [card.id, contractDecisive, contractGlow, contractShake, cutRing, cutTag, impact, isTrumpCut, motion, progress]);
 
   useEffect(() => {
     gather.value = 0;
@@ -730,6 +856,19 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
     opacity: impact.value * 0.85,
   }));
 
+  const cutRingStyle = useAnimatedStyle(() => ({
+    opacity: (1 - cutRing.value) * (cutRing.value > 0.01 ? 0.9 : 0),
+    transform: [{ scale: 0.95 + cutRing.value * 0.65 }],
+  }));
+
+  const cutTagStyle = useAnimatedStyle(() => ({
+    opacity: cutTag.value,
+    transform: [
+      { translateY: -8 - cutTag.value * 12 },
+      { scale: 0.85 + cutTag.value * 0.15 },
+    ],
+  }));
+
   const contractGlowStyle = useAnimatedStyle(() => ({
     opacity: contractGlow.value,
     transform: [{ translateX: contractShake.value }, { scale: 1 + contractGlow.value * 0.05 }],
@@ -743,7 +882,13 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
           <Animated.View pointerEvents="none" style={[styles.winnerGlow, { borderColor: accent, shadowColor: accent }, glowStyle]} />
         )}
         {isTrumpCut && (
-          <Animated.View pointerEvents="none" style={[styles.trumpFlash, flashStyle]} />
+          <>
+            <Animated.View pointerEvents="none" style={[styles.trumpFlash, flashStyle]} />
+            <Animated.View pointerEvents="none" style={[styles.trumpCutRing, cutRingStyle]} />
+            <Animated.View pointerEvents="none" style={[styles.trumpCutTag, cutTagStyle]}>
+              <Text style={styles.trumpCutTagText}>قطع!</Text>
+            </Animated.View>
+          </>
         )}
         {contractDecisive && (
           <Animated.View pointerEvents="none" style={[styles.contractDecisiveGlow, contractGlowStyle]} />
@@ -779,10 +924,11 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, reaction, onDismissReaction }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; reaction?: PersonaReaction | null; onDismissReaction?: () => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, reaction, onDismissReaction }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; reaction?: PersonaReaction | null; onDismissReaction?: () => void }) {
   const isSideSeat = position !== "top";
   const previousCards = useRef(cards);
   const handPulse = useSharedValue(0);
+  const trickWinnerPulse = useSharedValue(0);
 
   useEffect(() => {
     if (position === "top" && cards < previousCards.current) {
@@ -795,8 +941,27 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
     previousCards.current = cards;
   }, [cards, handPulse, position]);
 
+  useEffect(() => {
+    if (isTrickWinner) {
+      trickWinnerPulse.value = 0;
+      trickWinnerPulse.value = withSequence(
+        withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) }),
+        withTiming(0.45, { duration: 240, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }),
+        withTiming(0, { duration: 320, easing: Easing.inOut(Easing.cubic) }),
+      );
+    } else {
+      trickWinnerPulse.value = withTiming(0, { duration: 140, easing: Easing.out(Easing.cubic) });
+    }
+  }, [isTrickWinner, trickWinnerPulse]);
+
   const partnerHandLossStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -4 * handPulse.value }, { scale: 1 + 0.025 * handPulse.value }],
+  }));
+
+  const trickWinnerRingStyle = useAnimatedStyle(() => ({
+    opacity: trickWinnerPulse.value,
+    transform: [{ scale: 1 + trickWinnerPulse.value * 0.16 }],
   }));
 
   return (
@@ -812,6 +977,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           />
         )}
         <View style={[styles.haloRing, active && styles.turnAuraRing, { borderColor: accent, shadowColor: accent }]} />
+        <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
         <TouchableOpacity
           activeOpacity={0.82}
           accessibilityRole={persona && showProfileCard ? "button" : undefined}
@@ -826,17 +992,30 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             <Text style={styles.avatarText}>{name.slice(0, 1)}</Text>
           )}
         </TouchableOpacity>
+        {isSideSeat && (
+          <View
+            style={[
+              styles.cardCountPill,
+              styles.sideAvatarBadge,
+              position === "left" ? styles.sideAvatarBadgeLeft : styles.sideAvatarBadgeRight,
+            ]}
+          >
+            <Text style={styles.cardCountText}>{tricksWon}</Text>
+          </View>
+        )}
       </View>
 
       <View style={styles.seatInfoRow}>
-        <View style={styles.nameRow}>
+        <View style={[styles.nameRow, isSideSeat && styles.nameRowSide]}>
           <Text style={[styles.playerName, largeText && styles.playerNameLarge]} numberOfLines={1}>
             {name}
           </Text>
         </View>
-        <View style={styles.cardCountPill}>
-           <Text style={styles.cardCountText}>{tricksWon}</Text>
-        </View>
+        {!isSideSeat && (
+          <View style={styles.cardCountPill}>
+            <Text style={styles.cardCountText}>{tricksWon}</Text>
+          </View>
+        )}
       </View>
 
       {isSideSeat ? (
@@ -987,6 +1166,14 @@ const styles = StyleSheet.create({
   scorePodTricks: { flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: APP_COLORS.gold, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 1, marginTop: 1 },
   scorePodTricksNum: { color: APP_COLORS.moss, fontSize: 9, fontWeight: "900" },
   scorePodTricksLabel: { color: APP_COLORS.moss, fontSize: 8, fontWeight: "800" },
+  contractMeterPill: { height: 22, alignSelf: "center", flexDirection: arabicRow(), alignItems: "center", gap: 8, paddingHorizontal: 10, marginTop: 2, borderRadius: 11, backgroundColor: "rgba(9, 34, 27, 0.86)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.36)", maxWidth: 270, width: "82%" },
+  contractMeterOneAway: { borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(38, 30, 8, 0.88)" },
+  contractMeterSecured: { borderColor: "rgba(74, 222, 128, 0.72)", backgroundColor: "rgba(12, 46, 30, 0.9)" },
+  contractMeterBroken: { borderColor: "rgba(252, 165, 165, 0.72)", backgroundColor: "rgba(56, 18, 18, 0.9)" },
+  contractMeterLabel: { fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
+  contractMeterTrack: { flex: 1, height: 4, borderRadius: 2, backgroundColor: "rgba(255, 248, 231, 0.16)", overflow: "hidden" },
+  contractMeterFill: { height: "100%", borderRadius: 2 },
+  contractMeterCount: { fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "ltr" },
   tableWoodFrame: { flex: 1, borderRadius: 180, backgroundColor: "#1D130C", borderWidth: 8, borderColor: "#2E1D13", padding: 3, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12, marginTop: 4, marginBottom: 2 },
   tableGoldTrim: { flex: 1, borderRadius: 172, borderWidth: 3, borderColor: APP_COLORS.gold, padding: 2.5, backgroundColor: "#A6802E" },
   tableFelt: { flex: 1, borderRadius: 166, overflow: "visible", position: "relative" },
@@ -999,35 +1186,47 @@ const styles = StyleSheet.create({
   avatarWrapper: { alignItems: "center", justifyContent: "center", width: 66, height: 66, zIndex: 30 },
   haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8, elevation: 6 },
   turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12, elevation: 9 },
+  trickWinnerRing: { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.95, shadowRadius: 14, elevation: 11 },
   avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream },
   avatarActive: { borderColor: APP_COLORS.cream, borderWidth: 2.5 },
   avatarPressed: { opacity: 0.76, transform: [{ scale: 0.92 }] },
   avatarImage: { width: "100%", height: "100%" },
   avatarText: { color: APP_COLORS.cream, fontWeight: "900", fontSize: 20 },
+  sideAvatarBadge: { position: "absolute", bottom: -2, minWidth: 20, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 8, borderWidth: 1.5, borderColor: APP_COLORS.ink, zIndex: 35, elevation: 8 },
+  sideAvatarBadgeLeft: { left: -2 },
+  sideAvatarBadgeRight: { right: -2 },
   seatInfoRow: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2, marginBottom: 2, zIndex: 25 },
   nameRow: { alignItems: "center", justifyContent: "center", paddingHorizontal: 7, paddingVertical: 1.5, backgroundColor: "rgba(10, 38, 29, 0.9)", borderRadius: 8, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
+  nameRowSide: { maxWidth: 66 },
   playerName: { color: APP_COLORS.cream, fontWeight: "800", fontSize: 10, writingDirection: "rtl", textAlign: "center" },
   playerNameLarge: { fontSize: 11 },
   cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: APP_COLORS.gold, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   cardCountText: { color: APP_COLORS.moss, fontSize: 12, fontWeight: "900" },
-  trickArea: { position: "absolute", width: 220, height: 230, alignSelf: "center", top: "27%", left: "50%", transform: [{ translateX: -110 }], alignItems: "center", justifyContent: "center", zIndex: 25 },
-  dropTarget: { position: "absolute", top: 60, left: 24, right: 24, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
+  humanTricksPill: { paddingHorizontal: 8, borderWidth: 1, borderColor: "rgba(23, 60, 47, 0.25)" },
+  humanTricksPillWin: { backgroundColor: APP_COLORS.goldBright, borderColor: APP_COLORS.cream, shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 10, elevation: 8 },
+  trickArea: { position: "absolute", width: TRICK_AREA_WIDTH, height: 230, alignSelf: "center", top: "27%", left: "50%", transform: [{ translateX: -TRICK_AREA_WIDTH / 2 }], alignItems: "center", justifyContent: "center", zIndex: 25 },
+  dropTarget: { position: "absolute", top: 60, left: TRICK_SIDE_OFFSET, right: TRICK_SIDE_OFFSET, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
   dropTargetText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   playSlot: { position: "absolute", shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
   winnerGlow: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.18)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
   trumpFlash: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: "#EF4444", backgroundColor: "rgba(239, 68, 68, 0.22)", shadowColor: "#EF4444", shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
+  trumpCutRing: { position: "absolute", top: -5, left: -5, right: -5, bottom: -5, borderRadius: 14, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(239, 68, 68, 0.12)" },
+  trumpCutTag: { position: "absolute", top: -10, alignSelf: "center", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(185, 28, 28, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 4, elevation: 12 },
+  trumpCutTagText: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   contractDecisiveGlow: { position: "absolute", top: -4, left: -4, right: -4, bottom: -4, borderRadius: 13, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(227, 179, 65, 0.12)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.75, shadowRadius: 8, elevation: 8 },
-  milestoneBanner: { position: "absolute", bottom: 14, alignSelf: "center", alignItems: "center", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, borderWidth: 2, zIndex: 500, elevation: 12, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  milestoneBannerHost: { position: "absolute", bottom: 14, alignSelf: "center", zIndex: 500, elevation: 12 },
+  milestoneBanner: { alignItems: "center", paddingHorizontal: 18, paddingVertical: 8, borderRadius: 16, borderWidth: 2, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   milestoneGood: { backgroundColor: "rgba(20, 60, 44, 0.96)", borderColor: APP_COLORS.goldBright, shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.6 },
   milestoneBad: { backgroundColor: "rgba(60, 18, 18, 0.96)", borderColor: "rgba(239, 68, 68, 0.8)", shadowColor: "#EF4444", shadowOpacity: 0.5 },
   milestoneTitle: { fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center" },
   milestoneTitleGood: { color: APP_COLORS.goldPale },
   milestoneTitleBad: { color: "#FCA5A5" },
   milestoneSubtitle: { color: APP_COLORS.mint, fontSize: 12, fontWeight: "700", marginTop: 2, writingDirection: "rtl", textAlign: "center" },
-  playTop: { top: 38, left: 83 },
-  playBottom: { bottom: 18, left: 83 },
-  playLeft: { left: 22, top: 76 },
-  playRight: { right: 22, top: 76 },
+  playTop: { top: 34, left: 75 },
+  playBottom: { bottom: 18, left: 75 },
+  // 28 يطابق TRICK_SIDE_OFFSET ويحفظ الصيغة الرقمية لعقد tests/trump-and-table-ui.test.ts
+  playLeft: { left: 28, top: 76 },
+  playRight: { right: 28, top: 76 },
 
   crestSuitGold: { color: APP_COLORS.goldPale },
   tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
@@ -1035,6 +1234,8 @@ const styles = StyleSheet.create({
   turnHintFar: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
   trickAdvanceNotice: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
+  playHintPill: { position: "absolute", bottom: "100%", marginBottom: 4, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(9, 34, 27, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 16, zIndex: 220 },
+  playHintText: { color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
   handHeader: { alignSelf: "stretch", flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", paddingHorizontal: 4, marginBottom: 4 },
   handMeta: { flexDirection: "row", alignItems: "center", gap: 7 },
   emoteButton: { width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", position: "relative" },

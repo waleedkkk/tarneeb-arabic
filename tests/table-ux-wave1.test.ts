@@ -5,10 +5,13 @@ import {
   computeInnerFeltSideClearance,
   getContractMeterState,
   TABLE_SIDE_SEAT_MAX_INTRUSION,
+  TRICK_AREA_WIDTH,
+  TRICK_SIDE_OFFSET,
 } from "../lib/tarneeb/table-ux";
 
 const cardSource = () => readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
 const cardFanSource = () => readFileSync(join(process.cwd(), "components/tarneeb/card-fan.tsx"), "utf8");
+const tableSource = () => readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
 
 describe("Wave 1: مؤشر تقدّم الطلب وهندسة البساط", () => {
   it("يعيد null عند غياب المتعهد أو الطلب", () => {
@@ -118,4 +121,92 @@ describe("Wave 1: شارة الطرنيب على الشريط الأيسر لل�
     expect(src).toMatch(/handleConfirmedPlay[\s\S]*?setSelectedCardId\(null\);[\s\S]*?onSelectedCardChange\?\.\(null\);/);
   });
 });
+
+describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", () => {
+  it("يرسم ContractProgressMeter المدعوم بـ getContractMeterState أسفل الشريط العلوي وبألوان دلالية ونبضة Reanimated", () => {
+    const src = tableSource();
+    expect(src).toContain("getContractMeterState");
+    expect(src).toContain("ContractProgressMeter");
+    expect(src).toMatch(/const ContractProgressMeter = memo\(function ContractProgressMeter/);
+
+    const hudIdx = src.indexOf("style={styles.topHudContainer}");
+    const meterIdx = src.indexOf("<ContractProgressMeter");
+    const woodIdx = src.indexOf("style={styles.tableWoodFrame}");
+    expect(hudIdx).toBeGreaterThan(-1);
+    expect(meterIdx).toBeGreaterThan(hudIdx);
+    expect(woodIdx).toBeGreaterThan(meterIdx);
+
+    expect(src).toMatch(/contractMeterPill:\s*\{[^}]*height:\s*22/);
+    expect(src).toContain("APP_COLORS.gold");
+    expect(src).toContain("APP_COLORS.goldBright");
+    expect(src).toContain("#4ADE80");
+    expect(src).toContain("#FCA5A5");
+    expect(src).toContain("meter.current");
+    expect(src).toMatch(/currentTricks\s*>\s*prevCurrent\.current/);
+  });
+
+  it("ينقل شارة لطوش المقاعد الجانبية إلى زاوية الصورة الرمزية ويحكم خلوص أوراق الوسط", () => {
+    const src = tableSource();
+    expect(TRICK_AREA_WIDTH).toBe(204);
+    expect(TRICK_SIDE_OFFSET).toBe(28);
+
+    // نقل شارة لطوش الجانبين لزاوية الصورة الرمزية وتقييد عرض الاسم بـ 66px
+    expect(src).toContain("sideAvatarBadge");
+    expect(src).toContain("sideAvatarBadgeLeft");
+    expect(src).toContain("sideAvatarBadgeRight");
+    expect(src).toContain("nameRowSide");
+    expect(src).toMatch(/nameRowSide:\s*\{[^}]*maxWidth:\s*66/);
+
+    // إحداثيات منطقة اللمّة الدقيقة المتوافقة مع TRICK_AREA_WIDTH (204) وTRICK_SIDE_OFFSET (28)
+    expect(src).toContain("TRICK_AREA_WIDTH");
+    expect(src).toContain("TRICK_SIDE_OFFSET");
+    expect(src).toMatch(/trickArea:\s*\{[^}]*width:\s*TRICK_AREA_WIDTH/);
+    expect(src).toMatch(/trickArea:\s*\{[^}]*translateX:\s*-TRICK_AREA_WIDTH\s*\/\s*2/);
+    expect(src).toContain("playLeft: { left: 28, top: 76 }");
+    expect(src).toContain("playRight: { right: 28, top: 76 }");
+    expect(src).toContain("playTop: { top: 34, left: 75 }");
+    expect(src).toContain("playBottom: { bottom: 18, left: 75 }");
+  });
+
+  it("يعرض شارة لطوشك وتلميح الرمي الطافي ويمرر trumpSuit وonSelectedCardChange لمروحة الأوراق", () => {
+    const src = tableSource();
+    expect(src).toContain("لطوشك {tricksBySeat[0]}");
+    expect(src).toContain("humanTricksPill");
+    expect(src).toContain("humanTricksPillWin");
+    expect(src).toContain("cardCountText: { color: APP_COLORS.moss, fontSize: 12,");
+
+    expect(src).toContain("selectedHandCard");
+    expect(src).toContain("setSelectedHandCard");
+    expect(src).toContain("اضغط مجددًا لرمي {cardLabel(selectedHandCard)}");
+    expect(src).toMatch(/playHintPill:\s*\{[^}]*position:\s*"absolute"[^}]*bottom:\s*"100%"[^}]*marginBottom:\s*4/);
+
+    expect(src).toContain("trumpSuit={trump}");
+    expect(src).toContain("onSelectedCardChange={setSelectedHandCard}");
+  });
+
+  it("يُبرز ضربة القطع بشارة قطع! وحلقة متوسعة، وينبض هالة الفائز، ويحرّك بانر حسم العقد بلا إيموجي كأس", () => {
+    const src = tableSource();
+    expect(src).not.toContain("🏆");
+
+    // ضربة القطع في TrickCard
+    expect(src).toContain("isTrumpCut");
+    expect(src).toContain("قطع!");
+    expect(src).toContain("cutTag");
+    expect(src).toContain("cutRing");
+    expect(src).toMatch(/opacity:\s*cutTag\.value/);
+
+    // نبض هالة المقعد الفائز عند trickResult
+    expect(src).toContain("trickWinnerPulse");
+    expect(src).toContain("isTrickWinner={state.phase === \"trickResult\" && state.lastTrick?.winnerId === 2}");
+    expect(src).toContain("isTrickWinner={state.phase === \"trickResult\" && state.lastTrick?.winnerId === 3}");
+    expect(src).toContain("isTrickWinner={state.phase === \"trickResult\" && state.lastTrick?.winnerId === 1}");
+
+    // بانر حسم العقد بنبضة تكبير 0.78 -> 1.04 -> 1 عبر withSequence
+    expect(src).toContain("milestoneBanner");
+    expect(src).toContain("0.78");
+    expect(src).toContain("1.04");
+    expect(src).toMatch(/milestoneScale\.value\s*=\s*withSequence\(/);
+  });
+});
+
 
