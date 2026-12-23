@@ -194,11 +194,11 @@ describe("عقد سطح البساط المخملي المشترك (TableFeltSur
     expect(tableSurfaceIdx).toBeGreaterThan(tableFeltIdx);
     expect(tableInlayIdx).toBeGreaterThan(tableSurfaceIdx);
 
-    expect(biddingSrc).toContain("<TableFeltSurface pack={pack} borderRadius={166} showWatermark={false} />");
+    expect(biddingSrc).toContain("<TableFeltSurface pack={pack} borderRadius={156} showWatermark={false} />");
     expect(biddingSrc).toMatch(/tableFelt:\s*\{[^}]*overflow:\s*"visible"/);
     expect(biddingSrc).toContain("styles.tableWoodSheen");
     const bidFeltIdx = biddingSrc.indexOf("style={[styles.tableFelt, { backgroundColor: pack.table }]}");
-    const bidSurfaceIdx = biddingSrc.indexOf("<TableFeltSurface pack={pack} borderRadius={166} showWatermark={false} />");
+    const bidSurfaceIdx = biddingSrc.indexOf("<TableFeltSurface pack={pack} borderRadius={156} showWatermark={false} />");
     const bidInlayIdx = biddingSrc.indexOf("style={styles.feltOvalInlay}");
     expect(bidSurfaceIdx).toBeGreaterThan(bidFeltIdx);
     expect(bidInlayIdx).toBeGreaterThan(bidSurfaceIdx);

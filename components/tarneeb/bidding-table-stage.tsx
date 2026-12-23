@@ -223,7 +223,7 @@ export function BiddingTableStage({
         <View pointerEvents="none" style={styles.tableWoodSheen} />
         <View style={[styles.tableGoldTrim, { borderColor: pack.border }]}>
           <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
-            <TableFeltSurface pack={pack} borderRadius={166} showWatermark={false} />
+            <TableFeltSurface pack={pack} borderRadius={156} showWatermark={false} />
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
             <BiddingSeatNode
