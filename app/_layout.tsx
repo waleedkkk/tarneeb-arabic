@@ -87,9 +87,22 @@ export default function RootLayout() {
     // عند فشل الخطوط نكمل بخط النظام حتى لا تعلق الشاشة أبدًا.
     if (themeFontsReady) {
       void SplashScreen.hideAsync().catch(() => undefined);
-      // إزالة لودر التحميل البارد من index.html عند البوابة نفسها (ويب فقط).
+      // إزالة لودر التحميل البارد من index.html بسلاسة عند البوابة نفسها (ويب فقط).
       if (typeof document !== "undefined") {
-        document.getElementById("boot-loader")?.remove();
+        const loader = document.getElementById("boot-loader");
+        if (loader) {
+          const removeLoader = () => {
+            if (loader.isConnected) loader.remove();
+          };
+          loader.classList.add("is-leaving");
+          const running = typeof loader.getAnimations === "function" ? loader.getAnimations() : [];
+          if (running.length === 0) {
+            removeLoader();
+          } else {
+            loader.addEventListener("transitionend", removeLoader, { once: true });
+            setTimeout(removeLoader, 340);
+          }
+        }
       }
     }
   }, [themeFontsReady]);
