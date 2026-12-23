@@ -66,16 +66,17 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     return () => clearTimeout(timer);
   }, [milestoneKey, dismissedMilestoneKey]);
   const visibleMilestone = milestoneKey && milestoneKey !== dismissedMilestoneKey ? milestone : null;
+  const isMilestoneVisible = Boolean(visibleMilestone);
   const milestoneScale = useSharedValue(1);
   const milestoneMotion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
   useEffect(() => {
-    if (!visibleMilestone) return;
+    if (!isMilestoneVisible) return;
     milestoneScale.value = 0.78;
     milestoneScale.value = withSequence(
       withTiming(1.04, { duration: 190 * milestoneMotion, easing: Easing.out(Easing.cubic) }),
       withTiming(1, { duration: 160 * milestoneMotion, easing: Easing.inOut(Easing.cubic) }),
     );
-  }, [milestoneKey, milestoneMotion, milestoneScale, visibleMilestone]);
+  }, [isMilestoneVisible, milestoneKey, milestoneMotion, milestoneScale]);
   const milestonePopStyle = useAnimatedStyle(() => ({
     transform: [{ scale: milestoneScale.value }],
   }));
@@ -456,9 +457,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={dismissReaction} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={dismissReaction} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
 
             <View style={styles.trickArea}>
               <DropTarget visible={humanTurn} progress={dragProgress} />
@@ -924,11 +925,12 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, reaction, onDismissReaction }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; reaction?: PersonaReaction | null; onDismissReaction?: () => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, reaction, onDismissReaction }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; animationSpeed?: AnimationSpeed; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; reaction?: PersonaReaction | null; onDismissReaction?: () => void }) {
   const isSideSeat = position !== "top";
   const previousCards = useRef(cards);
   const handPulse = useSharedValue(0);
   const trickWinnerPulse = useSharedValue(0);
+  const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
 
   useEffect(() => {
     if (position === "top" && cards < previousCards.current) {
@@ -945,15 +947,15 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
     if (isTrickWinner) {
       trickWinnerPulse.value = 0;
       trickWinnerPulse.value = withSequence(
-        withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) }),
-        withTiming(0.45, { duration: 240, easing: Easing.inOut(Easing.cubic) }),
-        withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }),
-        withTiming(0, { duration: 320, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(1, { duration: 200 * motion, easing: Easing.out(Easing.cubic) }),
+        withTiming(0.45, { duration: 240 * motion, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(1, { duration: 220 * motion, easing: Easing.out(Easing.cubic) }),
+        withTiming(0, { duration: 320 * motion, easing: Easing.inOut(Easing.cubic) }),
       );
     } else {
-      trickWinnerPulse.value = withTiming(0, { duration: 140, easing: Easing.out(Easing.cubic) });
+      trickWinnerPulse.value = withTiming(0, { duration: 140 * motion, easing: Easing.out(Easing.cubic) });
     }
-  }, [isTrickWinner, trickWinnerPulse]);
+  }, [isTrickWinner, motion, trickWinnerPulse]);
 
   const partnerHandLossStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -4 * handPulse.value }, { scale: 1 + 0.025 * handPulse.value }],
@@ -994,6 +996,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
         </TouchableOpacity>
         {isSideSeat && (
           <View
+            pointerEvents="none"
             style={[
               styles.cardCountPill,
               styles.sideAvatarBadge,
@@ -1184,10 +1187,10 @@ const styles = StyleSheet.create({
   left: { left: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   right: { right: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   avatarWrapper: { alignItems: "center", justifyContent: "center", width: 66, height: 66, zIndex: 30 },
-  haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8, elevation: 6 },
-  turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12, elevation: 9 },
-  trickWinnerRing: { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.95, shadowRadius: 14, elevation: 11 },
-  avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream },
+  haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8 },
+  turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12 },
+  trickWinnerRing: { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.95, shadowRadius: 14 },
+  avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream, zIndex: 10, elevation: 4 },
   avatarActive: { borderColor: APP_COLORS.cream, borderWidth: 2.5 },
   avatarPressed: { opacity: 0.76, transform: [{ scale: 0.92 }] },
   avatarImage: { width: "100%", height: "100%" },

@@ -207,6 +207,49 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
     expect(src).toContain("1.04");
     expect(src).toMatch(/milestoneScale\.value\s*=\s*withSequence\(/);
   });
+
+  it("يحكم سرعة نبضة الفائز واستقرار تأثير بانر العقد وترتيب elevation على Android", () => {
+    const src = tableSource();
+
+    // 1. تمرير animationSpeed إلى PlayerSeat وضرب مدد trickWinnerPulse في motion
+    const seatCalls = [...src.matchAll(/<PlayerSeat\b[^>]*\/>/g)].map((m) => m[0]);
+    expect(seatCalls).toHaveLength(3);
+    for (const call of seatCalls) {
+      expect(call).toContain("animationSpeed={animationSpeed}");
+    }
+    const playerSeatSrc = src.slice(src.indexOf("const PlayerSeat = memo("), src.indexOf("function PersonaInfoCard("));
+    expect(playerSeatSrc).toMatch(/animationSpeed\?:\s*AnimationSpeed/);
+    expect(playerSeatSrc).toContain('const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;');
+    expect(playerSeatSrc).toContain("duration: 200 * motion");
+    expect(playerSeatSrc).toContain("duration: 240 * motion");
+    expect(playerSeatSrc).toContain("duration: 220 * motion");
+    expect(playerSeatSrc).toContain("duration: 320 * motion");
+    expect(playerSeatSrc).toContain("duration: 140 * motion");
+    expect(playerSeatSrc).toContain("}, [isTrickWinner, motion, trickWinnerPulse]);");
+
+    // 2. استقرار تبعيات تأثير milestoneScale باستخدام isMilestoneVisible بدل كائن visibleMilestone
+    expect(src).toContain("const isMilestoneVisible = Boolean(visibleMilestone);");
+    expect(src).toContain("if (!isMilestoneVisible) return;");
+    expect(src).toContain("}, [isMilestoneVisible, milestoneKey, milestoneMotion, milestoneScale]);");
+
+    // 3. ترتيب elevation على Android: الحلقات بلا elevation خلف الصورة والشارة، مع pointerEvents="none" على الشارة
+    const haloRingStyle = src.match(/haloRing:\s*\{[^}]+\}/)?.[0] ?? "";
+    const turnAuraRingStyle = src.match(/turnAuraRing:\s*\{[^}]+\}/)?.[0] ?? "";
+    const trickWinnerRingStyle = src.match(/trickWinnerRing:\s*\{[^}]+\}/)?.[0] ?? "";
+    const avatarStyle = src.match(/avatar:\s*\{[^}]+\}/)?.[0] ?? "";
+    const sideAvatarBadgeStyle = src.match(/sideAvatarBadge:\s*\{[^}]+\}/)?.[0] ?? "";
+
+    expect(haloRingStyle).not.toContain("elevation:");
+    expect(turnAuraRingStyle).not.toContain("elevation:");
+    expect(trickWinnerRingStyle).not.toContain("elevation:");
+
+    const avatarElevation = Number(avatarStyle.match(/elevation:\s*(\d+)/)?.[1]);
+    const badgeElevation = Number(sideAvatarBadgeStyle.match(/elevation:\s*(\d+)/)?.[1]);
+    expect(avatarElevation).toBeGreaterThan(0);
+    expect(badgeElevation).toBeGreaterThan(avatarElevation);
+    expect(playerSeatSrc).toMatch(/pointerEvents="none"[\s\S]*?styles\.sideAvatarBadge/);
+  });
 });
+
 
 
