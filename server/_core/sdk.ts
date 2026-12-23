@@ -160,8 +160,8 @@ export class SDKServer {
     return this.signSession(
       {
         openId,
-        appId: ENV.appId,
-        name: options.name || "",
+        appId: ENV.appId || "tarneeb-arabic",
+        name: options.name?.trim() || openId,
       },
       options,
     );
@@ -273,8 +273,8 @@ export class SDKServer {
     const signedInAt = new Date();
     let user = await db.getUserByOpenId(sessionUserId);
 
-    // If user not in DB, sync from OAuth server automatically
-    if (!user) {
+    // Local membership accounts live solely in MySQL — never call external OAuth server for them.
+    if (!user && !sessionUserId.startsWith("local:")) {
       try {
         const userInfo = await this.getUserInfoWithJwt(sessionCookie ?? "");
         await db.upsertUser({

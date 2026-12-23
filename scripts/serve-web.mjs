@@ -60,8 +60,8 @@ function proxyApiRequest(request, response) {
       method: request.method,
       headers: {
         ...request.headers,
-        "x-forwarded-host": request.headers.host ?? "",
-        "x-forwarded-proto": "http",
+        "x-forwarded-host": request.headers["x-forwarded-host"] ?? request.headers.host ?? "",
+        "x-forwarded-proto": request.headers["x-forwarded-proto"] ?? "http",
       },
     },
     (upstreamResponse) => {

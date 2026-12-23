@@ -40,13 +40,17 @@ async function syncUser(userInfo: {
   );
 }
 
-function buildUserResponse(
+export function buildUserResponse(
   user:
     | Awaited<ReturnType<typeof getUserByOpenId>>
     | {
+        id?: number | null;
         openId: string;
+        username?: string | null;
         name?: string | null;
         email?: string | null;
+        phone?: string | null;
+        phoneCountryCode?: string | null;
         loginMethod?: string | null;
         lastSignedIn?: Date | null;
       },
@@ -54,8 +58,11 @@ function buildUserResponse(
   return {
     id: (user as any)?.id ?? null,
     openId: user?.openId ?? null,
+    username: (user as any)?.username ?? null,
     name: user?.name ?? null,
     email: user?.email ?? null,
+    phone: (user as any)?.phone ?? null,
+    phoneCountryCode: (user as any)?.phoneCountryCode ?? null,
     loginMethod: user?.loginMethod ?? null,
     lastSignedIn: (user?.lastSignedIn ?? new Date()).toISOString(),
   };
