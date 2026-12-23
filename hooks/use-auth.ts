@@ -29,8 +29,11 @@ export function useAuth(options?: UseAuthOptions) {
           const userInfo: Auth.User = {
             id: apiUser.id,
             openId: apiUser.openId,
+            username: apiUser.username ?? null,
             name: apiUser.name,
             email: apiUser.email,
+            phone: apiUser.phone ?? null,
+            phoneCountryCode: apiUser.phoneCountryCode ?? null,
             loginMethod: apiUser.loginMethod,
             lastSignedIn: new Date(apiUser.lastSignedIn),
           };

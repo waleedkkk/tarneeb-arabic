@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -15,9 +15,15 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { AccountManagementSection } from "@/components/account/account-management-section";
+import { MembershipAuthSheet, type MembershipAuthMode } from "@/components/account/membership-auth-sheet";
 import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
 import { SectionCard, useReduceMotion } from "@/components/ui/section-card";
-import { useAccountController, type AccountController, type AccountPendingAction, type AccountSyncState } from "@/hooks/useAccountController";
+import {
+  useAccountController,
+  type AccountController,
+  type AccountPendingAction,
+  type AccountSyncState,
+} from "@/hooks/useAccountController";
 import { getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -39,60 +45,118 @@ const sectionTextAlign = { textAlign: rtlTextAlign() };
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const controller = useAccountController();
-  const scrollRef = useRef<ScrollView>(null);
   const [profileEditorVisible, setProfileEditorVisible] = useState(false);
-  const [partnerSectionY, setPartnerSectionY] = useState(0);
+  const [authSheetMode, setAuthSheetMode] = useState<MembershipAuthMode | null>(null);
 
-  useFocusEffect(useCallback(() => {
-    void controller.refresh();
-  }, [controller.refresh]));
+  useFocusEffect(
+    useCallback(() => {
+      void controller.refresh();
+    }, [controller.refresh]),
+  );
 
-  const choosePartner = () => scrollRef.current?.scrollTo({ y: Math.max(0, partnerSectionY - 16), animated: true });
   const { snapshot, loadState } = controller;
   const career = useMemo(() => summarizeCareer(snapshot.records), [snapshot.records]);
   const progressionLevel = useProgression().level.level;
   const campaignCompleted = useCampaign().isCompleted;
-  const titles = useMemo(() => withCampaignTitle(getUnlockedTitles(career, progressionLevel), campaignCompleted), [career, progressionLevel, campaignCompleted]);
+  const titles = useMemo(
+    () => withCampaignTitle(getUnlockedTitles(career, progressionLevel), campaignCompleted),
+    [career, progressionLevel, campaignCompleted],
+  );
   const displayTitle = resolveDisplayTitle(titles, snapshot.profile?.titleKey ?? null);
-  const badges = useMemo(() => evaluateAchievements(snapshot.records, snapshot.partners.length > 0), [snapshot.records, snapshot.partners.length]);
+  const badges = useMemo(
+    () => evaluateAchievements(snapshot.records, snapshot.partners.length > 0),
+    [snapshot.records, snapshot.partners.length],
+  );
   const unlockedBadges = badges.filter((badge) => badge.unlocked).length;
 
   if (loadState === "loading") {
-    return <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}><View style={styles.loading}><ActivityIndicator color={APP_COLORS.gold} size="large" /><Text style={styles.loadingText}>نجهّز لوحة اللاعب…</Text></View></SafeAreaView>;
+    return (
+      <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+        <View style={styles.loading}>
+          <ActivityIndicator color={APP_COLORS.gold} size="large" />
+          <Text style={styles.loadingText}>نجهّز لوحة اللاعب…</Text>
+        </View>
+      </SafeAreaView>
+    );
   }
   if (loadState === "error") {
-    return <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}><View style={styles.loading}><Text style={styles.errorTitle}>تعذر فتح لوحة اللاعب</Text><Text style={styles.emptyText}>بياناتك المحلية لم تتأثر. حاول قراءة الحساب مرة أخرى.</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة تحميل الحساب" onPress={() => void controller.refresh()} style={styles.primaryButton}><Text style={styles.primaryButtonText}>إعادة المحاولة</Text></TouchableOpacity></View></SafeAreaView>;
+    return (
+      <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+        <View style={styles.loading}>
+          <Text style={styles.errorTitle}>تعذر فتح لوحة اللاعب</Text>
+          <Text style={styles.emptyText}>بياناتك المحلية لم تتأثر. حاول قراءة الحساب مرة أخرى.</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="إعادة تحميل الحساب"
+            onPress={() => void controller.refresh()}
+            style={styles.primaryButton}
+          >
+            <Text style={styles.primaryButtonText}>إعادة المحاولة</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
       <ScrollView
-        ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}
       >
-        <View style={styles.pageHeader}>
-          <View style={styles.headerLine}>
-            <View style={styles.eyebrow}><View style={styles.eyebrowDot} /><Text style={styles.eyebrowText}>لوحة اللاعب</Text></View>
-            <Text style={styles.headerHint}>{snapshot.user ? "متصل بالحساب" : "وضع الضيف"}</Text>
-          </View>
+        {/* ترويسة مدمجة وأنيقة بدون تكرار */}
+        <View style={styles.compactHeader}>
           <Text style={styles.pageTitle}>حسابي</Text>
-          <Text style={styles.pageSubtitle}>مسارتك، شريكك، وكل ما بنيته في اللعب.</Text>
+          <View style={[styles.accountStatePill, snapshot.user && styles.accountStatePillMember]}>
+            <View style={[styles.accountStateDot, snapshot.user && styles.accountStateDotMember]} />
+            <Text style={[styles.accountStateText, snapshot.user && styles.accountStateTextMember]}>
+              {snapshot.user ? "عضو مسجّل" : "وضع الضيف"}
+            </Text>
+          </View>
         </View>
+
         <SyncStatus state={controller.syncState} pendingAction={controller.pendingAction} />
-        <ProfileHero controller={controller} career={career} titles={titles} displayTitle={displayTitle} unlockedBadges={unlockedBadges} onEdit={() => setProfileEditorVisible(true)} />
-        <View style={styles.sectionIntro}><Text style={styles.sectionKicker}>التشكيل الآن</Text><Text style={styles.sectionTitle}>من يجلس معك؟</Text><Text style={styles.sectionDescription}>اختر شريكك أو عدّل أسلوب المباراة القادمة.</Text></View>
-        <ActivePartnerCard controller={controller} onChoose={choosePartner} />
-        <View onLayout={(event) => setPartnerSectionY(event.nativeEvent.layout.y)}>
-          <AccountManagementSection controller={controller} />
-        </View>
-        <View style={styles.sectionIntro}><Text style={styles.sectionKicker}>قراءة الأداء</Text><Text style={styles.sectionTitle}>نبض المسيرة</Text><Text style={styles.sectionDescription}>أرقام مختصرة تساعدك على معرفة أسلوبك.</Text></View>
+
+        <ProfileHero
+          controller={controller}
+          career={career}
+          titles={titles}
+          displayTitle={displayTitle}
+          unlockedBadges={unlockedBadges}
+          onEdit={() => setProfileEditorVisible(true)}
+        />
+
+        <MembershipCard
+          controller={controller}
+          onOpenRegister={() => setAuthSheetMode("register")}
+          onOpenLogin={() => setAuthSheetMode("login")}
+          onOpenChangePassword={() => setAuthSheetMode("change-password")}
+        />
+
+        <AccountManagementSection controller={controller} />
+
         <CareerSection career={career} />
         <AchievementsSection badges={badges} unlockedCount={unlockedBadges} />
         <EvolutionSection controller={controller} />
-        {controller.notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{controller.notice}</Text>}
-        <ProfileEditorSheet visible={profileEditorVisible} controller={controller} onClose={() => setProfileEditorVisible(false)} />
+
+        {controller.notice && (
+          <View style={styles.noticeBox}>
+            <Text accessibilityLiveRegion="polite" style={styles.notice}>{controller.notice}</Text>
+          </View>
+        )}
+
+        <ProfileEditorSheet
+          visible={profileEditorVisible}
+          controller={controller}
+          onClose={() => setProfileEditorVisible(false)}
+        />
+        <MembershipAuthSheet
+          visible={authSheetMode !== null}
+          initialMode={authSheetMode ?? "register"}
+          controller={controller}
+          onClose={() => setAuthSheetMode(null)}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -108,45 +172,212 @@ function SyncStatus({ state, pendingAction }: { state: AccountSyncState; pending
         ? "جارٍ إعادة التسمية"
         : pendingAction === "partner-delete"
           ? "جارٍ حذف الشريك"
-          : state === "syncing" ? "جارٍ المزامنة" : null;
+          : state === "syncing"
+            ? "جارٍ المزامنة"
+            : null;
   const text = state === "synced"
-    ? "متزامن مع الحساب"
+    ? "متزامن مع الحساب السحابي"
     : state === "pending"
       ? "محفوظ على الجهاز · المزامنة معلقة"
       : state === "offline"
-        ? "غير متصل · سيُعاد المحاولة لاحقًا"
+        ? "غير متصل · ستُعاد المزامنة لاحقًا"
         : state === "error"
           ? "تعذر الاتصال · البيانات المحلية سليمة"
           : action ?? "جارٍ المزامنة";
-  return <View accessibilityRole="text" accessibilityLiveRegion="polite" style={[styles.syncStatus, (state === "error" || state === "offline") && styles.syncStatusError]}>{state === "syncing" && <ActivityIndicator color={APP_COLORS.gold} size="small" />}<Text style={styles.syncStatusText}>{text}</Text></View>;
+  return (
+    <View
+      accessibilityRole="text"
+      accessibilityLiveRegion="polite"
+      style={[styles.syncStatus, (state === "error" || state === "offline") && styles.syncStatusError]}
+    >
+      {state === "syncing" && <ActivityIndicator color={APP_COLORS.gold} size="small" />}
+      <Text style={styles.syncStatusText}>{text}</Text>
+    </View>
+  );
 }
 
-function ProfileHero({ controller, career, titles, displayTitle, unlockedBadges, onEdit }: { controller: AccountController; career: CareerSummary; titles: PlayerTitleState[]; displayTitle: PlayerTitleState; unlockedBadges: number; onEdit: () => void }) {
+function MembershipCard({
+  controller,
+  onOpenRegister,
+  onOpenLogin,
+  onOpenChangePassword,
+}: {
+  controller: AccountController;
+  onOpenRegister: () => void;
+  onOpenLogin: () => void;
+  onOpenChangePassword: () => void;
+}) {
+  const { snapshot, pendingAction } = controller;
+  const user = snapshot.user;
+
+  if (!user) {
+    return (
+      <View style={styles.membershipCard}>
+        <View style={styles.membershipHeader}>
+          <Text style={styles.membershipTitle}>عضوية طرنيب</Text>
+          <Text style={styles.membershipSubtitle}>
+            أنشئ حسابًا مجانيًا لحفظ تقدّمك وشركائك المخصصين، والمزامنة بين أجهزتك، والمنافسة في قائمة المتصدرين.
+          </Text>
+        </View>
+        <View style={styles.membershipButtons}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="إنشاء حساب جديد"
+            activeOpacity={0.85}
+            onPress={onOpenRegister}
+            style={styles.memberPrimaryBtn}
+          >
+            <Text style={styles.memberPrimaryBtnText}>إنشاء حساب</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="تسجيل الدخول"
+            activeOpacity={0.85}
+            onPress={onOpenLogin}
+            style={styles.memberSecondaryBtn}
+          >
+            <Text style={styles.memberSecondaryBtnText}>تسجيل الدخول</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.membershipCard, styles.membershipCardActive]}>
+      <View style={styles.membershipHeader}>
+        <View style={styles.memberIdentityRow}>
+          <Text style={styles.membershipTitle}>حسابك المسجّل</Text>
+          {user.username ? <Text style={styles.memberUsername}>@{user.username}</Text> : null}
+        </View>
+        <View style={styles.memberMetaList}>
+          {user.email ? <Text style={styles.memberMetaItem}>{user.email}</Text> : null}
+          {user.phone ? <Text style={styles.memberMetaItem}>{user.phone}</Text> : null}
+        </View>
+      </View>
+      <View style={styles.membershipButtons}>
+        {user.loginMethod === "local" && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="تغيير كلمة المرور"
+            activeOpacity={0.85}
+            onPress={onOpenChangePassword}
+            style={styles.memberSecondaryBtn}
+          >
+            <Text style={styles.memberSecondaryBtnText}>كلمة المرور</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="تسجيل الخروج"
+          accessibilityState={{ busy: pendingAction === "logout" }}
+          disabled={pendingAction === "logout"}
+          activeOpacity={0.85}
+          onPress={() => void controller.logout()}
+          style={styles.memberLogoutBtn}
+        >
+          <Text style={styles.memberLogoutBtnText}>
+            {pendingAction === "logout" ? "جارٍ الخروج…" : "تسجيل الخروج"}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+function ProfileHero({
+  controller,
+  career,
+  titles,
+  displayTitle,
+  unlockedBadges,
+  onEdit,
+}: {
+  controller: AccountController;
+  career: CareerSummary;
+  titles: PlayerTitleState[];
+  displayTitle: PlayerTitleState;
+  unlockedBadges: number;
+  onEdit: () => void;
+}) {
   const [titlePickerVisible, setTitlePickerVisible] = useState(false);
   const { snapshot } = controller;
   const profile = snapshot.profile;
   const reduceMotion = useReduceMotion();
-  const maxGeneration = Math.max(...Object.values(snapshot.evolvedPersonas).map((record) => record?.generation ?? 0), ...snapshot.partners.map((partner) => partner.generation), 0);
+  const maxGeneration = Math.max(
+    ...Object.values(snapshot.evolvedPersonas).map((record) => record?.generation ?? 0),
+    ...snapshot.partners.map((partner) => partner.generation),
+    0,
+  );
   const level = useProgression().level.level;
   const avatarFrame = useGame().settings.avatarFrame;
   const nextTitle = titles.find((title) => !title.unlocked);
   const titleProgress = nextTitle ? getTitleProgress(nextTitle.key, career, level) : 100;
+
   return (
     <View style={styles.heroCard}>
       <View style={styles.heroGlow} />
+
       <View style={styles.profileLine}>
-        <AvatarFrameRing frame={avatarFrame} style={styles.avatarFrame}><Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.profileAvatar} /><View style={styles.avatarBadge}><Text style={styles.avatarBadgeText}>{level}</Text></View></AvatarFrameRing>
+        <AvatarFrameRing frame={avatarFrame} style={styles.avatarFrame}>
+          <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.profileAvatar} />
+          <View style={styles.avatarBadge}>
+            <Text style={styles.avatarBadgeText}>{level}</Text>
+          </View>
+        </AvatarFrameRing>
         <View style={styles.profileCopy}>
-          <Text style={styles.profileName} numberOfLines={2}>{profile?.name ?? "لاعب طرنيب"}</Text>
-          <View style={styles.titleRow}><TouchableOpacity accessibilityRole="button" accessibilityLabel="اختيار لقب اللاعب" onPress={() => setTitlePickerVisible(true)} style={styles.titlePill}><Text style={styles.titlePillText}>✦ {displayTitle.label}</Text></TouchableOpacity><View style={styles.localBadge}><Text style={styles.localBadgeText}>محلي</Text></View></View>
-          <Text style={styles.profileStatus}>{snapshot.user ? "حساب متزامن عبر أجهزتك" : "بياناتك محفوظة على هذا الجهاز"}</Text>
+          <Text style={styles.profileName} numberOfLines={1}>
+            {profile?.name ?? "لاعب طرنيب"}
+          </Text>
+          <Text style={styles.profileStatus} numberOfLines={1}>
+            {snapshot.user?.username
+              ? `@${snapshot.user.username} · متزامن سحابيًا`
+              : snapshot.user
+                ? "حساب متزامن عبر أجهزتك"
+                : "بياناتك محفوظة على هذا الجهاز"}
+          </Text>
         </View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="تعديل البروفايل" onPress={onEdit} style={styles.editButton}><Text style={styles.editButtonText}>تعديل</Text></TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="تعديل البروفايل"
+          activeOpacity={0.82}
+          onPress={onEdit}
+          style={styles.editButton}
+        >
+          <Text style={styles.editButtonText}>تعديل</Text>
+        </TouchableOpacity>
       </View>
+
+      {/* شارة اللقب في صف مستقل ومريح بلا أي تداخل */}
+      <View style={styles.titleRow}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="اختيار لقب اللاعب"
+          activeOpacity={0.82}
+          onPress={() => setTitlePickerVisible(true)}
+          style={styles.titlePill}
+        >
+          <Text style={styles.titlePillText}>✦ {displayTitle.label} ▾</Text>
+        </TouchableOpacity>
+        <Text style={styles.levelText}>المستوى {level}</Text>
+      </View>
+
       <View style={styles.heroDivider} />
-      <View style={styles.progressHeading}><View><Text style={styles.progressLabel}>اللقب القادم</Text><Text style={styles.progressTitle}>{nextTitle?.label ?? "أسطورة المسيرة"}</Text></View><Text style={styles.progressValue}>{titleProgress}%</Text></View>
-      <View style={styles.heroProgressTrack}><View style={[styles.heroProgressFill, { width: `${titleProgress}%` }]} /></View>
-      <Text style={styles.progressHint}>{nextTitle ? nextTitle.description : "فتحت كل الألقاب المتاحة"}</Text>
+
+      <View style={styles.progressHeading}>
+        <View style={styles.progressHeadingCopy}>
+          <Text style={styles.progressLabel}>اللقب القادم</Text>
+          <Text style={styles.progressTitle}>{nextTitle?.label ?? "أسطورة المسيرة"}</Text>
+        </View>
+        <Text style={styles.progressValue}>{titleProgress}%</Text>
+      </View>
+      <View style={styles.heroProgressTrack}>
+        <View style={[styles.heroProgressFill, { width: `${titleProgress}%` }]} />
+      </View>
+      <Text style={styles.progressHint}>
+        {nextTitle ? nextTitle.description : "فتحت كل الألقاب المتاحة"}
+      </Text>
+
       <View style={styles.metricsRow}>
         <HeroMetric value={career.totalRounds} label="جولة" reduceMotion={reduceMotion} />
         <View style={styles.metricDivider} />
@@ -156,7 +387,18 @@ function ProfileHero({ controller, career, titles, displayTitle, unlockedBadges,
         <View style={styles.metricDivider} />
         <HeroMetric value={maxGeneration} label="أعلى جيل" reduceMotion={reduceMotion} />
       </View>
-      <TitlePickerSheet visible={titlePickerVisible} titles={titles} selected={displayTitle.key} onClose={() => setTitlePickerVisible(false)} onSelect={(key) => { void controller.selectTitle(key).then((saved) => { if (saved) setTitlePickerVisible(false); }); }} />
+
+      <TitlePickerSheet
+        visible={titlePickerVisible}
+        titles={titles}
+        selected={displayTitle.key}
+        onClose={() => setTitlePickerVisible(false)}
+        onSelect={(key) => {
+          void controller.selectTitle(key).then((saved) => {
+            if (saved) setTitlePickerVisible(false);
+          });
+        }}
+      />
     </View>
   );
 }
@@ -173,154 +415,529 @@ function getTitleProgress(key: string, career: CareerSummary, level: number) {
   return 100;
 }
 
-function TitlePickerSheet({ visible, titles, selected, onClose, onSelect }: { visible: boolean; titles: PlayerTitleState[]; selected: string; onClose: () => void; onSelect: (key: string) => void }) {
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}><View style={styles.sheetModal}><Pressable accessibilityLabel="إغلاق اختيار اللقب" style={styles.backdrop} onPress={onClose} /><View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}><Text style={styles.sheetTitle}>اختر لقبك</Text><ScrollView contentContainerStyle={styles.sheetScroll}>{titles.map((title) => <TouchableOpacity key={title.key} accessibilityRole="radio" accessibilityState={{ selected: selected === title.key, disabled: !title.unlocked }} disabled={!title.unlocked} onPress={() => onSelect(title.key)} style={[styles.titleOption, selected === title.key && styles.titleOptionSelected, !title.unlocked && styles.titleOptionLocked]}><Text style={styles.titleOptionLabel}>{title.unlocked ? "✦" : "🔒"} {title.label}</Text><Text style={styles.titleOptionDescription}>{title.description}</Text></TouchableOpacity>)}</ScrollView><TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق اختيار اللقب" onPress={onClose} style={styles.sheetClose}><Text style={styles.sheetCloseText}>إغلاق</Text></TouchableOpacity></View></View></Modal>;
-}
-
-function ActivePartnerCard({ controller, onChoose }: { controller: AccountController; onChoose: () => void }) {
-  const partner = controller.snapshot.partners.find((entry) => entry.id === controller.snapshot.activePartnerId) ?? null;
-  if (!partner) return <View style={styles.partnerCard}><View style={styles.partnerIcon}><Text style={styles.partnerIconText}>＋</Text></View><View style={styles.partnerCopy}><Text style={styles.partnerTitle}>المقعد الثاني فارغ</Text><Text style={styles.partnerMeta}>اختر شريكًا ثابتًا أو اترك الاختيار عشوائيًا.</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel="اختيار شريك" onPress={onChoose} style={styles.primaryButton}><Text style={styles.primaryButtonText}>اختر شريكًا</Text></TouchableOpacity></View>;
-  return <View style={styles.partnerCard}><Image source={resolveAvatarSource(partner)} style={styles.partnerAvatar} /><View style={styles.partnerCopy}><View style={styles.partnerNameRow}><Text style={styles.partnerTitle}>{partner.name}</Text><View style={styles.activePill}><Text style={styles.activePillText}>نشط</Text></View></View><Text style={styles.partnerMeta}>جيل {partner.generation} · جاهز للمباراة القادمة</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel={`إيقاف ${partner.name}`} onPress={() => controller.setActivePartner(null)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>إيقاف</Text></TouchableOpacity></View>;
+function TitlePickerSheet({
+  visible,
+  titles,
+  selected,
+  onClose,
+  onSelect,
+}: {
+  visible: boolean;
+  titles: PlayerTitleState[];
+  selected: string;
+  onClose: () => void;
+  onSelect: (key: string) => void;
+}) {
+  return (
+    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={styles.sheetModal}>
+        <Pressable accessibilityLabel="إغلاق اختيار اللقب" style={styles.backdrop} onPress={onClose} />
+        <View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+          <Text style={styles.sheetTitle}>اختر لقبك</Text>
+          <ScrollView contentContainerStyle={styles.sheetScroll}>
+            {titles.map((title) => (
+              <TouchableOpacity
+                key={title.key}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: selected === title.key, disabled: !title.unlocked }}
+                disabled={!title.unlocked}
+                onPress={() => onSelect(title.key)}
+                style={[
+                  styles.titleOption,
+                  selected === title.key && styles.titleOptionSelected,
+                  !title.unlocked && styles.titleOptionLocked,
+                ]}
+              >
+                <Text style={styles.titleOptionLabel}>
+                  {title.unlocked ? "✦" : "🔒"} {title.label}
+                </Text>
+                <Text style={styles.titleOptionDescription}>{title.description}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق اختيار اللقب" onPress={onClose} style={styles.sheetClose}>
+            <Text style={styles.sheetCloseText}>إغلاق</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 function HeroMetric({ value, label, reduceMotion }: { value: number; label: string; reduceMotion: boolean }) {
-  return <View style={styles.metric}><AnimatedNumber value={value} reduceMotion={reduceMotion} /><Text style={styles.metricLabel}>{label}</Text></View>;
+  return (
+    <View style={styles.metric}>
+      <AnimatedNumber value={value} reduceMotion={reduceMotion} />
+      <Text style={styles.metricLabel}>{label}</Text>
+    </View>
+  );
 }
 
 function AnimatedNumber({ value, reduceMotion }: { value: number; reduceMotion: boolean }) {
   const [display, setDisplay] = useState(value);
   useEffect(() => {
-    if (reduceMotion) { setDisplay(value); return; }
+    if (reduceMotion) {
+      setDisplay(value);
+      return;
+    }
     setDisplay(0);
     let step = 0;
-    const timer = setInterval(() => { step++; setDisplay(step >= 10 ? value : Math.round((value * step) / 10)); if (step >= 10) clearInterval(timer); }, 45);
+    const timer = setInterval(() => {
+      step++;
+      setDisplay(step >= 10 ? value : Math.round((value * step) / 10));
+      if (step >= 10) clearInterval(timer);
+    }, 45);
     return () => clearInterval(timer);
   }, [value, reduceMotion]);
   return <Text style={styles.metricValue}>{display}</Text>;
 }
 
 function CareerSection({ career }: { career: CareerSummary }) {
-  return <SectionCard title="نبض المسيرة" hint="أهم أرقامك في مكان واحد." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}><View style={styles.careerGrid}><CareerTile value={`${career.roundWinRate}%`} label="نسبة الفوز" accent="gold" /><CareerTile value={`${career.currentWinStreak}`} label="سلسلة حالية" accent="mint" /><CareerTile value={`${career.ownContractRate}%`} label="نجاح العقود" accent="gold" /><CareerTile value={career.favoriteTrump ? suitSymbol(career.favoriteTrump) : "—"} label="الطرنيب المفضل" accent="mint" /><CareerTile value={`${career.kabwaCount}`} label="كبوة" accent="gold" /><CareerTile value={`+${career.bestSingleRoundScore}`} label="أفضل جولة" accent="mint" /></View></SectionCard>;
+  return (
+    <SectionCard title="نبض المسيرة" hint="أهم أرقامك في مكان واحد." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}>
+      <View style={styles.careerGrid}>
+        <CareerTile value={`${career.roundWinRate}%`} label="نسبة الفوز" accent="gold" />
+        <CareerTile value={`${career.currentWinStreak}`} label="سلسلة حالية" accent="mint" />
+        <CareerTile value={`${career.ownContractRate}%`} label="نجاح العقود" accent="gold" />
+        <CareerTile value={career.favoriteTrump ? suitSymbol(career.favoriteTrump) : "—"} label="الطرنيب المفضل" accent="mint" />
+        <CareerTile value={`${career.kabwaCount}`} label="كبوة" accent="gold" />
+        <CareerTile value={`+${career.bestSingleRoundScore}`} label="أفضل جولة" accent="mint" />
+      </View>
+    </SectionCard>
+  );
 }
 
 function CareerTile({ value, label, accent }: { value: string; label: string; accent: "gold" | "mint" }) {
-  return <View style={[styles.careerTile, accent === "mint" && styles.careerTileMint]}><Text style={styles.careerValue}>{value}</Text><Text style={styles.careerLabel}>{label}</Text></View>;
+  return (
+    <View style={[styles.careerTile, accent === "mint" && styles.careerTileMint]}>
+      <Text style={styles.careerValue}>{value}</Text>
+      <Text style={styles.careerLabel}>{label}</Text>
+    </View>
+  );
 }
 
 function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; unlockedCount: number }) {
   const [expanded, setExpanded] = useState(false);
-  const visible = expanded ? badges : badges.filter((badge) => badge.unlocked || (badge.target && badge.progress > 0));
-  return <SectionCard titleStyle={sectionTextAlign} hintStyle={sectionTextAlign} title="الأوسمة" hint={`${unlockedCount} من ${badges.length} مفتوحة`} action={<TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? "طي الأوسمة" : "عرض جميع الأوسمة"} onPress={() => setExpanded((value) => !value)} style={styles.sectionAction}><Text style={styles.sectionActionText}>{expanded ? "طي" : "عرض الكل"}</Text></TouchableOpacity>}>{visible.length === 0 ? <Text style={styles.emptyText}>أكمل أول جولة لتبدأ هذه المجموعة.</Text> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalRail}>{visible.map((badge) => <View key={badge.id} accessibilityLabel={`${badge.title}، ${badge.description}`} style={[styles.badgeTile, !badge.unlocked && styles.badgeTileLocked]}><Text style={styles.badgeIcon}>{badge.unlocked ? badge.icon : "🔒"}</Text><Text style={styles.badgeTitle}>{badge.title}</Text><Text style={styles.badgeDescription}>{badge.description}</Text>{!badge.unlocked && badge.target !== undefined && <Text style={styles.badgeProgress}>{badge.progress} / {badge.target}</Text>}</View>)}</ScrollView>}</SectionCard>;
+  const eligible = badges.filter((badge) => badge.unlocked || (badge.target && badge.progress > 0));
+  const visible = expanded ? badges : eligible.slice(0, 4);
+
+  return (
+    <SectionCard
+      titleStyle={sectionTextAlign}
+      hintStyle={sectionTextAlign}
+      title="الأوسمة"
+      hint={`${unlockedCount} من ${badges.length} مفتوحة`}
+      action={
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? "طي الأوسمة" : "عرض جميع الأوسمة"}
+          onPress={() => setExpanded((value) => !value)}
+          style={styles.sectionAction}
+        >
+          <Text style={styles.sectionActionText}>{expanded ? "طي" : "عرض الكل"}</Text>
+        </TouchableOpacity>
+      }
+    >
+      {visible.length === 0 ? (
+        <Text style={styles.emptyText}>أكمل أول جولة لتبدأ هذه المجموعة.</Text>
+      ) : (
+        <View style={styles.twoColGrid}>
+          {visible.map((badge) => (
+            <View
+              key={badge.id}
+              accessibilityLabel={`${badge.title}، ${badge.description}`}
+              style={[styles.badgeTile, !badge.unlocked && styles.badgeTileLocked]}
+            >
+              <Text style={styles.badgeIcon}>{badge.unlocked ? badge.icon : "🔒"}</Text>
+              <Text style={styles.badgeTitle} numberOfLines={1}>{badge.title}</Text>
+              <Text style={styles.badgeDescription} numberOfLines={2}>{badge.description}</Text>
+              {!badge.unlocked && badge.target !== undefined && (
+                <Text style={styles.badgeProgress}>{badge.progress} / {badge.target}</Text>
+              )}
+            </View>
+          ))}
+        </View>
+      )}
+    </SectionCard>
+  );
 }
 
 function EvolutionSection({ controller }: { controller: AccountController }) {
   const [expanded, setExpanded] = useState(false);
   const records = controller.snapshot.evolvedPersonas;
   const reduceMotion = useReduceMotion();
-  const visible = expanded ? AVAILABLE_AI_PERSONAS : AVAILABLE_AI_PERSONAS.filter((persona) => Boolean(records[persona.id]));
-  return <SectionCard titleStyle={sectionTextAlign} hintStyle={sectionTextAlign} title="سجل التطور" hint="شخصيات تعلمت من مبارياتك." action={<TouchableOpacity accessibilityRole="button" accessibilityLabel={expanded ? "طي إحصاءات التطور" : "عرض إحصاءات التطور"} onPress={() => setExpanded((value) => !value)} style={styles.sectionAction}><Text style={styles.sectionActionText}>{expanded ? "طي" : "الكل"}</Text></TouchableOpacity>}>{visible.length === 0 ? <Text style={styles.emptyText}>العب مباراة ليبدأ سجل التطور.</Text> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalRail}>{visible.map((persona) => { const record = records[persona.id]; const summary = formatEvolutionSummary(record ?? null); const fitness = record ? Math.round(record.lastFitness * 100) : 0; return <View key={persona.id} style={styles.evolutionCard}><Image source={getAiPersona(persona.id).avatarSource ?? { uri: persona.avatarUri }} style={styles.evolutionAvatar} /><Text style={styles.evolutionName}>{persona.name}</Text><Text style={styles.evolutionMeta}>{summary.generationLine}</Text>{record && <FitnessBar percent={fitness} reduceMotion={reduceMotion} />}</View>; })}</ScrollView>}</SectionCard>;
+  const activePersonas = AVAILABLE_AI_PERSONAS.filter((persona) => Boolean(records[persona.id]));
+  const visible = expanded ? AVAILABLE_AI_PERSONAS : activePersonas.slice(0, 4);
+
+  return (
+    <SectionCard
+      titleStyle={sectionTextAlign}
+      hintStyle={sectionTextAlign}
+      title="سجل التطور"
+      hint="شخصيات تعلمت من مبارياتك."
+      action={
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? "طي إحصاءات التطور" : "عرض إحصاءات التطور"}
+          onPress={() => setExpanded((value) => !value)}
+          style={styles.sectionAction}
+        >
+          <Text style={styles.sectionActionText}>{expanded ? "طي" : "الكل"}</Text>
+        </TouchableOpacity>
+      }
+    >
+      {visible.length === 0 ? (
+        <Text style={styles.emptyText}>العب مباراة ليبدأ سجل التطور.</Text>
+      ) : (
+        <View style={styles.twoColGrid}>
+          {visible.map((persona) => {
+            const record = records[persona.id];
+            const summary = formatEvolutionSummary(record ?? null);
+            const fitness = record ? Math.round(record.lastFitness * 100) : 0;
+            return (
+              <View key={persona.id} style={styles.evolutionCard}>
+                <View style={styles.evolutionTopRow}>
+                  <Image
+                    source={getAiPersona(persona.id).avatarSource ?? { uri: persona.avatarUri }}
+                    style={styles.evolutionAvatar}
+                  />
+                  <View style={styles.evolutionCopy}>
+                    <Text style={styles.evolutionName} numberOfLines={1}>{persona.name}</Text>
+                    <Text style={styles.evolutionMeta} numberOfLines={1}>{summary.generationLine}</Text>
+                  </View>
+                </View>
+                {record && <FitnessBar percent={fitness} reduceMotion={reduceMotion} />}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </SectionCard>
+  );
 }
 
 function FitnessBar({ percent, reduceMotion }: { percent: number; reduceMotion: boolean }) {
   const width = useSharedValue(0);
-  useEffect(() => { width.value = reduceMotion ? percent : withTiming(percent, { duration: 500 }); }, [percent, reduceMotion, width]);
+  useEffect(() => {
+    width.value = reduceMotion ? percent : withTiming(percent, { duration: 500 });
+  }, [percent, reduceMotion, width]);
   const animated = useAnimatedStyle(() => ({ width: `${width.value}%` }));
-  return <View style={styles.barTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}><Animated.View style={[styles.barFill, animated]} /></View>;
+  return (
+    <View style={styles.barTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
+      <Animated.View style={[styles.barFill, animated]} />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
-  content: { paddingHorizontal: 20, paddingTop: 10 },
+  content: { paddingHorizontal: 16, paddingTop: 12 },
   loading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   loadingText: { color: APP_COLORS.mint, writingDirection: "rtl" },
   errorTitle: { color: APP_COLORS.cream, fontSize: 19, fontWeight: "900", writingDirection: "rtl" },
-  pageHeader: { marginBottom: 12, padding: 16, borderRadius: 20, backgroundColor: "rgba(22,98,74,0.42)", borderWidth: 1, borderColor: "rgba(227,179,65,0.22)", overflow: "hidden" },
-  headerLine: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between" },
-  eyebrow: { flexDirection: arabicRow(), alignItems: "center", gap: 7 },
-  eyebrowDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: APP_COLORS.gold },
-  eyebrowText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  headerHint: { color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" },
-  pageTitle: { color: APP_COLORS.cream, fontSize: 30, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 6 },
-  pageSubtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 20, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
-  syncStatus: { minHeight: 36, flexDirection: arabicRow(), alignItems: "center", gap: 8, paddingHorizontal: 12, marginBottom: 10, borderRadius: 12, backgroundColor: "rgba(227,179,65,0.12)", borderWidth: 1, borderColor: "rgba(227,179,65,0.3)" },
-  syncStatusError: { backgroundColor: "rgba(220,80,80,0.1)", borderColor: "rgba(220,80,80,0.35)" },
-  syncStatusText: { flex: 1, color: APP_COLORS.goldPale, fontSize: 11, writingDirection: "rtl" },
-  heroCard: { overflow: "hidden", padding: 18, borderRadius: 26, backgroundColor: APP_COLORS.pine, borderWidth: 1, borderColor: "rgba(227,179,65,0.78)", shadowColor: APP_COLORS.gold, shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4, gap: 12 },
-  heroGlow: { position: "absolute", width: 180, height: 180, borderRadius: 90, top: -100, left: -50, backgroundColor: "rgba(227,179,65,0.12)" },
+
+  compactHeader: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  pageTitle: {
+    color: APP_COLORS.cream,
+    fontSize: 25,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  accountStatePill: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(180,214,199,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(180,214,199,0.24)",
+  },
+  accountStatePillMember: {
+    backgroundColor: "rgba(227,179,65,0.15)",
+    borderColor: "rgba(227,179,65,0.5)",
+  },
+  accountStateDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: APP_COLORS.mint },
+  accountStateDotMember: { backgroundColor: "#4ADE80" },
+  accountStateText: { color: APP_COLORS.mint, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  accountStateTextMember: { color: APP_COLORS.goldPale },
+
+  syncStatus: {
+    minHeight: 34,
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    borderRadius: 12,
+    backgroundColor: "rgba(227,179,65,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.3)",
+  },
+  syncStatusError: { backgroundColor: "rgba(245,152,146,0.12)", borderColor: "rgba(245,152,146,0.38)" },
+  syncStatusText: { flex: 1, color: APP_COLORS.goldPale, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+
+  heroCard: {
+    overflow: "hidden",
+    padding: 16,
+    borderRadius: 22,
+    backgroundColor: APP_COLORS.pine,
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.62)",
+    shadowColor: APP_COLORS.gold,
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 4,
+    gap: 11,
+    marginBottom: 12,
+  },
+  heroGlow: {
+    position: "absolute",
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    top: -95,
+    left: -45,
+    backgroundColor: "rgba(227,179,65,0.1)",
+  },
   profileLine: { flexDirection: arabicRow(), alignItems: "center", gap: 12 },
-  avatarFrame: { padding: 2, borderRadius: 42, borderWidth: 2, borderColor: "rgba(255,248,231,0.28)", backgroundColor: "rgba(255,248,231,0.06)" },
-  profileAvatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: APP_COLORS.deepGreen },
-  avatarBadge: { position: "absolute", bottom: -2, left: -2, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold, borderWidth: 2, borderColor: APP_COLORS.pine },
-  avatarBadgeText: { color: APP_COLORS.night, fontSize: 11, fontWeight: "900" },
+  avatarFrame: {
+    padding: 2,
+    borderRadius: 36,
+    borderWidth: 2,
+    borderColor: "rgba(255,248,231,0.28)",
+    backgroundColor: "rgba(255,248,231,0.06)",
+  },
+  profileAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: APP_COLORS.deepGreen },
+  avatarBadge: {
+    position: "absolute",
+    bottom: -2,
+    left: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: APP_COLORS.gold,
+    borderWidth: 2,
+    borderColor: APP_COLORS.pine,
+  },
+  avatarBadgeText: { color: APP_COLORS.night, fontSize: 10.5, fontWeight: "900" },
   profileCopy: { flex: 1, alignItems: "flex-end" },
-  profileName: { color: APP_COLORS.cream, fontSize: 20, lineHeight: 27, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  titleRow: { flexDirection: arabicRow(), alignItems: "center", gap: 7, marginTop: 5 },
-  titlePill: { minHeight: 44, paddingHorizontal: 11, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.22)", borderWidth: 1, borderColor: APP_COLORS.gold },
-  titlePillText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
-  localBadge: { minHeight: 28, paddingHorizontal: 8, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)" },
-  localBadgeText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
-  profileStatus: { color: APP_COLORS.mint, fontSize: 11, marginTop: 4, writingDirection: "rtl" },
-  editButton: { minHeight: 44, paddingHorizontal: 12, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.24)" },
-  editButtonText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  heroDivider: { height: 1, backgroundColor: "rgba(255,248,231,0.14)" },
+  profileName: {
+    color: APP_COLORS.cream,
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  profileStatus: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  editButton: {
+    minHeight: 38,
+    paddingHorizontal: 13,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,248,231,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.26)",
+    flexShrink: 0,
+  },
+  editButtonText: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
+
+  titleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10 },
+  titlePill: {
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(227,179,65,0.18)",
+    borderWidth: 1,
+    borderColor: APP_COLORS.gold,
+  },
+  titlePillText: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
+  levelText: { color: APP_COLORS.mint, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl" },
+
+  heroDivider: { height: 1, backgroundColor: "rgba(255,248,231,0.12)" },
   progressHeading: { flexDirection: arabicRow(), alignItems: "flex-end", justifyContent: "space-between" },
-  progressLabel: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl" },
-  progressTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", writingDirection: "rtl", marginTop: 2 },
-  progressValue: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
-  heroProgressTrack: { height: 8, borderRadius: 4, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden" },
+  progressHeadingCopy: { alignItems: "flex-end" },
+  progressLabel: { color: APP_COLORS.mint, fontSize: 10.5, writingDirection: "rtl" },
+  progressTitle: { color: APP_COLORS.cream, fontSize: 14.5, fontWeight: "900", writingDirection: "rtl", marginTop: 1 },
+  progressValue: { color: APP_COLORS.goldPale, fontSize: 17, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
+  heroProgressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "rgba(255,248,231,0.14)",
+    overflow: "hidden",
+    flexDirection: arabicRow(),
+  },
   heroProgressFill: { height: "100%", borderRadius: 4, backgroundColor: APP_COLORS.gold },
-  progressHint: { color: APP_COLORS.mint, fontSize: 10, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  progressHint: { color: APP_COLORS.mint, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+
   metricsRow: { flexDirection: arabicRow(), alignItems: "stretch", marginTop: 2 },
   metric: { flex: 1, alignItems: "center", justifyContent: "center" },
-  metricDivider: { width: 1, backgroundColor: "rgba(255,248,231,0.15)", marginVertical: 3 },
-  metricValue: { color: APP_COLORS.goldPale, fontSize: 19, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
-  metricLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 1, writingDirection: "rtl" },
-  sectionIntro: { marginTop: 18, marginBottom: 8 },
-  sectionKicker: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  sectionTitle: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
-  sectionDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
-  partnerCard: { flexDirection: arabicRow(), alignItems: "center", gap: 10, padding: 14, borderRadius: 18, backgroundColor: "rgba(227,179,65,0.1)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", marginBottom: 12 },
-  partnerAvatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: APP_COLORS.deepGreen },
-  partnerIcon: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: APP_COLORS.gold },
-  partnerIconText: { color: APP_COLORS.goldPale, fontSize: 26, fontWeight: "900" },
-  partnerCopy: { flex: 1, alignItems: "flex-end" },
-  partnerNameRow: { flexDirection: arabicRow(), alignItems: "center", gap: 7 },
-  partnerTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
-  partnerMeta: { color: APP_COLORS.mint, fontSize: 11, marginTop: 3, writingDirection: "rtl" },
-  activePill: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 7, backgroundColor: APP_COLORS.gold },
-  activePillText: { color: APP_COLORS.night, fontSize: 9, fontWeight: "900", writingDirection: "rtl" },
-  primaryButton: { minHeight: 44, minWidth: 96, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
-  primaryButtonText: { color: APP_COLORS.night, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
-  secondaryButton: { minHeight: 44, minWidth: 80, paddingHorizontal: 12, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.24)" },
-  secondaryButtonText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  metricDivider: { width: 1, backgroundColor: "rgba(255,248,231,0.14)", marginVertical: 3 },
+  metricValue: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
+  metricLabel: { color: APP_COLORS.mint, fontSize: 10.5, marginTop: 1, writingDirection: "rtl" },
+
+  membershipCard: {
+    padding: 15,
+    borderRadius: 20,
+    backgroundColor: "rgba(22,98,74,0.45)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.4)",
+    gap: 12,
+    marginBottom: 4,
+  },
+  membershipCardActive: {
+    backgroundColor: "rgba(16,65,51,0.62)",
+    borderColor: "rgba(74,222,128,0.42)",
+  },
+  membershipHeader: { alignItems: "flex-end", gap: 4 },
+  memberIdentityRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", width: "100%" },
+  membershipTitle: { color: APP_COLORS.cream, fontSize: 15.5, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  memberUsername: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", writingDirection: "ltr" },
+  membershipSubtitle: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 18, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  memberMetaList: { alignItems: "flex-end", gap: 2, marginTop: 2 },
+  memberMetaItem: { color: APP_COLORS.mintPale, fontSize: 11.5, writingDirection: "ltr" },
+  membershipButtons: { flexDirection: arabicRow(), gap: 10 },
+  memberPrimaryBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: APP_COLORS.gold,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  memberPrimaryBtnText: { color: APP_COLORS.night, fontSize: 13.5, fontWeight: "900", writingDirection: "rtl" },
+  memberSecondaryBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,248,231,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.28)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  memberSecondaryBtnText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
+  memberLogoutBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: "rgba(245,152,146,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(245,152,146,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  memberLogoutBtnText: { color: APP_COLORS.dangerSoft, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+
+  primaryButton: { minHeight: 44, minWidth: 112, paddingHorizontal: 16, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
+  primaryButtonText: { color: APP_COLORS.night, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+
   careerGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
-  careerTile: { width: "31%", minHeight: 76, flexGrow: 1, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "rgba(227,179,65,0.13)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
-  careerTileMint: { backgroundColor: "rgba(180,214,199,0.08)", borderColor: "rgba(180,214,199,0.24)" },
+  careerTile: {
+    width: "31%",
+    minHeight: 72,
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 14,
+    backgroundColor: "rgba(227,179,65,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.34)",
+  },
+  careerTileMint: { backgroundColor: "rgba(180,214,199,0.08)", borderColor: "rgba(180,214,199,0.22)" },
   careerValue: { color: APP_COLORS.goldPale, fontSize: 19, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
-  careerLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, textAlign: "center", writingDirection: "rtl" },
-  sectionAction: { minHeight: 44, paddingHorizontal: 10, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)" },
-  sectionActionText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
-  horizontalRail: { flexDirection: arabicRow(), gap: 10, paddingTop: 2, paddingBottom: 4 },
-  badgeTile: { width: 150, minHeight: 152, alignItems: "center", padding: 13, borderRadius: 16, backgroundColor: "rgba(227,179,65,0.14)", borderWidth: 1, borderColor: APP_COLORS.gold },
-  badgeTileLocked: { backgroundColor: "rgba(255,248,231,0.04)", borderColor: "rgba(255,248,231,0.18)" },
-  badgeIcon: { fontSize: 28 },
-  badgeTitle: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 6 },
-  badgeDescription: { color: APP_COLORS.mint, fontSize: 10, lineHeight: 15, textAlign: "center", writingDirection: "rtl", marginTop: 3 },
-  badgeProgress: { color: APP_COLORS.goldPale, fontSize: 10, marginTop: 5, writingDirection: "rtl" },
-  evolutionCard: { width: 156, minHeight: 142, padding: 12, borderRadius: 16, backgroundColor: "rgba(255,248,231,0.06)", borderWidth: 1, borderColor: "rgba(180,214,199,0.22)" },
-  evolutionAvatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: APP_COLORS.deepGreen, alignSelf: "flex-end" },
-  evolutionName: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 8 },
-  evolutionMeta: { color: APP_COLORS.mint, fontSize: 10, lineHeight: 15, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
-  barTrack: { height: 5, borderRadius: 3, marginTop: 8, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", alignSelf: "stretch" },
+  careerLabel: { color: APP_COLORS.mint, fontSize: 10.5, marginTop: 2, textAlign: "center", writingDirection: "rtl" },
+
+  sectionAction: {
+    minHeight: 36,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,248,231,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.16)",
+  },
+  sectionActionText: { color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "900", writingDirection: "rtl" },
+
+  twoColGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8, justifyContent: "space-between" },
+  badgeTile: {
+    width: "48%",
+    minHeight: 114,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 11,
+    borderRadius: 15,
+    backgroundColor: "rgba(227,179,65,0.13)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.62)",
+  },
+  badgeTileLocked: { backgroundColor: "rgba(255,248,231,0.04)", borderColor: "rgba(255,248,231,0.16)" },
+  badgeIcon: { fontSize: 24 },
+  badgeTitle: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 5 },
+  badgeDescription: { color: APP_COLORS.mint, fontSize: 10.5, lineHeight: 15, textAlign: "center", writingDirection: "rtl", marginTop: 3 },
+  badgeProgress: { color: APP_COLORS.goldPale, fontSize: 10, marginTop: 4, writingDirection: "rtl" },
+
+  evolutionCard: {
+    width: "48%",
+    padding: 11,
+    borderRadius: 15,
+    backgroundColor: "rgba(255,248,231,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(180,214,199,0.22)",
+    gap: 8,
+  },
+  evolutionTopRow: { flexDirection: arabicRow(), alignItems: "center", gap: 9 },
+  evolutionAvatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: APP_COLORS.deepGreen },
+  evolutionCopy: { flex: 1, alignItems: "flex-end" },
+  evolutionName: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionMeta: { color: APP_COLORS.mint, fontSize: 10.5, lineHeight: 15, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 1 },
+  barTrack: { height: 5, borderRadius: 3, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", alignSelf: "stretch", flexDirection: arabicRow() },
   barFill: { height: "100%", borderRadius: 3, backgroundColor: APP_COLORS.gold },
+
   emptyText: { color: APP_COLORS.mint, fontSize: 12, lineHeight: 19, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  notice: { color: APP_COLORS.goldPale, fontSize: 12, lineHeight: 18, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 14 },
+  noticeBox: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: "rgba(227,179,65,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.36)",
+  },
+  notice: { color: APP_COLORS.goldPale, fontSize: 12, lineHeight: 18, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+
   sheetModal: { flex: 1, justifyContent: "flex-end" },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(5,25,18,0.78)" },
-  sheet: { maxHeight: "82%", borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 18, paddingBottom: 24, backgroundColor: APP_COLORS.ink, borderTopWidth: 1, borderColor: APP_COLORS.gold },
+  sheet: {
+    maxHeight: "82%",
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    padding: 18,
+    paddingBottom: 24,
+    backgroundColor: APP_COLORS.ink,
+    borderTopWidth: 1,
+    borderColor: APP_COLORS.gold,
+  },
   sheetTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   sheetScroll: { paddingTop: 12, paddingBottom: 14 },
-  titleOption: { minHeight: 58, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.2)", marginBottom: 8 },
+  titleOption: { minHeight: 56, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.2)", marginBottom: 8 },
   titleOptionSelected: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.16)" },
   titleOptionLocked: { opacity: 0.5 },
   titleOptionLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },

@@ -99,7 +99,8 @@ describe("ربط التجاوب بالمكونات", () => {
     expect(stageSrc).toMatch(/bidGrid:\s*\{[^}]*flexDirection:\s*"column"[^}]*gap:\s*8/);
     expect(stageSrc).toMatch(/bidGridRow:\s*\{[^}]*flexDirection:\s*arabicRow\(\)[^}]*justifyContent:\s*"center"[^}]*gap:\s*8/);
     expect(stageSrc).toContain("style={[styles.suitDockRow, { gap: suitDock.gap }]}");
-    expect(stageSrc).toMatch(/strengthGrid:\s*\{[^}]*flexDirection:\s*arabicRow\(\)[^}]*flexWrap:\s*"wrap"[^}]*gap:\s*8/);
+    expect(stageSrc).toMatch(/suitDockRow:\s*\{[^}]*flexDirection:\s*"row"/);
+    expect(stageSrc).toMatch(/strengthGrid:\s*\{[^}]*flexDirection:\s*"row"[^}]*flexWrap:\s*"wrap"[^}]*gap:\s*8/);
   });
 
   it("شريط الطاولة يسمح بالانكماش على الشاشات الضيقة", () => {

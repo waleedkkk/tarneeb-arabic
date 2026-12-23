@@ -57,20 +57,88 @@ export async function exchangeOAuthCode(
   };
 }
 
+export interface ApiAuthUser {
+  id: number;
+  openId: string;
+  username?: string | null;
+  name: string | null;
+  email: string | null;
+  phone?: string | null;
+  phoneCountryCode?: string | null;
+  loginMethod: string | null;
+  lastSignedIn: string;
+}
+
+export interface RegisterAccountPayload {
+  username: string;
+  name?: string;
+  email: string;
+  phone: string;
+  phoneCountryCode: string;
+  phoneDialCode: string;
+  password: string;
+}
+
+export interface LoginAccountPayload {
+  identifier: string;
+  password: string;
+  phoneDialCode?: string;
+}
+
+export async function fetchGeoCountryIso(): Promise<string | null> {
+  try {
+    const result = await apiCall<{ countryIso?: string | null }>("/api/auth/geo");
+    return typeof result.countryIso === "string" && result.countryIso.length === 2
+      ? result.countryIso.toUpperCase()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function registerAccount(
+  payload: RegisterAccountPayload,
+): Promise<{ sessionToken: string; user: ApiAuthUser }> {
+  const result = await apiCall<{ app_session_id: string; user: ApiAuthUser }>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return {
+    sessionToken: result.app_session_id,
+    user: result.user,
+  };
+}
+
+export async function loginAccount(
+  payload: LoginAccountPayload,
+): Promise<{ sessionToken: string; user: ApiAuthUser }> {
+  const result = await apiCall<{ app_session_id: string; user: ApiAuthUser }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return {
+    sessionToken: result.app_session_id,
+    user: result.user,
+  };
+}
+
+export async function changeAccountPassword(payload: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<void> {
+  await apiCall<{ success: boolean }>("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function logout(): Promise<void> {
   await apiCall<void>("/api/auth/logout", { method: "POST" });
 }
 
-export async function getMe(): Promise<{
-  id: number;
-  openId: string;
-  name: string | null;
-  email: string | null;
-  loginMethod: string | null;
-  lastSignedIn: string;
-} | null> {
+export async function getMe(): Promise<ApiAuthUser | null> {
   try {
-    const result = await apiCall<{ user: any }>("/api/auth/me");
+    const result = await apiCall<{ user: ApiAuthUser | null }>("/api/auth/me");
     return result.user || null;
   } catch {
     return null;

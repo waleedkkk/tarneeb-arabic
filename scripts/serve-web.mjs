@@ -16,6 +16,9 @@ const types = {
   ".jpg": "image/jpeg",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".m4a": "audio/mp4",
+  ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg",
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".ttf": "font/ttf",
@@ -57,8 +60,8 @@ function proxyApiRequest(request, response) {
       method: request.method,
       headers: {
         ...request.headers,
-        "x-forwarded-host": request.headers.host ?? "",
-        "x-forwarded-proto": "http",
+        "x-forwarded-host": request.headers["x-forwarded-host"] ?? request.headers.host ?? "",
+        "x-forwarded-proto": request.headers["x-forwarded-proto"] ?? "http",
       },
     },
     (upstreamResponse) => {
@@ -87,15 +90,40 @@ function proxyApiRequest(request, response) {
   request.pipe(upstream);
 }
 
-async function sendFile(response, status, filePath, pathname, method) {
+async function sendFile(request, response, status, filePath, pathname, method) {
   try {
     const info = await stat(filePath);
     if (!info.isFile()) throw new Error("not-file");
     const body = await readFile(filePath);
+    const total = body.byteLength;
+    const contentType = types[extname(filePath)] ?? "application/octet-stream";
+    const rangeHeader = typeof request.headers.range === "string" ? request.headers.range : "";
+    const rangeMatch = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+    if (rangeMatch && total > 0) {
+      const start = rangeMatch[1] === "" ? Math.max(0, total - Number(rangeMatch[2])) : Number(rangeMatch[1]);
+      const end = rangeMatch[2] === "" ? total - 1 : Math.min(total - 1, Number(rangeMatch[2]));
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= total) {
+        response.writeHead(416, { "Content-Range": `bytes */${total}` });
+        response.end();
+        return;
+      }
+      const slice = body.subarray(start, end + 1);
+      response.writeHead(206, {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": cacheControl(pathname),
+        "Content-Range": `bytes ${start}-${end}/${total}`,
+        "Content-Length": slice.byteLength,
+        "Content-Type": contentType,
+      });
+      if (method === "HEAD") response.end();
+      else response.end(slice);
+      return;
+    }
     response.writeHead(status, {
+      "Accept-Ranges": "bytes",
       "Cache-Control": cacheControl(pathname),
-      "Content-Length": body.byteLength,
-      "Content-Type": types[extname(filePath)] ?? "application/octet-stream",
+      "Content-Length": total,
+      "Content-Type": contentType,
     });
     if (method === "HEAD") response.end();
     else response.end(body);
@@ -131,7 +159,7 @@ const server = createServer(async (request, response) => {
   } catch {
     if (!extname(filePath) && (request.headers.accept ?? "").includes("text/html")) filePath = resolve(root, "index.html");
   }
-  await sendFile(response, 200, filePath, pathname, request.method);
+  await sendFile(request, response, 200, filePath, pathname, request.method);
 });
 
 server.listen(port, host, () => {

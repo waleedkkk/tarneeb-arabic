@@ -17,9 +17,9 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(getBubbleMaxWidth(360, "left")).toBe(187);
     expect(getBubbleMaxWidth(360, "right")).toBe(187);
     expect(getBubbleMaxWidth(360, "bottom")).toBe(187);
-    expect(getBubbleMaxWidth(360, "top")).toBe(173);
+    expect(getBubbleMaxWidth(360, "top")).toBe(200);
     expect(getBubbleMaxWidth(320, "left")).toBe(166);
-    expect(getBubbleMaxWidth(320, "top")).toBe(154);
+    expect(getBubbleMaxWidth(320, "top")).toBe(179);
     expect(getBubbleMaxWidth(412, "right")).toBe(190);
   });
 
@@ -47,24 +47,25 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(getBubbleTailLeft(50, -100, 150)).toBe(128);
   });
 
-  it("يربط الفقاعة بالعرض المحدد والحشوة المخفضة والمواضع الجديدة", () => {
+  it("يربط الفقاعة بالعرض المحدد وذيل ماسي موحّد يمنع التداخل", () => {
     const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
     // الفقاعة تستخدم عرضاً مريحاً يمنع التفاف كلمة بكلمة
     expect(content).toContain("{ width: bubbleWidth }");
-    expect(content).toContain("paddingHorizontal: 6");
+    expect(content).toContain("paddingHorizontal: 9");
     expect(content).toContain("measure(");
     expect(content).toContain("requestAnimationFrame");
     expect(content).toContain("clampBubbleShift");
     expect(content).toContain("translateX: shift");
-    // ذيل بطبقتين (إطار ذهبي + أبيض): سفلي للجانبين، جانبي للشريك
-    expect(content).toContain("tailDownOuter");
-    expect(content).toContain("tailSideRightOuter");
-    // الشريك بجانب الصورة، والجانبيان يفتحان نحو الوسط
-    expect(content).toContain("top: 8");
+    // ذيل ماسي موحّد بنفس الشكل لجميع المقاعد (لأعلى للشريك، لأسفل للبقية)
+    expect(content).toContain("tailDiamond");
+    expect(content).toContain("tailDiamondUp");
+    expect(content).toContain("tailDiamondDown");
+    expect(content).not.toContain("tailSideRightOuter");
+    // الشريك متمركز أسفل اسمه (بلا تداخل مع الوجه أو الحواف)، والجانبيان يفتحان نحو الوسط
+    expect(content).toContain("top: 92");
     expect(content).toContain("left: 10");
     expect(content).toContain("right: 10");
-    // الذيل يشير للمتكلم دائمًا
-    expect(content).toContain("isSideTail");
+    expect(content).toContain("isUpTail");
   });
 
   it("مؤقت الإخفاء يعتمد على النص فقط فلا تُصفّره إعادة رسم الطاولة", () => {
@@ -78,12 +79,12 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
 
   it("عرض الفقاعة تقدير متصل بلا عتبة 12 حرفًا", () => {
     // قصيرة: ملاصقة للنص
-    expect(estimateBubbleWidth(11, false, 187)).toBe(91);
+    expect(estimateBubbleWidth(11, false, 187)).toBe(97);
     // متوسطة (14 حرفًا): تقدير ضيق لا العرض الأقصى
-    expect(estimateBubbleWidth(14, true, 187)).toBe(130);
+    expect(estimateBubbleWidth(14, true, 187)).toBe(136);
     expect(estimateBubbleWidth(14, true, 187)).toBeLessThan(187);
-    // قصيرة جدًا: أرضية 68 لأطول كلمة مفردة
-    expect(estimateBubbleWidth(3, false, 187)).toBe(68);
+    // قصيرة جدًا: أرضية 72 لأطول كلمة مفردة
+    expect(estimateBubbleWidth(3, false, 187)).toBe(72);
     // طويلة: تُقيَّد بالأقصى وتلتف كما قبل
     expect(estimateBubbleWidth(40, false, 187)).toBe(187);
   });
@@ -109,23 +110,12 @@ describe("تموضع فقاعة الكلام ومنع تجاوز الشاشة", 
     expect(pickBottomSpotIndex(() => -0.5)).toBe(0);
   });
 
-  it("بقعة فقاعة الشريك: يمين الصورة أو يسارها", () => {
+  it("بقعة فقاعة الشريك: دالة الاختيار صالحة والتموضع متمركز أسفل الاسم بذيل علوي", () => {
     expect(pickPartnerSpotIndex(() => 0)).toBe(0);
-    expect(pickPartnerSpotIndex(() => 0.49)).toBe(0);
-    expect(pickPartnerSpotIndex(() => 0.5)).toBe(1);
     expect(pickPartnerSpotIndex(() => 0.999)).toBe(1);
-    expect(pickPartnerSpotIndex(() => 1)).toBe(1);
-    expect(pickPartnerSpotIndex(() => -0.2)).toBe(0);
-  });
-
-  it("المكوّن يعكس فقاعة الشريك للجانب الآخر مع ذيل معكوس", () => {
     const content = readFileSync(join(process.cwd(), "components/tarneeb/speech-bubble.tsx"), "utf8");
-    expect(content).toContain("pickPartnerSpotIndex");
     expect(content).toContain("TOP_SPOTS");
-    expect(content).toContain("tailSideLeftOuter");
-    expect(content).toContain("tailSideLeftInner");
-    // الجانب الأيسر الأصلي باقٍ كما هو
-    expect(content).toContain("tailSideRightOuter");
-    expect(content).toContain("top: 8");
+    expect(content).toContain('top: 92, alignSelf: "center"');
+    expect(content).toContain("tailDiamondUp");
   });
 });

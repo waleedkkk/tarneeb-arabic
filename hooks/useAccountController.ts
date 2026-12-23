@@ -2,7 +2,16 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
 
 import { getApiBaseUrl, startOAuthLogin } from "@/constants/oauth";
-import { clearUserInfo, getSessionToken, getUserInfo, removeSessionToken, type User } from "@/lib/_core/auth";
+import * as Api from "@/lib/_core/api";
+import {
+  clearUserInfo,
+  getSessionToken,
+  getUserInfo,
+  removeSessionToken,
+  setSessionToken,
+  setUserInfo,
+  type User,
+} from "@/lib/_core/auth";
 import { useGame } from "@/lib/tarneeb/game-context";
 import {
   createSyncTransport,
@@ -11,6 +20,7 @@ import {
   pushPartnerDeletionToCloud,
   pushPartnerToCloud,
   pushProfileToCloud,
+  pushProgressToCloud,
 } from "@/lib/tarneeb/account-sync";
 import { isAvatarFrameUnlocked } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -39,7 +49,16 @@ import type { RoundRecord } from "@/lib/tarneeb/types";
 
 export type AccountLoadState = "loading" | "ready" | "error";
 export type AccountSyncState = "idle" | "syncing" | "synced" | "pending" | "offline" | "error";
-export type AccountPendingAction = "profile" | "partner-create" | "partner-rename" | "partner-delete" | "login" | "logout" | null;
+export type AccountPendingAction =
+  | "profile"
+  | "partner-create"
+  | "partner-rename"
+  | "partner-delete"
+  | "login"
+  | "register"
+  | "password"
+  | "logout"
+  | null;
 
 export interface AccountSnapshot {
   user: User | null;
@@ -60,6 +79,8 @@ export interface AccountPartnerInput extends AccountProfileInput {
   templateId: CustomPartnerData["templateId"];
 }
 
+export type AuthActionResult = { ok: true } | { ok: false; error: string };
+
 export interface AccountController {
   snapshot: AccountSnapshot;
   loadState: AccountLoadState;
@@ -74,6 +95,9 @@ export interface AccountController {
   createPartner: (input: AccountPartnerInput) => Promise<boolean>;
   renamePartner: (partnerId: string, name: string) => Promise<boolean>;
   deletePartner: (partnerId: string) => Promise<boolean>;
+  register: (input: Api.RegisterAccountPayload) => Promise<AuthActionResult>;
+  loginWithCredentials: (input: Api.LoginAccountPayload) => Promise<AuthActionResult>;
+  changePassword: (input: { currentPassword: string; newPassword: string }) => Promise<AuthActionResult>;
   login: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -86,6 +110,20 @@ const EMPTY_SNAPSHOT: AccountSnapshot = {
   records: [],
   evolvedPersonas: {},
 };
+
+function toStoredUser(apiUser: Api.ApiAuthUser): User {
+  return {
+    id: apiUser.id,
+    openId: apiUser.openId,
+    username: apiUser.username ?? null,
+    name: apiUser.name,
+    email: apiUser.email,
+    phone: apiUser.phone ?? null,
+    phoneCountryCode: apiUser.phoneCountryCode ?? null,
+    loginMethod: apiUser.loginMethod,
+    lastSignedIn: new Date(apiUser.lastSignedIn),
+  };
+}
 
 export function useAccountController(): AccountController {
   const { settings, updateSettings } = useGame();
@@ -109,13 +147,24 @@ export function useAccountController(): AccountController {
     setLoadState((current) => current === "ready" ? "ready" : "loading");
     let local: { user: User | null; profile: PlayerProfileData | null; partners: CustomPartnerData[]; records: RoundRecord[]; evolvedPersonas: EvolvedPersonaMap };
     try {
-      const [user, profile, partners, records, evolvedPersonas] = await Promise.all([
+      const [cachedUser, liveUser, profile, partners, records, evolvedPersonas] = await Promise.all([
         getUserInfo().catch(() => null),
+        Platform.OS === "web" ? Api.getMe().catch(() => undefined) : Promise.resolve(undefined),
         loadPlayerProfile(),
         loadCustomPartners(),
         loadStoredStats().catch(() => [] as RoundRecord[]),
         loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
       ]);
+      let user = cachedUser;
+      if (Platform.OS === "web" && liveUser !== undefined) {
+        if (liveUser) {
+          user = toStoredUser(liveUser);
+          await setUserInfo(user);
+        } else {
+          user = null;
+          await clearUserInfo();
+        }
+      }
       local = { user, profile, partners, records, evolvedPersonas };
     } catch {
       if (requestId === requestRef.current) {
@@ -388,6 +437,92 @@ export function useAccountController(): AccountController {
     }
   }, [setActivePartner, snapshot.activePartnerId, snapshot.partners, transport]);
 
+  const syncLocalGuestDataAfterAuth = useCallback(async (sessionToken: string | null, signedInUser: User) => {
+    const syncOptions = {
+      sessionToken,
+      allowCookieAuth: Platform.OS === "web",
+      transport,
+    };
+    try {
+      const [localProfile, localPartners, localProgress] = await Promise.all([
+        loadPlayerProfile(),
+        loadCustomPartners(),
+        loadProgression().catch(() => null),
+      ]);
+      const profileToPush: PlayerProfileData = localProfile ?? {
+        name: signedInUser.name ?? signedInUser.username ?? "لاعب طرنيب",
+        avatarKey: "male",
+        updatedAt: Date.now(),
+      };
+      if (!localProfile) {
+        await savePlayerProfile(profileToPush);
+      }
+      await Promise.all([
+        pushProfileToCloud(syncOptions, profileToPush).catch(() => undefined),
+        ...localPartners.map((partner) => pushPartnerToCloud(syncOptions, partner).catch(() => undefined)),
+        localProgress ? pushProgressToCloud(syncOptions, localProgress).catch(() => undefined) : Promise.resolve(),
+      ]);
+    } catch {
+      // ستكتمل المزامنة تلقائيًا عبر refresh()
+    }
+  }, [transport]);
+
+  const register = useCallback(async (input: Api.RegisterAccountPayload): Promise<AuthActionResult> => {
+    setPendingAction("register");
+    try {
+      const { sessionToken, user: apiUser } = await Api.registerAccount(input);
+      const user = toStoredUser(apiUser);
+      if (Platform.OS !== "web" && sessionToken) {
+        await setSessionToken(sessionToken);
+      }
+      await setUserInfo(user);
+      await syncLocalGuestDataAfterAuth(Platform.OS === "web" ? null : sessionToken, user);
+      await refresh();
+      setNotice(`مرحبًا ${user.name ?? user.username ?? "بك"}! تم إنشاء حسابك وحفظ تقدّمك سحابيًا.`);
+      return { ok: true };
+    } catch (error) {
+      const message = error instanceof Error && error.message ? error.message : "تعذر إنشاء الحساب حاليًا.";
+      return { ok: false, error: message };
+    } finally {
+      setPendingAction(null);
+    }
+  }, [refresh, syncLocalGuestDataAfterAuth]);
+
+  const loginWithCredentials = useCallback(async (input: Api.LoginAccountPayload): Promise<AuthActionResult> => {
+    setPendingAction("login");
+    try {
+      const { sessionToken, user: apiUser } = await Api.loginAccount(input);
+      const user = toStoredUser(apiUser);
+      if (Platform.OS !== "web" && sessionToken) {
+        await setSessionToken(sessionToken);
+      }
+      await setUserInfo(user);
+      await syncLocalGuestDataAfterAuth(Platform.OS === "web" ? null : sessionToken, user);
+      await refresh();
+      setNotice(`أهلًا بعودتك ${user.name ?? user.username ?? ""}! تمت مزامنة حسابك.`);
+      return { ok: true };
+    } catch (error) {
+      const message = error instanceof Error && error.message ? error.message : "تعذر تسجيل الدخول حاليًا.";
+      return { ok: false, error: message };
+    } finally {
+      setPendingAction(null);
+    }
+  }, [refresh, syncLocalGuestDataAfterAuth]);
+
+  const changePassword = useCallback(async (input: { currentPassword: string; newPassword: string }): Promise<AuthActionResult> => {
+    setPendingAction("password");
+    try {
+      await Api.changeAccountPassword(input);
+      setNotice("تم تحديث كلمة المرور بنجاح.");
+      return { ok: true };
+    } catch (error) {
+      const message = error instanceof Error && error.message ? error.message : "تعذر تحديث كلمة المرور.";
+      return { ok: false, error: message };
+    } finally {
+      setPendingAction(null);
+    }
+  }, []);
+
   const login = useCallback(async () => {
     setPendingAction("login");
     try {
@@ -435,6 +570,9 @@ export function useAccountController(): AccountController {
     createPartner,
     renamePartner,
     deletePartner,
+    register,
+    loginWithCredentials,
+    changePassword,
     login,
     logout,
   };

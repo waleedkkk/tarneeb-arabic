@@ -13,8 +13,12 @@ function createAuthContext(userId: number): TrpcContext {
     user: {
       id: userId,
       openId: `open-${userId}`,
+      username: null,
       email: `u${userId}@example.com`,
       name: `Player ${userId}`,
+      phone: null,
+      phoneCountryCode: null,
+      passwordHash: null,
       loginMethod: "manus",
       role: "user",
       createdAt: new Date(),

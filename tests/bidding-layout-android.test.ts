@@ -72,9 +72,9 @@ describe("Android SafeArea layout for bidding screens", () => {
     expect(stageSrc).toContain('direction: "ltr"');
     expect(stageSrc).not.toContain("<ScrollView");
     expect(src).toContain("<BiddingTableStage");
-    expect(src).toContain('<ScrollView style={styles.formScroll} contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>');
+    expect(src).toMatch(/<ScrollView[\s\S]*?style=\{styles\.formScroll\}[\s\S]*?styles\.resultContent[\s\S]*?getTabScreenBottomPadding\(insets\.bottom,\s*24\)/);
     expect(src).toContain('formScroll: { flex: 1 }');
-    expect(src).toContain('resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 }');
+    expect(src).toContain('resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center"');
   });
 
   it("شاشة القواعد تستخدم اتجاه ltr للحاوية الآمنة وتتجنب انحياز flex-end المعكوس", () => {

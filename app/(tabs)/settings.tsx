@@ -33,10 +33,10 @@ interface SettingsTabConfig {
 }
 
 const SETTINGS_TABS: SettingsTabConfig[] = [
-  { id: "game", label: "اللعب والخصوم", description: "القواعد والتشكيل قبل الجولة", icon: "people" },
-  { id: "appearance", label: "المظهر والطاولة", description: "هوية البصرية وقراءة الأوراق", icon: "image" },
-  { id: "audio", label: "الصوت والحركة", description: "إيقاع التجربة وردود الفعل", icon: "sound" },
-  { id: "advanced", label: "متقدم والنظام", description: "التشخيص والبيانات والتحكم", icon: "sliders" },
+  { id: "game", label: "اللعب", description: "قواعد المباراة والخصوم والمؤقت", icon: "people" },
+  { id: "appearance", label: "المظهر", description: "الهوية البصرية والطاولة والأوراق", icon: "image" },
+  { id: "audio", label: "الصوت", description: "الصوت والاهتزاز وسرعة الحركات", icon: "sound" },
+  { id: "advanced", label: "النظام", description: "خيارات متقدمة والتشخيص والبيانات", icon: "sliders" },
 ];
 
 const CARD_FAN_CURVES: { value: CardFanCurve; label: string }[] = [
@@ -102,39 +102,42 @@ export default function SettingsScreen() {
   const activePartner = getCustomPersona(settings.activePartnerId);
   const resetSettings = () => updateSettings({ ...DEFAULT_SETTINGS });
   const [activeTab, setActiveTab] = useState<SettingsTabId>("game");
-  const activeTabConfig = SETTINGS_TABS.find((tab) => tab.id === activeTab);
 
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
       <View style={styles.header}>
         <View style={styles.settingsAccent} />
         <View style={styles.headerTopLine}>
-          <View>
-            <Text style={styles.title}>الإعدادات</Text>
-            <Text style={styles.subtitle}>مركز تحكم واحد لجلستك.</Text>
+          <Text style={styles.title}>الإعدادات</Text>
+          <View style={styles.localStatus}>
+            <View style={styles.localStatusDot} />
+            <Text style={styles.localStatusText}>محفوظ محليًا</Text>
           </View>
-          <View style={styles.localStatus}><View style={styles.localStatusDot} /><Text style={styles.localStatusText}>محفوظ محليًا</Text></View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.modeGrid}>
+        <View style={styles.modeGrid} accessibilityRole="tablist">
           {SETTINGS_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <TouchableOpacity
                 key={tab.id}
                 accessibilityRole="tab"
-                accessibilityLabel={`فتح ${tab.label}`}
+                accessibilityLabel={`فتح قسم ${tab.label}`}
                 accessibilityState={{ selected: isActive }}
                 activeOpacity={0.82}
                 onPress={() => setActiveTab(tab.id)}
                 style={[styles.modeCard, isActive && styles.modeCardActive]}
               >
-                <View style={[styles.modeIcon, isActive && styles.modeIconActive]}><TabIcon name={tab.icon} size={18} color={isActive ? APP_COLORS.night : APP_COLORS.goldPale} /></View>
-                <Text numberOfLines={2} style={[styles.modeLabel, isActive && styles.modeLabelActive]}>{tab.label}</Text>
+                <View style={[styles.modeIcon, isActive && styles.modeIconActive]}>
+                  <TabIcon name={tab.icon} size={16} color={isActive ? APP_COLORS.night : APP_COLORS.goldPale} />
+                </View>
+                <Text numberOfLines={1} style={[styles.modeLabel, isActive && styles.modeLabelActive]}>
+                  {tab.label}
+                </Text>
                 {isActive && <View style={styles.modeActiveLine} />}
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </View>
       </View>
 
       {activeTab === "appearance" && (
@@ -156,14 +159,10 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}
       >
-        <View style={styles.workspaceHeader}>
-          <View style={styles.workspaceTitleWrap}><View style={styles.workspaceKickerBar} /><View><Text style={styles.workspaceKicker}>مساحة التحكم</Text><Text style={styles.workspaceTitle}>{activeTabConfig?.label}</Text></View></View>
-          <Text style={styles.workspaceHint}>{activeTabConfig?.description}</Text>
-        </View>
-        {/* تبويب 1: اللعب والخصوم */}
+        {/* تبويب 1: اللعب */}
         {activeTab === "game" && (
           <>
-            <SettingsSnapshot targetScore={settings.targetScore} timer={settings.turnTimerSeconds} />
+            <SettingsSnapshot targetScore={settings.targetScore} aiLevel={settings.aiLevel} timer={settings.turnTimerSeconds} />
             <Section title="هدف المباراة">
               <View style={styles.choiceRow}>
                 {([31, 41, 61] as const).map((score) => (
@@ -175,7 +174,11 @@ export default function SettingsScreen() {
                   />
                 ))}
               </View>
-              {state.phase !== "home" && <Text style={styles.curveDescription}>التغيير يطبق على المباراة التالية؛ هدف المباراة الحالية يبقى {state.targetScore}.</Text>}
+              {state.phase !== "home" && (
+                <Text style={styles.curveDescription}>
+                  التغيير يُطبّق على المباراة التالية؛ هدف المباراة الحالية يبقى {state.targetScore}.
+                </Text>
+              )}
             </Section>
 
             <Section title="مستوى الخصوم">
@@ -206,7 +209,7 @@ export default function SettingsScreen() {
                 ))}
               </View>
               <Text style={styles.curveDescription}>
-                الحذر يقلّل المزايدات والمخاطرة، والمتوازن مناسب للتعلّم، والمبادر يضغط للمّات عندما تكون يده قوية.
+                الحذر يقلّل المزايدات والمخاطرة، والمتوازن مناسب للتعلّم، والمبادر يضغط لحصد اللطوش عندما تكون يده قوية.
               </Text>
             </Section>
 
@@ -226,25 +229,19 @@ export default function SettingsScreen() {
               </Text>
             </Section>
 
-            <Section title="ملخص الإعدادات">
-              <Text style={styles.curveDescription}>هدف المباراة: {settings.targetScore} نقطة · الخصوم: {settings.aiLevel} · الأسلوب: {settings.aiStyle}</Text>
-              <Text style={styles.curveDescription}>البوتات: عشوائية دائمًا · المؤقت: {settings.turnTimerSeconds === 0 ? "معطل" : `${settings.turnTimerSeconds} ثانية`}</Text>
-            </Section>
-
             {activePartner && (
               <Section title="شريكك النشط">
-                <Text style={styles.curveDescription}>{activePartner.name} · {getAiPersona(activePartner.id).description}</Text>
-                <Text style={styles.curveDescription}>هذا الشريك يشارك في المباراة القادمة، ويستخدم المقعد 2.</Text>
+                <Text style={styles.partnerSummaryTitle}>{activePartner.name}</Text>
+                <Text style={styles.curveDescription}>{getAiPersona(activePartner.id).description}</Text>
+                <Text style={styles.curveDescription}>يجلس شريكك مقابلك على الطاولة ويمكنك تعديله من تبويب «حسابي».</Text>
               </Section>
             )}
-
           </>
         )}
 
-        {/* تبويب 2: المظهر والطاولة */}
+        {/* تبويب 2: المظهر (الخيارات المؤثرة على المعاينة الحية أولاً) */}
         {activeTab === "appearance" && (
           <>
-            <FontThemeSection />
             <Section title="الثيم">
               <View style={styles.themePackGrid}>
                 {Object.values(THEME_PACKS).map((pack) => {
@@ -261,7 +258,7 @@ export default function SettingsScreen() {
                 })}
               </View>
               <Text style={styles.curveDescription}>
-                كل ثيم يشمل سطح الطاولة ووجه البطاقات وظهرها بتوافق واحد. يُطبّق التغيير فورًا ويُحفظ على جهازك.
+                كل ثيم يوحّد سطح الطاولة ووجه الأوراق وظهرها. يُطبّق التغيير فورًا ويُحفظ على جهازك.
               </Text>
             </Section>
 
@@ -270,12 +267,6 @@ export default function SettingsScreen() {
               themeBack={effectiveCardBack(getThemePack(settings.themePack), null)}
               level={progressionLevel}
               onSelect={(cardBackOverride) => updateSettings({ cardBackOverride })}
-            />
-
-            <AvatarFramePicker
-              selected={settings.avatarFrame}
-              level={progressionLevel}
-              onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
             />
 
             <Section title="لون وجه الورق">
@@ -292,7 +283,7 @@ export default function SettingsScreen() {
                 />
               </View>
               <Text style={styles.curveDescription}>
-                العاجي هو لون الحزمة الأصلي، والأبيض يستبدل خلفية الوجه فقط مع إبقاء ألوان الرموز والإطار. يُطبّق فورًا ويُحفظ على جهازك.
+                العاجي هو لون الحزمة الأصلي، والأبيض يستبدل خلفية الوجه فقط مع إبقاء ألوان الرموز والإطار.
               </Text>
             </Section>
 
@@ -308,23 +299,7 @@ export default function SettingsScreen() {
                 ))}
               </View>
               <Text style={styles.curveDescription}>
-                اختر ارتفاع القوس وميل الأوراق في يدك. يطبّق التغيير فورًا ويُحفظ على جهازك.
-              </Text>
-            </Section>
-
-            <Section title="قراءة الطاولة">
-              <View style={styles.choiceRow}>
-                {TABLE_TEXT_SIZES.map((size) => (
-                  <Choice
-                    key={size.value}
-                    label={size.label}
-                    active={settings.tableTextSize === size.value}
-                    onPress={() => updateSettings({ tableTextSize: size.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                يكبّر أسماء اللاعبين والنتائج وبيانات الطرنيب داخل الطاولة لتسهيل القراءة. يُطبّق فورًا ويُحفظ على جهازك.
+                اختر ارتفاع القوس وميل الأوراق في يدك.
               </Text>
             </Section>
 
@@ -340,7 +315,7 @@ export default function SettingsScreen() {
                 ))}
               </View>
               <Text style={styles.curveDescription}>
-                حجم رمز الفهرس تحت الرقم في زاوية البطاقة. جرّب الكبير إن بدا لك صغيرًا، ثم ثبّت ما يناسبك. يُطبّق فورًا ويُحفظ على جهازك.
+                حجم رمز الفهرس تحت الرقم في زاوية البطاقة.
               </Text>
             </Section>
 
@@ -356,7 +331,23 @@ export default function SettingsScreen() {
                 ))}
               </View>
               <Text style={styles.curveDescription}>
-                حجم الشعار الأوسط للبطاقة. يُطبّق فورًا على اليد والطاولة ويُحفظ على جهازك.
+                حجم الشعار الأوسط للبطاقة على اليد والطاولة.
+              </Text>
+            </Section>
+
+            <Section title="قراءة الطاولة">
+              <View style={styles.choiceRow}>
+                {TABLE_TEXT_SIZES.map((size) => (
+                  <Choice
+                    key={size.value}
+                    label={size.label}
+                    active={settings.tableTextSize === size.value}
+                    onPress={() => updateSettings({ tableTextSize: size.value })}
+                  />
+                ))}
+              </View>
+              <Text style={styles.curveDescription}>
+                يكبّر أسماء اللاعبين والنتائج وبيانات الطرنيب داخل الطاولة لتسهيل القراءة.
               </Text>
             </Section>
 
@@ -375,13 +366,44 @@ export default function SettingsScreen() {
                 يتحكم في تباعد أوراق الخصوم على الطاولة. اختر المتقارب للشاشات الصغيرة أو المتباعد لتمييز الأوراق أكثر.
               </Text>
             </Section>
+
+            <AvatarFramePicker
+              selected={settings.avatarFrame}
+              level={progressionLevel}
+              onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
+            />
+
+            <FontThemeSection />
           </>
         )}
 
         {/* تبويب 3: الصوت والحركة */}
         {activeTab === "audio" && (
           <>
-            <Section title="التغذية الراجعة">
+            <Section title="صوت اللعبة">
+              <ToggleRow
+                label="المؤثرات الصوتية"
+                description="أصوات توزيع الأوراق ولعبها وحسم اللطشة."
+                value={settings.soundEnabled}
+                onChange={(soundEnabled) => updateSettings({ soundEnabled })}
+              />
+              <Text style={styles.subGroupLabel}>شدة الصوت</Text>
+              <View style={styles.choiceRow}>
+                {SOUND_PROFILES.map((profile) => (
+                  <Choice
+                    key={profile.value}
+                    label={profile.label}
+                    active={settings.soundProfile === profile.value}
+                    onPress={() => updateSettings({ soundProfile: profile.value })}
+                  />
+                ))}
+              </View>
+              <Text style={styles.curveDescription}>
+                يتحكم في مستوى المؤثرات مع بقاء مفتاح التشغيل بالأعلى للتحكم العام.
+              </Text>
+            </Section>
+
+            <Section title="الاهتزاز واللمس">
               <ToggleRow
                 label="الاهتزاز للمسات المهمة"
                 description="عند بدء الجولة ولعب الورق والنتائج."
@@ -394,7 +416,7 @@ export default function SettingsScreen() {
                 value={settings.contractHapticsEnabled}
                 onChange={(contractHapticsEnabled) => updateSettings({ contractHapticsEnabled })}
               />
-              <Text style={styles.curveDescription}>قوة اهتزاز بطاقة الحسم</Text>
+              <Text style={styles.subGroupLabel}>قوة اهتزاز بطاقة الحسم</Text>
               <View style={styles.choiceRow}>
                 {CONTRACT_HAPTICS_STRENGTHS.map((strength) => (
                   <Choice
@@ -405,28 +427,6 @@ export default function SettingsScreen() {
                   />
                 ))}
               </View>
-              <ToggleRow
-                label="المؤثرات الصوتية"
-                description="أصوات خفيفة للتوزيع ولعب الورق وحسم اللمّة."
-                value={settings.soundEnabled}
-                onChange={(soundEnabled) => updateSettings({ soundEnabled })}
-              />
-            </Section>
-
-            <Section title="صوت اللعبة">
-              <View style={styles.choiceRow}>
-                {SOUND_PROFILES.map((profile) => (
-                  <Choice
-                    key={profile.value}
-                    label={profile.label}
-                    active={settings.soundProfile === profile.value}
-                    onPress={() => updateSettings({ soundProfile: profile.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                يتحكم في شدة أصوات توزيع الأوراق ولعبها وحسم اللمّة، مع بقاء زر المؤثرات الصوتية هو مفتاح التشغيل العام.
-              </Text>
             </Section>
 
             <Section title="سرعة الحركات">
@@ -441,7 +441,7 @@ export default function SettingsScreen() {
                 ))}
               </View>
               <Text style={styles.curveDescription}>
-                تطبّق على توزيع الأوراق والسحب والرمي وجمع اللمّة. اختر السريعة لوتيرة أسرع أو الهادئة لمشاهدة التحركات بوضوح.
+                تطبّق على توزيع الأوراق والسحب والرمي وجمع اللطشة.
               </Text>
             </Section>
 
@@ -452,7 +452,7 @@ export default function SettingsScreen() {
                 value={settings.chatMuted}
                 onChange={(chatMuted) => updateSettings({ chatMuted })}
               />
-              <Text style={styles.curveDescription}>كثافة حوار الشخصيات</Text>
+              <Text style={styles.subGroupLabel}>كثافة حوار الشخصيات</Text>
               <View style={styles.choiceRow}>
                 {CHAT_DENSITIES.map((density) => (
                   <Choice
@@ -464,13 +464,13 @@ export default function SettingsScreen() {
                 ))}
               </View>
               <Text style={styles.curveDescription}>
-                «هادئ» للحظات الحاسمة فقط، «متوازن» لإيقاع طبيعي مريح، و«حيوي» لتعليقات وردود متبادلة أكثر داخل المجلس.
+                «هادئ» للحظات الحاسمة فقط، «متوازن» لإيقاع طبيعي مريح، و«حيوي» لتعليقات وردود أكثر داخل المجلس.
               </Text>
             </Section>
           </>
         )}
 
-        {/* تبويب 4: متقدم والنظام */}
+        {/* تبويب 4: النظام */}
         {activeTab === "advanced" && (
           <>
             <Section title="للاعبين المتقدمين">
@@ -493,8 +493,8 @@ export default function SettingsScreen() {
                 onChange={(showTranscriptButton) => updateSettings({ showTranscriptButton })}
               />
               <ToggleRow
-                label="إشعار تقدّم اللطش"
-                description="يعرض عبارة «تبدأ اللطش التالية تلقائيًا» داخل الطاولة بعد حسم اللمّة. أوقفه لتلخيص اللعب."
+                label="إشعار تقدّم اللطشة"
+                description="يعرض عبارة «تبدأ اللطشة التالية تلقائيًا» داخل الطاولة بعد حسم اللطشة. أوقفه لتلخيص اللعب."
                 value={settings.showTrickAdvanceNotice}
                 onChange={(showTrickAdvanceNotice) => updateSettings({ showTrickAdvanceNotice })}
               />
@@ -522,8 +522,23 @@ export default function SettingsScreen() {
   );
 }
 
-function SettingsSnapshot({ targetScore, timer }: { targetScore: number; timer: TurnTimerSeconds }) {
-  return <View style={styles.snapshotGrid}><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{targetScore}</Text><Text style={styles.snapshotLabel}>هدف الجولة</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>عشوائية</Text><Text style={styles.snapshotLabel}>البوتات</Text></View><View style={styles.snapshotItem}><Text style={styles.snapshotValue}>{timer === 0 ? "—" : `${timer}ث`}</Text><Text style={styles.snapshotLabel}>المؤقت</Text></View></View>;
+function SettingsSnapshot({ targetScore, aiLevel, timer }: { targetScore: number; aiLevel: AiLevel; timer: TurnTimerSeconds }) {
+  return (
+    <View style={styles.snapshotGrid}>
+      <View style={styles.snapshotItem}>
+        <Text style={styles.snapshotValue}>{targetScore}</Text>
+        <Text style={styles.snapshotLabel}>هدف المباراة</Text>
+      </View>
+      <View style={styles.snapshotItem}>
+        <Text style={styles.snapshotValue}>{aiLevel}</Text>
+        <Text style={styles.snapshotLabel}>مستوى الخصوم</Text>
+      </View>
+      <View style={styles.snapshotItem}>
+        <Text style={styles.snapshotValue}>{timer === 0 ? "معطّل" : `${timer} ث`}</Text>
+        <Text style={styles.snapshotLabel}>المؤقت</Text>
+      </View>
+    </View>
+  );
 }
 
 function restartForFontChange() {
@@ -694,15 +709,17 @@ function AvatarFramePicker({ selected, level, onSelect }: { selected: AvatarFram
 }
 
 function ToggleRow({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: (value: boolean) => void }) {
+  const webSwitchProps = Platform.OS === "web" ? ({ activeThumbColor: SWITCH_THUMB_COLOR } as Record<string, unknown>) : {};
   return (
     <View style={styles.toggleRow}>
-       <Switch
-         accessibilityLabel={label}
-         accessibilityHint={description}
-         value={value}
-         onValueChange={onChange}
-        trackColor={{ false: "#365A4C", true: "#D39F28" }}
+      <Switch
+        accessibilityLabel={label}
+        accessibilityHint={description}
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ false: "#2A4D3F", true: "#C99A2E" }}
         thumbColor={SWITCH_THUMB_COLOR}
+        {...webSwitchProps}
       />
       <View style={styles.toggleText}>
         <Text style={styles.toggleLabel}>{label}</Text>
@@ -828,99 +845,59 @@ function DiagnosticAction({ label, destructive = false, disabled = false, onPres
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 16,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
     backgroundColor: APP_COLORS.ink,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,248,231,0.08)",
   },
-  headerTopLine: { flexDirection: arabicRow(), alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 },
-  settingsAccent: { position: "absolute", width: 190, height: 190, borderRadius: 95, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.14)", right: -70, top: -90 },
-  localStatus: { minHeight: 30, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 9, borderRadius: 10, backgroundColor: "rgba(180,214,199,0.1)", borderWidth: 1, borderColor: "rgba(180,214,199,0.22)" },
-  localStatusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: APP_COLORS.mint },
-  localStatusText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
-  modeGrid: { flexDirection: arabicRow(), gap: 8, paddingVertical: 2, paddingHorizontal: 1 },
-  modeCard: { width: 124, minHeight: 76, padding: 8, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.05)", borderWidth: 1, borderColor: "rgba(255,248,231,0.12)" },
-  modeCardActive: { backgroundColor: "rgba(227,179,65,0.15)", borderColor: APP_COLORS.gold },
-  modeIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.13)" },
+  headerTopLine: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  settingsAccent: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.14)", right: -64, top: -86 },
+  localStatus: { minHeight: 28, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "rgba(180,214,199,0.1)", borderWidth: 1, borderColor: "rgba(180,214,199,0.22)" },
+  localStatusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#6EE7B7" },
+  localStatusText: { color: APP_COLORS.mint, fontSize: 10.5, fontWeight: "800", writingDirection: "rtl" },
+  modeGrid: { flexDirection: arabicRow(), gap: 6 },
+  modeCard: { flex: 1, minHeight: 58, paddingHorizontal: 4, paddingVertical: 7, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.05)", borderWidth: 1, borderColor: "rgba(255,248,231,0.11)" },
+  modeCardActive: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: APP_COLORS.gold },
+  modeIcon: { width: 26, height: 26, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.13)" },
   modeIconActive: { backgroundColor: APP_COLORS.gold },
-  modeLabel: { color: APP_COLORS.cream, fontSize: 10.5, lineHeight: 12, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 4 },
+  modeLabel: { color: APP_COLORS.cream, fontSize: 11, lineHeight: 14, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 4 },
   modeLabelActive: { color: APP_COLORS.goldPale },
-  modeActiveLine: { position: "absolute", bottom: 0, right: 8, left: 8, height: 2, borderRadius: 1, backgroundColor: APP_COLORS.gold },
-  title: { color: APP_COLORS.cream, fontSize: 29, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
-  subtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 19, textAlign: "right", marginTop: 3, marginBottom: 14, writingDirection: "rtl" },
-  tabBar: {
-    flexDirection: arabicRow(),
-    gap: 8,
-    paddingVertical: 2,
-  },
-  tabButton: {
-    flexDirection: arabicRow(),
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: 14,
-    backgroundColor: "rgba(22,98,74,0.75)",
-    borderWidth: 1,
-    borderColor: "rgba(255,248,231,0.14)",
-  },
-  tabButtonActive: {
-    backgroundColor: APP_COLORS.gold,
-    borderColor: APP_COLORS.gold,
-    shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  tabText: {
-    color: APP_COLORS.mintPale,
-    fontSize: 12,
-    fontWeight: "700",
-    writingDirection: "rtl",
-  },
-  tabTextActive: {
-    color: APP_COLORS.night,
-    fontWeight: "900",
-  },
-  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 },
-  workspaceHeader: { flexDirection: arabicRow(), alignItems: "flex-end", justifyContent: "space-between", marginBottom: 12 },
-  workspaceTitleWrap: { flexDirection: arabicRow(), alignItems: "center", gap: 10 },
-  workspaceKickerBar: { width: 4, height: 26, borderRadius: 2, backgroundColor: APP_COLORS.gold },
-  workspaceKicker: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
-  workspaceTitle: { color: APP_COLORS.cream, fontSize: 23, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl", marginTop: 2 },
-  workspaceHint: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl" },
-  snapshotGrid: { flexDirection: arabicRow(), gap: 8, marginBottom: 14 },
-  snapshotItem: { flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", borderRadius: 15, backgroundColor: "rgba(227,179,65,0.11)", borderWidth: 1, borderColor: "rgba(227,179,65,0.28)" },
-  snapshotValue: { color: APP_COLORS.goldPale, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  modeActiveLine: { position: "absolute", bottom: 0, right: 10, left: 10, height: 2.5, borderRadius: 2, backgroundColor: APP_COLORS.gold },
+  title: { color: APP_COLORS.cream, fontSize: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40 },
+  snapshotGrid: { flexDirection: arabicRow(), gap: 8, marginBottom: 4 },
+  snapshotItem: { flex: 1, minHeight: 58, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "rgba(227,179,65,0.1)", borderWidth: 1, borderColor: "rgba(227,179,65,0.26)" },
+  snapshotValue: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   snapshotLabel: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl", marginTop: 2 },
   pinnedPreviewWrap: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: APP_COLORS.ink,
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,248,231,0.08)",
   },
+  partnerSummaryTitle: { color: APP_COLORS.cream, fontSize: 14.5, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  subGroupLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", marginTop: 12, marginBottom: 8, writingDirection: "rtl" },
   section: { backgroundColor: APP_COLORS.pine, borderRadius: 20, padding: 16, marginTop: 14 },
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", fontFamily: APP_FONTS.bold, textAlign: "right", marginBottom: 13, writingDirection: "rtl" },
   choiceRow: { flexDirection: arabicRow(), gap: 8 },
   timerChoiceRow: { flexDirection: arabicRow(), gap: 7 },
-  choice: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", alignItems: "center", justifyContent: "center" },
+  choice: { flex: 1, minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", backgroundColor: "rgba(9,34,27,0.34)", alignItems: "center", justifyContent: "center" },
   choiceActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
-  choiceText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 12, writingDirection: "rtl" },
-  choiceTextActive: { color: APP_COLORS.night },
-   curveDescription: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },
+  choiceText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 12.5, writingDirection: "rtl" },
+  choiceTextActive: { color: APP_COLORS.night, fontWeight: "900" },
+  curveDescription: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 18, textAlign: "right", marginTop: 9, writingDirection: "rtl" },
   personaOptionTextActive: { color: APP_COLORS.night },
   pressed: { transform: [{ scale: 0.965 }], opacity: 0.82, elevation: 1, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
-  toggleRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "rgba(255,248,231,0.12)" },
+  toggleRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "rgba(255,248,231,0.1)" },
   toggleText: { flex: 1, alignItems: "flex-end" },
-  toggleLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "700", textAlign: "right", writingDirection: "rtl" },
-  toggleDescription: { color: APP_COLORS.mint, fontSize: 11, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
-  themePackGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "flex-start" },
-  themePackCard: { width: "47%", borderRadius: 14, padding: 10, borderWidth: 2, alignItems: "center", gap: 8 },
+  toggleLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  toggleDescription: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 17, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
+  themePackGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
+  themePackCard: { width: "48%", borderRadius: 14, padding: 10, borderWidth: 2, alignItems: "center", gap: 8 },
   themePackTable: { width: "100%", borderRadius: 22, borderWidth: 2, paddingVertical: 10, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-evenly" },
   themePackFaces: { flexDirection: "row", gap: 4 },
   themePackFace: { width: 16, height: 22, borderRadius: 3, borderWidth: 1, alignItems: "center", justifyContent: "center" },
@@ -929,13 +906,13 @@ const styles = StyleSheet.create({
   lockedOption: { opacity: 0.55 },
   lockText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", writingDirection: "rtl", textAlign: "center" },
   cosmeticGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8, justifyContent: "flex-start" },
-  cosmeticOption: { width: "30%", minHeight: 96, borderRadius: 12, padding: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", gap: 6 },
+  cosmeticOption: { width: "30.5%", minHeight: 92, borderRadius: 12, padding: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", gap: 6 },
   cosmeticOptionActive: { borderColor: APP_COLORS.gold },
-  cosmeticLabel: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
+  cosmeticLabel: { color: APP_COLORS.mintPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
   framePreview: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: "rgba(180,214,199,0.3)", backgroundColor: APP_COLORS.deepGreen },
-  note: { backgroundColor: "rgba(227,179,65,0.13)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", borderRadius: 18, padding: 15, marginTop: 16 },
-  noteTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
-  noteText: { color: APP_COLORS.mintPale, fontSize: 13, lineHeight: 20, textAlign: "right", marginTop: 5, writingDirection: "rtl" },
+  note: { backgroundColor: "rgba(227,179,65,0.12)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)", borderRadius: 18, padding: 15, marginTop: 14 },
+  noteTitle: { color: APP_COLORS.goldPale, fontSize: 14.5, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  noteText: { color: APP_COLORS.mintPale, fontSize: 12.5, lineHeight: 19, textAlign: "right", marginTop: 5, writingDirection: "rtl" },
 });
 
 const diagnosticStyles = StyleSheet.create({

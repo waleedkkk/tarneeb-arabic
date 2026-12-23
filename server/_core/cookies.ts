@@ -2,6 +2,17 @@ import type { CookieOptions, Request } from "express";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
+const PUBLIC_SUFFIX_HOSTS = new Set([
+  "duckdns.org",
+  "github.io",
+  "netlify.app",
+  "vercel.app",
+  "pages.dev",
+  "onrender.com",
+  "fly.dev",
+  "herokuapp.com",
+]);
+
 function isIpAddress(host: string) {
   // Basic IPv4 check and IPv6 presence detection.
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
@@ -16,29 +27,29 @@ function isSecureRequest(req: Request) {
 /**
  * Extract parent domain for cookie sharing across subdomains.
  * e.g., "3000-xxx.manuspre.computer" -> ".manuspre.computer"
- * This allows cookies set by 3000-xxx to be read by 8081-xxx
+ * Skips localhost, IPs, and public-suffix domains (e.g., duckdns.org) where
+ * setting a parent domain causes browsers to silently reject the cookie.
  */
 function getParentDomain(hostname?: string): string | undefined {
   if (!hostname || typeof hostname !== "string") {
     return undefined;
   }
-  // Don't set domain for localhost or IP addresses
-  if (LOCAL_HOSTS.has(hostname) || isIpAddress(hostname)) {
+  const normalized = hostname.trim().toLowerCase();
+  if (LOCAL_HOSTS.has(normalized) || isIpAddress(normalized)) {
     return undefined;
   }
 
-  // Split hostname into parts
-  const parts = hostname.split(".");
-
-  // Need at least 3 parts for a subdomain (e.g., "3000-xxx.manuspre.computer")
-  // For "manuspre.computer", we can't set a parent domain
+  const parts = normalized.split(".");
   if (parts.length < 3) {
     return undefined;
   }
 
-  // Return parent domain with leading dot (e.g., ".manuspre.computer")
-  // This allows cookie to be shared across all subdomains
-  return "." + parts.slice(-2).join(".");
+  const parent = parts.slice(-2).join(".");
+  if (PUBLIC_SUFFIX_HOSTS.has(parent)) {
+    return undefined;
+  }
+
+  return "." + parent;
 }
 
 export function getSessionCookieOptions(
@@ -46,12 +57,13 @@ export function getSessionCookieOptions(
 ): Pick<CookieOptions, "domain" | "httpOnly" | "path" | "sameSite" | "secure"> {
   const hostname = req.hostname;
   const domain = getParentDomain(hostname);
+  const secure = isSecureRequest(req);
 
   return {
     domain,
     httpOnly: true,
     path: "/",
-    sameSite: "none",
-    secure: isSecureRequest(req),
+    sameSite: domain && secure ? "none" : "lax",
+    secure,
   };
 }

@@ -349,14 +349,21 @@ describe("أسلاك الحساب: سكيمة وراوتر وواجهة", () => 
     expect(routers).toContain("protectedProcedure");
   });
 
-  it("قسم حسابي بالإعدادات: دخول وخروج وبروفايل وشريك", () => {
+  it("قسم حسابي: عضوية كاملة (تسجيل/دخول/خروج) وبروفايل وشريك موحّد", () => {
     const account = source("app/(tabs)/account.tsx");
     const management = source("components/account/account-management-section.tsx");
+    const authSheet = source("components/account/membership-auth-sheet.tsx");
     const profile = source("components/account/profile-editor-sheet.tsx");
     expect(account).toContain("ProfileHero");
+    expect(account).toContain("MembershipCard");
+    expect(account).toContain("MembershipAuthSheet");
     expect(account).toContain("AccountManagementSection");
-    expect(management).toContain("تسجيل الدخول");
-    expect(management).toContain("تسجيل الخروج");
+    expect(account).toContain("إنشاء حساب");
+    expect(account).toContain("تسجيل الدخول");
+    expect(account).toContain("تسجيل الخروج");
+    expect(authSheet).toContain("اختر مقدمة الدولة");
+    expect(authSheet).toContain("detectDeviceCountryIso");
+    expect(authSheet).toContain("WEB_MODAL_SHEET_FRAME");
     expect(profile).toContain("حفظ البروفايل");
     expect(management).toContain("إنشاء شريك مخصص");
     expect(management).toContain("persona.tendency");

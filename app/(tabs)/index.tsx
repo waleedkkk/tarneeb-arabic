@@ -341,7 +341,161 @@ function MatchActions() {
     game.exitMatch();
   };
 
-  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="خيارات المباراة" hitSlop={8} activeOpacity={0.82} onPress={() => setVisible(true)} style={styles.matchActionsButton}><Text style={styles.matchActionsButtonText}>⋮</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={close}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق خيارات المباراة" style={styles.gameMenuBackdrop} onPress={() => confirmation ? setConfirmation(null) : close()} />{confirmation ? <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>{isRestartConfirmation ? "إعادة بدء المباراة؟" : "العودة للرئيسية؟"}</Text><Text style={styles.gameMenuDescription}>{isRestartConfirmation ? (isRoomMatch ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر." : "سيجري توزيع أوراق جديدة وستعود نقاط الفريقين إلى الصفر.") : (isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة.")}</Text><View style={styles.confirmationButtons}><TouchableOpacity activeOpacity={0.82} onPress={() => setConfirmation(null)} style={styles.confirmationCancel}><Text style={styles.confirmationCancelText}>إلغاء</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={isRestartConfirmation ? restart : exit} style={styles.confirmationDestructive}><Text style={styles.confirmationDestructiveText}>{isRestartConfirmation ? "إعادة البدء" : "إنهاء المباراة"}</Text></TouchableOpacity></View></View> : <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>خيارات المباراة</Text><Text style={styles.gameMenuDescription}>تحكم في المباراة الحالية من دون مغادرة الطاولة.</Text>{canRestart ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة بدء المباراة" activeOpacity={0.82} onPress={() => setConfirmation("restart")} style={[styles.matchAction, styles.matchActionRestart]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>توزيع جديد وتصفير النقاط</Text></View></TouchableOpacity> : <View style={[styles.matchAction, styles.matchActionDisabled]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>↻</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إعادة بدء المباراة</Text><Text style={styles.matchActionSubtitle}>متاح للمضيف فقط</Text></View></View>}<TouchableOpacity accessibilityRole="button" accessibilityLabel="إنهاء المباراة والعودة للرئيسية" activeOpacity={0.82} onPress={() => setConfirmation("exit")} style={[styles.matchAction, styles.matchActionExit]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>⌂</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>إنهاء المباراة</Text><Text style={styles.matchActionSubtitle}>العودة إلى الشاشة الرئيسية</Text></View></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="الإعدادات" activeOpacity={0.82} onPress={() => { close(); router.push("/settings"); }} style={[styles.matchAction]}><View style={styles.matchActionIcon}><Text style={styles.matchActionIconText}>⚙</Text></View><View style={styles.matchActionContent}><Text style={styles.matchActionTitle}>الإعدادات</Text><Text style={styles.matchActionSubtitle}>أحجام الرموز والمظهر والطاولة</Text></View></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={close} style={styles.gameMenuCancel}><Text style={styles.gameMenuCancelText}>إلغاء</Text></TouchableOpacity></View>}</View></Modal></>;
+  const soundEnabled = game.settings.soundEnabled;
+
+  return (
+    <>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="خيارات المباراة"
+        hitSlop={8}
+        activeOpacity={0.82}
+        onPress={() => setVisible(true)}
+        style={styles.matchActionsButton}
+      >
+        <Text style={styles.matchActionsButtonText}>⋮</Text>
+      </TouchableOpacity>
+      <Modal transparent visible={visible} animationType="fade" onRequestClose={close}>
+        <View style={styles.gameMenuModal}>
+          <Pressable
+            accessibilityLabel="إغلاق خيارات المباراة"
+            style={styles.gameMenuBackdrop}
+            onPress={() => (confirmation ? setConfirmation(null) : close())}
+          />
+          {confirmation ? (
+            <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
+              <View style={styles.gameMenuHandle} />
+              <Text style={styles.gameMenuTitle}>
+                {isRestartConfirmation ? "بدء مباراة جديدة؟" : "إنهاء المباراة؟"}
+              </Text>
+              <Text style={styles.gameMenuDescription}>
+                {isRestartConfirmation
+                  ? isRoomMatch
+                    ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر."
+                    : "سيجري توزيع أوراق جديدة وستعود نقاط الفريقين إلى الصفر."
+                  : isRoomMatch
+                    ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز."
+                    : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}
+              </Text>
+              <View style={styles.confirmationButtons}>
+                <TouchableOpacity activeOpacity={0.82} onPress={() => setConfirmation(null)} style={styles.confirmationCancel}>
+                  <Text style={styles.confirmationCancelText}>تراجع</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  onPress={isRestartConfirmation ? restart : exit}
+                  style={[styles.confirmationDestructive, isRestartConfirmation && styles.confirmationRestart]}
+                >
+                  <Text style={[styles.confirmationDestructiveText, isRestartConfirmation && styles.confirmationRestartText]}>
+                    {isRestartConfirmation ? "مباراة جديدة" : "إنهاء المباراة"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
+              <View style={styles.gameMenuHandle} />
+              <Text style={styles.gameMenuTitle}>خيارات المباراة</Text>
+              <Text style={styles.gameMenuDescription}>تحكم سريع في جلستك دون مغادرة الطاولة.</Text>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={soundEnabled ? "كتم أصوات اللعبة" : "تشغيل أصوات اللعبة"}
+                activeOpacity={0.82}
+                onPress={() => game.updateSettings({ soundEnabled: !soundEnabled })}
+                style={[styles.matchAction, styles.matchActionDefault]}
+              >
+                <View style={[styles.matchActionIcon, styles.matchActionIconGold]}>
+                  <Text style={styles.matchActionIconText}>{soundEnabled ? "🔊" : "🔇"}</Text>
+                </View>
+                <View style={styles.matchActionContent}>
+                  <Text style={styles.matchActionTitle}>أصوات اللعبة</Text>
+                  <Text style={styles.matchActionSubtitle}>{soundEnabled ? "مفعّلة الآن — اضغط للكتم" : "مكتومة الآن — اضغط للتشغيل"}</Text>
+                </View>
+                <View style={[styles.menuStatusPill, soundEnabled && styles.menuStatusPillOn]}>
+                  <Text style={[styles.menuStatusPillText, soundEnabled && styles.menuStatusPillTextOn]}>
+                    {soundEnabled ? "مفعّل" : "مكتوم"}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="الإعدادات"
+                activeOpacity={0.82}
+                onPress={() => {
+                  close();
+                  router.push("/settings");
+                }}
+                style={[styles.matchAction, styles.matchActionDefault]}
+              >
+                <View style={[styles.matchActionIcon, styles.matchActionIconGold]}>
+                  <Text style={styles.matchActionIconText}>⚙</Text>
+                </View>
+                <View style={styles.matchActionContent}>
+                  <Text style={styles.matchActionTitle}>الإعدادات</Text>
+                  <Text style={styles.matchActionSubtitle}>أحجام الرموز والمظهر والطاولة</Text>
+                </View>
+                <Text style={styles.matchActionChevron}>‹</Text>
+              </TouchableOpacity>
+
+              <View style={styles.gameMenuDivider} />
+
+              {canRestart ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="مباراة جديدة"
+                  activeOpacity={0.82}
+                  onPress={() => setConfirmation("restart")}
+                  style={[styles.matchAction, styles.matchActionRestart]}
+                >
+                  <View style={[styles.matchActionIcon, styles.matchActionIconRestart]}>
+                    <Text style={styles.matchActionIconText}>↻</Text>
+                  </View>
+                  <View style={styles.matchActionContent}>
+                    <Text style={styles.matchActionTitle}>مباراة جديدة</Text>
+                    <Text style={styles.matchActionSubtitle}>توزيع جديد وتصفير النقاط</Text>
+                  </View>
+                  <Text style={styles.matchActionChevron}>‹</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={[styles.matchAction, styles.matchActionDisabled]}>
+                  <View style={styles.matchActionIcon}>
+                    <Text style={styles.matchActionIconText}>↻</Text>
+                  </View>
+                  <View style={styles.matchActionContent}>
+                    <Text style={styles.matchActionTitle}>مباراة جديدة</Text>
+                    <Text style={styles.matchActionSubtitle}>متاح للمضيف فقط</Text>
+                  </View>
+                </View>
+              )}
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="إنهاء المباراة والعودة للرئيسية"
+                activeOpacity={0.82}
+                onPress={() => setConfirmation("exit")}
+                style={[styles.matchAction, styles.matchActionExit]}
+              >
+                <View style={[styles.matchActionIcon, styles.matchActionIconExit]}>
+                  <Text style={[styles.matchActionIconText, styles.matchActionIconTextExit]}>⌂</Text>
+                </View>
+                <View style={styles.matchActionContent}>
+                  <Text style={[styles.matchActionTitle, styles.matchActionTitleExit]}>إنهاء المباراة</Text>
+                  <Text style={styles.matchActionSubtitle}>العودة إلى الشاشة الرئيسية</Text>
+                </View>
+                <Text style={[styles.matchActionChevron, styles.matchActionTitleExit]}>‹</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity activeOpacity={0.82} onPress={close} style={styles.gameMenuCancel}>
+                <Text style={styles.gameMenuCancelText}>متابعة اللعب</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </Modal>
+    </>
+  );
 }
 
 function MatchLogButton({ compact = false }: { compact?: boolean }) {
@@ -490,6 +644,7 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
     matchWinner,
   });
   const [exitConfirmationVisible, setExitConfirmationVisible] = useState(false);
+  const [restartConfirmationVisible, setRestartConfirmationVisible] = useState(false);
   const isRoomMatch = state.matchMode === "localRoom";
   const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
   const canRestart = !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
@@ -524,10 +679,15 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   }));
 
   const restart = () => {
+    setRestartConfirmationVisible(false);
     if (rtcIsRoomMatch) rtc.startRtcMatch();
     else if (isRoomMatch) room.startRoomMatch();
     else if (activeStage) game.startCampaignMatch(activeStage.id);
     else game.startMatch();
+  };
+  const handleNewMatchPress = () => {
+    if (matchWinner) restart();
+    else setRestartConfirmationVisible(true);
   };
   const exit = () => {
     setExitConfirmationVisible(false);
@@ -543,7 +703,10 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   };
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
-      <ScrollView style={styles.formScroll} contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>
+      <ScrollView
+        style={styles.formScroll}
+        contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}
+      >
         {activeStage && (
           <View style={styles.campaignStagePill}>
             <Text style={styles.campaignStagePillText}>
@@ -551,29 +714,35 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
             </Text>
           </View>
         )}
-        <Text style={styles.kicker}>نهاية الجولة {state.round}</Text>
-        <Animated.View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose, badgeAnimStyle]}>
-          {isMatchVictory && (
-            <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
-          )}
-          <Text style={styles.resultBadgeIcon}>{outcome.badge}</Text>
-          <Text style={[styles.resultBadgeLabel, outcome.isWin ? styles.resultBadgeLabelWin : styles.resultBadgeLabelLose]}>{outcome.badgeText}</Text>
-          {isMatchVictory && (
-            <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
-          )}
-        </Animated.View>
+
+        <View style={styles.resultTopRow}>
+          <Text style={styles.kicker}>نهاية الجولة {state.round}</Text>
+          <Animated.View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose, badgeAnimStyle]}>
+            {isMatchVictory && (
+              <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
+            )}
+            <Text style={styles.resultBadgeIcon}>{outcome.badge}</Text>
+            <Text style={[styles.resultBadgeLabel, outcome.isWin ? styles.resultBadgeLabelWin : styles.resultBadgeLabelLose]}>{outcome.badgeText}</Text>
+            {isMatchVictory && (
+              <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
+            )}
+          </Animated.View>
+        </View>
+
         <Text style={styles.pageTitle}>{outcome.title}</Text>
         <Text style={styles.pageSubtitle}>{outcome.subtitle}</Text>
+
         <View
           style={styles.roundContractRecap}
           accessible
           accessibilityRole="text"
-          accessibilityLabel={`${contractLead} ${summary.bid}${trumpSpoken}، اللطوش ${summary.roundTricks[0]} مقابل ${summary.roundTricks[1]}`}
+          accessibilityLabel={`${contractLead} ${summary.bid}${trumpSpoken}، اللطوش لفريقك ${summary.roundTricks[0]} مقابل ${summary.roundTricks[1]} للخصم`}
         >
           <Text style={styles.roundContractRecapText}>
-            {contractLead} {summary.bid}{trumpDisplay} · اللطوش {summary.roundTricks[0]}–{summary.roundTricks[1]}
+            {contractLead} {summary.bid}{trumpDisplay} · لطوشك {summary.roundTricks[0]} · الخصم {summary.roundTricks[1]}
           </Text>
         </View>
+
         {matchWinner && campaignOutcome && (
           <View style={[styles.campaignOutcomeCard, campaignOutcome.won && styles.campaignOutcomeCardWin]}>
             <Text style={styles.campaignStarsDisplay}>
@@ -593,6 +762,7 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
             )}
           </View>
         )}
+
         <View style={[styles.finalScore, outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose]}>
           <ScoreBlock
             label="فريقك"
@@ -612,7 +782,9 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
             accent="opponent"
           />
         </View>
+
         <View style={styles.roundLogRow}><MatchLogButton /></View>
+
         {matchWinner && activeStage && campaignOutcome?.won && nextStage && (
           <View style={styles.campaignNextRow}>
             <PrimaryButton label={`المرحلة التالية: ${nextStage.title}`} onPress={() => game.startCampaignMatch(nextStage.id)} large />
@@ -629,14 +801,94 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
             <Text style={styles.campaignMapButtonText}>خريطة رحلة المجلس</Text>
           </TouchableOpacity>
         )}
-        {!matchWinner && (isRoomMatch && (rtcIsRoomMatch ? rtc.role !== "host" : room.role !== "host") ? <Text style={styles.collectionWait}>بانتظار المضيف للمتابعة</Text> : <PrimaryButton label="الجولة التالية" onPress={rtcIsRoomMatch ? rtc.requestNextRound : isRoomMatch ? room.requestNextRound : game.nextRound} />)}
+
+        {matchWinner ? (
+          canRestart ? (
+            <PrimaryButton label={activeStage ? "إعادة هذه المرحلة" : "مباراة جديدة"} onPress={restart} />
+          ) : (
+            <Text style={styles.collectionWait}>بانتظار المضيف لبدء مباراة جديدة</Text>
+          )
+        ) : isRoomMatch && (rtcIsRoomMatch ? rtc.role !== "host" : room.role !== "host") ? (
+          <Text style={styles.collectionWait}>بانتظار المضيف للمتابعة</Text>
+        ) : (
+          <PrimaryButton label="الجولة التالية" onPress={rtcIsRoomMatch ? rtc.requestNextRound : isRoomMatch ? room.requestNextRound : game.nextRound} />
+        )}
+
         <View style={styles.roundShortcutRow}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="إعادة اللعب مباشرة" activeOpacity={0.82} disabled={!canRestart} onPress={restart} style={[styles.roundShortcut, styles.roundShortcutReplay, !canRestart && styles.roundShortcutDisabled]}><Text style={styles.roundShortcutIcon}>↻</Text><View><Text style={styles.roundShortcutTitle}>إعادة اللعب</Text><Text style={styles.roundShortcutHint}>{canRestart ? (activeStage ? "إعادة هذه المرحلة" : "مباراة جديدة فورًا") : "للمضيف فقط"}</Text></View></TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="خروج سريع من المباراة" activeOpacity={0.82} onPress={() => setExitConfirmationVisible(true)} style={[styles.roundShortcut, styles.roundShortcutExit]}><Text style={styles.roundShortcutIcon}>⌂</Text><View><Text style={styles.roundShortcutTitle}>خروج سريع</Text><Text style={styles.roundShortcutHint}>العودة للرئيسية</Text></View></TouchableOpacity>
+          {!matchWinner && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="بدء مباراة جديدة"
+              activeOpacity={0.82}
+              disabled={!canRestart}
+              onPress={handleNewMatchPress}
+              style={[styles.roundShortcut, styles.roundShortcutReplay, !canRestart && styles.roundShortcutDisabled]}
+            >
+              <Text style={styles.roundShortcutIcon}>↻</Text>
+              <Text style={styles.roundShortcutTitle} numberOfLines={1}>
+                {activeStage ? "إعادة المرحلة" : "مباراة جديدة"}
+              </Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="خروج سريع من المباراة"
+            activeOpacity={0.82}
+            onPress={() => (matchWinner ? exit() : setExitConfirmationVisible(true))}
+            style={[styles.roundShortcut, styles.roundShortcutExit]}
+          >
+            <Text style={styles.roundShortcutIcon}>⌂</Text>
+            <Text style={styles.roundShortcutTitle} numberOfLines={1}>خروج سريع</Text>
+          </TouchableOpacity>
         </View>
         <DevTranscriptGate />
       </ScrollView>
-      <Modal transparent visible={exitConfirmationVisible} animationType="fade" onRequestClose={() => setExitConfirmationVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} /><View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}><View style={styles.gameMenuHandle} /><Text style={styles.gameMenuTitle}>إنهاء المباراة؟</Text><Text style={styles.gameMenuDescription}>{isRoomMatch ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز." : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}</Text><View style={styles.confirmationButtons}><TouchableOpacity activeOpacity={0.82} onPress={() => setExitConfirmationVisible(false)} style={styles.confirmationCancel}><Text style={styles.confirmationCancelText}>إلغاء</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} onPress={exit} style={styles.confirmationDestructive}><Text style={styles.confirmationDestructiveText}>إنهاء المباراة</Text></TouchableOpacity></View></View></View></Modal>
+
+      <Modal transparent visible={restartConfirmationVisible} animationType="fade" onRequestClose={() => setRestartConfirmationVisible(false)}>
+        <View style={styles.gameMenuModal}>
+          <Pressable accessibilityLabel="تراجع عن بدء مباراة جديدة" style={styles.gameMenuBackdrop} onPress={() => setRestartConfirmationVisible(false)} />
+          <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
+            <View style={styles.gameMenuHandle} />
+            <Text style={styles.gameMenuTitle}>بدء مباراة جديدة؟</Text>
+            <Text style={styles.gameMenuDescription}>
+              {isRoomMatch
+                ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر."
+                : "ستُصفّر نقاط المباراة الحالية وتبدأ من الجولة الأولى."}
+            </Text>
+            <View style={styles.confirmationButtons}>
+              <TouchableOpacity activeOpacity={0.82} onPress={() => setRestartConfirmationVisible(false)} style={styles.confirmationCancel}>
+                <Text style={styles.confirmationCancelText}>تراجع</Text>
+              </TouchableOpacity>
+              <TouchableOpacity activeOpacity={0.82} onPress={restart} style={[styles.confirmationDestructive, styles.confirmationRestart]}>
+                <Text style={[styles.confirmationDestructiveText, styles.confirmationRestartText]}>مباراة جديدة</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal transparent visible={exitConfirmationVisible} animationType="fade" onRequestClose={() => setExitConfirmationVisible(false)}>
+        <View style={styles.gameMenuModal}>
+          <Pressable accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} />
+          <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
+            <View style={styles.gameMenuHandle} />
+            <Text style={styles.gameMenuTitle}>إنهاء المباراة؟</Text>
+            <Text style={styles.gameMenuDescription}>
+              {isRoomMatch
+                ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز."
+                : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}
+            </Text>
+            <View style={styles.confirmationButtons}>
+              <TouchableOpacity activeOpacity={0.82} onPress={() => setExitConfirmationVisible(false)} style={styles.confirmationCancel}>
+                <Text style={styles.confirmationCancelText}>تراجع</Text>
+              </TouchableOpacity>
+              <TouchableOpacity activeOpacity={0.82} onPress={exit} style={styles.confirmationDestructive}>
+                <Text style={styles.confirmationDestructiveText}>إنهاء المباراة</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <LevelUpModal />
     </SafeAreaView>
   );
@@ -810,52 +1062,53 @@ const styles = StyleSheet.create({
   infoDone: { minHeight: 44, borderRadius: 13, backgroundColor: APP_COLORS.ink, marginTop: 16, alignItems: "center", justifyContent: "center" },
   infoDoneText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   centerPage: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  kicker: { color: APP_COLORS.gold, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
+  resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, paddingTop: 14 },
+  resultTopRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 10 },
+  kicker: { color: APP_COLORS.gold, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   trumpBidKicker: { color: APP_COLORS.gold, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
-  pageTitle: { color: APP_COLORS.cream, fontSize: 31, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 10, textAlign: "center", writingDirection: "rtl" },
-  pageSubtitle: { color: APP_COLORS.mint, fontSize: 15, lineHeight: 23, textAlign: "center", marginTop: 8, writingDirection: "rtl" },
-  finalScore: { flexDirection: arabicRow(), alignItems: "center", gap: 14, width: "100%", maxWidth: 340, minWidth: 270, backgroundColor: "rgba(255,248,231,0.1)", borderRadius: 24, padding: 18, marginVertical: 22 },
+  pageTitle: { color: APP_COLORS.cream, fontSize: 23, lineHeight: 31, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 10, textAlign: "center", writingDirection: "rtl" },
+  pageSubtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 5, maxWidth: 320, writingDirection: "rtl" },
+  finalScore: { flexDirection: arabicRow(), alignItems: "center", gap: 14, width: "100%", maxWidth: 340, minWidth: 270, backgroundColor: "rgba(255,248,231,0.1)", borderRadius: 22, padding: 14, marginTop: 14, marginBottom: 12 },
   finalScoreWin: { backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 2, borderColor: "rgba(227,179,65,0.75)" },
   finalScoreLose: { backgroundColor: "rgba(211,47,47,0.10)", borderWidth: 2, borderColor: "rgba(211,47,47,0.45)" },
-  resultBadge: { flexDirection: arabicRow(), alignItems: "center", gap: 8, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 18, marginTop: 14, borderWidth: 1.5 },
+  resultBadge: { flexDirection: arabicRow(), alignItems: "center", gap: 6, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 13, borderWidth: 1.5 },
   resultBadgeWin: { backgroundColor: "rgba(227,179,65,0.20)", borderColor: APP_COLORS.gold },
   resultBadgeLose: { backgroundColor: "rgba(211,47,47,0.14)", borderColor: "rgba(211,47,47,0.6)" },
-  resultBadgeFlare: { color: APP_COLORS.goldBright, fontSize: 16, fontWeight: "900" },
-  resultBadgeIcon: { fontSize: 22 },
-  resultBadgeLabel: { fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
+  resultBadgeFlare: { color: APP_COLORS.goldBright, fontSize: 14, fontWeight: "900" },
+  resultBadgeIcon: { fontSize: 16 },
+  resultBadgeLabel: { fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
   resultBadgeLabelWin: { color: APP_COLORS.goldPale },
   resultBadgeLabelLose: { color: APP_COLORS.dangerSoft },
-  roundContractRecap: { marginTop: 12, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)" },
-  roundContractRecapText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", textAlign: "center", writingDirection: "rtl" },
+  roundContractRecap: { marginTop: 10, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)" },
+  roundContractRecapText: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "800", textAlign: "center", writingDirection: "rtl" },
   scoreBlock: { flex: 1, alignItems: "center" },
   scoreBlockLabel: { color: APP_COLORS.mint, fontSize: 13, writingDirection: "rtl" },
-  scoreBlockValue: { color: APP_COLORS.cream, fontSize: 39, fontWeight: "900", marginTop: 2 },
-  scoreChange: { color: "#6EE7B7", fontSize: 14, fontWeight: "800" },
+  scoreBlockValue: { color: APP_COLORS.cream, fontSize: 34, fontWeight: "900", marginTop: 1 },
+  scoreChange: { color: "#6EE7B7", fontSize: 13.5, fontWeight: "800" },
   hiddenChange: { opacity: 0 },
   negativeChange: { color: APP_COLORS.dangerSoft },
-  roundProgressTrack: { width: "100%", height: 7, borderRadius: 999, marginTop: 8, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", flexDirection: arabicRow() },
+  roundProgressTrack: { width: "100%", height: 7, borderRadius: 999, marginTop: 6, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", flexDirection: arabicRow() },
   roundProgressFill: { height: "100%", borderRadius: 999 },
   roundProgressFillSelf: { backgroundColor: APP_COLORS.gold },
   roundProgressFillOpponent: { backgroundColor: APP_COLORS.mint },
-  roundProgressMeta: { color: APP_COLORS.mintPale, fontSize: 11, fontWeight: "800", marginTop: 5, writingDirection: "ltr" },
-  scoreDivider: { width: 1, height: 92, backgroundColor: "rgba(255,248,231,0.2)" },
+  roundProgressMeta: { color: APP_COLORS.mintPale, fontSize: 11, fontWeight: "800", marginTop: 4, writingDirection: "ltr" },
+  scoreDivider: { width: 1, height: 78, backgroundColor: "rgba(255,248,231,0.2)" },
   exitButton: { padding: 12, marginTop: 12 },
   exitText: { color: APP_COLORS.mint, fontSize: 14, writingDirection: "rtl" },
-  collectionWait: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", marginBottom: 18, writingDirection: "rtl" },
+  collectionWait: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", marginBottom: 14, writingDirection: "rtl" },
   localMatchButton: { width: "100%", marginTop: 12, minHeight: 58, borderRadius: 17, borderWidth: 1, borderColor: "rgba(227,179,65,0.8)", backgroundColor: "rgba(255,248,231,0.08)", alignItems: "center", justifyContent: "center" },
   secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 10 },
   secondaryActionCard: { flex: 1, width: undefined, marginTop: 0, paddingHorizontal: 8 },
   campaignButton: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: APP_COLORS.gold },
-  campaignStagePill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 10 },
+  campaignStagePill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 8 },
   campaignStagePillText: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl", textAlign: "center" },
-  campaignOutcomeCard: { width: "100%", maxWidth: 340, borderRadius: 18, padding: 14, marginTop: 14, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", alignItems: "center", gap: 6 },
+  campaignOutcomeCard: { width: "100%", maxWidth: 340, borderRadius: 18, padding: 12, marginTop: 10, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", alignItems: "center", gap: 5 },
   campaignOutcomeCardWin: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.65)" },
-  campaignStarsDisplay: { color: APP_COLORS.gold, fontSize: 28, letterSpacing: 4, fontWeight: "900" },
-  campaignOutcomeTitle: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
-  campaignXpBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
-  campaignNextRow: { width: "100%", maxWidth: 360, marginBottom: 10 },
-  campaignMapButton: { minHeight: 42, paddingHorizontal: 18, borderRadius: 13, borderWidth: 1, borderColor: "rgba(227,179,65,0.6)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 6 },
+  campaignStarsDisplay: { color: APP_COLORS.gold, fontSize: 26, letterSpacing: 4, fontWeight: "900" },
+  campaignOutcomeTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
+  campaignXpBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 3, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
+  campaignNextRow: { width: "100%", maxWidth: 360, marginBottom: 8 },
+  campaignMapButton: { minHeight: 40, paddingHorizontal: 18, borderRadius: 13, borderWidth: 1, borderColor: "rgba(227,179,65,0.6)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 6 },
   campaignMapButtonText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
   dailyPuzzleBanner: { width: "100%", maxWidth: 332, minHeight: 48, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, backgroundColor: "rgba(227,179,65,0.11)", borderWidth: 1, borderColor: "rgba(227,179,65,0.42)" },
   dailyPuzzleBannerSolved: { backgroundColor: "rgba(16,185,129,0.12)", borderColor: "rgba(52,211,153,0.48)" },
@@ -869,47 +1122,61 @@ const styles = StyleSheet.create({
   localMatchButtonHint: { color: APP_COLORS.mint, fontSize: 11, marginTop: 3, writingDirection: "rtl" },
   connectionKicker: { color: APP_COLORS.gold, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
   connectionMessage: { color: APP_COLORS.mint, fontSize: 15, lineHeight: 23, textAlign: "center", marginTop: 10, marginBottom: 30, writingDirection: "rtl", maxWidth: 280 },
-  roundShortcutRow: { flexDirection: arabicRow(), gap: 10, width: "100%", maxWidth: 360, marginTop: 14 },
-  roundShortcut: { flex: 1, minHeight: 70, borderRadius: 17, padding: 11, flexDirection: arabicRow(), alignItems: "center", justifyContent: "flex-start", gap: 8, borderWidth: 1 },
-  roundShortcutReplay: { backgroundColor: "rgba(227,179,65,0.18)", borderColor: "rgba(227,179,65,0.7)" },
-  roundShortcutExit: { backgroundColor: "rgba(255,248,231,0.08)", borderColor: "rgba(255,248,231,0.32)" },
+  roundShortcutRow: { flexDirection: arabicRow(), gap: 10, width: "100%", maxWidth: 340, marginTop: 10 },
+  roundShortcut: { flex: 1, minHeight: 46, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 9, flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 7, borderWidth: 1 },
+  roundShortcutReplay: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: "rgba(227,179,65,0.58)" },
+  roundShortcutExit: { backgroundColor: "rgba(255,248,231,0.08)", borderColor: "rgba(255,248,231,0.28)" },
   roundShortcutDisabled: { opacity: 0.5 },
-  roundShortcutIcon: { color: APP_COLORS.goldPale, fontSize: 25, fontWeight: "900", lineHeight: 28 },
-  roundShortcutTitle: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
-  roundShortcutHint: { color: APP_COLORS.mint, fontSize: 10, marginTop: 3, writingDirection: "rtl" },
+  roundShortcutIcon: { color: APP_COLORS.goldPale, fontSize: 17, fontWeight: "900", lineHeight: 20 },
+  roundShortcutTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", writingDirection: "rtl" },
+  roundShortcutHint: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, writingDirection: "rtl" },
   matchActionsButton: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,248,231,0.3)", backgroundColor: "rgba(255,248,231,0.12)", alignItems: "center", justifyContent: "center" },
   matchActionsButtonPressed: { transform: [{ scale: 0.94 }], opacity: 0.74 },
   matchActionsButtonText: { color: APP_COLORS.cream, fontSize: 24, fontWeight: "900", lineHeight: 24, marginTop: -5 },
   tableActionRow: { flexDirection: arabicRow(), alignItems: "center", gap: 5 },
   headerActionRow: { flexDirection: arabicRow(), alignItems: "center", gap: 8 },
-  roundLogRow: { alignSelf: "stretch", alignItems: "center", marginTop: 16, marginBottom: 14 },
-  matchLogButton: { minHeight: 42, paddingHorizontal: 15, borderRadius: 13, borderWidth: 1, borderColor: "rgba(227,179,65,0.65)", backgroundColor: "rgba(255,248,231,0.12)", alignItems: "center", justifyContent: "center" },
+  roundLogRow: { alignSelf: "stretch", alignItems: "center", marginTop: 2, marginBottom: 12 },
+  matchLogButton: { minHeight: 40, paddingHorizontal: 15, borderRadius: 13, borderWidth: 1, borderColor: "rgba(227,179,65,0.65)", backgroundColor: "rgba(255,248,231,0.12)", alignItems: "center", justifyContent: "center" },
   matchLogButtonCompact: { width: 36, minHeight: 36, paddingHorizontal: 0, borderRadius: 18, backgroundColor: "rgba(255,248,231,0.14)", borderColor: "rgba(255,248,231,0.32)" },
   matchLogButtonPressed: { transform: [{ scale: 0.94 }], opacity: 0.74 },
   matchLogButtonText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
   matchLogButtonTextCompact: { fontSize: 20, lineHeight: 21, marginTop: -2 },
-  gameMenuModal: { flex: 1, justifyContent: "flex-end", padding: 16 },
-  gameMenuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(3,20,14,0.78)" },
-  gameMenuSheet: { width: "100%", maxWidth: 500, alignSelf: "center", direction: "rtl", backgroundColor: APP_COLORS.cream, borderRadius: 26, padding: 20, shadowColor: "#000", shadowOpacity: 0.32, shadowRadius: 18, elevation: 12 },
-  gameMenuHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: "#C9C1AF", alignSelf: "center", marginBottom: 16 },
-  gameMenuTitle: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  gameMenuDescription: { color: APP_COLORS.slate, fontSize: 13, lineHeight: 20, textAlign: rtlTextAlign(), marginTop: 5, marginBottom: 18, writingDirection: "rtl" },
-  matchAction: { flexDirection: arabicRow(), alignItems: "center", gap: 12, minHeight: 72, borderRadius: 17, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, marginTop: 10 },
-  matchActionRestart: { backgroundColor: "#E8F6EF", borderColor: "#B9E2CC" },
-  matchActionExit: { backgroundColor: "#FFF1EE", borderColor: "#F3C7C0" },
-  matchActionDisabled: { backgroundColor: "#F2ECDD", borderColor: "#DED5C3", opacity: 0.64 },
-  matchActionIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(14,59,46,0.1)", alignItems: "center", justifyContent: "center" },
-  matchActionIconText: { color: APP_COLORS.ink, fontSize: 23, fontWeight: "900", lineHeight: 26 },
+  gameMenuModal: { flex: 1, justifyContent: "flex-end", padding: 14 },
+  gameMenuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(3,16,11,0.78)" },
+  gameMenuSheet: { width: "100%", maxWidth: 500, alignSelf: "center", direction: "rtl", backgroundColor: "#0C3126", borderWidth: 1.5, borderColor: "rgba(227,179,65,0.42)", borderRadius: 24, padding: 18, shadowColor: "#000", shadowOpacity: 0.48, shadowRadius: 22, elevation: 14 },
+  gameMenuHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: "rgba(227,179,65,0.5)", alignSelf: "center", marginBottom: 14 },
+  gameMenuTitle: { color: APP_COLORS.cream, fontSize: 19, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  gameMenuDescription: { color: APP_COLORS.mint, fontSize: 12.5, lineHeight: 18, textAlign: rtlTextAlign(), marginTop: 4, marginBottom: 14, writingDirection: "rtl" },
+  gameMenuDivider: { height: 1, backgroundColor: "rgba(255,248,231,0.12)", marginVertical: 10 },
+  matchAction: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 58, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 9, borderWidth: 1, borderColor: "rgba(255,248,231,0.14)", marginTop: 8 },
+  matchActionDefault: { backgroundColor: "rgba(255,248,231,0.06)", borderColor: "rgba(255,248,231,0.15)" },
+  matchActionRestart: { backgroundColor: "rgba(227,179,65,0.12)", borderColor: "rgba(227,179,65,0.38)" },
+  matchActionExit: { backgroundColor: "rgba(239,68,68,0.12)", borderColor: "rgba(248,113,113,0.35)" },
+  matchActionDisabled: { backgroundColor: "rgba(255,248,231,0.04)", borderColor: "rgba(255,248,231,0.09)", opacity: 0.55 },
+  matchActionIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,248,231,0.1)", alignItems: "center", justifyContent: "center" },
+  matchActionIconGold: { backgroundColor: "rgba(227,179,65,0.18)" },
+  matchActionIconRestart: { backgroundColor: "rgba(227,179,65,0.22)" },
+  matchActionIconExit: { backgroundColor: "rgba(239,68,68,0.22)" },
+  matchActionIconText: { color: APP_COLORS.goldPale, fontSize: 19, fontWeight: "900", lineHeight: 22 },
+  matchActionIconTextExit: { color: "#FCA5A5" },
   matchActionContent: { flex: 1, alignItems: "flex-start" },
-  matchActionTitle: { color: APP_COLORS.ink, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
-  matchActionSubtitle: { color: APP_COLORS.slate, fontSize: 11, marginTop: 3, writingDirection: "rtl" },
-  gameMenuCancel: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: "#CFC6B5", alignItems: "center", justifyContent: "center", marginTop: 16 },
-  gameMenuCancelText: { color: APP_COLORS.slate, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
-  confirmationButtons: { flexDirection: arabicRow(), gap: 10, marginTop: 6 },
-  confirmationCancel: { flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: "#E9E3D4", alignItems: "center", justifyContent: "center" },
-  confirmationCancelText: { color: APP_COLORS.slate, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
-  confirmationDestructive: { flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: "#B8463A", alignItems: "center", justifyContent: "center" },
+  matchActionTitle: { color: APP_COLORS.cream, fontSize: 14.5, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  matchActionTitleExit: { color: "#FCA5A5" },
+  matchActionSubtitle: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  matchActionChevron: { color: "rgba(255,248,231,0.45)", fontSize: 22, fontWeight: "700", lineHeight: 24 },
+  menuStatusPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.1)", borderWidth: 1, borderColor: "rgba(255,248,231,0.2)" },
+  menuStatusPillOn: { backgroundColor: "rgba(52,211,153,0.18)", borderColor: "rgba(52,211,153,0.5)" },
+  menuStatusPillText: { color: APP_COLORS.mint, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  menuStatusPillTextOn: { color: "#6EE7B7" },
+  gameMenuCancel: { minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,248,231,0.24)", backgroundColor: "rgba(255,248,231,0.06)", alignItems: "center", justifyContent: "center", marginTop: 14 },
+  gameMenuCancelText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
+  confirmationButtons: { flexDirection: "row", gap: 10, marginTop: 6 },
+  confirmationCancel: { flex: 1, minHeight: 46, borderRadius: 14, backgroundColor: "rgba(255,248,231,0.1)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", alignItems: "center", justifyContent: "center" },
+  confirmationCancelText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
+  confirmationDestructive: { flex: 1, minHeight: 46, borderRadius: 14, backgroundColor: "#B8463A", alignItems: "center", justifyContent: "center" },
   confirmationDestructiveText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
+  confirmationRestart: { backgroundColor: APP_COLORS.gold },
+  confirmationRestartText: { color: APP_COLORS.night },
   logSheet: { width: "100%", maxWidth: 540, maxHeight: "82%", alignSelf: "center", direction: "rtl", backgroundColor: APP_COLORS.cream, borderRadius: 26, padding: 20, shadowColor: "#000", shadowOpacity: 0.32, shadowRadius: 18, elevation: 12 },
   logSheetHeader: { flexDirection: arabicRow(), alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 },
   logSheetTitle: { color: APP_COLORS.ink, fontSize: 21, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },

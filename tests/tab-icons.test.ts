@@ -43,9 +43,9 @@ describe("أيقونات SVG المحلية بدل خطوط الأيقونات",
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it("شاشة حسابي تجمع البروفايل والشركاء وإحصاءات التطور", () => {
+  it("شاشة حسابي تجمع البروفايل والعضوية والشركاء وإحصاءات التطور", () => {
     const screen = source("app/(tabs)/account.tsx");
-    for (const text of ["ProfileHero", "AccountManagementSection", "EvolutionSection", "formatEvolutionSummary", "AVAILABLE_AI_PERSONAS", "ActivePartnerCard", "المقعد الثاني فارغ", "نبض المسيرة", "AnimatedNumber", "FitnessBar", "TitlePickerSheet", "useReduceMotion", "avatarFrame"]) {
+    for (const text of ["ProfileHero", "MembershipCard", "MembershipAuthSheet", "AccountManagementSection", "EvolutionSection", "formatEvolutionSummary", "AVAILABLE_AI_PERSONAS", "نبض المسيرة", "AnimatedNumber", "FitnessBar", "TitlePickerSheet", "useReduceMotion", "avatarFrame"]) {
       expect(screen).toContain(text);
     }
     const management = source("components/account/account-management-section.tsx");

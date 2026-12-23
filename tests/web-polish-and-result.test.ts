@@ -254,9 +254,9 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     expect(indexSrc).not.toMatch(/roundProgressMeta:\s*\{[^}]*writingDirection:\s*"rtl"/);
   });
 
-  it("RoundResult يحافظ على كل الأفعال والعقود القائمة (الجولة التالية، إعادة اللعب، خروج سريع، السجل، الحملة)", () => {
+  it("RoundResult يحافظ على كل الأفعال والعقود القائمة (الجولة التالية، مباراة جديدة، خروج سريع، السجل، الحملة)", () => {
     expect(resultSection).toContain("الجولة التالية");
-    expect(resultSection).toContain("إعادة اللعب");
+    expect(resultSection).toContain("مباراة جديدة");
     expect(resultSection).toContain("خروج سريع");
     expect(resultSection).toContain("MatchLogButton");
     expect(resultSection).toContain("LevelUpModal");

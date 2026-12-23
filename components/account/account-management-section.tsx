@@ -73,55 +73,33 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
   };
 
   return (
-    <SectionCard title="إدارة الشركاء" hint="اختر شريكك أو أنشئ شريكًا بأسلوبك." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}>
-      <View style={styles.authRow}>
-        <View style={styles.authCopy}>
-          <Text style={styles.authTitle}>{snapshot.user ? "الحساب مسجّل" : "وضع الضيف"}</Text>
-          <Text style={styles.authDescription}>{snapshot.user ? `مرتبط باسم ${snapshot.user.name ?? "لاعب طرنيب"}` : "البيانات محلية على هذا الجهاز."}</Text>
-        </View>
-        {snapshot.user ? (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="تسجيل الخروج"
-            accessibilityState={{ busy: pendingAction === "logout" }}
-            disabled={pendingAction === "logout"}
-            onPress={() => void controller.logout()}
-            style={styles.secondaryButton}
-          >
-            <Text style={styles.secondaryButtonText}>{pendingAction === "logout" ? "جارٍ الخروج…" : "تسجيل الخروج"}</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="تسجيل الدخول"
-            accessibilityState={{ busy: pendingAction === "login" }}
-            disabled={pendingAction === "login"}
-            onPress={() => void controller.login()}
-            style={styles.primaryButton}
-          >
-            <Text style={styles.primaryButtonText}>{pendingAction === "login" ? "جارٍ الفتح…" : "تسجيل الدخول"}</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
+    <SectionCard title="شريكك في الطاولة" hint="اختر شريكك النشط أو أنشئ شريكًا مخصصًا بأسلوبك." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}>
       {partners.length === 0 ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>لا يوجد شريك مخصص بعد</Text>
-          <Text style={styles.emptyText}>أنشئ شريكًا بالاسم والأسلوب، أو اترك الأمر للاختيار العشوائي.</Text>
+          <Text style={styles.emptyText}>أنشئ شريكًا بالاسم والأسلوب، أو اترك الاختيار عشوائيًا في كل مباراة.</Text>
         </View>
       ) : partners.map((partner) => {
         const active = partner.id === snapshot.activePartnerId;
         const deleting = deleteId === partner.id;
         return (
           <View key={partner.id} style={[styles.partnerRow, active && styles.partnerRowActive]}>
-            <Image source={resolveAvatarSource(partner)} style={styles.avatar} />
-            <View style={styles.partnerCopy}>
-              <Text style={styles.partnerName} numberOfLines={2}>{partner.name}</Text>
-              <Text style={styles.partnerMeta}>
-                {partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId].tendency : "دعم"} · الجيل {partner.generation}
-                {partner.lastTrainedAt ? " · تدرّب على أسلوبك" : " · بانتظار أول تدريب"}
-                {active ? " · شريكك النشط" : ""}
-              </Text>
+            <View style={styles.partnerHeaderRow}>
+              <Image source={resolveAvatarSource(partner)} style={styles.avatar} />
+              <View style={styles.partnerCopy}>
+                <View style={styles.partnerNameLine}>
+                  <Text style={styles.partnerName} numberOfLines={1}>{partner.name}</Text>
+                  {active && (
+                    <View style={styles.activePill}>
+                      <Text style={styles.activePillText}>شريكك النشط</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.partnerMeta}>
+                  {partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId].tendency : "دعم"} · الجيل {partner.generation}
+                  {partner.lastTrainedAt ? " · تدرّب على أسلوبك" : " · بانتظار أول تدريب"}
+                </Text>
+              </View>
             </View>
             <View style={styles.partnerActions}>
               <TouchableOpacity
@@ -144,28 +122,28 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`حذف ${partner.name}`}
-                onPress={() => setDeleteId(partner.id)}
+                onPress={() => setDeleteId(deleting ? null : partner.id)}
                 style={[styles.compactButton, styles.deleteButton]}
               >
-                <Text style={styles.deleteButtonText}>{deleting ? "تأكيد؟" : "حذف"}</Text>
+                <Text style={styles.deleteButtonText}>{deleting ? "إلغاء" : "حذف"}</Text>
               </TouchableOpacity>
             </View>
             {deleting && (
               <View style={styles.confirmRow}>
-                <Text style={styles.confirmText}>لا يمكن التراجع عن الحذف المحلي.</Text>
+                <Text style={styles.confirmText}>هل تريد حذف {partner.name} نهائيًا؟</Text>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={`تأكيد حذف ${partner.name}`}
                   accessibilityState={{ busy: pendingAction === "partner-delete" }}
                   disabled={pendingAction === "partner-delete"}
-                   onPress={() => {
-                     void controller.deletePartner(partner.id).then((deleted) => {
-                       if (deleted) setDeleteId(null);
-                     });
-                   }}
-                  style={styles.deleteButton}
+                  onPress={() => {
+                    void controller.deletePartner(partner.id).then((deleted) => {
+                      if (deleted) setDeleteId(null);
+                    });
+                  }}
+                  style={styles.confirmDeleteBtn}
                 >
-                  <Text style={styles.deleteButtonText}>تأكيد الحذف</Text>
+                  <Text style={styles.confirmDeleteBtnText}>تأكيد الحذف</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -302,34 +280,36 @@ function PartnerEditorSheet({
 }
 
 const styles = StyleSheet.create({
-  authRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10, marginBottom: 14 },
-  authCopy: { flex: 1, alignItems: "flex-end" },
-  authTitle: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
-  authDescription: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
   primaryButton: { minHeight: 44, minWidth: 96, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
-  primaryButtonText: { color: APP_COLORS.night, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
+  primaryButtonText: { color: APP_COLORS.night, fontSize: 12.5, fontWeight: "900", writingDirection: "rtl" },
   secondaryButton: { minHeight: 44, minWidth: 96, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.24)" },
-  secondaryButtonText: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
+  secondaryButtonText: { color: APP_COLORS.cream, fontSize: 12.5, fontWeight: "800", writingDirection: "rtl" },
   disabledButton: { opacity: 0.5 },
-  emptyState: { paddingVertical: 18, alignItems: "center" },
-  emptyTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
-  emptyText: { color: APP_COLORS.mint, fontSize: 12, lineHeight: 19, marginTop: 4, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  partnerRow: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.12)", gap: 8 },
-  partnerRowActive: { borderRadius: 14, paddingHorizontal: 10, backgroundColor: "rgba(227,179,65,0.09)", borderWidth: 1, borderColor: APP_COLORS.gold },
-  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: APP_COLORS.pine },
-  partnerCopy: { alignItems: "flex-end" },
-  partnerName: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
-  partnerMeta: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
-  partnerActions: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
-  compactButton: { minWidth: 72, minHeight: 44, borderRadius: 12, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.24)" },
+  emptyState: { paddingVertical: 14, alignItems: "center" },
+  emptyTitle: { color: APP_COLORS.goldPale, fontSize: 14.5, fontWeight: "900", writingDirection: "rtl" },
+  emptyText: { color: APP_COLORS.mint, fontSize: 12, lineHeight: 19, marginTop: 4, textAlign: "center", writingDirection: "rtl" },
+  partnerRow: { padding: 12, borderRadius: 16, backgroundColor: "rgba(9,34,27,0.42)", borderWidth: 1, borderColor: "rgba(255,248,231,0.12)", gap: 10, marginBottom: 10 },
+  partnerRowActive: { backgroundColor: "rgba(227,179,65,0.1)", borderColor: "rgba(227,179,65,0.68)" },
+  partnerHeaderRow: { flexDirection: arabicRow(), alignItems: "center", gap: 12 },
+  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: APP_COLORS.pine, borderWidth: 1.5, borderColor: "rgba(227,179,65,0.45)" },
+  partnerCopy: { flex: 1, alignItems: "flex-end" },
+  partnerNameLine: { flexDirection: arabicRow(), alignItems: "center", gap: 7 },
+  partnerName: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  activePill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: APP_COLORS.gold },
+  activePillText: { color: APP_COLORS.night, fontSize: 10, fontWeight: "900", writingDirection: "rtl" },
+  partnerMeta: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 17, marginTop: 3, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  partnerActions: { flexDirection: arabicRow(), gap: 8 },
+  compactButton: { flex: 1, minHeight: 40, borderRadius: 11, paddingHorizontal: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)" },
   compactButtonActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
-  compactButtonText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  compactButtonTextActive: { color: APP_COLORS.night },
-  deleteButton: { backgroundColor: "rgba(220,80,80,0.12)", borderColor: APP_COLORS.danger },
-  deleteButtonText: { color: APP_COLORS.danger, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
-  confirmRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, padding: 8, borderRadius: 10, backgroundColor: "rgba(220,80,80,0.08)" },
-  confirmText: { flex: 1, color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" },
-  createButton: { minHeight: 48, marginTop: 14, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
+  compactButtonText: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
+  compactButtonTextActive: { color: APP_COLORS.night, fontWeight: "900" },
+  deleteButton: { backgroundColor: "rgba(245,152,146,0.14)", borderColor: "rgba(245,152,146,0.48)" },
+  deleteButtonText: { color: APP_COLORS.dangerSoft, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
+  confirmRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, padding: 10, borderRadius: 12, backgroundColor: "rgba(245,152,146,0.12)", borderWidth: 1, borderColor: "rgba(245,152,146,0.35)" },
+  confirmText: { flex: 1, color: APP_COLORS.cream, fontSize: 11.5, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  confirmDeleteBtn: { minHeight: 36, paddingHorizontal: 12, borderRadius: 10, backgroundColor: APP_COLORS.danger, alignItems: "center", justifyContent: "center" },
+  confirmDeleteBtnText: { color: APP_COLORS.cream, fontSize: 11.5, fontWeight: "900", writingDirection: "rtl" },
+  createButton: { minHeight: 46, marginTop: 4, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
   createButtonText: { color: APP_COLORS.night, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(5,25,18,0.72)" },

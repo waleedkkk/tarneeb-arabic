@@ -1,8 +1,9 @@
 import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
 import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
-import { cardLabel, legalCards, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
+import { cardLabel, legalCards, suitName, teamOf } from "@/lib/tarneeb/engine";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getContractMeterState, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState } from "@/lib/tarneeb/table-ux";
 import { getAiPersona } from "@/lib/tarneeb/personas";
@@ -651,19 +652,87 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   );
 });
 
-function TrumpCrestShield({ trump, bid, bidderName, largeText }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean }) {
-  const isRed = trump === "hearts" || trump === "diamonds";
+function TrumpSuitCrestEmblem({ suit, bid }: { suit: Suit | null; bid: number | null }) {
+  const activeSuit: Suit = suit ?? "spades";
+  const isRed = activeSuit === "hearts" || activeSuit === "diamonds";
+  const suitFill = isRed ? "#EF4444" : APP_COLORS.goldPale;
+  const bidFill = isRed ? APP_COLORS.cream : "#1C1008";
+  const bidY =
+    activeSuit === "hearts"
+      ? 17.5
+      : activeSuit === "diamonds"
+        ? 19.2
+        : activeSuit === "clubs"
+          ? 20.2
+          : 22.2;
+  const bidFontSize = bid !== null && bid >= 10 ? 12.5 : 14.5;
+
   return (
-    <View style={styles.crestShield}>
+    <Svg width={36} height={34} viewBox="0 0 40 38" accessibilityElementsHidden importantForAccessibility="no">
+      {activeSuit === "diamonds" && (
+        <Path
+          d="M20 1.5 L37.5 19 L20 36.5 L2.5 19 Z"
+          fill={suitFill}
+          stroke="rgba(255,248,231,0.34)"
+          strokeWidth={1}
+        />
+      )}
+      {activeSuit === "hearts" && (
+        <Path
+          d="M20 35.5 C18.2 34.1 3 23.6 3 13 C3 7.1 7.6 3 13 3 C16.3 3 18.8 4.8 20 7 C21.2 4.8 23.7 3 27 3 C32.4 3 37 7.1 37 13 C37 23.6 21.8 34.1 20 35.5 Z"
+          fill={suitFill}
+          stroke="rgba(255,248,231,0.34)"
+          strokeWidth={1}
+        />
+      )}
+      {activeSuit === "spades" && (
+        <Path
+          d="M20 2 C20 2 4 14.5 4 22.8 C4 27.9 8.1 31.2 13 31.2 C15.8 31.2 17.9 29.9 19 28.5 L16 36.5 L24 36.5 L21 28.5 C22.1 29.9 24.2 31.2 27 31.2 C31.9 31.2 36 27.9 36 22.8 C36 14.5 20 2 20 2 Z"
+          fill={suitFill}
+          stroke="rgba(16,45,35,0.45)"
+          strokeWidth={0.9}
+        />
+      )}
+      {activeSuit === "clubs" && (
+        <>
+          <Circle cx={20} cy={12} r={8.4} fill={suitFill} />
+          <Circle cx={11.8} cy={22.2} r={8.1} fill={suitFill} />
+          <Circle cx={28.2} cy={22.2} r={8.1} fill={suitFill} />
+          <Circle cx={20} cy={20.2} r={7.2} fill={suitFill} />
+          <Path d="M18.3 25 L15.6 36.5 L24.4 36.5 L21.7 25 Z" fill={suitFill} />
+        </>
+      )}
+      {bid !== null && (
+        <SvgText
+          x={20}
+          y={bidY}
+          dy="0.35em"
+          fill={bidFill}
+          fontSize={bidFontSize}
+          fontWeight="900"
+          textAnchor="middle"
+        >
+          {String(bid)}
+        </SvgText>
+      )}
+    </Svg>
+  );
+}
+
+function TrumpCrestShield({ trump, bid, bidderName, largeText }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean }) {
+  const bidderLabel = bidderName ?? (trump ? "طرنيب" : "المزايدة");
+  const a11yLabel = trump
+    ? `الطرنيب ${suitName(trump)}${bid ? `، الطلب ${bid}` : ""}${bidderName ? `، صاحب الطلب ${bidderName}` : ""}`
+    : "المزايدة";
+  return (
+    <View style={styles.crestShield} accessible accessibilityLabel={a11yLabel}>
       <View style={styles.crestCrown}>
         <Text style={styles.crestCrownText}>👑</Text>
       </View>
       <View style={[styles.crestBody, trump && styles.crestBodyActive]}>
-        <Text style={[styles.crestSuitSymbol, isRed ? styles.crestSuitRed : styles.crestSuitGold]}>
-          {trump ? suitSymbol(trump) : "♠"}
-        </Text>
+        <TrumpSuitCrestEmblem suit={trump} bid={bid} />
         <Text style={[styles.crestBidText, largeText && styles.crestBidTextLarge]} numberOfLines={1}>
-          {bidderName ?? (trump ? "طرنيب" : "المزايدة")}{bid ? ` ${bid}` : ""}
+          {bidderLabel}
         </Text>
       </View>
     </View>
@@ -1151,14 +1220,14 @@ const styles = StyleSheet.create({
   topHudScoreGroup: { flex: 1, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   statusRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 8, gap: 8, position: "relative" },
   hudActionFloating: { position: "absolute", left: 0, top: 4, zIndex: 10 },
-  crestShield: { alignItems: "center", justifyContent: "center", minWidth: 60, flexShrink: 1, zIndex: 5 },
-  crestCrown: { marginBottom: -3, zIndex: 6 },
-  crestCrownText: { fontSize: 14, lineHeight: 15 },
-  crestBody: { alignItems: "center", justifyContent: "center", paddingHorizontal: 12, paddingVertical: 3, borderRadius: 13, backgroundColor: "rgba(12, 45, 35, 0.9)", borderWidth: 1.8, borderColor: APP_COLORS.goldDeep, shadowColor: APP_COLORS.goldDeep, shadowOpacity: 0.35, shadowRadius: 8, elevation: 6 },
+  crestShield: { alignItems: "center", justifyContent: "center", minWidth: 66, flexShrink: 1, zIndex: 5 },
+  crestCrown: { marginBottom: -4, zIndex: 6 },
+  crestCrownText: { fontSize: 13, lineHeight: 14 },
+  crestBody: { alignItems: "center", justifyContent: "center", paddingHorizontal: 10, paddingTop: 3, paddingBottom: 3, borderRadius: 13, backgroundColor: "rgba(12, 45, 35, 0.9)", borderWidth: 1.8, borderColor: APP_COLORS.goldDeep, shadowColor: APP_COLORS.goldDeep, shadowOpacity: 0.35, shadowRadius: 8, elevation: 6 },
   crestBodyActive: { borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(100, 36, 14, 0.88)" },
   crestSuitSymbol: { fontSize: 21, lineHeight: 23, color: APP_COLORS.cream, fontWeight: "900" },
   crestSuitRed: { color: "#EF4444" },
-  crestBidText: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 1, writingDirection: "rtl" },
+  crestBidText: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 1, writingDirection: "rtl", maxWidth: 68, textAlign: "center" },
   crestBidTextLarge: { fontSize: 11 },
   crestBidderText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", marginTop: 1, writingDirection: "rtl" },
   scorePod: { flex: 1, flexShrink: 1, minWidth: 62, maxWidth: 90, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(14, 59, 46, 0.65)", borderRadius: 13, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.32)", paddingVertical: 4, paddingHorizontal: 6 },

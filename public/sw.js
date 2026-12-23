@@ -3,7 +3,7 @@ const CACHE_VERSION = "__TAR_NEEB_CACHE_VERSION__";
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION.startsWith("__TAR_NEEB_") ? "1" : CACHE_VERSION}`;
 const PRECACHE_MANIFEST_URL = "/precache-manifest.json";
 const SHELL_URL = "/index.html";
-const STATIC_ASSET_PATTERN = /\.(?:aac|css|flac|gif|ico|jpe?g|js|json|m4a|map|mp3|mp4|ogg|png|svg|ttf|wasm|webm|webmanifest|webp|woff2?|xml)$/i;
+const STATIC_ASSET_PATTERN = /\.(?:aac|css|flac|gif|ico|jpe?g|js|json|m4a|map|mp3|mp4|ogg|png|svg|ttf|wasm|wav|webm|webmanifest|webp|woff2?|xml)$/i;
 const NETWORK_ONLY_PREFIXES = ["/api", "/trpc", "/ws", "/rtc"];
 let precacheAssetUrls = new Set();
 let backgroundPrecache;
@@ -75,7 +75,7 @@ function precacheAssetsInBackground() {
       try {
         if (await cache.match(path)) continue;
         const response = await fetch(new Request(path, { cache: "reload", credentials: "same-origin" }));
-        if (response.ok) await cache.put(path, response);
+        if (response.status === 200) await cache.put(path, response);
       } catch {
         continue;
       }
@@ -97,12 +97,70 @@ async function networkFirstNavigation(request) {
   }
 }
 
-async function cacheFirstStaticAsset(request) {
+async function buildRangeResponseFromCached(cached, rangeHeader) {
+  try {
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+    if (!match) return null;
+    const buffer = await cached.clone().arrayBuffer();
+    const total = buffer.byteLength;
+    if (total === 0) return null;
+    const rawStart = match[1];
+    const rawEnd = match[2];
+    let start;
+    let end;
+    if (rawStart === "" && rawEnd !== "") {
+      const suffixLength = Number(rawEnd);
+      if (!Number.isFinite(suffixLength) || suffixLength <= 0) return null;
+      start = Math.max(0, total - suffixLength);
+      end = total - 1;
+    } else {
+      start = rawStart === "" ? 0 : Number(rawStart);
+      end = rawEnd === "" ? total - 1 : Math.min(total - 1, Number(rawEnd));
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= total) {
+      return new Response(null, {
+        status: 416,
+        statusText: "Range Not Satisfiable",
+        headers: { "Content-Range": `bytes */${total}` },
+      });
+    }
+    const slice = buffer.slice(start, end + 1);
+    const headers = new Headers(cached.headers);
+    headers.set("Accept-Ranges", "bytes");
+    headers.set("Content-Range", `bytes ${start}-${end}/${total}`);
+    headers.set("Content-Length", String(slice.byteLength));
+    return new Response(slice, {
+      status: 206,
+      statusText: "Partial Content",
+      headers,
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function cacheFirstStaticAsset(request, url) {
   const cache = await caches.open(CACHE_NAME);
+  const rangeHeader = request.headers && typeof request.headers.get === "function" ? request.headers.get("range") : null;
+  if (rangeHeader) {
+    const cachedFull = (await cache.match(url.pathname)) || (await cache.match(request));
+    if (cachedFull && cachedFull.status === 200) {
+      const ranged = await buildRangeResponseFromCached(cachedFull, rangeHeader);
+      if (ranged) return ranged;
+    }
+    // طلبات Range للوسائط (مثل .mp3 / .wav) تعيد 206 Partial Content ولا يجوز تمريرها لـ cache.put
+    return fetch(request);
+  }
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
+  if (response.status === 200) {
+    try {
+      await cache.put(request, response.clone());
+    } catch {
+      // لا يُسقط فشل التخزين المؤقت استجابة الشبكة الصالحة
+    }
+  }
   return response;
 }
 
@@ -152,6 +210,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (isHashedStaticAsset(url)) {
-    event.respondWith(cacheFirstStaticAsset(request));
+    event.respondWith(cacheFirstStaticAsset(request, url));
   }
 });

@@ -96,6 +96,63 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function getUserByUsername(username: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.username, username)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function getUserByEmail(email: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function getUserByPhone(phone: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.phone, phone)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function createLocalUser(input: {
+  openId: string;
+  username: string;
+  name: string;
+  email: string;
+  phone: string;
+  phoneCountryCode: string;
+  passwordHash: string;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+  const now = new Date();
+  await db.insert(users).values({
+    openId: input.openId,
+    username: input.username,
+    name: input.name,
+    email: input.email,
+    phone: input.phone,
+    phoneCountryCode: input.phoneCountryCode,
+    passwordHash: input.passwordHash,
+    loginMethod: "local",
+    lastSignedIn: now,
+  });
+  return getUserByOpenId(input.openId);
+}
+
+export async function updateUserPasswordHash(userId: number, passwordHash: string): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+  await db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+}
+
 // TODO: add feature queries here as your schema grows.
 
 export async function getPlayerProfile(userId: number) {
