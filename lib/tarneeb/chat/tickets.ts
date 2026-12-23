@@ -18,6 +18,8 @@ export interface EmojiTicket {
   /** ساعة القرار — أي فقاعة بعدها تُبطل التذكرة. */
   clock: number;
   trickKey: string | null;
+  /** عدد اللطوش المحسومة لحظة الجدولة — يكشف إتمام لطشة جديدة أثناء الانتظار. */
+  trickCount: number;
   phase: MatchState["phase"];
   round: number;
   speaker: number;
@@ -26,6 +28,27 @@ export interface EmojiTicket {
   category: DialogueCategory;
   intent: DialogueIntent | null;
   importance: number;
+}
+
+/**
+ * هل ما زلنا في نافذة اللعب ذاتها؟
+ * يسمح بالانتقال الطبيعي trickResult → playing (تقدم تلقائي بعد 1250ms قبل
+ * أن تنتهي مهلة الرد 1900/2200ms) ما دام عدد اللطوش ثابتًا ولم تُحسم لمّة جديدة،
+ * ويرفض أي طور آخر (trump/bidding/roundResult) أو لمّة جديدة أو تغيير جولة.
+ */
+function isSamePlayWindow(
+  ticket: { phase: MatchState["phase"]; round: number; trickKey: string | null; trickCount: number },
+  state: MatchState,
+): boolean {
+  if (state.round !== ticket.round) return false;
+  const currentTrickCount = state.matchLog?.tricks?.length ?? 0;
+  if (currentTrickCount !== ticket.trickCount) return false;
+  const samePhase = state.phase === ticket.phase;
+  const naturalAdvance = ticket.phase === "trickResult" && state.phase === "playing";
+  if (!samePhase && !naturalAdvance) return false;
+  if (state.lastTrick !== null && trickKeyOf(state) !== ticket.trickKey) return false;
+  if (samePhase && !naturalAdvance && trickKeyOf(state) !== ticket.trickKey) return false;
+  return true;
 }
 
 /**
@@ -45,6 +68,7 @@ export function scheduleEmojiReaction(
     id: memory.emojiTicketSeq,
     clock: memory.clock,
     trickKey: trickKeyOf(input.state),
+    trickCount: input.state.matchLog?.tricks?.length ?? 0,
     phase: input.state.phase,
     round: input.state.round,
     speaker: decision.speaker,
@@ -56,14 +80,11 @@ export function scheduleEmojiReaction(
   };
 }
 
-/** إعادة التحقق قبل الإظهار: أي فقاعة/لمّة/طور/جولة/إيموجي أحدث = إلغاء صامت. */
+/** إعادة التحقق قبل الإظهار: أي فقاعة/لمّة جديدة/طور مختلف/جولة/إيموجي أحدث = إلغاء صامت. */
 export function revalidateEmojiTicket(ticket: EmojiTicket, state: MatchState): boolean {
   if (ticket.id !== memory.latestEmojiTicketId) return false;
   if (memory.lastGlobalBubble >= ticket.clock) return false;
-  if (state.phase !== ticket.phase) return false;
-  if (state.round !== ticket.round) return false;
-  if (trickKeyOf(state) !== ticket.trickKey) return false;
-  return true;
+  return isSamePlayWindow(ticket, state);
 }
 
 /* =====================================================================
@@ -78,6 +99,7 @@ export interface BanterTicket {
   depth: number;
   clock: number;
   trickKey: string | null;
+  trickCount: number;
   phase: MatchState["phase"];
   round: number;
   speaker: number;
@@ -197,6 +219,7 @@ export function scheduleBanterReply(
         depth: thread.depth,
         clock: memory.clock,
         trickKey: trickKeyOf(input.state),
+        trickCount: input.state.matchLog?.tricks?.length ?? 0,
         phase: input.state.phase,
         round: input.state.round,
         speaker: seat,
@@ -218,10 +241,7 @@ export function revalidateBanterTicket(ticket: BanterTicket, state: MatchState):
   const thread = memory.thread;
   if (!thread || thread.id !== ticket.threadId) return false;
   if (memory.lastGlobalBubble >= ticket.clock) return false;
-  if (state.phase !== ticket.phase) return false;
-  if (state.round !== ticket.round) return false;
-  if (trickKeyOf(state) !== ticket.trickKey) return false;
-  return true;
+  return isSamePlayWindow(ticket, state);
 }
 
 /** توثيق رد معروض + تقدم الخيط (عمق+1، تبادل الأدوار). */

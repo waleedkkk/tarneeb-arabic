@@ -45,7 +45,7 @@ export function checkRoomCredentials(
   );
 }
 
-function rotateSeat(seat: Seat, viewerSeat: Seat): Seat {
+export function rotateSeat(seat: Seat, viewerSeat: Seat): Seat {
   return ((seat - viewerSeat + 4) % 4) as Seat;
 }
 

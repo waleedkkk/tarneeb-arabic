@@ -166,6 +166,8 @@ export interface GameSettings {
   contractHapticsEnabled: boolean;
   contractHapticsStrength: ContractHapticsStrength;
 	  soundEnabled: boolean;
+  /** كتم فقاعات الدردشة والحوارات عبر الجولات والمباريات. */
+  chatMuted: boolean;
   showStrengthIndicator: boolean;
   showOpponentProfileCards: boolean;
   showTranscriptButton: boolean;
