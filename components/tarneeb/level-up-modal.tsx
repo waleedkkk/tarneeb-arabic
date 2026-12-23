@@ -3,6 +3,7 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getChallenge } from "@/lib/tarneeb/progression/challenges";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { LEVEL_UP_WITH_MATCH_END_DELAY_MS, shouldDeferLevelUpSound } from "@/lib/tarneeb/sound-events";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useEffect, useRef } from "react";
@@ -10,12 +11,14 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
 export function LevelUpModal() {
   const { celebration, dismissCelebration } = useProgression();
-  const { settings } = useGame();
+  const { settings, state, playLevelUp } = useGame();
   const hapticKeyRef = useRef<string | null>(null);
+  const soundKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!celebration) {
       hapticKeyRef.current = null;
+      soundKeyRef.current = null;
       return;
     }
     const key = `${celebration.leveledUpTo ?? "none"}:${celebration.completedChallengeIds.join(",")}`;
@@ -25,7 +28,19 @@ export function LevelUpModal() {
         haptic.success();
       }
     }
-  }, [celebration, settings.hapticsEnabled]);
+    if (soundKeyRef.current === key) return;
+    if (shouldDeferLevelUpSound(state.phase, state.scores, state.targetScore)) {
+      const levelUpTimer = setTimeout(() => {
+        soundKeyRef.current = key;
+        playLevelUp();
+      }, LEVEL_UP_WITH_MATCH_END_DELAY_MS);
+      return () => {
+        clearTimeout(levelUpTimer);
+      };
+    }
+    soundKeyRef.current = key;
+    playLevelUp();
+  }, [celebration, playLevelUp, settings.hapticsEnabled, state.phase, state.scores, state.targetScore]);
 
   if (!celebration) return null;
 

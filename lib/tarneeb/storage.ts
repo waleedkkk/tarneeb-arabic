@@ -121,6 +121,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const contractHapticsEnabled = typeof parsed.contractHapticsEnabled === "boolean" ? parsed.contractHapticsEnabled : true;
     const contractHapticsStrength = parsed.contractHapticsStrength === "هادئة" || parsed.contractHapticsStrength === "بارزة" ? parsed.contractHapticsStrength : "متوازنة";
     const soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
+    const ambientAudioEnabled = typeof parsed.ambientAudioEnabled === "boolean" ? parsed.ambientAudioEnabled : false;
     const chatMuted = typeof parsed.chatMuted === "boolean" ? parsed.chatMuted : false;
     const chatDensity = parsed.chatDensity === "هادئ" || parsed.chatDensity === "حيوي" ? parsed.chatDensity : "متوازن";
     const dynamicBubblePlacement = typeof parsed.dynamicBubblePlacement === "boolean" ? parsed.dynamicBubblePlacement : false;
@@ -153,6 +154,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       contractHapticsEnabled,
       contractHapticsStrength,
       soundEnabled,
+      ambientAudioEnabled,
       chatMuted,
       chatDensity,
       dynamicBubblePlacement,

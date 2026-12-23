@@ -153,7 +153,9 @@ describe("الدفعة 1 — كثافة الحوار وصوت الفقاعة و�
     expect(soundsSource).toContain('require("../../assets/sounds/bubble-pop.wav")');
     expect(soundsSource).toContain("BUBBLE_POP_VOLUME_SCALE");
     expect(soundsSource).toContain("playBubblePop");
-    expect(soundsSource).toContain("players[6]");
+    const unlockCallMatch = soundsSource.match(/\n\s*useWebAudioUnlock\(\s*\[([\s\S]*?)\],\s*enabled\b/);
+    expect(unlockCallMatch).not.toBeNull();
+    expect(unlockCallMatch![1]).toMatch(/\bbubblePopPlayer\b/);
 
     const tableSource = read("components/tarneeb/table.tsx");
     expect(tableSource).toContain("if (!isChatMutedRef.current)");

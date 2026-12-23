@@ -1,6 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cardBeats, createHomeState, createRound, DEFAULT_SETTINGS, legalCards, playCard, resolveTrick, submitBid, suitName, suitStrength } from "../lib/tarneeb/engine";
+import { loadStoredSettings } from "../lib/tarneeb/storage";
 import type { Card, Trick } from "../lib/tarneeb/types";
+
+const store = new Map<string, string>();
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: vi.fn(async (key: string) => store.get(key) ?? null),
+    setItem: vi.fn(async (key: string, value: string) => {
+      store.set(key, value);
+    }),
+    removeItem: vi.fn(async (key: string) => {
+      store.delete(key);
+    }),
+    multiRemove: vi.fn(async (keys: string[]) => {
+      for (const key of keys) store.delete(key);
+    }),
+  },
+}));
 
 const card = (suit: Card["suit"], rank: Card["rank"]): Card => ({ id: `${suit}-${rank}`, suit, rank });
 
@@ -101,5 +118,26 @@ describe("محرك طرنيب", () => {
     expect(DEFAULT_SETTINGS.aiLevel).toBe("متوازن");
     expect(DEFAULT_SETTINGS.aiStyle).toBe("متوازن");
     expect(DEFAULT_SETTINGS.opponentSelectionMode).toBe("random");
+    expect(DEFAULT_SETTINGS.ambientAudioEnabled).toBe(false);
+  });
+
+  describe("تطبيع ambientAudioEnabled في التخزين", () => {
+    beforeEach(() => {
+      store.clear();
+    });
+
+    it("يُطبّع القيم المفقودة أو غير المنطقية إلى false ويحافظ على true/false", async () => {
+      store.set("tarneeb.settings.v1", JSON.stringify({}));
+      expect((await loadStoredSettings())?.ambientAudioEnabled).toBe(false);
+
+      store.set("tarneeb.settings.v1", JSON.stringify({ ambientAudioEnabled: "yes" }));
+      expect((await loadStoredSettings())?.ambientAudioEnabled).toBe(false);
+
+      store.set("tarneeb.settings.v1", JSON.stringify({ ambientAudioEnabled: true }));
+      expect((await loadStoredSettings())?.ambientAudioEnabled).toBe(true);
+
+      store.set("tarneeb.settings.v1", JSON.stringify({ ambientAudioEnabled: false }));
+      expect((await loadStoredSettings())?.ambientAudioEnabled).toBe(false);
+    });
   });
 });

@@ -55,6 +55,32 @@ describe("تلميع شاشة الإعدادات", () => {
     expect(source).toContain("settings.chatMuted && styles.subControlDisabled");
   });
 
+  it("يعرض مفتاح أجواء المجلس الهادئة داخل غلاف التعطيل التابع لمفتاح الصوت", () => {
+    const marker = "<View style={!settings.soundEnabled && styles.subControlDisabled}>";
+    const start = source.indexOf(marker);
+    expect(start).toBeGreaterThan(-1);
+    let depth = 0;
+    const tagRegex = /<\/?View\b[^>]*>/g;
+    tagRegex.lastIndex = start;
+    let soundSubControlSlice = "";
+    let match: RegExpExecArray | null;
+    while ((match = tagRegex.exec(source)) !== null) {
+      const tag = match[0];
+      if (tag.startsWith("</View")) {
+        depth -= 1;
+        if (depth === 0) {
+          soundSubControlSlice = source.slice(start, match.index + tag.length);
+          break;
+        }
+      } else if (!tag.endsWith("/>")) {
+        depth += 1;
+      }
+    }
+    expect(soundSubControlSlice).toContain('label="أجواء المجلس الهادئة"');
+    expect(soundSubControlSlice).toContain("value={settings.ambientAudioEnabled}");
+    expect(soundSubControlSlice).toContain("updateSettings({ ambientAudioEnabled })");
+  });
+
   it("يعزز مقاس «كبير» في إعداد قراءة الطاولة لعناصر الطاولة والمؤشر والأسماء واللطوش", () => {
     const tableSrc = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
     expect(tableSrc).toContain("largeText={largeText}");

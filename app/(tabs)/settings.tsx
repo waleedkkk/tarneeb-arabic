@@ -413,6 +413,12 @@ export default function SettingsScreen() {
                 <Text style={styles.curveDescription}>
                   يتحكم في مستوى المؤثرات مع بقاء مفتاح التشغيل بالأعلى للتحكم العام.
                 </Text>
+                <ToggleRow
+                  label="أجواء المجلس الهادئة"
+                  description="نغم عود هادئ جدًا يضفي دفء المجلس في الخلفية؛ متوقف افتراضيًا."
+                  value={settings.ambientAudioEnabled}
+                  onChange={(ambientAudioEnabled) => updateSettings({ ambientAudioEnabled })}
+                />
               </View>
             </Section>
 
