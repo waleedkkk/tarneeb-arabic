@@ -14,6 +14,7 @@ const CUSTOM_PARTNERS_KEY = "tarneeb.customPartners.v1";
 const CUSTOM_PARTNER_TRAINING_KEY = "tarneeb.customPartnerTrainingProgress.v1";
 export const PROGRESSION_KEY = "tarneeb.progression.v1";
 export const CAMPAIGN_KEY = "tarneeb.campaign.v1";
+export const PUZZLES_KEY = "tarneeb.puzzles.v1";
 export const LOCAL_GAME_DATA_KEYS = [
   MATCH_KEY,
   SETTINGS_KEY,
@@ -27,6 +28,7 @@ export const LOCAL_GAME_DATA_KEYS = [
   CUSTOM_PARTNER_TRAINING_KEY,
   PROGRESSION_KEY,
   CAMPAIGN_KEY,
+  PUZZLES_KEY,
 ] as const;
 
 export async function loadStoredMatch(): Promise<MatchState | null> {

@@ -20,6 +20,7 @@ import { networkPartnerId, partnerSeat } from "./local-room-plan";
 import { cancelTrainingSimulation, runTrainingSimulation } from "./training-executor";
 import { createMatchId, matchEventFromState, roundEventFromState } from "./progression/events";
 import { useProgression } from "./progression/progression-context";
+import { usePuzzles } from "./puzzles/puzzle-context";
 import { useCampaign } from "./campaign/campaign-context";
 import { getCampaignStage, type CampaignStageId } from "./campaign/stages";
 import type { CampaignMatchOutcome } from "./campaign/state";
@@ -145,6 +146,7 @@ function isEvolutionIdlePhase(state: MatchState): boolean {
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
   const { recordRound, recordMatch, reset: resetProgression } = useProgression();
+  const { reset: resetPuzzles } = usePuzzles();
   const { recordStageMatch, reset: resetCampaign } = useCampaign();
   const [state, dispatch] = useReducer(reducer, undefined, createHomeState);
   const [settings, setSettings] = useReducer(
@@ -577,6 +579,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       throw error;
     }
     await resetProgression();
+    await resetPuzzles();
     await resetCampaign();
     setActiveCampaignStageId(null);
     setLastCampaignOutcome(null);
@@ -596,7 +599,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => {
       persistencePausedRef.current = false;
     }, 0);
-  }, [resetCampaign, resetProgression]);
+  }, [resetCampaign, resetProgression, resetPuzzles]);
 
   useEffect(() => {
     const hasAiOpponent = state.matchMode === "solo" && state.players.some((player) => !player.isHuman);
