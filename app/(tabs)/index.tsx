@@ -1129,6 +1129,7 @@ const styles = StyleSheet.create({
   roundShortcutDisabled: { opacity: 0.5 },
   roundShortcutIcon: { color: APP_COLORS.goldPale, fontSize: 17, fontWeight: "900", lineHeight: 20 },
   roundShortcutTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", writingDirection: "rtl" },
+  roundShortcutHint: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, writingDirection: "rtl" },
   matchActionsButton: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,248,231,0.3)", backgroundColor: "rgba(255,248,231,0.12)", alignItems: "center", justifyContent: "center" },
   matchActionsButtonPressed: { transform: [{ scale: 0.94 }], opacity: 0.74 },
   matchActionsButtonText: { color: APP_COLORS.cream, fontSize: 24, fontWeight: "900", lineHeight: 24, marginTop: -5 },
