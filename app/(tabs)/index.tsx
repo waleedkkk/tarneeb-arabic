@@ -40,6 +40,7 @@ export default function GameScreen() {
   const game = useGame();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
+  const { level: progressionLevelInfo } = useProgression();
   const { state } = game;
   const [roomSheetVisible, setRoomSheetVisible] = useState(false);
   const [campaignVisible, setCampaignVisible] = useState(false);
@@ -144,7 +145,7 @@ export default function GameScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} bottomNoticeText={trickNoticeText} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} />
     </SafeAreaView>
   );
 }

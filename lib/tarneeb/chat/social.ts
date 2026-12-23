@@ -113,10 +113,10 @@ export function classifyEmoji(emoji: string): EmojiKind {
   const first = [...emoji][0] ?? "";
   if (["😂", "🤣", "😹", "😆"].includes(first)) return "laugh";
   if (["😭", "😢", "🥲", "😞", "😔"].includes(first)) return "sad";
-  if (["😡", "🤬", "😠", "👿"].includes(first)) return "angry";
-  if (["😅", "😓", "😬"].includes(first)) return "comfort";
+  if (["😡", "🤬", "😠", "👿", "😤"].includes(first)) return "angry";
+  if (["😅", "😓", "😬", "😌"].includes(first)) return "comfort";
   if (["😳", "😮", "😱", "🤯"].includes(first)) return "surprise";
-  if (["🎉", "👏", "🔥", "💪", "🎊", "🥳", "👍", "🎯"].includes(first)) return "celebrate";
+  if (["🎉", "👏", "🔥", "💪", "🎊", "🥳", "👍", "🎯", "☕", "🤝", "🌟", "👑", "🏆", "✨", "💎", "⚡"].includes(first)) return "celebrate";
   return "neutral";
 }
 

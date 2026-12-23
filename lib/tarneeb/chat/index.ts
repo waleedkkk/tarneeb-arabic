@@ -97,3 +97,12 @@ export {
   type CampaignStageDialogue,
   type CampaignStageLine,
 } from "./campaign-lines";
+export {
+  EMOTE_PACKS,
+  getEmotePack,
+  isEmotePackUnlocked,
+  unlockedEmotePacks,
+  type EmoteChipDef,
+  type EmotePackDef,
+  type EmotePackId,
+} from "./emote-packs";
