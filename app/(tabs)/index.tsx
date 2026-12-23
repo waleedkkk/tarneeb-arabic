@@ -236,10 +236,6 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
           <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={[styles.homeLogo, { width: logoSize, height: logoSize }]} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
           <Text style={styles.homeWelcome}>جاهز للجولة القادمة؟</Text>
           <Text style={styles.subtitle}>اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
-          <View style={styles.homeRoundPill} accessible accessibilityRole="text" accessibilityLabel="13 لطشة في كل جولة">
-            <Text style={styles.homeRoundNumber}>13</Text>
-            <Text style={styles.homeRoundLabel}>لطشة في كل جولة</Text>
-          </View>
         </View>
 
         {/* القسم الأوسط: التقدّم ولغز اليوم */}
@@ -261,7 +257,7 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
                 {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول · 🔥 {puzzleSummary.streak} يوم
               </Text>
             </View>
-            <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved && styles.dailyPuzzleBadgeSolved]}>
+            <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
               {puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
             </Text>
           </TouchableOpacity>
@@ -778,9 +774,6 @@ const styles = StyleSheet.create({
   homeAccentTwo: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.18)", left: 40, bottom: 120 },
   homeWelcome: { color: APP_COLORS.goldPale, fontSize: 18, lineHeight: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   subtitle: { color: APP_COLORS.cream, fontSize: 15, lineHeight: 23, fontWeight: "700", textAlign: "center", marginTop: 3, maxWidth: 330, writingDirection: "rtl" },
-  homeRoundPill: { flexDirection: arabicRow(), alignItems: "center", gap: 8, marginTop: 9, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(227,179,65,0.10)", borderWidth: 1, borderColor: "rgba(227,179,65,0.35)" },
-  homeRoundNumber: { color: APP_COLORS.gold, fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
-  homeRoundLabel: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
   homeFootnote: { color: APP_COLORS.mint, fontSize: 12, textAlign: "center", lineHeight: 18, marginTop: 12, writingDirection: "rtl" },
   primaryButton: { minWidth: 240, minHeight: 52, paddingHorizontal: 18, borderRadius: 16, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 5, elevation: 3 },
   primaryButtonLarge: { alignSelf: "stretch" },
@@ -870,6 +863,7 @@ const styles = StyleSheet.create({
   dailyPuzzleTitle: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   dailyPuzzleHint: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   dailyPuzzleBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
+  dailyPuzzleBadgeXp: { writingDirection: "ltr" },
   dailyPuzzleBadgeSolved: { color: "#064E3B", backgroundColor: "#6EE7B7" },
   localMatchButtonText: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", writingDirection: "rtl" },
   localMatchButtonHint: { color: APP_COLORS.mint, fontSize: 11, marginTop: 3, writingDirection: "rtl" },

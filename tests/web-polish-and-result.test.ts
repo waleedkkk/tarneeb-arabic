@@ -204,15 +204,16 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     indexSrc.indexOf("function PrimaryButton("),
   );
 
-  it("Home يزيل أزرار حسابي والإعدادات المكررة ويبقي مجلس طرنيب وشارة 🏅 ويستخدم 13 و0.22 للشعار", () => {
+  it("Home يزيل أزرار حسابي والإعدادات المكررة وشارة 13 لطشة ويبقي مجلس طرنيب وشارة 🏅 و0.22 للشعار و+40 XP باتجاه ltr", () => {
     expect(homeSection).toContain("homeUtilityRow");
     expect(homeSection).toContain("مجلس طرنيب");
     expect(homeSection).toContain("🏅");
     expect(homeSection).not.toContain("فتح حسابي");
     expect(homeSection).not.toContain("فتح الإعدادات");
     expect(homeSection).not.toContain("useRouter");
-    expect(homeSection).toContain("<Text style={styles.homeRoundNumber}>13</Text>");
+    expect(homeSection).not.toContain("homeRoundPill");
     expect(homeSection).not.toContain("١٣");
+    expect(homeSection).toContain("dailyPuzzleBadgeXp");
     expect(homeSection).toContain("Math.round(height * 0.22)");
     expect(homeSection).toContain("Math.min(188, Math.max(136, Math.round(height * 0.22)))");
   });
