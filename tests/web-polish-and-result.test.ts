@@ -192,3 +192,75 @@ describe("Task 6: عرض الشاشة الفعّال وإطار سطح المك�
     expect(indexSrc).toContain("WEB_MODAL_SHEET_FRAME, styles.infoSheet");
   });
 });
+
+describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة نتيجة الجولة (RoundResult)", () => {
+  const indexSrc = read("app/(tabs)/index.tsx");
+  const homeSection = indexSrc.slice(
+    indexSrc.indexOf("function Home("),
+    indexSrc.indexOf("function ConnectionLostScreen("),
+  );
+  const resultSection = indexSrc.slice(
+    indexSrc.indexOf("function RoundResult("),
+    indexSrc.indexOf("function PrimaryButton("),
+  );
+
+  it("Home يزيل أزرار حسابي والإعدادات المكررة ويبقي مجلس طرنيب وشارة 🏅 ويستخدم 13 و0.22 للشعار", () => {
+    expect(homeSection).toContain("homeUtilityRow");
+    expect(homeSection).toContain("مجلس طرنيب");
+    expect(homeSection).toContain("🏅");
+    expect(homeSection).not.toContain("فتح حسابي");
+    expect(homeSection).not.toContain("فتح الإعدادات");
+    expect(homeSection).not.toContain("useRouter");
+    expect(homeSection).toContain("<Text style={styles.homeRoundNumber}>13</Text>");
+    expect(homeSection).not.toContain("١٣");
+    expect(homeSection).toContain("Math.round(height * 0.22)");
+    expect(homeSection).toContain("Math.min(188, Math.max(136, Math.round(height * 0.22)))");
+  });
+
+  it("RoundResult يغلّف شارة النتيجة بـ Animated.View متجاوبة مع animationSpeed وتوهج ✦ عند فوز فريقك", () => {
+    expect(indexSrc).toContain('from "react-native-reanimated"');
+    expect(resultSection).toContain("<Animated.View");
+    expect(resultSection).toContain("styles.resultBadge");
+    expect(resultSection).toContain("game.settings.animationSpeed");
+    expect(resultSection).toContain('matchWinner === "فريقك"');
+    expect(resultSection).toContain("✦");
+    expect(indexSrc).toContain("resultBadgeFlare");
+  });
+
+  it("RoundResult يعرض شارة ملخص العقد roundContractRecap برمز واسم الطرنيب واللطوش", () => {
+    expect(indexSrc).toContain("suitSymbol");
+    expect(indexSrc).toContain("suitName");
+    expect(resultSection).toContain("roundContractRecap");
+    expect(resultSection).toContain("summary.bid");
+    expect(resultSection).toContain("suitSymbol(");
+    expect(resultSection).toContain("suitName(");
+    expect(resultSection).toContain("summary.roundTricks[0]");
+    expect(resultSection).toContain("summary.roundTricks[1]");
+    expect(resultSection).toContain("اللطوش");
+  });
+
+  it("RoundResult وScoreBlock يعرضان شريطَي تقدم نحو state.targetScore بتقييد آمن بين 0 و100%", () => {
+    expect(resultSection).toContain("targetScore={state.targetScore}");
+    expect(resultSection).toContain("roundProgressTrack");
+    expect(resultSection).toContain("roundProgressFill");
+    expect(resultSection).toContain("targetScore > 0");
+    expect(resultSection).toContain("Math.min(");
+    expect(resultSection).toContain("Math.max(0,");
+    expect(resultSection).toContain('accessibilityRole="progressbar"');
+    expect(indexSrc).toContain("roundProgressTrack:");
+    expect(indexSrc).toContain("roundProgressFill:");
+  });
+
+  it("RoundResult يحافظ على كل الأفعال والعقود القائمة (الجولة التالية، إعادة اللعب، خروج سريع، السجل، الحملة)", () => {
+    expect(resultSection).toContain("الجولة التالية");
+    expect(resultSection).toContain("إعادة اللعب");
+    expect(resultSection).toContain("خروج سريع");
+    expect(resultSection).toContain("MatchLogButton");
+    expect(resultSection).toContain("LevelUpModal");
+    expect(resultSection).toContain("DevTranscriptGate");
+    expect(resultSection).toContain("WEB_MODAL_SHEET_FRAME");
+    expect(resultSection).toContain("TAB_SCREEN_SAFE_EDGES");
+    expect(resultSection).toContain("getTabScreenBottomPadding(insets.bottom, 24)");
+  });
+});
+

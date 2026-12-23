@@ -1,6 +1,7 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigation, useRouter } from "expo-router";
@@ -10,9 +11,9 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
-import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards } from "@/lib/tarneeb/engine";
+import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { effectiveCardBack, getThemePack } from "@/lib/tarneeb/themes";
-import type { MatchState, Suit } from "@/lib/tarneeb/types";
+import type { AnimationSpeed, MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
 import { BiddingTableStage } from "@/components/tarneeb/bidding-table-stage";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
@@ -34,6 +35,10 @@ import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/s
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
+
+function motionScaleOf(animationSpeed: AnimationSpeed): number {
+  return animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+}
 
 export default function GameScreen() {
   const game = useGame();
@@ -186,7 +191,6 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
 }
 
 function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: () => void; onCampaign: () => void }) {
-  const router = useRouter();
   const { summary: campaignSummary } = useCampaign();
   const { dailyPuzzle, summary: puzzleSummary } = usePuzzles();
   const { state: progressionState } = useProgression();
@@ -205,7 +209,7 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
       }).selfEntry.rank,
     [progressionState.avatarFrame, progressionState.totalXp, progressionState.streak],
   );
-  const logoSize = Math.min(220, Math.max(164, Math.round(height * 0.275)));
+  const logoSize = Math.min(188, Math.max(136, Math.round(height * 0.22)));
   return (
     <>
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
@@ -220,19 +224,12 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
                 accessibilityRole="button"
                 accessibilityLabel={`فتح لوحة المتصدرين، مركزك رقم ${councilRank}`}
                 activeOpacity={0.82}
+                hitSlop={TOUCH_SLOP}
                 onPress={() => setLeaderboardVisible(true)}
                 style={[styles.homeUtilityButton, styles.homeRankButton]}
               >
                 <Text style={styles.homeUtilityIcon}>🏅</Text>
                 <Text style={styles.homeUtilityText}>#{councilRank}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="فتح حسابي" activeOpacity={0.82} onPress={() => router.push("/(tabs)/account")} style={styles.homeUtilityButton}>
-                <Text style={styles.homeUtilityIcon}>◉</Text>
-                <Text style={styles.homeUtilityText}>حسابي</Text>
-              </TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="فتح الإعدادات" activeOpacity={0.82} onPress={() => router.push("/(tabs)/settings")} style={styles.homeUtilityButton}>
-                <Text style={styles.homeUtilityIcon}>⚙</Text>
-                <Text style={styles.homeUtilityText}>إعدادات</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -240,7 +237,7 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
           <Text style={styles.homeWelcome}>جاهز للجولة القادمة؟</Text>
           <Text style={styles.subtitle}>اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
           <View style={styles.homeRoundPill} accessible accessibilityRole="text" accessibilityLabel="13 لطشة في كل جولة">
-            <Text style={styles.homeRoundNumber}>١٣</Text>
+            <Text style={styles.homeRoundNumber}>13</Text>
             <Text style={styles.homeRoundLabel}>لطشة في كل جولة</Text>
           </View>
         </View>
@@ -501,6 +498,34 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
   const canRestart = !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
   const insets = useSafeAreaInsets();
+  const bidderSeat = state.bidding.highestBidder;
+  const bidderName =
+    (bidderSeat !== null ? state.players.find((player) => player.id === bidderSeat)?.name : null) ??
+    (summary.bidderTeam === 0 ? "فريقك" : "الخصم");
+  const trumpSuit = state.bidding.trumpSuit;
+  const trumpDisplay = trumpSuit ? ` ${suitSymbol(trumpSuit)}` : "";
+  const trumpSpoken = trumpSuit ? ` ${suitName(trumpSuit)}` : "";
+  const motion = motionScaleOf(game.settings.animationSpeed);
+  const isMatchVictory = matchWinner === "فريقك";
+  const resultAnimKey = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
+  const badgeScale = useSharedValue(0.76);
+  const badgeOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    badgeScale.value = 0.76;
+    badgeOpacity.value = 0;
+    badgeOpacity.value = withTiming(1, { duration: 160 * motion, easing: Easing.out(Easing.cubic) });
+    badgeScale.value = withSequence(
+      withTiming(isMatchVictory ? 1.12 : 1.06, { duration: 220 * motion, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 170 * motion, easing: Easing.inOut(Easing.cubic) }),
+    );
+  }, [badgeOpacity, badgeScale, isMatchVictory, motion, resultAnimKey]);
+
+  const badgeAnimStyle = useAnimatedStyle(() => ({
+    opacity: badgeOpacity.value,
+    transform: [{ scale: badgeScale.value }],
+  }));
+
   const restart = () => {
     if (rtcIsRoomMatch) rtc.startRtcMatch();
     else if (isRoomMatch) room.startRoomMatch();
@@ -530,12 +555,28 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
           </View>
         )}
         <Text style={styles.kicker}>نهاية الجولة {state.round}</Text>
-        <View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose]}>
+        <Animated.View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose, badgeAnimStyle]}>
+          {matchWinner === "فريقك" && (
+            <Text style={styles.resultBadgeFlare} importantForAccessibility="no">✦</Text>
+          )}
           <Text style={styles.resultBadgeIcon}>{outcome.badge}</Text>
           <Text style={[styles.resultBadgeLabel, outcome.isWin ? styles.resultBadgeLabelWin : styles.resultBadgeLabelLose]}>{outcome.badgeText}</Text>
-        </View>
+          {matchWinner === "فريقك" && (
+            <Text style={styles.resultBadgeFlare} importantForAccessibility="no">✦</Text>
+          )}
+        </Animated.View>
         <Text style={styles.pageTitle}>{outcome.title}</Text>
         <Text style={styles.pageSubtitle}>{outcome.subtitle}</Text>
+        <View
+          style={styles.roundContractRecap}
+          accessible
+          accessibilityRole="text"
+          accessibilityLabel={`${bidderName} طلب ${summary.bid}${trumpSpoken}، اللطوش ${summary.roundTricks[0]} مقابل ${summary.roundTricks[1]}`}
+        >
+          <Text style={styles.roundContractRecapText}>
+            {bidderName} طلب {summary.bid}{trumpDisplay} · اللطوش {summary.roundTricks[0]}–{summary.roundTricks[1]}
+          </Text>
+        </View>
         {matchWinner && campaignOutcome && (
           <View style={[styles.campaignOutcomeCard, campaignOutcome.won && styles.campaignOutcomeCardWin]}>
             <Text style={styles.campaignStarsDisplay}>
@@ -555,7 +596,25 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
             )}
           </View>
         )}
-        <View style={[styles.finalScore, outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose]}><ScoreBlock label="فريقك" score={state.scores[0]} change={summary.scoreChange[0]} /><View style={styles.scoreDivider} /><ScoreBlock label="الخصم" score={state.scores[1]} change={summary.scoreChange[1]} /></View>
+        <View style={[styles.finalScore, outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose]}>
+          <ScoreBlock
+            label="فريقك"
+            score={state.scores[0]}
+            change={summary.scoreChange[0]}
+            targetScore={state.targetScore}
+            animationSpeed={game.settings.animationSpeed}
+            accent="self"
+          />
+          <View style={styles.scoreDivider} />
+          <ScoreBlock
+            label="الخصم"
+            score={state.scores[1]}
+            change={summary.scoreChange[1]}
+            targetScore={state.targetScore}
+            animationSpeed={game.settings.animationSpeed}
+            accent="opponent"
+          />
+        </View>
         <View style={styles.roundLogRow}><MatchLogButton /></View>
         {matchWinner && activeStage && campaignOutcome?.won && nextStage && (
           <View style={styles.campaignNextRow}>
@@ -626,9 +685,66 @@ function DevTranscriptButton() {
   );
 }
 
-function ScoreBlock({ label, score, change }: { label: string; score: number; change: number }) {
+function ScoreBlock({
+  label,
+  score,
+  change,
+  targetScore,
+  animationSpeed,
+  accent,
+}: {
+  label: string;
+  score: number;
+  change: number;
+  targetScore: number;
+  animationSpeed: AnimationSpeed;
+  accent: "self" | "opponent";
+}) {
   const formattedChange = formatScoreChange(change);
-  return <View style={styles.scoreBlock}><Text style={styles.scoreBlockLabel}>{label}</Text><Text style={styles.scoreBlockValue}>{score}</Text>{formattedChange !== null ? <Text style={[styles.scoreChange, change < 0 && styles.negativeChange]}>{formattedChange}</Text> : <Text style={[styles.scoreChange, styles.hiddenChange]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>{"\u00A0"}</Text>}</View>;
+  const progressPercent = Math.min(
+    100,
+    Math.max(0, targetScore > 0 ? Math.round((score / targetScore) * 100) : 0),
+  );
+  const motion = motionScaleOf(animationSpeed);
+  const fillWidth = useSharedValue(0);
+  useEffect(() => {
+    fillWidth.value = withTiming(progressPercent, {
+      duration: 420 * motion,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [fillWidth, motion, progressPercent]);
+  const fillAnimatedStyle = useAnimatedStyle(() => ({
+    width: `${fillWidth.value}%`,
+  }));
+  return (
+    <View style={styles.scoreBlock}>
+      <Text style={styles.scoreBlockLabel}>{label}</Text>
+      <Text style={styles.scoreBlockValue}>{score}</Text>
+      {formattedChange !== null ? (
+        <Text style={[styles.scoreChange, change < 0 && styles.negativeChange]}>{formattedChange}</Text>
+      ) : (
+        <Text style={[styles.scoreChange, styles.hiddenChange]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>{"\u00A0"}</Text>
+      )}
+      <View
+        style={styles.roundProgressTrack}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={`${label}: ${score} من ${targetScore}`}
+        accessibilityValue={{ min: 0, max: 100, now: progressPercent }}
+      >
+        <Animated.View
+          style={[
+            styles.roundProgressFill,
+            accent === "self" ? styles.roundProgressFillSelf : styles.roundProgressFillOpponent,
+            fillAnimatedStyle,
+          ]}
+        />
+      </View>
+      <Text style={styles.roundProgressMeta}>
+        {score} / {targetScore}
+      </Text>
+    </View>
+  );
 }
 
 function PrimaryButton({ label, onPress, large = false }: { label: string; onPress: () => void; large?: boolean }) {
@@ -656,7 +772,7 @@ const styles = StyleSheet.create({
   homeUtilityText: { color: APP_COLORS.mintPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
   homeMiddle: { width: "100%", alignItems: "center", gap: 10 },
   homeFooter: { width: "100%", alignItems: "stretch" },
-  homeLogo: { width: 220, height: 220, marginBottom: 6 },
+  homeLogo: { width: 188, height: 188, marginBottom: 6 },
   homeAccentOne: { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: APP_COLORS.pine, right: -120, top: -120 },
   homeAccentTwo: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.18)", left: 40, bottom: 120 },
   homeWelcome: { color: APP_COLORS.goldPale, fontSize: 18, lineHeight: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
@@ -705,23 +821,31 @@ const styles = StyleSheet.create({
   trumpBidKicker: { color: APP_COLORS.gold, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   pageTitle: { color: APP_COLORS.cream, fontSize: 31, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 10, textAlign: "center", writingDirection: "rtl" },
   pageSubtitle: { color: APP_COLORS.mint, fontSize: 15, lineHeight: 23, textAlign: "center", marginTop: 8, writingDirection: "rtl" },
-  finalScore: { flexDirection: arabicRow(), alignItems: "center", backgroundColor: "rgba(255,248,231,0.1)", borderRadius: 24, padding: 20, marginVertical: 30, minWidth: 270 },
+  finalScore: { flexDirection: arabicRow(), alignItems: "center", gap: 14, width: "100%", maxWidth: 340, minWidth: 270, backgroundColor: "rgba(255,248,231,0.1)", borderRadius: 24, padding: 18, marginVertical: 22 },
   finalScoreWin: { backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 2, borderColor: "rgba(227,179,65,0.75)" },
   finalScoreLose: { backgroundColor: "rgba(211,47,47,0.10)", borderWidth: 2, borderColor: "rgba(211,47,47,0.45)" },
   resultBadge: { flexDirection: arabicRow(), alignItems: "center", gap: 8, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 18, marginTop: 14, borderWidth: 1.5 },
   resultBadgeWin: { backgroundColor: "rgba(227,179,65,0.20)", borderColor: APP_COLORS.gold },
   resultBadgeLose: { backgroundColor: "rgba(211,47,47,0.14)", borderColor: "rgba(211,47,47,0.6)" },
+  resultBadgeFlare: { color: APP_COLORS.goldBright, fontSize: 16, fontWeight: "900" },
   resultBadgeIcon: { fontSize: 22 },
   resultBadgeLabel: { fontSize: 15, fontWeight: "900", writingDirection: "rtl" },
   resultBadgeLabelWin: { color: APP_COLORS.goldPale },
   resultBadgeLabelLose: { color: APP_COLORS.dangerSoft },
+  roundContractRecap: { marginTop: 12, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)" },
+  roundContractRecapText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", textAlign: "center", writingDirection: "rtl" },
   scoreBlock: { flex: 1, alignItems: "center" },
   scoreBlockLabel: { color: APP_COLORS.mint, fontSize: 13, writingDirection: "rtl" },
   scoreBlockValue: { color: APP_COLORS.cream, fontSize: 39, fontWeight: "900", marginTop: 2 },
   scoreChange: { color: "#6EE7B7", fontSize: 14, fontWeight: "800" },
   hiddenChange: { opacity: 0 },
   negativeChange: { color: APP_COLORS.dangerSoft },
-  scoreDivider: { width: 1, height: 70, backgroundColor: "rgba(255,248,231,0.2)" },
+  roundProgressTrack: { width: "100%", height: 7, borderRadius: 999, marginTop: 8, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", flexDirection: arabicRow() },
+  roundProgressFill: { height: "100%", borderRadius: 999 },
+  roundProgressFillSelf: { backgroundColor: APP_COLORS.gold },
+  roundProgressFillOpponent: { backgroundColor: APP_COLORS.mint },
+  roundProgressMeta: { color: APP_COLORS.mintPale, fontSize: 11, fontWeight: "800", marginTop: 5, writingDirection: "rtl" },
+  scoreDivider: { width: 1, height: 92, backgroundColor: "rgba(255,248,231,0.2)" },
   exitButton: { padding: 12, marginTop: 12 },
   exitText: { color: APP_COLORS.mint, fontSize: 14, writingDirection: "rtl" },
   collectionWait: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", marginBottom: 18, writingDirection: "rtl" },

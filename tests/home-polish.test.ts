@@ -21,11 +21,29 @@ describe("تلميع الشاشة الرئيسية", () => {
     expect(htmlSource).toContain("<title>طرنيب — لعبة الورق العربية</title>");
   });
 
-  it("يعرض 13 لطشة في شارة مرئية ومتجاوبة مع ارتفاع الشاشة", () => {
+  it("يعرض 13 لطشة بأرقام غربية في شارة مرئية وشعار متوازن مع ارتفاع الشاشة", () => {
     expect(source).toContain("homeRoundPill");
     expect(source).toContain("homeRoundNumber");
+    expect(source).toContain("<Text style={styles.homeRoundNumber}>13</Text>");
+    expect(source).not.toContain("١٣");
     expect(source).toContain("لطشة في كل جولة");
-    expect(source).toContain("Math.round(height * 0.275)");
+    expect(source).toContain("Math.min(188, Math.max(136, Math.round(height * 0.22)))");
+  });
+
+  it("ينظف شريط الأدوات العلوي في الرئيسية بإزالة أزرار حسابي وإعدادات المكررة مع إبقاء شارة الترتيب", () => {
+    const homeSection = source.slice(
+      source.indexOf("function Home("),
+      source.indexOf("function ConnectionLostScreen("),
+    );
+    expect(homeSection).toContain("homeUtilityRow");
+    expect(homeSection).toContain("مجلس طرنيب");
+    expect(homeSection).toContain("🏅");
+    expect(homeSection).toContain("#{councilRank}");
+    expect(homeSection).not.toContain("فتح حسابي");
+    expect(homeSection).not.toContain("فتح الإعدادات");
+    expect(homeSection).not.toContain("/(tabs)/account");
+    expect(homeSection).not.toContain("/(tabs)/settings");
+    expect(homeSection).not.toContain("useRouter");
   });
 
   it("يوحد مصطلح اللطوش في النصوص الظاهرة وبيانات PWA", () => {
