@@ -249,7 +249,8 @@ describe("لحظة كاملة: لا احتفال بعقد ميت (R7#10)", () =>
     });
     const decision = evaluateTrickMoment({ state, lastTrick: trickWonBy(2) }, zero);
     expect(decision.shouldSpeak).toBe(true);
-    expect(decision.category).toBe("success");
+    expect(decision.category).toBe("contract");
+    expect(decision.text).toBe("طار طلبهم!");
     expect(decision.speaker).toBe(2);
   });
 });

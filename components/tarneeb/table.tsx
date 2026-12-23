@@ -70,6 +70,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   };
 
   const [activeReaction, setActiveReaction] = useState<PersonaReaction | null>(null);
+  const reactionNonceRef = useRef(0);
+  const showReaction = useCallback((reaction: Omit<PersonaReaction, "nonce">) => {
+    reactionNonceRef.current += 1;
+    setActiveReaction({ ...reaction, nonce: reactionNonceRef.current });
+  }, []);
   const [showEmotePicker, setShowEmotePicker] = useState(false);
   const [localChatMuted, setLocalChatMuted] = useState(false);
   const isChatMuted = chatMuted ?? localChatMuted;
@@ -134,7 +139,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       intent: decision.intent,
       importance: decision.importance,
     });
-    setActiveReaction({ playerId: decision.speaker, text: decision.text, emoji: decision.emoji });
+    showReaction({ playerId: decision.speaker, text: decision.text, emoji: decision.emoji });
     // سلسلة رد واحدة معلقة فقط — الأحدث يُبطل الأقدم (تذكرة واحدة حية).
     if (banterTimer.current) clearTimeout(banterTimer.current);
     const ticket = scheduleBanterReply({ state: current });
@@ -156,7 +161,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         intent: ticket.intent,
         importance: null,
       });
-      setActiveReaction({ playerId: ticket.speaker, text: ticket.text, emoji: ticket.emoji });
+      showReaction({ playerId: ticket.speaker, text: ticket.text, emoji: ticket.emoji });
       // استمرار السلسلة (العمق الأقصى يوقفها حتميًا داخل المخرج).
       if (banterTimer.current) clearTimeout(banterTimer.current);
       const followUp = scheduleBanterReply({ state: stateRef.current });
@@ -178,10 +183,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           intent: followUp.intent,
           importance: null,
         });
-        setActiveReaction({ playerId: followUp.speaker, text: followUp.text, emoji: followUp.emoji });
+        showReaction({ playerId: followUp.speaker, text: followUp.text, emoji: followUp.emoji });
       }, 2200);
     }, 2200);
-  }, []);
+  }, [showReaction]);
 
   useEffect(() => {
     return () => {
@@ -192,7 +197,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   useEffect(() => {
     if (!remoteReaction || isChatMutedRef.current) return;
     const current = stateRef.current;
-    setActiveReaction({ playerId: remoteReaction.speakerSeat, text: remoteReaction.text, emoji: remoteReaction.emoji });
+    showReaction({ playerId: remoteReaction.speakerSeat, text: remoteReaction.text, emoji: remoteReaction.emoji });
     recordTranscriptBubble({
       matchId: current.matchId,
       round: current.round,
@@ -205,7 +210,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       intent: null,
       importance: null,
     });
-  }, [remoteReaction]);
+  }, [remoteReaction, showReaction]);
 
   // مسجل سجل المباراة للتطوير: المزامنة تعيش في GameScreen (تبقى حية في
   // كل الأطوار بما فيها نتيجة الجولة) — انظر app/(tabs)/index.tsx.
@@ -255,7 +260,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
   const triggerHumanEmote = (text: string, emoji: string) => {
     // فقاعة اللاعب نفسه: فعل مستخدم مباشر، تُعرض فورًا (ليست قرار بوت).
-    setActiveReaction({ playerId: 0, text, emoji });
+    showReaction({ playerId: 0, text, emoji });
     setShowEmotePicker(false);
     recordTranscriptBubble({
       matchId: state.matchId,
@@ -353,6 +358,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 text={activeReaction.text}
                 emoji={activeReaction.emoji}
                 position="bottom"
+                key={activeReaction.nonce}
                 onDismiss={dismissReaction}
               />
             )}
@@ -371,6 +377,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             </TouchableOpacity>
             <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("شد حيلك يا شريك!", "🔥")} style={styles.emoteChip}>
               <Text style={styles.emoteChipText}>🔥 شد حيلك</Text>
+            </TouchableOpacity>
+            <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("ههههه قوية!", "😂")} style={styles.emoteChip}>
+              <Text style={styles.emoteChipText}>😂 قوية</Text>
+            </TouchableOpacity>
+            <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("يا ساتر!", "😳")} style={styles.emoteChip}>
+              <Text style={styles.emoteChipText}>😳 يا ساتر</Text>
             </TouchableOpacity>
             <TouchableOpacity activeOpacity={0.8} onPress={() => triggerHumanEmote("معوضة بالجايات!", "😅")} style={styles.emoteChip}>
               <Text style={styles.emoteChipText}>😅 معوضة</Text>
@@ -628,6 +640,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             text={reaction.text}
             emoji={reaction.emoji}
             position={position}
+            key={reaction.nonce}
             onDismiss={onDismissReaction}
           />
         )}
@@ -860,7 +873,7 @@ const styles = StyleSheet.create({
   emoteButton: { width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
   muteButtonActive: { backgroundColor: "rgba(196, 68, 58, 0.35)", borderColor: APP_COLORS.dangerSoft },
   emoteButtonText: { fontSize: 13 },
-  emotePickerRow: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 4, zIndex: 120 },
+  emotePickerRow: { flexDirection: "row-reverse", flexWrap: "wrap", maxWidth: "100%", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 4, zIndex: 120 },
   emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
   emoteChipText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   timerBadge: { minWidth: 74, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 9, backgroundColor: "rgba(217,238,228,0.14)", borderWidth: 1, borderColor: "rgba(217,238,228,0.32)" },

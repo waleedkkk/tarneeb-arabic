@@ -64,17 +64,19 @@ export function candidateSpeakers(ctx: ChatContext, state: MatchState): SpeakerC
   }
   if (ctx.trick.wasTrumpCut) {
     const winnerTeam = teamOf(ctx.trick.winnerSeat);
-    const victim = [0, 1, 2, 3].find((seat) => teamOf(seat as Seat) !== winnerTeam && isAi(seat));
-    if (victim !== undefined && !candidates.some((c) => c.seat === victim)) {
-      candidates.push({ seat: victim, role: "opponent" });
+    for (const seat of [0, 1, 2, 3]) {
+      if (teamOf(seat as Seat) !== winnerTeam && isAi(seat) && !candidates.some((c) => c.seat === seat)) {
+        candidates.push({ seat, role: "opponent" });
+      }
     }
   }
   // لعبة بشرية قوية مرصودة (ورقة عالية) تستحق وخزة خصم — بفرصة مخفضة.
   if (ctx.trick.winnerIsHuman && ctx.trick.highCardCaptured) {
     const winnerTeam = teamOf(ctx.trick.winnerSeat);
-    const teaser = [0, 1, 2, 3].find((seat) => teamOf(seat as Seat) !== winnerTeam && isAi(seat));
-    if (teaser !== undefined && !candidates.some((c) => c.seat === teaser)) {
-      candidates.push({ seat: teaser, role: "opponent" });
+    for (const seat of [0, 1, 2, 3]) {
+      if (teamOf(seat as Seat) !== winnerTeam && isAi(seat) && !candidates.some((c) => c.seat === seat)) {
+        candidates.push({ seat, role: "opponent" });
+      }
     }
   }
   return candidates.slice(0, 3);
@@ -103,10 +105,11 @@ export function eventBonusFor(
 
 /** الفئة الأساسية للحظة حسب الدور — يضبطها المزاج والشخصية لاحقًا. */
 export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole, speakerSeat: number): DialogueCategory {
-  // العقد المكسور: الحسرة لفريق الطالب (سطور failure الهادئة)، والاحتفال
-  // للمدافعين فقط — ممنوع احتفال الخاسر بطلبه الميت أو مخاطبة ودية فارغة.
+  // العقد المكسور: الحسرة لفريق الطالب (سطور failure الهادئة)، وفي لحظة الكسر
+  // الانتقالية بالذات ينطق المدافع سطور الكسر (defender-broken)، ثم success بعدها.
   if (ctx.roundEvent === "contract-broken" && ctx.contract) {
-    return teamOf(speakerSeat as Seat) === ctx.contract.bidderTeam ? "failure" : "success";
+    if (teamOf(speakerSeat as Seat) === ctx.contract.bidderTeam) return "failure";
+    return ctx.trick.justBroken === true ? "contract" : "success";
   }
   if (ctx.trick.wasUnexpectedCut) {
     // الدهشة لمن فوجئ بفعل الخصم فقط — الفائز بقطعه المفاجئ يحتفل لا يندهش

@@ -154,8 +154,9 @@ describe("الأهمية والسياق", () => {
     expect(calculateImportance(ctx)).toBeGreaterThanOrEqual(70);
     const decision = evaluateTrickMoment({ state, lastTrick: trick }, zero);
     expect(decision.shouldSpeak).toBe(true);
-    // العقد المكسور: احتفال المدافع (success) لا ابتهاج الطالب بطلبه الميت.
-    expect(decision.category).toBe("success");
+    // لحظة كسر العقد الانتقالية: المدافع ينطق سطر الكسر (defender-broken) لا ابتهاج الطالب.
+    expect(decision.category).toBe("contract");
+    expect(decision.text).toBe("انكسر! 🔥");
   });
 });
 

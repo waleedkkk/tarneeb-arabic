@@ -122,10 +122,24 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
 
   const personaId = playerPersonaOf(input.state, chosen.candidate.seat);
   const mood = pickMoodFor(chosen.profile, chosen.category, importance);
-  // المخاطَب الافتراضي: الشريك (بشريًا كان أو بوتًا) — كلام الطاولة ودي.
-  const targetSeat = ((chosen.candidate.seat + 2) % 4) as Seat;
-  const isTargetHuman = input.state.players[targetSeat]?.isHuman === true;
-  const speakerName = eligibleSpeakerName(isTargetHuman, input.humanName, rng, 0.35);
+  // المخاطَب الافتراضي: الشريك، مع احتساب هدف الخصم لضبط تعويض {name} بدقة.
+  const partnerTargetSeat = ((chosen.candidate.seat + 2) % 4) as Seat;
+  const opponentTargetSeat = resolveTargetSeat(
+    "opponent",
+    chosen.candidate.seat,
+    input.state,
+    ctx.trick.winnerSeat,
+  );
+  const partnerIsHuman = input.state.players[partnerTargetSeat]?.isHuman === true;
+  const opponentIsHuman =
+    opponentTargetSeat !== null && input.state.players[opponentTargetSeat]?.isHuman === true;
+  const allowedNameTargets: import("../chat-types").DialogueTarget[] = [];
+  if (partnerIsHuman) allowedNameTargets.push("partner", "table");
+  if (opponentIsHuman) allowedNameTargets.push("opponent");
+  if (ctx.trick.winnerIsHuman && !allowedNameTargets.includes("table")) {
+    allowedNameTargets.push("table");
+  }
+  const speakerName = eligibleSpeakerName(allowedNameTargets.length > 0, input.humanName, rng, 0.35);
   // حقائق اللطشة لفرض شروط requires (لا ادعاء كاذب) — وميزانية الروح النادرة.
   const speakerWon =
     teamOf(chosen.candidate.seat as Seat) === teamOf(ctx.trick.winnerSeat as Seat);
@@ -133,6 +147,7 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
     wasTrumpCut: ctx.trick.wasTrumpCut,
     speakerWon,
     notablePlay: ctx.trick.highCardCaptured || ctx.trick.wasUnexpectedCut,
+    trumpSuit: input.state.bidding.trumpSuit,
     crossPraiseLeft: crossPraiseLeft(),
   };
   const line = selectDialogueLine({
@@ -143,11 +158,12 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
     recentTexts: memory.recentTexts,
     rng,
     speakerName,
+    allowedNameTargets,
     callbackActive: isCallbackActive(input.state, importance),
     stanceCtx: {
       stance: contractStanceOf(input.state),
       speaker: chosen.candidate.seat,
-      target: targetSeat,
+      target: partnerTargetSeat,
     },
     trickFacts,
   });
@@ -158,7 +174,6 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
     consumeCrossPraise();
   }
   // توجيه المخاطَب من السطر نفسه (تحدي الخصم للخصم — لا للشريك دائمًا).
-  // ملاحظة: سطر {name} موجه لخصم يحتفظ باسم الشريك الافتراضي (تجميل لاحق).
   const routedTarget = resolveTargetSeat(
     line.target,
     chosen.candidate.seat,
