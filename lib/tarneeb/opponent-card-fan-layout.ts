@@ -34,3 +34,23 @@ export function getOpponentCardFanLayout(cards: number, position: OpponentSeatPo
     };
   });
 }
+
+export function getOpponentDeckMetrics(cards: number, density: OpponentCardDensity = "balanced") {
+  const count = Math.max(0, Math.floor(cards));
+  const maxLayers = density === "compact" ? 3 : density === "spacious" ? 5 : 4;
+  const layerStep = density === "compact" ? 1.4 : density === "spacious" ? 3.1 : 2;
+  if (count === 0) return { layers: 0, layerStep, stackHeight: 34 };
+  const layers = Math.min(maxLayers, Math.max(1, Math.ceil(count / (density === "spacious" ? 2.6 : 3.5))));
+  const stackHeight = Math.max(34, Math.ceil(26 + layers * layerStep));
+  return { layers, layerStep, stackHeight };
+}
+
+export function getOpponentTopFanMetrics(cards: number, density: OpponentCardDensity = "balanced") {
+  const count = Math.max(0, Math.floor(cards));
+  const maxVisible = density === "compact" ? 4 : density === "spacious" ? 6 : 5;
+  const overlap = density === "compact" ? -19 : density === "spacious" ? -8 : -14;
+  if (count === 0) return { displayCount: 0, overlap };
+  const displayCount = Math.min(maxVisible, Math.max(1, Math.min(count, maxVisible)));
+  return { displayCount, overlap };
+}
+

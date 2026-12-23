@@ -55,7 +55,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: APP_COLORS.cardTable,
     border: "#C9A84C",
     accent: APP_COLORS.gold,
-    cardFace: { bg: APP_COLORS.parchment, black: "#000000", red: "#C81E1E" },
+    cardFace: { bg: "#F1E3C4", black: "#000000", red: "#C81E1E" },
     cardBack: { key: "emerald" },
   },
   cafe: {
@@ -65,7 +65,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#6B4226",
     border: "#D9B28C",
     accent: "#D9B28C",
-    cardFace: { bg: "#FAF3DF", black: "#000000", red: "#C81E1E" },
+    cardFace: { bg: "#EEDCB8", black: "#000000", red: "#C81E1E" },
     cardBack: { key: "walnut" },
   },
   midnight: {
@@ -75,7 +75,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#16325F",
     border: "rgba(183,214,239,0.55)",
     accent: "#7FB4E3",
-    cardFace: { bg: "#F2F6FC", black: "#000000", red: "#C81E1E" },
+    cardFace: { bg: "#ECE2CA", black: "#000000", red: "#C81E1E" },
     cardBack: { key: "navy" },
   },
   majesty: {
@@ -85,7 +85,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#232329",
     border: "#C9A84C",
     accent: "#C9A84C",
-    cardFace: { bg: "#FBF6E6", black: "#000000", red: "#C81E1E", rim: "#C9A84C" },
+    cardFace: { bg: "#F2E2BA", black: "#000000", red: "#C81E1E", rim: "#C9A84C" },
     cardBack: { key: "majesty" },
   },
   desert: {
@@ -95,7 +95,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#8C6239",
     border: "#E8C98A",
     accent: "#E8B865",
-    cardFace: { bg: "#FBF1DC", black: "#000000", red: "#C81E1E" },
+    cardFace: { bg: "#F0DDBA", black: "#000000", red: "#C81E1E" },
     cardBack: { key: "arabesque" },
     rewardId: "theme-desert",
   },
@@ -106,7 +106,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#2D5B57",
     border: "#D9A35B",
     accent: "#E0A458",
-    cardFace: { bg: "#FBF4E4", black: "#000000", red: "#C81E1E", rim: "#D9A35B" },
+    cardFace: { bg: "#F1E2C2", black: "#000000", red: "#C81E1E", rim: "#D9A35B" },
     cardBack: { key: "sadu" },
     rewardId: "theme-second",
   },

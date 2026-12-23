@@ -100,7 +100,16 @@ export default function SettingsScreen() {
   const progressionLevel = useProgression().level.level;
   const insets = useSafeAreaInsets();
   const activePartner = getCustomPersona(settings.activePartnerId);
-  const resetSettings = () => updateSettings({ ...DEFAULT_SETTINGS });
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const resetSettings = () => {
+    const fontChanged = settings.fontTheme !== DEFAULT_SETTINGS.fontTheme;
+    const restored = { ...DEFAULT_SETTINGS, activePartnerId: settings.activePartnerId };
+    updateSettings(restored);
+    setResetNotice("تمت استعادة الإعدادات الافتراضية بنجاح.");
+    if (fontChanged) {
+      void saveStoredSettings(restored).then(() => restartForFontChange());
+    }
+  };
   const [activeTab, setActiveTab] = useState<SettingsTabId>("game");
 
   return (
@@ -273,17 +282,19 @@ export default function SettingsScreen() {
               <View style={styles.choiceRow}>
                 <Choice
                   label="عاجي"
+                  swatchColor={getThemePack(settings.themePack).cardFace.bg}
                   active={settings.cardFaceColor !== "white"}
                   onPress={() => updateSettings({ cardFaceColor: "ivory" })}
                 />
                 <Choice
                   label="أبيض"
+                  swatchColor="#FFFFFF"
                   active={settings.cardFaceColor === "white"}
                   onPress={() => updateSettings({ cardFaceColor: "white" })}
                 />
               </View>
               <Text style={styles.curveDescription}>
-                العاجي هو لون الحزمة الأصلي، والأبيض يستبدل خلفية الوجه فقط مع إبقاء ألوان الرموز والإطار.
+                العاجي يمنح الأوراق دفئًا كلاسيكيًا مريحًا للعين، والأبيض الناصع يعطي تباينًا حديثًا حادًا.
               </Text>
             </Section>
 
@@ -387,23 +398,30 @@ export default function SettingsScreen() {
                 value={settings.soundEnabled}
                 onChange={(soundEnabled) => updateSettings({ soundEnabled })}
               />
-              <Text style={styles.subGroupLabel}>شدة الصوت</Text>
-              <View style={styles.choiceRow}>
-                {SOUND_PROFILES.map((profile) => (
-                  <Choice
-                    key={profile.value}
-                    label={profile.label}
-                    active={settings.soundProfile === profile.value}
-                    onPress={() => updateSettings({ soundProfile: profile.value })}
-                  />
-                ))}
+              <View style={!settings.soundEnabled && styles.subControlDisabled}>
+                <Text style={styles.subGroupLabel}>شدة الصوت</Text>
+                <View style={styles.choiceRow}>
+                  {SOUND_PROFILES.map((profile) => (
+                    <Choice
+                      key={profile.value}
+                      label={profile.label}
+                      active={settings.soundProfile === profile.value}
+                      onPress={() => updateSettings({ soundProfile: profile.value })}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.curveDescription}>
+                  يتحكم في مستوى المؤثرات مع بقاء مفتاح التشغيل بالأعلى للتحكم العام.
+                </Text>
               </View>
-              <Text style={styles.curveDescription}>
-                يتحكم في مستوى المؤثرات مع بقاء مفتاح التشغيل بالأعلى للتحكم العام.
-              </Text>
             </Section>
 
             <Section title="الاهتزاز واللمس">
+              {Platform.OS === "web" && (
+                <Text style={styles.webInfoBanner}>
+                  يعمل الاهتزاز على تطبيق الجوال (Android وiOS) فقط؛ متصفحات الويب لا تدعم محرّك الاهتزاز، لكن تفضيلاتك تُحفظ لمزامنتها.
+                </Text>
+              )}
               <ToggleRow
                 label="الاهتزاز للمسات المهمة"
                 description="عند بدء الجولة ولعب الورق والنتائج."
@@ -416,16 +434,18 @@ export default function SettingsScreen() {
                 value={settings.contractHapticsEnabled}
                 onChange={(contractHapticsEnabled) => updateSettings({ contractHapticsEnabled })}
               />
-              <Text style={styles.subGroupLabel}>قوة اهتزاز بطاقة الحسم</Text>
-              <View style={styles.choiceRow}>
-                {CONTRACT_HAPTICS_STRENGTHS.map((strength) => (
-                  <Choice
-                    key={strength.value}
-                    label={strength.label}
-                    active={settings.contractHapticsStrength === strength.value}
-                    onPress={() => updateSettings({ contractHapticsStrength: strength.value })}
-                  />
-                ))}
+              <View style={!settings.contractHapticsEnabled && styles.subControlDisabled}>
+                <Text style={styles.subGroupLabel}>قوة اهتزاز بطاقة الحسم</Text>
+                <View style={styles.choiceRow}>
+                  {CONTRACT_HAPTICS_STRENGTHS.map((strength) => (
+                    <Choice
+                      key={strength.value}
+                      label={strength.label}
+                      active={settings.contractHapticsStrength === strength.value}
+                      onPress={() => updateSettings({ contractHapticsStrength: strength.value })}
+                    />
+                  ))}
+                </View>
               </View>
             </Section>
 
@@ -452,26 +472,28 @@ export default function SettingsScreen() {
                 value={settings.chatMuted}
                 onChange={(chatMuted) => updateSettings({ chatMuted })}
               />
-              <Text style={styles.subGroupLabel}>كثافة حوار الشخصيات</Text>
-              <View style={styles.choiceRow}>
-                {CHAT_DENSITIES.map((density) => (
-                  <Choice
-                    key={density.value}
-                    label={density.label}
-                    active={settings.chatDensity === density.value}
-                    onPress={() => updateSettings({ chatDensity: density.value })}
-                  />
-                ))}
+              <View style={settings.chatMuted && styles.subControlDisabled}>
+                <Text style={styles.subGroupLabel}>كثافة حوار الشخصيات</Text>
+                <View style={styles.choiceRow}>
+                  {CHAT_DENSITIES.map((density) => (
+                    <Choice
+                      key={density.value}
+                      label={density.label}
+                      active={settings.chatDensity === density.value}
+                      onPress={() => updateSettings({ chatDensity: density.value })}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.curveDescription}>
+                  «هادئ» للحظات الحاسمة فقط، «متوازن» لإيقاع طبيعي مريح، و«حيوي» لتعليقات وردود أكثر داخل المجلس.
+                </Text>
+                <ToggleRow
+                  label="تموضع عشوائي لفقاعات الدردشة"
+                  description="عند التفعيل يتغيّر مكان ظهور فقاعات الدردشة ديناميكيًا حول كل لاعب؛ وعند الإيقاف تثبت في أنظف موضع طافٍ بلا تداخل."
+                  value={settings.dynamicBubblePlacement}
+                  onChange={(dynamicBubblePlacement) => updateSettings({ dynamicBubblePlacement })}
+                />
               </View>
-              <Text style={styles.curveDescription}>
-                «هادئ» للحظات الحاسمة فقط، «متوازن» لإيقاع طبيعي مريح، و«حيوي» لتعليقات وردود أكثر داخل المجلس.
-              </Text>
-              <ToggleRow
-                label="تموضع عشوائي لفقاعات الدردشة"
-                description="عند التفعيل يتغيّر مكان ظهور فقاعات الدردشة ديناميكيًا حول كل لاعب؛ وعند الإيقاف تثبت في أنظف موضع طافٍ بلا تداخل."
-                value={settings.dynamicBubblePlacement}
-                onChange={(dynamicBubblePlacement) => updateSettings({ dynamicBubblePlacement })}
-              />
             </Section>
           </>
         )}
@@ -509,8 +531,9 @@ export default function SettingsScreen() {
             <DiagnosticPanel />
 
             <Section title="استعادة الإعدادات">
-              <Text style={styles.curveDescription}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية.</Text>
+              <Text style={styles.curveDescription}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
               <DiagnosticAction label="استعادة الإعدادات الافتراضية" onPress={resetSettings} />
+              {resetNotice && <Text style={diagnosticStyles.notice}>{resetNotice}</Text>}
             </Section>
 
             <DataResetSection />
@@ -604,7 +627,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return <SectionCard title={title}>{children}</SectionCard>;
 }
 
-function Choice({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+function Choice({ label, active, onPress, swatchColor }: { label: string; active: boolean; onPress: () => void; swatchColor?: string }) {
   return (
      <TouchableOpacity
        accessibilityRole="radio"
@@ -614,7 +637,17 @@ function Choice({ label, active, onPress }: { label: string; active: boolean; on
        onPress={onPress}
        style={[styles.choice, active && styles.choiceActive]}
      >
-      <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
+      <View style={styles.choiceInner}>
+        {swatchColor ? (
+          <View
+            style={[
+              styles.choiceSwatch,
+              { backgroundColor: swatchColor, borderColor: active ? "rgba(23,33,29,0.45)" : "rgba(255,248,231,0.55)" },
+            ]}
+          />
+        ) : null}
+        <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
+      </View>
     </TouchableOpacity>
   );
 }
@@ -892,6 +925,8 @@ const styles = StyleSheet.create({
   choiceRow: { flexDirection: arabicRow(), gap: 8 },
   timerChoiceRow: { flexDirection: arabicRow(), gap: 7 },
   choice: { flex: 1, minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", backgroundColor: "rgba(9,34,27,0.34)", alignItems: "center", justifyContent: "center" },
+  choiceInner: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 7 },
+  choiceSwatch: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.5 },
   choiceActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
   choiceText: { color: APP_COLORS.mintPale, fontWeight: "700", fontSize: 12.5, writingDirection: "rtl" },
   choiceTextActive: { color: APP_COLORS.night, fontWeight: "900" },
@@ -902,6 +937,8 @@ const styles = StyleSheet.create({
   toggleText: { flex: 1, alignItems: "flex-end" },
   toggleLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   toggleDescription: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 17, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
+  subControlDisabled: { opacity: 0.45 },
+  webInfoBanner: { color: APP_COLORS.goldPale, fontSize: 11.5, lineHeight: 17, textAlign: "right", writingDirection: "rtl", backgroundColor: "rgba(227,179,65,0.1)", borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 6, borderWidth: 1, borderColor: "rgba(227,179,65,0.24)" },
   themePackGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
   themePackCard: { width: "48%", borderRadius: 14, padding: 10, borderWidth: 2, alignItems: "center", gap: 8 },
   themePackTable: { width: "100%", borderRadius: 22, borderWidth: 2, paddingVertical: 10, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-evenly" },

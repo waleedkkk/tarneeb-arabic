@@ -464,7 +464,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         </View>
       </View>
 
-      {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} />}
+      {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} largeText={largeText} />}
 
       <View
         style={styles.tableWoodFrame}
@@ -627,7 +627,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               <Text style={styles.emoteButtonText}>{isChatMuted ? "🔇" : "🔊"}</Text>
             </TouchableOpacity>
             <View style={[styles.cardCountPill, styles.humanTricksPill, isHumanTrickWinner && styles.humanTricksPillWin]}>
-              <Text style={styles.cardCountText}>لطوشك {tricksBySeat[0]}</Text>
+              <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>لطوشك {tricksBySeat[0]}</Text>
             </View>
             <TurnTimerBadge />
           </View>
@@ -824,9 +824,11 @@ function TeamScorePod({ label, score, largeText }: { label: string; score: numbe
 const ContractProgressMeter = memo(function ContractProgressMeter({
   meter,
   animationSpeed,
+  largeText = false,
 }: {
   meter: ContractMeterState;
   animationSpeed: AnimationSpeed;
+  largeText?: boolean;
 }) {
   const pulse = useSharedValue(1);
   const meterShake = useSharedValue(0);
@@ -875,6 +877,7 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
     <Animated.View
       style={[
         styles.contractMeterPill,
+        largeText && styles.contractMeterPillLarge,
         meter.status === "one-away" && styles.contractMeterOneAway,
         meter.status === "secured" && styles.contractMeterSecured,
         meter.status === "broken" && styles.contractMeterBroken,
@@ -882,13 +885,13 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
       ]}
       accessibilityLabel={`${meter.label} ${meter.current} من ${meter.target}`}
     >
-      <Text style={[styles.contractMeterLabel, { color: fillColor }]} numberOfLines={1}>
+      <Text style={[styles.contractMeterLabel, largeText && styles.contractMeterLabelLarge, { color: fillColor }]} numberOfLines={1}>
         {meter.label}
       </Text>
       <View style={styles.contractMeterTrack}>
         <View style={[styles.contractMeterFill, { width: `${meter.progressPct}%`, backgroundColor: fillColor }]} />
       </View>
-      <Text style={[styles.contractMeterCount, { color: fillColor }]}>
+      <Text style={[styles.contractMeterCount, largeText && styles.contractMeterCountLarge, { color: fillColor }]}>
         {meter.current} / {meter.target}{meter.badge ? ` ${meter.badge}` : ""}
       </Text>
     </Animated.View>
@@ -1174,29 +1177,29 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
               position === "left" ? styles.sideAvatarBadgeLeft : styles.sideAvatarBadgeRight,
             ]}
           >
-            <Text style={styles.cardCountText}>{tricksWon}</Text>
+            <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>{tricksWon}</Text>
           </View>
         )}
       </View>
 
       <View style={styles.seatInfoRow}>
-        <View style={[styles.nameRow, isSideSeat && styles.nameRowSide]}>
+        <View style={[styles.nameRow, isSideSeat && styles.nameRowSide, isSideSeat && largeText && styles.nameRowSideLarge]}>
           <Text style={[styles.playerName, largeText && styles.playerNameLarge]} numberOfLines={1}>
             {name}
           </Text>
         </View>
         {!isSideSeat && (
           <View style={styles.cardCountPill}>
-            <Text style={styles.cardCountText}>{tricksWon}</Text>
+            <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>{tricksWon}</Text>
           </View>
         )}
       </View>
 
       {isSideSeat ? (
-        <OpponentDeckStack count={cards} pattern={cardBackPattern} showCountBadge={false} />
+        <OpponentDeckStack count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} />
       ) : (
         <Animated.View style={position === "top" && partnerHandLossStyle}>
-          <OpponentTopFan count={cards} pattern={cardBackPattern} showCountBadge={false} />
+          <OpponentTopFan count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} />
         </Animated.View>
       )}
     </View>
@@ -1329,25 +1332,28 @@ const styles = StyleSheet.create({
   crestSuitSymbol: { fontSize: 21, lineHeight: 23, color: APP_COLORS.cream, fontWeight: "900" },
   crestSuitRed: { color: "#EF4444" },
   crestBidText: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 1, writingDirection: "rtl", maxWidth: 68, textAlign: "center" },
-  crestBidTextLarge: { fontSize: 11 },
+  crestBidTextLarge: { fontSize: 12.5 },
   crestBidderText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", marginTop: 1, writingDirection: "rtl" },
   scorePod: { flex: 1, flexShrink: 1, minWidth: 62, maxWidth: 90, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(14, 59, 46, 0.65)", borderRadius: 13, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.32)", paddingVertical: 4, paddingHorizontal: 6 },
   scorePodLabel: { color: APP_COLORS.goldDeep, fontSize: 11, fontWeight: "800", writingDirection: "rtl", marginBottom: 2 },
-  scorePodLabelLarge: { fontSize: 12 },
+  scorePodLabelLarge: { fontSize: 13 },
   scorePodBox: { backgroundColor: "rgba(4, 18, 14, 0.72)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 2, minWidth: 50, alignItems: "center", justifyContent: "center", borderWidth: 0.5, borderColor: "rgba(227, 179, 65, 0.25)" },
   scorePodScore: { color: APP_COLORS.cream, fontSize: 19, fontWeight: "900", fontFamily: APP_FONTS.extraBold, lineHeight: 22 },
-  scorePodScoreLarge: { fontSize: 21, lineHeight: 24 },
+  scorePodScoreLarge: { fontSize: 22, lineHeight: 25 },
   scorePodTricks: { flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: APP_COLORS.gold, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 1, marginTop: 1 },
   scorePodTricksNum: { color: APP_COLORS.moss, fontSize: 9, fontWeight: "900" },
   scorePodTricksLabel: { color: APP_COLORS.moss, fontSize: 8, fontWeight: "800" },
   contractMeterPill: { height: 22, alignSelf: "center", flexDirection: arabicRow(), alignItems: "center", gap: 8, paddingHorizontal: 10, marginTop: 2, borderRadius: 11, backgroundColor: "rgba(9, 34, 27, 0.86)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.36)", maxWidth: 270, width: "82%" },
+  contractMeterPillLarge: { height: 26 },
   contractMeterOneAway: { borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(38, 30, 8, 0.88)" },
   contractMeterSecured: { borderColor: "rgba(74, 222, 128, 0.72)", backgroundColor: "rgba(12, 46, 30, 0.9)" },
   contractMeterBroken: { borderColor: "rgba(252, 165, 165, 0.72)", backgroundColor: "rgba(56, 18, 18, 0.9)" },
   contractMeterLabel: { fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
+  contractMeterLabelLarge: { fontSize: 12 },
   contractMeterTrack: { flex: 1, height: 4, borderRadius: 2, backgroundColor: "rgba(255, 248, 231, 0.16)", overflow: "hidden" },
   contractMeterFill: { height: "100%", borderRadius: 2 },
   contractMeterCount: { fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "ltr" },
+  contractMeterCountLarge: { fontSize: 12.5 },
   tableWoodFrame: { flex: 1, borderRadius: 180, backgroundColor: "#1D130C", borderWidth: 8, borderColor: "#2E1D13", padding: 3, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12, marginTop: 4, marginBottom: 2 },
   tableGoldTrim: { flex: 1, borderRadius: 172, borderWidth: 3, borderColor: APP_COLORS.gold, padding: 2.5, backgroundColor: "#A6802E" },
   tableFelt: { flex: 1, borderRadius: 166, overflow: "visible", position: "relative" },
@@ -1372,10 +1378,12 @@ const styles = StyleSheet.create({
   seatInfoRow: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2, marginBottom: 2, zIndex: 25 },
   nameRow: { alignItems: "center", justifyContent: "center", paddingHorizontal: 7, paddingVertical: 1.5, backgroundColor: "rgba(10, 38, 29, 0.9)", borderRadius: 8, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   nameRowSide: { maxWidth: 66 },
+  nameRowSideLarge: { maxWidth: 78 },
   playerName: { color: APP_COLORS.cream, fontWeight: "800", fontSize: 10, writingDirection: "rtl", textAlign: "center" },
-  playerNameLarge: { fontSize: 11 },
+  playerNameLarge: { fontSize: 12.5 },
   cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: APP_COLORS.gold, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   cardCountText: { color: APP_COLORS.moss, fontSize: 12, fontWeight: "900" },
+  cardCountTextLarge: { fontSize: 13.5 },
   humanTricksPill: { paddingHorizontal: 8, borderWidth: 1, borderColor: "rgba(23, 60, 47, 0.25)" },
   humanTricksPillWin: { backgroundColor: APP_COLORS.goldBright, borderColor: APP_COLORS.cream, shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 10, elevation: 8 },
   trickArea: { position: "absolute", width: TRICK_AREA_WIDTH, height: 230, alignSelf: "center", top: "27%", left: "50%", transform: [{ translateX: -TRICK_AREA_WIDTH / 2 }], alignItems: "center", justifyContent: "center", zIndex: 25 },
@@ -1405,7 +1413,7 @@ const styles = StyleSheet.create({
 
   crestSuitGold: { color: APP_COLORS.goldPale },
   tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
-  tableHintLarge: { fontSize: 15 },
+  tableHintLarge: { fontSize: 16 },
   turnHintFar: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
   trickAdvanceNotice: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },

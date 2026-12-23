@@ -1,5 +1,11 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { getOpponentCardFanLayout } from "../lib/tarneeb/opponent-card-fan-layout";
+import {
+  getOpponentCardFanLayout,
+  getOpponentDeckMetrics,
+  getOpponentTopFanMetrics,
+} from "../lib/tarneeb/opponent-card-fan-layout";
 
 describe("مروحة أوراق الخصوم", () => {
   it("تعرض ورقة لكل عنصر متبقٍ في اليد حتى 13 ورقة", () => {
@@ -26,4 +32,33 @@ describe("مروحة أوراق الخصوم", () => {
 
     expect(compact[0].step).toBeLessThan(spacious[0].step);
   });
+
+  it("يغيّر عدد الطبقات وتباعد الأوراق الفعلية في OpponentDeckStack وOpponentTopFan حسب الكثافة", () => {
+    const compactDeck = getOpponentDeckMetrics(13, "compact");
+    const balancedDeck = getOpponentDeckMetrics(13, "balanced");
+    const spaciousDeck = getOpponentDeckMetrics(13, "spacious");
+
+    expect(compactDeck.layers).toBeLessThan(balancedDeck.layers);
+    expect(balancedDeck.layers).toBeLessThan(spaciousDeck.layers);
+    expect(compactDeck.layerStep).toBeLessThan(balancedDeck.layerStep);
+    expect(balancedDeck.layerStep).toBeLessThan(spaciousDeck.layerStep);
+    expect(getOpponentDeckMetrics(0, "spacious").layers).toBe(0);
+
+    const compactFan = getOpponentTopFanMetrics(13, "compact");
+    const balancedFan = getOpponentTopFanMetrics(13, "balanced");
+    const spaciousFan = getOpponentTopFanMetrics(13, "spacious");
+
+    expect(compactFan.displayCount).toBeLessThan(balancedFan.displayCount);
+    expect(balancedFan.displayCount).toBeLessThan(spaciousFan.displayCount);
+    expect(compactFan.overlap).toBeLessThan(balancedFan.overlap);
+    expect(balancedFan.overlap).toBeLessThan(spaciousFan.overlap);
+    expect(getOpponentTopFanMetrics(0, "spacious").displayCount).toBe(0);
+  });
+
+  it("يمرّر خاصية density من PlayerSeat في table.tsx إلى مكونات أوراق الخصوم والشريك", () => {
+    const tableSrc = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(tableSrc).toContain("<OpponentDeckStack count={cards} pattern={cardBackPattern} density={density}");
+    expect(tableSrc).toContain("<OpponentTopFan count={cards} pattern={cardBackPattern} density={density}");
+  });
 });
+

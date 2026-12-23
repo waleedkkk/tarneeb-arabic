@@ -32,4 +32,38 @@ describe("تلميع شاشة الإعدادات", () => {
     const appearanceSlice = source.slice(source.indexOf('activeTab === "appearance" &&'));
     expect(appearanceSlice.indexOf('title="الثيم"')).toBeLessThan(appearanceSlice.indexOf("<FontThemeSection"));
   });
+
+  it("يُظهر عيّنة لونية لخيارَي لون وجه البطاقة (عاجي / أبيض)", () => {
+    expect(source).toContain("swatchColor?: string");
+    expect(source).toContain("swatchColor={getThemePack(settings.themePack).cardFace.bg}");
+    expect(source).toContain('swatchColor="#FFFFFF"');
+  });
+
+  it("استعادة الإعدادات الافتراضية تحفظ الشريك المخصص وتعرض رسالة تأكيد وتعيد التحميل عند تبديل الخط", () => {
+    expect(source).toContain("activePartnerId: settings.activePartnerId");
+    expect(source).toContain("تمت استعادة الإعدادات الافتراضية بنجاح.");
+    expect(source).toContain("fontChanged");
+    expect(source).toContain("restartForFontChange()");
+  });
+
+  it("يوضح حالة الاهتزاز على الويب ويخفت الخيارات التابعة للمفاتيح المطفأة", () => {
+    expect(source).toContain('Platform.OS === "web"');
+    expect(source).toContain("styles.webInfoBanner");
+    expect(source).toContain("styles.subControlDisabled");
+    expect(source).toContain("!settings.soundEnabled && styles.subControlDisabled");
+    expect(source).toContain("!settings.contractHapticsEnabled && styles.subControlDisabled");
+    expect(source).toContain("settings.chatMuted && styles.subControlDisabled");
+  });
+
+  it("يعزز مقاس «كبير» في إعداد قراءة الطاولة لعناصر الطاولة والمؤشر والأسماء واللطوش", () => {
+    const tableSrc = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(tableSrc).toContain("largeText={largeText}");
+    expect(tableSrc).toContain("contractMeterPillLarge: { height: 26 }");
+    expect(tableSrc).toContain("contractMeterLabelLarge: { fontSize: 12 }");
+    expect(tableSrc).toContain("contractMeterCountLarge: { fontSize: 12.5 }");
+    expect(tableSrc).toContain("playerNameLarge: { fontSize: 12.5 }");
+    expect(tableSrc).toContain("cardCountTextLarge: { fontSize: 13.5 }");
+    expect(tableSrc).toContain("nameRowSideLarge: { maxWidth: 78 }");
+    expect(tableSrc).toContain("tableHintLarge: { fontSize: 16 }");
+  });
 });

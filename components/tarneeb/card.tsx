@@ -2,7 +2,8 @@ import { Pressable, StyleSheet, Text, type Insets, View } from "react-native";
 import { cardLabel, rankLabel, suitSymbol } from "@/lib/tarneeb/engine";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { getCardEmblemStyle, getCardPipStyle, THEME_PACKS, type CardFacePalette, type CardSymbolSize } from "@/lib/tarneeb/themes";
-import type { AnimationSpeed, Card as CardType, CardBackPattern } from "@/lib/tarneeb/types";
+import { getOpponentDeckMetrics, getOpponentTopFanMetrics } from "@/lib/tarneeb/opponent-card-fan-layout";
+import type { AnimationSpeed, Card as CardType, CardBackPattern, OpponentCardDensity } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
@@ -157,11 +158,11 @@ export const CardBack = memo(function CardBack({ compact = false, horizontal = f
   );
 });
 
-export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, pattern = "emerald", showCountBadge = false }: { count?: number; pattern?: CardBackPattern; showCountBadge?: boolean }) {
+export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean }) {
   if (count <= 0) return null;
-  const layers = Math.min(4, Math.max(1, Math.ceil(count / 3.5)));
+  const { layers, layerStep, stackHeight } = getOpponentDeckMetrics(count, density);
   return (
-    <View style={styles.deckStackRoot}>
+    <View style={[styles.deckStackRoot, { height: stackHeight }]}>
       <CardBack compact pattern={pattern} horizontal />
       {Array.from({ length: layers }).map((_, i) => (
         <View
@@ -169,7 +170,7 @@ export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, p
           style={[
             styles.deckEdgeLayer,
             {
-              top: 24 + (i + 1) * 2,
+              top: 24 + (i + 1) * layerStep,
               width: 38 - i * 1.5,
               zIndex: -(i + 1),
             },
@@ -185,14 +186,14 @@ export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, p
   );
 });
 
-export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", showCountBadge = false }: { count?: number; pattern?: CardBackPattern; showCountBadge?: boolean }) {
+export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean }) {
   if (count <= 0) return null;
-  const displayCount = Math.min(5, Math.max(1, Math.min(count, 5)));
+  const { displayCount, overlap } = getOpponentTopFanMetrics(count, density);
   return (
     <View style={styles.topFanContainer}>
       <View style={styles.topFanRow}>
         {Array.from({ length: displayCount }).map((_, i) => (
-          <View key={i} style={[styles.topFanCard, { marginLeft: i === 0 ? 0 : -14, zIndex: i }]}>
+          <View key={i} style={[styles.topFanCard, { marginLeft: i === 0 ? 0 : overlap, zIndex: i }]}>
             <CardBack compact pattern={pattern} />
           </View>
         ))}
