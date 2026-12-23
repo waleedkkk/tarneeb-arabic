@@ -655,51 +655,60 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 function TrumpSuitCrestEmblem({ suit, bid }: { suit: Suit | null; bid: number | null }) {
   const activeSuit: Suit = suit ?? "spades";
   const isRed = activeSuit === "hearts" || activeSuit === "diamonds";
-  const suitFill = isRed ? "#EF4444" : APP_COLORS.goldPale;
+  const suitFill = isRed ? "#DC2626" : APP_COLORS.goldPale;
+  const suitStroke = isRed ? "rgba(255,248,231,0.48)" : "rgba(16,45,35,0.45)";
   const bidFill = isRed ? APP_COLORS.cream : "#1C1008";
   const bidY =
     activeSuit === "hearts"
-      ? 17.5
+      ? 18.4
       : activeSuit === "diamonds"
-        ? 19.2
+        ? 20.1
         : activeSuit === "clubs"
-          ? 20.2
-          : 22.2;
-  const bidFontSize = bid !== null && bid >= 10 ? 12.5 : 14.5;
+          ? 20.8
+          : 22.8;
+  const bidFontSize =
+    activeSuit === "diamonds"
+      ? bid !== null && bid >= 10
+        ? 11.4
+        : 13.5
+      : bid !== null && bid >= 10
+        ? 12.4
+        : 14.4;
 
   return (
-    <Svg width={36} height={34} viewBox="0 0 40 38" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={36} height={36} viewBox="0 0 40 40" accessibilityElementsHidden importantForAccessibility="no">
       {activeSuit === "diamonds" && (
         <Path
-          d="M20 1.5 L37.5 19 L20 36.5 L2.5 19 Z"
+          d="M20 1.2 Q25.4 11.8 33.8 20 Q25.4 28.2 20 38.8 Q14.6 28.2 6.2 20 Q14.6 11.8 20 1.2 Z"
           fill={suitFill}
-          stroke="rgba(255,248,231,0.34)"
-          strokeWidth={1}
+          stroke={suitStroke}
+          strokeWidth={1.1}
+          strokeLinejoin="round"
         />
       )}
       {activeSuit === "hearts" && (
         <Path
-          d="M20 35.5 C18.2 34.1 3 23.6 3 13 C3 7.1 7.6 3 13 3 C16.3 3 18.8 4.8 20 7 C21.2 4.8 23.7 3 27 3 C32.4 3 37 7.1 37 13 C37 23.6 21.8 34.1 20 35.5 Z"
+          d="M20 36.5 C18.2 35.1 3 24.6 3 14 C3 8.1 7.6 4 13 4 C16.3 4 18.8 5.8 20 8 C21.2 5.8 23.7 4 27 4 C32.4 4 37 8.1 37 14 C37 24.6 21.8 35.1 20 36.5 Z"
           fill={suitFill}
-          stroke="rgba(255,248,231,0.34)"
+          stroke={suitStroke}
           strokeWidth={1}
         />
       )}
       {activeSuit === "spades" && (
         <Path
-          d="M20 2 C20 2 4 14.5 4 22.8 C4 27.9 8.1 31.2 13 31.2 C15.8 31.2 17.9 29.9 19 28.5 L16 36.5 L24 36.5 L21 28.5 C22.1 29.9 24.2 31.2 27 31.2 C31.9 31.2 36 27.9 36 22.8 C36 14.5 20 2 20 2 Z"
+          d="M20 2.5 C20 2.5 4 15 4 23.3 C4 28.4 8.1 31.7 13 31.7 C15.8 31.7 17.9 30.4 19 29 L16 37.5 L24 37.5 L21 29 C22.1 30.4 24.2 31.7 27 31.7 C31.9 31.7 36 28.4 36 23.3 C36 15 20 2.5 20 2.5 Z"
           fill={suitFill}
-          stroke="rgba(16,45,35,0.45)"
+          stroke={suitStroke}
           strokeWidth={0.9}
         />
       )}
       {activeSuit === "clubs" && (
         <>
-          <Circle cx={20} cy={12} r={8.4} fill={suitFill} />
-          <Circle cx={11.8} cy={22.2} r={8.1} fill={suitFill} />
-          <Circle cx={28.2} cy={22.2} r={8.1} fill={suitFill} />
-          <Circle cx={20} cy={20.2} r={7.2} fill={suitFill} />
-          <Path d="M18.3 25 L15.6 36.5 L24.4 36.5 L21.7 25 Z" fill={suitFill} />
+          <Circle cx={20} cy={12.5} r={8.4} fill={suitFill} />
+          <Circle cx={11.8} cy={22.7} r={8.1} fill={suitFill} />
+          <Circle cx={28.2} cy={22.7} r={8.1} fill={suitFill} />
+          <Circle cx={20} cy={20.7} r={7.2} fill={suitFill} />
+          <Path d="M18.3 25.5 L15.6 37.5 L24.4 37.5 L21.7 25.5 Z" fill={suitFill} />
         </>
       )}
       {bid !== null && (

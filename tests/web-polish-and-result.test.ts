@@ -265,5 +265,35 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     expect(resultSection).toContain("TAB_SCREEN_SAFE_EDGES");
     expect(resultSection).toContain("getTabScreenBottomPadding(insets.bottom, 24)");
   });
+
+  it("TrumpSuitCrestEmblem يرسم الديناري بشكل معيّن أوراق اللعب الممدود والمقوّس (لا مربع مدوّر)", () => {
+    const tableSrc = read("components/tarneeb/table.tsx");
+    const emblemStart = tableSrc.indexOf("function TrumpSuitCrestEmblem");
+    const emblemEnd = tableSrc.indexOf("function TrumpCrestShield");
+    const emblemSrc = tableSrc.slice(emblemStart, emblemEnd);
+
+    expect(emblemSrc).toContain('viewBox="0 0 40 40"');
+    expect(emblemSrc).toContain('activeSuit === "diamonds"');
+    expect(emblemSrc).toContain("M20 1.2 Q25.4 11.8 33.8 20 Q25.4 28.2 20 38.8 Q14.6 28.2 6.2 20 Q14.6 11.8 20 1.2 Z");
+    expect(emblemSrc).not.toContain("M20 1.5 L37.5 19 L20 36.5 L2.5 19 Z");
+  });
+
+  it("شاشة التحميل للويب (+html.tsx) تعرض هوية طرنيب ومؤشر progress مع احترام reduced-motion والتلاشي السلس", () => {
+    const htmlSrc = read("app/+html.tsx");
+    const layoutSrc = read("app/_layout.tsx");
+
+    expect(htmlSrc).toContain('rel="preload" as="image" href="/icons/icon-192.png"');
+    expect(htmlSrc).toContain('className="boot-emblem"');
+    expect(htmlSrc).toContain('className="boot-suits"');
+    expect(htmlSrc).toContain('<progress className="boot-spinner" aria-label="جارٍ تحميل طرنيب" />');
+    expect(htmlSrc).toContain("prefers-reduced-motion:reduce");
+    expect(htmlSrc).toContain("forced-colors:active");
+    expect(htmlSrc).toContain("background-clip:border-area");
+    expect(htmlSrc).toContain("mask-image:radial-gradient");
+    expect(htmlSrc).toContain("#boot-loader.is-leaving");
+    expect(layoutSrc).toContain('loader.classList.add("is-leaving")');
+    expect(layoutSrc).toContain("loader.getAnimations");
+  });
 });
+
 
