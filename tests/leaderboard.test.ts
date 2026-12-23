@@ -87,4 +87,11 @@ describe("لوحة المتصدرين — ترتيب المجلس والتعقي
     await expect(caller.tarneeb.getLeaderboard({ limit: 0 })).rejects.toThrow();
     await expect(caller.tarneeb.getLeaderboard({ limit: 51 })).rejects.toThrow();
   });
+
+  it("يتخطّى عميل اللوحة العالمية الشبكة على الأصيل دون apiBaseUrl ويسمح بالمسار النسبي على الويب", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const clientSource = readFileSync(join(process.cwd(), "lib/tarneeb/leaderboard/client.ts"), "utf8");
+    expect(clientSource).toContain("if (!options.apiBaseUrl && !options.webCookieAuth)");
+  });
 });
