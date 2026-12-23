@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 const root = process.cwd();
 const previewPath = join(root, "components/tarneeb/settings-live-preview.tsx");
 const settingsPath = join(root, "app/(tabs)/settings.tsx");
+const rulesPath = join(root, "app/(tabs)/rules.tsx");
+const statsPath = join(root, "app/(tabs)/stats.tsx");
 
 const readPreview = () => {
   expect(existsSync(previewPath), "components/tarneeb/settings-live-preview.tsx must exist").toBe(true);
@@ -12,6 +14,8 @@ const readPreview = () => {
 };
 
 const readSettings = () => readFileSync(settingsPath, "utf8");
+const readRules = () => readFileSync(rulesPath, "utf8");
+const readStats = () => readFileSync(statsPath, "utf8");
 
 describe("Wave 4 — Task 8: معاينة حية مدمجة ومثبتة في تبويب المظهر", () => {
   it("يصدّر SettingsLivePreview بجميع خصائص المظهر السبع وارتفاع مدمج 104 مع لباد وحدود الحزمة", () => {
@@ -113,3 +117,93 @@ describe("Wave 4 — Task 8: معاينة حية مدمجة ومثبتة في ت
     }
   });
 });
+
+describe("Wave 4 — Task 9: قواعد الطرنيب المصوّرة وشرائط نسب الإحصاءات", () => {
+  it("تستخدم rules.tsx عنوان قواعد لعبة الطرنيب ومصطلح اللطوش الموحد وتحافظ على عقد Android RTL", () => {
+    const src = readRules();
+
+    expect(src).toContain("قواعد لعبة الطرنيب");
+    expect(src).toContain("دليل سريع ومصوّر لقواعد اللعب وحساب النقاط داخل المجلس.");
+    expect(src).toContain("حسم اللطشة");
+    expect(src).toContain("لطشاته");
+    expect(src).toContain("اللطوش");
+
+    for (const legacy of ["اللمّة", "لممه", "اللمم", "قواعد النسخة المحلية", "يمكن تكييف"]) {
+      expect(src, `legacy term found: ${legacy}`).not.toContain(legacy);
+    }
+
+    // عقد Android RTL وSafeArea
+    expect(src).toContain("edges={TAB_SCREEN_SAFE_EDGES}");
+    expect(src).toContain("getTabScreenBottomPadding(insets.bottom, 40)");
+    expect(src).toContain('safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" }');
+    expect(src).not.toContain('alignItems: "flex-end"');
+  });
+
+  it("تتضمن rules.tsx الكتل البصرية الثلاث (rankLadder، trumpCutDemo، scoringDemo) مع حماية BiDi للرموز والأرقام الموقّعة", () => {
+    const src = readRules();
+
+    // 1. سلم قوة الأوراق (rankLadder) من اليمين إلى اليسار عبر arabicRow()
+    expect(src).toContain("rankLadder");
+    expect(src).toContain("arabicRow()");
+    for (const token of ['"A"', '"K"', '"Q"', '"J"', '"10"', '"…"', '"2"']) {
+      expect(src, `missing rank token ${token}`).toContain(token);
+    }
+
+    // 2. مثال القطع بالطرنيب (trumpCutDemo): A♥ مقاد ضد 2♠ طرنيب يفوز ✓
+    expect(src).toContain("trumpCutDemo");
+    expect(src).toContain("A♥");
+    expect(src).toContain("مقاد");
+    expect(src).toContain("2♠");
+    expect(src).toContain("طرنيب");
+    expect(src).toContain("يفوز ✓");
+
+    // 3. مثال النقاط (scoringDemo): نجاح +9 مقابل إخفاق -8 والخصم +7
+    expect(src).toContain("scoringDemo");
+    expect(src).toContain("طلب 8");
+    expect(src).toContain("9 لطوش");
+    expect(src).toContain("+9");
+    expect(src).toContain("6 لطوش");
+    expect(src).toContain("-8");
+    expect(src).toContain("والخصم");
+    expect(src).toContain("+7");
+
+    // حماية BiDi لرموز الأوراق والإشارات الموقّعة
+    expect(src).toContain('writingDirection: "ltr"');
+  });
+
+  it("تعرض stats.tsx شريط rateBarTrack وrateBarFill الآمن داخل بطاقة نجاح طلباتك (0% عند عدم وجود طلبات)", () => {
+    const src = readStats();
+
+    expect(src).toContain("rateBarTrack");
+    expect(src).toContain("rateBarFill");
+    expect(src).toContain('accessibilityRole="progressbar"');
+    expect(src).toMatch(/summary\.ownContractAttempts\s*===\s*0[\s\S]*?0[\s\S]*?Math\.min\(100,\s*Math\.max\(0,/);
+    expect(src).toContain("width: `${");
+
+    // تأكد من ربط النسبة ببطاقة Metric الخاصة بنجاح طلباتك واتجاه التعبئة العربي
+    const metricLine = src.match(/<Metric\s+label="نجاح طلباتك"[\s\S]*?\/>/);
+    expect(metricLine?.[0]).toBeTruthy();
+    expect(metricLine?.[0]).toMatch(/progressPct=\{|ratePct=\{/);
+    expect(src).toMatch(/rateBarTrack:\s*\{[^}]*flexDirection:\s*arabicRow\(\)/);
+  });
+
+  it("تعرض stats.tsx شريط tricksRatioBar داخل RoundHistoryCard بتقسيم آمن ومقيد بين 0..100%", () => {
+    const src = readStats();
+
+    const cardStart = src.indexOf("function RoundHistoryCard");
+    const stylesStart = src.indexOf("const styles = StyleSheet.create");
+    expect(cardStart).toBeGreaterThan(-1);
+    expect(stylesStart).toBeGreaterThan(cardStart);
+
+    const cardBody = src.slice(cardStart, stylesStart);
+    expect(cardBody).toContain("tricksRatioBar");
+    expect(cardBody).toContain("tricksRatioTeam0");
+    expect(cardBody).toContain("tricksRatioTeam1");
+    expect(cardBody).toContain("record.tricksTeam0 + record.tricksTeam1");
+    expect(cardBody).toContain("Math.min(100, Math.max(0,");
+
+    expect(src).toMatch(/tricksRatioBar:\s*\{[^}]*flexDirection:\s*arabicRow\(\)/);
+    expect(src).not.toContain("اللمم");
+  });
+});
+
