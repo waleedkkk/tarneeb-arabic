@@ -87,9 +87,9 @@ const stagePath = join(process.cwd(), "components/tarneeb/bidding-table-stage.ts
 const stageSrc = readFileSync(stagePath, "utf8");
 
 describe("ربط التجاوب بالمكونات", () => {
-  it("مسرح المزايدة والطرنيب يحسب التخطيط من عرض النافذة الفعلي", () => {
-    expect(indexSrc).toContain("useWindowDimensions");
-    expect(stageSrc).toContain("useWindowDimensions");
+  it("مسرح المزايدة والطرنيب يحسب التخطيط من عرض النافذة الفعّال", () => {
+    expect(indexSrc).toContain("useEffectiveViewportWidth");
+    expect(stageSrc).toContain("useEffectiveViewportWidth");
     expect(stageSrc).toContain("getBidGridLayout(width)");
     expect(stageSrc).toContain("getCompactSuitDockMetrics(width)");
     expect(stageSrc).toContain("getStrengthColumns(width)");

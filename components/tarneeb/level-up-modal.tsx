@@ -4,6 +4,7 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import { getChallenge } from "@/lib/tarneeb/progression/challenges";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useEffect, useRef } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -41,7 +42,7 @@ export function LevelUpModal() {
           style={styles.backdrop}
           onPress={dismissCelebration}
         />
-        <View style={styles.card}>
+        <View style={[WEB_MODAL_SHEET_FRAME, styles.card]}>
           <Text style={styles.icon}>{celebration.leveledUpTo ? "🎉" : "⭐"}</Text>
           <Text style={styles.title}>{heading}</Text>
 

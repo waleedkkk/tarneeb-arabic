@@ -1,10 +1,10 @@
 import "../global.css";
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { Platform, StyleSheet } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { ProgressionProvider } from "@/lib/tarneeb/progression/progression-context";
 import { PuzzleProvider } from "@/lib/tarneeb/puzzles/puzzle-context";
@@ -24,6 +24,7 @@ import { loadAsync as loadThemeFontsAsync } from "expo-font";
 import { loadStoredSettings } from "@/lib/tarneeb/storage";
 import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { THEME_FONT_FILES } from "@/lib/tarneeb/theme-font-files";
+import { DESKTOP_FRAME_MAX_WIDTH, useEffectiveViewportWidth, WEB_DOCUMENT_TITLE } from "@/lib/tarneeb/viewport-width";
 
 // تفعيل RTL على مستوى native فور تحميل الملف، قبل أي رندر.
 // في APK يأخذ React Native الاتجاه من I18nManager لا من dir="rtl" في الويب.
@@ -59,9 +60,29 @@ export default function RootLayout() {
   // بوابة hydration للويب: أول رندر للعميل يطابق HTML التصدير الفارغ،
   // ثم تُبنى الشجرة بعد التركيب — يمنع خطأ React #419. الأصلي غير معني.
   const [webMounted, setWebMounted] = useState(Platform.OS !== "web");
+  const pathname = usePathname();
+  const { isDesktopFramed } = useEffectiveViewportWidth();
   useEffect(() => {
     setWebMounted(true);
   }, []);
+  // مزامنة عنوان تبويب المتصفح على الويب عند التركيب والجاهزية وتبدّل المسار،
+  // وإزالة أي وسم <title data-rh="true"> فارغ يدرجه Expo Router.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const syncTitle = () => {
+      document.querySelectorAll('title[data-rh="true"]').forEach((node) => {
+        if (!node.textContent?.trim()) node.remove();
+      });
+      document.title = WEB_DOCUMENT_TITLE;
+    };
+    syncTitle();
+    const frameId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(syncTitle) : null;
+    return () => {
+      if (frameId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+    };
+  }, [pathname, webMounted, themeFontsReady]);
   useEffect(() => {
     // عند فشل الخطوط نكمل بخط النظام حتى لا تعلق الشاشة أبدًا.
     if (themeFontsReady) {
@@ -95,35 +116,49 @@ export default function RootLayout() {
   }, []);
   if (!storedFontTheme || !themeFontsReady || !resolveWebMountGate(Platform.OS, webMounted)) return null;
   return (
-    <GestureHandlerRootView style={styles.gestureRoot}>
-      <DiagnosticErrorBoundary><SafeAreaProvider>
-        <ThemeProvider>
-           <ProgressionProvider>
-           <PuzzleProvider>
-           <CampaignProvider>
-           <GameProvider>
-             <CosmeticsGuard />
-             <ProgressionSyncBridge />
-             <RtcRoomProvider>
-             <LocalRoomProvider>
+    <GestureHandlerRootView style={[styles.gestureRoot, isDesktopFramed && styles.desktopBackdrop]}>
+      <View style={isDesktopFramed ? styles.desktopFrame : styles.appShell}>
+        <DiagnosticErrorBoundary><SafeAreaProvider>
+          <ThemeProvider>
+             <ProgressionProvider>
+             <PuzzleProvider>
+             <CampaignProvider>
+             <GameProvider>
+               <CosmeticsGuard />
+               <ProgressionSyncBridge />
+               <RtcRoomProvider>
+               <LocalRoomProvider>
 
-              <Stack screenOptions={{ headerShown: false }}>
-                <Stack.Screen name="(tabs)" />
-              </Stack>
-              <StatusBar style="light" />
-             </LocalRoomProvider>
-             </RtcRoomProvider>
-           </GameProvider>
-           </CampaignProvider>
-           </PuzzleProvider>
-           </ProgressionProvider>
+                <Stack screenOptions={{ headerShown: false }}>
+                  <Stack.Screen name="(tabs)" />
+                </Stack>
+                <StatusBar style="light" />
+               </LocalRoomProvider>
+               </RtcRoomProvider>
+             </GameProvider>
+             </CampaignProvider>
+             </PuzzleProvider>
+             </ProgressionProvider>
 
-        </ThemeProvider>
-      </SafeAreaProvider></DiagnosticErrorBoundary>
+          </ThemeProvider>
+        </SafeAreaProvider></DiagnosticErrorBoundary>
+      </View>
     </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
   gestureRoot: { flex: 1 },
+  appShell: { flex: 1 },
+  desktopBackdrop: { backgroundColor: "#04140E" },
+  desktopFrame: {
+    flex: 1,
+    width: "100%",
+    maxWidth: DESKTOP_FRAME_MAX_WIDTH,
+    alignSelf: "center",
+    overflow: "hidden",
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: "rgba(227, 179, 65, 0.22)",
+  },
 });

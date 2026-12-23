@@ -5,6 +5,7 @@ import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { ARCHIVE_PUZZLE_XP, DAILY_PUZZLE_XP_FIRST_TRY } from "@/lib/tarneeb/puzzles/state";
 import type { PuzzleKind, PuzzleOption, PuzzleSubmissionResult, TarneebPuzzle } from "@/lib/tarneeb/puzzles/types";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import type { Card, Suit } from "@/lib/tarneeb/types";
 import { SUITS } from "@/lib/tarneeb/types";
 import { useEffect, useState } from "react";
@@ -82,7 +83,7 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
           style={styles.backdrop}
           onPress={onClose}
         />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>

@@ -6,6 +6,7 @@ import { resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AvatarFrameRing } from "./avatar-frame-ring";
@@ -68,7 +69,7 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
           style={styles.backdrop}
           onPress={onClose}
         />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>

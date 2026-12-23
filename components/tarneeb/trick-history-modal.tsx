@@ -1,5 +1,6 @@
 import React from "react";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import {
   Modal,
   ScrollView,
@@ -89,7 +90,7 @@ export function TrickHistoryModal({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <View style={styles.modalCard}>
+        <View style={[WEB_MODAL_SHEET_FRAME, styles.modalCard]}>
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTitles}>

@@ -15,6 +15,7 @@ import {
 
 import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import type { AccountController } from "@/hooks/useAccountController";
 
@@ -55,7 +56,7 @@ export function ProfileEditorSheet({
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
         <Pressable accessibilityLabel="إغلاق تعديل البروفايل" onPress={onClose} style={styles.backdrop} />
-        <View accessibilityViewIsModal style={styles.sheet}>
+        <View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.handle} />
           <Text style={styles.title}>تعديل البروفايل</Text>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>

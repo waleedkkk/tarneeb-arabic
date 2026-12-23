@@ -4,6 +4,7 @@ import { CAMPAIGN_STAGES, type CampaignStageDef, type CampaignStageId } from "@/
 import type { CampaignStars } from "@/lib/tarneeb/campaign/state";
 import { AI_PERSONAS, getPersonaAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 export interface CampaignSheetProps {
@@ -28,7 +29,7 @@ export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetP
           style={styles.backdrop}
           onPress={onClose}
         />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>
