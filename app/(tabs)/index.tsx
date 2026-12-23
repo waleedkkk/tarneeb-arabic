@@ -30,6 +30,7 @@ import { CampaignSheet } from "@/components/tarneeb/campaign-sheet";
 import { DailyPuzzleSheet } from "@/components/tarneeb/daily-puzzle-sheet";
 import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
+import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
@@ -627,6 +628,7 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   const game = useGame();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
+  const { celebration } = useProgression();
   const { state } = game;
   const summary = state.roundSummary!;
   const activeStage = game.activeCampaignStageId ? getCampaignStage(game.activeCampaignStageId) : null;
@@ -659,6 +661,9 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   const trumpSpoken = trumpSuit ? ` ${suitName(trumpSuit)}` : "";
   const motion = motionScaleOf(game.settings.animationSpeed);
   const isMatchVictory = matchWinner === "فريقك";
+  const showVictoryParticles =
+    isMatchVictory ||
+    (summary.bid === 13 && summary.madeContract && summary.bidderTeam === 0);
   const resultAnimKey = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
   const badgeScale = useSharedValue(0.76);
   const badgeOpacity = useSharedValue(0);
@@ -889,6 +894,12 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
           </View>
         </View>
       </Modal>
+      <CelebrationParticles
+        active={showVictoryParticles && !celebration}
+        variant={isMatchVictory ? "victory" : "contract13"}
+        animationSpeed={game.settings.animationSpeed}
+        triggerKey={resultAnimKey}
+      />
       <LevelUpModal />
     </SafeAreaView>
   );

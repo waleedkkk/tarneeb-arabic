@@ -1,4 +1,5 @@
-import type { Team } from "./types";
+import { teamOf } from "./engine";
+import type { MatchMode, Seat, Team } from "./types";
 
 export type ContractMeterStatus = "active" | "one-away" | "secured" | "broken";
 
@@ -87,4 +88,51 @@ export function computeInnerFeltSideClearance(
     leftCardEdge,
     clearancePx,
   };
+}
+
+export interface TrickStreakState {
+  team: Team;
+  count: number;
+  isHot: boolean;
+}
+
+/**
+ * يحسب سلسلة اللمّات المتتالية النشطة للفريق الفائز بآخر لمّة.
+ */
+export function getActiveTrickStreak(
+  tricks: readonly { winnerId: Seat }[],
+): TrickStreakState | null {
+  if (tricks.length === 0) {
+    return null;
+  }
+
+  const lastTeam = teamOf(tricks[tricks.length - 1].winnerId);
+  let count = 0;
+  for (let i = tricks.length - 1; i >= 0; i -= 1) {
+    if (teamOf(tricks[i].winnerId) !== lastTeam) {
+      break;
+    }
+    count += 1;
+  }
+
+  return {
+    team: lastTeam,
+    count,
+    isHot: count >= 3,
+  };
+}
+
+export type TrumpRevealMode = "full-burst" | "crest-flash";
+
+/**
+ * يحدد نمط مؤثر كشف الطرنيب: ومضة سريعة للشعار عندما يختار الذكاء الاصطناعي في اللعب الفردي.
+ */
+export function getTrumpRevealMode(
+  bidderSeat: Seat | null,
+  matchMode: MatchMode,
+): TrumpRevealMode {
+  if (matchMode === "solo" && bidderSeat !== null && bidderSeat !== 0) {
+    return "crest-flash";
+  }
+  return "full-burst";
 }

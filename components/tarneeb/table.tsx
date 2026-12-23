@@ -1,12 +1,12 @@
-import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View, type ViewStyle } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
 import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
-import { cardLabel, legalCards, suitName, teamOf } from "@/lib/tarneeb/engine";
+import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
-import { getContractMeterState, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState } from "@/lib/tarneeb/table-ux";
+import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
@@ -27,7 +27,7 @@ import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette,
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 
 const MAX_CHAT_HISTORY_ENTRIES = 30;
 
@@ -384,6 +384,84 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     }
   }, [state.matchId, state.round, highestBidder, highestBid, completedTricksCount, isChatMuted, profileName, campaignStageId, emitBotBubble]);
 
+  // مؤثرات الموجة الثانية: ومضة الشعار/كشف الطرنيب، رجّة القطع، سلسلة اللمّات، و+1 الطافية
+  const trumpRevealMode = getTrumpRevealMode(state.bidding.highestBidder, state.matchMode);
+  const trumpRevealKey = trump ? `${state.matchId}-${state.round}-${trump}` : null;
+  const lastTrumpRevealKeyRef = useRef<string | null>(null);
+  const crestFlash = useSharedValue(0);
+
+  useEffect(() => {
+    if (!trump || !trumpRevealKey) return;
+    if (lastTrumpRevealKeyRef.current === trumpRevealKey) return;
+    lastTrumpRevealKeyRef.current = trumpRevealKey;
+    if (completedTricksCount > 0) return;
+
+    cancelAnimation(crestFlash);
+    crestFlash.value = 0;
+    crestFlash.value = withSequence(
+      withTiming(1, { duration: 180 * milestoneMotion, easing: Easing.out(Easing.cubic) }),
+      withTiming(0.35, { duration: 150 * milestoneMotion, easing: Easing.inOut(Easing.cubic) }),
+      withTiming(0.85, { duration: 140 * milestoneMotion, easing: Easing.out(Easing.cubic) }),
+      withTiming(0, { duration: 360 * milestoneMotion, easing: Easing.inOut(Easing.cubic) }),
+    );
+  }, [completedTricksCount, crestFlash, milestoneMotion, trump, trumpRevealKey]);
+
+  useEffect(() => () => cancelAnimation(crestFlash), [crestFlash]);
+
+  const crestFlashStyle = useAnimatedStyle(() => ({
+    opacity: crestFlash.value * 0.9,
+    transform: [{ scale: 1 + crestFlash.value * 0.22 }],
+  }));
+
+  const crestScaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + crestFlash.value * 0.1 }],
+  }));
+
+  const trickStreak = useMemo(() => getActiveTrickStreak(state.matchLog?.tricks ?? []), [state.matchLog?.tricks]);
+
+  const latestTrickPlay = state.trick.plays.length > 0 ? state.trick.plays[state.trick.plays.length - 1] : null;
+  const trumpCutPulseKey =
+    latestTrickPlay && trump && leadSuit && latestTrickPlay.card.suit === trump && leadSuit !== trump
+      ? `${state.matchId}-${state.round}-${latestTrickPlay.card.id}`
+      : null;
+  const didInitTrumpCutRef = useRef(false);
+  const lastTrumpCutPulseKeyRef = useRef<string | null>(null);
+  const trickAreaThump = useSharedValue(0);
+
+  useEffect(() => {
+    if (!didInitTrumpCutRef.current) {
+      didInitTrumpCutRef.current = true;
+      lastTrumpCutPulseKeyRef.current = trumpCutPulseKey;
+      return;
+    }
+    if (!trumpCutPulseKey || trumpCutPulseKey === lastTrumpCutPulseKeyRef.current) return;
+    lastTrumpCutPulseKeyRef.current = trumpCutPulseKey;
+
+    const step = (180 * milestoneMotion) / 4;
+    cancelAnimation(trickAreaThump);
+    trickAreaThump.value = 0;
+    trickAreaThump.value = withDelay(
+      275 * milestoneMotion,
+      withSequence(
+        withTiming(-2.5, { duration: step, easing: Easing.out(Easing.cubic) }),
+        withTiming(2.5, { duration: step, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(-1.5, { duration: step, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(0, { duration: step, easing: Easing.out(Easing.cubic) }),
+      ),
+    );
+  }, [milestoneMotion, trickAreaThump, trumpCutPulseKey]);
+
+  useEffect(() => () => cancelAnimation(trickAreaThump), [trickAreaThump]);
+
+  const trickAreaThumpStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: trickAreaThump.value }],
+  }));
+
+  const trickGainKey =
+    state.phase === "trickResult" && state.lastTrick
+      ? `${state.matchId}-${state.round}-${completedTricksCount}-${state.lastTrick.winnerId}-${state.lastTrick.plays.map((play) => play.card.id).join("-")}`
+      : null;
+
   const triggerHumanEmote = (text: string, emoji: string) => {
     // فقاعة اللاعب نفسه: فعل مستخدم مباشر، تُعرض فورًا (ليست قرار بوت).
     showReaction({ playerId: 0, text, emoji });
@@ -440,7 +518,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         </View>
         <View style={styles.topHudScoreGroup}>
           <TeamScorePod label="نقاط فريقك" score={state.scores[0]} largeText={largeText} />
-          <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} />
+          <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} crestFlashStyle={crestFlashStyle} crestScaleStyle={crestScaleStyle} />
           <TeamScorePod label="نقاط الخصم" score={state.scores[1]} largeText={largeText} />
         </View>
         <View style={styles.topHudActionSlotPlaceholder}>
@@ -508,19 +586,23 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
+            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
+            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} isLeader={state.phase === "playing" && state.trick.leaderId === 3} isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
+            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} isLeader={state.phase === "playing" && state.trick.leaderId === 1} isHotStreak={Boolean(trickStreak?.isHot && teamOf(1) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
 
             <View style={styles.trickArea}>
-              <DropTarget visible={humanTurn} progress={dragProgress} />
-              {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 2} contractDecisiveTone={contractDecisiveTone} />}
-              {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 3} contractDecisiveTone={contractDecisiveTone} />}
-              {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} contractDecisiveTone={contractDecisiveTone} />}
-              {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
-              {state.trick.plays.length === 0 && humanTurn && <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>}
-              {bottomNoticeText ? <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text> : null}
+              <Animated.View style={[styles.trickAreaMotion, trickAreaThumpStyle]}>
+                <DropTarget visible={humanTurn} progress={dragProgress} />
+                {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 2} contractDecisiveTone={contractDecisiveTone} />}
+                {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 3} contractDecisiveTone={contractDecisiveTone} />}
+                {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} contractDecisiveTone={contractDecisiveTone} />}
+                {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
+                <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
+                {state.trick.plays.length === 0 && humanTurn && <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>}
+                {bottomNoticeText ? <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text> : null}
+              </Animated.View>
             </View>
+            <TrumpRevealBurst suit={trump} mode={trumpRevealMode} revealKey={trumpRevealKey} enabled={completedTricksCount === 0} animationSpeed={animationSpeed} />
           </View>
         </View>
       </View>
@@ -790,22 +872,25 @@ function TrumpSuitCrestEmblem({ suit, bid }: { suit: Suit | null; bid: number | 
   );
 }
 
-function TrumpCrestShield({ trump, bid, bidderName, largeText }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean }) {
+function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, crestScaleStyle }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean; crestFlashStyle?: AnimatedStyle<ViewStyle>; crestScaleStyle?: AnimatedStyle<ViewStyle> }) {
   const bidderLabel = bidderName ?? (trump ? "طرنيب" : "المزايدة");
   const a11yLabel = trump
     ? `الطرنيب ${suitName(trump)}${bid ? `، الطلب ${bid}` : ""}${bidderName ? `، صاحب الطلب ${bidderName}` : ""}`
     : "المزايدة";
   return (
     <View style={styles.crestShield} accessible accessibilityLabel={a11yLabel}>
+      {crestFlashStyle && (
+        <Animated.View pointerEvents="none" style={[styles.crestFlashOverlay, crestFlashStyle]} />
+      )}
       <View style={styles.crestCrown}>
         <Text style={styles.crestCrownText}>👑</Text>
       </View>
-      <View style={[styles.crestBody, trump && styles.crestBodyActive]}>
+      <Animated.View style={[styles.crestBody, trump && styles.crestBodyActive, crestScaleStyle]}>
         <TrumpSuitCrestEmblem suit={trump} bid={bid} />
         <Text style={[styles.crestBidText, largeText && styles.crestBidTextLarge]} numberOfLines={1}>
           {bidderLabel}
         </Text>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -912,6 +997,292 @@ function TurnTimerBadge() {
 function DropTarget(_props: { visible: boolean; progress: SharedValue<number> }) {
   return null;
 }
+
+const TRUMP_REVEAL_SPARKS = [
+  { id: 0, dx: -56, dy: -22 },
+  { id: 1, dx: 56, dy: -22 },
+  { id: 2, dx: -44, dy: 30 },
+  { id: 3, dx: 44, dy: 30 },
+] as const;
+
+const TrumpRevealBurst = memo(function TrumpRevealBurst({
+  suit,
+  mode,
+  revealKey,
+  enabled,
+  animationSpeed,
+}: {
+  suit: Suit | null;
+  mode: TrumpRevealMode;
+  revealKey: string | null;
+  enabled: boolean;
+  animationSpeed: AnimationSpeed;
+}) {
+  const [visible, setVisible] = useState(false);
+  const progress = useSharedValue(0);
+  const lastRevealKeyRef = useRef<string | null>(null);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+
+  useEffect(() => {
+    if (!enabled || !suit || !revealKey || mode === "crest-flash") return;
+    if (lastRevealKeyRef.current === revealKey) return;
+    lastRevealKeyRef.current = revealKey;
+
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    const duration = Math.round(1150 * motion);
+    setVisible(true);
+    cancelAnimation(progress);
+    progress.value = 0;
+    progress.value = withTiming(1, { duration, easing: Easing.out(Easing.cubic) });
+
+    hideTimerRef.current = setTimeout(() => {
+      setVisible(false);
+      hideTimerRef.current = null;
+    }, duration + 60);
+  }, [enabled, mode, motion, progress, revealKey, suit]);
+
+  useEffect(() => {
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      cancelAnimation(progress);
+    };
+  }, [progress]);
+
+  const bloomStyle = useAnimatedStyle(() => ({
+    opacity: progress.value > 0.01 ? (1 - progress.value) * 0.88 : 0,
+    transform: [{ scale: 0.55 + progress.value * 0.9 }],
+  }));
+
+  const medallionStyle = useAnimatedStyle(() => {
+    const t = progress.value;
+    const opacity = t < 0.14 ? t / 0.14 : t > 0.72 ? (1 - t) / 0.28 : 1;
+    const scale = t < 0.24 ? 0.68 + (t / 0.24) * 0.4 : t < 0.42 ? 1.08 - ((t - 0.24) / 0.18) * 0.08 : 1 - (t - 0.42) * 0.06;
+    return { opacity, transform: [{ scale }] };
+  });
+
+  if (mode === "crest-flash" || !suit || !visible) return null;
+
+  const isRed = suit === "hearts" || suit === "diamonds";
+
+  return (
+    <View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={styles.trumpRevealHost}
+    >
+      <Animated.View pointerEvents="none" style={[styles.trumpRevealBloom, bloomStyle]} />
+      {TRUMP_REVEAL_SPARKS.map((spark) => (
+        <TrumpRevealSpark key={spark.id} dx={spark.dx} dy={spark.dy} progress={progress} />
+      ))}
+      <Animated.View pointerEvents="none" style={[styles.trumpRevealMedallion, medallionStyle]}>
+        <Text style={[styles.trumpRevealSymbol, isRed && styles.crestSuitRed]}>
+          {suitSymbol(suit)}
+        </Text>
+        <Text style={styles.trumpRevealLabel}>{suitName(suit)}</Text>
+      </Animated.View>
+    </View>
+  );
+});
+
+const TrumpRevealSpark = memo(function TrumpRevealSpark({
+  dx,
+  dy,
+  progress,
+}: {
+  dx: number;
+  dy: number;
+  progress: SharedValue<number>;
+}) {
+  const sparkStyle = useAnimatedStyle(() => {
+    const t = progress.value;
+    const opacity = t <= 0 || t >= 1 ? 0 : t < 0.22 ? t / 0.22 : 1 - (t - 0.22) / 0.78;
+    return {
+      opacity,
+      transform: [
+        { translateX: dx * t },
+        { translateY: dy * t },
+        { scale: 0.65 + (1 - t) * 0.45 },
+      ],
+    };
+  });
+  return (
+    <Animated.Text pointerEvents="none" style={[styles.trumpRevealSpark, sparkStyle]}>
+      ✦
+    </Animated.Text>
+  );
+});
+
+const CUT_SPARK_ANGLES = [0, 60, 120, 180, 240, 300] as const;
+
+const TrumpCutSpark = memo(function TrumpCutSpark({
+  angleDeg,
+  progress,
+}: {
+  angleDeg: number;
+  progress: SharedValue<number>;
+}) {
+  const rad = (angleDeg * Math.PI) / 180;
+  const dx = Math.cos(rad) * 44;
+  const dy = Math.sin(rad) * 52;
+  const sparkStyle = useAnimatedStyle(() => {
+    const t = progress.value;
+    const fade = t <= 0 || t >= 1 ? 0 : t < 0.2 ? t / 0.2 : 1 - (t - 0.2) / 0.8;
+    return {
+      opacity: fade,
+      transform: [
+        { translateX: dx * t },
+        { translateY: dy * t },
+        { rotate: "45deg" },
+        { scale: 1 - t * 0.45 },
+      ],
+    };
+  });
+  return <Animated.View pointerEvents="none" style={[styles.trumpCutSpark, sparkStyle]} />;
+});
+
+const TrumpCutImpact = memo(function TrumpCutImpact({
+  cardId,
+  animationSpeed,
+}: {
+  cardId: string;
+  animationSpeed: AnimationSpeed;
+}) {
+  const shockOuter = useSharedValue(0);
+  const shockInner = useSharedValue(0);
+  const sparks = useSharedValue(0);
+  const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
+
+  useEffect(() => {
+    shockOuter.value = 0;
+    shockInner.value = 0;
+    sparks.value = 0;
+    shockOuter.value = withDelay(
+      275 * motion,
+      withTiming(1, { duration: 480 * motion, easing: Easing.out(Easing.cubic) }),
+    );
+    shockInner.value = withDelay(
+      320 * motion,
+      withTiming(1, { duration: 420 * motion, easing: Easing.out(Easing.cubic) }),
+    );
+    sparks.value = withDelay(
+      275 * motion,
+      withTiming(1, { duration: 480 * motion, easing: Easing.out(Easing.cubic) }),
+    );
+    return () => {
+      cancelAnimation(shockOuter);
+      cancelAnimation(shockInner);
+      cancelAnimation(sparks);
+    };
+  }, [cardId, motion, shockInner, shockOuter, sparks]);
+
+  const outerRingStyle = useAnimatedStyle(() => ({
+    opacity: shockOuter.value > 0.01 ? (1 - shockOuter.value) * 0.9 : 0,
+    transform: [{ scale: 0.75 + shockOuter.value * 0.73 }],
+  }));
+
+  const innerRingStyle = useAnimatedStyle(() => ({
+    opacity: shockInner.value > 0.01 ? (1 - shockInner.value) * 0.9 : 0,
+    transform: [{ scale: 0.75 + shockInner.value * 0.73 }],
+  }));
+
+  return (
+    <View pointerEvents="none" style={styles.trumpCutImpactHost}>
+      <Animated.View pointerEvents="none" style={[styles.trumpCutShockRingOuter, outerRingStyle]} />
+      <Animated.View pointerEvents="none" style={[styles.trumpCutShockRingInner, innerRingStyle]} />
+      {CUT_SPARK_ANGLES.map((angle) => (
+        <TrumpCutSpark key={angle} angleDeg={angle} progress={sparks} />
+      ))}
+    </View>
+  );
+});
+
+const FLOATING_GAIN_TARGETS = {
+  0: { x: 0, y: 128 },
+  1: { x: 112, y: 0 },
+  2: { x: 0, y: -124 },
+  3: { x: -112, y: 0 },
+} as const;
+
+const FloatingTrickGain = memo(function FloatingTrickGain({
+  winnerId,
+  triggerKey,
+  animationSpeed,
+}: {
+  winnerId: 0 | 1 | 2 | 3 | null;
+  triggerKey: string | null;
+  animationSpeed: AnimationSpeed;
+}) {
+  const [visible, setVisible] = useState(false);
+  const progress = useSharedValue(0);
+  const lastTriggerKeyRef = useRef<string | null>(null);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+
+  useEffect(() => {
+    if (winnerId === null || !triggerKey) return;
+    if (lastTriggerKeyRef.current === triggerKey) return;
+    lastTriggerKeyRef.current = triggerKey;
+
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    const delayMs = Math.round(180 * motion);
+    const flightMs = Math.round(720 * motion);
+    setVisible(true);
+    cancelAnimation(progress);
+    progress.value = 0;
+    progress.value = withDelay(
+      delayMs,
+      withTiming(1, { duration: flightMs, easing: Easing.out(Easing.cubic) }),
+    );
+
+    hideTimerRef.current = setTimeout(() => {
+      setVisible(false);
+      hideTimerRef.current = null;
+    }, delayMs + flightMs + 60);
+  }, [motion, progress, triggerKey, winnerId]);
+
+  useEffect(() => {
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      cancelAnimation(progress);
+    };
+  }, [progress]);
+
+  const target = winnerId === null ? FLOATING_GAIN_TARGETS[0] : FLOATING_GAIN_TARGETS[winnerId];
+  const pillStyle = useAnimatedStyle(() => {
+    const t = progress.value;
+    const opacity = t <= 0 ? 0 : t < 0.14 ? t / 0.14 : t > 0.72 ? (1 - t) / 0.28 : 1;
+    const scale = t < 0.22 ? 0.6 + (t / 0.22) * 0.55 : 1.15 - ((t - 0.22) / 0.78) * 0.2;
+    return {
+      opacity,
+      transform: [
+        { translateX: target.x * t },
+        { translateY: target.y * t },
+        { scale },
+      ],
+    };
+  });
+
+  if (!visible || winnerId === null) return null;
+
+  const isOwnTeam = teamOf(winnerId) === 0;
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[
+        styles.floatingGainPill,
+        isOwnTeam ? styles.floatingGainPillOwn : styles.floatingGainPillOpp,
+        pillStyle,
+      ]}
+    >
+      <Text style={[styles.floatingGainText, !isOwnTeam && styles.floatingGainTextOpp]}>+1</Text>
+    </Animated.View>
+  );
+});
 
 const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emblemSize, accent, animationSpeed, isTrumpCut = false, collectingWinner, contractDecisive = false, contractDecisiveTone = "good" }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFace: CardFacePalette; pipSize: CardSymbolSize; emblemSize: CardSymbolSize; accent: string; animationSpeed: AnimationSpeed; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null; contractDecisive?: boolean; contractDecisiveTone?: "good" | "broken" }) {
   const progress = useSharedValue(0);
@@ -1062,6 +1433,7 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
           <>
             <Animated.View pointerEvents="none" style={[styles.trumpFlash, flashStyle]} />
             <Animated.View pointerEvents="none" style={[styles.trumpCutRing, cutRingStyle]} />
+            <TrumpCutImpact cardId={card.id} animationSpeed={animationSpeed} />
             <Animated.View pointerEvents="none" style={[styles.trumpCutTag, cutTagStyle]}>
               <Text style={styles.trumpCutTagText}>قطع!</Text>
             </Animated.View>
@@ -1108,11 +1480,12 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; animationSpeed?: AnimationSpeed; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
   const isSideSeat = position !== "top";
   const previousCards = useRef(cards);
   const handPulse = useSharedValue(0);
   const trickWinnerPulse = useSharedValue(0);
+  const hotStreakPulse = useSharedValue(0);
   const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
 
   useEffect(() => {
@@ -1140,6 +1513,26 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
     }
   }, [isTrickWinner, motion, trickWinnerPulse]);
 
+  useEffect(() => {
+    if (isHotStreak) {
+      cancelAnimation(hotStreakPulse);
+      hotStreakPulse.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 900 * motion, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0.28, { duration: 900 * motion, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        false,
+      );
+    } else {
+      cancelAnimation(hotStreakPulse);
+      hotStreakPulse.value = withTiming(0, { duration: 200 * motion, easing: Easing.out(Easing.cubic) });
+    }
+    return () => {
+      cancelAnimation(hotStreakPulse);
+    };
+  }, [hotStreakPulse, isHotStreak, motion]);
+
   const partnerHandLossStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -4 * handPulse.value }, { scale: 1 + 0.025 * handPulse.value }],
   }));
@@ -1149,9 +1542,15 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
     transform: [{ scale: 1 + trickWinnerPulse.value * 0.16 }],
   }));
 
+  const hotStreakRingStyle = useAnimatedStyle(() => ({
+    opacity: hotStreakPulse.value,
+    transform: [{ scale: 0.96 + hotStreakPulse.value * 0.14 }],
+  }));
+
   return (
     <View style={[styles.playerSeat, styles[position]]}>
       <View style={styles.avatarWrapper}>
+        <Animated.View pointerEvents="none" style={[styles.hotStreakRing, hotStreakRingStyle]} />
         <View style={[styles.haloRing, active && styles.turnAuraRing, { borderColor: accent, shadowColor: accent }]} />
         <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
         <TouchableOpacity
@@ -1168,6 +1567,17 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             <Text style={styles.avatarText}>{name.slice(0, 1)}</Text>
           )}
         </TouchableOpacity>
+        {isLeader && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.leaderChip,
+              position === "left" ? styles.leaderChipLeft : styles.leaderChipRight,
+            ]}
+          >
+            <Text style={styles.leaderChipText}>◈</Text>
+          </View>
+        )}
         {isSideSeat && (
           <View
             pointerEvents="none"
@@ -1324,7 +1734,8 @@ const styles = StyleSheet.create({
   topHudScoreGroup: { flex: 1, flexShrink: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   statusRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 8, gap: 8, position: "relative" },
   hudActionFloating: { position: "absolute", left: 0, top: 4, zIndex: 10 },
-  crestShield: { alignItems: "center", justifyContent: "center", minWidth: 66, flexShrink: 1, zIndex: 5 },
+  crestShield: { alignItems: "center", justifyContent: "center", minWidth: 66, flexShrink: 1, zIndex: 5, position: "relative" },
+  crestFlashOverlay: { position: "absolute", top: 4, bottom: -2, left: -4, right: -4, borderRadius: 16, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.34)" },
   crestCrown: { marginBottom: -4, zIndex: 6 },
   crestCrownText: { fontSize: 13, lineHeight: 14 },
   crestBody: { alignItems: "center", justifyContent: "center", paddingHorizontal: 10, paddingTop: 3, paddingBottom: 3, borderRadius: 13, backgroundColor: "rgba(12, 45, 35, 0.9)", borderWidth: 1.8, borderColor: APP_COLORS.goldDeep, shadowColor: APP_COLORS.goldDeep, shadowOpacity: 0.35, shadowRadius: 8, elevation: 6 },
@@ -1364,6 +1775,7 @@ const styles = StyleSheet.create({
   left: { left: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   right: { right: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   avatarWrapper: { alignItems: "center", justifyContent: "center", width: 66, height: 66, zIndex: 30 },
+  hotStreakRing: { position: "absolute", width: 74, height: 74, borderRadius: 37, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(249, 115, 22, 0.22)", shadowColor: "#F97316", shadowOpacity: 0.78, shadowRadius: 12 },
   haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8 },
   turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12 },
   trickWinnerRing: { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.95, shadowRadius: 14 },
@@ -1372,6 +1784,10 @@ const styles = StyleSheet.create({
   avatarPressed: { opacity: 0.76, transform: [{ scale: 0.92 }] },
   avatarImage: { width: "100%", height: "100%" },
   avatarText: { color: APP_COLORS.cream, fontWeight: "900", fontSize: 20 },
+  leaderChip: { position: "absolute", top: -3, width: 18, height: 18, borderRadius: 9, backgroundColor: APP_COLORS.deepGreen, borderWidth: 1.2, borderColor: APP_COLORS.goldBright, alignItems: "center", justifyContent: "center", zIndex: 34, elevation: 6 },
+  leaderChipLeft: { left: -3 },
+  leaderChipRight: { right: -3 },
+  leaderChipText: { color: APP_COLORS.goldBright, fontSize: 10, lineHeight: 12, fontWeight: "900" },
   sideAvatarBadge: { position: "absolute", bottom: -2, minWidth: 20, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 8, borderWidth: 1.5, borderColor: APP_COLORS.ink, zIndex: 35, elevation: 8 },
   sideAvatarBadgeLeft: { left: -2 },
   sideAvatarBadgeRight: { right: -2 },
@@ -1387,14 +1803,30 @@ const styles = StyleSheet.create({
   humanTricksPill: { paddingHorizontal: 8, borderWidth: 1, borderColor: "rgba(23, 60, 47, 0.25)" },
   humanTricksPillWin: { backgroundColor: APP_COLORS.goldBright, borderColor: APP_COLORS.cream, shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 10, elevation: 8 },
   trickArea: { position: "absolute", width: TRICK_AREA_WIDTH, height: 230, alignSelf: "center", top: "27%", left: "50%", transform: [{ translateX: -TRICK_AREA_WIDTH / 2 }], alignItems: "center", justifyContent: "center", zIndex: 25 },
+  trickAreaMotion: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   dropTarget: { position: "absolute", top: 60, left: TRICK_SIDE_OFFSET, right: TRICK_SIDE_OFFSET, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
   dropTargetText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   playSlot: { position: "absolute", shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
   winnerGlow: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.18)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
   trumpFlash: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 2.5, borderColor: "#EF4444", backgroundColor: "rgba(239, 68, 68, 0.22)", shadowColor: "#EF4444", shadowOpacity: 0.9, shadowRadius: 12, elevation: 10 },
   trumpCutRing: { position: "absolute", top: -5, left: -5, right: -5, bottom: -5, borderRadius: 14, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(239, 68, 68, 0.12)" },
+  trumpCutImpactHost: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", overflow: "visible" },
+  trumpCutShockRingOuter: { position: "absolute", top: -7, left: -7, right: -7, bottom: -7, borderRadius: 16, borderWidth: 2.2, borderColor: APP_COLORS.goldBright },
+  trumpCutShockRingInner: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 1.6, borderColor: APP_COLORS.goldPale },
+  trumpCutSpark: { position: "absolute", width: 7, height: 7, backgroundColor: APP_COLORS.goldBright, borderRadius: 1.5 },
   trumpCutTag: { position: "absolute", top: -10, alignSelf: "center", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(185, 28, 28, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 4, elevation: 12 },
   trumpCutTagText: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  trumpRevealHost: { position: "absolute", top: "20%", left: "50%", width: 120, height: 120, marginLeft: -60, alignItems: "center", justifyContent: "center", zIndex: 60 },
+  trumpRevealBloom: { position: "absolute", width: 112, height: 112, borderRadius: 56, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)" },
+  trumpRevealSpark: { position: "absolute", color: APP_COLORS.goldBright, fontSize: 16, fontWeight: "900" },
+  trumpRevealMedallion: { minWidth: 82, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: "rgba(9, 34, 27, 0.94)", borderWidth: 2, borderColor: APP_COLORS.goldBright, alignItems: "center", justifyContent: "center" },
+  trumpRevealSymbol: { fontSize: 32, lineHeight: 36, color: APP_COLORS.goldPale, fontWeight: "900" },
+  trumpRevealLabel: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", marginTop: 1 },
+  floatingGainPill: { position: "absolute", minWidth: 34, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, borderWidth: 1.5, alignItems: "center", justifyContent: "center", zIndex: 55, elevation: 14 },
+  floatingGainPillOwn: { backgroundColor: APP_COLORS.goldBright, borderColor: APP_COLORS.cream },
+  floatingGainPillOpp: { backgroundColor: APP_COLORS.danger, borderColor: APP_COLORS.goldPale },
+  floatingGainText: { color: APP_COLORS.ink, fontSize: 13, lineHeight: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "ltr" },
+  floatingGainTextOpp: { color: APP_COLORS.cream },
   contractDecisiveGlow: { position: "absolute", top: -4, left: -4, right: -4, bottom: -4, borderRadius: 13, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(227, 179, 65, 0.14)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.75, shadowRadius: 8, elevation: 8 },
   contractDecisiveGlowBroken: { borderColor: "#EF4444", backgroundColor: "rgba(239, 68, 68, 0.2)", shadowColor: "#EF4444", shadowOpacity: 0.85 },
   milestoneBannerHost: { position: "absolute", bottom: 18, left: 16, right: 16, alignItems: "center", zIndex: 500, elevation: 12 },
