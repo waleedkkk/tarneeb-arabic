@@ -58,6 +58,9 @@ export const appRouter = router({
         await db.upsertPlayerProgress({ userId: ctx.user.id, data, totalXp });
         return { ok: true, totalXp } as const;
       }),
+    getLeaderboard: publicProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(50).optional() }).optional())
+      .query(({ ctx, input }) => db.getGlobalLeaderboard(input?.limit ?? 25, ctx.user?.id ?? null)),
     listCustomPartners: protectedProcedure.query(({ ctx }) => db.getCustomPartners(ctx.user.id)),
     deleteCustomPartner: protectedProcedure
       .input(z.object({ id: z.string().min(1).max(36) }))
