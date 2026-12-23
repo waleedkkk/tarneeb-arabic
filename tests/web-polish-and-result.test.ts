@@ -290,6 +290,8 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     expect(htmlSrc).toContain("forced-colors:active");
     expect(htmlSrc).toContain("background-clip:border-area");
     expect(htmlSrc).toContain("mask-image:radial-gradient");
+    expect(htmlSrc).toContain("#boot-loader progress.boot-spinner:indeterminate::-webkit-progress-bar{display:none;background:none}");
+    expect(htmlSrc).toContain("#boot-loader progress.boot-spinner:indeterminate::-moz-progress-bar{display:none;background:none}");
     expect(htmlSrc).toContain("#boot-loader.is-leaving");
     expect(layoutSrc).toContain('loader.classList.add("is-leaving")');
     expect(layoutSrc).toContain("loader.getAnimations");
