@@ -7,6 +7,7 @@ import { LEVEL_UP_WITH_MATCH_END_DELAY_MS, shouldDeferLevelUpSound } from "@/lib
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useEffect, useRef } from "react";
+import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
 export function LevelUpModal() {
@@ -15,13 +16,17 @@ export function LevelUpModal() {
   const hapticKeyRef = useRef<string | null>(null);
   const soundKeyRef = useRef<string | null>(null);
 
+  const celebrationKey = celebration
+    ? `${celebration.leveledUpTo ?? "none"}:${celebration.completedChallengeIds.join(",")}`
+    : null;
+
   useEffect(() => {
-    if (!celebration) {
+    if (!celebration || !celebrationKey) {
       hapticKeyRef.current = null;
       soundKeyRef.current = null;
       return;
     }
-    const key = `${celebration.leveledUpTo ?? "none"}:${celebration.completedChallengeIds.join(",")}`;
+    const key = celebrationKey;
     if (hapticKeyRef.current !== key) {
       hapticKeyRef.current = key;
       if (settings.hapticsEnabled) {
@@ -40,7 +45,7 @@ export function LevelUpModal() {
     }
     soundKeyRef.current = key;
     playLevelUp();
-  }, [celebration, playLevelUp, settings.hapticsEnabled, state.phase, state.scores, state.targetScore]);
+  }, [celebration, celebrationKey, playLevelUp, settings.hapticsEnabled, state.phase, state.scores, state.targetScore]);
 
   if (!celebration) return null;
 
@@ -56,6 +61,12 @@ export function LevelUpModal() {
           accessibilityLabel="إغلاق إشعار التقدّم"
           style={styles.backdrop}
           onPress={dismissCelebration}
+        />
+        <CelebrationParticles
+          active={Boolean(celebration)}
+          variant="levelUp"
+          animationSpeed={settings.animationSpeed}
+          triggerKey={celebrationKey ?? undefined}
         />
         <View style={[WEB_MODAL_SHEET_FRAME, styles.card]}>
           <Text style={styles.icon}>{celebration.leveledUpTo ? "🎉" : "⭐"}</Text>
