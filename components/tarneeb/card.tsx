@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, type Insets, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, type Insets, View } from "react-native";
+import { getCardBackArtAsset, getCourtEmblemAsset } from "@/lib/tarneeb/card-art";
 import { cardLabel, rankLabel, suitSymbol } from "@/lib/tarneeb/engine";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { getCardEmblemStyle, getCardPipStyle, THEME_PACKS, type CardFacePalette, type CardSymbolSize } from "@/lib/tarneeb/themes";
@@ -37,6 +38,15 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const emblemTextStyle = getCardEmblemStyle(emblemSize, compact);
   // العملاق فقط يُدفع نحو الأسفل-اليمين؛ غيره يبقى على الإزاحة المعتمدة.
   const emblemShift = emblemSize === "large" ? { x: 6, y: 16 } : { x: 3, y: 4 };
+  const courtArt = getCourtEmblemAsset(card.rank);
+  const isAceCourt = card.rank === 14;
+  const courtArtSize = courtArt
+    ? Math.min(
+        compact ? (isAceCourt ? 46 : 42) : (isAceCourt ? 58 : 54),
+        Math.round(emblemTextStyle.fontSize * (isAceCourt ? 1.68 : 1.48)),
+      )
+    : 0;
+  const courtArtOpacity = isAceCourt ? 0.62 : 0.38;
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
   const reveal = useSharedValue(0);
   const flip = useSharedValue(dealFlip ? 0 : 1);
@@ -96,6 +106,17 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const content = (
     <Animated.View style={[styles.cardStage, compact && styles.compactCardStage, revealStyle]}>
       <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: facePalette.bg, borderColor: facePalette.rim ?? styles.card.borderColor }, facePalette.rim ? styles.cardFaceRim : null, compact && styles.compactCard, selected && styles.selectedCard, faceFlipStyle]}>
+        {courtArt && (
+          <View pointerEvents="none" style={[styles.courtArtClip, compact && styles.compactCourtArtClip]}>
+            <View style={[styles.courtArtLayer, { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]}>
+              <Image
+                source={courtArt}
+                resizeMode="contain"
+                style={{ width: courtArtSize, height: courtArtSize, opacity: courtArtOpacity }}
+              />
+            </View>
+          </View>
+        )}
         {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, edgeGlowStyle]} />}
         {isTrump && (
           <View pointerEvents="none" style={styles.trumpBadge}>
@@ -136,6 +157,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
 
 export const CardBack = memo(function CardBack({ compact = false, horizontal = false, pattern = "emerald", size = "seat" }: { compact?: boolean; horizontal?: boolean; pattern?: CardBackPattern; size?: "seat" | "card" }) {
   const theme = CARD_BACK_THEMES[pattern] ?? CARD_BACK_THEMES.emerald;
+  const backArt = getCardBackArtAsset(pattern);
   return (
     <View style={[
       styles.back,
@@ -146,8 +168,29 @@ export const CardBack = memo(function CardBack({ compact = false, horizontal = f
     ]}>
       <View style={[styles.backFrame, theme.frame]}>
         <View style={[styles.backInner, theme.inner]}>
-          <BackPattern pattern={pattern} colorStyle={theme.pattern} />
-          <View style={[styles.backMedallion, theme.medallion, horizontal && styles.horizontalMedallion]}>
+          {backArt ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+              <Image
+                source={backArt}
+                resizeMode="cover"
+                style={StyleSheet.absoluteFillObject}
+              />
+            </View>
+          ) : (
+            <BackPattern pattern={pattern} colorStyle={theme.pattern} />
+          )}
+          {backArt && (
+            <View
+              pointerEvents="none"
+              style={[styles.backMedallionScrim, horizontal && styles.horizontalMedallionScrim]}
+            />
+          )}
+          <View style={[
+            styles.backMedallion,
+            theme.medallion,
+            backArt ? styles.backMedallionArtContrast : null,
+            horizontal && styles.horizontalMedallion,
+          ]}>
             <View style={[styles.backMedallionInner, theme.medallionInner]}>
               <Text style={[styles.backMark, theme.mark, compact && styles.compactBackMark]}>ط</Text>
             </View>
@@ -243,6 +286,9 @@ const styles = StyleSheet.create({
   card: { width: 68, height: 102, borderRadius: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D5CFBF", padding: 5, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 4, elevation: 3, position: "relative" },
   compactCard: { width: 54, height: 78, borderRadius: 8, padding: 4 },
   cornerIndex: { position: "absolute", top: 1, left: 3, alignItems: "flex-start", minWidth: 14 },
+  courtArtClip: { ...StyleSheet.absoluteFillObject, borderRadius: 9, overflow: "hidden" },
+  compactCourtArtClip: { borderRadius: 7 },
+  courtArtLayer: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   centerEmblem: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", transform: [{ translateX: 3 }, { translateY: 4 }] },
   cardFace: { position: "absolute", backfaceVisibility: "hidden" },
   cardFaceRim: { borderWidth: 1.5 },
@@ -283,7 +329,10 @@ const styles = StyleSheet.create({
   rosetteBottomLeft: { bottom: "20%", left: "18%" },
   rosetteBottomRight: { bottom: "20%", right: "18%" },
   rosetteCenter: { top: "43%", left: "39%" },
+  backMedallionScrim: { position: "absolute", width: 21, height: 21, borderRadius: 10.5, backgroundColor: "rgba(9, 13, 11, 0.56)", borderWidth: 0.75, borderColor: "rgba(218, 178, 86, 0.58)" },
+  horizontalMedallionScrim: { width: 17, height: 17, borderRadius: 8.5 },
   backMedallion: { width: 17, height: 17, borderRadius: 9, padding: 1.5, borderWidth: 1, borderColor: "#FBE7AF", backgroundColor: "#8C1727", alignItems: "center", justifyContent: "center" },
+  backMedallionArtContrast: { borderColor: APP_COLORS.goldPale, shadowColor: "#000", shadowOpacity: 0.65, shadowRadius: 2.5, elevation: 3 },
   backMedallionInner: { width: "100%", height: "100%", borderRadius: 8, borderWidth: 1, borderColor: "#F2C765", alignItems: "center", justifyContent: "center", backgroundColor: "#B82738" },
   backMark: { color: "#FFF4CE", fontWeight: "900", fontSize: 11, lineHeight: 13 },
   compactBackMark: { fontSize: 9, lineHeight: 11 },
