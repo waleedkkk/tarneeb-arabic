@@ -19,7 +19,7 @@ describe("مؤثرات صوت اللعبة", () => {
     expect(trickSound).not.toBe(cardSound);
   });
 
-  it("يربط نجاح وكسر العقد بصوتي Glass مستقلين", () => {
+  it("يربط نجاح وكسر العقد بصوتي العقد المستقلين والمهيّأين للمجلس", () => {
     expect(soundHook).toContain('const contractSuccessSource = require("../../assets/sounds/contract-success-glass.mp3")');
     expect(soundHook).toContain('const contractFailureSource = require("../../assets/sounds/contract-failure-glass.mp3")');
     expect(soundHook).toContain("playContractSuccess");
@@ -27,7 +27,11 @@ describe("مؤثرات صوت اللعبة", () => {
     expect(existsSync(contractSuccessSound)).toBe(true);
     expect(existsSync(contractFailureSound)).toBe(true);
     expect(statSync(contractSuccessSound).size).toBeGreaterThan(1024);
+    expect(statSync(contractSuccessSound).size).toBeLessThanOrEqual(24 * 1024);
     expect(statSync(contractFailureSound).size).toBeGreaterThan(1024);
+    expect(statSync(contractFailureSound).size).toBeLessThanOrEqual(22 * 1024);
+    expect(hasValidMp3OrId3Header(contractSuccessSound)).toBe(true);
+    expect(hasValidMp3OrId3Header(contractFailureSound)).toBe(true);
   });
 });
 

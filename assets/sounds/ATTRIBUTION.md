@@ -15,5 +15,7 @@ Generated deterministically in-repo via pure-Python DSP (`math`, `wave`, `struct
 - **match-victory.mp3** (`2.45s`, 96 kbps, 44.1 kHz mono) — celebratory Arabic Hijaz oud/qanun fanfare with soft daf pulse and golden bell resolution.
 - **match-defeat.mp3** (`1.80s`, 80 kbps, 44.1 kHz mono) — calm descending Maqam Bayati oud cadence (`A4–G4–F4–E𝄳4–D4`).
 - **level-up.mp3** (`1.38s`, 80 kbps, 44.1 kHz mono) — ascending crystalline qanun and bell arpeggio for level-up celebrations.
+- **contract-success-glass.mp3** (`1.18s`, 80 kbps, 44.1 kHz mono) — lively celebratory Arabic Majlis flourish with daf/riq shimmer, rising Hijaz/major oud and qanun run (`D4–F#4–A4–B4`), and radiant `D5/F#5` bell bloom when a contract is made or broken in your favor.
+- **contract-failure-glass.mp3** (`1.06s`, 80 kbps, 44.1 kHz mono) — dramatic woody crack snap, punchy daf accents, descending Kurd/Hijaz oud/qanun motif, and expressive downward oud glissando (`Eb4→A3`) when a contract fails.
 - **majlis-ambience.mp3** (`18.00s`, 48 kbps, 32 kHz mono) — seamless equal-power cross-faded ambient loop combining soft filtered majlis room air, periodic warm drone pad, and sparse Hijaz oud phrases.
 
