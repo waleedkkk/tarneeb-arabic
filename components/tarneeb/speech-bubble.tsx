@@ -1,9 +1,17 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
-import { clampBubbleShift, estimateBubbleWidth, getBubbleMaxWidth, getBubbleTailLeft, pickBottomSpotIndex, pickPartnerSpotIndex } from "@/lib/tarneeb/bubble-layout";
-import type { BubbleSeatPosition } from "@/lib/tarneeb/bubble-layout";
+import {
+  clampBubbleShift,
+  estimateBubbleWidth,
+  getBubbleMaxWidth,
+  getBubbleTailLeft,
+  pickSeatSpotIndex,
+  resolveOverlayBubblePlacement,
+  type BubbleSeatPosition,
+  type BubbleTableRect,
+} from "@/lib/tarneeb/bubble-layout";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 
@@ -11,6 +19,10 @@ interface SpeechBubbleProps {
   text: string;
   emoji?: string;
   position: BubbleSeatPosition;
+  tableRect: BubbleTableRect;
+  screenHeight: number;
+  dynamicPlacement?: boolean;
+  spotIndex?: number;
   onDismiss?: () => void;
 }
 
@@ -18,13 +30,17 @@ export const SpeechBubble = memo(function SpeechBubble({
   text,
   emoji,
   position,
+  tableRect,
+  screenHeight,
+  dynamicPlacement = false,
+  spotIndex,
   onDismiss,
 }: SpeechBubbleProps) {
   const { width: screenWidth, isDesktopFramed } = useEffectiveViewportWidth();
   const [shift, setShift] = useState(0);
-  // بقعة فقاعة الذات العشوائية — تُختار مرة واحدة مع كل نص جديد وتبقى ثابتة
-  // أثناء إعادة الرسم، وقياس clampBubbleShift يضمن بقاءها داخل الشاشة.
-  const [spotIndex, setSpotIndex] = useState(0);
+  const [fallbackSpotIndex, setFallbackSpotIndex] = useState(() =>
+    pickSeatSpotIndex(position, dynamicPlacement),
+  );
   const boxRef = useRef<View>(null);
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
@@ -38,16 +54,27 @@ export const SpeechBubble = memo(function SpeechBubble({
 
   useEffect(() => {
     setShift(0);
-    if (position === "bottom") setSpotIndex(pickBottomSpotIndex());
-    else if (position === "top") setSpotIndex(pickPartnerSpotIndex());
-  }, [text, position]);
+    if (spotIndex === undefined) {
+      setFallbackSpotIndex(pickSeatSpotIndex(position, dynamicPlacement));
+    }
+  }, [text, position, dynamicPlacement, spotIndex]);
 
+  const activeSpotIndex = spotIndex ?? fallbackSpotIndex;
   const bubbleMaxWidth = getBubbleMaxWidth(screenWidth, position);
 
   // عرض متصل يتناسب مع طول النص لكل الأطوال: يلتصق بالنص بهامش ~6px،
-  // والطويل يُقيَّد بالأقصى ويلتف كما قبل — بلا عتبة طول تُضخّم المتوسط.
+  // والطويل يُقيَّد بالأقصى ويلتف طبيعيًا بلا عتبة طول تُضخّم المتوسط.
   const textLen = text.trim().length;
   const bubbleWidth = estimateBubbleWidth(textLen, Boolean(emoji), bubbleMaxWidth);
+
+  const placement = resolveOverlayBubblePlacement({
+    position,
+    screenWidth,
+    screenHeight,
+    tableRect,
+    bubbleWidth,
+    spotIndex: activeSpotIndex,
+  });
 
   const handleLayout = () => {
     // القياس داخل onLayout مباشرة يعيد قيمًا قديمة/صفرية على أندرويد —
@@ -64,49 +91,44 @@ export const SpeechBubble = memo(function SpeechBubble({
           setShift((prev) => (Math.abs(prev - next) > 1 ? next : prev));
         });
       } catch {
-        // القياس غير متاح — تبقى الفقاعة في موضعها الأساسي
+        // القياس غير متاح — تبقى الفقاعة في موضعها المحسوب داخل طبقة الـ Overlay
       }
     });
   };
 
-  const positionStyle =
-    position === "top"
-      ? TOP_SPOTS[0]
-      : position === "left"
-      ? styles.bubbleLeft
-      : position === "right"
-      ? styles.bubbleRight
-      : BOTTOM_SPOTS[spotIndex] ?? { bottom: 6, right: 10 };
+  // ذيل ماسي موحّد لجميع الاتجاهات الأربعة (أعلى / أسفل / يسار / يمين) يشير نحو المتكلم
+  const isSideTail = placement.tailDirection === "left" || placement.tailDirection === "right";
+  const tailDirectionStyle =
+    placement.tailDirection === "up"
+      ? styles.tailDiamondUp
+      : placement.tailDirection === "down"
+        ? styles.tailDiamondDown
+        : placement.tailDirection === "left"
+          ? styles.tailDiamondLeft
+          : styles.tailDiamondRight;
+  const tailPositionStyle = isSideTail
+    ? { top: placement.tailOffset }
+    : { left: getBubbleTailLeft(placement.tailOffset, shift, bubbleWidth) };
 
-  // ذيل ماسي موحّد لجميع المقاعد الأربعة: لأعلى للشريك (تحت اسمه مباشرة) ولأسفل للبقية.
-  const isUpTail = position === "top";
-  const tailBase =
-    position === "left"
-      ? 23
-      : position === "right"
-      ? bubbleWidth - 33
-      : (bubbleWidth - 10) / 2;
-  const tailLeft = getBubbleTailLeft(tailBase, shift, bubbleWidth);
+  const containerPlacement = {
+    left: placement.left,
+    ...(placement.top !== undefined ? { top: placement.top } : {}),
+    ...(placement.bottom !== undefined ? { bottom: placement.bottom } : {}),
+  };
 
   return (
     <Animated.View
       entering={FadeIn.duration(180)}
       exiting={FadeOut.duration(180)}
       pointerEvents="none"
-      style={[styles.bubbleContainer, positionStyle, { transform: [{ translateX: shift }] }]}
+      style={[styles.bubbleContainer, containerPlacement, { transform: [{ translateX: shift }] }]}
     >
       <View
         ref={boxRef}
         onLayout={handleLayout}
         style={[styles.bubbleBox, { width: bubbleWidth }]}
       >
-        <View
-          style={[
-            styles.tailDiamond,
-            isUpTail ? styles.tailDiamondUp : styles.tailDiamondDown,
-            { left: tailLeft },
-          ]}
-        />
+        <View style={[styles.tailDiamond, tailDirectionStyle, tailPositionStyle]} />
         <Text style={styles.bubbleText}>
           {emoji ? text.replace(new RegExp(`\\s*${emoji}\\s*$`), "").trimEnd() : text}
           {emoji ? <Text style={styles.bubbleEmoji}> {emoji}</Text> : null}
@@ -121,17 +143,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     zIndex: 999,
   },
-  bubbleLeft: {
-    // فوق صورة الخصم الأيسر، تفتح يمينًا نحو وسط الطاولة فلا تخرج من الشاشة
-    bottom: 74,
-    left: 10,
-  },
-  bubbleRight: {
-    // فوق صورة الخصم الأيمن، تفتح يسارًا نحو وسط الطاولة فلا تخرج من الشاشة
-    bottom: 74,
-    right: 10,
-  },
-
   bubbleBox: {
     backgroundColor: APP_COLORS.parchment,
     borderWidth: 1.4,
@@ -177,24 +188,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 1.4,
     borderLeftWidth: 1.4,
   },
+  tailDiamondLeft: {
+    left: -5.5,
+    borderBottomWidth: 1.4,
+    borderLeftWidth: 1.4,
+  },
+  tailDiamondRight: {
+    right: -5.5,
+    borderTopWidth: 1.4,
+    borderRightWidth: 1.4,
+  },
 });
-
-/**
- * بقع فقاعة الذات الأربع فوق اليد (تُختار واحدة عشوائيًا مع كل نص جديد):
- * الزاوية اليمنى، الوسط-يمين، الوسط-يسار، الزاوية اليسرى. الإزاحات الجانبية
- * فيزيائية (اللباد جزيرة ltr)، وقياس clampBubbleShift يبقيها داخل الشاشة.
- */
-const BOTTOM_SPOTS: ViewStyle[] = [
-  { bottom: 6, right: 10 },
-  { bottom: 6, alignSelf: "center", marginLeft: 70 },
-  { bottom: 6, alignSelf: "center", marginRight: 70 },
-  { bottom: 6, left: 10 },
-];
-
-/**
- * بقعة فقاعة الشريك في المنتصف أسفل اسمه مباشرة مع ذيل علوي يشير إليه:
- * تمنع التداخل مع وجهه وتتفادى ضيق الهوامش الجانبية على الشاشات الصغيرة (360px).
- */
-const TOP_SPOTS: ViewStyle[] = [
-  { top: 92, alignSelf: "center" },
-];

@@ -172,6 +172,8 @@ export interface GameSettings {
   chatMuted: boolean;
   /** كثافة حوار الشخصيات داخل الطاولة: هادئ / متوازن / حيوي. */
   chatDensity: ChatDensity;
+  /** تغيير مكان ظهور فقاعات الدردشة ديناميكيًا وعشوائيًا حول كل لاعب بدل الموضع الثابت. */
+  dynamicBubblePlacement: boolean;
   showStrengthIndicator: boolean;
   showOpponentProfileCards: boolean;
   showTranscriptButton: boolean;
