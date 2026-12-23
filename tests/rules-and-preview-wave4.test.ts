@@ -97,15 +97,15 @@ describe("Wave 4 — Task 8: معاينة حية مدمجة ومثبتة في ت
     expect(src).not.toContain("previewSurface");
 
     // التحقق من موضع التثبيت: بعد إغلاق الترويسة (header) وقبل <ScrollView العمودي للمحتوى
-    const modeScrollEnd = src.indexOf("</ScrollView>");
-    expect(modeScrollEnd).toBeGreaterThan(-1);
-    const headerCloseIdx = src.indexOf("</View>", modeScrollEnd);
-    expect(headerCloseIdx).toBeGreaterThan(modeScrollEnd);
+    const tablistIdx = src.indexOf('accessibilityRole="tablist"');
+    expect(tablistIdx).toBeGreaterThan(-1);
+    const pinnedIdx = src.indexOf("styles.pinnedPreviewWrap");
+    expect(pinnedIdx).toBeGreaterThan(tablistIdx);
 
     const verticalScrollIdx = src.indexOf('keyboardShouldPersistTaps="handled"');
-    expect(verticalScrollIdx).toBeGreaterThan(headerCloseIdx);
+    expect(verticalScrollIdx).toBeGreaterThan(pinnedIdx);
 
-    const pinnedSlice = src.slice(headerCloseIdx, verticalScrollIdx);
+    const pinnedSlice = src.slice(tablistIdx, verticalScrollIdx);
     expect(pinnedSlice).toContain('activeTab === "appearance"');
     expect(pinnedSlice).toContain("styles.pinnedPreviewWrap");
     expect(pinnedSlice).toContain("<SettingsLivePreview");

@@ -11,21 +11,25 @@ describe("تلميع شاشة الإعدادات", () => {
     expect(source).not.toMatch(/settingsAccent[\s\S]{0,260}left: -/);
   });
 
-  it("بطاقات الملخص بقيمة بارزة كبيرة وقائمة على نفس المنظومة (goal/timer/formation)", () => {
-    expect(source).toContain('snapshotValue: { color: APP_COLORS.goldPale, fontSize: 20');
-    expect(source).toContain("هدف الجولة");
-    expect(source).toContain("التشكيل");
+  it("بطاقات الملخص تعرض هدف المباراة ومستوى الخصوم والمؤقت بلا تكرار", () => {
+    expect(source).toContain('snapshotValue: { color: APP_COLORS.goldPale, fontSize: 18');
+    expect(source).toContain("هدف المباراة");
+    expect(source).toContain("مستوى الخصوم");
     expect(source).toContain("المؤقت");
+    expect(source).not.toContain('title="ملخص الإعدادات"');
   });
 
-  it("تسلسل عناوين المقطع أقوى (kicker أكبر + شريط ذهبي موازٍ للرمز)", () => {
-    expect(source).toContain("workspaceKickerBar");
-    expect(source).toContain("fontSize: 23");
+  it("التبويبات الأربعة مرئية معًا بعرض متساوٍ بلا قص أفقي وبلا شريط مساحة التحكم المكرر", () => {
+    expect(source).toContain('accessibilityRole="tablist"');
+    expect(source).toContain("modeCard: { flex: 1");
+    expect(source).not.toContain("مساحة التحكم");
+    expect(source).not.toMatch(/(?<!ال)هوية البصرية/);
   });
 
-  it("عناوين التبويبات مرتفعة لسهولة القراءة مع بقاء النظام الوظيفي", () => {
-    expect(source).toContain('modeLabel: { color: APP_COLORS.cream, fontSize: 10.5');
+  it("تبويب المظهر يبدأ بالثيم والأوراق مباشرة تحت المعاينة الحية ويحافظ على الوظائف", () => {
     expect(source).toContain("onPress={() => setActiveTab(tab.id)}");
     expect(source).toContain("updateSettings({ themePack: pack.id })");
+    const appearanceSlice = source.slice(source.indexOf('activeTab === "appearance" &&'));
+    expect(appearanceSlice.indexOf('title="الثيم"')).toBeLessThan(appearanceSlice.indexOf("<FontThemeSection"));
   });
 });
