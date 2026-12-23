@@ -70,13 +70,21 @@ def soft_clip(buf: list[float], drive: float = 1.0) -> list[float]:
     return [math.tanh(x * drive) / norm for x in buf]
 
 
-def normalize_peak(buf: list[float], target_peak: float = TARGET_PEAK) -> list[float]:
+def normalize_peak(
+    buf: list[float],
+    target_peak: float = TARGET_PEAK,
+    *,
+    fade_in_ms: float = 0.0,
+    fade_out_ms: float = 0.0,
+) -> list[float]:
     buf = remove_dc(buf)
+    if fade_in_ms > 0.0 or fade_out_ms > 0.0:
+        buf = apply_fade(buf, fade_in_ms=fade_in_ms, fade_out_ms=fade_out_ms)
     peak = max((abs(x) for x in buf), default=0.0)
     if peak < 1e-9:
         return buf
     scale = target_peak / peak
-    return [max(-0.999, min(0.999, x * scale)) for x in buf]
+    return [0.0 if x == 0.0 else max(-0.999, min(0.999, x * scale)) for x in buf]
 
 
 def biquad_bandpass(buf: list[float], center_hz: float, q: float) -> list[float]:
@@ -194,11 +202,13 @@ def karplus_strong(
     total = int(round(duration_sec * SR))
 
     def synth_single(f: float) -> list[float]:
-        # Account for ~0.5 sample phase lag of two-point damping filter.
-        exact_delay = max(4.0, (SR / f) - 0.5)
+        # Two-point damping filter (c0*x[n] + c1*x[n-1]) adds c1 samples of phase delay.
+        c0 = 0.5 + (0.5 - brightness) * 0.20
+        c1 = 1.0 - c0
+        exact_delay = max(4.0, (SR / f) - c1)
         n_int = int(exact_delay)
         frac = exact_delay - n_int
-        ring_len = n_int + 2
+        ring_len = n_int + 1
 
         noise = [rng.uniform(-1.0, 1.0) for _ in range(ring_len)]
         # Smooth noise slightly to emulate fleshy/horn risha pluck.
@@ -223,14 +233,13 @@ def karplus_strong(
         ring = list(excite)
         out = [0.0] * total
         idx = 0
-        # Slight brightness-dependent filter balance (0.5 is purest damping).
-        c0 = 0.5 + (0.5 - brightness) * 0.20
-        c1 = 1.0 - c0
         prev_sample = 0.0
         for i in range(total):
+            # With ring_len = n_int + 1, ring[(idx + 1) % ring_len] is n_int samples ago
+            # and ring[idx] is n_int + 1 samples ago -> delay = n_int + frac = exact_delay.
             r0 = ring[idx]
             r1 = ring[(idx + 1) % ring_len]
-            delayed = r0 * (1.0 - frac) + r1 * frac
+            delayed = r1 * (1.0 - frac) + r0 * frac
             filtered = (c0 * delayed + c1 * prev_sample) * decay
             prev_sample = delayed
             out[i] = delayed
@@ -413,8 +422,7 @@ def build_card_slam() -> list[float]:
     buf = card_snap_foley(dur, rng, heavy=True)
     buf = apply_room_reverb(buf, wet=0.14, taps_ms=((16.0, 0.28), (31.0, 0.18), (53.0, 0.10)))
     buf = soft_clip(buf, 1.18)
-    buf = apply_fade(buf, fade_in_ms=2.0, fade_out_ms=35.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=2.0, fade_out_ms=35.0)
 
 
 def build_trump_cut() -> list[float]:
@@ -431,8 +439,7 @@ def build_trump_cut() -> list[float]:
     buf = buf[:n]
     buf = apply_room_reverb(buf, wet=0.20, taps_ms=((18.0, 0.34), (35.0, 0.24), (61.0, 0.15), (97.0, 0.09)))
     buf = soft_clip(buf, 1.12)
-    buf = apply_fade(buf, fade_in_ms=2.0, fade_out_ms=55.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=2.0, fade_out_ms=55.0)
 
 
 def build_bid_raise() -> list[float]:
@@ -455,8 +462,7 @@ def build_bid_raise() -> list[float]:
     mix_into(buf, bell_chime(587.33, 0.235, amp=0.16, tau_sec=0.11), 0.016)     # D5 gentle fifth halo
     buf = buf[:n]
     buf = apply_room_reverb(buf, wet=0.14, taps_ms=((15.0, 0.26), (29.0, 0.16)))
-    buf = apply_fade(buf, fade_in_ms=4.0, fade_out_ms=28.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=4.0, fade_out_ms=28.0)
 
 
 def build_bid_pass() -> list[float]:
@@ -478,8 +484,7 @@ def build_bid_pass() -> list[float]:
         )
         buf[i] = wood
     buf = apply_room_reverb(buf, wet=0.12, taps_ms=((17.0, 0.22), (31.0, 0.12)))
-    buf = apply_fade(buf, fade_in_ms=5.0, fade_out_ms=28.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=5.0, fade_out_ms=28.0)
 
 
 def build_trump_reveal() -> list[float]:
@@ -496,8 +501,7 @@ def build_trump_reveal() -> list[float]:
     mix_into(buf, bell_chime(587.33, 0.58, amp=0.14, tau_sec=0.28), 0.40)       # D5 shimmer
     buf = buf[:n]
     buf = apply_room_reverb(buf, wet=0.26)
-    buf = apply_fade(buf, fade_in_ms=4.0, fade_out_ms=95.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=4.0, fade_out_ms=95.0)
 
 
 def build_trick_loss() -> list[float]:
@@ -520,8 +524,7 @@ def build_trick_loss() -> list[float]:
     buf = buf[:n]
     buf = biquad_lowpass(buf, 2200.0, 0.75)
     buf = apply_room_reverb(buf, wet=0.18, taps_ms=((21.0, 0.28), (39.0, 0.18), (67.0, 0.11)))
-    buf = apply_fade(buf, fade_in_ms=6.0, fade_out_ms=65.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=6.0, fade_out_ms=65.0)
 
 
 def build_match_victory() -> list[float]:
@@ -568,8 +571,7 @@ def build_match_victory() -> list[float]:
 
     buf = buf[:n]
     buf = apply_room_reverb(buf, wet=0.27)
-    buf = apply_fade(buf, fade_in_ms=5.0, fade_out_ms=170.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=5.0, fade_out_ms=170.0)
 
 
 def build_match_defeat() -> list[float]:
@@ -589,8 +591,7 @@ def build_match_defeat() -> list[float]:
     buf = buf[:n]
     buf = biquad_lowpass(buf, 2900.0, 0.72)
     buf = apply_room_reverb(buf, wet=0.28)
-    buf = apply_fade(buf, fade_in_ms=10.0, fade_out_ms=220.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=10.0, fade_out_ms=220.0)
 
 
 def build_level_up() -> list[float]:
@@ -617,8 +618,7 @@ def build_level_up() -> list[float]:
     mix_into(buf, bell_chime(1174.66, 0.72, amp=0.09, tau_sec=0.32), 0.69)
     buf = buf[:n]
     buf = apply_room_reverb(buf, wet=0.28)
-    buf = apply_fade(buf, fade_in_ms=4.0, fade_out_ms=140.0)
-    return normalize_peak(buf)
+    return normalize_peak(buf, fade_in_ms=4.0, fade_out_ms=140.0)
 
 
 def build_majlis_ambience() -> list[float]:
