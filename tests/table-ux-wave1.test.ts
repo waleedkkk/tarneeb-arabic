@@ -55,31 +55,21 @@ describe("Wave 1: مؤشر تقدّم الطلب وهندسة البساط", () 
 });
 
 describe("Wave 1: شارة الطرنيب على الشريط الأيسر للبطاقة ومزامنة التحديد في المروحة", () => {
-  it("PlayingCard يقبل isTrump ويعرض trumpEdgeBar وtrumpBadge (★) في أسفل اليسار قبل disabledOverlay دون مساس بـ cornerIndex", () => {
+  it("PlayingCard يقبل isTrump ويعرض trumpBadge (★) فقط في أسفل اليسار قبل disabledOverlay دون خط جانبي أو مساس بـ cornerIndex", () => {
     const src = cardSource();
     expect(src).toMatch(/isTrump\?:\s*boolean/);
     expect(src).toContain("isTrump = false");
 
-    // يعرض الشريط الذهبي وشارة النجمة عند isTrump قبل disabledOverlay كي يخفتان معًا عند التعطيل
-    const edgeBarRenderIdx = src.indexOf("style={styles.trumpEdgeBar}");
+    // يعرض شارة النجمة فقط عند isTrump قبل disabledOverlay كي تخفت عند التعطيل، وبلا خط أصفر جانبي
+    expect(src).not.toContain("trumpEdgeBar");
     const badgeRenderIdx = src.indexOf("style={styles.trumpBadge}");
     const disabledOverlayRenderIdx = src.indexOf("style={styles.disabledOverlay}");
-    expect(edgeBarRenderIdx).toBeGreaterThan(-1);
     expect(badgeRenderIdx).toBeGreaterThan(-1);
     expect(disabledOverlayRenderIdx).toBeGreaterThan(-1);
-    expect(edgeBarRenderIdx).toBeLessThan(disabledOverlayRenderIdx);
     expect(badgeRenderIdx).toBeLessThan(disabledOverlayRenderIdx);
     expect(src).toMatch(/<Text style=\{styles\.trumpBadgeText\}>★<\/Text>/);
 
-    // موضع الشريط الأيسر وشارة أسفل اليسار (left: 4, bottom: 5) دون لمس الزاوية العلوية أو اليمنى
-    const trumpEdgeBarStyle = src.match(/trumpEdgeBar:\s*\{[^}]+\}/)?.[0] ?? "";
-    expect(trumpEdgeBarStyle).toContain('position: "absolute"');
-    expect(trumpEdgeBarStyle).toContain("left: 0");
-    expect(trumpEdgeBarStyle).toContain("top: 6");
-    expect(trumpEdgeBarStyle).toContain("bottom: 6");
-    expect(trumpEdgeBarStyle).toContain("width: 2.5");
-    expect(trumpEdgeBarStyle).toContain("backgroundColor: APP_COLORS.gold");
-
+    // موضع الشارة أسفل اليسار (left: 4, bottom: 5) دون لمس الزاوية العلوية أو اليمنى
     const trumpBadgeStyle = src.match(/trumpBadge:\s*\{[^}]+\}/)?.[0] ?? "";
     expect(trumpBadgeStyle).toContain('position: "absolute"');
     expect(trumpBadgeStyle).toContain("left: 4");

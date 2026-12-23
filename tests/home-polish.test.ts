@@ -21,12 +21,13 @@ describe("تلميع الشاشة الرئيسية", () => {
     expect(htmlSource).toContain("<title>طرنيب — لعبة الورق العربية</title>");
   });
 
-  it("يعرض 13 لطشة بأرقام غربية في شارة مرئية وشعار متوازن مع ارتفاع الشاشة", () => {
-    expect(source).toContain("homeRoundPill");
-    expect(source).toContain("homeRoundNumber");
-    expect(source).toContain("<Text style={styles.homeRoundNumber}>13</Text>");
+  it("يزيل شارة 13 لطشة لتخفيف الازدحام ويصحح اتجاه +40 XP مع بقاء الحاشية والشعار المتوازن", () => {
+    expect(source).not.toContain("homeRoundPill");
+    expect(source).not.toContain("homeRoundNumber");
+    expect(source).not.toContain("لطشة في كل جولة");
     expect(source).not.toContain("١٣");
-    expect(source).toContain("لطشة في كل جولة");
+    expect(source).toContain("homeFootnote");
+    expect(source).toMatch(/dailyPuzzleBadgeXp:\s*\{[^}]*writingDirection:\s*"ltr"/);
     expect(source).toContain("Math.min(188, Math.max(136, Math.round(height * 0.22)))");
   });
 

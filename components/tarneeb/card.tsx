@@ -97,12 +97,9 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
       <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: facePalette.bg, borderColor: facePalette.rim ?? styles.card.borderColor }, facePalette.rim ? styles.cardFaceRim : null, compact && styles.compactCard, selected && styles.selectedCard, faceFlipStyle]}>
         {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, edgeGlowStyle]} />}
         {isTrump && (
-          <>
-            <View pointerEvents="none" style={styles.trumpEdgeBar} />
-            <View pointerEvents="none" style={styles.trumpBadge}>
-              <Text style={styles.trumpBadgeText}>★</Text>
-            </View>
-          </>
+          <View pointerEvents="none" style={styles.trumpBadge}>
+            <Text style={styles.trumpBadgeText}>★</Text>
+          </View>
         )}
         {disabled && <View pointerEvents="none" style={styles.disabledOverlay} />}
         
@@ -250,7 +247,6 @@ const styles = StyleSheet.create({
   cardFaceRim: { borderWidth: 1.5 },
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
   edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: APP_COLORS.gold, borderWidth: 2 },
-  trumpEdgeBar: { position: "absolute", left: 0, top: 6, bottom: 6, width: 2.5, borderTopRightRadius: 2, borderBottomRightRadius: 2, backgroundColor: APP_COLORS.gold },
   trumpBadge: { position: "absolute", left: 4, bottom: 5, width: 13, height: 13, borderRadius: 6.5, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
   trumpBadgeText: { color: APP_COLORS.deepGreen, fontSize: 8, fontWeight: "900", lineHeight: 10 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
