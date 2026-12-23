@@ -249,6 +249,8 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     expect(resultSection).toContain('accessibilityRole="progressbar"');
     expect(indexSrc).toContain("roundProgressTrack:");
     expect(indexSrc).toContain("roundProgressFill:");
+    expect(indexSrc).toMatch(/roundProgressMeta:\s*\{[^}]*writingDirection:\s*"ltr"/);
+    expect(indexSrc).not.toMatch(/roundProgressMeta:\s*\{[^}]*writingDirection:\s*"rtl"/);
   });
 
   it("RoundResult يحافظ على كل الأفعال والعقود القائمة (الجولة التالية، إعادة اللعب، خروج سريع، السجل، الحملة)", () => {

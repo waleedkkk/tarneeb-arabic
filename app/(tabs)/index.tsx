@@ -502,6 +502,7 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   const bidderName =
     (bidderSeat !== null ? state.players.find((player) => player.id === bidderSeat)?.name : null) ??
     (summary.bidderTeam === 0 ? "فريقك" : "الخصم");
+  const contractLead = bidderName === "أنت" ? "طلبت" : `${bidderName} طلب`;
   const trumpSuit = state.bidding.trumpSuit;
   const trumpDisplay = trumpSuit ? ` ${suitSymbol(trumpSuit)}` : "";
   const trumpSpoken = trumpSuit ? ` ${suitName(trumpSuit)}` : "";
@@ -556,13 +557,13 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
         )}
         <Text style={styles.kicker}>نهاية الجولة {state.round}</Text>
         <Animated.View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose, badgeAnimStyle]}>
-          {matchWinner === "فريقك" && (
-            <Text style={styles.resultBadgeFlare} importantForAccessibility="no">✦</Text>
+          {isMatchVictory && (
+            <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
           )}
           <Text style={styles.resultBadgeIcon}>{outcome.badge}</Text>
           <Text style={[styles.resultBadgeLabel, outcome.isWin ? styles.resultBadgeLabelWin : styles.resultBadgeLabelLose]}>{outcome.badgeText}</Text>
-          {matchWinner === "فريقك" && (
-            <Text style={styles.resultBadgeFlare} importantForAccessibility="no">✦</Text>
+          {isMatchVictory && (
+            <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
           )}
         </Animated.View>
         <Text style={styles.pageTitle}>{outcome.title}</Text>
@@ -571,10 +572,10 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
           style={styles.roundContractRecap}
           accessible
           accessibilityRole="text"
-          accessibilityLabel={`${bidderName} طلب ${summary.bid}${trumpSpoken}، اللطوش ${summary.roundTricks[0]} مقابل ${summary.roundTricks[1]}`}
+          accessibilityLabel={`${contractLead} ${summary.bid}${trumpSpoken}، اللطوش ${summary.roundTricks[0]} مقابل ${summary.roundTricks[1]}`}
         >
           <Text style={styles.roundContractRecapText}>
-            {bidderName} طلب {summary.bid}{trumpDisplay} · اللطوش {summary.roundTricks[0]}–{summary.roundTricks[1]}
+            {contractLead} {summary.bid}{trumpDisplay} · اللطوش {summary.roundTricks[0]}–{summary.roundTricks[1]}
           </Text>
         </View>
         {matchWinner && campaignOutcome && (
@@ -844,7 +845,7 @@ const styles = StyleSheet.create({
   roundProgressFill: { height: "100%", borderRadius: 999 },
   roundProgressFillSelf: { backgroundColor: APP_COLORS.gold },
   roundProgressFillOpponent: { backgroundColor: APP_COLORS.mint },
-  roundProgressMeta: { color: APP_COLORS.mintPale, fontSize: 11, fontWeight: "800", marginTop: 5, writingDirection: "rtl" },
+  roundProgressMeta: { color: APP_COLORS.mintPale, fontSize: 11, fontWeight: "800", marginTop: 5, writingDirection: "ltr" },
   scoreDivider: { width: 1, height: 92, backgroundColor: "rgba(255,248,231,0.2)" },
   exitButton: { padding: 12, marginTop: 12 },
   exitText: { color: APP_COLORS.mint, fontSize: 14, writingDirection: "rtl" },
