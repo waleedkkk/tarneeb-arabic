@@ -30,6 +30,10 @@ export default function StatsScreen() {
 
   useFocusEffect(useCallback(() => { void loadStats(); }, [loadStats]));
   const summary = summarizeRoundRecords(records);
+  const ratePct =
+    summary.ownContractAttempts === 0
+      ? 0
+      : Math.min(100, Math.max(0, Number.isFinite(summary.ownContractRate) ? summary.ownContractRate : 0));
   const clearHistory = () => Alert.alert("مسح الإحصاءات؟", "سيُحذف سجل الجولات المحفوظ على هذا الجهاز فقط، ولا يمكن التراجع عن هذه الخطوة.", [
     { text: "إلغاء", style: "cancel" },
     { text: "مسح السجل", style: "destructive", onPress: () => { void clearStoredStats().then(loadStats); } },
@@ -47,7 +51,12 @@ export default function StatsScreen() {
         <LeaderboardCard onOpen={() => setLeaderboardVisible(true)} />
         <View style={styles.metricGrid}>
           <Metric label="الجولات" value={String(summary.totalRounds)} />
-          <Metric label="نجاح طلباتك" value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`} detail={summary.ownContractAttempts === 0 ? "لم تطلب بعد" : `${summary.ownContractsMade} من ${summary.ownContractAttempts}`} />
+          <Metric
+            label="نجاح طلباتك"
+            value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`}
+            detail={summary.ownContractAttempts === 0 ? "لم تطلب بعد" : `${summary.ownContractsMade} من ${summary.ownContractAttempts}`}
+            progressPct={ratePct}
+          />
           <Metric label="لطوش فريقك" value={String(summary.tricksTeam0)} detail={`مقابل ${summary.tricksTeam1}`} />
           <Metric label="صافي النقاط" value={`${summary.netScoreTeam0 >= 0 ? "+" : ""}${summary.netScoreTeam0}`} positive={summary.netScoreTeam0 >= 0} />
         </View>
@@ -60,15 +69,63 @@ export default function StatsScreen() {
   </SafeAreaView>;
 }
 
-function Metric({ label, value, detail, positive }: { label: string; value: string; detail?: string; positive?: boolean }) {
-  return <View style={styles.metric}><Text style={[styles.metricValue, positive === false && styles.negative, positive === true && styles.positive]}>{value}</Text><Text style={styles.metricLabel}>{label}</Text>{detail && <Text style={styles.metricDetail}>{detail}</Text>}</View>;
+function Metric({
+  label,
+  value,
+  detail,
+  positive,
+  progressPct,
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  positive?: boolean;
+  progressPct?: number;
+}) {
+  const safePct =
+    typeof progressPct === "number" && Number.isFinite(progressPct)
+      ? Math.min(100, Math.max(0, progressPct))
+      : null;
+  return (
+    <View style={styles.metric}>
+      <Text style={[styles.metricValue, positive === false && styles.negative, positive === true && styles.positive]}>{value}</Text>
+      <Text style={styles.metricLabel}>{label}</Text>
+      {detail && <Text style={styles.metricDetail}>{detail}</Text>}
+      {safePct !== null && (
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={`${label}: ${Math.round(safePct)}%`}
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(safePct) }}
+          style={styles.rateBarTrack}
+        >
+          <View style={[styles.rateBarFill, { width: `${safePct}%` }]} />
+        </View>
+      )}
+    </View>
+  );
 }
 
 function RoundHistoryCard({ record, index }: { record: RoundRecord; index: number }) {
   const score = record.scoreChange0;
+  const total = record.tricksTeam0 + record.tricksTeam1 > 0 ? record.tricksTeam0 + record.tricksTeam1 : 13;
+  const team0Raw = Number.isFinite(record.tricksTeam0) ? Math.round((record.tricksTeam0 / total) * 100) : 0;
+  const team1Raw = Number.isFinite(record.tricksTeam1) ? Math.round((record.tricksTeam1 / total) * 100) : 0;
+  const team0Pct = Math.min(100, Math.max(0, team0Raw));
+  const team1Pct = Math.min(100 - team0Pct, Math.max(0, team1Raw));
   return <SectionCard index={index}>
     <View style={styles.cardTop}><View><Text style={styles.roundTitle}>الجولة {record.roundNumber}</Text><Text style={styles.date}>{formatDate(record.timestamp)}</Text></View><View style={[styles.resultBadge, record.madeContract ? styles.resultSuccess : styles.resultFailed]}><Text style={styles.resultText}>{record.madeContract ? "التزم بالطلب" : "لم يلتزم بالطلب"}</Text></View></View>
     <Text style={styles.contract}>{record.bidderName} طلب {record.bid} · {suitName(record.trump)} {suitSymbol(record.trump)}</Text>
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`توزيع اللطوش: فريقك ${record.tricksTeam0} والخصم ${record.tricksTeam1}`}
+      accessibilityValue={{ min: 0, max: 100, now: team0Pct }}
+      style={styles.tricksRatioBar}
+    >
+      {team0Pct > 0 && <View style={[styles.tricksRatioTeam0, { width: `${team0Pct}%` }]} />}
+      {team1Pct > 0 && <View style={[styles.tricksRatioTeam1, { width: `${team1Pct}%` }]} />}
+    </View>
     <View style={styles.cardStats}><View><Text style={styles.cardStatValue}>{record.tricksTeam0}–{record.tricksTeam1}</Text><Text style={styles.cardStatLabel}>اللطوش: فريقك / الخصم</Text></View><View><Text style={[styles.cardStatValue, score < 0 && styles.negative, score >= 0 && styles.positive]}>{score >= 0 ? "+" : ""}{score}</Text><Text style={styles.cardStatLabel}>نقاط فريقك</Text></View></View>
   </SectionCard>;
 }
@@ -83,6 +140,8 @@ const styles = StyleSheet.create({
   metricValue: { color: APP_COLORS.cream, fontSize: 25, lineHeight: 30, fontWeight: "900", writingDirection: "rtl" },
   metricLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", marginTop: 4, writingDirection: "rtl" },
   metricDetail: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
+  rateBarTrack: { width: "100%", height: 6, borderRadius: 999, marginTop: 8, backgroundColor: "rgba(9,34,27,0.68)", overflow: "hidden", flexDirection: arabicRow() },
+  rateBarFill: { height: "100%", borderRadius: 999, backgroundColor: APP_COLORS.gold },
   positive: { color: "#9EE0C6" }, negative: { color: APP_COLORS.dangerSoft },
   historyHeader: { flexDirection: arabicRow(), justifyContent: "space-between", alignItems: "center", marginTop: 25, marginBottom: 10 },
   historyTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", writingDirection: "rtl" },
@@ -95,6 +154,9 @@ const styles = StyleSheet.create({
   resultBadge: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5 }, resultSuccess: { backgroundColor: "rgba(158,224,198,0.18)" }, resultFailed: { backgroundColor: "rgba(245,152,146,0.16)" },
   resultText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   contract: { color: APP_COLORS.goldPale, fontSize: 13, textAlign: "right", marginTop: 12, writingDirection: "rtl" },
+  tricksRatioBar: { width: "100%", height: 7, borderRadius: 999, marginTop: 10, backgroundColor: "rgba(9,34,27,0.68)", overflow: "hidden", flexDirection: arabicRow() },
+  tricksRatioTeam0: { height: "100%", backgroundColor: "#4ADE80" },
+  tricksRatioTeam1: { height: "100%", backgroundColor: "rgba(245,152,146,0.58)" },
   cardStats: { flexDirection: arabicRow(), justifyContent: "space-between", marginTop: 13, paddingTop: 11, borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.11)" },
   cardStatValue: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   cardStatLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, writingDirection: "rtl" },

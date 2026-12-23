@@ -5,37 +5,194 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { SectionCard } from "@/components/ui/section-card";
 
-const rules = [
-  ["التوزيع", "تلعب أربعة مقاعد بفريقين متقابلين. يحصل كل لاعب على 13 ورقة في بداية الجولة."],
-  ["المزايدة", "يتنافس اللاعبون على طلب من 7 إلى 13. أعلى طلب يحدد المتعهد، ثم يختار المتعهد نوع الطرنيب."],
-  ["اتباع النوع", "عند قيادة نوعٍ ما، يجب لعب ورقة منه عند توفرها. إن لم تتوفر، يمكنك لعب أي ورقة أخرى."],
-  ["حسم اللمّة", "تفوز أعلى ورقة من النوع المقاد، إلا إذا لعبت ورقة طرنيب؛ عندها تفوز أعلى ورقة من نوع الطرنيب."],
-  ["النقاط", "إذا حقق فريق المتعهد طلبه، يضيف عدد لممه. أما إذا أخفق فيُخصم منه مقدار الطلب، ويحصل الفريق الآخر على لممه."],
+type DiagramKind = "rankLadder" | "trumpCutDemo" | "scoringDemo";
+
+interface RuleEntry {
+  title: string;
+  text: string;
+  diagram?: DiagramKind;
+}
+
+const RULES: readonly RuleEntry[] = [
+  {
+    title: "التوزيع وقوة الأوراق",
+    text: "تلعب أربعة مقاعد بفريقين متقابلين. يحصل كل لاعب على 13 ورقة في بداية الجولة، وتُرتّب الأوراق في كل نوع من الأقوى إلى الأضعف.",
+    diagram: "rankLadder",
+  },
+  {
+    title: "المزايدة",
+    text: "يتنافس اللاعبون على طلب من 7 إلى 13 لطشة. أعلى طلب يحدد المتعهد، ثم يختار المتعهد نوع الطرنيب الذي يتحكم باللطوش.",
+  },
+  {
+    title: "اتباع النوع",
+    text: "عند قيادة نوعٍ ما في اللطشة، يجب لعب ورقة من النوع نفسه عند توفرها. إن لم تتوفر، يمكنك القطع بورقة طرنيب أو لعب أي ورقة أخرى.",
+  },
+  {
+    title: "حسم اللطشة",
+    text: "تفوز باللطشة أعلى ورقة من النوع المقاد، إلا إذا لُعبت ورقة طرنيب؛ عندها تفوز أعلى ورقة من الطرنيب.",
+    diagram: "trumpCutDemo",
+  },
+  {
+    title: "النقاط",
+    text: "إذا حقق فريق المتعهد طلبه، يضيف عدد لطشاته إلى رصيده. أما إذا أخفق فيُخصم منه مقدار الطلب، ويحصل الفريق الآخر على لطشاته.",
+    diagram: "scoringDemo",
+  },
 ];
+
+interface RankChip {
+  label: string;
+  suit?: string;
+  isRed?: boolean;
+  isAce?: boolean;
+  isEllipsis?: boolean;
+}
+
+const RANK_LADDER_ITEMS: readonly RankChip[] = [
+  { label: "A", suit: "♠", isAce: true },
+  { label: "K", suit: "♥", isRed: true },
+  { label: "Q", suit: "♣" },
+  { label: "J", suit: "♦", isRed: true },
+  { label: "10", suit: "♠" },
+  { label: "…", isEllipsis: true },
+  { label: "2", suit: "♥", isRed: true },
+];
+
+function RankLadderDiagram() {
+  return (
+    <View accessible style={styles.rankLadder} accessibilityLabel="ترتيب قوة الأوراق من الأقوى A إلى الأضعف 2">
+      <View style={styles.diagramHeader}>
+        <Text style={styles.diagramCueStrong}>الأقوى ←</Text>
+        <Text style={styles.diagramCueWeak}>الأضعف</Text>
+      </View>
+      <View style={styles.rankLadderRow}>
+        {RANK_LADDER_ITEMS.map((item) =>
+          item.isEllipsis ? (
+            <Text key="ellipsis" style={styles.rankEllipsis}>
+              {item.label}
+            </Text>
+          ) : (
+            <View key={item.label} style={[styles.rankChip, item.isAce && styles.rankChipAce]}>
+              <Text style={[styles.ltrToken, styles.rankChipText, item.isRed ? styles.suitRed : styles.suitBlack]}>
+                {item.label}
+              </Text>
+              {item.suit ? (
+                <Text style={[styles.ltrToken, styles.rankChipSuit, item.isRed ? styles.suitRed : styles.suitBlack]}>
+                  {item.suit}
+                </Text>
+              ) : null}
+            </View>
+          ),
+        )}
+      </View>
+    </View>
+  );
+}
+
+function TrumpCutDiagram() {
+  return (
+    <View accessible style={styles.trumpCutDemo} accessibilityLabel="مثال القطع بالطرنيب: ورقة 2 بستوني تفوز على آص كبة">
+      <View style={styles.diagramHeader}>
+        <Text style={styles.diagramCueStrong}>مثال القطع بالطرنيب</Text>
+        <View style={styles.trumpPill}>
+          <Text style={styles.trumpPillText}>الطرنيب</Text>
+          <Text style={[styles.ltrToken, styles.trumpPillSuit]}>♠</Text>
+        </View>
+      </View>
+      <View style={styles.trumpCutRow}>
+        <View style={styles.cutSide}>
+          <View style={styles.demoCard}>
+            <Text style={[styles.ltrToken, styles.demoCardFace, styles.suitRed]}>A♥</Text>
+          </View>
+          <Text style={styles.cutRole}>مقاد</Text>
+        </View>
+
+        <View style={styles.vsBadge}>
+          <Text style={styles.vsText}>←</Text>
+        </View>
+
+        <View style={styles.cutSide}>
+          <View style={[styles.demoCard, styles.demoCardWinner]}>
+            <Text style={[styles.ltrToken, styles.demoCardFace, styles.suitBlack]}>2♠</Text>
+          </View>
+          <View style={styles.cutTrumpRow}>
+            <Text style={styles.cutTrumpLabel}>طرنيب</Text>
+            <Text style={[styles.ltrToken, styles.cutTrumpSuit]}>♠</Text>
+          </View>
+          <View style={styles.winnerBadge}>
+            <Text style={styles.winnerBadgeText}>يفوز ✓</Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function ScoringDiagram() {
+  return (
+    <View
+      accessible
+      style={styles.scoringDemo}
+      accessibilityLabel="مثال حساب النقاط: نجاح طلب 8 بـ 9 لطوش يعطي +9، وإخفاق طلب 8 بـ 6 لطوش يخصم -8 ويحصل الخصم على +7"
+    >
+      <View style={[styles.scoreOutcome, styles.scoreOutcomeSuccess]}>
+        <View style={styles.scoreOutcomeTop}>
+          <Text style={styles.scoreOutcomeTitleSuccess}>نجاح الطلب</Text>
+          <View style={[styles.scoreDeltaPill, styles.scoreDeltaPillSuccess]}>
+            <Text style={[styles.ltrToken, styles.scoreDeltaSuccessText]}>+9</Text>
+          </View>
+        </View>
+        <Text style={styles.scoreFormula}>طلب 8 ← 9 لطوش</Text>
+        <Text style={styles.scoreSubnote}>تُضاف لطشاتك كاملة</Text>
+      </View>
+
+      <View style={[styles.scoreOutcome, styles.scoreOutcomeFail]}>
+        <View style={styles.scoreOutcomeTop}>
+          <Text style={styles.scoreOutcomeTitleFail}>إخفاق الطلب</Text>
+          <View style={[styles.scoreDeltaPill, styles.scoreDeltaPillFail]}>
+            <Text style={[styles.ltrToken, styles.scoreDeltaFailText]}>-8</Text>
+          </View>
+        </View>
+        <Text style={styles.scoreFormula}>طلب 8 ← 6 لطوش</Text>
+        <View style={styles.opponentNoteRow}>
+          <Text style={styles.scoreSubnote}>والخصم</Text>
+          <Text style={[styles.ltrToken, styles.opponentDeltaText]}>+7</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function RuleDiagram({ kind }: { kind?: DiagramKind }) {
+  if (kind === "rankLadder") return <RankLadderDiagram />;
+  if (kind === "trumpCutDemo") return <TrumpCutDiagram />;
+  if (kind === "scoringDemo") return <ScoringDiagram />;
+  return null;
+}
 
 export default function RulesScreen() {
   const insets = useSafeAreaInsets();
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
-        <Text style={styles.title}>قواعد النسخة المحلية</Text>
-        <Text style={styles.intro}>هذه هي القواعد المعتمدة داخل التطبيق، ويمكن تكييف سياسة النقاط لاحقًا بما يلائم مجموعتك.</Text>
-        {rules.map(([title, text], index) => (
-          <SectionCard key={title} index={index}>
+        <Text style={styles.title}>قواعد لعبة الطرنيب</Text>
+        <Text style={styles.intro}>دليل سريع ومصوّر لقواعد اللعب وحساب النقاط داخل المجلس.</Text>
+        {RULES.map((rule, index) => (
+          <SectionCard key={rule.title} index={index}>
             <View style={styles.ruleInner}>
               <View style={styles.ruleNumber}>
                 <Text style={styles.ruleNumberText}>{index + 1}</Text>
               </View>
               <View style={styles.ruleCopy}>
-                <Text style={styles.ruleTitle}>{title}</Text>
-                <Text style={styles.ruleText}>{text}</Text>
+                <Text style={styles.ruleTitle}>{rule.title}</Text>
+                <Text style={styles.ruleText}>{rule.text}</Text>
               </View>
             </View>
+            <RuleDiagram kind={rule.diagram} />
           </SectionCard>
         ))}
         <View style={styles.tip}>
           <Text style={styles.tipTitle}>تلميح سريع</Text>
-          <Text style={styles.tipText}>راقب الأنواع التي خرجت، وحافظ على أوراق الطرنيب القوية للحظة المناسبة.</Text>
+          <Text style={styles.tipText}>راقب الأنواع التي خرجت، واحفظ أوراق الطرنيب القوية لانتزاع اللطوش الحاسمة في اللحظة المناسبة.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -53,7 +210,114 @@ const styles = StyleSheet.create({
   ruleCopy: { flex: 1 },
   ruleTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   ruleText: { color: APP_COLORS.mintPale, fontSize: 13, lineHeight: 20, marginTop: 3, textAlign: "right", writingDirection: "rtl" },
+  ltrToken: { writingDirection: "ltr" },
+  diagramHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
+  diagramCueStrong: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  diagramCueWeak: { color: APP_COLORS.mint, fontSize: 11, fontWeight: "700", writingDirection: "rtl" },
+  rankLadder: {
+    marginTop: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: "rgba(9,34,27,0.68)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.22)",
+  },
+  rankLadderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 4 },
+  rankChip: {
+    flex: 1,
+    maxWidth: 42,
+    height: 46,
+    borderRadius: 8,
+    backgroundColor: APP_COLORS.parchment,
+    borderWidth: 1,
+    borderColor: "rgba(23,33,29,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rankChipAce: { borderColor: APP_COLORS.gold, borderWidth: 1.5 },
+  rankChipText: { fontSize: 13, lineHeight: 16, fontWeight: "900" },
+  rankChipSuit: { fontSize: 12, lineHeight: 14 },
+  rankEllipsis: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", paddingHorizontal: 1 },
+  suitRed: { color: APP_COLORS.danger },
+  suitBlack: { color: APP_COLORS.night },
+  trumpCutDemo: {
+    marginTop: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: "rgba(9,34,27,0.68)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.22)",
+  },
+  trumpPill: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: "rgba(227,179,65,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.4)",
+  },
+  trumpPillText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  trumpPillSuit: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900" },
+  trumpCutRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
+  cutSide: { flex: 1, alignItems: "center", gap: 4 },
+  demoCard: {
+    minWidth: 56,
+    height: 44,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: APP_COLORS.parchment,
+    borderWidth: 1,
+    borderColor: "rgba(23,33,29,0.18)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  demoCardWinner: { borderColor: APP_COLORS.gold, borderWidth: 2 },
+  demoCardFace: { fontSize: 17, fontWeight: "900" },
+  cutRole: { color: APP_COLORS.mint, fontSize: 11, fontWeight: "700", writingDirection: "rtl" },
+  cutTrumpRow: { flexDirection: arabicRow(), alignItems: "center", gap: 3 },
+  cutTrumpLabel: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  cutTrumpSuit: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900" },
+  winnerBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: APP_COLORS.gold,
+  },
+  winnerBadgeText: { color: APP_COLORS.night, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
+  vsBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,248,231,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.3)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  vsText: { color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900" },
+  scoringDemo: { flexDirection: arabicRow(), gap: 8, marginTop: 12 },
+  scoreOutcome: { flex: 1, borderRadius: 14, padding: 9, borderWidth: 1, gap: 4 },
+  scoreOutcomeSuccess: { backgroundColor: "rgba(9,34,27,0.72)", borderColor: "rgba(158,224,198,0.38)" },
+  scoreOutcomeFail: { backgroundColor: "rgba(9,34,27,0.72)", borderColor: "rgba(245,152,146,0.38)" },
+  scoreOutcomeTop: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 4 },
+  scoreOutcomeTitleSuccess: { flexShrink: 1, color: "#9EE0C6", fontSize: 11, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  scoreOutcomeTitleFail: { flexShrink: 1, color: APP_COLORS.dangerSoft, fontSize: 11, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  scoreDeltaPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
+  scoreDeltaPillSuccess: { backgroundColor: "rgba(9,34,27,0.82)", borderColor: "rgba(158,224,198,0.48)" },
+  scoreDeltaPillFail: { backgroundColor: "rgba(9,34,27,0.82)", borderColor: "rgba(245,152,146,0.48)" },
+  scoreDeltaSuccessText: { color: "#9EE0C6", fontSize: 12, fontWeight: "900" },
+  scoreDeltaFailText: { color: APP_COLORS.dangerSoft, fontSize: 12, fontWeight: "900" },
+  scoreFormula: { color: APP_COLORS.cream, fontSize: 11.5, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  scoreSubnote: { color: APP_COLORS.mint, fontSize: 10.5, textAlign: "right", writingDirection: "rtl" },
+  opponentNoteRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "flex-start", gap: 4 },
+  opponentDeltaText: { color: "#9EE0C6", fontSize: 11, fontWeight: "900" },
   tip: { backgroundColor: APP_COLORS.cream, borderRadius: 18, padding: 16, marginTop: 10 },
   tipTitle: { color: APP_COLORS.ink, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   tipText: { color: APP_COLORS.slate, fontSize: 13, lineHeight: 20, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
 });
+
