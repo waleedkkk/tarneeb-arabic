@@ -13,7 +13,7 @@ import type { MatchState, Seat } from "../types";
 import { memory } from "./state";
 import { contractPressureBonus } from "./context";
 
-type SpeakerRole = "winner" | "partner" | "opponent" | "social";
+type SpeakerRole = "winner" | "partner" | "opponent" | "social" | "mistake";
 
 export interface SpeakerCandidate {
   seat: number;
@@ -25,6 +25,7 @@ const ROLE_TARGETS: Record<SpeakerRole, DialogueLine["target"][]> = {
   partner: ["partner", "table"],
   opponent: ["opponent", "table"],
   social: ["table", "partner"],
+  mistake: ["self", "table"],
 };
 
 /**
@@ -62,6 +63,16 @@ export function candidateSpeakers(ctx: ChatContext, state: MatchState): SpeakerC
     const partnerSeat = ((ctx.trick.winnerSeat + 2) % 4) as Seat;
     if (isAi(partnerSeat)) candidates.push({ seat: partnerSeat, role: "partner" });
   }
+  // خطأ وقائعي ملموس لـ AI خاسر باللطشة — يُضاف بدور mistake قبل دور opponent العام.
+  const mistakeSeat = ctx.trick.mistakeSeat;
+  if (
+    mistakeSeat !== null &&
+    mistakeSeat !== undefined &&
+    isAi(mistakeSeat) &&
+    !candidates.some((c) => c.seat === mistakeSeat)
+  ) {
+    candidates.push({ seat: mistakeSeat, role: "mistake" });
+  }
   if (ctx.trick.wasTrumpCut) {
     const winnerTeam = teamOf(ctx.trick.winnerSeat);
     for (const seat of [0, 1, 2, 3]) {
@@ -97,6 +108,7 @@ export function eventBonusFor(
   if (strongPlay && seat === ctx.trick.winnerSeat) bonus += 1.5;
   if (strongPlay && role === "partner") bonus += 1;
   if (strongPlay && role === "opponent" && profile.teasing >= 5) bonus += 1;
+  if (role === "mistake") bonus += 1.2;
   if (contractPressureBonus(ctx.contract) > 0 && ctx.contract) {
     if (teamOf(seat as Seat) === ctx.contract.bidderTeam) bonus += 1;
   }
@@ -111,6 +123,7 @@ export function primaryCategoryFor(ctx: ChatContext, role: SpeakerRole, speakerS
     if (teamOf(speakerSeat as Seat) === ctx.contract.bidderTeam) return "failure";
     return ctx.trick.justBroken === true ? "contract" : "success";
   }
+  if (role === "mistake") return "mistake";
   if (ctx.trick.wasUnexpectedCut) {
     // الدهشة لمن فوجئ بفعل الخصم فقط — الفائز بقطعه المفاجئ يحتفل لا يندهش
     // (يا ساتر بعد فوزه الخاص غير منطقية). لكن إن حُسمت الجولة ضد المتكلم

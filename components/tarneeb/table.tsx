@@ -6,7 +6,8 @@ import { cardLabel, legalCards, suitSymbol, teamOf } from "@/lib/tarneeb/engine"
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getAiPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
-import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat";
+import { commitSpokenLine, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf } from "@/lib/tarneeb/chat";
+import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
@@ -25,7 +26,7 @@ import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, 
 
 const MAX_CHAT_HISTORY_ENTRIES = 30;
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted, onBubblePop }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted, onBubblePop, campaignStageId = null }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null }) {
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -262,18 +263,19 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     if (trickKey !== null && trickKey === lastEvaluatedTrickKey.current) return;
     lastEvaluatedTrickKey.current = trickKey;
     try {
-      const decision = evaluateTrickMoment({ state: current, lastTrick: current.lastTrick, humanName: profileName ?? undefined });
+      const decision = evaluateTrickMoment({ state: current, lastTrick: current.lastTrick, humanName: profileName ?? undefined, campaignStageId });
       if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
         emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
       }
     } catch {
       // safe fallback
     }
-  }, [state.lastTrick, isChatMuted, profileName, emitBotBubble]);
+  }, [state.lastTrick, isChatMuted, profileName, campaignStageId, emitBotBubble]);
 
   // مفتاح آخر عقد عالٍ قيّمناه (تُركَّب GameTable بعد المزايدة والحكم، لذا نقرأ
   // الطلب الفائز عند افتتاح اللعب بدل الاعتماد على آخر إدخال يكون غالبًا تمريرًا).
   const lastEvaluatedBidKey = useRef<string | null>(null);
+  const lastCampaignIntroKey = useRef<string | null>(null);
   const highestBidder = state.bidding?.highestBidder ?? null;
   const highestBid = state.bidding?.highestBid ?? null;
   const completedTricksCount = state.matchLog?.tricks?.length ?? 0;
@@ -281,19 +283,33 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     const current = stateRef.current;
     if (isChatMuted || !current.players || current.players.length < 4) return;
     if (completedTricksCount > 0) return;
-    if (highestBidder === null || highestBid === null || highestBid < 9) return;
-    const bidKey = `${current.matchId}-${current.round}-${highestBidder}-${highestBid}`;
-    if (bidKey === lastEvaluatedBidKey.current) return;
-    lastEvaluatedBidKey.current = bidKey;
-    try {
-      const decision = evaluateBidMoment({ state: current, bidderId: highestBidder, bid: highestBid, humanName: profileName ?? undefined });
-      if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
-        emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
+    let spokeForBid = false;
+    if (highestBidder !== null && highestBid !== null && highestBid >= 9) {
+      const bidKey = `${current.matchId}-${current.round}-${highestBidder}-${highestBid}`;
+      if (bidKey !== lastEvaluatedBidKey.current) {
+        lastEvaluatedBidKey.current = bidKey;
+        try {
+          const decision = evaluateBidMoment({ state: current, bidderId: highestBidder, bid: highestBid, humanName: profileName ?? undefined });
+          if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
+            spokeForBid = true;
+            emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
+          }
+        } catch {
+          // safe fallback
+        }
       }
-    } catch {
-      // safe fallback
     }
-  }, [state.matchId, state.round, highestBidder, highestBid, completedTricksCount, isChatMuted, profileName, emitBotBubble]);
+    if (!spokeForBid && campaignStageId && current.round === 1) {
+      const introKey = `${current.matchId}-${campaignStageId}`;
+      if (introKey !== lastCampaignIntroKey.current) {
+        lastCampaignIntroKey.current = introKey;
+        const intro = getCampaignOpeningReaction(campaignStageId, current);
+        if (intro) {
+          emitBotBubble({ speaker: intro.speaker, category: "greeting", text: intro.text, emoji: intro.emoji, target: 0, intent: null, importance: 42 });
+        }
+      }
+    }
+  }, [state.matchId, state.round, highestBidder, highestBid, completedTricksCount, isChatMuted, profileName, campaignStageId, emitBotBubble]);
 
   const triggerHumanEmote = (text: string, emoji: string) => {
     // فقاعة اللاعب نفسه: فعل مستخدم مباشر، تُعرض فورًا (ليست قرار بوت).

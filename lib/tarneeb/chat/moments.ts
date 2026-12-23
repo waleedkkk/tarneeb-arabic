@@ -3,6 +3,7 @@
  */
 import { teamOf } from "../engine";
 import { getPersonalityProfile, speechThresholdFor } from "../persona-dialogue";
+import type { CampaignStageId } from "../campaign/stages";
 import type { ChatLevel, DialogueCategory } from "../chat-types";
 import type { MatchState, ResolvedTrick, Seat } from "../types";
 import {
@@ -28,12 +29,20 @@ import {
   traitRelevanceFor,
 } from "./speakers";
 import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./lines";
+import {
+  isRivalryCallbackActive,
+  recordTrickRelationship,
+  relationshipImportanceBonus,
+} from "./relationship";
+import { campaignBossSpeakerBonus } from "./campaign-lines";
 
 export interface TrickMomentInput {
   state: MatchState;
   lastTrick: ResolvedTrick;
   /** اسم حساب البشري (اختياري) — للمخاطبة عند استهدافه، وإلا يُستبعد سطر الاسم. */
   humanName?: string;
+  /** مرحلة «رحلة المجلس» النشطة إن وُجدت (لتعزيز حضور الزعيم). */
+  campaignStageId?: CampaignStageId | null;
 }
 
 export interface BidMomentInput {
@@ -60,7 +69,9 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
   });
 
   const ctx = buildTrickContext(input.state, input.lastTrick);
-  const importance = calculateImportance(ctx);
+  const relBonus = relationshipImportanceBonus(memory.relationship, ctx);
+  const importance = Math.min(100, calculateImportance(ctx) + relBonus);
+  recordTrickRelationship(memory.relationship, input.state, ctx);
   const level = levelForImportance(importance);
   memory.lastGameEvent = { clock: memory.clock, importance };
   closeThreadOnBigEvent(level);
@@ -74,7 +85,8 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
 
   const scored = candidateSpeakers(ctx, input.state)
     .map((candidate) => {
-      const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
+      const personaId = playerPersonaOf(input.state, candidate.seat);
+      const profile = getPersonalityProfile(personaId);
       const threshold = Math.max(15, speechThresholdFor(profile) + tuning.thresholdDelta);
       const category = primaryCategoryFor(ctx, candidate.role, candidate.seat);
       const speakerCool = memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000);
@@ -92,7 +104,8 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
           profile.chatFrequency +
           (profile.preferredCategories.includes(category) ? 2 : 0) +
           traitRelevanceFor(profile, category) +
-          eventBonusFor(candidate.seat, candidate.role, ctx, profile) -
+          eventBonusFor(candidate.seat, candidate.role, ctx, profile) +
+          campaignBossSpeakerBonus(input.campaignStageId, personaId) -
           // وخزة الخصم على لعبة بشرية بفرصة مخفضة — الشريك أولًا دائمًا.
           (candidate.role === "opponent" && ctx.trick.winnerIsHuman ? 1.5 : 0) -
           recencyPenaltyFor(speakerCool),
@@ -279,12 +292,13 @@ export function commitSpokenLine(
   }
 }
 
-/** هل ذاكرة الموضوع حية؟ (نفس الجولة + حديثة + لحظة تستحق الاستدعاء). */
+/** هل ذاكرة الموضوع أو حرارة التنافس عبر الجولات حية لتفعيل الـcallback؟ */
 export function isCallbackActive(state: MatchState, importance: number): boolean {
   const topic = memory.lastTopic;
-  if (!topic || importance >= 60) return false;
-  if (topic.round !== state.round) return false;
-  return memory.clock - topic.clock <= CHAT_TUNING.callbackTtlClocks;
+  if (topic && importance < 60 && topic.round === state.round && memory.clock - topic.clock <= CHAT_TUNING.callbackTtlClocks) {
+    return true;
+  }
+  return isRivalryCallbackActive(memory.relationship, state, importance);
 }
 
 /** حدث لعب كبير يقطع أي مزاح مفتوح — اللعب أولًا دائمًا. */

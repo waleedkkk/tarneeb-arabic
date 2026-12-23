@@ -82,3 +82,18 @@ export {
   type BanterTicket,
   type EmojiTicket,
 } from "./tickets";
+export {
+  createFreshRelationship,
+  isRivalryCallbackActive,
+  recordTrickRelationship,
+  relationshipImportanceBonus,
+  type MatchRelationshipMemory,
+} from "./relationship";
+export {
+  CAMPAIGN_STAGE_DIALOGUE,
+  campaignBossSpeakerBonus,
+  getCampaignOpeningReaction,
+  type CampaignOpeningReaction,
+  type CampaignStageDialogue,
+  type CampaignStageLine,
+} from "./campaign-lines";

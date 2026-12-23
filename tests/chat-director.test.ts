@@ -218,12 +218,18 @@ describe("منع التكرار", () => {
     });
     expect(first).not.toBeNull();
     expect(first!.text).toContain("انكسر");
-    // الاستنفاد = صمت (لا تكرار ولا سطر بمنظور/أهمية خاطئة) — إصلاح العيب 4.
     const second = selectDialogueLine({
       personaId: "humam", category: "contract", mood: "excited",
       importance: 85, recentTexts: [first!.text], rng: zero, stanceCtx: stance,
     });
-    expect(second).toBeNull();
+    expect(second).not.toBeNull();
+    expect(second!.text).not.toBe(first!.text);
+    // الاستنفاد = صمت (لا تكرار ولا سطر بمنظور/أهمية خاطئة) — إصلاح العيب 4.
+    const third = selectDialogueLine({
+      personaId: "humam", category: "contract", mood: "excited",
+      importance: 85, recentTexts: [first!.text, second!.text], rng: zero, stanceCtx: stance,
+    });
+    expect(third).toBeNull();
   });
 });
 
