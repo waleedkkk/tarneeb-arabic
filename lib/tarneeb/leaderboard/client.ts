@@ -16,7 +16,7 @@ export async function fetchGlobalLeaderboard(options: {
   webCookieAuth?: boolean;
   limit?: number;
 }): Promise<GlobalLeaderboardFetchResult> {
-  if (!options.apiBaseUrl) {
+  if (!options.apiBaseUrl && !options.webCookieAuth) {
     return { status: "offline", available: false, entries: [], myEntry: null };
   }
   try {
