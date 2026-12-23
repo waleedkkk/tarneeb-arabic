@@ -75,5 +75,66 @@ describe("مكتبة أصوات المجلس التفاعلية", () => {
     }, 0);
     expect(totalBytes).toBeLessThanOrEqual(MAX_TOTAL_NEW_BYTES);
   });
+
+  it("يربط use-game-sounds بجميع الملفات العشرة الجديدة وواجهات التشغيل", () => {
+    for (const { file } of NEW_MAJLIS_SOUNDS) {
+      expect(soundHook).toContain(`require("../../assets/sounds/${file}")`);
+    }
+    for (const callbackName of [
+      "playCardSlam",
+      "playTrumpCut",
+      "playBidRaise",
+      "playBidPass",
+      "playTrumpReveal",
+      "playTrickLoss",
+      "playMatchVictory",
+      "playMatchDefeat",
+      "playLevelUp",
+    ]) {
+      expect(soundHook).toContain(callbackName);
+    }
+    expect(soundHook).toContain("ambientEnabled = false");
+  });
+
+  it("يشمل جميع المشغلات التفاعلية في useWebAudioUnlock دون فهارس مصفوفة ثابتة", () => {
+    const interactivePlayers = [
+      "shufflePlayer",
+      "cardPlayer",
+      "cardSlamPlayer",
+      "trumpCutPlayer",
+      "bidRaisePlayer",
+      "bidPassPlayer",
+      "trumpRevealPlayer",
+      "trickPlayer",
+      "trickLossPlayer",
+      "timerAlertPlayer",
+      "contractSuccessPlayer",
+      "contractFailurePlayer",
+      "bubblePopPlayer",
+      "matchVictoryPlayer",
+      "matchDefeatPlayer",
+      "levelUpPlayer",
+    ];
+    for (const playerName of interactivePlayers) {
+      expect(soundHook).toContain(playerName);
+    }
+    expect(soundHook).not.toContain("players[0]");
+    expect(soundHook).toContain("...(ambientEnabled ? [ambientPlayer] : [])");
+    expect(soundHook).toContain("playersRef");
+  });
+
+  it("يحسب طبقة تصاعدية بين 0.94 و1.24 في playBidRaise(bid)", () => {
+    expect(soundHook).toContain("const playBidRaise = useCallback(");
+    expect(soundHook).toContain("Math.min(1.24, Math.max(0.94, 0.94 + (bid - 7) * 0.05))");
+  });
+
+  it("يوقف صوت المجلس عند الخلفية أو إخفاء التبويب أو التفكيك", () => {
+    expect(soundHook).toContain("AppState");
+    expect(soundHook).toContain("visibilitychange");
+    expect(soundHook).toContain("document.hidden");
+    expect(soundHook).toContain("SOUND_VOLUME[profile] * 0.28");
+    expect(soundHook).toContain("syncLoopingPlayer(ambientPlayer, enabled && ambientEnabled && isForeground, ambientVolume)");
+    expect(soundHook).toContain("syncLoopingPlayer(ambientPlayer, false, 0)");
+  });
 });
 

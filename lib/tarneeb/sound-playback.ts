@@ -7,11 +7,31 @@
  */
 export interface ReplayablePlayer {
   set volume(value: number);
+  playbackRate?: number;
+  setPlaybackRate?(rate: number): void;
   seekTo(seconds: number): void;
   play(): unknown;
 }
 
-export function replayPlayerSound(player: ReplayablePlayer, volume: number): void {
+export interface LoopingPlayer {
+  loop: boolean;
+  volume: number;
+  play(): unknown;
+  pause(): void;
+}
+
+export function replayPlayerSound(player: ReplayablePlayer, volume: number, playbackRate?: number): void {
+  if (playbackRate !== undefined) {
+    try {
+      if (typeof player.setPlaybackRate === "function") {
+        player.setPlaybackRate(playbackRate);
+      } else {
+        player.playbackRate = playbackRate;
+      }
+    } catch {
+      // يظل التشغيل ممكنًا بالسرعة الافتراضية لو رفض الجهاز تغيير الطبقة.
+    }
+  }
   try {
     player.volume = volume;
   } catch {
@@ -27,5 +47,32 @@ export function replayPlayerSound(player: ReplayablePlayer, volume: number): voi
     if (result instanceof Promise) result.catch(() => undefined);
   } catch {
     // يظل اللعب متاحًا إذا رفض الجهاز التشغيل أو قاطعه.
+  }
+}
+
+export function syncLoopingPlayer(player: LoopingPlayer, shouldPlay: boolean, volume: number): void {
+  try {
+    player.loop = true;
+  } catch {
+    // يظل التحكم بالحالة ممكنًا إن رفض المشغل ضبط التكرار مؤقتًا.
+  }
+  try {
+    player.volume = volume;
+  } catch {
+    // يظل التشغيل أو الإيقاف ممكنًا لو رفض الجهاز ضبط المستوى.
+  }
+  if (shouldPlay) {
+    try {
+      const result = player.play();
+      if (result instanceof Promise) result.catch(() => undefined);
+    } catch {
+      // يظل اللعب متاحًا إذا رفض الجهاز التشغيل أو قاطعه.
+    }
+    return;
+  }
+  try {
+    player.pause();
+  } catch {
+    // لا نُفشل دورة حياة التطبيق إن فشل إيقاف مشغل غير محمل بعد.
   }
 }
