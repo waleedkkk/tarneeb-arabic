@@ -212,15 +212,16 @@ describe("الجولة والمباراة", () => {
 
 describe("ذاكرة الاستدعاء", () => {
   it("سطر callback يُختار فقط عند نشاط الموضوع", () => {
+    const nonCallbackHumor = ["ههههه شو عملت؟ 😂", "لاااا 😂", "الجو مولّع اليوم 😂"];
     const picked = selectDialogueLine({
       personaId: "hassan", category: "humor", mood: "playful", importance: 50,
-      recentTexts: ["ههههه شو عملت؟ 😂", "لاااا 😂"], rng: zero, callbackActive: true,
+      recentTexts: nonCallbackHumor, rng: zero, callbackActive: true,
     });
     expect(picked).not.toBeNull();
     expect(picked!.text).toBe("مش قلتلك استنى؟ 😏");
     const silent = selectDialogueLine({
       personaId: "hassan", category: "humor", mood: "playful", importance: 50,
-      recentTexts: ["ههههه شو عملت؟ 😂", "لاااا 😂"], rng: zero, callbackActive: false,
+      recentTexts: nonCallbackHumor, rng: zero, callbackActive: false,
     });
     expect(silent).toBeNull();
   });

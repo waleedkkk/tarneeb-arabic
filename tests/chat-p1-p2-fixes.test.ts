@@ -113,12 +113,13 @@ describe("P1/P2 — تفعيل السطور المعزولة وتصنيف الإ
 
   it("تبريد الاسم لا يسرّب {name} خامًا أبدًا ويدعم سطور الخصوم نحو البشري", () => {
     // 1) اختيار أول يستهلك تبريد الاسم.
+    const nonNameTeasing = ["مفكرها سهلة؟", "شايف حالك اليوم؟ 😂", "لا تلعب بالنار قدامي 😏"];
     const first = selectDialogueLine({
       personaId: "jihad",
       category: "teasing",
       mood: "playful",
       importance: 55,
-      recentTexts: ["مفكرها سهلة؟", "شايف حالك اليوم؟ 😂"],
+      recentTexts: nonNameTeasing,
       rng: zero,
       speakerName: "كريم",
       allowedNameTargets: ["opponent"],
@@ -131,7 +132,7 @@ describe("P1/P2 — تفعيل السطور المعزولة وتصنيف الإ
       category: "teasing",
       mood: "playful",
       importance: 55,
-      recentTexts: ["مفكرها سهلة؟", "شايف حالك اليوم؟ 😂"],
+      recentTexts: nonNameTeasing,
       rng: zero,
       speakerName: "كريم",
       allowedNameTargets: ["opponent"],

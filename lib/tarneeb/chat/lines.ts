@@ -232,6 +232,7 @@ export const REPLYABLE_CATEGORIES: ReadonlySet<DialogueCategory> = new Set([
   "partner",
   "contract",
   "failure",
+  "mistake",
 ]);
 
 /** فئات الرد المناسبة لكل فئة سابقة — بالترتيب، أول المتاح يفوز. */

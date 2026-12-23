@@ -9,6 +9,7 @@ import type {
   DialogueCategory,
 } from "../chat-types";
 import type { ChatDensity, MatchState } from "../types";
+import { createFreshRelationship, type MatchRelationshipMemory } from "./relationship";
 
 export type DirectorRng = () => number;
 
@@ -112,6 +113,8 @@ interface DirectorMemory {
   lastTopic: { category: DialogueCategory; clock: number; round: number } | null;
   /** مديح الخصم النادر المستهلَك هذه المباراة (سقف CROSS_PRAISE_MATCH_CAP). */
   crossPraiseUsed: number;
+  /** ذاكرة العلاقات عبر الجولات داخل نفس المباراة (تُصفَّر مع مباراة جديدة فقط). */
+  relationship: MatchRelationshipMemory;
   matchId: string | null;
   roundNo: number | null;
 }
@@ -137,6 +140,7 @@ function freshMemory(): DirectorMemory {
     latestBanterTicketId: 0,
     lastTopic: null,
     crossPraiseUsed: 0,
+    relationship: createFreshRelationship(),
     matchId: null,
     roundNo: null,
   };

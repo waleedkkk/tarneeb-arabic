@@ -65,6 +65,31 @@ export function buildTrickContext(
   const wasBrokenBefore =
     contract !== null && prevDefenderTricks >= 14 - (contract?.target ?? 14);
   const justBroken = (contract?.broken ?? false) && !wasBrokenBefore;
+
+  // رصد خطأ وقائعي حقيقي لخصم/شريك AI خسر اللطشة:
+  // 1) رمى آص/شايب من لون الافتتاح فانقصّ عليه بالطرنيب، أو
+  // 2) رمى طرنيبًا عاليًا (ولد/بنت/شايب) وخسره أمام طرنيب أعلى من الفريق المنافس.
+  let mistakeSeat: Seat | null = null;
+  for (const play of lastTrick.plays) {
+    if (teamOf(play.playerId) === winnerTeam) continue;
+    if (state.players[play.playerId]?.isHuman) continue;
+    const lostHighLeadToCut =
+      wasTrumpCut &&
+      lastTrick.leadSuit !== null &&
+      play.card.suit === lastTrick.leadSuit &&
+      play.card.rank >= 13;
+    const wastedHighTrump =
+      Boolean(trump) &&
+      isTrumpCard &&
+      play.card.suit === trump &&
+      play.card.rank >= 11 &&
+      (winningCard?.rank ?? 0) > play.card.rank;
+    if (lostHighLeadToCut || wastedHighTrump) {
+      mistakeSeat = play.playerId;
+      break;
+    }
+  }
+
   return {
     trickNumber,
     totalTricksWon: state.tricksWon[winnerTeam] ?? 0,
@@ -79,6 +104,7 @@ export function buildTrickContext(
       winnerIsHuman: state.players[winnerSeat]?.isHuman ?? winnerSeat === 0,
       stolenByOpponent,
       justBroken,
+      mistakeSeat,
     },
     gamePhase: trickNumber <= 4 ? "early" : trickNumber <= 9 ? "mid" : trickNumber <= 12 ? "late" : "decisive",
     relationship: {
@@ -109,6 +135,8 @@ export function calculateImportance(ctx: ChatContext): number {
   if (ctx.trick.wasTrumpCut) score += 25;
   if (ctx.trick.wasUnexpectedCut) score += 15;
   if (ctx.trick.highCardCaptured) score += 10;
+  // خطأ وقائعي ملموس (خسارة ورقة كبيرة بالقص أو هدر حكم عالٍ) يرفع أهمية اللحظة.
+  if (ctx.trick.mistakeSeat !== null && ctx.trick.mistakeSeat !== undefined) score += 8;
   // صلة اجتماعية: فوز البشري يستحق تعليق الشريك — يسمع اللاعب ردًا على لعبه.
   if (ctx.trick.winnerIsHuman) score += 8;
   // الكسر حدث انتقالي (+60 لمرة الانتقال فقط) لا حالة مستمرة —
