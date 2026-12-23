@@ -169,6 +169,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [pendingTrump, setPendingTrump] = useState<PendingTrumpChoice | null>(null);
   const [turnTimer, setTurnTimer] = useState<TurnTimerState>({ durationSeconds: 0, remainingSeconds: 0, isActive: false, isExpired: false });
   const sounds = useGameSounds(settings.soundEnabled, settings.soundProfile, settings.ambientAudioEnabled);
+  const soundsRef = useRef(sounds);
+  soundsRef.current = sounds;
+  const contractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearContractTimer = useCallback(() => {
+    if (contractTimerRef.current) {
+      clearTimeout(contractTimerRef.current);
+      contractTimerRef.current = null;
+    }
+  }, []);
   const prevAudioStateRef = useRef<MatchState | null>(null);
   const prevPendingTrumpRef = useRef<Suit | null>(null);
   const lastRevealedRoundKeyRef = useRef<string | null>(null);
@@ -510,6 +519,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (!isEvolutionIdlePhase(state)) cancelTrainingSimulation();
   }, [state.phase]);
 
+  useEffect(() => () => {
+    clearContractTimer();
+  }, [clearContractTimer]);
+
   useEffect(() => {
     if (!hydrated) return;
     const prev = prevAudioStateRef.current;
@@ -576,18 +589,22 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         if (milestone) {
           if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);
           const playMilestoneSound = () => {
-            if (milestone.isGood) sounds.playContractSuccess();
-            else sounds.playContractFailure();
+            if (milestone.isGood) soundsRef.current.playContractSuccess();
+            else soundsRef.current.playContractFailure();
           };
           if (hasTrumpCut) {
-            const contractTimer = setTimeout(playMilestoneSound, 180);
-            return () => clearTimeout(contractTimer);
+            clearContractTimer();
+            contractTimerRef.current = setTimeout(() => {
+              contractTimerRef.current = null;
+              playMilestoneSound();
+            }, 180);
+          } else {
+            playMilestoneSound();
           }
-          playMilestoneSound();
         }
       }
     }
-  }, [hydrated, pendingTrump, settings.contractHapticsEnabled, settings.contractHapticsStrength, sounds, state]);
+  }, [clearContractTimer, hydrated, pendingTrump, settings.contractHapticsEnabled, settings.contractHapticsStrength, sounds, state]);
 
   const humanSoloTurn = state.matchMode === "solo" && (
     (state.phase === "bidding" && state.bidding.currentPlayer === 0)
@@ -652,6 +669,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     clearPersonaGenomeOverrides();
     clearCustomPersonas();
     clearPendingPlayStyleDecisions();
+    clearContractTimer();
     prevAudioStateRef.current = null;
     prevPendingTrumpRef.current = null;
     lastRevealedRoundKeyRef.current = null;
@@ -667,7 +685,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => {
       persistencePausedRef.current = false;
     }, 0);
-  }, [resetCampaign, resetProgression, resetPuzzles]);
+  }, [clearContractTimer, resetCampaign, resetProgression, resetPuzzles]);
 
   useEffect(() => {
     const hasAiOpponent = state.matchMode === "solo" && state.players.some((player) => !player.isHuman);
@@ -778,6 +796,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: "NEXT_ROUND", personas });
       },
       exitMatch: () => {
+        clearContractTimer();
         networkPersistenceRef.current = true;
         setActiveCampaignStageId(null);
         setLastCampaignOutcome(null);
@@ -826,7 +845,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
        playLevelUp: sounds.playLevelUp,
 
     }),
-    [activeCampaignStage, activeCampaignStageId, feedback, hydrated, lastCampaignOutcome, pendingTrump, resetLocalData, settings, sounds, state],
+    [activeCampaignStage, activeCampaignStageId, clearContractTimer, feedback, hydrated, lastCampaignOutcome, pendingTrump, resetLocalData, settings, sounds, state],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;
