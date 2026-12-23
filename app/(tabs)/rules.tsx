@@ -59,7 +59,7 @@ const RANK_LADDER_ITEMS: readonly RankChip[] = [
 
 function RankLadderDiagram() {
   return (
-    <View style={styles.rankLadder} accessibilityLabel="ترتيب قوة الأوراق من الأقوى A إلى الأضعف 2">
+    <View accessible style={styles.rankLadder} accessibilityLabel="ترتيب قوة الأوراق من الأقوى A إلى الأضعف 2">
       <View style={styles.diagramHeader}>
         <Text style={styles.diagramCueStrong}>الأقوى ←</Text>
         <Text style={styles.diagramCueWeak}>الأضعف</Text>
@@ -90,7 +90,7 @@ function RankLadderDiagram() {
 
 function TrumpCutDiagram() {
   return (
-    <View style={styles.trumpCutDemo} accessibilityLabel="مثال القطع بالطرنيب: ورقة 2 بستوني تفوز على آص كبة">
+    <View accessible style={styles.trumpCutDemo} accessibilityLabel="مثال القطع بالطرنيب: ورقة 2 بستوني تفوز على آص كبة">
       <View style={styles.diagramHeader}>
         <Text style={styles.diagramCueStrong}>مثال القطع بالطرنيب</Text>
         <View style={styles.trumpPill}>
@@ -129,7 +129,11 @@ function TrumpCutDiagram() {
 
 function ScoringDiagram() {
   return (
-    <View style={styles.scoringDemo} accessibilityLabel="مثال حساب النقاط عند نجاح الطلب أو إخفاقه">
+    <View
+      accessible
+      style={styles.scoringDemo}
+      accessibilityLabel="مثال حساب النقاط: نجاح طلب 8 بـ 9 لطوش يعطي +9، وإخفاق طلب 8 بـ 6 لطوش يخصم -8 ويحصل الخصم على +7"
+    >
       <View style={[styles.scoreOutcome, styles.scoreOutcomeSuccess]}>
         <View style={styles.scoreOutcomeTop}>
           <Text style={styles.scoreOutcomeTitleSuccess}>نجاح الطلب</Text>
@@ -298,14 +302,14 @@ const styles = StyleSheet.create({
   vsText: { color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900" },
   scoringDemo: { flexDirection: arabicRow(), gap: 8, marginTop: 12 },
   scoreOutcome: { flex: 1, borderRadius: 14, padding: 9, borderWidth: 1, gap: 4 },
-  scoreOutcomeSuccess: { backgroundColor: "rgba(158,224,198,0.12)", borderColor: "rgba(158,224,198,0.38)" },
-  scoreOutcomeFail: { backgroundColor: "rgba(245,152,146,0.12)", borderColor: "rgba(245,152,146,0.38)" },
+  scoreOutcomeSuccess: { backgroundColor: "rgba(9,34,27,0.72)", borderColor: "rgba(158,224,198,0.38)" },
+  scoreOutcomeFail: { backgroundColor: "rgba(9,34,27,0.72)", borderColor: "rgba(245,152,146,0.38)" },
   scoreOutcomeTop: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 4 },
-  scoreOutcomeTitleSuccess: { color: "#9EE0C6", fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
-  scoreOutcomeTitleFail: { color: APP_COLORS.dangerSoft, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
-  scoreDeltaPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 },
-  scoreDeltaPillSuccess: { backgroundColor: "rgba(158,224,198,0.22)" },
-  scoreDeltaPillFail: { backgroundColor: "rgba(245,152,146,0.22)" },
+  scoreOutcomeTitleSuccess: { flexShrink: 1, color: "#9EE0C6", fontSize: 11, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  scoreOutcomeTitleFail: { flexShrink: 1, color: APP_COLORS.dangerSoft, fontSize: 11, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  scoreDeltaPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
+  scoreDeltaPillSuccess: { backgroundColor: "rgba(9,34,27,0.82)", borderColor: "rgba(158,224,198,0.48)" },
+  scoreDeltaPillFail: { backgroundColor: "rgba(9,34,27,0.82)", borderColor: "rgba(245,152,146,0.48)" },
   scoreDeltaSuccessText: { color: "#9EE0C6", fontSize: 12, fontWeight: "900" },
   scoreDeltaFailText: { color: APP_COLORS.dangerSoft, fontSize: 12, fontWeight: "900" },
   scoreFormula: { color: APP_COLORS.cream, fontSize: 11.5, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },

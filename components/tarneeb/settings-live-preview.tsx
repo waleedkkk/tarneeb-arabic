@@ -51,6 +51,7 @@ export function SettingsLivePreview({
 
   return (
     <View
+      accessible
       accessibilityLabel={`معاينة حية لثيم ${pack.label}`}
       style={[styles.feltFrame, { backgroundColor: pack.table, borderColor: pack.border }]}
     >
@@ -172,6 +173,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   liveMetaRow: {
+    maxWidth: "100%",
     flexDirection: arabicRow(),
     alignItems: "center",
     gap: 5,
@@ -187,6 +189,7 @@ const styles = StyleSheet.create({
     backgroundColor: APP_COLORS.gold,
   },
   packLabel: {
+    flexShrink: 1,
     color: APP_COLORS.goldPale,
     fontSize: 10,
     lineHeight: 14,
@@ -195,6 +198,7 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   cardsFanRow: {
+    direction: "ltr",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

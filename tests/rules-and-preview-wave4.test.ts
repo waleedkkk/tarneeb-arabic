@@ -79,6 +79,15 @@ describe("Wave 4 — Task 8: معاينة حية مدمجة ومثبتة في ت
     expect(src).toContain("APP_COLORS");
   });
 
+  it("يحمي liveMetaRow وpackLabel من تجاوز العرض على 360px ويثبّت اتجاه cardsFanRow ويجمّع قراءة المعاينة عبر accessible", () => {
+    const src = readPreview();
+
+    expect(src).toMatch(/<View\s+accessible\s+accessibilityLabel=\{`معاينة حية لثيم \$\{pack\.label\}`\}/);
+    expect(src).toMatch(/liveMetaRow:\s*\{[^}]*maxWidth:\s*"100%"/);
+    expect(src).toMatch(/packLabel:\s*\{[^}]*flexShrink:\s*1\b/);
+    expect(src).toMatch(/cardsFanRow:\s*\{[^}]*direction:\s*"ltr"/);
+  });
+
   it("يثبّت SettingsLivePreview في settings.tsx مباشرة بين الترويسة وScrollView عند activeTab === appearance ويزيل AppearancePreview", () => {
     const src = readSettings();
 
@@ -169,6 +178,28 @@ describe("Wave 4 — Task 9: قواعد الطرنيب المصوّرة وشرا
 
     // حماية BiDi لرموز الأوراق والإشارات الموقّعة
     expect(src).toContain('writingDirection: "ltr"');
+  });
+
+  it("تحقق بطاقات ScoringDiagram تباين WCAG AA الداكن مع flexShrink للعناوين وتجميع accessible للرسوم الثلاثة", () => {
+    const src = readRules();
+
+    // خلفية داكنة عالية التباين (>= 6.2:1) لبطاقتي النجاح والإخفاق وشارتي +9 / -8 مع الحفاظ على الحدود الدلالية
+    expect(src).toMatch(/scoreOutcomeSuccess:\s*\{[^}]*backgroundColor:\s*"rgba\(9,34,27,0\.72\)"[^}]*borderColor:/);
+    expect(src).toMatch(/scoreOutcomeFail:\s*\{[^}]*backgroundColor:\s*"rgba\(9,34,27,0\.72\)"[^}]*borderColor:/);
+    expect(src).toMatch(/scoreDeltaPillSuccess:\s*\{[^}]*backgroundColor:\s*"rgba\(9,34,27,0\.82\)"[^}]*borderColor:/);
+    expect(src).toMatch(/scoreDeltaPillFail:\s*\{[^}]*backgroundColor:\s*"rgba\(9,34,27,0\.82\)"[^}]*borderColor:/);
+
+    // منع خروج الشارة الرقمية في عرض 360px مع خطوط النظام الكبيرة دون استخدام alignItems: "flex-end"
+    expect(src).toMatch(/scoreOutcomeTitleSuccess:\s*\{[^}]*flexShrink:\s*1\b[^}]*textAlign:\s*"right"/);
+    expect(src).toMatch(/scoreOutcomeTitleFail:\s*\{[^}]*flexShrink:\s*1\b[^}]*textAlign:\s*"right"/);
+    expect(src).not.toContain('alignItems: "flex-end"');
+
+    // تجميع accessible مع تسميات وصفية كاملة على جذور الرسوم الثلاثة
+    expect(src).toMatch(/<View\s+accessible\s+style=\{styles\.rankLadder\}\s+accessibilityLabel="ترتيب قوة الأوراق من الأقوى A إلى الأضعف 2"/);
+    expect(src).toMatch(/<View\s+accessible\s+style=\{styles\.trumpCutDemo\}\s+accessibilityLabel="مثال القطع بالطرنيب: ورقة 2 بستوني تفوز على آص كبة"/);
+    expect(src).toMatch(
+      /<View\s+accessible\s+style=\{styles\.scoringDemo\}\s+accessibilityLabel="مثال حساب النقاط: نجاح طلب 8 بـ 9 لطوش يعطي \+9، وإخفاق طلب 8 بـ 6 لطوش يخصم -8 ويحصل الخصم على \+7"/,
+    );
   });
 
   it("تعرض stats.tsx شريط rateBarTrack وrateBarFill الآمن داخل بطاقة نجاح طلباتك (0% عند عدم وجود طلبات)", () => {
