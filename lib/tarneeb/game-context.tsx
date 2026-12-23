@@ -15,6 +15,7 @@ import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDec
 import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, registerCustomPersona, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
+import { resolveStateTransitionSounds } from "./sound-events";
 import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
 import { networkPartnerId, partnerSeat } from "./local-room-plan";
 import { cancelTrainingSimulation, runTrainingSimulation } from "./training-executor";
@@ -107,6 +108,7 @@ interface GameContextValue {
   nextNetworkRound: () => void;
   applyNetworkState: (state: MatchState, persist?: boolean) => void;
   playBubblePop: () => void;
+  playLevelUp: () => void;
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -166,8 +168,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const effectiveAiStyle = activeCampaignStage?.aiStyle ?? settings.aiStyle;
   const [pendingTrump, setPendingTrump] = useState<PendingTrumpChoice | null>(null);
   const [turnTimer, setTurnTimer] = useState<TurnTimerState>({ durationSeconds: 0, remainingSeconds: 0, isActive: false, isExpired: false });
-  const sounds = useGameSounds(settings.soundEnabled, settings.soundProfile);
-  const previousTrick = useRef<string | null>(null);
+  const sounds = useGameSounds(settings.soundEnabled, settings.soundProfile, settings.ambientAudioEnabled);
+  const prevAudioStateRef = useRef<MatchState | null>(null);
+  const prevPendingTrumpRef = useRef<Suit | null>(null);
+  const lastRevealedRoundKeyRef = useRef<string | null>(null);
   const recordedRoundKey = useRef<string | null>(null);
   const readyToRecordStats = useRef(false);
   const stateRef = useRef(state);
@@ -507,27 +511,83 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [state.phase]);
 
   useEffect(() => {
-    const signature = state.lastTrick
-      ? `${state.lastTrick.winnerId}-${state.lastTrick.plays.map((play) => play.card.id).join("-")}`
-      : null;
-    if (signature && signature !== previousTrick.current) {
-      sounds.playTrick();
-      if (state.phase === "trickResult" && state.lastTrick) {
-        const bidderTeam = state.bidding.highestBidder === null ? null : (state.bidding.highestBidder % 2 === 0 ? 0 : 1);
-        if (isContractDecisiveTrick({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon, trick: state.lastTrick })) {
-          const milestone = getContractMilestone({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
-          if (milestone?.isGood) {
-            sounds.playContractSuccess();
-            if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);
-          } else if (milestone) {
-            sounds.playContractFailure();
-            if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);
+    if (!hydrated) return;
+    const prev = prevAudioStateRef.current;
+    const prevPendingTrumpSuit = prevPendingTrumpRef.current;
+    const nextPendingTrumpSuit = pendingTrump?.suit ?? null;
+
+    const { cues, nextRevealedRoundKey } = resolveStateTransitionSounds(prev, state, {
+      hydrated,
+      prevPendingTrumpSuit,
+      nextPendingTrumpSuit,
+      lastRevealedRoundKey: lastRevealedRoundKeyRef.current,
+    });
+
+    prevAudioStateRef.current = state;
+    prevPendingTrumpRef.current = nextPendingTrumpSuit;
+    lastRevealedRoundKeyRef.current = nextRevealedRoundKey;
+
+    if (cues.length === 0) return;
+
+    let hasTrumpCut = false;
+    let hasNewTrickResult = false;
+    for (const cue of cues) {
+      switch (cue.type) {
+        case "bidRaise":
+          sounds.playBidRaise(cue.bid);
+          break;
+        case "bidPass":
+          sounds.playBidPass();
+          break;
+        case "trumpReveal":
+          sounds.playTrumpReveal();
+          break;
+        case "cardPlay":
+          sounds.playCard();
+          break;
+        case "cardSlam":
+          sounds.playCardSlam();
+          break;
+        case "trumpCut":
+          hasTrumpCut = true;
+          sounds.playTrumpCut();
+          break;
+        case "trickWin":
+          hasNewTrickResult = true;
+          sounds.playTrick();
+          break;
+        case "trickLoss":
+          hasNewTrickResult = true;
+          sounds.playTrickLoss();
+          break;
+        case "matchVictory":
+          sounds.playMatchVictory();
+          break;
+        case "matchDefeat":
+          sounds.playMatchDefeat();
+          break;
+      }
+    }
+
+    if (hasNewTrickResult && state.phase === "trickResult" && state.lastTrick) {
+      const bidderTeam = state.bidding.highestBidder === null ? null : (state.bidding.highestBidder % 2 === 0 ? 0 : 1);
+      if (isContractDecisiveTrick({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon, trick: state.lastTrick })) {
+        const milestone = getContractMilestone({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
+        if (milestone) {
+          if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);
+          const playMilestoneSound = () => {
+            if (milestone.isGood) sounds.playContractSuccess();
+            else sounds.playContractFailure();
+          };
+          if (hasTrumpCut) {
+            const contractTimer = setTimeout(playMilestoneSound, 180);
+            return () => clearTimeout(contractTimer);
           }
+          playMilestoneSound();
         }
       }
     }
-    previousTrick.current = signature;
-  }, [settings.contractHapticsEnabled, settings.contractHapticsStrength, sounds, state.bidding.highestBid, state.bidding.highestBidder, state.lastTrick, state.phase, state.round, state.tricksWon]);
+  }, [hydrated, pendingTrump, settings.contractHapticsEnabled, settings.contractHapticsStrength, sounds, state]);
 
   const humanSoloTurn = state.matchMode === "solo" && (
     (state.phase === "bidding" && state.bidding.currentPlayer === 0)
@@ -592,7 +652,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     clearPersonaGenomeOverrides();
     clearCustomPersonas();
     clearPendingPlayStyleDecisions();
-    previousTrick.current = null;
+    prevAudioStateRef.current = null;
+    prevPendingTrumpRef.current = null;
+    lastRevealedRoundKeyRef.current = null;
     recordedRoundKey.current = null;
     readyToRecordStats.current = false;
     pumpingRef.current = false;
@@ -646,7 +708,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const lastPlayer = state.trick.plays.length > 0 ? state.trick.plays.at(-1)!.playerId : state.trick.leaderId;
         const playerId = ((lastPlayer + (state.trick.plays.length > 0 ? 1 : 0)) % 4) as 1 | 2 | 3;
         const card = chooseAiCard(state, playerId, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId);
-        sounds.playCard();
         dispatch({ type: "PLAY", playerId, cardId: card.id });
       }
     }, aiTurnDelayMs(isAiPlayTurn ? "play" : "bid", effectiveAiLevel, settings.animationSpeed));
@@ -699,7 +760,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       },
       playHumanCard: (card) => {
         feedback();
-        sounds.playCard();
         // تسجيل ذاكرة أسلوب اللعب الورقي للإنسان (تجميع فقط — الكتابة دفعة نهاية الجولة)
         appendPlayStyleDecision(analyzeHumanDecision(card, state, state.players[0].hand));
         dispatch({ type: "PLAY", playerId: 0, cardId: card.id });
@@ -747,7 +807,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       },
       playNetworkCard: (playerId, cardId) => {
         feedback();
-        sounds.playCard();
         dispatch({ type: "PLAY", playerId, cardId });
       },
       nextNetworkTrick: () => {
@@ -764,6 +823,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
          dispatch({ type: "NETWORK_STATE", state: nextState });
        },
        playBubblePop: sounds.playBubblePop,
+       playLevelUp: sounds.playLevelUp,
 
     }),
     [activeCampaignStage, activeCampaignStageId, feedback, hydrated, lastCampaignOutcome, pendingTrump, resetLocalData, settings, sounds, state],
