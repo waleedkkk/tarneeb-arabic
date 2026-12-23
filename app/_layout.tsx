@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Platform, StyleSheet } from "react-native";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { ProgressionProvider } from "@/lib/tarneeb/progression/progression-context";
+import { PuzzleProvider } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { CampaignProvider } from "@/lib/tarneeb/campaign/campaign-context";
 import { GameProvider } from "@/lib/tarneeb/game-context";
 import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
@@ -98,6 +99,7 @@ export default function RootLayout() {
       <DiagnosticErrorBoundary><SafeAreaProvider>
         <ThemeProvider>
            <ProgressionProvider>
+           <PuzzleProvider>
            <CampaignProvider>
            <GameProvider>
              <CosmeticsGuard />
@@ -113,6 +115,7 @@ export default function RootLayout() {
              </RtcRoomProvider>
            </GameProvider>
            </CampaignProvider>
+           </PuzzleProvider>
            </ProgressionProvider>
 
         </ThemeProvider>

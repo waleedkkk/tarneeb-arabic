@@ -25,9 +25,11 @@ import { FINAL_TRICK_ADVANCE_MS, STANDARD_TRICK_ADVANCE_MS, isFinalTrickComplete
 import { ProgressionCard } from "@/components/tarneeb/progression-card";
 import { ChallengesSheet } from "@/components/tarneeb/challenges-sheet";
 import { CampaignSheet } from "@/components/tarneeb/campaign-sheet";
+import { DailyPuzzleSheet } from "@/components/tarneeb/daily-puzzle-sheet";
 import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
+import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
 
@@ -178,8 +180,10 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
 function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: () => void; onCampaign: () => void }) {
   const router = useRouter();
   const { summary: campaignSummary } = useCampaign();
+  const { dailyPuzzle, summary: puzzleSummary } = usePuzzles();
   const { height } = useWindowDimensions();
   const [challengesVisible, setChallengesVisible] = useState(false);
+  const [puzzleVisible, setPuzzleVisible] = useState(false);
   const logoSize = Math.min(220, Math.max(164, Math.round(height * 0.275)));
   return (
     <>
@@ -210,10 +214,29 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
           </View>
         </View>
 
-        {/* القسم الأوسط: التقدّم وبطاقات الميزات */}
+        {/* القسم الأوسط: التقدّم ولغز اليوم وبطاقات الميزات */}
         <View style={styles.homeMiddle}>
           <PwaInstallBanner />
           <ProgressionCard onOpenChallenges={() => setChallengesVisible(true)} />
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`فتح لغز اليوم: ${dailyPuzzle.title}`}
+            activeOpacity={0.84}
+            onPress={() => setPuzzleVisible(true)}
+            style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved]}
+          >
+            <View style={styles.dailyPuzzleInfo}>
+              <Text style={styles.dailyPuzzleTitle} numberOfLines={1}>
+                🧩 لغز اليوم · {dailyPuzzle.title}
+              </Text>
+              <Text style={styles.dailyPuzzleHint} numberOfLines={1}>
+                {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول · 🔥 {puzzleSummary.streak} يوم
+              </Text>
+            </View>
+            <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved && styles.dailyPuzzleBadgeSolved]}>
+              {puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
+            </Text>
+          </TouchableOpacity>
           <View style={styles.featureGrid}>
             <Feature label="4 لاعبين" text="فريقان متقابلان" value="4×2" />
             <Feature label="محلي" text="دون اتصال" value="📶" />
@@ -253,6 +276,7 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
       </ScrollView>
     </SafeAreaView>
     <ChallengesSheet visible={challengesVisible} onClose={() => setChallengesVisible(false)} />
+    <DailyPuzzleSheet visible={puzzleVisible} onClose={() => setPuzzleVisible(false)} />
     </>
   );
 }
@@ -900,6 +924,13 @@ const styles = StyleSheet.create({
   campaignNextRow: { width: "100%", maxWidth: 360, marginBottom: 10 },
   campaignMapButton: { minHeight: 42, paddingHorizontal: 18, borderRadius: 13, borderWidth: 1, borderColor: "rgba(227,179,65,0.6)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 6 },
   campaignMapButtonText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+  dailyPuzzleBanner: { width: "100%", maxWidth: 332, minHeight: 48, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, backgroundColor: "rgba(227,179,65,0.11)", borderWidth: 1, borderColor: "rgba(227,179,65,0.42)" },
+  dailyPuzzleBannerSolved: { backgroundColor: "rgba(16,185,129,0.12)", borderColor: "rgba(52,211,153,0.48)" },
+  dailyPuzzleInfo: { flex: 1, alignItems: "stretch" },
+  dailyPuzzleTitle: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  dailyPuzzleHint: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  dailyPuzzleBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
+  dailyPuzzleBadgeSolved: { color: "#064E3B", backgroundColor: "#6EE7B7" },
   localMatchButtonText: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", writingDirection: "rtl" },
   localMatchButtonHint: { color: APP_COLORS.mint, fontSize: 11, marginTop: 3, writingDirection: "rtl" },
   connectionKicker: { color: APP_COLORS.gold, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },
