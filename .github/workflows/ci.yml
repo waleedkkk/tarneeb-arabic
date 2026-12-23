@@ -192,8 +192,31 @@ jobs:
             APP_DIR="$(printf '%s' "$APP_DIR_B64" | base64 -d)"
             cd -- "$APP_DIR"
             test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
+            # Generate strong per-VPS MySQL credentials once into .env (excluded from rsync, never printed).
+            umask 077
+            touch .env
+            chmod 600 .env
+            ensure_env_value() {
+              local key="$1"
+              local val="$2"
+              if ! grep -q "^${key}=.\+" .env; then
+                sed -i "/^${key}=$/d" .env
+                printf '%s=%s\n' "$key" "$val" >> .env
+              fi
+            }
+            ensure_env_value MYSQL_DATABASE tarneeb
+            ensure_env_value MYSQL_USER tarneeb
+            ensure_env_value MYSQL_PASSWORD "$(openssl rand -hex 24)"
+            ensure_env_value MYSQL_ROOT_PASSWORD "$(openssl rand -hex 24)"
+            if ! grep -q '^DATABASE_URL=.\+' .env; then
+              mysql_db="$(grep -m1 '^MYSQL_DATABASE=' .env | cut -d= -f2-)"
+              mysql_user="$(grep -m1 '^MYSQL_USER=' .env | cut -d= -f2-)"
+              mysql_pass="$(grep -m1 '^MYSQL_PASSWORD=' .env | cut -d= -f2-)"
+              ensure_env_value DATABASE_URL "mysql://${mysql_user}:${mysql_pass}@tarneeb-db:3306/${mysql_db}"
+            fi
             export COMPOSE_BAKE=false
             docker compose config -q </dev/null
+            docker compose up -d --wait tarneeb-db </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm install --frozen-lockfile </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm export:web </dev/null
             docker compose build tarneeb-app </dev/null
@@ -211,6 +234,7 @@ jobs:
               docker rm -f "$existing_id" </dev/null
             fi
             docker compose up -d --no-build --force-recreate tarneeb-app </dev/null
+            docker compose exec -T tarneeb-app pnpm db:migrate </dev/null
             for attempt in $(seq 1 30); do
               if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' </dev/null >/dev/null 2>&1; then
                 echo "VPS container health check passed."

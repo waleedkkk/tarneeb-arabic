@@ -248,4 +248,36 @@ describe("GitHub Actions workflow security and gating contracts", () => {
     expect(job).toContain("MEMBER");
     expect(job).toContain("COLLABORATOR");
   });
+
+  it("provisions a private persistent MySQL 8 service and runs idempotent migrations in deploy-vps", () => {
+    const compose = readFileSync(join(root, "docker-compose.yml"), "utf8");
+    const dbServiceMatch = compose.match(/^  tarneeb-db:\n([\s\S]*?)^  tarneeb-app:/m);
+    expect(dbServiceMatch, "docker-compose.yml should define tarneeb-db before tarneeb-app").not.toBeNull();
+    const dbService = dbServiceMatch?.[1] ?? "";
+
+    expect(dbService).toContain("image: mysql:8.0");
+    expect(dbService).toContain("tarneeb-mysql-data:/var/lib/mysql");
+    expect(dbService).toContain("healthcheck:");
+    expect(dbService).not.toMatch(/^\s*ports:/m);
+
+    expect(compose).toContain("tarneeb-mysql-data:");
+    expect(compose).toContain("condition: service_healthy");
+    expect(compose).toMatch(/DATABASE_URL:\s*\$\{DATABASE_URL:-mysql:\/\//);
+
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      scripts?: Record<string, string>;
+    };
+    expect(pkg.scripts?.["db:migrate"]).toBe("drizzle-kit migrate");
+
+    const deployVps = extractJobBlock(readWorkflow("ci.yml"), "deploy-vps");
+    expect(deployVps).toContain("chmod 600 .env");
+    expect(deployVps).toContain("docker compose up -d --wait tarneeb-db </dev/null");
+    expect(deployVps).toContain("docker compose exec -T tarneeb-app pnpm db:migrate </dev/null");
+
+    const upAppIndex = deployVps.indexOf("docker compose up -d --no-build --force-recreate tarneeb-app </dev/null");
+    const migrateIndex = deployVps.indexOf("docker compose exec -T tarneeb-app pnpm db:migrate </dev/null");
+    expect(upAppIndex).toBeGreaterThan(-1);
+    expect(migrateIndex).toBeGreaterThan(upAppIndex);
+  });
 });
+

@@ -9,12 +9,38 @@
 # أي تعديل في المصدر يحتاج تصدير الويب ثم رفع web-dist؛Metro لم يعد من مسار العرض.
 
 services:
+  tarneeb-db:
+    image: mysql:8.0
+    container_name: tarneeb-db
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=128M
+      - --max-connections=50
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-tarneeb}
+      MYSQL_USER: ${MYSQL_USER:-tarneeb}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-tarneeb_local_dev}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-tarneeb_local_root}
+    volumes:
+      - tarneeb-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
+
   tarneeb-app:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: tarneeb-app
     restart: unless-stopped
+    depends_on:
+      tarneeb-db:
+        condition: service_healthy
     ports:
       - "3100:3000"
       - "8081:8081"
@@ -30,6 +56,7 @@ services:
       NODE_ENV: development
       PORT: 3000
       EXPO_OFFLINE: 1
+      DATABASE_URL: ${DATABASE_URL:-mysql://tarneeb:tarneeb_local_dev@tarneeb-db:3306/tarneeb}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       PUBLIC_SERVER_URL: ${PUBLIC_SERVER_URL:-}
       TRUST_PROXY_CIDRS: ${TRUST_PROXY_CIDRS:-}
@@ -42,3 +69,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 120s
+
+volumes:
+  tarneeb-mysql-data:
