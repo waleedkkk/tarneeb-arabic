@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, get as httpGet } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 
 const root = process.cwd();
@@ -14,11 +15,34 @@ afterEach(() => {
   }
 });
 
+function rawHttpGet(url: string, headers: Record<string, string> = {}) {
+  return new Promise<{ statusCode: number; headers: Record<string, string | string[] | undefined>; body: Buffer }>(
+    (resolve, reject) => {
+      const req = httpGet(url, { headers }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () =>
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          }),
+        );
+      });
+      req.on("error", reject);
+    },
+  );
+}
+
 describe("scripts/serve-web.mjs /api reverse proxy", () => {
-  it("proxies /api/* GET and POST requests to the co-located API server while serving static files", async () => {
+  it("proxies /api/* GET and POST requests while compressing static .js/.ttf and keeping Range 206 uncompressed", async () => {
     const webDir = mkdtempSync(join(tmpdir(), "tarneeb-serve-web-"));
     tempDirs.push(webDir);
+    const largeJs = `export const payload = "${"tarneeb-".repeat(400)}";\n`;
+    const largeTtf = Buffer.alloc(4096, 0x41);
     writeFileSync(join(webDir, "index.html"), "<html><body>tarneeb-shell</body></html>");
+    writeFileSync(join(webDir, "app.js"), largeJs);
+    writeFileSync(join(webDir, "font.ttf"), largeTtf);
 
     // Mock upstream Express API server
     const apiServer = createServer((req, res) => {
@@ -78,6 +102,35 @@ describe("scripts/serve-web.mjs /api reverse proxy", () => {
       const htmlRes = await fetch(`http://127.0.0.1:${webPort}/`);
       expect(htmlRes.status).toBe(200);
       expect(await htmlRes.text()).toContain("tarneeb-shell");
+
+      const gzipJs = await rawHttpGet(`http://127.0.0.1:${webPort}/app.js`, { "Accept-Encoding": "gzip" });
+      expect(gzipJs.statusCode).toBe(200);
+      expect(gzipJs.headers["content-encoding"]).toBe("gzip");
+      expect(gzipJs.headers.vary).toBe("Accept-Encoding");
+      expect(gzipJs.body.byteLength).toBeLessThan(Buffer.byteLength(largeJs));
+      expect(gunzipSync(gzipJs.body).toString("utf8")).toBe(largeJs);
+
+      const gzipTtf = await rawHttpGet(`http://127.0.0.1:${webPort}/font.ttf`, { "Accept-Encoding": "gzip" });
+      expect(gzipTtf.statusCode).toBe(200);
+      expect(gzipTtf.headers["content-encoding"]).toBe("gzip");
+      expect(gzipTtf.headers.vary).toBe("Accept-Encoding");
+      expect(gunzipSync(gzipTtf.body).equals(largeTtf)).toBe(true);
+
+      const brJs = await rawHttpGet(`http://127.0.0.1:${webPort}/app.js`, { "Accept-Encoding": "br, gzip" });
+      expect(brJs.statusCode).toBe(200);
+      expect(brJs.headers["content-encoding"]).toBe("br");
+      expect(brJs.headers.vary).toBe("Accept-Encoding");
+      expect(brJs.body.byteLength).toBeLessThan(Buffer.byteLength(largeJs));
+      expect(brotliDecompressSync(brJs.body).toString("utf8")).toBe(largeJs);
+
+      const rangeJs = await rawHttpGet(`http://127.0.0.1:${webPort}/app.js`, {
+        "Accept-Encoding": "br, gzip",
+        Range: "bytes=0-3",
+      });
+      expect(rangeJs.statusCode).toBe(206);
+      expect(rangeJs.headers["content-encoding"]).toBeUndefined();
+      expect(rangeJs.headers["content-range"]).toBe(`bytes 0-3/${Buffer.byteLength(largeJs)}`);
+      expect(rangeJs.body.toString("utf8")).toBe("expo");
 
       const getApiRes = await fetch(`http://127.0.0.1:${webPort}/api/trpc/tarneeb.getLeaderboard?batch=1`);
       expect(getApiRes.status).toBe(200);

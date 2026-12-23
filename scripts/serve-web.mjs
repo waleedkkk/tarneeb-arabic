@@ -1,12 +1,27 @@
 import { createServer, request as httpRequest } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 const root = resolve(process.env.WEB_DIST_DIR ?? "web-dist");
 const port = Number(process.env.WEB_PORT ?? 8081);
 const host = process.env.WEB_HOST ?? "0.0.0.0";
 const apiHost = process.env.API_HOST ?? "127.0.0.1";
 const apiPort = Number(process.env.API_PORT ?? process.env.PORT ?? 3000);
+const COMPRESSIBLE_EXTENSIONS = new Set([
+  ".css",
+  ".html",
+  ".js",
+  ".json",
+  ".svg",
+  ".ttf",
+  ".txt",
+  ".webmanifest",
+  ".xml",
+]);
+const MIN_COMPRESS_BYTES = 1024;
+const MAX_COMPRESSED_CACHE_ENTRIES = 64;
+const compressedCache = new Map();
 const types = {
   ".css": "text/css; charset=utf-8",
   ".gif": "image/gif",
@@ -28,6 +43,45 @@ const types = {
   ".woff": "font/woff",
   ".woff2": "font/woff2",
 };
+
+function acceptsEncoding(header, target) {
+  const tokens = header.toLowerCase().split(",");
+  for (const token of tokens) {
+    const parts = token.trim().split(";").map((part) => part.trim());
+    if (parts[0] !== target) continue;
+    const qPart = parts.slice(1).find((part) => part.startsWith("q="));
+    if (!qPart) return true;
+    const quality = Number(qPart.slice(2));
+    return Number.isFinite(quality) && quality > 0;
+  }
+  return false;
+}
+
+function selectEncoding(acceptEncodingHeader) {
+  if (typeof acceptEncodingHeader !== "string" || acceptEncodingHeader.trim() === "") return null;
+  if (acceptsEncoding(acceptEncodingHeader, "br")) return "br";
+  if (acceptsEncoding(acceptEncodingHeader, "gzip")) return "gzip";
+  return null;
+}
+
+function compressBody(cacheKey, body, encoding) {
+  const cached = compressedCache.get(cacheKey);
+  if (cached) {
+    compressedCache.delete(cacheKey);
+    compressedCache.set(cacheKey, cached);
+    return cached;
+  }
+  const compressed =
+    encoding === "br"
+      ? brotliCompressSync(body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } })
+      : gzipSync(body, { level: 6 });
+  if (compressedCache.size >= MAX_COMPRESSED_CACHE_ENTRIES) {
+    const oldestKey = compressedCache.keys().next().value;
+    if (oldestKey !== undefined) compressedCache.delete(oldestKey);
+  }
+  compressedCache.set(cacheKey, compressed);
+  return compressed;
+}
 
 function safePath(pathname) {
   let decoded;
@@ -96,7 +150,8 @@ async function sendFile(request, response, status, filePath, pathname, method) {
     if (!info.isFile()) throw new Error("not-file");
     const body = await readFile(filePath);
     const total = body.byteLength;
-    const contentType = types[extname(filePath)] ?? "application/octet-stream";
+    const ext = extname(filePath).toLowerCase();
+    const contentType = types[ext] ?? "application/octet-stream";
     const rangeHeader = typeof request.headers.range === "string" ? request.headers.range : "";
     const rangeMatch = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
     if (rangeMatch && total > 0) {
@@ -119,12 +174,34 @@ async function sendFile(request, response, status, filePath, pathname, method) {
       else response.end(slice);
       return;
     }
-    response.writeHead(status, {
+    const isCompressible = total >= MIN_COMPRESS_BYTES && COMPRESSIBLE_EXTENSIONS.has(ext);
+    if (status === 200 && isCompressible) {
+      const encoding = selectEncoding(request.headers["accept-encoding"]);
+      if (encoding) {
+        const cacheKey = `${filePath}:${info.mtimeMs}:${info.size}:${encoding}`;
+        const compressed = compressBody(cacheKey, body, encoding);
+        if (compressed.byteLength < total) {
+          response.writeHead(status, {
+            "Cache-Control": cacheControl(pathname),
+            "Content-Encoding": encoding,
+            "Content-Length": compressed.byteLength,
+            "Content-Type": contentType,
+            Vary: "Accept-Encoding",
+          });
+          if (method === "HEAD") response.end();
+          else response.end(compressed);
+          return;
+        }
+      }
+    }
+    const headers = {
       "Accept-Ranges": "bytes",
       "Cache-Control": cacheControl(pathname),
       "Content-Length": total,
       "Content-Type": contentType,
-    });
+    };
+    if (isCompressible) headers.Vary = "Accept-Encoding";
+    response.writeHead(status, headers);
     if (method === "HEAD") response.end();
     else response.end(body);
   } catch {

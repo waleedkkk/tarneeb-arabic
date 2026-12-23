@@ -67,14 +67,33 @@ async function precacheShell() {
   await cache.put(SHELL_URL, response);
 }
 
+function shouldPrecacheInBackground(path) {
+  if (path.includes("/@expo-google-fonts/noto-sans-arabic/")) return false;
+  if (path === "/icons/icon-512.png" || path === "/icons/maskable-512.png") return false;
+  if (path.includes("/sounds/majlis-ambience.")) return false;
+  if (path.startsWith("/workers/")) return false;
+  if (/@[234]x\.png$/i.test(path)) return false;
+  if (/\.map$/i.test(path)) return false;
+  return true;
+}
+
 function precacheAssetsInBackground() {
   if (backgroundPrecache) return backgroundPrecache;
   backgroundPrecache = (async () => {
+    if (typeof navigator !== "undefined" && navigator.connection && navigator.connection.saveData) {
+      return;
+    }
+    if (precacheAssetUrls.size === 0) {
+      precacheAssetUrls = new Set(await loadPrecacheManifest());
+    }
     const cache = await caches.open(CACHE_NAME);
     for (const path of precacheAssetUrls) {
+      if (!shouldPrecacheInBackground(path)) continue;
       try {
         if (await cache.match(path)) continue;
-        const response = await fetch(new Request(path, { cache: "reload", credentials: "same-origin" }));
+        const response = await fetch(
+          new Request(path, { cache: "default", credentials: "same-origin", priority: "low" }),
+        );
         if (response.status === 200) await cache.put(path, response);
       } catch {
         continue;
@@ -139,7 +158,7 @@ async function buildRangeResponseFromCached(cached, rangeHeader) {
   }
 }
 
-async function cacheFirstStaticAsset(request, url) {
+async function cacheFirstStaticAsset(event, request, url) {
   const cache = await caches.open(CACHE_NAME);
   const rangeHeader = request.headers && typeof request.headers.get === "function" ? request.headers.get("range") : null;
   if (rangeHeader) {
@@ -156,7 +175,11 @@ async function cacheFirstStaticAsset(request, url) {
   const response = await fetch(request);
   if (response.status === 200) {
     try {
-      await cache.put(request, response.clone());
+      const clone = response.clone();
+      const cacheWrite = cache.put(request, clone).catch(() => undefined);
+      if (event && typeof event.waitUntil === "function") {
+        event.waitUntil(cacheWrite);
+      }
     } catch {
       // لا يُسقط فشل التخزين المؤقت استجابة الشبكة الصالحة
     }
@@ -170,8 +193,7 @@ self.addEventListener("install", (event) => {
       .then((assets) => {
         precacheAssetUrls = new Set(assets);
       })
-      .then(precacheShell)
-      .then(() => self.skipWaiting()),
+      .then(precacheShell),
   );
 });
 
@@ -210,6 +232,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (isHashedStaticAsset(url)) {
-    event.respondWith(cacheFirstStaticAsset(request, url));
+    event.respondWith(cacheFirstStaticAsset(event, request, url));
   }
 });

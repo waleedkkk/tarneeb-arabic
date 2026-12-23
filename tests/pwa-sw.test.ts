@@ -13,20 +13,28 @@ function requestKey(input: string | { url: string }) {
   return new URL(typeof input === "string" ? input : input.url, origin).href;
 }
 
-function createWorker(entries: Record<string, Response> = {}, fetchImplementation = vi.fn()) {
+function createWorker(
+  entries: Record<string, Response> = {},
+  fetchImplementation = vi.fn(),
+  options: {
+    cachePut?: (input: string | { url: string }, response: Response) => Promise<void>;
+    navigator?: { connection?: { saveData?: boolean } };
+  } = {},
+) {
   const stores = new Map<string, Map<string, Response>>();
   const deleted: string[] = [];
   const listeners = new Map<string, ServiceWorkerListener>();
+  const defaultPut = async (input: string | { url: string }, response: Response) => {
+    if (response.status === 206) {
+      throw new TypeError("Failed to execute 'put' on 'Cache': Partial response (status code 206) is unsupported");
+    }
+    const store = stores.get("tarneeb-cache-v1") ?? new Map<string, Response>();
+    store.set(requestKey(input), response);
+    stores.set("tarneeb-cache-v1", store);
+  };
   const cache = {
     match: vi.fn(async (input: string | { url: string }) => stores.get("tarneeb-cache-v1")?.get(requestKey(input))),
-    put: vi.fn(async (input: string | { url: string }, response: Response) => {
-      if (response.status === 206) {
-        throw new TypeError("Failed to execute 'put' on 'Cache': Partial response (status code 206) is unsupported");
-      }
-      const store = stores.get("tarneeb-cache-v1") ?? new Map<string, Response>();
-      store.set(requestKey(input), response);
-      stores.set("tarneeb-cache-v1", store);
-    }),
+    put: vi.fn(options.cachePut ?? defaultPut),
   };
   for (const [path, response] of Object.entries(entries)) {
     const store = stores.get("tarneeb-cache-v1") ?? new Map<string, Response>();
@@ -47,21 +55,29 @@ function createWorker(entries: Record<string, Response> = {}, fetchImplementatio
     skipWaiting: vi.fn(async () => undefined),
     addEventListener: (type: string, listener: ServiceWorkerListener) => listeners.set(type, listener),
   };
-  runInNewContext(source, {
+  class ScopedRequest extends Request {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === "string" ? new URL(input, origin).href : input, init);
+    }
+  }
+  const sandbox: Record<string, unknown> = {
     self,
     caches,
     fetch: fetchImplementation,
     URL,
-    Request,
+    Request: ScopedRequest,
     Response,
     Headers,
-  });
-  return { caches, cache, deleted, fetchImplementation, listeners, stores };
+  };
+  if (options.navigator) sandbox.navigator = options.navigator;
+  runInNewContext(source, sandbox);
+  return { caches, cache, deleted, fetchImplementation, listeners, self, stores };
 }
 
 function dispatchFetch(
   worker: ReturnType<typeof createWorker>,
   request: { url: string; method?: string; mode?: string; destination?: string; headers?: Headers },
+  waits: Promise<unknown>[] = [],
 ) {
   let responsePromise: Promise<Response> | undefined;
   worker.listeners.get("fetch")?.({
@@ -69,9 +85,32 @@ function dispatchFetch(
     respondWith(value: Promise<Response>) {
       responsePromise = Promise.resolve(value);
     },
-    waitUntil() {},
+    waitUntil(promise: Promise<unknown>) {
+      waits.push(promise);
+    },
   } as unknown as WaitEvent);
   return responsePromise;
+}
+
+async function dispatchInstall(worker: ReturnType<typeof createWorker>) {
+  const waits: Promise<unknown>[] = [];
+  await worker.listeners.get("install")?.({
+    waitUntil(promise: Promise<unknown>) {
+      waits.push(promise);
+    },
+  });
+  await Promise.all(waits);
+}
+
+async function dispatchMessage(worker: ReturnType<typeof createWorker>, data: unknown) {
+  const waits: Promise<unknown>[] = [];
+  await worker.listeners.get("message")?.({
+    data,
+    waitUntil(promise: Promise<unknown>) {
+      waits.push(promise);
+    },
+  } as unknown as WaitEvent);
+  await Promise.all(waits);
 }
 
 async function dispatchActivate(worker: ReturnType<typeof createWorker>) {
@@ -127,6 +166,88 @@ describe("PWA service worker policy", () => {
     const response = await dispatchFetch(worker, { url: `${origin}/assets/app-12345678.js` });
     expect(response).toBe(asset);
     expect(worker.fetchImplementation).not.toHaveBeenCalled();
+  });
+
+  it("returns uncached 200 static assets immediately without awaiting cache.put and tracks write in waitUntil", async () => {
+    let finishPut!: () => void;
+    const pendingPut = new Promise<void>((resolve) => {
+      finishPut = resolve;
+    });
+    const fetchImplementation = vi.fn(async () => new Response("bundle-body", { status: 200 }));
+    const worker = createWorker({}, fetchImplementation as never, {
+      cachePut: () => pendingPut,
+    });
+    const waits: Promise<unknown>[] = [];
+    const response = await dispatchFetch(
+      worker,
+      { url: `${origin}/_expo/static/js/web/entry-12345678.js` },
+      waits,
+    );
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toBe("bundle-body");
+    expect(worker.cache.put).toHaveBeenCalledOnce();
+    expect(waits).toHaveLength(1);
+    finishPut();
+    await Promise.all(waits);
+  });
+
+  it("does not call skipWaiting unconditionally on install but honors SKIP_WAITING message", async () => {
+    const fetchImplementation = vi.fn(async (req: Request) => {
+      if (req.url.endsWith("/precache-manifest.json")) {
+        return new Response(JSON.stringify({ version: "__TAR_NEEB_CACHE_VERSION__", assets: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("<html>shell</html>", { status: 200 });
+    });
+    const worker = createWorker({}, fetchImplementation as never);
+    await dispatchInstall(worker);
+    expect(worker.self.skipWaiting).not.toHaveBeenCalled();
+
+    await dispatchMessage(worker, { type: "SKIP_WAITING" });
+    expect(worker.self.skipWaiting).toHaveBeenCalledOnce();
+  });
+
+  it("skips heavy optional assets and uses cache default with low priority in background precache", async () => {
+    const manifestAssets = [
+      "/assets/node_modules/@expo-google-fonts/noto-sans-arabic/400Regular/NotoSansArabic_400Regular.12345678.ttf",
+      "/icons/icon-512.png",
+      "/icons/maskable-512.png",
+      "/assets/assets/sounds/majlis-ambience.12345678.mp3",
+      "/workers/tarneeb-training.worker.js",
+      "/assets/node_modules/@react-navigation/elements/close-icon@2x.png",
+      "/assets/app.12345678.js.map",
+      "/assets/assets/fonts/IBMPlexSansArabic_400Regular.12345678.ttf",
+    ];
+    const requested: Request[] = [];
+    const fetchImplementation = vi.fn(async (req: Request) => {
+      if (req.url.endsWith("/precache-manifest.json")) {
+        return new Response(JSON.stringify({ version: "__TAR_NEEB_CACHE_VERSION__", assets: manifestAssets }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      requested.push(req);
+      return new Response("ok", { status: 200 });
+    });
+    const worker = createWorker({}, fetchImplementation as never);
+    await dispatchMessage(worker, { type: "PRECACHE_ASSETS" });
+    expect(requested.map((req) => new URL(req.url).pathname)).toEqual([
+      "/assets/assets/fonts/IBMPlexSansArabic_400Regular.12345678.ttf",
+    ]);
+    expect(requested[0].cache).toBe("default");
+    expect(source).toContain('priority: "low"');
+    expect(source).not.toContain('cache: "reload", credentials: "same-origin", priority: "low"');
+  });
+
+  it("skips background precaching when Save-Data is enabled", async () => {
+    const fetchImplementation = vi.fn(async () => new Response("ok", { status: 200 }));
+    const worker = createWorker({}, fetchImplementation as never, {
+      navigator: { connection: { saveData: true } },
+    });
+    await dispatchMessage(worker, { type: "PRECACHE_ASSETS" });
+    expect(fetchImplementation).not.toHaveBeenCalled();
   });
 
   it("passes uncached audio Range requests straight through without crashing cache.put on 206", async () => {

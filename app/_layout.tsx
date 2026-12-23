@@ -24,6 +24,7 @@ import { loadAsync as loadThemeFontsAsync } from "expo-font";
 import { loadStoredSettings } from "@/lib/tarneeb/storage";
 import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { THEME_FONT_FILES } from "@/lib/tarneeb/theme-font-files";
+import { waitForThemeFontsWithBudget, withSwapFontDisplay } from "@/lib/tarneeb/boot-fonts";
 import { DESKTOP_FRAME_MAX_WIDTH, useEffectiveViewportWidth, WEB_DOCUMENT_TITLE } from "@/lib/tarneeb/viewport-width";
 
 // تفعيل RTL على مستوى native فور تحميل الملف، قبل أي رندر.
@@ -47,7 +48,9 @@ export default function RootLayout() {
         setAppFontTheme(theme);
         if (mounted) setStoredFontTheme(theme);
         try {
-          await loadThemeFontsAsync(THEME_FONT_FILES[theme]);
+          const isWeb = Platform.OS === "web";
+          const fontSources = withSwapFontDisplay(THEME_FONT_FILES[theme], isWeb);
+          await waitForThemeFontsWithBudget(loadThemeFontsAsync(fontSources), isWeb);
         } catch {
           // مثل fontError سابقًا: نكمل بخط النظام
         }

@@ -1,7 +1,7 @@
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { replayPlayerSound, syncLoopingPlayer } from "./sound-playback";
+import { deferWebAudioPreload, replayPlayerSound, syncLoopingPlayer } from "./sound-playback";
 import type { SoundProfile } from "./types";
 
 const shuffleSource = require("../../assets/sounds/card-shuffle.mp3");
@@ -105,7 +105,29 @@ export function useGameSounds(enabled: boolean, profile: SoundProfile, ambientEn
   const matchVictoryPlayer = useAudioPlayer(matchVictorySource);
   const matchDefeatPlayer = useAudioPlayer(matchDefeatSource);
   const levelUpPlayer = useAudioPlayer(levelUpSource);
-  const ambientPlayer = useAudioPlayer(majlisAmbienceSource);
+  const ambientPlayer = useAudioPlayer(ambientEnabled ? majlisAmbienceSource : null);
+
+  if (typeof window !== "undefined") {
+    deferWebAudioPreload([
+      shufflePlayer,
+      cardPlayer,
+      cardSlamPlayer,
+      trumpCutPlayer,
+      bidRaisePlayer,
+      bidPassPlayer,
+      trumpRevealPlayer,
+      trickPlayer,
+      trickLossPlayer,
+      timerAlertPlayer,
+      contractSuccessPlayer,
+      contractFailurePlayer,
+      bubblePopPlayer,
+      matchVictoryPlayer,
+      matchDefeatPlayer,
+      levelUpPlayer,
+      ambientPlayer,
+    ]);
+  }
 
   const [isForeground, setIsForeground] = useState<boolean>(isAppForeground);
 
