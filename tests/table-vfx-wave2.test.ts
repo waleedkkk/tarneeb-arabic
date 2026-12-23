@@ -270,6 +270,9 @@ describe("Table dramatic VFX wave 2 contracts", () => {
     for (const seat of ["0:", "1:", "2:", "3:"]) {
       expect(targetsMatch![0]).toContain(seat);
     }
+
+    const pillStyle = src.match(/floatingGainPill:\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(pillStyle).toContain("elevation: 14");
   });
 
   it("PlayerSeat renders leader chip ◈ and warm hot-streak halo ring without elevation or nameRowSide shrinkage", () => {

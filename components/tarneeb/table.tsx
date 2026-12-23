@@ -439,6 +439,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
     const step = (180 * milestoneMotion) / 4;
     cancelAnimation(trickAreaThump);
+    trickAreaThump.value = 0;
     trickAreaThump.value = withDelay(
       275 * milestoneMotion,
       withSequence(
@@ -1521,7 +1522,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           withTiming(0.28, { duration: 900 * motion, easing: Easing.inOut(Easing.sin) }),
         ),
         -1,
-        true,
+        false,
       );
     } else {
       cancelAnimation(hotStreakPulse);
@@ -1821,7 +1822,7 @@ const styles = StyleSheet.create({
   trumpRevealMedallion: { minWidth: 82, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: "rgba(9, 34, 27, 0.94)", borderWidth: 2, borderColor: APP_COLORS.goldBright, alignItems: "center", justifyContent: "center" },
   trumpRevealSymbol: { fontSize: 32, lineHeight: 36, color: APP_COLORS.goldPale, fontWeight: "900" },
   trumpRevealLabel: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", marginTop: 1 },
-  floatingGainPill: { position: "absolute", minWidth: 34, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, borderWidth: 1.5, alignItems: "center", justifyContent: "center", zIndex: 55 },
+  floatingGainPill: { position: "absolute", minWidth: 34, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, borderWidth: 1.5, alignItems: "center", justifyContent: "center", zIndex: 55, elevation: 14 },
   floatingGainPillOwn: { backgroundColor: APP_COLORS.goldBright, borderColor: APP_COLORS.cream },
   floatingGainPillOpp: { backgroundColor: APP_COLORS.danger, borderColor: APP_COLORS.goldPale },
   floatingGainText: { color: APP_COLORS.ink, fontSize: 13, lineHeight: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "ltr" },
