@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { replayPlayerSound, syncLoopingPlayer } from "../lib/tarneeb/sound-playback";
+import { deferWebAudioPreload, replayPlayerSound, syncLoopingPlayer } from "../lib/tarneeb/sound-playback";
 
 interface FakePlayer {
   volume: number;
@@ -154,5 +154,23 @@ describe("مزامنة صوت الخلفية المتكرر", () => {
     } finally {
       process.removeListener("unhandledRejection", onUnhandled);
     }
+  });
+});
+
+describe("تأجيل تحميل عناصر الصوت المسبق على الويب", () => {
+  it("يضبط media.preload على none ويتجاهل المشغلات الأصلية أو الفارغة أو التي ترمي خطأ", () => {
+    const webPlayer = { media: { preload: "auto" } };
+    const throwingMedia = {};
+    Object.defineProperty(throwingMedia, "preload", {
+      get: () => "auto",
+      set: () => {
+        throw new Error("readonly");
+      },
+    });
+    const nativePlayer = { play: () => undefined };
+    expect(() =>
+      deferWebAudioPreload([webPlayer, { media: throwingMedia }, nativePlayer, null, undefined]),
+    ).not.toThrow();
+    expect(webPlayer.media.preload).toBe("none");
   });
 });

@@ -76,3 +76,20 @@ export function syncLoopingPlayer(player: LoopingPlayer, shouldPlay: boolean, vo
     // لا نُفشل دورة حياة التطبيق إن فشل إيقاف مشغل غير محمل بعد.
   }
 }
+
+export function deferWebAudioPreload(players: readonly unknown[]): void {
+  for (const player of players) {
+    if (!player || typeof player !== "object" || !("media" in player)) continue;
+    try {
+      const media = (player as { media?: unknown }).media;
+      if (!media || typeof media !== "object") continue;
+      const isHtmlMedia = typeof HTMLMediaElement !== "undefined" && media instanceof HTMLMediaElement;
+      if (isHtmlMedia || "preload" in media) {
+        (media as { preload: string }).preload = "none";
+      }
+    } catch {
+      // يظل المشغل صالحًا للعمل حتى إن منع المتصفح تعديل preload.
+    }
+  }
+}
+
