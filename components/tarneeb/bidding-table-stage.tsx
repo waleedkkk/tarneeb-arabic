@@ -1,0 +1,1460 @@
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Image, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, type TextStyle } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
+
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { CurvedCardHand } from "@/components/tarneeb/card-fan";
+import {
+  getCompactSuitDockMetrics,
+  getSeatBidBadge,
+  type SeatBidBadge,
+} from "@/lib/tarneeb/bidding-stage";
+import { suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
+import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
+import { getAiPersona } from "@/lib/tarneeb/personas";
+import { getBidGridLayout, getStrengthColumns } from "@/lib/tarneeb/responsive-layout";
+import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import {
+  effectiveCardBack,
+  getThemePack,
+  resolveCardFace,
+  type CardSymbolSize,
+  type ThemePackId,
+} from "@/lib/tarneeb/themes";
+import type {
+  AnimationSpeed,
+  CardBackPattern,
+  CardFaceColor,
+  CardFanCurve,
+  MatchState,
+  Seat,
+  Suit,
+} from "@/lib/tarneeb/types";
+
+/** الترتيب المعتمد للأنواع: بستوني ← كبة ← سباتي ← ديناري. */
+const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
+
+export interface BiddingTableStageProps {
+  phase: "bidding" | "trump";
+  state: MatchState;
+  themePack: ThemePackId;
+  cardFaceColor: CardFaceColor;
+  cardBackOverride?: CardBackPattern | null;
+  cardBackPattern?: CardBackPattern;
+  cardFanCurve: CardFanCurve;
+  cardPipSize: CardSymbolSize;
+  cardEmblemSize: CardSymbolSize;
+  animationSpeed: AnimationSpeed;
+  showStrengthIndicator: boolean;
+  strengths: ReturnType<typeof suitStrength>[];
+  headerAction?: ReactNode;
+  strengthInfoButton?: ReactNode;
+  handTitle?: string;
+  showHand?: boolean;
+  onBid?: (bid: number | null) => void;
+  onSelectTrump?: (suit: Suit) => void;
+  revealedSuit?: Suit | null;
+  revealerName?: string | null;
+  trumpTitle?: string;
+  trumpSubtitle?: string;
+  bidKickerStyle?: TextStyle;
+}
+
+/**
+ * يستنتج شارة المقعد حسب الطور الحالي.
+ * في طور اختيار الطرنيب (بما يشمل حالة الإجبار على 7 حين يبقى currentPlayer === highestBidder)
+ * نعرض شارة المتعهد صراحةً كأعلى مزايد نشط بدل «دورك!» أو «يفكّر…».
+ */
+function resolveStageSeatBadge(
+  phase: "bidding" | "trump",
+  bidding: MatchState["bidding"],
+  seat: Seat,
+): SeatBidBadge {
+  if (phase === "trump") {
+    if (bidding.highestBidder === seat && bidding.highestBid !== null) {
+      return {
+        seat,
+        kind: "highest",
+        text: `طلب ${bidding.highestBid} ★`,
+        isActive: true,
+      };
+    }
+    if (!bidding.activeSeats[seat]) {
+      return {
+        seat,
+        kind: "passed",
+        text: "مرّر",
+        isActive: false,
+      };
+    }
+    return {
+      seat,
+      kind: "waiting",
+      text: "انتظار",
+      isActive: false,
+    };
+  }
+  return getSeatBidBadge(bidding, seat);
+}
+
+function motionScaleOf(animationSpeed: AnimationSpeed): number {
+  return animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+}
+
+export function BiddingTableStage({
+  phase,
+  state,
+  themePack,
+  cardFaceColor,
+  cardBackOverride = null,
+  cardBackPattern,
+  cardFanCurve,
+  cardPipSize,
+  cardEmblemSize,
+  animationSpeed,
+  showStrengthIndicator,
+  strengths,
+  headerAction,
+  strengthInfoButton,
+  handTitle,
+  showHand,
+  onBid,
+  onSelectTrump,
+  revealedSuit = null,
+  revealerName = null,
+  trumpTitle,
+  trumpSubtitle,
+  bidKickerStyle,
+}: BiddingTableStageProps) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [strengthOpen, setStrengthOpen] = useState(false);
+
+  const pack = getThemePack(themePack);
+  const resolvedCardBack = cardBackPattern ?? effectiveCardBack(pack, cardBackOverride);
+  const resolvedCardFace = resolveCardFace(pack, cardFaceColor);
+  const motion = motionScaleOf(animationSpeed);
+
+  const highest = state.bidding.highestBid;
+  const bidderSeat = state.bidding.highestBidder;
+  const minBid = (highest ?? 6) + 1;
+  const isHumanTurn = state.bidding.currentPlayer === 0;
+  const humanIsBidder = bidderSeat === 0;
+  const bidderIsPartner = bidderSeat !== null && bidderSeat !== 0 && bidderSeat % 2 === 0;
+  const shouldShowHand = showHand ?? (phase === "bidding" || humanIsBidder);
+  const canShowStrength = showStrengthIndicator && (phase === "bidding" || humanIsBidder);
+
+  useEffect(() => {
+    setStrengthOpen(false);
+  }, [phase, state.round]);
+
+  useEffect(() => {
+    if (!canShowStrength) setStrengthOpen(false);
+  }, [canShowStrength]);
+
+  const bidLayout = getBidGridLayout(width);
+  const suitDock = getCompactSuitDockMetrics(width);
+
+  const strongest = useMemo(
+    () => [...strengths].sort((a, b) => b.score - a.score)[0] ?? strengths[0],
+    [strengths],
+  );
+
+  const bidRows = useMemo(() => {
+    const bids = Array.from({ length: Math.max(0, 13 - minBid + 1) }, (_, i) => minBid + i);
+    const half = Math.ceil(bids.length / 2);
+    return [bids.slice(0, half), bids.slice(half)].filter((row) => row.length > 0);
+  }, [minBid]);
+
+  const seat2Badge = resolveStageSeatBadge(phase, state.bidding, 2);
+  const seat3Badge = resolveStageSeatBadge(phase, state.bidding, 3);
+  const seat1Badge = resolveStageSeatBadge(phase, state.bidding, 1);
+  const seat0Badge = resolveStageSeatBadge(phase, state.bidding, 0);
+
+  const resolvedHandTitle = handTitle ?? (phase === "bidding" ? "أوراقك لهذه الجولة" : "أوراقك");
+  const resolvedTrumpTitle =
+    trumpTitle ??
+    (humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب");
+  const bidderName = bidderSeat !== null ? (state.players[bidderSeat]?.name ?? "") : "";
+  const resolvedTrumpSubtitle =
+    trumpSubtitle ??
+    (humanIsBidder
+      ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش."
+      : `${bidderName} يراجع أوراقه…`);
+
+  const humanHand = state.players[0]?.hand ?? [];
+  const currentBidderName = state.players[state.bidding.currentPlayer]?.name ?? "الخصم";
+
+  return (
+    <SafeAreaView
+      edges={TAB_SCREEN_SAFE_EDGES}
+      style={[
+        styles.safe,
+        {
+          backgroundColor: pack.screen,
+          paddingBottom: getTabScreenBottomPadding(insets.bottom, 10),
+        },
+      ]}
+    >
+      {/* الشريط العلوي المختصر (~44px) */}
+      <View style={styles.topHud}>
+        <View style={styles.topHudMeta}>
+          <Text style={styles.roundBadge}>الجولة {state.round}</Text>
+          <View style={styles.phasePill}>
+            <Text style={styles.phasePillText}>{phase === "bidding" ? "المزايدة" : "اختيار الطرنيب"}</Text>
+          </View>
+        </View>
+        <View style={styles.topHudActions}>{headerAction}</View>
+      </View>
+
+      {/* بساط الطاولة البيضاوي المتّصل مع المقاعد الثلاثة والميدالية الوسطى */}
+      <View style={styles.tableWoodFrame}>
+        <View style={[styles.tableGoldTrim, { borderColor: pack.border }]}>
+          <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
+            <View style={styles.feltOvalInlay} pointerEvents="none" />
+
+            <BiddingSeatNode
+              name={state.players[2].name}
+              persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined}
+              badge={seat2Badge}
+              position="top"
+              accent={pack.accent}
+            />
+            <BiddingSeatNode
+              name={state.players[3].name}
+              persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined}
+              badge={seat3Badge}
+              position="left"
+              accent={pack.accent}
+            />
+            <BiddingSeatNode
+              name={state.players[1].name}
+              persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined}
+              badge={seat1Badge}
+              position="right"
+              accent={pack.accent}
+            />
+
+            <View style={styles.centerStage}>
+              {phase === "bidding" ? (
+                <View style={[styles.centerMedallion, { borderColor: pack.accent }]}>
+                  <Text style={styles.medallionEyebrow}>العرض الأعلى</Text>
+                  <Text style={styles.medallionBidNumber}>{highest ?? "—"}</Text>
+                  <Text style={styles.medallionOwner} numberOfLines={1}>
+                    {highest === null || bidderSeat === null
+                      ? "لا يوجد عرض"
+                      : state.players[bidderSeat]?.name ?? ""}
+                  </Text>
+                  <View style={[styles.medallionTurnPill, isHumanTurn && styles.medallionTurnPillHuman]}>
+                    <Text
+                      style={[styles.medallionTurnText, isHumanTurn && styles.medallionTurnTextHuman]}
+                      numberOfLines={1}
+                    >
+                      {isHumanTurn ? "دورك الآن" : `دور ${currentBidderName}`}
+                    </Text>
+                  </View>
+                </View>
+              ) : revealedSuit !== null ? (
+                <TrumpRevealCard
+                  highestBid={highest}
+                  revealedSuit={revealedSuit}
+                  revealerName={revealerName}
+                  animationSpeed={animationSpeed}
+                  bidKickerStyle={bidKickerStyle}
+                />
+              ) : (
+                <View style={[styles.centerMedallion, styles.centerTrumpMedallion, { borderColor: pack.accent }]}>
+                  <Text style={[styles.trumpBidKicker, bidKickerStyle]}>الطلب {highest}</Text>
+                  <Text style={styles.trumpStageTitle} numberOfLines={2}>
+                    {resolvedTrumpTitle}
+                  </Text>
+                  <Text style={styles.trumpStageSubtitle} numberOfLines={2}>
+                    {resolvedTrumpSubtitle}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* الحوض السفلي الموحّد + بوب-أوفر قوة الأنواع الطافي */}
+      <View style={styles.controlDock}>
+        {strengthOpen && canShowStrength && (
+          <Animated.View
+            entering={FadeIn.duration(Math.round(140 * motion))}
+            exiting={FadeOut.duration(Math.round(110 * motion))}
+            style={styles.strengthPopover}
+            accessibilityLabel="مؤشر قوة أنواع أوراقك"
+          >
+            <View style={styles.strengthHeader}>
+              <View style={styles.strengthHeaderStart}>
+                <View style={styles.strengthTitleRow}>
+                  <Text style={styles.strengthTitle}>قوة الأنواع</Text>
+                  {strengthInfoButton}
+                </View>
+                <Text style={styles.strengthDescription}>تُحسب من عدد الأوراق وA وK وQ وJ و10</Text>
+              </View>
+              <View style={styles.strengthHeaderEnd}>
+                {strongest && (
+                  <Text style={styles.strengthSuggestion}>الأقوى: {suitName(strongest.suit)}</Text>
+                )}
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="إغلاق قوة الأنواع"
+                  activeOpacity={0.8}
+                  hitSlop={TOUCH_SLOP}
+                  onPress={() => setStrengthOpen(false)}
+                  style={styles.popoverCloseBtn}
+                >
+                  <Text style={styles.popoverCloseText}>×</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            <View style={styles.strengthGrid}>
+              {strengths.map((strength) => (
+                <SuitStrengthCard key={strength.suit} width={width} {...strength} />
+              ))}
+            </View>
+          </Animated.View>
+        )}
+
+        {phase === "bidding" ? (
+          <View style={styles.dockPanel}>
+            <View style={styles.dockHeaderRow}>
+              <Text style={styles.dockPrompt} numberOfLines={1}>
+                {isHumanTurn
+                  ? minBid <= 13
+                    ? `اختر طلبك (من ${minBid} إلى 13)`
+                    : "وصل العرض إلى الحد الأقصى (13)"
+                  : `يفكّر ${currentBidderName} في المزايدة…`}
+              </Text>
+              <View style={[styles.selfBadgePill, badgeStyleForKind(seat0Badge.kind)]}>
+                <Text style={[styles.selfBadgeText, badgeTextStyleForKind(seat0Badge.kind)]}>
+                  {seat0Badge.text}
+                </Text>
+              </View>
+            </View>
+
+            {bidRows.length > 0 && (
+              <View style={styles.bidGrid}>
+                {bidRows.map((row, rowIndex) => (
+                  <View key={rowIndex} style={styles.bidGridRow}>
+                    {row.map((bid) => (
+                      <TouchableOpacity
+                        key={bid}
+                        activeOpacity={0.82}
+                        disabled={!isHumanTurn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`المزايدة برقم ${bid}`}
+                        onPress={() => onBid?.(bid)}
+                        style={[
+                          styles.numberButton,
+                          { width: bidLayout.buttonWidth, height: bidLayout.buttonHeight },
+                          !isHumanTurn && styles.numberButtonDisabled,
+                          !isHumanTurn && styles.buttonDisabled,
+                        ]}
+                      >
+                        <Text style={[styles.numberText, !isHumanTurn && styles.numberTextDisabled]}>
+                          {bid}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <View style={styles.dockBottomActionRow}>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                disabled={!isHumanTurn}
+                accessibilityRole="button"
+                accessibilityLabel="تمرير الدور"
+                onPress={() => onBid?.(null)}
+                style={[styles.passButton, !isHumanTurn && styles.buttonDisabled]}
+              >
+                <Text style={styles.passButtonText}>مرّر (تمرير الدور)</Text>
+              </TouchableOpacity>
+
+              {showStrengthIndicator && (
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel={strengthOpen ? "إخفاء قوة الأنواع" : "عرض قوة الأنواع"}
+                  accessibilityState={{ expanded: strengthOpen }}
+                  onPress={() => setStrengthOpen((prev) => !prev)}
+                  style={[styles.strengthChipBtn, strengthOpen && styles.strengthChipBtnOpen]}
+                >
+                  <Text style={styles.strengthChipText}>
+                    قوة الأنواع {strengthOpen ? "▴" : "▾"}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        ) : (
+          <View style={styles.dockPanel}>
+            {humanIsBidder && showStrengthIndicator && (
+              <View style={styles.trumpStrengthRow}>
+                <Text style={styles.trumpDockHint} numberOfLines={1}>
+                  {strongest ? `الأقوى في يدك: ${suitName(strongest.suit)}` : "اختر نوع الطرنيب"}
+                </Text>
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel={strengthOpen ? "إخفاء قوة الأنواع" : "عرض قوة الأنواع"}
+                  accessibilityState={{ expanded: strengthOpen }}
+                  onPress={() => setStrengthOpen((prev) => !prev)}
+                  style={[styles.strengthChipBtn, styles.strengthChipBtnCompact, strengthOpen && styles.strengthChipBtnOpen]}
+                >
+                  <Text style={styles.strengthChipText}>
+                    قوة الأنواع {strengthOpen ? "▴" : "▾"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            <View style={[styles.suitDockRow, { gap: suitDock.gap }]}>
+              {SUITS.map((suit) => {
+                const isRed = suit === "hearts" || suit === "diamonds";
+                return (
+                  <TouchableOpacity
+                    key={suit}
+                    activeOpacity={0.82}
+                    disabled={!humanIsBidder}
+                    accessibilityRole="button"
+                    accessibilityLabel={`اختيار ${suitName(suit)} كطرنيب`}
+                    onPress={() => onSelectTrump?.(suit)}
+                    style={[
+                      styles.suitButton,
+                      {
+                        flex: 1,
+                        maxWidth: suitDock.buttonWidth,
+                        height: suitDock.buttonHeight,
+                      },
+                      !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled,
+                      revealedSuit === suit && styles.suitButtonSelected,
+                    ]}
+                  >
+                    <Text style={[styles.suitSymbol, isRed && styles.suitRed]}>
+                      {suitSymbol(suit)}
+                    </Text>
+                    <Text style={styles.suitName} numberOfLines={1} adjustsFontSizeToFit>
+                      {suitName(suit)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* منطقة أوراق اليد السفلية (مرئية في المزايدة وعند كون البشري صاحب الطلب) */}
+      {shouldShowHand && (
+        <View
+          style={styles.biddingHand}
+          accessibilityLabel={
+            phase === "bidding" ? "أوراقك الحالية للمزايدة" : "أوراقك لاختيار الطرنيب"
+          }
+        >
+          <View style={styles.biddingHandHeader}>
+            <Text style={styles.biddingHandTitle}>{resolvedHandTitle}</Text>
+            <Text style={styles.biddingHandCount}>{humanHand.length} ورقة</Text>
+          </View>
+          <CurvedCardHand
+            cards={humanHand}
+            compactLayout
+            interactive={false}
+            curveStrength={cardFanCurve}
+            cardBackPattern={resolvedCardBack}
+            cardFace={resolvedCardFace}
+            pipSize={cardPipSize}
+            emblemSize={cardEmblemSize}
+            animationSpeed={animationSpeed}
+            accessibilityLabel={
+              phase === "bidding"
+                ? "أوراقك الحالية مرتبة ضمن قوس متساوٍ للمزايدة"
+                : "أوراقك الحالية مرتبة ضمن قوس متساوٍ لاختيار الطرنيب"
+            }
+          />
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const BiddingSeatNode = memo(function BiddingSeatNode({
+  name,
+  persona,
+  badge,
+  position,
+  accent,
+}: {
+  name: string;
+  persona?: ReturnType<typeof getAiPersona>;
+  badge: SeatBidBadge;
+  position: "top" | "left" | "right";
+  accent: string;
+}) {
+  const isPassed = badge.kind === "passed";
+  const isTopSeat = position === "top";
+  return (
+    <View style={[styles.playerSeat, styles[position], isPassed && styles.seatPassed]}>
+      <View style={styles.avatarWrapper}>
+        <View
+          style={[
+            styles.haloRing,
+            badge.isActive && styles.turnAuraRing,
+            { borderColor: badge.isActive ? APP_COLORS.goldBright : accent, shadowColor: accent },
+          ]}
+        />
+        <View style={[styles.avatar, badge.isActive && styles.avatarActive]}>
+          {persona ? (
+            <Image
+              source={persona.avatarSource ?? { uri: persona.avatarUri }}
+              style={styles.avatarImage}
+              accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`}
+            />
+          ) : (
+            <Text style={styles.avatarText}>{name.slice(0, 1)}</Text>
+          )}
+        </View>
+      </View>
+
+      {isTopSeat ? (
+        <View style={styles.topSeatInfoRow}>
+          <View style={[styles.namePill, styles.topSeatNamePill]}>
+            <Text style={styles.playerName} numberOfLines={1}>
+              {name}
+            </Text>
+          </View>
+          <View style={[styles.seatBadgePill, styles.topSeatBadgePill, badgeStyleForKind(badge.kind)]}>
+            <Text style={[styles.seatBadgeText, badgeTextStyleForKind(badge.kind)]} numberOfLines={1}>
+              {badge.text}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <>
+          <View style={[styles.namePill, styles.namePillSide]}>
+            <Text style={styles.playerName} numberOfLines={1}>
+              {name}
+            </Text>
+          </View>
+          <View style={[styles.seatBadgePill, badgeStyleForKind(badge.kind)]}>
+            <Text style={[styles.seatBadgeText, badgeTextStyleForKind(badge.kind)]} numberOfLines={1}>
+              {badge.text}
+            </Text>
+          </View>
+        </>
+      )}
+    </View>
+  );
+});
+
+function TrumpRevealCard({
+  highestBid,
+  revealedSuit,
+  revealerName,
+  animationSpeed,
+  bidKickerStyle,
+}: {
+  highestBid: number | null;
+  revealedSuit: Suit;
+  revealerName: string | null;
+  animationSpeed: AnimationSpeed;
+  bidKickerStyle?: TextStyle;
+}) {
+  const scale = useSharedValue(0.72);
+  const opacity = useSharedValue(0);
+  const motion = motionScaleOf(animationSpeed);
+  const isRed = revealedSuit === "hearts" || revealedSuit === "diamonds";
+
+  useEffect(() => {
+    scale.value = 0.72;
+    opacity.value = 0;
+    opacity.value = withTiming(1, { duration: 150 * motion, easing: Easing.out(Easing.cubic) });
+    scale.value = withSequence(
+      withTiming(1.06, { duration: 220 * motion, easing: Easing.out(Easing.cubic) }),
+      withTiming(1, { duration: 160 * motion, easing: Easing.inOut(Easing.cubic) }),
+    );
+  }, [motion, opacity, revealedSuit, scale]);
+
+  const popStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View style={[styles.trumpRevealCard, popStyle]}>
+      {highestBid !== null && (
+        <Text style={[styles.trumpBidKicker, bidKickerStyle]}>الطلب {highestBid}</Text>
+      )}
+      <View style={styles.trumpRevealEmblemWrap}>
+        <Text style={[styles.trumpRevealSymbol, isRed && styles.suitRed]}>
+          {suitSymbol(revealedSuit)}
+        </Text>
+      </View>
+      <Text
+        style={styles.trumpRevealText}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+      >
+        {revealerName
+          ? `${revealerName} اختار ${suitName(revealedSuit)}`
+          : `الطرنيب ${suitName(revealedSuit)}`}
+      </Text>
+    </Animated.View>
+  );
+}
+
+const SuitStrengthCard = memo(function SuitStrengthCard({
+  suit,
+  count,
+  highCount,
+  bars,
+  label,
+  width,
+}: ReturnType<typeof suitStrength> & { width: number }) {
+  const red = suit === "hearts" || suit === "diamonds";
+  const columns = getStrengthColumns(width);
+  return (
+    <View style={[styles.strengthCard, { flexBasis: columns === 2 ? "47%" : "100%", flexGrow: 1 }]}>
+      <View style={styles.strengthCardTop}>
+        <Text style={[styles.strengthSuit, red && styles.strengthSuitRed]}>{suitSymbol(suit)}</Text>
+        <Text style={styles.strengthSuitName}>{suitName(suit)}</Text>
+        <Text
+          style={[
+            styles.strengthLabel,
+            label === "قوي" && styles.strengthLabelStrong,
+            label === "محدود" && styles.strengthLabelLow,
+          ]}
+        >
+          {label}
+        </Text>
+      </View>
+      <View style={styles.strengthBars}>
+        {Array.from({ length: 5 }, (_, index) => (
+          <View
+            key={index}
+            style={[styles.strengthBar, index < bars && styles.strengthBarActive]}
+          />
+        ))}
+      </View>
+      <Text style={styles.strengthDetail}>
+        {count} أوراق · {highCount} عالية
+      </Text>
+    </View>
+  );
+});
+
+function badgeStyleForKind(kind: SeatBidBadge["kind"]) {
+  switch (kind) {
+    case "highest":
+      return styles.badgeHighest;
+    case "thinking":
+      return styles.badgeThinking;
+    case "bid":
+      return styles.badgeBid;
+    case "passed":
+      return styles.badgePassed;
+    default:
+      return styles.badgeWaiting;
+  }
+}
+
+function badgeTextStyleForKind(kind: SeatBidBadge["kind"]) {
+  switch (kind) {
+    case "highest":
+      return styles.badgeTextHighest;
+    case "thinking":
+      return styles.badgeTextThinking;
+    case "bid":
+      return styles.badgeTextBid;
+    case "passed":
+      return styles.badgeTextPassed;
+    default:
+      return styles.badgeTextWaiting;
+  }
+}
+
+const styles = StyleSheet.create({
+  // حشوة 10 أفقيًا (لا 20): تضمن ملاءمة مروحة 13 ورقة (horizontalInset = 24 ≥ 2×10 + 2)
+  // وعقد direction: "ltr" يثبّت صفوف arabicRow() على Android APK والويب معًا.
+  safe: {
+    flex: 1,
+    backgroundColor: APP_COLORS.ink,
+    paddingHorizontal: 10,
+    direction: "ltr",
+  },
+  topHud: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 42,
+    paddingTop: 4,
+    paddingBottom: 4,
+    zIndex: 10,
+  },
+  topHudMeta: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+  },
+  roundBadge: {
+    color: APP_COLORS.goldPale,
+    fontSize: 15,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    writingDirection: "rtl",
+  },
+  phasePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,248,231,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.4)",
+  },
+  phasePillText: {
+    color: APP_COLORS.cream,
+    fontSize: 12,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  topHudActions: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+  },
+
+  // بساط الطاولة البيضاوي المتصل بطاولة اللعب
+  tableWoodFrame: {
+    flex: 1,
+    minHeight: 250,
+    borderRadius: 168,
+    backgroundColor: "#1D130C",
+    borderWidth: 7,
+    borderColor: "#2E1D13",
+    padding: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.5,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 10,
+    marginTop: 2,
+    marginBottom: 8,
+  },
+  tableGoldTrim: {
+    flex: 1,
+    borderRadius: 160,
+    borderWidth: 2.5,
+    borderColor: APP_COLORS.gold,
+    padding: 2,
+    backgroundColor: "#A6802E",
+  },
+  tableFelt: {
+    flex: 1,
+    borderRadius: 156,
+    overflow: "visible",
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  feltOvalInlay: {
+    position: "absolute",
+    top: 8,
+    bottom: 8,
+    left: 8,
+    right: 8,
+    borderRadius: 148,
+    borderWidth: 1,
+    borderColor: "rgba(227, 179, 65, 0.22)",
+  },
+
+  // المقاعد الثلاثة على حواف البساط (بلا elevation على الحلقات لضمان الترتيب على Android)
+  playerSeat: {
+    position: "absolute",
+    alignItems: "center",
+    zIndex: 20,
+  },
+  seatPassed: {
+    opacity: 0.62,
+  },
+  top: {
+    top: 2,
+    alignSelf: "center",
+  },
+  left: {
+    left: -8,
+    top: "54%",
+    transform: [{ translateY: -42 }],
+  },
+  right: {
+    right: -8,
+    top: "54%",
+    transform: [{ translateY: -42 }],
+  },
+  avatarWrapper: {
+    width: 50,
+    height: 50,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 25,
+  },
+  haloRing: {
+    position: "absolute",
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 2,
+    borderColor: APP_COLORS.gold,
+    shadowColor: APP_COLORS.gold,
+    shadowOpacity: 0.65,
+    shadowRadius: 7,
+  },
+  turnAuraRing: {
+    position: "absolute",
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 2.5,
+    borderColor: APP_COLORS.goldBright,
+    backgroundColor: "rgba(251, 191, 36, 0.25)",
+    shadowColor: APP_COLORS.goldBright,
+    shadowOpacity: 0.9,
+    shadowRadius: 11,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    overflow: "hidden",
+    backgroundColor: APP_COLORS.pine,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: APP_COLORS.cream,
+    zIndex: 10,
+  },
+  avatarActive: {
+    borderColor: APP_COLORS.goldPale,
+    borderWidth: 2.5,
+  },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
+  },
+  avatarText: {
+    color: APP_COLORS.cream,
+    fontSize: 17,
+    fontWeight: "900",
+  },
+  topSeatInfoRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 4,
+    marginTop: 2,
+  },
+  namePill: {
+    marginTop: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    borderRadius: 8,
+    backgroundColor: "rgba(9, 34, 27, 0.86)",
+    maxWidth: 74,
+  },
+  namePillSide: {
+    maxWidth: 66,
+  },
+  topSeatNamePill: {
+    marginTop: 0,
+  },
+  playerName: {
+    color: APP_COLORS.cream,
+    fontSize: 11,
+    fontWeight: "800",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  seatBadgePill: {
+    marginTop: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    minWidth: 46,
+    alignItems: "center",
+  },
+  topSeatBadgePill: {
+    marginTop: 0,
+  },
+  seatBadgeText: {
+    fontSize: 10,
+    fontWeight: "900",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+
+  // شارات حالات المزايدة الخمس
+  badgeHighest: {
+    backgroundColor: "rgba(227, 179, 65, 0.24)",
+    borderColor: APP_COLORS.gold,
+  },
+  badgeThinking: {
+    backgroundColor: "rgba(56, 189, 248, 0.22)",
+    borderColor: APP_COLORS.info,
+  },
+  badgeBid: {
+    backgroundColor: "rgba(255, 248, 231, 0.14)",
+    borderColor: "rgba(255, 248, 231, 0.32)",
+  },
+  badgePassed: {
+    backgroundColor: "rgba(9, 34, 27, 0.65)",
+    borderColor: "rgba(180, 214, 199, 0.22)",
+  },
+  badgeWaiting: {
+    backgroundColor: "rgba(9, 34, 27, 0.72)",
+    borderColor: "rgba(180, 214, 199, 0.28)",
+  },
+  badgeTextHighest: {
+    color: APP_COLORS.goldPale,
+  },
+  badgeTextThinking: {
+    color: "#8DDBFF",
+  },
+  badgeTextBid: {
+    color: APP_COLORS.cream,
+  },
+  badgeTextPassed: {
+    color: APP_COLORS.mint,
+  },
+  badgeTextWaiting: {
+    color: APP_COLORS.mintPale,
+  },
+
+  // وسط البساط: ميدالية المزايدة / اختيار الطرنيب / بطاقة الكشف المتحرّكة
+  centerStage: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: 66,
+    paddingBottom: 6,
+    paddingHorizontal: 56,
+    zIndex: 15,
+  },
+  centerMedallion: {
+    minWidth: 134,
+    maxWidth: 172,
+    borderRadius: 20,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    backgroundColor: "rgba(9, 34, 27, 0.88)",
+    borderWidth: 1.5,
+    borderColor: APP_COLORS.gold,
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 5,
+  },
+  centerTrumpMedallion: {
+    minWidth: 150,
+    maxWidth: 182,
+    paddingVertical: 10,
+  },
+  medallionEyebrow: {
+    color: APP_COLORS.mint,
+    fontSize: 11,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  medallionBidNumber: {
+    color: APP_COLORS.cream,
+    fontSize: 34,
+    lineHeight: 38,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    marginVertical: 1,
+  },
+  medallionOwner: {
+    color: APP_COLORS.goldPale,
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  medallionTurnPill: {
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: "rgba(255, 248, 231, 0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 248, 231, 0.2)",
+  },
+  medallionTurnPillHuman: {
+    backgroundColor: "rgba(227, 179, 65, 0.22)",
+    borderColor: APP_COLORS.gold,
+  },
+  medallionTurnText: {
+    color: APP_COLORS.mintPale,
+    fontSize: 11,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  medallionTurnTextHuman: {
+    color: APP_COLORS.goldPale,
+  },
+  trumpBidKicker: {
+    color: APP_COLORS.gold,
+    fontSize: 22,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  trumpStageTitle: {
+    color: APP_COLORS.cream,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: "center",
+    marginTop: 4,
+    writingDirection: "rtl",
+  },
+  trumpStageSubtitle: {
+    color: APP_COLORS.mint,
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: "center",
+    marginTop: 4,
+    writingDirection: "rtl",
+  },
+  trumpRevealCard: {
+    minWidth: 160,
+    maxWidth: 192,
+    borderRadius: 24,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    backgroundColor: "rgba(24, 34, 22, 0.94)",
+    borderWidth: 2.5,
+    borderColor: APP_COLORS.goldBright,
+    alignItems: "center",
+    shadowColor: APP_COLORS.goldBright,
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 8,
+  },
+  trumpRevealEmblemWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: APP_COLORS.cream,
+    borderWidth: 2,
+    borderColor: APP_COLORS.gold,
+    alignItems: "center",
+    justifyContent: "center",
+    marginVertical: 6,
+  },
+  trumpRevealSymbol: {
+    color: APP_COLORS.night,
+    fontSize: 34,
+    lineHeight: 38,
+    fontWeight: "900",
+  },
+  trumpRevealText: {
+    color: APP_COLORS.goldPale,
+    fontSize: 15,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+
+  // الحوض السفلي الموحّد + بوب-أوفر قوة الأنواع الطافي
+  controlDock: {
+    position: "relative",
+    overflow: "visible",
+    zIndex: 40,
+  },
+  strengthPopover: {
+    position: "absolute",
+    bottom: "100%",
+    left: 0,
+    right: 0,
+    marginBottom: 8,
+    zIndex: 80,
+    backgroundColor: APP_COLORS.deepGreen,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: "rgba(56,189,248,0.45)",
+    padding: 12,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 12,
+  },
+  strengthHeader: {
+    flexDirection: arabicRow(),
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 10,
+  },
+  strengthHeaderStart: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+  strengthHeaderEnd: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+  },
+  strengthTitleRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+  },
+  strengthTitle: {
+    color: APP_COLORS.cream,
+    fontSize: 15,
+    fontWeight: "900",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  strengthDescription: {
+    color: APP_COLORS.mint,
+    fontSize: 10,
+    marginTop: 2,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  strengthSuggestion: {
+    color: "#8DDBFF",
+    backgroundColor: "rgba(56,189,248,0.16)",
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    fontSize: 11,
+    fontWeight: "800",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  popoverCloseBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "rgba(255,248,231,0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  popoverCloseText: {
+    color: APP_COLORS.cream,
+    fontSize: 18,
+    lineHeight: 20,
+    fontWeight: "800",
+  },
+  strengthGrid: {
+    flexDirection: arabicRow(),
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  strengthCard: {
+    backgroundColor: "rgba(14,59,46,0.68)",
+    borderRadius: 12,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.12)",
+  },
+  strengthCardTop: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 5,
+  },
+  strengthSuit: {
+    color: APP_COLORS.cream,
+    fontSize: 17,
+    fontWeight: "900",
+  },
+  strengthSuitRed: {
+    color: APP_COLORS.dangerSoft,
+  },
+  strengthSuitName: {
+    flex: 1,
+    color: APP_COLORS.mintPale,
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  strengthLabel: {
+    color: APP_COLORS.goldPale,
+    fontSize: 10,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  strengthLabelStrong: {
+    color: "#6EE7B7",
+  },
+  strengthLabelLow: {
+    color: APP_COLORS.mint,
+  },
+  strengthBars: {
+    flexDirection: arabicRow(),
+    gap: 3,
+    marginTop: 7,
+  },
+  strengthBar: {
+    flex: 1,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,248,231,0.15)",
+  },
+  strengthBarActive: {
+    backgroundColor: APP_COLORS.info,
+  },
+  strengthDetail: {
+    color: APP_COLORS.mint,
+    fontSize: 10,
+    marginTop: 5,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+
+  dockPanel: {
+    backgroundColor: "rgba(9, 34, 27, 0.78)",
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: "rgba(227, 179, 65, 0.42)",
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+  },
+  dockHeaderRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 4,
+  },
+  dockPrompt: {
+    flex: 1,
+    color: APP_COLORS.cream,
+    fontSize: 13,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  selfBadgePill: {
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  selfBadgeText: {
+    fontSize: 11,
+    fontWeight: "900",
+    writingDirection: "rtl",
+  },
+  bidGrid: {
+    width: "100%",
+    alignSelf: "stretch",
+    flexDirection: "column",
+    marginTop: 7,
+    gap: 8,
+  },
+  bidGridRow: {
+    flexDirection: arabicRow(),
+    justifyContent: "center",
+    gap: 8,
+  },
+  numberButton: {
+    borderRadius: 12,
+    backgroundColor: APP_COLORS.cream,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: APP_COLORS.gold,
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  numberButtonDisabled: {
+    backgroundColor: "rgba(255,248,231,0.18)",
+    borderColor: "rgba(255,248,231,0.22)",
+    elevation: 0,
+  },
+  numberText: {
+    color: APP_COLORS.ink,
+    fontSize: 20,
+    fontWeight: "900",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  numberTextDisabled: {
+    color: "#8EAB9E",
+  },
+  dockBottomActionRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+    marginTop: 8,
+  },
+  passButton: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: APP_COLORS.gold,
+    backgroundColor: "rgba(227,179,65,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  passButtonText: {
+    color: APP_COLORS.goldPale,
+    fontSize: 14,
+    fontWeight: "900",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  strengthChipBtn: {
+    minHeight: 44,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.45)",
+    backgroundColor: "rgba(56,189,248,0.14)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  strengthChipBtnCompact: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+  },
+  strengthChipBtnOpen: {
+    backgroundColor: "rgba(56,189,248,0.28)",
+    borderColor: APP_COLORS.info,
+  },
+  strengthChipText: {
+    color: "#8DDBFF",
+    fontSize: 12,
+    fontWeight: "900",
+    writingDirection: "rtl",
+  },
+
+  // حوض اختيار الطرنيب الأربعة بصف واحد
+  trumpStrengthRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  trumpDockHint: {
+    flex: 1,
+    color: APP_COLORS.mintPale,
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  suitDockRow: {
+    flexDirection: arabicRow(),
+    justifyContent: "center",
+    alignItems: "center",
+    width: "100%",
+  },
+  suitButton: {
+    borderRadius: 14,
+    backgroundColor: APP_COLORS.cream,
+    borderWidth: 1.5,
+    borderColor: "rgba(227,179,65,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  suitButtonSelected: {
+    borderWidth: 3,
+    borderColor: APP_COLORS.gold,
+    backgroundColor: "#FFF3D6",
+    elevation: 6,
+    shadowColor: APP_COLORS.gold,
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  suitSymbol: {
+    color: APP_COLORS.night,
+    fontSize: 24,
+    lineHeight: 27,
+    fontWeight: "900",
+  },
+  suitRed: {
+    color: "#C9413A",
+  },
+  suitName: {
+    color: APP_COLORS.slate,
+    marginTop: 1,
+    fontSize: 12,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  buttonDisabled: {
+    opacity: 0.45,
+  },
+
+  // إطار اليد السفلي
+  biddingHand: {
+    backgroundColor: "rgba(255,248,231,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.16)",
+    borderRadius: 18,
+    marginTop: 8,
+    paddingVertical: 6,
+  },
+  biddingHandHeader: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    marginBottom: 4,
+  },
+  biddingHandTitle: {
+    color: APP_COLORS.cream,
+    fontSize: 13,
+    fontWeight: "900",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  biddingHandCount: {
+    color: APP_COLORS.goldPale,
+    fontSize: 12,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+});

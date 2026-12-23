@@ -83,19 +83,23 @@ describe("تجاوب شريط الطاولة العلوي", () => {
   });
 });
 
+const stagePath = join(process.cwd(), "components/tarneeb/bidding-table-stage.tsx");
+const stageSrc = readFileSync(stagePath, "utf8");
+
 describe("ربط التجاوب بالمكونات", () => {
-  it("شاشة المزايدة تحسب التخطيط من عرض النافذة الفعلي", () => {
+  it("مسرح المزايدة والطرنيب يحسب التخطيط من عرض النافذة الفعلي", () => {
     expect(indexSrc).toContain("useWindowDimensions");
-    expect(indexSrc).toContain("getBidGridLayout(width)");
-    expect(indexSrc).toContain("getSuitButtonSize(width)");
-    expect(indexSrc).toContain("getStrengthColumns(width)");
+    expect(stageSrc).toContain("useWindowDimensions");
+    expect(stageSrc).toContain("getBidGridLayout(width)");
+    expect(stageSrc).toContain("getCompactSuitDockMetrics(width)");
+    expect(stageSrc).toContain("getStrengthColumns(width)");
   });
 
-  it("شبكات المزايدة تستخدم الفجوة بدل الهوامش حتى لا يتجاوز الالتفاف", () => {
-    expect(indexSrc).toContain("bidGrid: { width: \"100%\", alignSelf: \"stretch\", flexDirection: \"column\", marginTop: 10, gap: 8 }");
-    expect(indexSrc).toContain("bidGridRow: { flexDirection: arabicRow(), justifyContent: \"center\", gap: 8 }");
-    expect(indexSrc).toContain("suitGrid: { flexDirection: arabicRow(), flexWrap: \"wrap\", marginTop: 34, justifyContent: \"center\", gap: 12 }");
-    expect(indexSrc).toContain("strengthGrid: { flexDirection: arabicRow(), flexWrap: \"wrap\", gap: 8 }");
+  it("شبكات المزايدة والطرنيب تستخدم الفجوة بدل الهوامش حتى لا يتجاوز الالتفاف", () => {
+    expect(stageSrc).toMatch(/bidGrid:\s*\{[^}]*flexDirection:\s*"column"[^}]*gap:\s*8/);
+    expect(stageSrc).toMatch(/bidGridRow:\s*\{[^}]*flexDirection:\s*arabicRow\(\)[^}]*justifyContent:\s*"center"[^}]*gap:\s*8/);
+    expect(stageSrc).toContain("style={[styles.suitDockRow, { gap: suitDock.gap }]}");
+    expect(stageSrc).toMatch(/strengthGrid:\s*\{[^}]*flexDirection:\s*arabicRow\(\)[^}]*flexWrap:\s*"wrap"[^}]*gap:\s*8/);
   });
 
   it("شريط الطاولة يسمح بالانكماش على الشاشات الضيقة", () => {

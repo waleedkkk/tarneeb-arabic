@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "fs";
+import { join } from "path";
 import { describe, expect, it } from "vitest";
 import {
   getCompactSuitDockMetrics,
@@ -124,3 +126,115 @@ describe("Wave 2: حالات مقاعد المزايدة ومقاسات حوض �
     expect(getCompactSuitDockMetrics(Number.NaN)).toEqual({ buttonWidth: 0, buttonHeight: 58, gap: 8 });
   });
 });
+
+describe("Wave 2 (Task 5): عقد مسرح الطاولة الموحّد BiddingTableStage وربط index.tsx", () => {
+  const stagePath = join(process.cwd(), "components/tarneeb/bidding-table-stage.tsx");
+  const indexPath = join(process.cwd(), "app/(tabs)/index.tsx");
+
+  it("ينشئ BiddingTableStage ببساط الطاولة البيضاوي والمقاعد الثلاثة وشاراتها الحية وحالة الإجبار على 7", () => {
+    expect(existsSync(stagePath)).toBe(true);
+    const src = readFileSync(stagePath, "utf8");
+
+    expect(src).toContain("export function BiddingTableStage");
+    // بساط الطاولة البيضاوي المتصل بطاولة اللعب
+    expect(src).toContain("tableWoodFrame");
+    expect(src).toContain("tableGoldTrim");
+    expect(src).toContain("tableFelt");
+    expect(src).toContain("minHeight: 250");
+    // الجذر الآمن وعقد الاتجاه بلا ScrollView
+    expect(src).toContain("edges={TAB_SCREEN_SAFE_EDGES}");
+    expect(src).toContain("getTabScreenBottomPadding(insets.bottom, 10)");
+    expect(src).toContain('direction: "ltr"');
+    expect(src).not.toContain("<ScrollView");
+    // المقاعد الثلاثة (2 علوي، 3 يسار، 1 يمين) مع الصور الرمزية وهالة الدور دون elevation
+    expect(src).toContain("getAiPersona");
+    expect(src).toContain("getSeatBidBadge");
+    expect(src).toContain("getThemePack");
+    expect(src).toContain("effectiveCardBack");
+    expect(src).toContain("turnAuraRing");
+    expect(src).toContain('position="top"');
+    expect(src).toContain('position="left"');
+    expect(src).toContain('position="right"');
+    const haloStyle = src.match(/haloRing:\s*\{[^}]+\}/)?.[0] ?? "";
+    const auraStyle = src.match(/turnAuraRing:\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(haloStyle).not.toContain("elevation:");
+    expect(auraStyle).not.toContain("elevation:");
+    // حالة الإجبار على 7 في طور اختيار الطرنيب: شارة المتعهد تظهر «طلب X ★» صراحةً لا «دورك!» أو «يفكّر…»
+    expect(src).toMatch(/phase === "trump"[\s\S]*?bidding\.highestBidder === seat[\s\S]*?kind:\s*"highest"[\s\S]*?isActive:\s*true/);
+  });
+
+  it("يرسم الحوض السفلي الموحّد وبوب-أوفر قوة الأنواع الطافي وبطاقة كشف الطرنيب المتحرّكة", () => {
+    expect(existsSync(stagePath)).toBe(true);
+    const src = readFileSync(stagePath, "utf8");
+
+    // بوب-أوفر قوة الأنواع الطافي مع إعادة إغلاق تلقائية عند تغيّر الطور أو الجولة
+    expect(src).toContain("قوة الأنواع");
+    expect(src).toMatch(/strengthPopover:\s*\{[^}]*position:\s*"absolute"[^}]*bottom:\s*"100%"/);
+    expect(src).toMatch(/useEffect\(\(\) => \{\s*setStrengthOpen\(false\);\s*\}, \[phase, state\.round\]\)/);
+
+    // حوض المزايدة (minBid..13 + تمرير) وحوض اختيار الطرنيب (4 أنواع بصف واحد)
+    expect(src).toContain("getBidGridLayout(width)");
+    expect(src).toContain("getCompactSuitDockMetrics(width)");
+    expect(src).toContain("مرّر (تمرير الدور)");
+    expect(src).toContain("suitButtonSelected");
+    expect(src).toContain("revealedSuit !== suit && styles.buttonDisabled");
+    expect(src).toContain("revealedSuit === suit && styles.suitButtonSelected");
+    expect(src).toContain('["spades", "hearts", "clubs", "diamonds"]');
+
+    // بطاقة كشف الطرنيب المتحرّكة (0.72 -> 1.06 -> 1) مقيّدة بـ animationSpeed
+    expect(src).toContain("function TrumpRevealCard");
+    expect(src).toContain("<TrumpRevealCard");
+    expect(src).toContain("0.72");
+    expect(src).toContain("1.06");
+    expect(src).toContain("animationSpeed");
+    expect(src).toContain("trumpBidKicker");
+    expect(src).toContain("fontSize: 22");
+    expect(src).toContain("trumpRevealText");
+
+    // مروحة الأوراق غير التفاعلية والنصوص النظيفة
+    expect(src).toContain("<CurvedCardHand");
+    expect(src).toContain("interactive={false}");
+    expect(src).not.toContain("اسحب لمراجعة أوراقك");
+    expect(src).not.toContain("اللمّة");
+    expect(src).not.toContain("لممه");
+  });
+
+  it("يربط index.tsx كلًا من Bidding وTrumpSelection بـ BiddingTableStage مع حفظ كل العقود", () => {
+    const src = readFileSync(indexPath, "utf8");
+    const biddingSection = src.slice(src.indexOf("function Bidding()"), src.indexOf("function TrumpSelection()"));
+    const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult("));
+
+    expect(src).toContain('from "@/components/tarneeb/bidding-table-stage"');
+
+    // Bidding
+    expect(biddingSection).toContain("<BiddingTableStage");
+    expect(biddingSection).toContain('phase="bidding"');
+    expect(biddingSection).toContain("MatchLogButton compact");
+    expect(biddingSection).toContain("MatchActions");
+    expect(biddingSection).toContain("getHandStrengths(biddingHand)");
+    expect(biddingSection).toContain("rtc.requestBid");
+    expect(biddingSection).toContain("room.requestBid");
+    expect(biddingSection).toContain("game.submitHumanBid");
+    expect(biddingSection).toContain("أوراقك لهذه الجولة");
+
+    // TrumpSelection
+    expect(trumpSection).toContain("<BiddingTableStage");
+    expect(trumpSection).toContain('phase="trump"');
+    expect(trumpSection).toContain("MatchLogButton compact");
+    expect(trumpSection).toContain("MatchActions");
+    expect(trumpSection).toContain("rtc.requestTrump");
+    expect(trumpSection).toContain("room.requestTrump");
+    expect(trumpSection).toContain("game.selectHumanTrump");
+    expect(trumpSection).toContain("يختار شريكك الطرنيب");
+    expect(trumpSection).toContain("يختار الخصم الطرنيب");
+    expect(trumpSection).toContain("humanIsBidder");
+    expect(trumpSection).toContain("game.pendingTrump");
+    expect(trumpSection).toContain("trumpBidKicker");
+
+    // النمط والنص القديم المُزال
+    expect(src).toContain("trumpBidKicker");
+    expect(src).toContain("fontSize: 22");
+    expect(src).not.toContain("اسحب لمراجعة أوراقك");
+  });
+});
+

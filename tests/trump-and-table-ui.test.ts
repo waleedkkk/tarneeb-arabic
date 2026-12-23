@@ -8,10 +8,14 @@ const source = (filePath: string) => readFileSync(join(root, filePath), "utf8");
 describe("تحسينات واجهة الطرنيب والطاولة", () => {
   it("يعرض أوراق اللاعب داخل شاشة اختيار الطرنيب", () => {
     const content = source("app/(tabs)/index.tsx");
-    const trumpSection = content.slice(content.indexOf("function TrumpSelection"));
-    expect(trumpSection).toContain("CurvedCardHand");
-    expect(trumpSection).toContain("cards={state.players[0].hand}");
+    const stage = source("components/tarneeb/bidding-table-stage.tsx");
+    const trumpSection = content.slice(content.indexOf("function TrumpSelection"), content.indexOf("function RoundResult"));
+    expect(trumpSection).toContain("<BiddingTableStage");
+    expect(trumpSection).toContain("showHand={humanIsBidder}");
     expect(trumpSection).toContain("أوراقك");
+    expect(stage).toContain("CurvedCardHand");
+    expect(stage).toContain("state.players[0]?.hand");
+    expect(stage).toContain("cards={humanHand}");
   });
 
   it("يزيل زر سجل المباراة من شريط الطاولة ويبقيه في شاشتي المزايدة والطرنيب", () => {

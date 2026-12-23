@@ -23,6 +23,8 @@ function layoutHeights(insetsBottom: number, applyBottomEdge: boolean, extraPadd
 
 const indexPath = join(process.cwd(), "app/(tabs)/index.tsx");
 const src = readFileSync(indexPath, "utf8");
+const stagePath = join(process.cwd(), "components/tarneeb/bidding-table-stage.tsx");
+const stageSrc = readFileSync(stagePath, "utf8");
 const settingsPath = join(process.cwd(), "app/(tabs)/settings.tsx");
 const settingsSrc = readFileSync(settingsPath, "utf8");
 const rulesPath = join(process.cwd(), "app/(tabs)/rules.tsx");
@@ -44,8 +46,9 @@ describe("Android SafeArea layout for bidding screens", () => {
   it("شاشات التبويب تستخدم عقد الحافة المشترك بدلاً من الحافة السفلية", () => {
     expect(TAB_SCREEN_SAFE_EDGES).toEqual(["top", "left", "right"]);
     expect(src).toContain("edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}");
-    expect(src).toContain("getTabScreenBottomPadding(insets.bottom, 34)");
     expect(src).toContain("getTabScreenBottomPadding(insets.bottom, 24)");
+    expect(stageSrc).toContain("edges={TAB_SCREEN_SAFE_EDGES}");
+    expect(stageSrc).toContain("getTabScreenBottomPadding(insets.bottom, 10)");
     expect(settingsSrc).toContain("edges={TAB_SCREEN_SAFE_EDGES}");
     expect(settingsSrc).toContain("getTabScreenBottomPadding(insets.bottom, 40)");
     expect(rulesSrc).toContain("edges={TAB_SCREEN_SAFE_EDGES}");
@@ -57,17 +60,20 @@ describe("Android SafeArea layout for bidding screens", () => {
   });
 
   it.each([0, 24, 36])("تحافظ الحاشية السفلية على المسافة المقصودة على inset=%i", (insetBottom) => {
-    expect(getTabScreenBottomPadding(insetBottom, 34)).toBe(insetBottom + 34);
+    expect(getTabScreenBottomPadding(insetBottom, 10)).toBe(insetBottom + 10);
     expect(getTabScreenBottomPadding(insetBottom, 24)).toBe(insetBottom + 24);
     expect(getTabScreenBottomPadding(insetBottom, 40)).toBe(insetBottom + 40);
   });
 
-  it("تربط المزايدة واختيار الطرنيب والنتيجة بارتفاع الحاوية الأصلي وتسمح للمحتوى بالتمدد", () => {
-    expect(src).toContain('<ScrollView style={styles.formScroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 34) }]}>');
-    expect(src).toContain('<ScrollView style={styles.formScroll} contentContainerStyle={[styles.trumpContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>');
+  it("تربط المزايدة واختيار الطرنيب بمسرح الطاولة الموحّد دون تمرير وتبقي النتيجة قابلة للتمدد", () => {
+    expect(stageSrc).toContain("edges={TAB_SCREEN_SAFE_EDGES}");
+    expect(stageSrc).toContain("paddingBottom: getTabScreenBottomPadding(insets.bottom, 10)");
+    expect(stageSrc).toContain("flex: 1");
+    expect(stageSrc).toContain('direction: "ltr"');
+    expect(stageSrc).not.toContain("<ScrollView");
+    expect(src).toContain("<BiddingTableStage");
     expect(src).toContain('<ScrollView style={styles.formScroll} contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}>');
     expect(src).toContain('formScroll: { flex: 1 }');
-    expect(src).toContain('scrollContent: { flexGrow: 1, padding: 10, paddingBottom: 34 }');
     expect(src).toContain('resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", padding: 24 }');
   });
 
