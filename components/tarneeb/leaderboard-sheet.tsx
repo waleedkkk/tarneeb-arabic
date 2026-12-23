@@ -1,0 +1,576 @@
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useGame } from "@/lib/tarneeb/game-context";
+import { fetchDefaultGlobalLeaderboard, type GlobalLeaderboardFetchResult } from "@/lib/tarneeb/leaderboard/client";
+import { buildCouncilLeaderboard, type LeaderboardEntry } from "@/lib/tarneeb/leaderboard/council";
+import { resolveAvatarSource } from "@/lib/tarneeb/personas";
+import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
+import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AvatarFrameRing } from "./avatar-frame-ring";
+
+export interface LeaderboardSheetProps {
+  visible: boolean;
+  onClose: () => void;
+  initialTab?: "council" | "global";
+}
+
+function rankBadgeText(rank: number): string {
+  if (rank === 1) return "🥇";
+  if (rank === 2) return "🥈";
+  if (rank === 3) return "🥉";
+  return `#${rank}`;
+}
+
+export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: LeaderboardSheetProps) {
+  const { state: progression } = useProgression();
+  const { settings } = useGame();
+  const [tab, setTab] = useState<"council" | "global">(initialTab);
+  const [profile, setProfile] = useState<PlayerProfileData | null>(null);
+  const [globalLoading, setGlobalLoading] = useState(false);
+  const [globalData, setGlobalData] = useState<GlobalLeaderboardFetchResult | null>(null);
+
+  const loadGlobal = useCallback(async () => {
+    setGlobalLoading(true);
+    const res = await fetchDefaultGlobalLeaderboard(25);
+    setGlobalData(res);
+    setGlobalLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    setTab(initialTab);
+    void loadPlayerProfile().then(setProfile).catch(() => undefined);
+    void loadGlobal();
+  }, [visible, initialTab, loadGlobal]);
+
+  const council = useMemo(
+    () =>
+      buildCouncilLeaderboard({
+        displayName: profile?.name ?? "أنت",
+        avatarKey: profile?.avatarKey ?? "male",
+        avatarFrame: settings.avatarFrame ?? progression.avatarFrame ?? null,
+        totalXp: progression.totalXp,
+        streak: progression.streak,
+      }),
+    [profile, settings.avatarFrame, progression.avatarFrame, progression.totalXp, progression.streak],
+  );
+
+  const activeEntries = tab === "council" ? council.entries : (globalData?.entries ?? []);
+
+  return (
+    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="إغلاق لوحة المتصدرين"
+          style={styles.backdrop}
+          onPress={onClose}
+        />
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+          <View style={styles.header}>
+            <View style={styles.headerTitles}>
+              <Text style={styles.title}>🏅 لوحة المتصدرين</Text>
+              <Text style={styles.subtitle}>
+                تسلّق ترتيب المجلس أو نافس لاعبي طرنيب عالميًا بنقاط الخبرة (XP)
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="إغلاق"
+              hitSlop={TOUCH_SLOP}
+              onPress={onClose}
+              style={styles.closeButton}
+            >
+              <Text style={styles.closeText}>×</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.tabRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="ترتيب المجلس المحلي"
+              onPress={() => setTab("council")}
+              style={[styles.tabButton, tab === "council" && styles.tabButtonActive]}
+            >
+              <Text style={[styles.tabText, tab === "council" && styles.tabTextActive]}>
+                ترتيب المجلس
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="المتصدرون عالميًا"
+              onPress={() => setTab("global")}
+              style={[styles.tabButton, tab === "global" && styles.tabButtonActive]}
+            >
+              <Text style={[styles.tabText, tab === "global" && styles.tabTextActive]}>
+                المتصدرون عالميًا
+              </Text>
+            </Pressable>
+          </View>
+
+          {tab === "council" && (
+            <View style={styles.selfBanner}>
+              <View style={styles.selfBannerMeta}>
+                <Text style={styles.selfBannerTitle}>
+                  مركزك في المجلس: #{council.selfEntry.rank} من {council.entries.length}
+                </Text>
+                <Text style={styles.selfBannerHint}>
+                  {council.nextRival
+                    ? `تبقّى ${council.xpToNextRival} XP لتجاوز ${council.nextRival.displayName} (المركز #${council.nextRival.rank})`
+                    : "🏆 أنت في صدارة المجلس!"}
+                </Text>
+              </View>
+              <Text style={styles.selfBannerXp}>{council.selfEntry.totalXp} XP</Text>
+            </View>
+          )}
+
+          {tab === "global" && (
+            <View style={styles.globalTopBar}>
+              <Text style={styles.globalStatusText}>
+                {globalLoading
+                  ? "جارٍ تحديث الترتيب العالمي…"
+                  : globalData?.available
+                    ? globalData.myEntry
+                      ? `ترتيبك العالمي: #${globalData.myEntry.rank} · ${globalData.myEntry.totalXp} XP`
+                      : `أفضل ${globalData.entries.length} لاعبًا مسجلًا حسب XP`
+                    : "الترتيب العالمي يتطلب اتصال السيرفر وقاعدة البيانات"}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="تحديث المتصدرين عالميًا"
+                disabled={globalLoading}
+                onPress={() => void loadGlobal()}
+                style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.refreshText}>↻ تحديث</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {tab === "global" && globalLoading ? (
+            <View style={styles.loadingWrap}>
+              <ActivityIndicator color={APP_COLORS.gold} size="large" />
+              <Text style={styles.loadingText}>نحمّل لوحة المتصدرين العالمية…</Text>
+            </View>
+          ) : tab === "global" && (!globalData?.available || activeEntries.length === 0) ? (
+            <View style={styles.emptyGlobal}>
+              <Text style={styles.emptyGlobalIcon}>🌐</Text>
+              <Text style={styles.emptyGlobalTitle}>
+                {globalData?.available ? "لا يوجد لاعبون مسجلون في اللوحة بعد" : "الترتيب العالمي غير متاح حاليًا"}
+              </Text>
+              <Text style={styles.emptyGlobalText}>
+                {globalData?.available
+                  ? "سجّل دخولك من تبويب «حسابي» وازد نقاط خبرتك لتكون أول المتصدرين عالميًا!"
+                  : "يمكنك متابعة التنافس فورًا في «ترتيب المجلس» دون إنترنت، ثم التحديث لاحقًا."}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="الانتقال إلى ترتيب المجلس"
+                onPress={() => setTab("council")}
+                style={({ pressed }) => [styles.switchCouncilButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.switchCouncilText}>عرض ترتيب المجلس</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.listContent}>
+              {activeEntries.map((entry) => (
+                <LeaderboardRow key={entry.id} entry={entry} />
+              ))}
+            </ScrollView>
+          )}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="إغلاق لوحة المتصدرين"
+            onPress={onClose}
+            style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.doneText}>العودة</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
+  const avatarSource = resolveAvatarSource({ avatarKey: entry.avatarKey });
+  const isTop3 = entry.rank <= 3;
+
+  return (
+    <View style={[styles.row, entry.isSelf && styles.rowSelf, isTop3 && styles.rowTop]}>
+      <View style={styles.rankCol}>
+        <Text style={[styles.rankText, isTop3 && styles.rankTextMedal]}>
+          {rankBadgeText(entry.rank)}
+        </Text>
+      </View>
+
+      <AvatarFrameRing frame={entry.avatarFrame} style={styles.avatarRing}>
+        {avatarSource ? (
+          <Image source={avatarSource} style={styles.avatar} resizeMode="cover" />
+        ) : (
+          <View style={styles.avatarFallback}>
+            <Text style={styles.avatarFallbackText}>{entry.displayName.slice(0, 1)}</Text>
+          </View>
+        )}
+      </AvatarFrameRing>
+
+      <View style={styles.nameCol}>
+        <Text style={[styles.nameText, entry.isSelf && styles.nameTextSelf]} numberOfLines={1}>
+          {entry.displayName} {entry.isSelf ? "(أنت)" : ""}
+        </Text>
+        <Text style={styles.metaText} numberOfLines={1}>
+          المستوى {entry.level}
+          {entry.subtitle ? ` · ${entry.subtitle}` : ""}
+          {entry.streak > 0 ? ` · 🔥 ${entry.streak}` : ""}
+        </Text>
+      </View>
+
+      <View style={styles.xpCol}>
+        <Text style={styles.xpValue}>{entry.totalXp}</Text>
+        <Text style={styles.xpUnit}>XP</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    padding: 12,
+    direction: "ltr",
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(3,20,14,0.82)",
+  },
+  sheet: {
+    width: "100%",
+    maxWidth: 520,
+    maxHeight: "88%",
+    alignSelf: "center",
+    backgroundColor: "#0D2F24",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.45)",
+    padding: 16,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,248,231,0.28)",
+    alignSelf: "center",
+    marginBottom: 10,
+  },
+  header: {
+    flexDirection: arabicRow(),
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 10,
+  },
+  headerTitles: {
+    flex: 1,
+    alignItems: "stretch",
+  },
+  title: {
+    color: APP_COLORS.goldPale,
+    fontSize: 20,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  subtitle: {
+    color: APP_COLORS.mint,
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: 2,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,248,231,0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeText: {
+    color: APP_COLORS.cream,
+    fontSize: 22,
+    lineHeight: 24,
+    fontWeight: "700",
+  },
+  tabRow: {
+    flexDirection: arabicRow(),
+    gap: 8,
+    marginBottom: 10,
+  },
+  tabButton: {
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 11,
+    backgroundColor: "rgba(255,248,231,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabButtonActive: {
+    backgroundColor: "rgba(227,179,65,0.2)",
+    borderColor: APP_COLORS.gold,
+  },
+  tabText: {
+    color: APP_COLORS.mintPale,
+    fontSize: 12,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  tabTextActive: {
+    color: APP_COLORS.goldPale,
+    fontWeight: "900",
+  },
+  selfBanner: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    borderRadius: 14,
+    padding: 11,
+    marginBottom: 10,
+    backgroundColor: "rgba(227,179,65,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.48)",
+  },
+  selfBannerMeta: {
+    flex: 1,
+    alignItems: "stretch",
+  },
+  selfBannerTitle: {
+    color: APP_COLORS.goldPale,
+    fontSize: 13,
+    fontWeight: "900",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  selfBannerHint: {
+    color: APP_COLORS.cream,
+    fontSize: 11,
+    marginTop: 2,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  selfBannerXp: {
+    color: APP_COLORS.night,
+    backgroundColor: APP_COLORS.gold,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  globalTopBar: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 10,
+  },
+  globalStatusText: {
+    flex: 1,
+    color: APP_COLORS.mintPale,
+    fontSize: 11,
+    fontWeight: "800",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  refreshButton: {
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: "rgba(255,248,231,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.4)",
+  },
+  refreshText: {
+    color: APP_COLORS.goldPale,
+    fontSize: 11,
+    fontWeight: "900",
+    writingDirection: "rtl",
+  },
+  loadingWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 36,
+    gap: 10,
+  },
+  loadingText: {
+    color: APP_COLORS.mint,
+    fontSize: 13,
+    writingDirection: "rtl",
+  },
+  emptyGlobal: {
+    alignItems: "center",
+    paddingVertical: 24,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,248,231,0.05)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.14)",
+    gap: 8,
+  },
+  emptyGlobalIcon: {
+    fontSize: 30,
+  },
+  emptyGlobalTitle: {
+    color: APP_COLORS.cream,
+    fontSize: 15,
+    fontWeight: "900",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  emptyGlobalText: {
+    color: APP_COLORS.mint,
+    fontSize: 12,
+    lineHeight: 19,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  switchCouncilButton: {
+    marginTop: 4,
+    minHeight: 38,
+    paddingHorizontal: 16,
+    borderRadius: 11,
+    backgroundColor: APP_COLORS.gold,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  switchCouncilText: {
+    color: APP_COLORS.night,
+    fontSize: 12,
+    fontWeight: "900",
+    writingDirection: "rtl",
+  },
+  listContent: {
+    gap: 8,
+    paddingBottom: 8,
+  },
+  row: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 10,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    backgroundColor: "rgba(255,248,231,0.05)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.12)",
+  },
+  rowTop: {
+    backgroundColor: "rgba(227,179,65,0.08)",
+    borderColor: "rgba(227,179,65,0.28)",
+  },
+  rowSelf: {
+    backgroundColor: "rgba(16,185,129,0.16)",
+    borderColor: "#34D399",
+    borderWidth: 1.5,
+  },
+  rankCol: {
+    width: 30,
+    alignItems: "center",
+  },
+  rankText: {
+    color: APP_COLORS.mintPale,
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  rankTextMedal: {
+    fontSize: 18,
+  },
+  avatarRing: {
+    padding: 2,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: "transparent",
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
+  avatarFallback: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: APP_COLORS.pine,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarFallbackText: {
+    color: APP_COLORS.goldPale,
+    fontSize: 15,
+    fontWeight: "900",
+  },
+  nameCol: {
+    flex: 1,
+    alignItems: "stretch",
+  },
+  nameText: {
+    color: APP_COLORS.cream,
+    fontSize: 13,
+    fontWeight: "900",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  nameTextSelf: {
+    color: "#6EE7B7",
+  },
+  metaText: {
+    color: APP_COLORS.mint,
+    fontSize: 10,
+    marginTop: 2,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  xpCol: {
+    alignItems: "center",
+    minWidth: 52,
+  },
+  xpValue: {
+    color: APP_COLORS.goldPale,
+    fontSize: 14,
+    fontWeight: "900",
+  },
+  xpUnit: {
+    color: APP_COLORS.mint,
+    fontSize: 9,
+    fontWeight: "800",
+  },
+  doneButton: {
+    minHeight: 42,
+    borderRadius: 13,
+    backgroundColor: "rgba(255,248,231,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 10,
+  },
+  doneText: {
+    color: APP_COLORS.cream,
+    fontSize: 14,
+    fontWeight: "900",
+    writingDirection: "rtl",
+  },
+  pressed: {
+    opacity: 0.78,
+  },
+});

@@ -8,6 +8,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { SectionCard } from "@/components/ui/section-card";
 import { ProgressionSection } from "@/components/tarneeb/progression-section";
+import { LeaderboardCard } from "@/components/tarneeb/leaderboard-card";
+import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { clearStoredStats, loadStoredStats } from "@/lib/tarneeb/storage";
 import { summarizeRoundRecords } from "@/lib/tarneeb/stats";
 import type { RoundRecord } from "@/lib/tarneeb/types";
@@ -19,6 +21,7 @@ function formatDate(timestamp: number) {
 export default function StatsScreen() {
   const [records, setRecords] = useState<RoundRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [leaderboardVisible, setLeaderboardVisible] = useState(false);
   const loadStats = useCallback(async () => {
     setLoading(true);
     setRecords(await loadStoredStats());
@@ -41,6 +44,7 @@ export default function StatsScreen() {
         <Text style={styles.title}>إحصاءاتك</Text>
         <Text style={styles.subtitle}>تقدّمك وملخص جولاتك على هذا الجهاز.</Text>
         <ProgressionSection />
+        <LeaderboardCard onOpen={() => setLeaderboardVisible(true)} />
         <View style={styles.metricGrid}>
           <Metric label="الجولات" value={String(summary.totalRounds)} />
           <Metric label="نجاح طلباتك" value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`} detail={summary.ownContractAttempts === 0 ? "لم تطلب بعد" : `${summary.ownContractsMade} من ${summary.ownContractAttempts}`} />
@@ -52,6 +56,7 @@ export default function StatsScreen() {
       renderItem={({ item, index }) => <RoundHistoryCard record={item} index={index} />}
       ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>{loading ? "جارٍ تحميل الإحصاءات…" : "لا توجد جولات محفوظة بعد"}</Text><Text style={styles.emptyText}>{loading ? "" : "أكمل جولة لعب فردي لتظهر نتيجة الطلب واللطوش والنقاط هنا."}</Text></View>}
     />
+    <LeaderboardSheet visible={leaderboardVisible} onClose={() => setLeaderboardVisible(false)} />
   </SafeAreaView>;
 }
 

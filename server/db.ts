@@ -1,6 +1,13 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { customPartners, InsertCustomPartner, InsertPlayerProfile, InsertPlayerProgress, InsertUser, playerProfiles, playerProgress, users } from "../drizzle/schema";
+import {
+  extractPublicProgressMeta,
+  sanitizePublicDisplayName,
+  type GlobalLeaderboardResponse,
+  type LeaderboardEntry,
+} from "../lib/tarneeb/leaderboard/council";
+import { levelFromXp } from "../lib/tarneeb/progression/xp";
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -146,6 +153,100 @@ export async function upsertPlayerProgress(progress: InsertPlayerProgress, dbOve
   } catch (error) {
     console.error("[Database] Failed to upsert player progress:", error);
     throw error;
+  }
+}
+
+export async function getGlobalLeaderboard(
+  limit = 25,
+  currentUserId?: number | null,
+  dbOverride?: DbClient,
+): Promise<GlobalLeaderboardResponse> {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot get leaderboard: database not available");
+    return { available: false, entries: [], myEntry: null };
+  }
+
+  const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
+  try {
+    const rows = await db
+      .select({
+        userId: playerProgress.userId,
+        totalXp: playerProgress.totalXp,
+        data: playerProgress.data,
+        profileName: playerProfiles.name,
+        avatarKey: playerProfiles.avatarKey,
+        userName: users.name,
+      })
+      .from(playerProgress)
+      .leftJoin(playerProfiles, eq(playerProgress.userId, playerProfiles.userId))
+      .leftJoin(users, eq(playerProgress.userId, users.id))
+      .orderBy(desc(playerProgress.totalXp), asc(playerProgress.updatedAt))
+      .limit(safeLimit);
+
+    const entries: LeaderboardEntry[] = rows.map((row, idx) => {
+      const meta = extractPublicProgressMeta(row.data);
+      const totalXp = Math.max(0, Number(row.totalXp) || 0);
+      return {
+        id: `u:${idx + 1}`,
+        rank: idx + 1,
+        displayName: sanitizePublicDisplayName(row.profileName, row.userName),
+        avatarKey: row.avatarKey && row.avatarKey.length <= 60 ? row.avatarKey : "male",
+        avatarFrame: meta.avatarFrame,
+        totalXp,
+        level: levelFromXp(totalXp).level,
+        streak: meta.streak,
+        isSelf: currentUserId !== undefined && currentUserId !== null && row.userId === currentUserId,
+        isAi: false,
+      };
+    });
+
+    let myEntry: LeaderboardEntry | null = entries.find((e) => e.isSelf) ?? null;
+
+    if (!myEntry && currentUserId !== undefined && currentUserId !== null) {
+      const mine = await db
+        .select({
+          userId: playerProgress.userId,
+          totalXp: playerProgress.totalXp,
+          data: playerProgress.data,
+          profileName: playerProfiles.name,
+          avatarKey: playerProfiles.avatarKey,
+          userName: users.name,
+        })
+        .from(playerProgress)
+        .leftJoin(playerProfiles, eq(playerProgress.userId, playerProfiles.userId))
+        .leftJoin(users, eq(playerProgress.userId, users.id))
+        .where(eq(playerProgress.userId, currentUserId))
+        .limit(1);
+
+      if (mine.length > 0) {
+        const row = mine[0];
+        const totalXp = Math.max(0, Number(row.totalXp) || 0);
+        const higher = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(playerProgress)
+          .where(gt(playerProgress.totalXp, totalXp));
+        const rank = Number(higher[0]?.count ?? 0) + 1;
+        const meta = extractPublicProgressMeta(row.data);
+        myEntry = {
+          id: `u:self`,
+          rank,
+          displayName: sanitizePublicDisplayName(row.profileName, row.userName),
+          avatarKey: row.avatarKey && row.avatarKey.length <= 60 ? row.avatarKey : "male",
+          avatarFrame: meta.avatarFrame,
+          totalXp,
+          level: levelFromXp(totalXp).level,
+          streak: meta.streak,
+          isSelf: true,
+          isAi: false,
+        };
+      }
+    }
+
+    return { available: true, entries, myEntry };
+  } catch (error) {
+    console.warn("[Database] Failed to query global leaderboard:", error);
+    return { available: false, entries: [], myEntry: null };
   }
 }
 

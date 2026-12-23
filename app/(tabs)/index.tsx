@@ -26,9 +26,12 @@ import { ProgressionCard } from "@/components/tarneeb/progression-card";
 import { ChallengesSheet } from "@/components/tarneeb/challenges-sheet";
 import { CampaignSheet } from "@/components/tarneeb/campaign-sheet";
 import { DailyPuzzleSheet } from "@/components/tarneeb/daily-puzzle-sheet";
+import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
+import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
+import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 
 const SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
@@ -181,9 +184,22 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
   const router = useRouter();
   const { summary: campaignSummary } = useCampaign();
   const { dailyPuzzle, summary: puzzleSummary } = usePuzzles();
+  const { state: progressionState } = useProgression();
   const { height } = useWindowDimensions();
   const [challengesVisible, setChallengesVisible] = useState(false);
   const [puzzleVisible, setPuzzleVisible] = useState(false);
+  const [leaderboardVisible, setLeaderboardVisible] = useState(false);
+  const councilRank = useMemo(
+    () =>
+      buildCouncilLeaderboard({
+        displayName: "أنت",
+        avatarKey: "male",
+        avatarFrame: progressionState.avatarFrame,
+        totalXp: progressionState.totalXp,
+        streak: progressionState.streak,
+      }).selfEntry.rank,
+    [progressionState.avatarFrame, progressionState.totalXp, progressionState.streak],
+  );
   const logoSize = Math.min(220, Math.max(164, Math.round(height * 0.275)));
   return (
     <>
@@ -195,6 +211,16 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
           <View style={styles.homeUtilityRow}>
             <Text style={styles.homeEyebrow}>مجلس طرنيب</Text>
             <View style={styles.homeUtilityActions}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`فتح لوحة المتصدرين، مركزك رقم ${councilRank}`}
+                activeOpacity={0.82}
+                onPress={() => setLeaderboardVisible(true)}
+                style={[styles.homeUtilityButton, styles.homeRankButton]}
+              >
+                <Text style={styles.homeUtilityIcon}>🏅</Text>
+                <Text style={styles.homeUtilityText}>#{councilRank}</Text>
+              </TouchableOpacity>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel="فتح حسابي" activeOpacity={0.82} onPress={() => router.push("/(tabs)/account")} style={styles.homeUtilityButton}>
                 <Text style={styles.homeUtilityIcon}>◉</Text>
                 <Text style={styles.homeUtilityText}>حسابي</Text>
@@ -277,6 +303,7 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
     </SafeAreaView>
     <ChallengesSheet visible={challengesVisible} onClose={() => setChallengesVisible(false)} />
     <DailyPuzzleSheet visible={puzzleVisible} onClose={() => setPuzzleVisible(false)} />
+    <LeaderboardSheet visible={leaderboardVisible} onClose={() => setLeaderboardVisible(false)} />
     </>
   );
 }
@@ -760,6 +787,7 @@ const styles = StyleSheet.create({
   homeEyebrow: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
   homeUtilityActions: { flexDirection: arabicRow(), gap: 7 },
   homeUtilityButton: { minHeight: 36, flexDirection: arabicRow(), alignItems: "center", gap: 5, paddingHorizontal: 9, borderRadius: 11, backgroundColor: "rgba(255,248,231,0.07)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)" },
+  homeRankButton: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.45)" },
   homeUtilityIcon: { color: APP_COLORS.gold, fontSize: 13, fontWeight: "900" },
   homeUtilityText: { color: APP_COLORS.mintPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
   homeMiddle: { width: "100%", alignItems: "center", gap: 10 },
