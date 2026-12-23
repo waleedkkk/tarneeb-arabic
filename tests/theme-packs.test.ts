@@ -93,4 +93,18 @@ describe("حزم الثيم الموحّدة", () => {
     const tableSource = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
     expect(tableSource).toContain("resolveCardFace(pack, cardFaceColor)");
   });
+
+  it("لون العاجي في كل حزمة يختلف بصريًا بوضوح عن الأبيض الناصع (#FFFFFF)", () => {
+    for (const pack of Object.values(THEME_PACKS)) {
+      const hex = pack.cardFace.bg.replace("#", "");
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      const distanceFromWhite = Math.hypot(255 - r, 255 - g, 255 - b);
+      expect(distanceFromWhite, `${pack.id} (${pack.cardFace.bg}) must differ clearly from #FFFFFF`).toBeGreaterThanOrEqual(55);
+      // دافئ عاجي (الأحمر >= الأخضر > الأزرق)
+      expect(r, `${pack.id} r >= g`).toBeGreaterThanOrEqual(g);
+      expect(g, `${pack.id} g > b`).toBeGreaterThan(b);
+    }
+  });
 });
