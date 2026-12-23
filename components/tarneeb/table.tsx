@@ -1190,7 +1190,7 @@ const styles = StyleSheet.create({
   haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8 },
   turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12 },
   trickWinnerRing: { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.95, shadowRadius: 14 },
-  avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream, zIndex: 10, elevation: 4 },
+  avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream, zIndex: 10 },
   avatarActive: { borderColor: APP_COLORS.cream, borderWidth: 2.5 },
   avatarPressed: { opacity: 0.76, transform: [{ scale: 0.92 }] },
   avatarImage: { width: "100%", height: "100%" },

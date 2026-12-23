@@ -242,14 +242,14 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
     expect(haloRingStyle).not.toContain("elevation:");
     expect(turnAuraRingStyle).not.toContain("elevation:");
     expect(trickWinnerRingStyle).not.toContain("elevation:");
+    expect(avatarStyle).not.toContain("elevation:");
 
-    const avatarElevation = Number(avatarStyle.match(/elevation:\s*(\d+)/)?.[1]);
+    const avatarZIndex = Number(avatarStyle.match(/zIndex:\s*(\d+)/)?.[1]);
+    const badgeZIndex = Number(sideAvatarBadgeStyle.match(/zIndex:\s*(\d+)/)?.[1]);
     const badgeElevation = Number(sideAvatarBadgeStyle.match(/elevation:\s*(\d+)/)?.[1]);
-    expect(avatarElevation).toBeGreaterThan(0);
-    expect(badgeElevation).toBeGreaterThan(avatarElevation);
+    expect(avatarZIndex).toBeGreaterThan(0);
+    expect(badgeZIndex).toBeGreaterThan(avatarZIndex);
+    expect(badgeElevation).toBeGreaterThan(0);
     expect(playerSeatSrc).toMatch(/pointerEvents="none"[\s\S]*?styles\.sideAvatarBadge/);
   });
 });
-
-
-
