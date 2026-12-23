@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Deterministic pure-Python DSP generator for Tarneeb Arabic Majlis audio assets.
 
-Synthesizes 9 interactive SFX plus an optional seamless majlis ambience loop
-using Karplus-Strong plucked strings (oud/qanun with double-course detuning and
-Arabic Hijaz/Bayati intervals), filtered noise + wooden body resonances for
-card/pass foley, gentle anti-click envelopes, peak normalization (-1 dBFS),
-and FFmpeg MP3 encoding within strict size budgets.
+Synthesizes 11 interactive SFX (including lively contract win/loss effects) plus
+an optional seamless majlis ambience loop using Karplus-Strong plucked strings
+(oud/qanun with double-course detuning and Arabic Hijaz/Bayati/Kurd intervals),
+filtered noise + wooden body resonances for card/pass/riq foley, gentle
+anti-click envelopes, peak normalization (-1 dBFS), and FFmpeg MP3 encoding
+within strict size budgets.
 """
 
 from __future__ import annotations
@@ -367,6 +368,94 @@ def daf_tek(duration_sec: float, rng: random.Random, amp: float = 1.0) -> list[f
     return apply_fade(out, fade_in_ms=1.5, fade_out_ms=20.0)
 
 
+def riq_shimmer(duration_sec: float, rng: random.Random, amp: float = 1.0) -> list[float]:
+    """Lively Arabic riq tambourine zill shake and crisp rim accent."""
+    n = int(round(duration_sec * SR))
+    noise = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+    zill_low = biquad_bandpass(noise, 2400.0, 1.8)
+    zill_mid = biquad_bandpass(noise, 5600.0, 2.2)
+    zill_hi = biquad_bandpass(noise, 8400.0, 2.5)
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        flutter = 0.72 + 0.28 * math.sin(2.0 * math.pi * 29.0 * t)
+        env = (1.0 - math.exp(-t / 0.004)) * math.exp(-t / 0.095)
+        frame = math.sin(2.0 * math.pi * 480.0 * t) * math.exp(-t / 0.024) * 0.20
+        out[i] = (
+            (
+                zill_low[i] * 0.36 * math.exp(-t / 0.055)
+                + zill_mid[i] * 0.56 * math.exp(-t / 0.095)
+                + zill_hi[i] * 0.40 * math.exp(-t / 0.080)
+            )
+            * flutter
+            * env
+            + frame
+        ) * amp
+    return apply_fade(out, fade_in_ms=1.5, fade_out_ms=25.0)
+
+
+def wood_crack_snap(duration_sec: float, rng: random.Random, amp: float = 1.0) -> list[float]:
+    """Organic double-transient wooden snap evoking a broken contract without harsh glass screech."""
+    n = int(round(duration_sec * SR))
+    noise = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+    click_lo = biquad_bandpass(noise, 1400.0, 2.4)
+    click_hi = biquad_bandpass(noise, 2900.0, 2.0)
+    out = [0.0] * n
+    phase = 0.0
+    for i in range(n):
+        t = i / SR
+        # Short falling woody body resonance (190 Hz -> 95 Hz).
+        freq = 95.0 + 95.0 * math.exp(-t / 0.036)
+        phase += 2.0 * math.pi * freq / SR
+        body = (
+            0.52 * math.sin(phase) * math.exp(-t / 0.058)
+            + 0.22 * math.sin(2.0 * math.pi * 340.0 * t) * math.exp(-t / 0.024)
+        )
+        crack = 0.0
+        for onset, scale in ((0.006, 1.0), (0.032, 0.72)):
+            dt = t - onset
+            if dt >= 0.0:
+                crack += (
+                    click_lo[i] * math.exp(-dt / 0.011) * 0.78
+                    + click_hi[i] * math.exp(-dt / 0.007) * 0.62
+                ) * scale
+        out[i] = (body + crack) * amp
+    return apply_fade(out, fade_in_ms=1.5, fade_out_ms=22.0)
+
+
+def oud_pitch_drop(
+    start_hz: float,
+    end_hz: float,
+    duration_sec: float,
+    rng: random.Random,
+    amp: float = 1.0,
+) -> list[float]:
+    """Expressive warm plucked-string glissando gliding downward from start_hz to end_hz."""
+    n = int(round(duration_sec * SR))
+    noise = biquad_lowpass([rng.uniform(-1.0, 1.0) for _ in range(n)], 2200.0, 0.8)
+    raw = [0.0] * n
+    phase = 0.0
+    for i in range(n):
+        t = i / SR
+        u = min(1.0, t / max(0.05, duration_sec * 0.82))
+        smooth = 0.5 - 0.5 * math.cos(math.pi * u)
+        freq = start_hz * ((end_hz / start_hz) ** smooth)
+        phase += 2.0 * math.pi * freq / SR
+        env = math.exp(-t / (duration_sec * 0.52))
+        tone = (
+            0.66 * math.sin(phase)
+            + 0.36 * math.sin(2.0 * phase + 0.15) * math.exp(-t / 0.28)
+            + 0.20 * math.sin(3.0 * phase + 0.30) * math.exp(-t / 0.18)
+            + 0.10 * math.sin(4.0 * phase) * math.exp(-t / 0.11)
+        ) * env
+        pluck = noise[i] * math.exp(-t / 0.014) * 0.65
+        raw[i] = tone + pluck
+    body1 = biquad_bandpass(raw, 240.0, 2.2)
+    body2 = biquad_bandpass(raw, 520.0, 2.4)
+    out = [(0.68 * raw[i] + 0.30 * body1[i] + 0.24 * body2[i]) * amp for i in range(n)]
+    return apply_fade(out, fade_in_ms=3.0, fade_out_ms=45.0)
+
+
 def card_snap_foley(duration_sec: float, rng: random.Random, heavy: bool = False) -> list[float]:
     """Cardstock snap + felt-and-wood table thump."""
     n = int(round(duration_sec * SR))
@@ -714,6 +803,76 @@ def build_majlis_ambience() -> list[float]:
     return normalize_peak(looped, target_peak=TARGET_PEAK)
 
 
+def build_contract_success() -> list[float]:
+    """Lively Royal Majlis victory flourish for making a contract or breaking an opponent's."""
+    rng = random.Random(1111)
+    dur = 1.18
+    n = int(round(dur * SR))
+    buf = [0.0] * n
+
+    # Festive opening percussion & second celebratory accent at 0.42s.
+    mix_into(buf, daf_dum(0.36, rng, amp=0.48), 0.006)
+    mix_into(buf, riq_shimmer(0.32, rng, amp=0.38), 0.012)
+    mix_into(buf, daf_tek(0.20, rng, amp=0.28), 0.18)
+    mix_into(buf, daf_dum(0.46, rng, amp=0.50), 0.42)
+    mix_into(buf, riq_shimmer(0.42, rng, amp=0.42), 0.43)
+
+    # Brisk rising Arabic Hijaz/major celebratory run on D (D4 -> F#4 -> A4 -> B4).
+    mix_into(buf, oud_note(146.83, 0.95, rng, decay=0.9968, amp=0.36), 0.008)    # D3 warmth
+    mix_into(buf, oud_note(293.66, 0.55, rng, decay=0.9958, amp=0.58), 0.008)    # D4
+    mix_into(buf, qanun_note(369.99, 0.50, rng, decay=0.9962, amp=0.54), 0.10)   # F#4
+    mix_into(buf, qanun_note(440.00, 0.54, rng, decay=0.9965, amp=0.58), 0.20)   # A4
+    mix_into(buf, qanun_note(493.88, 0.48, rng, decay=0.9964, amp=0.52), 0.31)   # B4
+
+    # Radiant rolled chord bloom + golden chimes at 0.42s.
+    mix_into(buf, oud_note(293.66, 0.72, rng, decay=0.9966, amp=0.40), 0.42)     # D4
+    mix_into(buf, qanun_note(369.99, 0.70, rng, decay=0.9966, amp=0.36), 0.43)   # F#4
+    mix_into(buf, qanun_note(440.00, 0.70, rng, decay=0.9968, amp=0.38), 0.44)   # A4
+    mix_into(buf, qanun_note(587.33, 0.72, rng, decay=0.9972, amp=0.64), 0.44)   # D5
+    mix_into(buf, qanun_note(739.99, 0.68, rng, decay=0.9970, amp=0.44), 0.46)   # F#5
+    mix_into(buf, bell_chime(587.33, 0.72, amp=0.20, tau_sec=0.30), 0.42)        # D5
+    mix_into(buf, bell_chime(880.00, 0.68, amp=0.14, tau_sec=0.27), 0.445)       # A5
+    mix_into(buf, bell_chime(1174.66, 0.64, amp=0.09, tau_sec=0.24), 0.47)       # D6
+
+    buf = buf[:n]
+    buf = apply_room_reverb(buf, wet=0.24)
+    buf = soft_clip(buf, 1.18)
+    return normalize_peak(buf, fade_in_ms=4.0, fade_out_ms=110.0)
+
+
+def build_contract_failure() -> list[float]:
+    """Dramatic, punchy Arabic Kurd/Hijaz sting for a broken contract."""
+    rng = random.Random(1212)
+    dur = 1.06
+    n = int(round(dur * SR))
+    buf = [0.0] * n
+
+    # Crisp woody crack + dark daf punches (distinct from gentle trick-loss).
+    mix_into(buf, wood_crack_snap(0.28, rng, amp=0.72), 0.006)
+    mix_into(buf, daf_dum(0.42, rng, amp=0.48), 0.010)
+    mix_into(buf, daf_dum(0.45, rng, amp=0.34), 0.44)
+
+    # Bold descending Kurd/Hijaz riff with strong phone-speaker mid-range energy.
+    mix_into(buf, qanun_note(466.16, 0.42, rng, decay=0.9958, amp=0.54), 0.025)  # Bb4
+    mix_into(buf, oud_note(349.23, 0.46, rng, decay=0.9956, amp=0.54), 0.025)    # F4
+    mix_into(buf, bell_chime(311.13, 0.36, amp=0.12, tau_sec=0.14), 0.03)        # Eb4 muted ring
+
+    mix_into(buf, oud_note(311.13, 0.48, rng, decay=0.9956, amp=0.58), 0.17)     # Eb4
+    mix_into(buf, qanun_note(392.00, 0.42, rng, decay=0.9956, amp=0.44), 0.17)   # G4
+
+    mix_into(buf, oud_note(293.66, 0.56, rng, decay=0.9958, amp=0.56), 0.32)     # D4
+    mix_into(buf, oud_note(233.08, 0.56, rng, decay=0.9958, amp=0.38), 0.32)     # Bb3
+
+    # Signature expressive downward oud glissando (Eb4 -> A3) over D3 anchor.
+    mix_into(buf, oud_pitch_drop(311.13, 220.00, 0.56, rng, amp=0.62), 0.44)
+    mix_into(buf, oud_note(146.83, 0.62, rng, decay=0.9966, amp=0.42), 0.44)     # D3
+
+    buf = buf[:n]
+    buf = apply_room_reverb(buf, wet=0.22)
+    buf = soft_clip(buf, 1.15)
+    return normalize_peak(buf, fade_in_ms=4.0, fade_out_ms=115.0)
+
+
 # ---------------------------------------------------------------------------
 # Encoding & CLI
 # ---------------------------------------------------------------------------
@@ -767,6 +926,8 @@ ASSETS = [
     ("match-victory.mp3", build_match_victory, "96k", 44100, 45 * 1024),
     ("match-defeat.mp3", build_match_defeat, "80k", 44100, 32 * 1024),
     ("level-up.mp3", build_level_up, "80k", 44100, 25 * 1024),
+    ("contract-success-glass.mp3", build_contract_success, "80k", 44100, 24 * 1024),
+    ("contract-failure-glass.mp3", build_contract_failure, "80k", 44100, 22 * 1024),
     ("majlis-ambience.mp3", build_majlis_ambience, "48k", 32000, 180 * 1024),
 ]
 
