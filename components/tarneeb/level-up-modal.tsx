@@ -8,7 +8,8 @@ import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useEffect, useRef } from "react";
 import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
+import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
 export function LevelUpModal() {
   const { celebration, dismissCelebration } = useProgression();
@@ -69,7 +70,16 @@ export function LevelUpModal() {
           triggerKey={celebrationKey ?? undefined}
         />
         <View style={[WEB_MODAL_SHEET_FRAME, styles.card]}>
-          <Text style={styles.icon}>{celebration.leveledUpTo ? "🎉" : "⭐"}</Text>
+          {VICTORY_CREST_ASSET ? (
+            <Image
+              source={VICTORY_CREST_ASSET}
+              resizeMode="contain"
+              style={styles.crestIcon}
+              accessible={false}
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+            />
+          ) : null}
           <Text style={styles.title}>{heading}</Text>
 
           <View style={styles.list}>
@@ -128,8 +138,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     direction: "ltr",
   },
-  icon: {
-    fontSize: 40,
+  crestIcon: {
+    width: 78,
+    height: 78,
     marginBottom: 8,
   },
   title: {

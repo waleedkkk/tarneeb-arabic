@@ -13,6 +13,7 @@ import Animated, {
 
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { CurvedCardHand } from "@/components/tarneeb/card-fan";
+import { TableFeltSurface } from "@/components/tarneeb/table-felt-surface";
 import {
   getCompactSuitDockMetrics,
   getSeatBidBadge,
@@ -219,8 +220,10 @@ export function BiddingTableStage({
 
       {/* بساط الطاولة البيضاوي المتّصل مع المقاعد الثلاثة والميدالية الوسطى */}
       <View style={styles.tableWoodFrame}>
+        <View pointerEvents="none" style={styles.tableWoodSheen} />
         <View style={[styles.tableGoldTrim, { borderColor: pack.border }]}>
           <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
+            <TableFeltSurface pack={pack} borderRadius={166} showWatermark={false} />
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
             <BiddingSeatNode
@@ -757,6 +760,15 @@ const styles = StyleSheet.create({
     elevation: 10,
     marginTop: 2,
     marginBottom: 8,
+  },
+  tableWoodSheen: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 161,
+    borderWidth: 1.5,
+    borderTopColor: "rgba(255,232,190,0.20)",
+    borderLeftColor: "rgba(255,222,168,0.10)",
+    borderRightColor: "rgba(255,222,168,0.10)",
+    borderBottomColor: "rgba(0,0,0,0.32)",
   },
   tableGoldTrim: {
     flex: 1,

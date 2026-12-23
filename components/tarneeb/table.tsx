@@ -22,6 +22,7 @@ import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
 import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
+import { TableFeltSurface } from "./table-felt-surface";
 import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
 import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -582,8 +583,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             </Animated.View>
           </Animated.View>
         )}
+        <View pointerEvents="none" style={styles.tableWoodSheen} />
         <View style={[styles.tableGoldTrim, { borderColor: pack.border }]}>
           <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
+            <TableFeltSurface pack={pack} borderRadius={166} showWatermark />
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
             <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
@@ -1766,6 +1769,7 @@ const styles = StyleSheet.create({
   contractMeterCount: { fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "ltr" },
   contractMeterCountLarge: { fontSize: 12.5 },
   tableWoodFrame: { flex: 1, borderRadius: 180, backgroundColor: "#1D130C", borderWidth: 8, borderColor: "#2E1D13", padding: 3, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12, marginTop: 4, marginBottom: 2 },
+  tableWoodSheen: { ...StyleSheet.absoluteFillObject, borderRadius: 172, borderWidth: 1.5, borderTopColor: "rgba(255,232,190,0.20)", borderLeftColor: "rgba(255,222,168,0.10)", borderRightColor: "rgba(255,222,168,0.10)", borderBottomColor: "rgba(0,0,0,0.32)" },
   tableGoldTrim: { flex: 1, borderRadius: 172, borderWidth: 3, borderColor: APP_COLORS.gold, padding: 2.5, backgroundColor: "#A6802E" },
   tableFelt: { flex: 1, borderRadius: 166, overflow: "visible", position: "relative" },
   feltOvalInlay: { position: "absolute", top: 8, bottom: 8, left: 8, right: 8, borderRadius: 158, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.22)" },

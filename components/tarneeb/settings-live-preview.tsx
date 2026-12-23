@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 import { CardBack, PlayingCard } from "@/components/tarneeb/card";
+import { TableFeltSurface } from "@/components/tarneeb/table-felt-surface";
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { effectiveCardBack, getThemePack, resolveCardFace, type ThemePackId } from "@/lib/tarneeb/themes";
@@ -55,6 +56,7 @@ export function SettingsLivePreview({
       accessibilityLabel={`معاينة حية لثيم ${pack.label}`}
       style={[styles.feltFrame, { backgroundColor: pack.table, borderColor: pack.border }]}
     >
+      <TableFeltSurface pack={pack} borderRadius={22} showWatermark={false} />
       <View pointerEvents="none" style={[styles.feltInnerRim, { borderColor: pack.border }]} />
 
       <View style={styles.metaColumn}>

@@ -31,6 +31,7 @@ import { DailyPuzzleSheet } from "@/components/tarneeb/daily-puzzle-sheet";
 import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
 import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
+import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
@@ -720,6 +721,17 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
           </View>
         )}
 
+        {isMatchVictory && VICTORY_CREST_ASSET ? (
+          <Image
+            source={VICTORY_CREST_ASSET}
+            resizeMode="contain"
+            style={styles.victoryCrest}
+            accessible={false}
+            importantForAccessibility="no"
+            accessibilityElementsHidden
+          />
+        ) : null}
+
         <View style={styles.resultTopRow}>
           <Text style={styles.kicker}>نهاية الجولة {state.round}</Text>
           <Animated.View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose, badgeAnimStyle]}>
@@ -1074,6 +1086,7 @@ const styles = StyleSheet.create({
   infoDoneText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
   centerPage: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, paddingTop: 14 },
+  victoryCrest: { width: 70, height: 70, marginBottom: 6, alignSelf: "center" },
   resultTopRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 10 },
   kicker: { color: APP_COLORS.gold, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   trumpBidKicker: { color: APP_COLORS.gold, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
