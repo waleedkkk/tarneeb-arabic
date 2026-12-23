@@ -466,6 +466,12 @@ export default function SettingsScreen() {
               <Text style={styles.curveDescription}>
                 «هادئ» للحظات الحاسمة فقط، «متوازن» لإيقاع طبيعي مريح، و«حيوي» لتعليقات وردود أكثر داخل المجلس.
               </Text>
+              <ToggleRow
+                label="تموضع عشوائي لفقاعات الدردشة"
+                description="عند التفعيل يتغيّر مكان ظهور فقاعات الدردشة ديناميكيًا حول كل لاعب؛ وعند الإيقاف تثبت في أنظف موضع طافٍ بلا تداخل."
+                value={settings.dynamicBubblePlacement}
+                onChange={(dynamicBubblePlacement) => updateSettings({ dynamicBubblePlacement })}
+              />
             </Section>
           </>
         )}

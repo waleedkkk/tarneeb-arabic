@@ -134,9 +134,14 @@ describe("الدفعة 1 — كثافة الحوار وصوت الفقاعة و�
     const loadedQuiet = await loadStoredSettings();
     expect(loadedQuiet?.chatDensity).toBe("هادئ");
 
-    store.set("tarneeb.settings.v1", JSON.stringify({ chatDensity: "غير-معروف" }));
+    store.set("tarneeb.settings.v1", JSON.stringify({ chatDensity: "غير-معروف", dynamicBubblePlacement: "yes" }));
     const loadedFallback = await loadStoredSettings();
     expect(loadedFallback?.chatDensity).toBe("متوازن");
+    expect(loadedFallback?.dynamicBubblePlacement).toBe(false);
+
+    store.set("tarneeb.settings.v1", JSON.stringify({ dynamicBubblePlacement: true }));
+    const loadedDynamic = await loadStoredSettings();
+    expect(loadedDynamic?.dynamicBubblePlacement).toBe(true);
   });
 
   it("يربط صوت الفقاعة الخفيف بملف bubble-pop.wav ويعطّله عند كتم المحادثات", () => {
@@ -172,5 +177,8 @@ describe("الدفعة 1 — كثافة الحوار وصوت الفقاعة و�
     expect(settingsSource).toContain("كثافة حوار الشخصيات");
     expect(settingsSource).toContain("settings.chatDensity");
     expect(settingsSource).toContain("settings.chatMuted");
+    expect(settingsSource).toContain("تموضع عشوائي لفقاعات الدردشة");
+    expect(settingsSource).toContain("settings.dynamicBubblePlacement");
+    expect(DEFAULT_SETTINGS.dynamicBubblePlacement).toBe(false);
   });
 });

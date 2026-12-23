@@ -3,6 +3,7 @@ import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
 import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
+import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
 import { cardLabel, legalCards, suitName, teamOf } from "@/lib/tarneeb/engine";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getContractMeterState, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState } from "@/lib/tarneeb/table-ux";
@@ -30,10 +31,18 @@ import Animated, { Easing, FadeIn, FadeOut, type SharedValue, useAnimatedStyle, 
 
 const MAX_CHAT_HISTORY_ENTRIES = 30;
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1 }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number }) {
+function seatPositionOf(playerId: number): BubbleSeatPosition {
+  if (playerId === 2) return "top";
+  if (playerId === 3) return "left";
+  if (playerId === 1) return "right";
+  return "bottom";
+}
+
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1 }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number }) {
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
+  const [tableRect, setTableRect] = useState<BubbleTableRect | null>(null);
   const nativeLayout = getNativeTableLayout({ width, height: contentHeight || windowHeight, insets, safeFrame: contentHeight > 0 });
   const humanTurn = state.phase === "playing" && (state.trick.plays.length === 0 ? state.trick.leaderId === 0 : (state.trick.plays.at(-1)?.playerId ?? 3) === 3);
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
@@ -107,7 +116,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     3: (state.matchLog?.tricks ?? []).filter((t) => t.winnerId === (state.players[3]?.id ?? 3)).length,
   };
 
-  const [activeReaction, setActiveReaction] = useState<PersonaReaction | null>(null);
+  const [activeReaction, setActiveReaction] = useState<(PersonaReaction & { spotIndex: number }) | null>(null);
   const [showChatDrawer, setShowChatDrawer] = useState(false);
   const showChatDrawerRef = useRef(showChatDrawer);
   showChatDrawerRef.current = showChatDrawer;
@@ -124,6 +133,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const isChatMuted = chatMuted ?? localChatMuted;
   const isChatMutedRef = useRef(isChatMuted);
   isChatMutedRef.current = isChatMuted;
+  const dynamicBubblePlacementRef = useRef(dynamicBubblePlacement);
+  dynamicBubblePlacementRef.current = dynamicBubblePlacement;
+  const lastBubbleSpotBySeatRef = useRef<Record<number, number | null>>({ 0: null, 1: null, 2: null, 3: null });
   const onBubblePopRef = useRef(onBubblePop);
   onBubblePopRef.current = onBubblePop;
   const stateRef = useRef(state);
@@ -132,7 +144,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const showReaction = useCallback((reaction: Omit<PersonaReaction, "nonce">) => {
     reactionNonceRef.current += 1;
     const nonce = reactionNonceRef.current;
-    setActiveReaction({ ...reaction, nonce });
+    const seatPos = seatPositionOf(reaction.playerId);
+    const prevSpot = lastBubbleSpotBySeatRef.current[reaction.playerId] ?? null;
+    const spotIndex = pickSeatSpotIndex(seatPos, dynamicBubblePlacementRef.current, prevSpot);
+    lastBubbleSpotBySeatRef.current[reaction.playerId] = spotIndex;
+    setActiveReaction({ ...reaction, nonce, spotIndex });
     if (!isChatMutedRef.current) {
       onBubblePopRef.current?.();
     }
@@ -433,7 +449,23 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
       {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} />}
 
-      <View style={styles.tableWoodFrame}>
+      <View
+        style={styles.tableWoodFrame}
+        onLayout={(event) => {
+          const { x, y, width: w, height: h } = event.nativeEvent.layout;
+          if (w > 0 && h > 0) {
+            setTableRect((prev) =>
+              prev &&
+              Math.abs(prev.x - x) < 1 &&
+              Math.abs(prev.y - y) < 1 &&
+              Math.abs(prev.width - w) < 1 &&
+              Math.abs(prev.height - h) < 1
+                ? prev
+                : { x, y, width: w, height: h },
+            );
+          }
+        }}
+      >
         {visibleMilestone && (
           <Animated.View
             entering={FadeIn.duration(180)}
@@ -459,9 +491,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 2 ? activeReaction : null} onDismissReaction={dismissReaction} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 3 ? activeReaction : null} onDismissReaction={dismissReaction} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} reaction={!isChatMuted && activeReaction?.playerId === 1 ? activeReaction : null} onDismissReaction={dismissReaction} />
+            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
+            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
+            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
 
             <View style={styles.trickArea}>
               <DropTarget visible={humanTurn} progress={dragProgress} />
@@ -472,15 +504,6 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               {state.trick.plays.length === 0 && humanTurn && <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>}
               {bottomNoticeText ? <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text> : null}
             </View>
-            {!isChatMuted && activeReaction?.playerId === 0 && (
-              <SpeechBubble
-                text={activeReaction.text}
-                emoji={activeReaction.emoji}
-                position="bottom"
-                key={activeReaction.nonce}
-                onDismiss={dismissReaction}
-              />
-            )}
           </View>
         </View>
       </View>
@@ -593,6 +616,28 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           </View>
         </View>
         <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} />
+      </View>
+      <View pointerEvents="none" style={styles.bubbleOverlayLayer}>
+        {!isChatMuted && activeReaction && (
+          <SpeechBubble
+            key={activeReaction.nonce}
+            text={activeReaction.text}
+            emoji={activeReaction.emoji}
+            position={seatPositionOf(activeReaction.playerId)}
+            tableRect={
+              tableRect ?? {
+                x: nativeLayout.horizontalPadding,
+                y: nativeLayout.topSafeFallback + 88,
+                width: Math.max(240, width - nativeLayout.horizontalPadding * 2),
+                height: Math.max(300, (contentHeight || windowHeight) - (nativeLayout.topSafeFallback + 88) - nativeLayout.handAreaHeight - nativeLayout.handTopMargin - 6),
+              }
+            }
+            screenHeight={contentHeight || windowHeight}
+            dynamicPlacement={dynamicBubblePlacement}
+            spotIndex={activeReaction.spotIndex}
+            onDismiss={dismissReaction}
+          />
+        )}
       </View>
       <PersonaInfoCard persona={showOpponentProfileCards ? selectedPersona : null} onClose={() => setSelectedPersona(null)} />
       <TrickHistoryModal
@@ -1004,7 +1049,7 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, reaction, onDismissReaction }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; animationSpeed?: AnimationSpeed; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; reaction?: PersonaReaction | null; onDismissReaction?: () => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; animationSpeed?: AnimationSpeed; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
   const isSideSeat = position !== "top";
   const previousCards = useRef(cards);
   const handPulse = useSharedValue(0);
@@ -1046,17 +1091,8 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
   }));
 
   return (
-    <View style={[styles.playerSeat, styles[position], reaction && styles.seatActiveReaction]}>
+    <View style={[styles.playerSeat, styles[position]]}>
       <View style={styles.avatarWrapper}>
-        {reaction && (
-          <SpeechBubble
-            text={reaction.text}
-            emoji={reaction.emoji}
-            position={position}
-            key={reaction.nonce}
-            onDismiss={onDismissReaction}
-          />
-        )}
         <View style={[styles.haloRing, active && styles.turnAuraRing, { borderColor: accent, shadowColor: accent }]} />
         <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
         <TouchableOpacity
@@ -1261,7 +1297,7 @@ const styles = StyleSheet.create({
   tableFelt: { flex: 1, borderRadius: 166, overflow: "visible", position: "relative" },
   feltOvalInlay: { position: "absolute", top: 8, bottom: 8, left: 8, right: 8, borderRadius: 158, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.22)" },
   playerSeat: { position: "absolute", alignItems: "center", zIndex: 20 },
-  seatActiveReaction: { zIndex: 120 },
+  bubbleOverlayLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 900, elevation: 60 },
   top: { top: 0, alignSelf: "center", flexDirection: "column" },
   left: { left: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   right: { right: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },

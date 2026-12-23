@@ -49,6 +49,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   soundEnabled: true,
   chatMuted: false,
   chatDensity: "متوازن",
+  dynamicBubblePlacement: false,
   showStrengthIndicator: false,
   showOpponentProfileCards: true,
   showTranscriptButton: false,
