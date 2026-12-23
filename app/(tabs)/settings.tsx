@@ -14,7 +14,7 @@ import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
-import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
+import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ChatDensity, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { CARD_BACK_KEYS, THEME_PACKS, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
 import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -89,6 +89,11 @@ const ANIMATION_SPEEDS: { value: AnimationSpeed; label: string }[] = [
   { value: "هادئة", label: "هادئة" },
   { value: "متوازنة", label: "متوازنة" },
   { value: "سريعة", label: "سريعة" },
+];
+const CHAT_DENSITIES: { value: ChatDensity; label: string }[] = [
+  { value: "هادئ", label: "هادئ" },
+  { value: "متوازن", label: "متوازن" },
+  { value: "حيوي", label: "حيوي" },
 ];
 
 export default function SettingsScreen() {
@@ -425,6 +430,29 @@ export default function SettingsScreen() {
               </View>
               <Text style={styles.curveDescription}>
                 تطبّق على توزيع الأوراق والسحب والرمي وجمع اللمّة. اختر السريعة لوتيرة أسرع أو الهادئة لمشاهدة التحركات بوضوح.
+              </Text>
+            </Section>
+
+            <Section title="الدردشة والحوار">
+              <ToggleRow
+                label="كتم المحادثات"
+                description="يُخفي فقاعات الحوار وردود الشخصيات وصوت التنبيه الخفيف أثناء اللعب."
+                value={settings.chatMuted}
+                onChange={(chatMuted) => updateSettings({ chatMuted })}
+              />
+              <Text style={styles.curveDescription}>كثافة حوار الشخصيات</Text>
+              <View style={styles.choiceRow}>
+                {CHAT_DENSITIES.map((density) => (
+                  <Choice
+                    key={density.value}
+                    label={density.label}
+                    active={settings.chatDensity === density.value}
+                    onPress={() => updateSettings({ chatDensity: density.value })}
+                  />
+                ))}
+              </View>
+              <Text style={styles.curveDescription}>
+                «هادئ» للحظات الحاسمة فقط، «متوازن» لإيقاع طبيعي مريح، و«حيوي» لتعليقات وردود متبادلة أكثر داخل المجلس.
               </Text>
             </Section>
           </>

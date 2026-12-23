@@ -6,7 +6,7 @@ import { teamOf } from "../engine";
 import { getPersonaLibrary, getPersonalityProfile, speechThresholdFor } from "../persona-dialogue";
 import type { DialogueCategory, DialogueIntent, DialogueLine } from "../chat-types";
 import type { MatchState, Seat } from "../types";
-import { CHAT_TUNING, memory, syncLifecycle, type DirectorRng } from "./state";
+import { CHAT_TUNING, effectiveChatTuning, memory, syncLifecycle, type DirectorRng } from "./state";
 import { trickKeyOf, contractStanceOf, linePassesStance, praiseReplyAllowed } from "./context";
 import { banterReasonScore, pickMoodFor } from "./speakers";
 import { deriveReplyIntents, REPLY_CATEGORY_MAP, selectDialogueLine } from "./lines";
@@ -136,8 +136,10 @@ export function scheduleBanterReply(
     memory.thread = null;
     return null;
   }
-  // الندرة: العمق الأعلى أندر (75% ثم 60%) — بلوغ الأقصى استثناء.
-  if (rng() >= 0.75 - 0.15 * (thread.depth - 1)) {
+  const tuning = effectiveChatTuning();
+  // الندرة: العمق الأعلى أندر (75% ثم 60% في المتوازن، وتتكيف مع كثافة الحوار).
+  const banterChance = Math.min(0.95, Math.max(0.15, (0.75 - 0.15 * (thread.depth - 1)) * tuning.banterChanceScale));
+  if (rng() >= banterChance) {
     memory.thread = null;
     return null;
   }
@@ -168,7 +170,7 @@ export function scheduleBanterReply(
     const player = input.state.players[seat];
     if (!player?.personaId) continue;
     const profile = getPersonalityProfile(String(player.personaId));
-    if (thread.importance < speechThresholdFor(profile)) continue;
+    if (thread.importance < Math.max(15, speechThresholdFor(profile) + tuning.thresholdDelta)) continue;
     if (seat !== thread.targetSeat) {
       if (banterReasonScore(seat, profile, thread, input.state) < 2.5) continue;
     }

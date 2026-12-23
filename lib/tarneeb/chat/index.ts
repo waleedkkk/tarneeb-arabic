@@ -7,17 +7,22 @@
  * بعدد الأحداث (حتمي وقابل للاختبار)، لا بالزمن.
  */
 export {
+  CHAT_DENSITY_PRESETS,
   CHAT_TUNING,
   consumeCrossPraise,
   CROSS_PRAISE_MATCH_CAP,
   crossPraiseLeft,
+  effectiveChatTuning,
+  getChatDensity,
   levelForImportance,
   memory,
   playerPersonaOf,
   resetChatDirector,
+  setChatDensity,
   syncLifecycle,
   type DirectorResult,
   type DirectorRng,
+  type EffectiveChatTuning,
 } from "./state";
 export {
   buildTrickContext,

@@ -122,6 +122,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const contractHapticsStrength = parsed.contractHapticsStrength === "هادئة" || parsed.contractHapticsStrength === "بارزة" ? parsed.contractHapticsStrength : "متوازنة";
     const soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
     const chatMuted = typeof parsed.chatMuted === "boolean" ? parsed.chatMuted : false;
+    const chatDensity = parsed.chatDensity === "هادئ" || parsed.chatDensity === "حيوي" ? parsed.chatDensity : "متوازن";
     const showStrengthIndicator = typeof parsed.showStrengthIndicator === "boolean" ? parsed.showStrengthIndicator : false;
     const cardFanCurve = parsed.cardFanCurve === "gentle" || parsed.cardFanCurve === "deep" ? parsed.cardFanCurve : "balanced";
     const fontTheme = parsed.fontTheme === "plex" || parsed.fontTheme === "noto" || parsed.fontTheme === "plex-cairo" ? parsed.fontTheme : "plex-cairo";
@@ -152,6 +153,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       contractHapticsStrength,
       soundEnabled,
       chatMuted,
+      chatDensity,
       showStrengthIndicator,
       cardFanCurve,
       fontTheme,

@@ -24,6 +24,7 @@ import { usePuzzles } from "./puzzles/puzzle-context";
 import { useCampaign } from "./campaign/campaign-context";
 import { getCampaignStage, type CampaignStageId } from "./campaign/stages";
 import type { CampaignMatchOutcome } from "./campaign/state";
+import { setChatDensity } from "./chat";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -105,6 +106,7 @@ interface GameContextValue {
   nextNetworkTrick: () => void;
   nextNetworkRound: () => void;
   applyNetworkState: (state: MatchState, persist?: boolean) => void;
+  playBubblePop: () => void;
 }
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -209,6 +211,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }, 2000);
     return () => clearTimeout(timer);
   }, [hydrated, state]);
+
+  useEffect(() => {
+    setChatDensity(settings.chatDensity);
+  }, [settings.chatDensity]);
 
   useEffect(() => {
     if (!hydrated || persistencePausedRef.current) return;
@@ -757,6 +763,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
          networkPersistenceRef.current = persist;
          dispatch({ type: "NETWORK_STATE", state: nextState });
        },
+       playBubblePop: sounds.playBubblePop,
 
     }),
     [activeCampaignStage, activeCampaignStageId, feedback, hydrated, lastCampaignOutcome, pendingTrump, resetLocalData, settings, sounds, state],

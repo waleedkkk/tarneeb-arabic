@@ -1,0 +1,394 @@
+import React, { useEffect, useRef, type ReactNode } from "react";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+
+export type ChatSpeakerRole = "self" | "partner" | "opponent";
+
+export interface ChatDrawerEntry {
+  id: string;
+  speakerSeat: number;
+  speakerName: string;
+  speakerRole: ChatSpeakerRole;
+  text: string;
+  emoji?: string;
+  round: number;
+  timestamp: number;
+}
+
+interface ChatDrawerProps {
+  visible: boolean;
+  onClose: () => void;
+  entries: ChatDrawerEntry[];
+  currentRound: number;
+  chatMuted: boolean;
+  onToggleMute?: () => void;
+  /** ذيل اختياري (مثلاً حقل دردشة الأصدقاء في الغرف الشبكية). */
+  footer?: ReactNode;
+}
+
+const ROLE_LABEL: Record<ChatSpeakerRole, string> = {
+  self: "أنت",
+  partner: "شريكك",
+  opponent: "الخصم",
+};
+
+export function ChatDrawer({
+  visible,
+  onClose,
+  entries,
+  currentRound,
+  chatMuted,
+  onToggleMute,
+  footer,
+}: ChatDrawerProps) {
+  const scrollRef = useRef<ScrollView | null>(null);
+
+  useEffect(() => {
+    if (!visible || entries.length === 0) return;
+    const timer = setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: false });
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [visible, entries.length]);
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={styles.overlay}>
+        <Pressable
+          style={styles.backdrop}
+          onPress={onClose}
+          accessibilityLabel="إغلاق سجل الحوار"
+        />
+        <View style={styles.sheet}>
+          <View style={styles.header}>
+            <View style={styles.headerTitles}>
+              <Text style={styles.title}>حوار المجلس</Text>
+              <Text style={styles.subtitle}>
+                الجولة {currentRound} · {entries.length === 0 ? "بانتظار أول تعليق" : `${entries.length} رسائل`}
+              </Text>
+            </View>
+            <View style={styles.headerActions}>
+              {onToggleMute && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={onToggleMute}
+                  accessibilityRole="button"
+                  accessibilityLabel={chatMuted ? "تشغيل المحادثات" : "كتم المحادثات"}
+                  style={[styles.muteChip, chatMuted && styles.muteChipActive]}
+                >
+                  <Text style={styles.muteChipText}>{chatMuted ? "🔇 مكتوم" : "🔊 مفعّل"}</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={onClose}
+                style={styles.closeBtn}
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق حوار المجلس"
+              >
+                <Text style={styles.closeBtnText}>×</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <ScrollView
+            ref={scrollRef}
+            style={styles.body}
+            contentContainerStyle={styles.bodyContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {entries.length === 0 ? (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyIcon}>💬</Text>
+                <Text style={styles.emptyTitle}>المجلس هادئ حتى الآن</Text>
+                <Text style={styles.emptyText}>
+                  ستظهر هنا تعليقات الشخصيات وردود الشريك والرسائل السريعة طوال المباراة.
+                </Text>
+              </View>
+            ) : (
+              entries.map((entry) => {
+                const isSelf = entry.speakerRole === "self";
+                const isPartner = entry.speakerRole === "partner";
+                return (
+                  <View
+                    key={entry.id}
+                    style={[
+                      styles.messageCard,
+                      isSelf
+                        ? styles.messageSelf
+                        : isPartner
+                          ? styles.messagePartner
+                          : styles.messageOpponent,
+                    ]}
+                  >
+                    <View style={styles.messageHeader}>
+                      <View style={styles.speakerGroup}>
+                        <Text style={styles.speakerName}>{entry.speakerName}</Text>
+                        <View
+                          style={[
+                            styles.rolePill,
+                            isSelf
+                              ? styles.roleSelf
+                              : isPartner
+                                ? styles.rolePartner
+                                : styles.roleOpponent,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.rolePillText,
+                              isSelf && styles.roleSelfText,
+                            ]}
+                          >
+                            {ROLE_LABEL[entry.speakerRole]}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.roundTag}>ج{entry.round}</Text>
+                    </View>
+                    <View style={styles.messageBodyRow}>
+                      {entry.emoji ? <Text style={styles.messageEmoji}>{entry.emoji}</Text> : null}
+                      <Text style={styles.messageText}>{entry.text}</Text>
+                    </View>
+                  </View>
+                );
+              })
+            )}
+          </ScrollView>
+
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    direction: "ltr",
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(4, 18, 13, 0.72)",
+  },
+  sheet: {
+    maxHeight: "74%",
+    backgroundColor: APP_COLORS.ink,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: "rgba(227, 179, 65, 0.45)",
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 18,
+    shadowColor: "#000",
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    elevation: 16,
+  },
+  header: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(227, 179, 65, 0.2)",
+    gap: 10,
+  },
+  headerTitles: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+  title: {
+    color: APP_COLORS.goldPale,
+    fontSize: 17,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  subtitle: {
+    color: APP_COLORS.mint,
+    fontSize: 11.5,
+    fontWeight: "700",
+    marginTop: 2,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  headerActions: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+  },
+  muteChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: "rgba(227, 179, 65, 0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(227, 179, 65, 0.45)",
+  },
+  muteChipActive: {
+    backgroundColor: "rgba(196, 68, 58, 0.28)",
+    borderColor: APP_COLORS.dangerSoft,
+  },
+  muteChipText: {
+    color: APP_COLORS.cream,
+    fontSize: 11,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255, 248, 231, 0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 248, 231, 0.24)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  closeBtnText: {
+    color: APP_COLORS.cream,
+    fontSize: 20,
+    lineHeight: 22,
+    fontWeight: "700",
+  },
+  body: {
+    maxHeight: 360,
+    marginTop: 10,
+  },
+  bodyContent: {
+    gap: 8,
+    paddingBottom: 8,
+  },
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: 28,
+    paddingHorizontal: 16,
+    gap: 6,
+  },
+  emptyIcon: {
+    fontSize: 28,
+  },
+  emptyTitle: {
+    color: APP_COLORS.cream,
+    fontSize: 15,
+    fontWeight: "800",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  emptyText: {
+    color: APP_COLORS.mint,
+    fontSize: 12.5,
+    lineHeight: 19,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  messageCard: {
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderWidth: 1,
+  },
+  messageSelf: {
+    backgroundColor: "rgba(227, 179, 65, 0.14)",
+    borderColor: "rgba(227, 179, 65, 0.48)",
+  },
+  messagePartner: {
+    backgroundColor: "rgba(20, 72, 54, 0.72)",
+    borderColor: "rgba(158, 224, 198, 0.36)",
+  },
+  messageOpponent: {
+    backgroundColor: "rgba(38, 28, 30, 0.65)",
+    borderColor: "rgba(248, 113, 113, 0.28)",
+  },
+  messageHeader: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 4,
+    gap: 8,
+  },
+  speakerGroup: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+  },
+  speakerName: {
+    color: APP_COLORS.cream,
+    fontSize: 12.5,
+    fontWeight: "900",
+    writingDirection: "rtl",
+  },
+  rolePill: {
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 8,
+  },
+  roleSelf: {
+    backgroundColor: APP_COLORS.gold,
+  },
+  rolePartner: {
+    backgroundColor: "rgba(158, 224, 198, 0.2)",
+  },
+  roleOpponent: {
+    backgroundColor: "rgba(248, 113, 113, 0.2)",
+  },
+  rolePillText: {
+    color: APP_COLORS.cream,
+    fontSize: 10,
+    fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  roleSelfText: {
+    color: APP_COLORS.ink,
+  },
+  roundTag: {
+    color: APP_COLORS.mint,
+    fontSize: 10.5,
+    fontWeight: "700",
+    opacity: 0.8,
+  },
+  messageBodyRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+  },
+  messageEmoji: {
+    fontSize: 16,
+  },
+  messageText: {
+    flex: 1,
+    color: APP_COLORS.cream,
+    fontSize: 13.5,
+    lineHeight: 19,
+    fontWeight: "700",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  footer: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(227, 179, 65, 0.2)",
+  },
+});
