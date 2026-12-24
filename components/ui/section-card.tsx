@@ -1,18 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet, Text, View, type TextStyle } from "react-native";
+import { type ReactNode } from "react";
+import { StyleSheet, Text, View, type TextStyle } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
+import { useOptionalGame } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 
-/** يلتقط تفضيل تقليل الحركة بالنظام لتعطيل الحركات الزائدة. */
+/** يقرأ تفضيل تقليل الحركة من إعدادات اللعبة (مستقل عن تسريع النظام في أندرويد). */
 export function useReduceMotion() {
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled?.()
-      .then(setReduceMotion)
-      .catch(() => undefined);
-  }, []);
-  return reduceMotion;
+  return Boolean(useOptionalGame()?.settings.reduceMotion);
 }
 
 interface SectionCardProps {

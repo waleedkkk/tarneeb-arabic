@@ -50,6 +50,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cardEmblemSize: "medium",
   soundProfile: "متوازنة",
   animationSpeed: "متوازنة",
+  reduceMotion: false,
   hapticsEnabled: true,
   contractHapticsEnabled: true,
   contractHapticsStrength: "متوازنة",

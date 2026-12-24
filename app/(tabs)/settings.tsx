@@ -563,19 +563,27 @@ export default function SettingsScreen() {
             </Section>
 
             <Section title="سرعة الحركات">
-              <View style={styles.choiceRow}>
-                {ANIMATION_SPEEDS.map((speed) => (
-                  <Choice
-                    key={speed.value}
-                    label={speed.label}
-                    active={settings.animationSpeed === speed.value}
-                    onPress={() => updateSettings({ animationSpeed: speed.value })}
-                  />
-                ))}
+              <ToggleRow
+                label="تقليل المؤثرات الحركية"
+                description="يخفّف حركات الورق والشاشة الرئيسية. يبقى مطفأً افتراضيًا حتى لو أوقفت حركات النظام في أندرويد."
+                value={settings.reduceMotion}
+                onChange={(reduceMotion) => updateSettings({ reduceMotion })}
+              />
+              <View style={settings.reduceMotion && styles.subControlDisabled}>
+                <View style={styles.choiceRow}>
+                  {ANIMATION_SPEEDS.map((speed) => (
+                    <Choice
+                      key={speed.value}
+                      label={speed.label}
+                      active={settings.animationSpeed === speed.value}
+                      onPress={() => updateSettings({ animationSpeed: speed.value })}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.curveDescription}>
+                  تطبّق على توزيع الأوراق والسحب والرمي وجمع اللطشة.
+                </Text>
               </View>
-              <Text style={styles.curveDescription}>
-                تطبّق على توزيع الأوراق والسحب والرمي وجمع اللطشة.
-              </Text>
             </Section>
 
             <Section title="الدردشة والحوار">
