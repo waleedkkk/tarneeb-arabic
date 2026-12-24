@@ -30,7 +30,18 @@ describe("خريطة أصول البطاقات الملكية (card-art.ts)", ()
     ["arabesque", "../../assets/images/cards/back-arabesque.jpg"],
     ["sadu", "../../assets/images/cards/back-sadu.jpg"],
     ["palace", "../../assets/images/cards/back-palace.jpg"],
+    ["walnut", "../../assets/images/cards/back-walnut.jpg"],
+    ["navy", "../../assets/images/cards/back-navy.jpg"],
+    ["majesty", "../../assets/images/cards/back-majesty.jpg"],
+    ["royal", "../../assets/images/cards/back-royal.jpg"],
   ];
+
+  const expectedFrameAssets = [
+    ["bronze", "../../assets/images/frames/frame-bronze.png"],
+    ["silver", "../../assets/images/frames/frame-silver.png"],
+    ["gold", "../../assets/images/frames/frame-gold.png"],
+    ["diamond", "../../assets/images/frames/frame-diamond.png"],
+  ] as const;
 
   it("getCourtEmblemAsset يعيد null لرتب الأرقام 2..10", () => {
     const numberRanks: Rank[] = [2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -55,14 +66,7 @@ describe("خريطة أصول البطاقات الملكية (card-art.ts)", ()
     }
   });
 
-  it("getCardBackArtAsset يعيد null لمفاتيح الأنماط CSS (royal/navy/walnut/majesty)", () => {
-    const cssPatterns: CardBackKey[] = ["royal", "navy", "walnut", "majesty"];
-    for (const pattern of cssPatterns) {
-      expect(getCardBackArtAsset(pattern)).toBeNull();
-    }
-  });
-
-  it("getCardBackArtAsset يربط emerald/arabesque/sadu/palace بأصولها الثابتة الموجودة على القرص", () => {
+  it("getCardBackArtAsset يربط جميع ظهور البطاقات الثمانية بأصولها الثابتة الموجودة على القرص", () => {
     const body = extractFunctionBody(cardArtSource(), "getCardBackArtAsset");
     expect(body).toMatch(/default:\s*\n\s*return null;/);
 
@@ -71,6 +75,22 @@ describe("خريطة أصول البطاقات الملكية (card-art.ts)", ()
         `case\\s+"${key}":\\s*\\n\\s*return\\s+loadStaticAsset\\(\\(\\)\\s*=>\\s*require\\("${relPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\)\\);`,
       );
       expect(body, `card back ${key} must map to ${relPath}`).toMatch(pattern);
+
+      const absPath = resolve(dirname(cardArtPath), relPath);
+      expect(existsSync(absPath), `missing asset ${absPath}`).toBe(true);
+      expect(statSync(absPath).size, `empty asset ${absPath}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("getAvatarFrameAsset يربط الإطارات الأربعة بأصولها الثابتة الموجودة على القرص", () => {
+    const body = extractFunctionBody(cardArtSource(), "getAvatarFrameAsset");
+    expect(body).toMatch(/default:\s*\n\s*return null;/);
+
+    for (const [frameId, relPath] of expectedFrameAssets) {
+      const pattern = new RegExp(
+        `case\\s+"${frameId}":\\s*\\n\\s*return\\s+loadStaticAsset\\(\\(\\)\\s*=>\\s*require\\("${relPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\)\\);`,
+      );
+      expect(body, `avatar frame ${frameId} must map to ${relPath}`).toMatch(pattern);
 
       const absPath = resolve(dirname(cardArtPath), relPath);
       expect(existsSync(absPath), `missing asset ${absPath}`).toBe(true);

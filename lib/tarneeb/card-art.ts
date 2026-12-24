@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from "react-native";
+import type { AvatarFrameId } from "./progression/cosmetics";
 import type { CardBackKey } from "./themes";
 import type { Rank } from "./types";
 
@@ -39,6 +40,29 @@ export function getCardBackArtAsset(pattern: CardBackKey): ImageSourcePropType |
       return loadStaticAsset(() => require("../../assets/images/cards/back-sadu.jpg"));
     case "palace":
       return loadStaticAsset(() => require("../../assets/images/cards/back-palace.jpg"));
+    case "walnut":
+      return loadStaticAsset(() => require("../../assets/images/cards/back-walnut.jpg"));
+    case "navy":
+      return loadStaticAsset(() => require("../../assets/images/cards/back-navy.jpg"));
+    case "majesty":
+      return loadStaticAsset(() => require("../../assets/images/cards/back-majesty.jpg"));
+    case "royal":
+      return loadStaticAsset(() => require("../../assets/images/cards/back-royal.jpg"));
+    default:
+      return null;
+  }
+}
+
+export function getAvatarFrameAsset(frame: AvatarFrameId): ImageSourcePropType | null {
+  switch (frame) {
+    case "bronze":
+      return loadStaticAsset(() => require("../../assets/images/frames/frame-bronze.png"));
+    case "silver":
+      return loadStaticAsset(() => require("../../assets/images/frames/frame-silver.png"));
+    case "gold":
+      return loadStaticAsset(() => require("../../assets/images/frames/frame-gold.png"));
+    case "diamond":
+      return loadStaticAsset(() => require("../../assets/images/frames/frame-diamond.png"));
     default:
       return null;
   }
