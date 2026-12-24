@@ -19,3 +19,11 @@ Generated deterministically in-repo via pure-Python DSP (`math`, `wave`, `struct
 - **contract-failure-glass.mp3** (`1.06s`, 80 kbps, 44.1 kHz mono) — dramatic woody crack snap, punchy daf accents, descending Kurd/Hijaz oud/qanun motif, and expressive downward oud glissando (`Eb4→A3`) when a contract fails.
 - **majlis-ambience.mp3** (`18.00s`, 48 kbps, 32 kHz mono) — seamless equal-power cross-faded ambient loop combining soft filtered majlis room air, periodic warm drone pad, and sparse Hijaz oud phrases.
 
+## Synthesized Arabic Café / Tarab Background Music (`scripts/generate-cafe-music.py`)
+
+Original procedural Takht Sharqi instrumental compositions inspired by classic Arabic café aesthetics (100% original melodies, zero third-party samples or copyrighted excerpts). Synthesized deterministically in Python (`numpy` vectorized voices + FFT body/hall EQ shaping + additive reverb-tail wrap-around for click-free looping) and encoded with FFmpeg (`libmp3lame`, 32 kHz Joint Stereo, 56 kbps, peak normalized to `-1.5 dBFS`).
+
+- **music-cafe-nights.mp3** — **«ليالي المقهى»** (`33.33s`, 56 kbps, 32 kHz Joint Stereo) — Maqam Bayati on D modulating to Rast on G (`72 BPM`); 3-voice Arabic violin ensemble with portamento & delayed vibrato, double-course oud *tarjama* responses, qanun *farfasha*, breathy ney B-section, and gentle humanized Egyptian Wahda/Maqsum percussion.
+- **music-tarab-evening.mp3** — **«سهرة طرب كلاسيكي»** (`30.00s`, 56 kbps, 32 kHz Joint Stereo) — Maqam Nahawand on C (`64 BPM`); romantic *Wahda Kebira* ballad featuring expressive singing violins and ney duet, rolled oud arpeggios, sparkling qanun cascades, and whisper riqq.
+- **music-oud-taqasim.mp3** — **«تقاسيم عود وقانون»** (`32.00s`, 56 kbps, 32 kHz Joint Stereo) — Maqam Hijaz on D (free rhythm, zero percussion); meditative oud & qanun dialogue with a distant ney breath phrase over a soft `D2/A2` drone.
+

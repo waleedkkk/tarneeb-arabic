@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useEffect, useState } from "react";
 import * as Clipboard from "expo-clipboard";
@@ -15,6 +15,7 @@ import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
+import { MUSIC_PLACEMENTS, MUSIC_TRACKS, MUSIC_VOLUME_PRESETS } from "@/lib/tarneeb/music";
 import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ChatDensity, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { CARD_BACK_KEYS, THEME_PACKS, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
 import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
@@ -391,6 +392,118 @@ export default function SettingsScreen() {
         {/* تبويب 3: الصوت والحركة */}
         {activeTab === "audio" && (
           <>
+            <Section title="موسيقى الخلفية">
+              {Platform.OS === "web" && (
+                <Text style={styles.webInfoBanner}>
+                  تبدأ موسيقى المقاهي العربية تلقائيًا فور أول لمسة داخل الصفحة التزامًا بقيود المتصفح، وتتوقف مؤقتًا عند تبديل التبويب.
+                </Text>
+              )}
+              <ToggleRow
+                label="موسيقى الخلفية"
+                description="تخت شرقي أصيل مستوحى من أجواء المقاهي العربية؛ مفعّلة تلقائيًا ومستقلة عن المؤثرات."
+                value={settings.musicEnabled}
+                onChange={(musicEnabled) => updateSettings({ musicEnabled })}
+              />
+              <View style={!settings.musicEnabled && styles.subControlDisabled}>
+                <View style={styles.musicVolumeHeader}>
+                  <Text style={styles.subGroupLabelFlush}>مستوى صوت الموسيقى</Text>
+                  <View style={styles.musicVolumeControls}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="خفض صوت الموسيقى"
+                      hitSlop={TOUCH_SLOP}
+                      activeOpacity={0.8}
+                      disabled={!settings.musicEnabled}
+                      onPress={() => updateSettings({ musicVolume: Math.max(0, settings.musicVolume - 5) })}
+                      style={styles.musicStepButton}
+                    >
+                      <Text style={styles.musicStepButtonText}>−</Text>
+                    </TouchableOpacity>
+                    <View style={styles.musicVolumePill}>
+                      <Text style={styles.musicVolumePillText}>{settings.musicVolume}%</Text>
+                    </View>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="رفع صوت الموسيقى"
+                      hitSlop={TOUCH_SLOP}
+                      activeOpacity={0.8}
+                      disabled={!settings.musicEnabled}
+                      onPress={() => updateSettings({ musicVolume: Math.min(100, settings.musicVolume + 5) })}
+                      style={styles.musicStepButton}
+                    >
+                      <Text style={styles.musicStepButtonText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                <View style={styles.musicProgressTrack}>
+                  <View style={[styles.musicProgressFill, { width: `${settings.musicVolume}%` }]} />
+                </View>
+                <View style={styles.choiceRow}>
+                  {MUSIC_VOLUME_PRESETS.map((preset) => (
+                    <Choice
+                      key={preset.value}
+                      label={preset.label}
+                      active={settings.musicVolume === preset.value}
+                      onPress={() => updateSettings({ musicVolume: preset.value })}
+                    />
+                  ))}
+                </View>
+
+                <Text style={styles.subGroupLabel}>المقطوعة الموسيقية</Text>
+                <View style={styles.musicTrackList}>
+                  {MUSIC_TRACKS.map((track) => {
+                    const selected = settings.musicTrack === track.id;
+                    return (
+                      <TouchableOpacity
+                        key={track.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`اختيار مقطوعة ${track.title}`}
+                        accessibilityState={{ selected }}
+                        activeOpacity={0.84}
+                        onPress={() => updateSettings({ musicTrack: track.id })}
+                        style={[styles.musicTrackCard, selected && styles.musicTrackCardActive]}
+                      >
+                        <View style={styles.musicTrackMeta}>
+                          <Text style={[styles.musicTrackTitle, selected && styles.musicTrackTitleActive]}>
+                            {track.title}
+                          </Text>
+                          <Text style={styles.musicTrackSubtitle}>
+                            {track.maqam} · {track.subtitle}
+                          </Text>
+                        </View>
+                        {selected ? (
+                          <View style={styles.musicPlayingPill}>
+                            <Text style={styles.musicPlayingPillText}>
+                              {settings.musicEnabled ? "قيد التشغيل" : "مختارة"}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.subGroupLabel}>موضع تشغيل الموسيقى</Text>
+                <View style={styles.choiceRow}>
+                  {MUSIC_PLACEMENTS.map((entry) => (
+                    <Choice
+                      key={entry.value}
+                      label={entry.label}
+                      active={settings.musicPlacement === entry.value}
+                      onPress={() => updateSettings({ musicPlacement: entry.value })}
+                    />
+                  ))}
+                </View>
+
+                <ToggleRow
+                  label="خفض ذكي أثناء اللعب والمؤثرات"
+                  description="يخفض الموسيقى تلقائيًا أثناء المزايدة واللعب والانتصارات لتبقى المؤثرات والدردشة واضحة."
+                  value={settings.musicAutoDuck}
+                  onChange={(musicAutoDuck) => updateSettings({ musicAutoDuck })}
+                />
+              </View>
+            </Section>
+
             <Section title="صوت اللعبة">
               <ToggleRow
                 label="المؤثرات الصوتية"
@@ -413,12 +526,6 @@ export default function SettingsScreen() {
                 <Text style={styles.curveDescription}>
                   يتحكم في مستوى المؤثرات مع بقاء مفتاح التشغيل بالأعلى للتحكم العام.
                 </Text>
-                <ToggleRow
-                  label="أجواء المجلس الهادئة"
-                  description="نغم عود هادئ جدًا يضفي دفء المجلس في الخلفية؛ متوقف افتراضيًا."
-                  value={settings.ambientAudioEnabled}
-                  onChange={(ambientAudioEnabled) => updateSettings({ ambientAudioEnabled })}
-                />
               </View>
             </Section>
 
@@ -926,6 +1033,24 @@ const styles = StyleSheet.create({
   },
   partnerSummaryTitle: { color: APP_COLORS.cream, fontSize: 14.5, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   subGroupLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", marginTop: 12, marginBottom: 8, writingDirection: "rtl" },
+  subGroupLabelFlush: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  musicVolumeHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginTop: 12, marginBottom: 8, gap: 8 },
+  musicVolumeControls: { flexDirection: "row", alignItems: "center", gap: 6 },
+  musicStepButton: { width: 32, height: 30, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227,179,65,0.4)", backgroundColor: "rgba(9,34,27,0.46)", alignItems: "center", justifyContent: "center" },
+  musicStepButtonText: { color: APP_COLORS.goldPale, fontSize: 17, fontWeight: "900", lineHeight: 19 },
+  musicVolumePill: { minWidth: 50, height: 30, borderRadius: 10, paddingHorizontal: 8, borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", backgroundColor: "rgba(227,179,65,0.14)", alignItems: "center", justifyContent: "center" },
+  musicVolumePillText: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900" },
+  musicProgressTrack: { width: "100%", height: 7, borderRadius: 999, backgroundColor: "rgba(9,34,27,0.68)", overflow: "hidden", marginBottom: 10, flexDirection: arabicRow() },
+  musicProgressFill: { height: "100%", borderRadius: 999, backgroundColor: APP_COLORS.gold },
+  musicTrackList: { gap: 8 },
+  musicTrackCard: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", backgroundColor: "rgba(9,34,27,0.38)" },
+  musicTrackCardActive: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.16)" },
+  musicTrackMeta: { flex: 1, alignItems: "flex-end" },
+  musicTrackTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  musicTrackTitleActive: { color: APP_COLORS.goldPale },
+  musicTrackSubtitle: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 16, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
+  musicPlayingPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: APP_COLORS.gold },
+  musicPlayingPillText: { color: APP_COLORS.night, fontSize: 10.5, fontWeight: "900", writingDirection: "rtl" },
   section: { backgroundColor: APP_COLORS.pine, borderRadius: 20, padding: 16, marginTop: 14 },
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", fontFamily: APP_FONTS.bold, textAlign: "right", marginBottom: 13, writingDirection: "rtl" },
   choiceRow: { flexDirection: arabicRow(), gap: 8 },

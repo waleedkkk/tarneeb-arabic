@@ -55,30 +55,35 @@ describe("تلميع شاشة الإعدادات", () => {
     expect(source).toContain("settings.chatMuted && styles.subControlDisabled");
   });
 
-  it("يعرض مفتاح أجواء المجلس الهادئة داخل غلاف التعطيل التابع لمفتاح الصوت", () => {
-    const marker = "<View style={!settings.soundEnabled && styles.subControlDisabled}>";
+  it("يعرض قسم موسيقى الخلفية مستقلًا مع غلاف تعطيل تابع لمفتاح الموسيقى", () => {
+    const marker = "<View style={!settings.musicEnabled && styles.subControlDisabled}>";
     const start = source.indexOf(marker);
     expect(start).toBeGreaterThan(-1);
     let depth = 0;
     const tagRegex = /<\/?View\b[^>]*>/g;
     tagRegex.lastIndex = start;
-    let soundSubControlSlice = "";
+    let musicSubControlSlice = "";
     let match: RegExpExecArray | null;
     while ((match = tagRegex.exec(source)) !== null) {
       const tag = match[0];
       if (tag.startsWith("</View")) {
         depth -= 1;
         if (depth === 0) {
-          soundSubControlSlice = source.slice(start, match.index + tag.length);
+          musicSubControlSlice = source.slice(start, match.index + tag.length);
           break;
         }
       } else if (!tag.endsWith("/>")) {
         depth += 1;
       }
     }
-    expect(soundSubControlSlice).toContain('label="أجواء المجلس الهادئة"');
-    expect(soundSubControlSlice).toContain("value={settings.ambientAudioEnabled}");
-    expect(soundSubControlSlice).toContain("updateSettings({ ambientAudioEnabled })");
+    expect(source).toContain('label="موسيقى الخلفية"');
+    expect(source).toContain("value={settings.musicEnabled}");
+    expect(source).toContain("updateSettings({ musicEnabled })");
+    expect(musicSubControlSlice).toContain("settings.musicVolume");
+    expect(musicSubControlSlice).toContain("MUSIC_TRACKS");
+    expect(musicSubControlSlice).toContain("MUSIC_PLACEMENTS");
+    expect(musicSubControlSlice).toContain("settings.musicAutoDuck");
+    expect(source).not.toContain('label="أجواء المجلس الهادئة"');
   });
 
   it("يعزز مقاس «كبير» في إعداد قراءة الطاولة لعناصر الطاولة والمؤشر والأسماء واللطوش", () => {

@@ -21,6 +21,8 @@ import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDec
 import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, registerCustomPersona, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
 import { useGameSounds } from "./use-game-sounds";
+import { useBackgroundMusic } from "./use-background-music";
+import { isHighTensionMatchState } from "./music";
 import { resolveStateTransitionSounds } from "./sound-events";
 import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
 import { networkPartnerId, partnerSeat } from "./local-room-plan";
@@ -193,9 +195,24 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const effectiveAiStyle = activeCampaignStage?.aiStyle ?? settings.aiStyle;
   const [pendingTrump, setPendingTrump] = useState<PendingTrumpChoice | null>(null);
   const [turnTimer, setTurnTimer] = useState<TurnTimerState>({ durationSeconds: 0, remainingSeconds: 0, isActive: false, isExpired: false });
-  const sounds = useGameSounds(settings.soundEnabled, settings.soundProfile, settings.ambientAudioEnabled);
+  const sounds = useGameSounds(
+    settings.soundEnabled,
+    settings.soundProfile,
+    settings.ambientAudioEnabled && !settings.musicEnabled,
+  );
   const soundsRef = useRef(sounds);
   soundsRef.current = sounds;
+  const music = useBackgroundMusic({
+    enabled: settings.musicEnabled,
+    volumePercent: settings.musicVolume,
+    track: settings.musicTrack,
+    placement: settings.musicPlacement,
+    autoDuck: settings.musicAutoDuck,
+    phase: state.phase,
+    isHighTension: isHighTensionMatchState(state),
+  });
+  const musicRef = useRef(music);
+  musicRef.current = music;
   const contractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearContractTimer = useCallback(() => {
     if (contractTimerRef.current) {
@@ -734,6 +751,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           sounds.playBidPass();
           break;
         case "trumpReveal":
+          musicRef.current.duckForSfx(950);
           sounds.playTrumpReveal();
           break;
         case "cardPlay":
@@ -755,9 +773,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           sounds.playTrickLoss();
           break;
         case "matchVictory":
+          musicRef.current.duckForSfx(1450);
           sounds.playMatchVictory();
           break;
         case "matchDefeat":
+          musicRef.current.duckForSfx(1450);
           sounds.playMatchDefeat();
           break;
       }
@@ -770,6 +790,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         if (milestone) {
           if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);
           const playMilestoneSound = () => {
+            musicRef.current.duckForSfx(1450);
             if (milestone.isGood) soundsRef.current.playContractSuccess();
             else soundsRef.current.playContractFailure();
           };
@@ -1035,7 +1056,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
          dispatch({ type: "NETWORK_STATE", state: nextState });
        },
        playBubblePop: sounds.playBubblePop,
-       playLevelUp: sounds.playLevelUp,
+       playLevelUp: () => {
+         musicRef.current.duckForSfx(1450);
+         sounds.playLevelUp();
+       },
 
     }),
     [activeCampaignStage, activeCampaignStageId, clearContractTimer, evolutionRevision, feedback, hydrated, lastCampaignOutcome, pendingTrump, quickTrainingState, resetLocalData, settings, sounds, startQuickTrainPartner, state],

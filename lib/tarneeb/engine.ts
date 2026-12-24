@@ -15,6 +15,13 @@ import type {
 } from "./types";
 import { SUITS } from "./types";
 import { DEFAULT_OPPONENT_PERSONAS, getAiPersona } from "./personas";
+import {
+  DEFAULT_MUSIC_AUTO_DUCK,
+  DEFAULT_MUSIC_ENABLED,
+  DEFAULT_MUSIC_PLACEMENT,
+  DEFAULT_MUSIC_TRACK,
+  DEFAULT_MUSIC_VOLUME,
+} from "./music";
 
 const RANKS: Rank[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const SEATS: Seat[] = [0, 1, 2, 3];
@@ -48,6 +55,11 @@ export const DEFAULT_SETTINGS: GameSettings = {
   contractHapticsStrength: "متوازنة",
   soundEnabled: true,
   ambientAudioEnabled: false,
+  musicEnabled: DEFAULT_MUSIC_ENABLED,
+  musicVolume: DEFAULT_MUSIC_VOLUME,
+  musicTrack: DEFAULT_MUSIC_TRACK,
+  musicPlacement: DEFAULT_MUSIC_PLACEMENT,
+  musicAutoDuck: DEFAULT_MUSIC_AUTO_DUCK,
   chatMuted: false,
   chatDensity: "متوازن",
   dynamicBubblePlacement: false,

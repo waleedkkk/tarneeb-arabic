@@ -5,6 +5,13 @@ import { isAvatarFrameId } from "./progression/cosmetics";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
 import type { WelcomeGateChoice } from "./welcome-gate";
+import {
+  DEFAULT_MUSIC_AUTO_DUCK,
+  DEFAULT_MUSIC_ENABLED,
+  normalizeMusicPlacement,
+  normalizeMusicTrack,
+  normalizeMusicVolume,
+} from "./music";
 
 const MATCH_KEY = "tarneeb.match.v1";
 const SETTINGS_KEY = "tarneeb.settings.v1";
@@ -127,6 +134,11 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const contractHapticsStrength = parsed.contractHapticsStrength === "هادئة" || parsed.contractHapticsStrength === "بارزة" ? parsed.contractHapticsStrength : "متوازنة";
     const soundEnabled = typeof parsed.soundEnabled === "boolean" ? parsed.soundEnabled : true;
     const ambientAudioEnabled = typeof parsed.ambientAudioEnabled === "boolean" ? parsed.ambientAudioEnabled : false;
+    const musicEnabled = typeof parsed.musicEnabled === "boolean" ? parsed.musicEnabled : DEFAULT_MUSIC_ENABLED;
+    const musicVolume = normalizeMusicVolume(parsed.musicVolume);
+    const musicTrack = normalizeMusicTrack(parsed.musicTrack);
+    const musicPlacement = normalizeMusicPlacement(parsed.musicPlacement);
+    const musicAutoDuck = typeof parsed.musicAutoDuck === "boolean" ? parsed.musicAutoDuck : DEFAULT_MUSIC_AUTO_DUCK;
     const chatMuted = typeof parsed.chatMuted === "boolean" ? parsed.chatMuted : false;
     const chatDensity = parsed.chatDensity === "هادئ" || parsed.chatDensity === "حيوي" ? parsed.chatDensity : "متوازن";
     const dynamicBubblePlacement = typeof parsed.dynamicBubblePlacement === "boolean" ? parsed.dynamicBubblePlacement : false;
@@ -160,6 +172,11 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       contractHapticsStrength,
       soundEnabled,
       ambientAudioEnabled,
+      musicEnabled,
+      musicVolume,
+      musicTrack,
+      musicPlacement,
+      musicAutoDuck,
       chatMuted,
       chatDensity,
       dynamicBubblePlacement,

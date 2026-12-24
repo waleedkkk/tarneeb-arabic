@@ -1,7 +1,8 @@
 import type { CardBackKey, CardSymbolSize, ThemePackId } from "./themes";
 import type { AvatarFrameId } from "./progression/cosmetics";
+import type { MusicPlacement, MusicTrackId } from "./music";
 
-export type { CardSymbolSize };
+export type { CardSymbolSize, MusicPlacement, MusicTrackId };
 
 export const SUITS = ["clubs", "diamonds", "hearts", "spades"] as const;
 export type Suit = (typeof SUITS)[number];
@@ -170,6 +171,16 @@ export interface GameSettings {
 	  soundEnabled: boolean;
   /** نغم عود هادئ اختياري في الخلفية؛ متوقف افتراضيًا. */
   ambientAudioEnabled: boolean;
+  /** موسيقى المقاهي العربية والتخت الشرقي في الخلفية؛ مفعّلة افتراضيًا ومستقلة عن المؤثرات. */
+  musicEnabled: boolean;
+  /** مستوى صوت موسيقى الخلفية (0 إلى 100). */
+  musicVolume: number;
+  /** المقطوعة المختارة لموسيقى الخلفية. */
+  musicTrack: MusicTrackId;
+  /** موضع تشغيل موسيقى الخلفية: دائمًا / البداية فقط / أثناء اللعب فقط. */
+  musicPlacement: MusicPlacement;
+  /** خفض ذكي تلقائي للموسيقى أثناء اللعب والمؤثرات الكبرى. */
+  musicAutoDuck: boolean;
   /** كتم فقاعات الدردشة والحوارات عبر الجولات والمباريات. */
   chatMuted: boolean;
   /** كثافة حوار الشخصيات داخل الطاولة: هادئ / متوازن / حيوي. */
