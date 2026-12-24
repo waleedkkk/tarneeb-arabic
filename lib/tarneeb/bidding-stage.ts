@@ -25,12 +25,12 @@ const COMPACT_SUIT_DOCK_MAX_BUTTON_WIDTH = 104;
  * يستنتج شارة حالة المزايدة لمقعد واحد على بساط الطاولة الموحّدة.
  * الأولوية: تمرير ← الدور الحالي ← أعلى مزايد ← آخر مزايدة رقمية ← انتظار.
  */
-export function getSeatBidBadge(bidding: BiddingState, seat: Seat): SeatBidBadge {
+export function getSeatBidBadge(bidding: BiddingState, seat: Seat, isFemale = false): SeatBidBadge {
   if (!bidding.activeSeats[seat]) {
     return {
       seat,
       kind: "passed",
-      text: "مرّر",
+      text: isFemale ? "مرّرت" : "مرّر",
       isActive: false,
     };
   }
@@ -39,7 +39,7 @@ export function getSeatBidBadge(bidding: BiddingState, seat: Seat): SeatBidBadge
     return {
       seat,
       kind: "thinking",
-      text: seat === 0 ? "دورك!" : "يفكّر…",
+      text: seat === 0 ? "دورك!" : isFemale ? "تفكّر…" : "يفكّر…",
       isActive: true,
     };
   }
@@ -48,7 +48,7 @@ export function getSeatBidBadge(bidding: BiddingState, seat: Seat): SeatBidBadge
     return {
       seat,
       kind: "highest",
-      text: `طلب ${bidding.highestBid} ★`,
+      text: `${isFemale ? "طلبت" : "طلب"} ${bidding.highestBid} ★`,
       isActive: false,
     };
   }
@@ -59,7 +59,7 @@ export function getSeatBidBadge(bidding: BiddingState, seat: Seat): SeatBidBadge
       return {
         seat,
         kind: "bid",
-        text: `طلب ${entry.bid}`,
+        text: `${isFemale ? "طلبت" : "طلب"} ${entry.bid}`,
         isActive: false,
       };
     }

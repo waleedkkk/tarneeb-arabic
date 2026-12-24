@@ -33,7 +33,8 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 
-const MAX_CHAT_HISTORY_ENTRIES = 30;
+const MAX_CHAT_HISTORY_ENTRIES = 80;
+const EMOTE_COOLDOWN_MS = 2500;
 
 function seatPositionOf(playerId: number): BubbleSeatPosition {
   if (playerId === 2) return "top";
@@ -42,7 +43,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
   return "bottom";
 }
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found"; usedShadow?: boolean }> }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -153,9 +154,18 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [showChatDrawer, setShowChatDrawer] = useState(false);
   const showChatDrawerRef = useRef(showChatDrawer);
   showChatDrawerRef.current = showChatDrawer;
-  const [chatHistory, setChatHistory] = useState<ChatDrawerEntry[]>([]);
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [localChatHistory, setLocalChatHistory] = useState<ChatDrawerEntry[]>([]);
+  const [localUnreadChatCount, setLocalUnreadChatCount] = useState(0);
+  const effectiveChatHistory = externalChatHistory ?? localChatHistory;
+  const unreadChatCount = externalUnreadChatCount ?? localUnreadChatCount;
+  const onAppendChatEntryRef = useRef(onAppendChatEntry);
+  onAppendChatEntryRef.current = onAppendChatEntry;
+  const onMarkChatReadRef = useRef(onMarkChatRead);
+  onMarkChatReadRef.current = onMarkChatRead;
   const [showEmotePicker, setShowEmotePicker] = useState(false);
+  const [emoteCoolingDown, setEmoteCoolingDown] = useState(false);
+  const emoteCooldownUntilRef = useRef(0);
+  const emoteCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeEmotePack, setActiveEmotePack] = useState<EmotePackId>("council");
   const [lockedPackHint, setLockedPackHint] = useState<string | null>(null);
   const [friendDraft, setFriendDraft] = useState("");
@@ -199,17 +209,22 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       round: current.round,
       timestamp: Date.now(),
     };
-    setChatHistory((prev) => {
-      const next = [...prev, entry];
-      return next.length > MAX_CHAT_HISTORY_ENTRIES ? next.slice(next.length - MAX_CHAT_HISTORY_ENTRIES) : next;
-    });
-    if (!showChatDrawerRef.current) {
-      setUnreadChatCount((count) => Math.min(99, count + 1));
+    const countsAsUnread = speakerRole !== "self" && !showChatDrawerRef.current;
+    if (onAppendChatEntryRef.current) {
+      onAppendChatEntryRef.current(entry, countsAsUnread);
+    } else {
+      setLocalChatHistory((prev) => {
+        const next = [...prev, entry];
+        return next.length > MAX_CHAT_HISTORY_ENTRIES ? next.slice(next.length - MAX_CHAT_HISTORY_ENTRIES) : next;
+      });
+      if (countsAsUnread) {
+        setLocalUnreadChatCount((count) => Math.min(99, count + 1));
+      }
     }
   }, []);
   useEffect(() => {
-    setChatHistory([]);
-    setUnreadChatCount(0);
+    setLocalChatHistory([]);
+    setLocalUnreadChatCount(0);
     setShowChatDrawer(false);
   }, [state.matchId]);
   const [showTrickHistory, setShowTrickHistory] = useState(false);
@@ -226,6 +241,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     if (banterTimer.current) {
       clearTimeout(banterTimer.current);
       banterTimer.current = null;
+    }
+    if (emoteCooldownTimerRef.current) {
+      clearTimeout(emoteCooldownTimerRef.current);
+      emoteCooldownTimerRef.current = null;
     }
   }, []);
   useEffect(() => {
@@ -373,7 +392,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     if (isChatMuted || !current.players || current.players.length < 4) return;
     if (completedTricksCount > 0) return;
     let spokeForBid = false;
-    if (highestBidder !== null && highestBid !== null && highestBid >= 9) {
+    if (highestBidder !== null && highestBid !== null && highestBid >= 8) {
       const bidKey = `${current.matchId}-${current.round}-${highestBidder}-${highestBid}`;
       if (bidKey !== lastEvaluatedBidKey.current) {
         lastEvaluatedBidKey.current = bidKey;
@@ -478,7 +497,18 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       ? `${state.matchId}-${state.round}-${completedTricksCount}-${state.lastTrick.winnerId}-${state.lastTrick.plays.map((play) => play.card.id).join("-")}`
       : null;
 
-  const triggerHumanEmote = (text: string, emoji: string) => {
+  const triggerHumanEmote = (text: string, emoji: string, options?: { bypassCooldown?: boolean }) => {
+    if (!options?.bypassCooldown) {
+      const now = Date.now();
+      if (now < emoteCooldownUntilRef.current) return;
+      emoteCooldownUntilRef.current = now + EMOTE_COOLDOWN_MS;
+      setEmoteCoolingDown(true);
+      if (emoteCooldownTimerRef.current) clearTimeout(emoteCooldownTimerRef.current);
+      emoteCooldownTimerRef.current = setTimeout(() => {
+        emoteCooldownTimerRef.current = null;
+        setEmoteCoolingDown(false);
+      }, EMOTE_COOLDOWN_MS);
+    }
     // فقاعة اللاعب نفسه: فعل مستخدم مباشر، تُعرض فورًا (ليست قرار بوت).
     showReaction({ playerId: 0, text, emoji });
     setShowEmotePicker(false);
@@ -498,7 +528,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     if (isChatMuted) return;
     // رد الشريك: عبر المخرج المركزي فقط — قرار جاف الآن، وإظهار بعد
     // التأخير فقط إن بقي صالحًا (لا فقاعة/لمّة/طور/إيموجي أحدث).
-    const ticket = scheduleEmojiReaction({ state, emoji, senderId: 0, humanName: profileName ?? undefined });
+    const ticket = scheduleEmojiReaction({ state, emoji, text, senderId: 0, humanName: profileName ?? undefined });
     if (!ticket) return;
     if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
     partnerResponseTimer.current = setTimeout(() => {
@@ -520,7 +550,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     }
     setFriendChatNotice(null);
     setFriendDraft("");
-    triggerHumanEmote(clean, "💬");
+    triggerHumanEmote(clean, "💬", { bypassCooldown: true });
   };
 
   return (
@@ -686,15 +716,21 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 );
               })}
             </View>
-            {lockedPackHint ? <Text style={styles.emoteLockedHint}>{lockedPackHint}</Text> : null}
+            {lockedPackHint ? (
+              <Text style={styles.emoteLockedHint}>{lockedPackHint}</Text>
+            ) : emoteCoolingDown ? (
+              <Text style={styles.emoteLockedHint}>انتظر لحظة…</Text>
+            ) : null}
             <View style={styles.emotePickerRow}>
               {activePackDef.chips.map((chip) => (
                 <TouchableOpacity
                   key={`${activePackDef.id}-${chip.label}`}
                   activeOpacity={0.8}
+                  disabled={emoteCoolingDown}
                   accessibilityRole="button"
+                  accessibilityState={{ disabled: emoteCoolingDown }}
                   onPress={() => triggerHumanEmote(chip.text, chip.emoji)}
-                  style={styles.emoteChip}
+                  style={[styles.emoteChip, emoteCoolingDown && styles.emoteChipDisabled]}
                 >
                   <Text style={styles.emoteChipText}>{chip.emoji} {chip.label}</Text>
                 </TouchableOpacity>
@@ -715,7 +751,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               onPress={() => {
                 setShowEmotePicker(false);
                 setShowChatDrawer(true);
-                setUnreadChatCount(0);
+                if (onMarkChatReadRef.current) onMarkChatReadRef.current();
+                else setLocalUnreadChatCount(0);
               }}
               style={styles.emoteButton}
             >
@@ -797,7 +834,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       <ChatDrawer
         visible={showChatDrawer}
         onClose={() => setShowChatDrawer(false)}
-        entries={chatHistory}
+        entries={effectiveChatHistory}
         currentRound={state.round}
         chatMuted={isChatMuted}
         onToggleMute={() => {
@@ -940,7 +977,12 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
       </View>
       <Animated.View style={[styles.crestBody, trump && styles.crestBodyActive, crestScaleStyle]}>
         <TrumpSuitCrestEmblem suit={trump} bid={bid} />
-        <Text style={[styles.crestBidText, largeText && styles.crestBidTextLarge]} numberOfLines={1}>
+        <Text
+          style={[styles.crestBidText, largeText && styles.crestBidTextLarge]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.82}
+        >
           {bidderLabel}
         </Text>
       </Animated.View>
@@ -2009,7 +2051,7 @@ const styles = StyleSheet.create({
   crestBodyActive: { borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(100, 36, 14, 0.88)" },
   crestSuitSymbol: { fontSize: 21, lineHeight: 23, color: APP_COLORS.cream, fontWeight: "900" },
   crestSuitRed: { color: "#EF4444" },
-  crestBidText: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 1, writingDirection: "rtl", maxWidth: 68, textAlign: "center" },
+  crestBidText: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 1, writingDirection: "rtl", maxWidth: 104, textAlign: "center" },
   crestBidTextLarge: { fontSize: 12.5 },
   crestBidderText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", marginTop: 1, writingDirection: "rtl" },
   scorePod: { flex: 1, flexShrink: 1, minWidth: 62, maxWidth: 90, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(14, 59, 46, 0.65)", borderRadius: 13, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.32)", paddingVertical: 4, paddingHorizontal: 6 },
@@ -2136,6 +2178,7 @@ const styles = StyleSheet.create({
   emoteLockedHint: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "700", textAlign: "center", writingDirection: "rtl" },
   emotePickerRow: { flexDirection: "row-reverse", flexWrap: "wrap", maxWidth: "100%", alignItems: "center", justifyContent: "center", gap: 6, zIndex: 120 },
   emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  emoteChipDisabled: { opacity: 0.45 },
   emoteChipText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   friendInputWrap: { gap: 6 },
   friendChatNotice: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },

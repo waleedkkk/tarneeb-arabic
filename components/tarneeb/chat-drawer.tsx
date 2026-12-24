@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { stripTrailingEmoji } from "@/lib/tarneeb/chat";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { RoyalSvgIcon } from "./royal-icons";
@@ -169,7 +170,7 @@ export function ChatDrawer({
                     </View>
                     <View style={styles.messageBodyRow}>
                       {entry.emoji ? <Text style={styles.messageEmoji}>{entry.emoji}</Text> : null}
-                      <Text style={styles.messageText}>{entry.text}</Text>
+                      <Text style={styles.messageText}>{stripTrailingEmoji(entry.text, entry.emoji)}</Text>
                     </View>
                   </View>
                 );

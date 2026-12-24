@@ -21,7 +21,7 @@ import {
 } from "@/lib/tarneeb/bidding-stage";
 import { suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
-import { getAiPersona } from "@/lib/tarneeb/personas";
+import { getAiPersona, isFemalePlayer } from "@/lib/tarneeb/personas";
 import { getBidGridLayout, getStrengthColumns } from "@/lib/tarneeb/responsive-layout";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -66,6 +66,7 @@ export interface BiddingTableStageProps {
   onSelectTrump?: (suit: Suit) => void;
   revealedSuit?: Suit | null;
   revealerName?: string | null;
+  revealerIsFemale?: boolean;
   trumpTitle?: string;
   trumpSubtitle?: string;
   bidKickerStyle?: TextStyle;
@@ -80,13 +81,14 @@ function resolveStageSeatBadge(
   phase: "bidding" | "trump",
   bidding: MatchState["bidding"],
   seat: Seat,
+  isFemale = false,
 ): SeatBidBadge {
   if (phase === "trump") {
     if (bidding.highestBidder === seat && bidding.highestBid !== null) {
       return {
         seat,
         kind: "highest",
-        text: `طلب ${bidding.highestBid} ★`,
+        text: `${isFemale ? "طلبت" : "طلب"} ${bidding.highestBid} ★`,
         isActive: true,
       };
     }
@@ -94,7 +96,7 @@ function resolveStageSeatBadge(
       return {
         seat,
         kind: "passed",
-        text: "مرّر",
+        text: isFemale ? "مرّرت" : "مرّر",
         isActive: false,
       };
     }
@@ -105,7 +107,7 @@ function resolveStageSeatBadge(
       isActive: false,
     };
   }
-  return getSeatBidBadge(bidding, seat);
+  return getSeatBidBadge(bidding, seat, isFemale);
 }
 
 function motionScaleOf(animationSpeed: AnimationSpeed): number {
@@ -133,6 +135,7 @@ export function BiddingTableStage({
   onSelectTrump,
   revealedSuit = null,
   revealerName = null,
+  revealerIsFemale = false,
   trumpTitle,
   trumpSubtitle,
   bidKickerStyle,
@@ -177,24 +180,27 @@ export function BiddingTableStage({
     return [bids.slice(0, half), bids.slice(half)].filter((row) => row.length > 0);
   }, [minBid]);
 
-  const seat2Badge = resolveStageSeatBadge(phase, state.bidding, 2);
-  const seat3Badge = resolveStageSeatBadge(phase, state.bidding, 3);
-  const seat1Badge = resolveStageSeatBadge(phase, state.bidding, 1);
-  const seat0Badge = resolveStageSeatBadge(phase, state.bidding, 0);
+  const seat2Badge = resolveStageSeatBadge(phase, state.bidding, 2, isFemalePlayer(state.players[2]));
+  const seat3Badge = resolveStageSeatBadge(phase, state.bidding, 3, isFemalePlayer(state.players[3]));
+  const seat1Badge = resolveStageSeatBadge(phase, state.bidding, 1, isFemalePlayer(state.players[1]));
+  const seat0Badge = resolveStageSeatBadge(phase, state.bidding, 0, false);
 
   const resolvedHandTitle = handTitle ?? (phase === "bidding" ? "أوراقك لهذه الجولة" : "أوراقك");
   const resolvedTrumpTitle =
     trumpTitle ??
     (humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب");
-  const bidderName = bidderSeat !== null ? (state.players[bidderSeat]?.name ?? "") : "";
+  const bidderPlayer = bidderSeat !== null ? state.players[bidderSeat] : null;
+  const bidderName = bidderPlayer?.name ?? "";
   const resolvedTrumpSubtitle =
     trumpSubtitle ??
     (humanIsBidder
       ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش."
-      : `${bidderName} يراجع أوراقه…`);
+      : `${bidderName} ${isFemalePlayer(bidderPlayer) ? "تراجع أوراقها…" : "يراجع أوراقه…"}`);
 
   const humanHand = state.players[0]?.hand ?? [];
-  const currentBidderName = state.players[state.bidding.currentPlayer]?.name ?? "الخصم";
+  const currentBidderPlayer = state.players[state.bidding.currentPlayer];
+  const currentBidderName = currentBidderPlayer?.name ?? "الخصم";
+  const currentBidderIsFemale = isFemalePlayer(currentBidderPlayer);
 
   return (
     <SafeAreaView
@@ -272,6 +278,7 @@ export function BiddingTableStage({
                   highestBid={highest}
                   revealedSuit={revealedSuit}
                   revealerName={revealerName}
+                  revealerIsFemale={revealerIsFemale}
                   animationSpeed={animationSpeed}
                   bidKickerStyle={bidKickerStyle}
                 />
@@ -340,7 +347,7 @@ export function BiddingTableStage({
                   ? minBid <= 13
                     ? `اختر طلبك (من ${minBid} إلى 13)`
                     : "وصل العرض إلى الحد الأقصى (13)"
-                  : `يفكّر ${currentBidderName} في المزايدة…`}
+                  : `${currentBidderIsFemale ? "تفكّر" : "يفكّر"} ${currentBidderName} في المزايدة…`}
               </Text>
               <View style={[styles.selfBadgePill, badgeStyleForKind(seat0Badge.kind)]}>
                 <Text style={[styles.selfBadgeText, badgeTextStyleForKind(seat0Badge.kind)]}>
@@ -572,12 +579,14 @@ function TrumpRevealCard({
   highestBid,
   revealedSuit,
   revealerName,
+  revealerIsFemale = false,
   animationSpeed,
   bidKickerStyle,
 }: {
   highestBid: number | null;
   revealedSuit: Suit;
   revealerName: string | null;
+  revealerIsFemale?: boolean;
   animationSpeed: AnimationSpeed;
   bidKickerStyle?: TextStyle;
 }) {
@@ -617,7 +626,7 @@ function TrumpRevealCard({
         accessibilityLiveRegion="polite"
       >
         {revealerName
-          ? `${revealerName} اختار ${suitName(revealedSuit)}`
+          ? `${revealerName} ${revealerIsFemale ? "اختارت" : "اختار"} ${suitName(revealedSuit)}`
           : `الطرنيب ${suitName(revealedSuit)}`}
       </Text>
     </Animated.View>

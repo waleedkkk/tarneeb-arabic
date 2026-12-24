@@ -13,8 +13,10 @@ import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { effectiveCardBack, getThemePack } from "@/lib/tarneeb/themes";
+import { isFemalePlayer } from "@/lib/tarneeb/personas";
 import type { AnimationSpeed, MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
+import type { ChatDrawerEntry } from "@/components/tarneeb/chat-drawer";
 import { BiddingTableStage } from "@/components/tarneeb/bidding-table-stage";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import * as Clipboard from "expo-clipboard";
@@ -44,6 +46,8 @@ function motionScaleOf(animationSpeed: AnimationSpeed): number {
   return animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
 }
 
+const MAX_MATCH_CHAT_HISTORY_ENTRIES = 80;
+
 export default function GameScreen() {
   const game = useGame();
   const room = useLocalRoom();
@@ -52,6 +56,8 @@ export default function GameScreen() {
   const { state } = game;
   const [roomSheetVisible, setRoomSheetVisible] = useState(false);
   const [campaignVisible, setCampaignVisible] = useState(false);
+  const [matchChatHistory, setMatchChatHistory] = useState<ChatDrawerEntry[]>([]);
+  const [matchUnreadChatCount, setMatchUnreadChatCount] = useState(0);
   const navigation = useNavigation();
   const screenInsets = useSafeAreaInsets();
   // شاشات اللعب (مزايدة/حكم/طاولة/نتائج) تخفي شريط التبويب بالكامل عبر
@@ -64,6 +70,30 @@ export default function GameScreen() {
   useEffect(() => {
     navigation.setOptions({ tabBarStyle: tabBarHidden ? { display: "none" } : tabBarVisibleStyle });
   }, [navigation, tabBarHidden, tabBarVisibleStyle]);
+  useEffect(() => {
+    setMatchChatHistory([]);
+    setMatchUnreadChatCount(0);
+  }, [state.matchId]);
+  useEffect(() => {
+    if (state.phase === "home") {
+      setMatchChatHistory([]);
+      setMatchUnreadChatCount(0);
+    }
+  }, [state.phase]);
+  const handleAppendChatEntry = useCallback((entry: ChatDrawerEntry, countsAsUnread: boolean) => {
+    setMatchChatHistory((prev) => {
+      const next = [...prev, entry];
+      return next.length > MAX_MATCH_CHAT_HISTORY_ENTRIES
+        ? next.slice(next.length - MAX_MATCH_CHAT_HISTORY_ENTRIES)
+        : next;
+    });
+    if (countsAsUnread) {
+      setMatchUnreadChatCount((count) => Math.min(99, count + 1));
+    }
+  }, []);
+  const handleMarkChatRead = useCallback(() => {
+    setMatchUnreadChatCount(0);
+  }, []);
   const isNetworkMatch = state.matchMode === "localRoom";
   const rtcIsActive = isNetworkMatch && rtc.isActive;
   const hasPlayableSeats = state.phase === "home" || hasCompletePlayerSeats(state);
@@ -153,7 +183,7 @@ export default function GameScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
     </SafeAreaView>
   );
 }
@@ -521,8 +551,15 @@ function MatchLogButton({ compact = false }: { compact?: boolean }) {
   const legacyBids = state.bidding.bids.map((entry) => ({ ...entry, playerName: state.players.find((player) => player.id === entry.playerId)?.name ?? `اللاعب ${entry.playerId + 1}` }));
   const bids = state.matchLog?.bids ?? legacyBids;
   const tricks = state.matchLog?.tricks ?? [];
+  const isSeatFemale = (seatId: number) => isFemalePlayer(state.players.find((player) => player.id === seatId));
 
-  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="عرض سجل الجولة الحالية" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={[styles.matchLogButton, compact && styles.matchLogButtonCompact]}><Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact]}>{compact ? "☷" : "سجل المزايدات واللطوش"}</Text></TouchableOpacity><Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق سجل الجولة الحالية" style={styles.gameMenuBackdrop} onPress={() => setVisible(false)} /><View style={[styles.logSheet, WEB_MODAL_SHEET_FRAME]}><View style={styles.gameMenuHandle} /><View style={styles.logSheetHeader}><View><Text style={styles.logSheetTitle}>سجل الجولة الحالية</Text><Text style={styles.logSheetSubtitle}>الجولة {state.round} · المزايدات واللطوش المحسومة</Text></View><TouchableOpacity accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.logCloseButton}><Text style={styles.logCloseButtonText}>×</Text></TouchableOpacity></View><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}><Text style={styles.logSectionTitle}>المزايدات</Text>{bids.length === 0 ? <Text style={styles.logEmpty}>لم تُسجّل مزايدات بعد.</Text> : bids.map((entry, index) => <View key={`${entry.playerId}-${index}`} style={styles.logBidRow}><Text style={styles.logPlayer}>{entry.playerName}</Text><Text style={[styles.logBidValue, entry.bid === null && styles.logPassValue]}>{entry.bid === null ? "مرّر" : `طلب ${entry.bid}`}</Text></View>)}<Text style={[styles.logSectionTitle, styles.logTricksTitle]}>اللطوش</Text>{tricks.length === 0 ? <Text style={styles.logEmpty}>ستظهر اللطوش المكتملة بعد حسم كل لطش.</Text> : [...tricks].reverse().map((entry) => <View key={entry.trickNumber} style={styles.logTrickCard}><Text style={styles.logTrickWinner}>اللطش {entry.trickNumber} · فاز {entry.winnerName}</Text><Text style={styles.logTrickPlays}>{entry.plays.map((play) => `${play.playerName}: ${cardLabel(play.card)}`).join(" · ")}</Text></View>)}</ScrollView><TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.logDoneButton}><Text style={styles.logDoneButtonText}>العودة للمباراة</Text></TouchableOpacity></View></View></Modal></>;
+  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="عرض سجل الجولة الحالية" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={[styles.matchLogButton, compact && styles.matchLogButtonCompact]}><Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact]}>{compact ? "☷" : "سجل المزايدات واللطوش"}</Text></TouchableOpacity><Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق سجل الجولة الحالية" style={styles.gameMenuBackdrop} onPress={() => setVisible(false)} /><View style={[styles.logSheet, WEB_MODAL_SHEET_FRAME]}><View style={styles.gameMenuHandle} /><View style={styles.logSheetHeader}><View><Text style={styles.logSheetTitle}>سجل الجولة الحالية</Text><Text style={styles.logSheetSubtitle}>الجولة {state.round} · المزايدات واللطوش المحسومة</Text></View><TouchableOpacity accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.logCloseButton}><Text style={styles.logCloseButtonText}>×</Text></TouchableOpacity></View><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}><Text style={styles.logSectionTitle}>المزايدات</Text>{bids.length === 0 ? <Text style={styles.logEmpty}>لم تُسجّل مزايدات بعد.</Text> : bids.map((entry, index) => {
+    const female = isSeatFemale(entry.playerId);
+    return <View key={`${entry.playerId}-${index}`} style={styles.logBidRow}><Text style={styles.logPlayer}>{entry.playerName}</Text><Text style={[styles.logBidValue, entry.bid === null && styles.logPassValue]}>{entry.bid === null ? (female ? "مرّرت" : "مرّر") : `${female ? "طلبت" : "طلب"} ${entry.bid}`}</Text></View>;
+  })}<Text style={[styles.logSectionTitle, styles.logTricksTitle]}>اللطوش</Text>{tricks.length === 0 ? <Text style={styles.logEmpty}>ستظهر اللطوش المكتملة بعد حسم كل لطش.</Text> : [...tricks].reverse().map((entry) => {
+    const winnerFemale = isSeatFemale(entry.winnerId);
+    return <View key={entry.trickNumber} style={styles.logTrickCard}><Text style={styles.logTrickWinner}>اللطش {entry.trickNumber} · {winnerFemale ? "فازت" : "فاز"} {entry.winnerName}</Text><Text style={styles.logTrickPlays}>{entry.plays.map((play) => `${play.playerName}: ${cardLabel(play.card)}`).join(" · ")}</Text></View>;
+  })}</ScrollView><TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.logDoneButton}><Text style={styles.logDoneButtonText}>العودة للمباراة</Text></TouchableOpacity></View></View></Modal></>;
 }
 
 function Bidding() {
@@ -589,11 +626,15 @@ function TrumpSelection() {
   const strengths = useMemo(() => getHandStrengths(trumpHand), [trumpHand]);
   // اختيار الخصم المعلن (يظهر مظللًا نحو ثانية قبل إرساله وانتقال الطور).
   const revealedSuit = game.pendingTrump?.suit ?? null;
-  const revealerName = game.pendingTrump ? (state.players[game.pendingTrump.playerId]?.name ?? null) : null;
+  const revealerPlayer = game.pendingTrump ? state.players[game.pendingTrump.playerId] : null;
+  const revealerName = revealerPlayer?.name ?? null;
+  const revealerIsFemale = isFemalePlayer(revealerPlayer);
   // صاحب الطلب: الشريك هو مقعد 2 (نفس فريق المقعد 0)، وغيره خصم.
   const bidderSeat = state.bidding.highestBidder;
   const bidderIsPartner = bidderSeat !== null && bidderSeat !== 0 && bidderSeat % 2 === 0;
-  const bidderName = bidderSeat !== null ? (state.players[bidderSeat]?.name ?? "") : "";
+  const bidderPlayer = bidderSeat !== null ? state.players[bidderSeat] : null;
+  const bidderName = bidderPlayer?.name ?? "";
+  const bidderIsFemale = isFemalePlayer(bidderPlayer);
   const headerAction = useMemo(
     () => (
       <View style={styles.headerActionRow}>
@@ -633,8 +674,9 @@ function TrumpSelection() {
       onSelectTrump={handleSelectTrump}
       revealedSuit={revealedSuit}
       revealerName={revealerName}
+      revealerIsFemale={revealerIsFemale}
       trumpTitle={humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب"}
-      trumpSubtitle={humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش." : `${bidderName} يراجع أوراقه…`}
+      trumpSubtitle={humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش." : `${bidderName} ${bidderIsFemale ? "تراجع أوراقها…" : "يراجع أوراقه…"}`}
       bidKickerStyle={styles.trumpBidKicker}
     />
   );
@@ -668,10 +710,9 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   const canRestart = !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
   const insets = useSafeAreaInsets();
   const bidderSeat = state.bidding.highestBidder;
-  const bidderName =
-    (bidderSeat !== null ? state.players.find((player) => player.id === bidderSeat)?.name : null) ??
-    (summary.bidderTeam === 0 ? "فريقك" : "الخصم");
-  const contractLead = bidderName === "أنت" ? "طلبت" : `${bidderName} طلب`;
+  const bidderPlayer = bidderSeat !== null ? state.players.find((player) => player.id === bidderSeat) : null;
+  const bidderName = bidderPlayer?.name ?? (summary.bidderTeam === 0 ? "فريقك" : "الخصم");
+  const contractLead = bidderName === "أنت" ? "طلبت" : `${bidderName} ${isFemalePlayer(bidderPlayer) ? "طلبت" : "طلب"}`;
   const trumpSuit = state.bidding.trumpSuit;
   const trumpDisplay = trumpSuit ? ` ${suitSymbol(trumpSuit)}` : "";
   const trumpSpoken = trumpSuit ? ` ${suitName(trumpSuit)}` : "";

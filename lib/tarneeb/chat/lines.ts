@@ -51,6 +51,14 @@ export interface LineSelection {
     trumpSuit?: Suit | null;
   } | null;
   /**
+   * حقائق حالة الجولة (العقد الحي واللطوش المتبقية): تُفرض بها شروط
+   * contractLive و minTricksRemaining لمنع وعود التعويض بعد حسم الجولة.
+   */
+  roundFacts?: {
+    contractLive: boolean;
+    tricksRemaining: number;
+  } | null;
+  /**
    * أمزجة مسموحة حصرًا (مسار الإيموجي للحزين/الغاضب): سطر بمزاج خارجها
    * يُستبعد — لا ضحك ولا سخرية على 😭/😡 أبدًا (الصمت البديل المشروع).
    * غيابها = كل الأمزجة (توافق خلفي).
@@ -61,6 +69,33 @@ export interface LineSelection {
    * مخصصًا للشريك (معك يا وحش للخصم ممنوعة). غيابه = بلا قيد (توافق).
    */
   socialCtx?: { responderTeam: 0 | 1; senderTeam: 0 | 1 } | null;
+}
+
+/**
+ * بوابة حالة الجولة: تمنع سطور «لسه الجولة طويلة/بنعوضها باللطشات الجاية»
+ * بعد حسم العقد أو عند قلة اللطوش المتبقية.
+ */
+export function linePassesRoundFacts(
+  line: DialogueLine,
+  roundFacts: LineSelection["roundFacts"],
+): boolean {
+  if (!roundFacts || !line.requires) return true;
+  if (line.requires.contractLive === true && !roundFacts.contractLive) return false;
+  if (
+    line.requires.minTricksRemaining !== undefined &&
+    roundFacts.tricksRemaining < line.requires.minTricksRemaining
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** يزيل الإيموجي المكرر من نهاية النص عندما يُعرض كأيقونة منفصلة بجانبه. */
+export function stripTrailingEmoji(text: string, emoji?: string): string {
+  const trimmed = text.trimEnd();
+  if (!emoji) return trimmed;
+  if (!trimmed.endsWith(emoji)) return trimmed;
+  return trimmed.slice(0, trimmed.length - emoji.length).trimEnd();
 }
 
 /**
@@ -167,6 +202,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
     if (!lineAllowsName(line)) return false;
     if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
     if (!linePassesTrickFacts(line, selection.trickFacts)) return false;
+    if (!linePassesRoundFacts(line, selection.roundFacts)) return false;
     if (!linePassesAudience(line, selection.socialCtx)) return false;
     if (!linePassesMoods(line, selection.allowedMoods)) return false;
     return true;
@@ -194,6 +230,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
           if (!lineAllowsName(line)) return false;
           if (!linePassesStance(stanceCtx?.stance ?? null, stanceCtx?.speaker ?? null, stanceCtx?.target ?? null, line.stance)) return false;
           if (!linePassesTrickFacts(line, selection.trickFacts)) return false;
+          if (!linePassesRoundFacts(line, selection.roundFacts)) return false;
           if (!linePassesAudience(line, selection.socialCtx)) return false;
           if (!linePassesMoods(line, selection.allowedMoods)) return false;
           return true;

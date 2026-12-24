@@ -8,6 +8,7 @@ export interface AiPersona {
   description: string;
   avatarUri: string;
   avatarSource?: any;
+  gender?: "male" | "female";
   tendency: AiPersonaTendency;
   bidBias: number;
   trumpLengthBias: number;
@@ -65,42 +66,49 @@ export const AI_PERSONAS: Record<AiPersonaId, AiPersona> = {
   layaan: {
     id: "layaan", name: "ليان", title: "الحارسة", description: "تحافظ على أوراقها الرابحة ولا ترفع الطلب إلا مع يد موثوقة.",
     avatarUri: "layaan.jpg",
+    gender: "female",
     tendency: "تحفّظ",
     bidBias: -0.45, trumpLengthBias: 0.1, trumpHonorBias: 0.85, leadRankBias: -0.12, preserveTrump: true, preferWinningPressure: false,
   },
   hassan: {
     id: "hassan", name: "حسن", title: "المناور", description: "لاعب تكتيكي يقرأ توزيع الأوراق ويفاجئ الخصوم بفتح أنواع غير متوقعة لكسر تحكمهم بالطرنيب.",
     avatarUri: "hassan.jpg",
+    gender: "male",
     tendency: "مباغتة",
     bidBias: 0.1, trumpLengthBias: 0.3, trumpHonorBias: 0.5, leadRankBias: -0.08, preserveTrump: true, preferWinningPressure: false,
   },
   jihad: {
     id: "jihad", name: "جهاد", title: "المبادر", description: "يضغط بالأنواع القوية ويسعى إلى حسم اللمّة عند توفر فرصة آمنة.",
     avatarUri: "jihad.jpg",
+    gender: "male",
     tendency: "ضغط",
     bidBias: 0.6, trumpLengthBias: 0.8, trumpHonorBias: 0.25, leadRankBias: 0.18, preserveTrump: false, preferWinningPressure: true,
   },
   rania: {
     id: "rania", name: "رانيا", title: "المستدرِجة", description: "تفتح بأنواع متوازنة لاستكشاف الخصوم وتترك الأوراق العالية للحظة الأنسب.",
     avatarUri: "rania.jpg",
+    gender: "female",
     tendency: "استدراج",
     bidBias: 0.2, trumpLengthBias: 0.25, trumpHonorBias: 0.65, leadRankBias: -0.05, preserveTrump: true, preferWinningPressure: false,
   },
   abdulsalam: {
     id: "abdulsalam", name: "عبد السلام", title: "قارئ الطاولة", description: "يركّز على الأنواع التي كشفها الخصوم ويختار أقل ورقة رابحة ممكنة بدقة.",
     avatarUri: "abdulsalam.jpg",
+    gender: "male",
     tendency: "تحكّم",
     bidBias: 0.1, trumpLengthBias: 0.35, trumpHonorBias: 0.7, leadRankBias: 0.06, preserveTrump: true, preferWinningPressure: false,
   },
   walid: {
     id: "walid", name: "وليد", title: "الشريك الوفي", description: "يلعب بهدوء ويدعم اللمّات التي بدأها فريقه قبل المخاطرة.",
     avatarUri: "walid.jpg",
+    gender: "male",
     tendency: "دعم",
     bidBias: 0, trumpLengthBias: 0.5, trumpHonorBias: 0.4, leadRankBias: -0.03, preserveTrump: true, preferWinningPressure: false,
   },
   humam: {
     id: "humam", name: "همام", title: "الجريء", description: "مقاتل هجومي لا يتردد في رفع المزايدة ويسحب طرنيب الخصوم لفرض سيطرته على الطاولة.",
     avatarUri: "humam.jpg",
+    gender: "male",
     tendency: "مغامرة",
     bidBias: 0.75, trumpLengthBias: 0.9, trumpHonorBias: 0.3, leadRankBias: 0.22, preserveTrump: false, preferWinningPressure: true,
   },
@@ -108,18 +116,21 @@ export const AI_PERSONAS: Record<AiPersonaId, AiPersona> = {
   faris: {
     id: "faris", name: "وليد", title: "الشريك الوفي", description: "يلعب بهدوء ويدعم اللمّات التي بدأها فريقه قبل المخاطرة.",
     avatarUri: "walid.jpg",
+    gender: "male",
     tendency: "دعم",
     bidBias: 0, trumpLengthBias: 0.5, trumpHonorBias: 0.4, leadRankBias: -0.03, preserveTrump: true, preferWinningPressure: false,
   },
   samar: {
     id: "samar", name: "جهاد", title: "المبادر", description: "يضغط بالأنواع القوية ويسعى إلى حسم اللمّة عند توفر فرصة آمنة.",
     avatarUri: "jihad.jpg",
+    gender: "male",
     tendency: "ضغط",
     bidBias: 0.6, trumpLengthBias: 0.8, trumpHonorBias: 0.25, leadRankBias: 0.18, preserveTrump: false, preferWinningPressure: true,
   },
   nader: {
     id: "nader", name: "عبد السلام", title: "قارئ الطاولة", description: "يركّز على الأنواع التي كشفها الخصوم ويختار أقل ورقة رابحة ممكنة بدقة.",
     avatarUri: "abdulsalam.jpg",
+    gender: "male",
     tendency: "تحكّم",
     bidBias: 0.1, trumpLengthBias: 0.35, trumpHonorBias: 0.7, leadRankBias: 0.06, preserveTrump: true, preferWinningPressure: false,
   },
@@ -322,6 +333,10 @@ function buildCustomPersona(personaId: string, partner: CustomPartnerData): AiPe
   const anchor = partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId] : null;
   const customUri = partner.avatarUri && isValidCustomAvatarUri(partner.avatarUri) ? partner.avatarUri : null;
   const avatarUri = customUri ?? avatarUriForKey(partner.avatarKey);
+  const gender: "male" | "female" =
+    partner.avatarKey === "female" || partner.avatarKey === "layaan" || partner.avatarKey === "rania"
+      ? "female"
+      : "male";
   return {
     id: personaId as AiPersonaId,
     name: partner.name,
@@ -329,9 +344,18 @@ function buildCustomPersona(personaId: string, partner: CustomPartnerData): AiPe
     description: anchor?.description ?? "شريك من اختيارك يلعب بأسلوبه المحفوظ.",
     avatarUri,
     avatarSource: customUri ? { uri: customUri } : getPersonaAvatarSource(avatarUri),
+    gender,
     tendency: anchor?.tendency ?? "دعم",
     ...partner.genome,
   };
+}
+
+/** يتحقق من تأنيث اللاعب غير البشري (ليان، رانيا، أو شريك مخصص بصورة أنثوية). */
+export function isFemalePlayer(
+  player?: { personaId?: PersonaRef | null; isHuman?: boolean } | null,
+): boolean {
+  if (!player || player.isHuman || !player.personaId) return false;
+  return getAiPersona(player.personaId).gender === "female";
 }
 
 /** يعيد المعرف لعشيرة الثابتة إن كان معروفًا، وإلا undefined (لمسارات الشبكة solo-only). */

@@ -9,7 +9,7 @@ import type { MatchState, Seat } from "../types";
 import { CHAT_TUNING, effectiveChatTuning, memory, syncLifecycle, type DirectorRng } from "./state";
 import { trickKeyOf, contractStanceOf, linePassesStance, praiseReplyAllowed } from "./context";
 import { banterReasonScore, pickMoodFor } from "./speakers";
-import { deriveReplyIntents, REPLY_CATEGORY_MAP, selectDialogueLine } from "./lines";
+import { deriveReplyIntents, linePassesRoundFacts, REPLY_CATEGORY_MAP, selectDialogueLine } from "./lines";
 import { commitSpokenLine } from "./moments";
 import { evaluateEmojiMoment, type EmojiMomentInput } from "./social";
 
@@ -190,6 +190,17 @@ export function scheduleBanterReply(
         continue;
       }
       const stance = contractStanceOf(input.state);
+      const tricksPlayed = input.state.matchLog?.tricks?.length ?? 0;
+      const highestBid = input.state.bidding.highestBid;
+      const bidderSeat = input.state.bidding.highestBidder;
+      const bidderTeam = bidderSeat !== null ? (teamOf(bidderSeat) as 0 | 1) : null;
+      const contractFulfilled =
+        highestBid !== null && bidderTeam !== null && (input.state.tricksWon[bidderTeam] ?? 0) >= highestBid;
+      const contractLive = Boolean(stance && !stance.broken && !contractFulfilled);
+      const roundFacts = {
+        contractLive,
+        tricksRemaining: Math.max(0, 13 - tricksPlayed),
+      };
       const pool = getPersonaLibrary(String(player.personaId)).filter(
         (line) =>
           line.intent === intent &&
@@ -198,7 +209,8 @@ export function scheduleBanterReply(
           thread.importance >= line.minImportance &&
           thread.importance <= line.maxImportance &&
           !isRecent(line.text) &&
-          linePassesStance(stance, seat, thread.lastSpeaker, line.stance),
+          linePassesStance(stance, seat, thread.lastSpeaker, line.stance) &&
+          linePassesRoundFacts(line, roundFacts),
       );
       if (pool.length === 0) continue;
       pool.sort((a, b) => rankOf(a.category) - rankOf(b.category) || lineWeight(b) - lineWeight(a));
