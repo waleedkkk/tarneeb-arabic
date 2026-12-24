@@ -91,6 +91,10 @@ export interface DialogueLine {
     trumpSuit?: Suit;
     winnerTeam?: boolean;
     loserTeam?: boolean;
+    /** يتطلب عقدًا حيًا (غير مكسور وغير محقق بعد) للوعود المتعلقة ببقية الجولة. */
+    contractLive?: boolean;
+    /** الحد الأدنى للطشات المتبقية لتصديق سطر يعد بالتعويض أو بداية الجولة. */
+    minTricksRemaining?: number;
   };
   /**
    * سماح نادر للروح الرياضية: مديح يُقال للخصم عند لعبة استثنائية فعلًا

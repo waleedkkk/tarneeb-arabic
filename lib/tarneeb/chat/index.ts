@@ -49,10 +49,12 @@ export {
   deriveReplyIntent,
   deriveReplyIntents,
   eligibleSpeakerName,
+  linePassesRoundFacts,
   openerIntentFor,
   REPLY_CATEGORY_MAP,
   REPLYABLE_CATEGORIES,
   selectDialogueLine,
+  stripTrailingEmoji,
   registerSpokenTurn,
   type LineSelection,
 } from "./lines";

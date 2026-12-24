@@ -24,6 +24,7 @@ import { isCallbackActive } from "./moments";
 export interface EmojiMomentInput {
   state: MatchState;
   emoji: string;
+  text?: string;
   senderId: Seat;
   humanName?: string;
 }
@@ -93,14 +94,14 @@ export function buildEmojiContext(state: MatchState, emoji: string, senderId: Se
 }
 
 /**
- * أهمية اجتماعية 28-42: حدث اللعب المهم (60+) يعلوها دائمًا، لكن منحنى
- * الاستجابة متدرج — المرح يرد مبكرًا، الدافئ عند الخسارة، والجاد (38)
- * فقط في أقسى لحظة. +8 لتعاطف الخسارة، +6 للمراحل المتأخرة.
+ * أهمية اجتماعية 34-42: تسمح للشخصيات المتوازنة (عتبة 34) والحيوية بالرد
+ * مبكرًا بينما يبقى الهادئ (38) صامتًا على طاولة مبكرة محايدة، وتظل دائمًا أدنى
+ * من أحداث اللعب المهمة (60+).
  */
 export function calculateEmojiImportance(ctx: ChatContext): number {
-  let score = 28;
-  if (ctx.roundEvent === "losing" || ctx.roundEvent === "crisis") score += 8;
-  if (ctx.gamePhase === "late" || ctx.gamePhase === "decisive") score += 6;
+  let score = 34;
+  if (ctx.roundEvent === "losing" || ctx.roundEvent === "crisis") score += 6;
+  if (ctx.gamePhase === "late" || ctx.gamePhase === "decisive") score += 4;
   return Math.max(0, Math.min(42, Math.round(score)));
 }
 
@@ -167,30 +168,57 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
   }
 
   const kind = classifyEmoji(input.emoji);
-  const categoryFor = (isPartner: boolean): DialogueCategory => {
-    if (kind === "laugh") return "humor";
-    if (kind === "surprise") return "surprise";
-    if (kind === "celebrate") return isPartner ? "partner" : "social";
-    return "social";
-  };
+  const senderSeat = ctx.social!.senderSeat;
+  const partnerSeat = (senderSeat + 2) % 4;
+  const isAddressedToPartner = Boolean(
+    input.text && (input.text.includes("يا شريك") || input.text.includes("شريك")),
+  );
   // الحزين/الغاضب/المواساة: رد هادئ رصين حصرًا (لا ضحك ولا سخرية) — وإلا صمت مشروع.
   const isCalmOnly = kind === "sad" || kind === "angry" || kind === "comfort";
-  const allowedMoods: DialogueMood[] | null = isCalmOnly ? ["calm"] : null;
-  const scored = candidateSpeakersForEmoji(ctx, input.state)
+  const baseCandidates = candidateSpeakersForEmoji(ctx, input.state);
+  const eligibleCandidates = isAddressedToPartner
+    ? baseCandidates.filter((candidate) => candidate.seat === partnerSeat)
+    : baseCandidates;
+  const scored = eligibleCandidates
     .map((candidate) => {
       const profile = getPersonalityProfile(playerPersonaOf(input.state, candidate.seat));
       const threshold = Math.max(15, speechThresholdFor(profile) + tuning.thresholdDelta);
       const speakerCool = memory.clock - (memory.lastSpeakerEvent[candidate.seat] ?? -1000);
-      const isPartner = candidate.seat === (ctx.social!.senderSeat + 2) % 4;
-      const category = categoryFor(isPartner);
+      const isPartner = candidate.seat === partnerSeat;
+      const responderTeam = teamOf(candidate.seat as Seat) as 0 | 1;
+      const responderContractLost = Boolean(
+        (ctx.contract?.fulfilled && responderTeam !== ctx.contract.bidderTeam) ||
+        (ctx.contract?.broken && responderTeam === ctx.contract.bidderTeam),
+      );
+      let category: DialogueCategory;
+      let candidateAllowedMoods: DialogueMood[] | null = isCalmOnly ? ["calm"] : null;
+      if (kind === "laugh") {
+        category = "humor";
+      } else if (kind === "surprise") {
+        category = "surprise";
+      } else if (kind === "celebrate") {
+        if (isPartner) {
+          category = "partner";
+        } else if (profile.teasing >= 4) {
+          category = "teasing";
+        } else {
+          category = "social";
+          candidateAllowedMoods = ["calm"];
+        }
+      } else {
+        category = "social";
+      }
       const categoryCool = memory.clock - (memory.lastCategoryEvent[category] ?? -1000);
       // استمرارية بشرية: الإيموجي رد على خطاب موجه للمرسل → صاحبه أولى بالرد.
       const thread = memory.thread;
       const continuesThread =
         thread !== null &&
-        thread.targetSeat === ctx.social!.senderSeat &&
+        thread.targetSeat === senderSeat &&
         candidate.seat === thread.lastSpeaker;
+      const blockedByLostContract =
+        !isPartner && responderContractLost && (kind === "celebrate" || kind === "laugh");
       const passes =
+        !blockedByLostContract &&
         importance >= threshold &&
         speakerCool >= tuning.speakerCooldownEvents &&
         categoryCool >= tuning.categoryCooldownEvents;
@@ -198,6 +226,7 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
         candidate,
         profile,
         category,
+        candidateAllowedMoods,
         passes,
         score:
           profile.chatFrequency +
@@ -215,10 +244,13 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
 
   const category = chosen.category;
   const personaId = playerPersonaOf(input.state, chosen.candidate.seat);
-  // الحزين/الغاضب/المواساة: مزاج هادئ مثبت (لا مرح محسوب قد يفلت) — مع allowedMoods الحاسمة.
-  const mood = isCalmOnly ? "calm" : pickMoodFor(chosen.profile, category, importance);
+  const allowedMoods = chosen.candidateAllowedMoods;
+  // الحزين/الغاضب/المواساة أو رد الخصم الرصين: مزاج هادئ مثبت مع allowedMoods الحاسمة.
+  const mood =
+    allowedMoods && allowedMoods.length === 1 && allowedMoods[0] === "calm"
+      ? "calm"
+      : pickMoodFor(chosen.profile, category, importance);
   // المخاطَب هو المرسل نفسه (بشريًا غالبًا) — يُنادى باسمه عند توفره.
-  const senderSeat = ctx.social!.senderSeat;
   const isTargetHuman = input.state.players[senderSeat]?.isHuman === true;
   const speakerName = eligibleSpeakerName(isTargetHuman, input.humanName, rng, 0.5);
   const line = selectDialogueLine({
@@ -235,6 +267,18 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
       speaker: chosen.candidate.seat,
       target: senderSeat,
     },
+    roundFacts: {
+      contractLive: !(ctx.contract?.broken || ctx.contract?.fulfilled),
+      tricksRemaining: ctx.tricksRemaining,
+    },
+    trickFacts: input.state.lastTrick
+      ? {
+          wasTrumpCut: false,
+          speakerWon: teamOf(chosen.candidate.seat as Seat) === teamOf(input.state.lastTrick.winnerId),
+          notablePlay: false,
+          trumpSuit: input.state.bidding.trumpSuit,
+        }
+      : null,
     allowedMoods,
     socialCtx: {
       responderTeam: teamOf(chosen.candidate.seat as Seat) as 0 | 1,

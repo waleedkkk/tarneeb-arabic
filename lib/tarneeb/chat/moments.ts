@@ -181,6 +181,10 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
       target: partnerTargetSeat,
     },
     trickFacts,
+    roundFacts: {
+      contractLive: !(ctx.contract?.broken || ctx.contract?.fulfilled),
+      tricksRemaining: ctx.tricksRemaining,
+    },
   });
   if (!line) return silent(importance, level);
 
@@ -225,11 +229,11 @@ export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math
     text: null,
   };
   const silentWith = (value: number): DirectorResult => ({ ...silent, importance: value });
-  if (input.bid < 9) {
+  if (input.bid < 8) {
     memory.lastGameEvent = { clock: memory.clock, importance: 0 };
     return silentWith(0);
   }
-  const importance = input.bid >= 12 ? 60 : input.bid >= 10 ? 45 : 35;
+  const importance = input.bid >= 12 ? 60 : input.bid >= 10 ? 45 : input.bid >= 9 ? 38 : 34;
   memory.lastGameEvent = { clock: memory.clock, importance };
   closeThreadOnBigEvent(levelForImportance(importance));
   const bidderTeam = teamOf(input.bidderId);
