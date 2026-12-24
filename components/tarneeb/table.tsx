@@ -43,7 +43,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
   return "bottom";
 }
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -540,7 +540,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   };
 
   const handleSendFriendText = () => {
-    if (!isNetworkMatch) return;
+    if (!isNetworkMatch || !roomChatEnabled) return;
     const clean = sanitizeFriendChatText(friendDraft);
     if (!clean) return;
     const limit = friendRateLimiterRef.current.allow("local");
@@ -848,32 +848,36 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         footer={isNetworkMatch ? (
           <View style={styles.friendInputWrap}>
             {friendChatNotice ? <Text style={styles.friendChatNotice}>{friendChatNotice}</Text> : null}
-            <View style={styles.friendInputRow}>
-              <TextInput
-                value={friendDraft}
-                onChangeText={(next) => {
-                  setFriendDraft(next);
-                  if (friendChatNotice) setFriendChatNotice(null);
-                }}
-                onSubmitEditing={handleSendFriendText}
-                maxLength={FRIEND_CHAT_MAX_LENGTH}
-                placeholder="اكتب رسالة قصيرة للأصدقاء…"
-                placeholderTextColor="rgba(217, 238, 228, 0.52)"
-                returnKeyType="send"
-                accessibilityLabel="رسالة قصيرة للأصدقاء"
-                style={styles.friendInput}
-              />
-              <TouchableOpacity
-                activeOpacity={0.82}
-                accessibilityRole="button"
-                accessibilityLabel="إرسال الرسالة للأصدقاء"
-                onPress={handleSendFriendText}
-                disabled={!friendDraft.trim()}
-                style={[styles.friendSendBtn, !friendDraft.trim() && styles.friendSendBtnDisabled]}
-              >
-                <Text style={styles.friendSendBtnText}>إرسال</Text>
-              </TouchableOpacity>
-            </View>
+            {!roomChatEnabled ? (
+              <Text style={styles.friendChatNotice}>دردشة الأصدقاء موقوفة مؤقتًا من الإدارة.</Text>
+            ) : (
+              <View style={styles.friendInputRow}>
+                <TextInput
+                  value={friendDraft}
+                  onChangeText={(next) => {
+                    setFriendDraft(next);
+                    if (friendChatNotice) setFriendChatNotice(null);
+                  }}
+                  onSubmitEditing={handleSendFriendText}
+                  maxLength={FRIEND_CHAT_MAX_LENGTH}
+                  placeholder="اكتب رسالة قصيرة للأصدقاء…"
+                  placeholderTextColor="rgba(217, 238, 228, 0.52)"
+                  returnKeyType="send"
+                  accessibilityLabel="رسالة قصيرة للأصدقاء"
+                  style={styles.friendInput}
+                />
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel="إرسال الرسالة للأصدقاء"
+                  onPress={handleSendFriendText}
+                  disabled={!friendDraft.trim()}
+                  style={[styles.friendSendBtn, !friendDraft.trim() && styles.friendSendBtnDisabled]}
+                >
+                  <Text style={styles.friendSendBtnText}>إرسال</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         ) : undefined}
       />
@@ -1727,7 +1731,7 @@ function PersonaInfoCard({
   quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null;
   evolutionRevision?: number;
   canQuickTrain?: boolean;
-  onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found"; usedShadow?: boolean }>;
+  onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>;
   onClose: () => void;
 }) {
   const [evolutionView, setEvolutionView] = useState<PersonaEvolutionView | null>(null);
@@ -1799,6 +1803,7 @@ function PersonaInfoCard({
         if (res.started) setQuickTrainNotice("بدأت جلسة التدريب السريع في الخلفية…");
         else if (res.reason === "in_match") setQuickTrainNotice("التدريب السريع متاح بين الجولات أو من شاشة حسابي.");
         else if (res.reason === "busy") setQuickTrainNotice("توجد جلسة تدريب جارية حاليًا.");
+        else if (res.reason === "disabled") setQuickTrainNotice("التدريب السريع للشريك المخصص موقوف مؤقتًا من الإدارة.");
         else setQuickTrainNotice("تعذر بدء التدريب السريع.");
       })
       .finally(() => setStartingQuickTrain(false));

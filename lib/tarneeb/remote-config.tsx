@@ -1,0 +1,146 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
+
+import { getAppApi } from "@/lib/admin-client";
+import {
+  DEFAULT_GAME_ADMIN_CONFIG,
+  normalizeGameAdminConfig,
+  type GameAdminConfig,
+} from "@/shared/game-admin-config";
+import {
+  REMOTE_CONFIG_REFRESH_MS,
+  REMOTE_CONFIG_STORAGE_KEY,
+  shouldRefreshRemoteConfig,
+} from "./remote-config-store";
+
+export interface RemoteGameConfigValue {
+  config: GameAdminConfig;
+  version: number;
+  /** اكتملت أول محاولة جلب (ناجحة أو فاشلة) أو قُرئ الكاش. */
+  loaded: boolean;
+  /** جاءت الإعدادات الحالية من الخادم (لا من الكاش المحلي). */
+  loadedFromRemote: boolean;
+  lastFetchedAt: number | null;
+  refreshRemoteConfig: (force?: boolean) => Promise<void>;
+}
+
+const FALLBACK_VALUE: RemoteGameConfigValue = {
+  config: DEFAULT_GAME_ADMIN_CONFIG,
+  version: 1,
+  loaded: false,
+  loadedFromRemote: false,
+  lastFetchedAt: null,
+  refreshRemoteConfig: async () => undefined,
+};
+
+const RemoteGameConfigContext = createContext<RemoteGameConfigValue | null>(null);
+
+/**
+ * يقرأ الإعدادات البعيدة دون كسر الشاشات التي تُرسم خارج الـ Provider
+ * (مثل اختبارات تعرض GameProvider وحده): يعيد الافتراضيات الآمنة.
+ */
+export function useRemoteGameConfig(): RemoteGameConfigValue {
+  return useContext(RemoteGameConfigContext) ?? FALLBACK_VALUE;
+}
+
+interface StoredRemoteConfig {
+  version: number;
+  config: GameAdminConfig;
+  fetchedAt: number;
+}
+
+function parseStoredRemoteConfig(raw: string | null): StoredRemoteConfig | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredRemoteConfig>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      version: typeof parsed.version === "number" && parsed.version >= 1 ? parsed.version : 1,
+      config: normalizeGameAdminConfig(parsed.config),
+      fetchedAt: typeof parsed.fetchedAt === "number" ? parsed.fetchedAt : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * مزوّد الإعدادات البعيدة (LiveOps): يقرأ الكاش المحلي أولاً للعمل السريع
+ * دون إنترنت، ثم يجلب `tarneeb.getPublicConfig` في الخلفية عند الإقلاع
+ * وعند عودة التطبيق للواجهة، مع تهدئة 60 ثانية بين المحاولات.
+ */
+export function RemoteGameConfigProvider({ children }: { children: ReactNode }) {
+  const [config, setConfig] = useState<GameAdminConfig>(DEFAULT_GAME_ADMIN_CONFIG);
+  const [version, setVersion] = useState(1);
+  const [loaded, setLoaded] = useState(false);
+  const [loadedFromRemote, setLoadedFromRemote] = useState(false);
+  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null);
+  const lastAttemptRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  const refreshRemoteConfig = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && !shouldRefreshRemoteConfig(lastAttemptRef.current, now) && lastAttemptRef.current > 0) {
+      return;
+    }
+    lastAttemptRef.current = now;
+    try {
+      const res = await getAppApi().tarneeb.getPublicConfig.query();
+      if (!mountedRef.current) return;
+      const nextConfig = normalizeGameAdminConfig(res);
+      const nextVersion = typeof res.version === "number" && res.version >= 1 ? res.version : 1;
+      setConfig(nextConfig);
+      setVersion(nextVersion);
+      setLoadedFromRemote(true);
+      setLastFetchedAt(now);
+      setLoaded(true);
+      await AsyncStorage.setItem(
+        REMOTE_CONFIG_STORAGE_KEY,
+        JSON.stringify({ version: nextVersion, config: nextConfig, fetchedAt: now }),
+      ).catch(() => undefined);
+    } catch {
+      if (mountedRef.current) setLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void (async () => {
+      const stored = parseStoredRemoteConfig(
+        await AsyncStorage.getItem(REMOTE_CONFIG_STORAGE_KEY).catch(() => null),
+      );
+      if (!mountedRef.current) return;
+      if (stored) {
+        setConfig(stored.config);
+        setVersion(stored.version);
+        if (stored.fetchedAt > 0) setLastFetchedAt(stored.fetchedAt);
+        // الكاش وحده إعدادات بعيدة حقيقية؛ أما بلا كاش فينتظر الجسر
+        // اكتمال أول جلب من الخادم حتى لا تُطبَّق افتراضيات محلية.
+        setLoaded(true);
+      }
+      await refreshRemoteConfig();
+    })();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [refreshRemoteConfig]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") void refreshRemoteConfig();
+    });
+    return () => subscription.remove();
+  }, [refreshRemoteConfig]);
+
+  return (
+    <RemoteGameConfigContext.Provider
+      value={{ config, version, loaded, loadedFromRemote, lastFetchedAt, refreshRemoteConfig }}
+    >
+      {children}
+    </RemoteGameConfigContext.Provider>
+  );
+}
+
+/** ثابت التهدئة (مُعاد تصديره للاختبارات والمكونات). */
+export { REMOTE_CONFIG_REFRESH_MS };

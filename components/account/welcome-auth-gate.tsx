@@ -9,6 +9,10 @@ import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 interface WelcomeAuthGateProps {
   onOpenAuth: (mode: "login" | "register") => void;
   onContinueAsGuest: () => void;
+  /** عند التعطيل من لوحة الإدارة يُخفى خيار الضيف (لا تُحذف الجلسة الحالية). */
+  guestEnabled?: boolean;
+  /** عند التعطيل من لوحة الإدارة يُخفى زر إنشاء الحساب. */
+  registrationEnabled?: boolean;
 }
 
 const BENEFITS = [
@@ -17,7 +21,7 @@ const BENEFITS = [
   { icon: "lock" as const, text: "تقدر تسجّل لاحقًا في أي وقت دون فقدان لعبك" },
 ] as const;
 
-export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest }: WelcomeAuthGateProps) {
+export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = true, registrationEnabled = true }: WelcomeAuthGateProps) {
   const { height } = useEffectiveViewportWidth();
   const logoSize = Math.min(168, Math.max(118, Math.round(height * 0.2)));
 
@@ -59,15 +63,19 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest }: WelcomeAuthGa
         </View>
 
         <View style={styles.actions}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="إنشاء حساب جديد"
-            activeOpacity={0.85}
-            onPress={() => onOpenAuth("register")}
-            style={styles.primaryButton}
-          >
-            <Text style={styles.primaryButtonText}>إنشاء حساب جديد</Text>
-          </TouchableOpacity>
+          {registrationEnabled ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="إنشاء حساب جديد"
+              activeOpacity={0.85}
+              onPress={() => onOpenAuth("register")}
+              style={styles.primaryButton}
+            >
+              <Text style={styles.primaryButtonText}>إنشاء حساب جديد</Text>
+            </TouchableOpacity>
+          ) : (
+            <Text style={styles.registrationPausedText}>التسجيل موقوف مؤقتًا من الإدارة — يمكنك تسجيل الدخول بحسابك الحالي.</Text>
+          )}
 
           <TouchableOpacity
             accessibilityRole="button"
@@ -79,16 +87,18 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest }: WelcomeAuthGa
             <Text style={styles.secondaryButtonText}>تسجيل الدخول</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="الدخول كضيف"
-            activeOpacity={0.82}
-            onPress={onContinueAsGuest}
-            style={styles.guestButton}
-          >
-            <Text style={styles.guestButtonText}>الدخول كضيف</Text>
-            <Text style={styles.guestButtonHint}>العب فورًا — بياناتك محفوظة على هذا الجهاز</Text>
-          </TouchableOpacity>
+          {guestEnabled ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="الدخول كضيف"
+              activeOpacity={0.82}
+              onPress={onContinueAsGuest}
+              style={styles.guestButton}
+            >
+              <Text style={styles.guestButtonText}>الدخول كضيف</Text>
+              <Text style={styles.guestButtonHint}>العب فورًا — بياناتك محفوظة على هذا الجهاز</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -262,6 +272,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 9,
     gap: 2,
+  },
+  registrationPausedText: {
+    color: APP_COLORS.mint,
+    fontSize: 12.5,
+    lineHeight: 19,
+    textAlign: "center",
+    writingDirection: "rtl",
+    paddingHorizontal: 8,
   },
   guestButtonText: {
     color: APP_COLORS.cream,

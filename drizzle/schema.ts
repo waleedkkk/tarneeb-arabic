@@ -140,6 +140,10 @@ export const adminGameConfig = mysqlTable("admin_game_config", {
   customPartnerTrainingEnabled: int("customPartnerTrainingEnabled").default(1).notNull(),
   defaultTargetScore: int("defaultTargetScore").default(31).notNull(),
   defaultTurnTimerSeconds: int("defaultTurnTimerSeconds").default(0).notNull(),
+  // جديد في الدفعة 1 (LiveOps): الإعدادات الكاملة كـ JSON + رقم نسخة،
+  // والأعمدة الخمسة أعلاه تبقى مرآة للتوافق الخلفي.
+  configVersion: int("configVersion").default(1).notNull(),
+  configJson: text("configJson"),
   updatedBy: int("updatedBy"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

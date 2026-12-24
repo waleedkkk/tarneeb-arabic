@@ -33,6 +33,8 @@ interface MembershipAuthSheetProps {
   controller: AccountController;
   onClose: () => void;
   onSuccess?: () => void;
+  /** عند التعطيل من لوحة الإدارة يُخفى تبويب إنشاء الحساب. */
+  registrationEnabled?: boolean;
 }
 
 export function MembershipAuthSheet({
@@ -41,6 +43,7 @@ export function MembershipAuthSheet({
   controller,
   onClose,
   onSuccess,
+  registrationEnabled = true,
 }: MembershipAuthSheetProps) {
   const [mode, setMode] = useState<MembershipAuthMode>(initialMode);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -98,6 +101,11 @@ export function MembershipAuthSheet({
     }
     return undefined;
   }, [visible, initialMode, controller.snapshot.profile?.name, countryTouched, displayName]);
+
+  // عند إيقاف التسجيل من الإدارة لا يبقى وضع إنشاء الحساب متاحاً.
+  useEffect(() => {
+    if (!registrationEnabled && mode === "register") setMode("login");
+  }, [registrationEnabled, mode]);
 
   const busy =
     controller.pendingAction === "register" ||
@@ -227,19 +235,21 @@ export function MembershipAuthSheet({
 
               {mode !== "change-password" && (
                 <View style={styles.modeTabs}>
-                  <TouchableOpacity
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: mode === "register" }}
-                    onPress={() => {
-                      setMode("register");
-                      setError(null);
-                    }}
-                    style={[styles.modeTab, mode === "register" && styles.modeTabActive]}
-                  >
-                    <Text style={[styles.modeTabText, mode === "register" && styles.modeTabTextActive]}>
-                      إنشاء حساب
-                    </Text>
-                  </TouchableOpacity>
+                  {registrationEnabled ? (
+                    <TouchableOpacity
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: mode === "register" }}
+                      onPress={() => {
+                        setMode("register");
+                        setError(null);
+                      }}
+                      style={[styles.modeTab, mode === "register" && styles.modeTabActive]}
+                    >
+                      <Text style={[styles.modeTabText, mode === "register" && styles.modeTabTextActive]}>
+                        إنشاء حساب
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
                   <TouchableOpacity
                     accessibilityRole="tab"
                     accessibilityState={{ selected: mode === "login" }}
@@ -257,7 +267,10 @@ export function MembershipAuthSheet({
               )}
 
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.formContent}>
-                {mode === "register" && (
+                {mode === "register" && !registrationEnabled ? (
+                  <Text style={styles.formLead}>تم إيقاف تسجيل الحسابات الجديدة مؤقتًا من الإدارة.</Text>
+                ) : null}
+                {mode === "register" && registrationEnabled && (
                   <>
                     <Text style={styles.formLead}>
                       احفظ تقدّمك وشركاءك المخصصين وتنافس في قائمة المتصدرين عبر جميع أجهزتك.

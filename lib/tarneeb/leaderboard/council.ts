@@ -20,6 +20,8 @@ export interface GlobalLeaderboardResponse {
   available: boolean;
   entries: LeaderboardEntry[];
   myEntry: LeaderboardEntry | null;
+  /** يُعاد فقط عندما توقف الإدارة لوحة المتصدرين مؤقتًا. */
+  disabledReason?: string;
 }
 
 export interface CouncilRivalDef {
