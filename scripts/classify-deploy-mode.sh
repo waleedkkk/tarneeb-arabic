@@ -32,7 +32,7 @@ while IFS= read -r file || [[ -n "$file" ]]; do
   file="${file%$'\r'}"
   [[ -z "${file//[[:space:]]/}" ]] && continue
   case "$file" in
-    Dockerfile|Dockerfile.*|docker-compose.yml|package.json|pnpm-lock.yaml|server/*|shared/*|drizzle/*|scripts/serve-web.mjs|scripts/build-training-worker.mjs|metro.config.js|babel.config.js|app.config.*|eas.json)
+    Dockerfile|Dockerfile.*|docker-compose.yml|package.json|pnpm-lock.yaml|server/*|shared/*|drizzle/*|scripts/serve-web.mjs|scripts/build-training-worker.mjs|scripts/export-web-atomic.mjs|metro.config.js|babel.config.js|app.config.*|eas.json)
       needs_rebuild=true
       break
       ;;

@@ -98,6 +98,8 @@ jobs:
             --exclude='node_modules/' \
             --exclude='.expo/' \
             --exclude='web-dist/' \
+            --exclude='web-dist.next/' \
+            --exclude='web-dist.prev/' \
             --exclude='dist/' \
             --exclude='android/' \
             --exclude='ios/' \
@@ -123,7 +125,7 @@ jobs:
             test -f docker-compose.yml || { echo "docker-compose.yml not found in VPS_APP_DIR." >&2; exit 1; }
             export COMPOSE_BAKE=false
             docker compose config -q </dev/null
-            docker compose run -T --rm --no-deps tarneeb-app pnpm export:web </dev/null
+            docker compose run -T --rm --no-deps tarneeb-app pnpm export:web:atomic </dev/null
             for attempt in $(seq 1 30); do
               if docker compose exec -T tarneeb-app node -e 'fetch("http://127.0.0.1:3000/api/health").then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))' </dev/null >/dev/null 2>&1; then
                 echo "Fast deployment health check passed without rebuilding or restarting the container."

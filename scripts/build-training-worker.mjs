@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outputDir = path.join(projectRoot, "web-dist", "workers");
+const outputRoot = process.argv[2] ?? "web-dist";
+const outputDir = path.resolve(projectRoot, outputRoot, "workers");
 await mkdir(outputDir, { recursive: true });
 
 await build({
@@ -21,4 +22,4 @@ await build({
   legalComments: "none",
 });
 
-console.log("Built web training worker: web-dist/workers/tarneeb-training.worker.js");
+console.log(`Built web training worker: ${path.join(outputRoot, "workers", "tarneeb-training.worker.js")}`);

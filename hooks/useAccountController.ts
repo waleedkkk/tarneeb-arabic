@@ -303,7 +303,7 @@ export function useAccountController(): AccountController {
       localSaved = true;
       setSnapshot((state) => ({ ...state, profile }));
       const sessionToken = await getSessionToken().catch(() => null);
-      if (!sessionToken && Platform.OS !== "web") {
+      if (!snapshot.user || (!sessionToken && Platform.OS !== "web")) {
         setSyncState("idle");
         setNotice("تم الحفظ على هذا الجهاز.");
         return true;
@@ -331,7 +331,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [snapshot.profile, transport]);
+  }, [snapshot.profile, snapshot.user, transport]);
 
   const createPartner = useCallback(async (input: AccountPartnerInput) => {
     setPendingAction("partner-create");
@@ -363,7 +363,8 @@ export function useAccountController(): AccountController {
       registerCustomPersona(partner);
       setSnapshot((state) => ({ ...state, partners }));
       const sessionToken = await getSessionToken().catch(() => null);
-      if (!sessionToken && Platform.OS !== "web") {
+      if (!snapshot.user || (!sessionToken && Platform.OS !== "web")) {
+        setSyncState("idle");
         setNotice("تم إنشاء الشريك على هذا الجهاز.");
         return true;
       }
@@ -385,7 +386,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [snapshot.evolvedPersonas, snapshot.partners, transport]);
+  }, [snapshot.evolvedPersonas, snapshot.partners, snapshot.user, transport]);
 
   const renamePartner = useCallback(async (partnerId: string, name: string) => {
     setPendingAction("partner-rename");
@@ -406,7 +407,7 @@ export function useAccountController(): AccountController {
       registerCustomPersona(updated);
       setSnapshot((state) => ({ ...state, partners }));
       const sessionToken = await getSessionToken().catch(() => null);
-      if (sessionToken || Platform.OS === "web") {
+      if (snapshot.user && (sessionToken || Platform.OS === "web")) {
         const result = await pushPartnerToCloud({
           sessionToken,
           allowCookieAuth: Platform.OS === "web",
@@ -426,7 +427,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [snapshot.partners, transport]);
+  }, [snapshot.partners, snapshot.user, transport]);
 
   const deletePartner = useCallback(async (partnerId: string) => {
     setPendingAction("partner-delete");
@@ -439,12 +440,17 @@ export function useAccountController(): AccountController {
       if (snapshot.activePartnerId === partnerId) setActivePartner(null);
       setSnapshot((state) => ({ ...state, partners, activePartnerId: state.activePartnerId === partnerId ? null : state.activePartnerId }));
       const sessionToken = await getSessionToken().catch(() => null);
+      if (!snapshot.user || (!sessionToken && Platform.OS !== "web")) {
+        setSyncState("idle");
+        setNotice("تم حذف الشريك من هذا الجهاز.");
+        return true;
+      }
       const cloudDeleted = await pushPartnerDeletionToCloud({
         sessionToken,
         allowCookieAuth: Platform.OS === "web",
         transport,
       }, partnerId);
-      setSyncState(cloudDeleted ? "synced" : sessionToken || Platform.OS === "web" ? "pending" : "idle");
+      setSyncState(cloudDeleted ? "synced" : "pending");
       setNotice(cloudDeleted ? "تم حذف الشريك ومزامنته." : "تم الحذف من الجهاز، والمزامنة معلقة.");
       return true;
     } catch {
@@ -454,7 +460,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [setActivePartner, snapshot.activePartnerId, snapshot.partners, transport]);
+  }, [setActivePartner, snapshot.activePartnerId, snapshot.partners, snapshot.user, transport]);
 
   const syncLocalGuestDataAfterAuth = useCallback(async (sessionToken: string | null, signedInUser: User) => {
     const syncOptions = {
