@@ -31,6 +31,7 @@ import * as Clipboard from "expo-clipboard";
 import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
 import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 import { getRoyalTabBarStyle, getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
+import { getMusicTrackMeta } from "@/lib/tarneeb/music";
 import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
 import { formatScoreChange } from "@/lib/tarneeb/score-display";
 import { FINAL_TRICK_ADVANCE_MS, STANDARD_TRICK_ADVANCE_MS, isFinalTrickCompleted } from "@/lib/tarneeb/trick-advance";
@@ -161,7 +162,15 @@ export default function GameScreen() {
   const isNetworkMatch = state.matchMode === "localRoom";
   const rtcIsActive = isNetworkMatch && rtc.isActive;
   const hasPlayableSeats = state.phase === "home" || hasCompletePlayerSeats(state);
-  const tableAction = useMemo(() => <View style={styles.tableActionRow}><MatchActions /></View>, []);
+  const tableAction = useMemo(
+    () => (
+      <View style={styles.tableActionRow}>
+        <QuickMusicButton />
+        <MatchActions />
+      </View>
+    ),
+    [],
+  );
   const handleCardPress = useCallback((cardId: string) => {
     const localPlayer = state.players[0];
     if (!localPlayer || !Array.isArray(localPlayer.hand)) return;
@@ -547,6 +556,27 @@ function ConnectionLostScreen({ message, onReturn }: { message: string; onReturn
   return <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}><View style={styles.centerPage}><Text style={styles.connectionKicker}>الغرفة المحلية</Text><Text style={styles.pageTitle}>انقطع الاتصال</Text><Text style={styles.connectionMessage}>{message}</Text><PrimaryButton label="العودة للرئيسية" onPress={onReturn} /></View></SafeAreaView>;
 }
 
+function QuickMusicButton() {
+  const game = useGame();
+  const musicEnabled = game.settings.musicEnabled;
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={musicEnabled ? "كتم موسيقى الخلفية" : "تشغيل موسيقى الخلفية"}
+      hitSlop={TOUCH_SLOP}
+      activeOpacity={0.82}
+      onPress={() => game.updateSettings({ musicEnabled: !musicEnabled })}
+      style={[styles.quickMusicButton, musicEnabled && styles.quickMusicButtonActive]}
+    >
+      <RoyalSvgIcon
+        name={musicEnabled ? "music-on" : "music-off"}
+        size={17}
+        color={musicEnabled ? APP_COLORS.goldPale : APP_COLORS.mint}
+      />
+    </TouchableOpacity>
+  );
+}
+
 function MatchActions() {
   const game = useGame();
   const room = useLocalRoom();
@@ -584,6 +614,8 @@ function MatchActions() {
   };
 
   const soundEnabled = game.settings.soundEnabled;
+  const musicEnabled = game.settings.musicEnabled;
+  const musicTrackMeta = getMusicTrackMeta(game.settings.musicTrack);
 
   return (
     <>
@@ -657,6 +689,31 @@ function MatchActions() {
                 <View style={[styles.menuStatusPill, soundEnabled && styles.menuStatusPillOn]}>
                   <Text style={[styles.menuStatusPillText, soundEnabled && styles.menuStatusPillTextOn]}>
                     {soundEnabled ? "مفعّل" : "مكتوم"}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={musicEnabled ? "كتم موسيقى الخلفية" : "تشغيل موسيقى الخلفية"}
+                activeOpacity={0.82}
+                onPress={() => game.updateSettings({ musicEnabled: !musicEnabled })}
+                style={[styles.matchAction, styles.matchActionDefault]}
+              >
+                <View style={[styles.matchActionIcon, styles.matchActionIconGold]}>
+                  <RoyalSvgIcon name={musicEnabled ? "music-on" : "music-off"} size={18} color={APP_COLORS.goldPale} />
+                </View>
+                <View style={styles.matchActionContent}>
+                  <Text style={styles.matchActionTitle}>موسيقى الخلفية</Text>
+                  <Text style={styles.matchActionSubtitle}>
+                    {musicEnabled
+                      ? `${musicTrackMeta.title} · ${game.settings.musicVolume}%`
+                      : "مكتومة الآن — اضغط للتشغيل"}
+                  </Text>
+                </View>
+                <View style={[styles.menuStatusPill, musicEnabled && styles.menuStatusPillOn]}>
+                  <Text style={[styles.menuStatusPillText, musicEnabled && styles.menuStatusPillTextOn]}>
+                    {musicEnabled ? "مفعّلة" : "مكتومة"}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -1436,6 +1493,8 @@ const styles = StyleSheet.create({
   matchActionsButton: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,248,231,0.3)", backgroundColor: "rgba(255,248,231,0.12)", alignItems: "center", justifyContent: "center" },
   matchActionsButtonPressed: { transform: [{ scale: 0.94 }], opacity: 0.74 },
   matchActionsButtonText: { color: APP_COLORS.cream, fontSize: 24, fontWeight: "900", lineHeight: 24, marginTop: -5 },
+  quickMusicButton: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: "rgba(180,214,199,0.28)", backgroundColor: "rgba(9,34,27,0.44)", alignItems: "center", justifyContent: "center" },
+  quickMusicButtonActive: { borderColor: "rgba(227,179,65,0.62)", backgroundColor: "rgba(227,179,65,0.16)" },
   tableActionRow: { flexDirection: arabicRow(), alignItems: "center", gap: 5 },
   headerActionRow: { flexDirection: arabicRow(), alignItems: "center", gap: 8 },
   roundLogRow: { alignSelf: "stretch", alignItems: "center", marginTop: 2, marginBottom: 12 },

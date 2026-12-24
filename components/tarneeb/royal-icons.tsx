@@ -45,6 +45,8 @@ export type RoyalSvgIconName =
   | "scroll"
   | "sound-on"
   | "sound-off"
+  | "music-on"
+  | "music-off"
   | "settings"
   | "lock"
   | "check"
@@ -106,6 +108,21 @@ export function RoyalSvgIcon({
           <Path d="M11 5L6 9H3v6h3l5 4V5Z" />
           <Line x1={22} y1={9} x2={16} y2={15} />
           <Line x1={16} y1={9} x2={22} y2={15} />
+        </>
+      )}
+      {name === "music-on" && (
+        <>
+          <Path d="M9 18V6l11-2v12" />
+          <Circle cx={6.5} cy={18} r={2.5} />
+          <Circle cx={17.5} cy={16} r={2.5} />
+        </>
+      )}
+      {name === "music-off" && (
+        <>
+          <Path d="M9 18V6l11-2v12" />
+          <Circle cx={6.5} cy={18} r={2.5} />
+          <Circle cx={17.5} cy={16} r={2.5} />
+          <Line x1={3} y1={3} x2={21} y2={21} />
         </>
       )}
       {name === "settings" && (
