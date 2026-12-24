@@ -1,19 +1,46 @@
+import { useEffect } from "react";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import { useReduceMotion } from "@/components/ui/section-card";
 import { AvatarFrameRing } from "./avatar-frame-ring";
+import { HomeCardCrestFinial } from "./home-majlis-stage";
 import { RoyalBadgeArt } from "./royal-icons";
 
-export const PROGRESSION_CARD_HEIGHT = 76;
+export const PROGRESSION_CARD_HEIGHT = 80;
 
-export function ProgressionCard({ onOpenChallenges }: { onOpenChallenges: () => void }) {
+export function ProgressionCard({
+  onOpenChallenges,
+  animateFill = false,
+}: {
+  onOpenChallenges: () => void;
+  animateFill?: boolean;
+}) {
   const { settings } = useGame();
   const { state, level, daily } = useProgression();
+  const reduceMotion = useReduceMotion();
   const ratio = level.xpForNext > 0 ? Math.min(1, Math.max(0, level.xpIntoLevel / level.xpForNext)) : 0;
+  const targetPct = Math.round(ratio * 100);
   const completedCount = daily.filter((c) => c.completed).length;
+
+  const fillPct = useSharedValue(animateFill && !reduceMotion ? 0 : targetPct);
+  useEffect(() => {
+    if (reduceMotion) {
+      fillPct.value = targetPct;
+      return;
+    }
+    fillPct.value = animateFill
+      ? withDelay(440, withTiming(targetPct, { duration: 640, easing: Easing.out(Easing.cubic) }))
+      : withTiming(targetPct, { duration: 320, easing: Easing.out(Easing.cubic) });
+  }, [animateFill, fillPct, reduceMotion, targetPct]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${fillPct.value}%`,
+  }));
 
   return (
     <Pressable
@@ -22,6 +49,10 @@ export function ProgressionCard({ onOpenChallenges }: { onOpenChallenges: () => 
       onPress={onOpenChallenges}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
+      <HomeCardCrestFinial />
+      <View pointerEvents="none" style={styles.innerRim} />
+      <View pointerEvents="none" style={styles.topSheen} />
+
       <View style={styles.topRow}>
         <View style={styles.levelGroup}>
           <AvatarFrameRing frame={settings.avatarFrame} style={styles.levelBadgeRing}>
@@ -55,7 +86,7 @@ export function ProgressionCard({ onOpenChallenges }: { onOpenChallenges: () => 
 
       <View style={styles.bottomRow}>
         <View style={styles.barTrack}>
-          <View style={[styles.barFill, { width: `${Math.round(ratio * 100)}%` }]} />
+          <Animated.View style={[styles.barFill, fillStyle]} />
         </View>
         <Text style={styles.challengesLink}>تحديات اليوم</Text>
       </View>
@@ -66,19 +97,43 @@ export function ProgressionCard({ onOpenChallenges }: { onOpenChallenges: () => 
 const styles = StyleSheet.create({
   card: {
     width: "100%",
-    maxWidth: 332,
+    maxWidth: 336,
     height: PROGRESSION_CARD_HEIGHT,
-    borderRadius: 16,
+    borderRadius: 17,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: "rgba(255,248,231,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.4)",
+    paddingVertical: 11,
+    backgroundColor: "rgba(9, 44, 33, 0.84)",
+    borderWidth: 1.2,
+    borderColor: "rgba(227, 179, 65, 0.56)",
     justifyContent: "space-between",
     direction: "ltr",
+    shadowColor: "#02120C",
+    shadowOpacity: 0.42,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 4,
+  },
+  innerRim: {
+    position: "absolute",
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 13.5,
+    borderWidth: 1,
+    borderColor: "rgba(246, 217, 134, 0.16)",
+  },
+  topSheen: {
+    position: "absolute",
+    top: 0,
+    left: 16,
+    right: 16,
+    height: 1.5,
+    borderRadius: 1,
+    backgroundColor: "rgba(246, 217, 134, 0.42)",
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.88,
     transform: [{ scale: 0.985 }],
   },
   topRow: {
@@ -89,25 +144,32 @@ const styles = StyleSheet.create({
   levelGroup: {
     flexDirection: arabicRow(),
     alignItems: "center",
-    gap: 9,
+    gap: 10,
   },
   levelBadgeRing: {
     padding: 2,
-    borderRadius: 20,
+    borderRadius: 21,
     borderWidth: 1.5,
     borderColor: "transparent",
   },
   levelBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: APP_COLORS.gold,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#D1A237",
+    borderWidth: 2,
+    borderColor: "#F6D986",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: APP_COLORS.gold,
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
   levelBadgeText: {
     color: APP_COLORS.night,
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: "900",
     fontFamily: APP_FONTS.extraBold,
   },
@@ -116,7 +178,7 @@ const styles = StyleSheet.create({
   },
   levelTitle: {
     color: APP_COLORS.cream,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "900",
     fontFamily: APP_FONTS.bold,
     textAlign: rtlTextAlign(),
@@ -140,12 +202,12 @@ const styles = StyleSheet.create({
     flexDirection: arabicRow(),
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 999,
-    backgroundColor: "rgba(227,179,65,0.14)",
+    backgroundColor: "rgba(227, 179, 65, 0.16)",
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.35)",
+    borderColor: "rgba(246, 217, 134, 0.42)",
   },
   streakText: {
     color: APP_COLORS.goldPale,
@@ -163,10 +225,13 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "rgba(217,238,228,0.28)",
+    backgroundColor: "rgba(217, 238, 228, 0.24)",
+    borderWidth: 1,
+    borderColor: "rgba(246, 217, 134, 0.26)",
   },
   dotDone: {
     backgroundColor: APP_COLORS.gold,
+    borderColor: "#F6D986",
   },
   bottomRow: {
     flexDirection: arabicRow(),
@@ -175,16 +240,18 @@ const styles = StyleSheet.create({
   },
   barTrack: {
     flex: 1,
-    height: 6,
+    height: 6.5,
     borderRadius: 999,
-    backgroundColor: "rgba(255,248,231,0.14)",
+    backgroundColor: "rgba(2, 16, 11, 0.56)",
+    borderWidth: 0.75,
+    borderColor: "rgba(246, 217, 134, 0.22)",
     overflow: "hidden",
     flexDirection: arabicRow(),
   },
   barFill: {
     height: "100%",
     borderRadius: 999,
-    backgroundColor: APP_COLORS.gold,
+    backgroundColor: "#E8BA4A",
   },
   challengesLink: {
     color: APP_COLORS.mintPale,
