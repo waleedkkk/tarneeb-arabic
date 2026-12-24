@@ -54,3 +54,4 @@
 - [flexible-local-room.md](flexible-local-room.md) — عقد سلوك الغرفة المحلية المرنة.
 - [ai30-design-notes.md](ai30-design-notes.md) — ملاحظات AI 3.0 (فيها بنود متبقية).
 - [doc-build-notes.md](doc-build-notes.md) — حصاد ثوابت الوثيقة الشاملة (قائمة فحص غير مكتملة).
+- [admin-liveops-plan.md](admin-liveops-plan.md) — خطة وتصميم تطوير لوحة التحكم الإدارية (LiveOps V3: 3 دفعات جاهزة للتنفيذ).
