@@ -5,10 +5,21 @@ on:
       version:
         description: "Version label for the APK filename"
         required: false
-        default: "1.0.44"
+        default: "1.0.45"
+      api_base_url:
+        description: "Public HTTPS API base URL baked into the APK"
+        required: false
+        default: "https://tarneb.duckdns.org"
+      publish_release:
+        description: "Publish APK as a GitHub Release asset (v<version>)"
+        type: boolean
+        required: false
+        default: true
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -29,6 +40,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Prebuild Android shell
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ inputs.api_base_url }}
         run: npx expo prebuild --platform android
       - name: Cache Gradle dependencies explicitly
         # setup-gradle وحدها لم تحفظ أي كاش فعليًا (مؤكد عبر API) — كاش صريح
@@ -53,6 +66,8 @@ jobs:
           fi
       - name: Build release APK
         # نسخة release تضمّن حزمة JS داخل الـ APK فيعمل مستقلًا دون Metro
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ inputs.api_base_url }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon -x lint \
@@ -67,3 +82,21 @@ jobs:
         with:
           name: tarneeb-apk
           path: tarneeb-${{ inputs.version }}-release.apk
+      - name: Publish GitHub Release
+        if: inputs.publish_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APK_VERSION: ${{ inputs.version }}
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: |
+          set -euo pipefail
+          TAG="v${APK_VERSION}"
+          APK_FILE="tarneeb-${APK_VERSION}-release.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_FILE" --clobber
+          else
+            gh release create "$TAG" "$APK_FILE" \
+              --target "${{ github.sha }}" \
+              --title "Tarneeb ${APK_VERSION}" \
+              --notes "Android release APK v${APK_VERSION} (API: ${API_BASE_URL})."
+          fi
