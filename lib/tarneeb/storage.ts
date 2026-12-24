@@ -489,6 +489,8 @@ export interface EvolvedPersonaRecord {
   updatedAt: number;
   /** سطر شرح عربي لآخر تبنٍّ (اختياري، يُعرض في قسم التطور). */
   lastNote?: string | null;
+  /** آخر ظل إنسان جرى التطور أمامه (اختياري، لإعادة الإيقاظ عند تغيّر أسلوب اللاعب). */
+  lastShadowGenome?: PersonaGenome | null;
 }
 
 export type EvolvedPersonaMap = Partial<Record<string, EvolvedPersonaRecord>>;
@@ -524,12 +526,14 @@ export async function loadEvolvedPersonas(): Promise<EvolvedPersonaMap> {
     for (const personaId of AVAILABLE_AI_PERSONA_IDS) {
       const record = parsed[personaId];
       if (isValidEvolvedRecord(record)) {
+        const lastShadowGenome = sanitizeTrainingGenome(record.lastShadowGenome);
         result[personaId] = {
           ...record,
           genome: clampGenome({ ...genomeFromPersona(AI_PERSONAS[personaId]), ...record.genome }),
           lastNote: typeof record.lastNote === "string" && record.lastNote.length > 0
             ? record.lastNote.slice(0, 120)
             : null,
+          ...(lastShadowGenome ? { lastShadowGenome } : {}),
         };
       }
     }

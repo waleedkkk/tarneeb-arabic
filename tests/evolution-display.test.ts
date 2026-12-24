@@ -104,6 +104,22 @@ describe("شرح التغيّر الجينومي (describeGenomeShift)", () => {
     expect(formatEvolutionSummary(record({ lastNote: "بعد التدرب على أسلوبك: تزايد بجرأة أكبر" })).noteLine)
       .toBe("بعد التدرب على أسلوبك: تزايد بجرأة أكبر");
   });
+
+  it("يصف أوزان المرحلة الثانية الستة صعودًا وهبوطًا", async () => {
+    const { describeGenomeShift } = await import("../lib/tarneeb/evolution-display");
+    const cases: Array<{ key: "trumpControlBias" | "partnerSupportBias" | "cutRiskBias" | "contractSuccessBias" | "trickDiffBias" | "trumpWasteBias"; up: string; down: string }> = [
+      { key: "trumpControlBias", up: "تضبط إيقاع الطرنيب", down: "تخفف ضغطها بالطرنيب" },
+      { key: "partnerSupportBias", up: "تدعم شريكها بشكل أوضح", down: "تعتمد على أوراقها" },
+      { key: "cutRiskBias", up: "تتحوّط أكثر من القطع", down: "تجازف أكثر أمام احتمالات القطع" },
+      { key: "contractSuccessBias", up: "تأمين العقد", down: "منافسة أوسع فوق العقد" },
+      { key: "trickDiffBias", up: "تعظيم فارق اللمم", down: "فارق اللمم" },
+      { key: "trumpWasteBias", up: "تتجنب هدر الطرنيب", down: "مرونة في صرف الطرنيب" },
+    ];
+    for (const item of cases) {
+      expect(describeGenomeShift(base, { ...base, [item.key]: 0.9 }, true)).toContain(item.up);
+      expect(describeGenomeShift(base, { ...base, [item.key]: 0.1 }, false)).toContain(item.down);
+    }
+  });
 });
 
 describe("عرض تطور الشريك المخصص والخصم المدمج (PersonaEvolutionView)", () => {

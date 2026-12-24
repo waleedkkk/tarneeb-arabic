@@ -66,6 +66,19 @@ describe("بصمة أسلوب الإنسان (computeHumanFingerprint)", () => {
     const fp = computeHumanFingerprint(recs, "أنت");
     expect(fp.pressureLift).toBeCloseTo(3, 0);
   });
+
+  it("يدمج جولات الضيف والاسم الجديد عبر aliasNames دون كسر رفض null", () => {
+    const recs = [
+      record({ timestamp: 1, bidderName: "أنت", bid: 8, tricksTeam0: 8 }),
+      record({ timestamp: 2, bidderName: "أحمد", bid: 10, tricksTeam0: 10 }),
+      record({ timestamp: 3, bidderName: "ليان", bidderTeam: 1, bid: 9, tricksTeam1: 9 }),
+    ];
+    const fp = computeHumanFingerprint(recs, "أحمد", { aliasNames: ["أنت"] });
+    expect(fp.roundsSampled).toBe(3);
+    expect(fp.avgBid).toBeGreaterThan(8.5);
+    expect(fp.avgBid).toBeLessThan(10);
+    expect(computeHumanFingerprint(recs, null, { aliasNames: ["أنت"] })).toEqual(neutralFingerprint());
+  });
 });
 
 describe("ظل الإنسان (shadowGenomeFromFingerprint)", () => {

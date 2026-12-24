@@ -130,13 +130,29 @@ export function formatCustomPartnerEvolutionView(
   };
 }
 
-type NumericGenomeKey = "bidBias" | "trumpLengthBias" | "trumpHonorBias" | "leadRankBias";
+type NumericGenomeKey =
+  | "bidBias"
+  | "trumpLengthBias"
+  | "trumpHonorBias"
+  | "leadRankBias"
+  | "trumpControlBias"
+  | "partnerSupportBias"
+  | "cutRiskBias"
+  | "contractSuccessBias"
+  | "trickDiffBias"
+  | "trumpWasteBias";
 
 const NUMERIC_FRAGMENTS: { key: NumericGenomeKey; up: string; down: string; minDelta: number }[] = [
   { key: "bidBias", up: "تزايد بجرأة أكبر", down: "أصبحت أحذر في المزايدة", minDelta: 0.05 },
   { key: "trumpLengthBias", up: "تعتمد على طول الطرنيب أكثر", down: "قل اعتمادها على طول الطرنيب", minDelta: 0.05 },
   { key: "trumpHonorBias", up: "تقيّم شرف الطرنيب أعلى", down: "تقيّم شرف الطرنيب أقل", minDelta: 0.03 },
   { key: "leadRankBias", up: "تفتتح بأوراق أعلى", down: "تفتتح بأوراق أدنى", minDelta: 0.05 },
+  { key: "trumpControlBias", up: "تضبط إيقاع الطرنيب بقوة أكبر", down: "تخفف ضغطها بالطرنيب", minDelta: 0.05 },
+  { key: "partnerSupportBias", up: "تدعم شريكها بشكل أوضح", down: "تعتمد على أوراقها أكثر من الشريك", minDelta: 0.05 },
+  { key: "cutRiskBias", up: "تتحوّط أكثر من القطع بالطرنيب", down: "تجازف أكثر أمام احتمالات القطع", minDelta: 0.05 },
+  { key: "contractSuccessBias", up: "تركّز أكثر على تأمين العقد", down: "تميل لمنافسة أوسع فوق العقد", minDelta: 0.05 },
+  { key: "trickDiffBias", up: "تسعى لتعظيم فارق اللمم", down: "تركّز على العقد أكثر من فارق اللمم", minDelta: 0.05 },
+  { key: "trumpWasteBias", up: "تتجنب هدر الطرنيب بدقة أكبر", down: "أصبحت أكثر مرونة في صرف الطرنيب", minDelta: 0.05 },
 ];
 
 /**
@@ -154,7 +170,9 @@ export function describeGenomeShift(parent: PersonaGenome, adopted: PersonaGenom
   }
   let best: { fragment: string; delta: number } | null = null;
   for (const { key, up, down, minDelta } of NUMERIC_FRAGMENTS) {
-    const delta = adopted[key] - parent[key];
+    const parentVal = parent[key] ?? 0.5;
+    const adoptedVal = adopted[key] ?? 0.5;
+    const delta = adoptedVal - parentVal;
     if (Math.abs(delta) >= minDelta && (!best || Math.abs(delta) > best.delta)) {
       best = { fragment: delta > 0 ? up : down, delta: Math.abs(delta) };
     }

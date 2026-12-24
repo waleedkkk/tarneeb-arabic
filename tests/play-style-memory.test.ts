@@ -46,6 +46,51 @@ describe("ذاكرة أسلوب اللعب الورقي (play-style-memory)", ()
     expect(decision.ledTrump).toBe(false);
   });
 
+  it("لا يسجل تفويت لطش عندما يكون الشريك رابحًا حاليًا", () => {
+    let state = createRound(createHomeState(), true);
+    state = {
+      ...state,
+      bidding: { ...state.bidding, trumpSuit: "hearts" },
+      trick: {
+        leaderId: 2,
+        leadSuit: "spades",
+        plays: [
+          { playerId: 2, card: { id: "s-13", suit: "spades", rank: 13 } },
+          { playerId: 3, card: { id: "s-5", suit: "spades", rank: 5 } },
+        ],
+      },
+    };
+    const hand = [
+      { id: "s-A", suit: "spades", rank: 14 } as const,
+      { id: "s-4", suit: "spades", rank: 4 } as const,
+    ];
+    const decision = analyzeHumanDecision({ id: "s-4", suit: "spades", rank: 4 }, state, hand, 0);
+    expect(decision.duckedTrick).toBe(false);
+  });
+
+  it("لا يسجل تفويت لطش عندما يكون الخصم قد قطع اللطشة بالطرنيب", () => {
+    let state = createRound(createHomeState(), true);
+    state = {
+      ...state,
+      bidding: { ...state.bidding, trumpSuit: "hearts" },
+      trick: {
+        leaderId: 1,
+        leadSuit: "spades",
+        plays: [
+          { playerId: 1, card: { id: "s-10", suit: "spades", rank: 10 } },
+          { playerId: 2, card: { id: "s-3", suit: "spades", rank: 3 } },
+          { playerId: 3, card: { id: "h-7", suit: "hearts", rank: 7 } },
+        ],
+      },
+    };
+    const hand = [
+      { id: "s-A", suit: "spades", rank: 14 } as const,
+      { id: "s-4", suit: "spades", rank: 4 } as const,
+    ];
+    const decision = analyzeHumanDecision({ id: "s-4", suit: "spades", rank: 4 }, state, hand, 0);
+    expect(decision.duckedTrick).toBe(false);
+  });
+
   it("يجمّع القرارات في الذاكرة ويكتبها دفعة واحدة عند التفريغ", async () => {
     const decision = (rank: number): HumanCardDecision => ({
       duckedTrick: false, ledTrump: false, rank, suit: "hearts", timestamp: 1,

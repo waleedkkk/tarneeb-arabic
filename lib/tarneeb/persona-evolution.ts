@@ -8,6 +8,7 @@ import {
   type PersonaGenome,
 } from "./personas";
 import { simulateTrainingHand, type TrainingSimulationInput, type TrainingSparringSetup } from "./training-simulation-core";
+import { TrainingSimulationCancelledError } from "./training-executor-errors";
 import type { CustomPartnerData, CustomPartnerTrainingProgress, EvolvedPersonaMap, EvolvedPersonaRecord } from "./storage";
 import { describeGenomeShift } from "./evolution-display";
 import type { AiLevel, AiPersonaId, AiStyle, PersonaRef, Seat } from "./types";
@@ -29,13 +30,18 @@ export const EVOLUTION_CONFIG = {
   mutationRate: 0.1,
   minAbsStep: 0.02,
   booleanFlipProbability: 0.25,
+  /** هامش التحسن الأدنى المطلوب لتبنّي الطفرة لتفادي ضجيج الصفقات. */
+  minAdoptionMargin: 0.025,
   /** أجيال الركود المتتالية قبل التجميد المؤقت. */
   stagnantLimit: 3,
   /** الفاصل الأدنى بين جيلين لنفس الشخصية (تطور بطيء: جيل لكل جلسة طويلة تقريبًا). */
   minGenerationIntervalMs: 45 * 60 * 1000,
-  /** الشريك المخصص يتدرب بوتيرة أوضح، لكن بمحاكاة أقصر لتقليل حمل الهاتف. */
+  /** إعادة إيقاظ الشخصيات المستقرة بعد 7 أيام أو تغيّر ملموس في ظل اللاعب. */
+  reawakenCooldownMs: 7 * 24 * 60 * 60 * 1000,
+  shadowDriftThreshold: 0.35,
+  /** الشريك المخصص يتدرب بوتيرة أوضح وبأيدٍ تعاونية في مقعد الشريك. */
   customPartnerMinGenerationIntervalMs: 10 * 60 * 1000,
-  customPartnerHands: 12,
+  customPartnerHands: 18,
   customPartnerMutationsPerGeneration: 2,
   /** يد واحدة ثم yield وحفظ checkpoint؛ لا يبدأ تنفيذ اليد التالية قبل فحص حالة اللعبة. */
   customPartnerBatchHands: 1,
@@ -49,6 +55,10 @@ export const EVOLUTION_CONFIG = {
 export type EvolutionRng = () => number;
 
 const EPS = 1e-9;
+const PARTNER_OPPONENT_PAIRS: readonly [readonly [AiPersonaId, AiPersonaId], readonly [AiPersonaId, AiPersonaId]] = [
+  ["layaan", "jihad"],
+  ["humam", "abdulsalam"],
+];
 const NUMERIC_GENOME_KEYS = [
   "bidBias", "trumpLengthBias", "trumpHonorBias", "leadRankBias",
   "trumpControlBias", "partnerSupportBias", "cutRiskBias",
@@ -99,19 +109,29 @@ export async function evaluateCandidate(
   customTemplate?: CustomPartnerData,
   rng: EvolutionRng = Math.random,
   runSimulation?: (input: TrainingSimulationInput) => Promise<number | null>,
+  options?: { shouldPause?: () => boolean; opponentPair?: readonly [AiPersonaId, AiPersonaId] },
 ): Promise<CandidateEvaluation> {
   // يبقى الوسيط للتوافق مع المستدعين الحاليين؛ النواة لا تقرأ سجل الجينومات.
   void stored;
   const fillers = AVAILABLE_AI_PERSONA_IDS.filter((id) => id !== subjectId).slice(0, 3);
-  const seatPersonas: Record<Seat, PersonaRef> = {
-    0: fillers[0],
-    1: subjectId,
-    2: fillers[1],
-    3: fillers[2],
-  };
+  const usePartnerOpponents = sparring?.subjectSeat === 2 && options?.opponentPair;
+  const seatPersonas: Record<Seat, PersonaRef> = usePartnerOpponents
+    ? {
+      0: fillers[0],
+      1: options.opponentPair![0],
+      2: subjectId,
+      3: options.opponentPair![1],
+    }
+    : {
+      0: fillers[0],
+      1: subjectId,
+      2: fillers[1],
+      3: fillers[2],
+    };
   let total = 0;
   let played = 0;
   for (let hand = 0; hand < hands; hand++) {
+    if (options?.shouldPause?.()) break;
     const seed = Math.floor(rng() * 0x1_0000_0000) >>> 0;
     const input: TrainingSimulationInput = {
       subjectId,
@@ -157,7 +177,15 @@ export async function evolveOnePersona(
   personaId: AiPersonaId,
   current: EvolvedPersonaRecord | null,
   stored: EvolvedPersonaMap,
-  options?: { mutations?: number; hands?: number; rng?: EvolutionRng; shadow?: PersonaGenome | null },
+  options?: {
+    mutations?: number;
+    hands?: number;
+    rng?: EvolutionRng;
+    shadow?: PersonaGenome | null;
+    runSimulation?: (input: TrainingSimulationInput) => Promise<number | null>;
+    shouldPause?: () => boolean;
+    minAdoptionMargin?: number;
+  },
 ): Promise<SinglePersonaResult> {
   const rng = options?.rng ?? Math.random;
   const parentGenome: PersonaGenome = current ? { ...current.genome } : genomeFromPersona(AI_PERSONAS[personaId]);
@@ -165,6 +193,10 @@ export async function evolveOnePersona(
   const candidates = [parentGenome, ...createMutations(parentGenome, options?.mutations ?? EVOLUTION_CONFIG.mutationsPerGeneration, rng)];
   const hands = options?.hands ?? EVOLUTION_CONFIG.fullRateHands;
   const shadow = options?.shadow ?? null;
+  const minMargin = options?.minAdoptionMargin ?? EVOLUTION_CONFIG.minAdoptionMargin;
+  // بذرة أساسية واحدة لكل الجيل (Common Random Numbers) كي تقارن جميع الطفرات
+  // نفس توزيعات الأوراق بالضبط بدل الانخداع بضجيج الحظ.
+  const baseSeed = Math.floor(rng() * 0x1_0000_0000) >>> 0;
   // مع الظل: سيناريوهان (عدائي مقعد 1 ضدك + تعاوني مقعد 2 معك) بنصف الأيدي
   // لكلٍّ منهما — نفس الميزانية الزمنية الإجمالية، بلا تكلفة إضافية.
   const scenarioHands = Math.max(1, Math.floor(hands / 2));
@@ -179,13 +211,39 @@ export async function evolveOnePersona(
   let bestFitness = -Infinity;
   let parentFitness = 0;
   for (let index = 0; index < candidates.length; index++) {
+    if (options?.shouldPause?.()) throw new TrainingSimulationCancelledError();
     let fitness: number;
     if (scenarios.length === 0) {
-      fitness = (await evaluateCandidate(candidates[index], personaId, stored, hands)).fitness;
+      const result = await evaluateCandidate(
+        candidates[index],
+        personaId,
+        stored,
+        hands,
+        null,
+        undefined,
+        seededTrainingRng(baseSeed),
+        options?.runSimulation,
+        { shouldPause: options?.shouldPause },
+      );
+      if (options?.shouldPause?.()) throw new TrainingSimulationCancelledError();
+      fitness = result.fitness;
     } else {
       let combined = 0;
-      for (const scenario of scenarios) {
-        combined += (await evaluateCandidate(candidates[index], personaId, stored, scenarioHands, scenario)).fitness;
+      for (let scenarioIndex = 0; scenarioIndex < scenarios.length; scenarioIndex++) {
+        const scenarioSeed = (baseSeed ^ Math.imul(scenarioIndex + 1, 0x9e3779b1)) >>> 0;
+        const result = await evaluateCandidate(
+          candidates[index],
+          personaId,
+          stored,
+          scenarioHands,
+          scenarios[scenarioIndex],
+          undefined,
+          seededTrainingRng(scenarioSeed),
+          options?.runSimulation,
+          { shouldPause: options?.shouldPause },
+        );
+        if (options?.shouldPause?.()) throw new TrainingSimulationCancelledError();
+        combined += result.fitness;
       }
       fitness = combined / scenarios.length;
     }
@@ -196,10 +254,14 @@ export async function evolveOnePersona(
     }
   }
 
-  const adopted = bestIndex > 0;
+  const adopted = bestIndex > 0 && bestFitness >= parentFitness + minMargin;
+  const wasStabilized = current?.stabilizedAtGeneration !== null && current?.stabilizedAtGeneration !== undefined;
   const stagnantGenerations = adopted ? 0 : (current?.stagnantGenerations ?? 0) + 1;
-  const stabilizedAtGeneration = current?.stabilizedAtGeneration
-    ?? (stagnantGenerations >= EVOLUTION_CONFIG.stagnantLimit ? parentGeneration : null);
+  const stabilizedAtGeneration = adopted
+    ? null
+    : wasStabilized
+      ? current!.stabilizedAtGeneration
+      : (stagnantGenerations >= EVOLUTION_CONFIG.stagnantLimit ? parentGeneration : null);
   return {
     record: {
       genome: adopted ? { ...candidates[bestIndex] } : parentGenome,
@@ -211,6 +273,7 @@ export async function evolveOnePersona(
       lastNote: adopted
         ? describeGenomeShift(parentGenome, candidates[bestIndex], shadow !== null)
         : (current?.lastNote ?? null),
+      lastShadowGenome: shadow ? clampGenome(shadow) : (current?.lastShadowGenome ?? null),
     },
     adopted,
     adoptedFrom: parentGenome,
@@ -220,8 +283,9 @@ export async function evolveOnePersona(
 }
 
 /**
- * يطوّر الشريك المخصص على نفس محاكاة الذات، مع اختبار توافقه مع ظلّ أسلوب
- * شريكه البشري وضده. لا يغيّر AI_PERSONAS أو سجل الشريك الحي أثناء التقييم.
+ * يطوّر الشريك المخصص على نفس محاكاة الذات، بتدريب تعاوني كامل في مقعد الشريك (2)
+ * مع ظلّ أسلوب شريكه البشري (مقعد 0) أمام زوجين مختلفين من الخصوم.
+ * لا يغيّر AI_PERSONAS أو سجل الشريك الحي أثناء التقييم.
  */
 export interface CustomPartnerTrainingOutcome {
   partner: CustomPartnerData;
@@ -282,11 +346,14 @@ export async function runCustomPartnerTrainingBatch(
     batchHands?: number;
     shouldPause?: () => boolean;
     runSimulation?: (input: TrainingSimulationInput) => Promise<number | null>;
+    minAdoptionMargin?: number;
   },
 ): Promise<{ progress: CustomPartnerTrainingProgress; completed: boolean; outcome?: CustomPartnerTrainingOutcome }> {
+  // تدريبان تعاونيان كاملان: الشريك المخصص دائمًا في مقعد الشريك (2) مع ظل اللاعب (0)
+  // أمام زوجين متباينين من الخصوم، مع الحفاظ على scenarioCount=2 لتوافق نقاط الحفظ السابقة.
   const scenarios: SparringSetup[] = progress.shadow
     ? [
-      { seat: 0, genome: progress.shadow, subjectSeat: 1 },
+      { seat: 0, genome: progress.shadow, subjectSeat: 2 },
       { seat: 0, genome: progress.shadow, subjectSeat: 2 },
     ]
     : [];
@@ -304,6 +371,7 @@ export async function runCustomPartnerTrainingBatch(
     const scenarioIndex = Math.floor(withinCandidate / progress.handsPerScenario);
     const handIndex = withinCandidate % progress.handsPerScenario;
     const scenario = scenarios[scenarioIndex] ?? null;
+    const opponentPair = scenario ? PARTNER_OPPONENT_PAIRS[scenarioIndex] : undefined;
     // البذرة تعتمد على السيناريو واليد فقط، لذا كل المرشحين يقارنون التوزيعات نفسها
     // وتظل اليد التالية قابلة لإعادة البناء بعد إغلاق التطبيق.
     const handSeed = (progress.seed ^ Math.imul(scenarioIndex + 1, 0x9e3779b1) ^ Math.imul(handIndex + 1, 0x85ebca6b)) >>> 0;
@@ -316,6 +384,7 @@ export async function runCustomPartnerTrainingBatch(
       simulationTemplate,
       seededTrainingRng(handSeed),
       options?.runSimulation,
+      opponentPair ? { opponentPair } : undefined,
     );
     if (result.handsPlayed > 0) {
       progress.scoreSums[candidateIndex][scenarioIndex] += result.fitness * result.handsPlayed;
@@ -339,9 +408,10 @@ export async function runCustomPartnerTrainingBatch(
   for (let index = 1; index < candidateFitness.length; index += 1) {
     if (candidateFitness[index] > candidateFitness[bestIndex] + EPS) bestIndex = index;
   }
-  const adopted = bestIndex > 0;
+  const minMargin = options?.minAdoptionMargin ?? EVOLUTION_CONFIG.minAdoptionMargin;
   const parentFitness = candidateFitness[0] ?? 0;
   const bestFitness = candidateFitness[bestIndex] ?? 0;
+  const adopted = bestIndex > 0 && bestFitness >= parentFitness + minMargin;
   const lastFitness = Math.min(1, Math.max(0, adopted ? bestFitness : parentFitness));
   const lastNote = adopted
     ? describeGenomeShift(progress.candidates[0], progress.candidates[bestIndex], progress.shadow !== null)
@@ -369,12 +439,21 @@ export async function runCustomPartnerTrainingBatch(
 export async function evolveCustomPartner(
   partner: CustomPartnerData,
   stored: EvolvedPersonaMap,
-  options?: { mutations?: number; hands?: number; rng?: EvolutionRng; shadow?: PersonaGenome | null },
+  options?: {
+    mutations?: number;
+    hands?: number;
+    rng?: EvolutionRng;
+    shadow?: PersonaGenome | null;
+    minAdoptionMargin?: number;
+  },
 ): Promise<CustomPartnerTrainingOutcome> {
   const progress = createCustomPartnerTrainingProgress(partner, options);
   const scenarioCount = progress.shadow ? 2 : 1;
   const totalSteps = progress.candidates.length * scenarioCount * progress.handsPerScenario;
-  const result = await runCustomPartnerTrainingBatch(partner, stored, progress, { batchHands: totalSteps });
+  const result = await runCustomPartnerTrainingBatch(partner, stored, progress, {
+    batchHands: totalSteps,
+    minAdoptionMargin: options?.minAdoptionMargin,
+  });
   if (!result.outcome) throw new Error("custom partner training did not complete");
   return result.outcome;
 }

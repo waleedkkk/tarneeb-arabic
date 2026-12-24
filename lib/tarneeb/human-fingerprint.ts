@@ -43,9 +43,17 @@ export function neutralFingerprint(): HumanFingerprint {
  * `humanName`: اسم اللاعب لمطابقة مزايداته — بلا اسم/عينة تُرجع بصمة محايدة.
  * خالصة وحتمية.
  */
-export function computeHumanFingerprint(records: RoundRecord[], humanName: string | null): HumanFingerprint {
+export function computeHumanFingerprint(
+  records: RoundRecord[],
+  humanName: string | null,
+  options?: { aliasNames?: readonly string[] },
+): HumanFingerprint {
   const name = (humanName ?? "").trim();
   if (name.length === 0 || records.length === 0) return neutralFingerprint();
+  const acceptedNames = new Set([
+    name,
+    ...(options?.aliasNames ?? []).map((entry) => entry.trim()).filter((entry) => entry.length > 0),
+  ]);
   const sorted = [...records].sort((a, b) => a.timestamp - b.timestamp);
   const weights = sorted.map((_, i) => Math.pow(DECAY_PER_ROUND, sorted.length - 1 - i));
 
@@ -64,7 +72,7 @@ export function computeHumanFingerprint(records: RoundRecord[], humanName: strin
   let earlySum = 0;
 
   sorted.forEach((record, i) => {
-    if (record.bidderName !== name) return;
+    if (!acceptedNames.has(record.bidderName.trim())) return;
     const w = weights[i];
     bidW += w;
     bidSum += w * record.bid;

@@ -19,6 +19,7 @@ import { resolveStateTransitionSounds } from "./sound-events";
 import { getContractMilestone, isContractDecisiveTrick } from "./contract-milestone";
 import { networkPartnerId, partnerSeat } from "./local-room-plan";
 import { cancelTrainingSimulation, runTrainingSimulation } from "./training-executor";
+import { TrainingSimulationCancelledError } from "./training-executor-errors";
 import { createMatchId, matchEventFromState, roundEventFromState } from "./progression/events";
 import { useProgression } from "./progression/progression-context";
 import { usePuzzles } from "./puzzles/puzzle-context";
@@ -335,7 +336,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         loadPlayStyleMemory().catch(() => []),
       ]);
       const style = summarizePlayStyle(decisions);
-      const shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null), style);
+      const seat0Name = stateRef.current.players.find((p) => p.id === 0)?.name?.trim() || "أنت";
+      const primaryName = profile?.name?.trim() || seat0Name;
+      const aliasNames = [...new Set(["أنت", seat0Name].filter((n) => n && n !== primaryName))];
+      const shadow = shadowGenomeFromFingerprint(
+        computeHumanFingerprint(stats, primaryName, { aliasNames }),
+        style,
+      );
       if (shadow) evoShadowRef.current = { key, shadow };
       const ms = Date.now() - started;
       if (evoTimingsRef.current?.round === round) evoTimingsRef.current.timings.push({ name: "البصمة والظل", ms });
@@ -386,14 +393,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
               .map((seat) => toStrictPersonaId(st.players.find((p) => p.id === seat)?.personaId))
               .filter((id): id is AiPersonaId => id !== undefined)
             : [];
-          const queue: EvolutionQueueItem[] = buildEvolutionQueue(tableIds, stored)
-            .map((item) => ({ ...item, kind: "persona" as const }));
           const customPartnerId = progress?.partnerId ?? customPartnerUsedByState(st, settings.activePartnerId);
+          const shadow = (tableIds.length > 0 || customPartnerId)
+            ? (progress?.shadow ?? await ensureEvoShadow(st.round, st.matchId))
+            : null;
+          const queue: EvolutionQueueItem[] = buildEvolutionQueue(
+            tableIds,
+            stored,
+            EVOLUTION_CONFIG.fullRateHands,
+            Date.now(),
+            shadow,
+          ).map((item) => ({ ...item, kind: "persona" as const }));
           if (customPartnerId) {
             const partner = partners.find((entry) => entry.id === customPartnerId);
             const lastTrainedAt = partner?.lastTrainedAt;
             const isDue = partner && (progress?.partnerId === customPartnerId || lastTrainedAt === undefined || Date.now() - lastTrainedAt >= EVOLUTION_CONFIG.customPartnerMinGenerationIntervalMs);
-            const shadow = progress?.shadow ?? await ensureEvoShadow(st.round, st.matchId);
             if (partner && isDue && shadow) {
               queue.unshift({ kind: "customPartner", id: customPartnerId, hands: EVOLUTION_CONFIG.customPartnerHands });
             }
@@ -475,7 +489,23 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           }
         } else {
           const shadow = await ensureEvoShadow(st.round, st.matchId);
-          const outcome = await evolveOnePersona(item.id, stored[item.id] ?? null, stored, { hands: item.hands, shadow });
+          let outcome: Awaited<ReturnType<typeof evolveOnePersona>>;
+          try {
+            outcome = await evolveOnePersona(item.id, stored[item.id] ?? null, stored, {
+              hands: item.hands,
+              shadow,
+              runSimulation: runTrainingSimulation,
+              shouldPause: () => !isAppForeground() || !isEvolutionIdlePhase(stateRef.current),
+            });
+          } catch (error) {
+            const reason = error instanceof TrainingSimulationCancelledError
+              ? "إلغاء مؤقت أثناء الانتقال للعب"
+              : (error instanceof Error ? error.message : String(error));
+            void recordDiagnostic({ kind: "state", message: `توقف تطور ${item.id}: ${reason}` });
+            evoQueueRef.current.unshift(item);
+            deferDrain = true;
+            return;
+          }
           stored[item.id] = outcome.record;
           await saveEvolvedPersonas(stored);
           applyStoredGenomesToRegistry(stored);
