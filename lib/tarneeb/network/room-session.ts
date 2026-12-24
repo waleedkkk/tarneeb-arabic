@@ -58,6 +58,11 @@ export interface RoomSessionOptions {
    */
   chatModeration?: ChatModerationSettings;
   getChatModeration?: () => ChatModerationSettings;
+  /**
+   * إيقاف دردشة الأصدقاء من لوحة الإدارة (الدفعة 1): بلا جالب يُفترض
+   * أن الدردشة مفعّلة (توافق خلفي مع الجلسات القديمة والاختبارات).
+   */
+  getRoomChatEnabled?: () => boolean;
 }
 
 export class RoomSession {
@@ -143,6 +148,9 @@ export class RoomSession {
   }
 
   sendChat(text: string, emoji: string): boolean {
+    // بوابة الإدارة (الدفعة 1) على مستوى الجلسة: الـchips والواجهة قد
+    // تتجاوزها، لكن الإرسال نفسه يُرفض هنا فلا تغادر الرسالة الجهاز.
+    if (!this.isRoomChatEnabled()) return false;
     const moderation = this.currentModeration();
     const filtered = filterBlockedChatWords(text, moderation.blockedWords);
     if (!filtered.allowed) return false;
@@ -156,9 +164,42 @@ export class RoomSession {
     return this.send(parsed.data);
   }
 
+  /**
+   * طرد ضيف من الغرفة (المضيف فقط): يرسل إشعار الطرد للضيف، ثم يحوّل
+   * مقعده إلى بوت افتراضي ويبثّ التشكيل الجديد — نفس تحويل الانقطاع
+   * في onPeerLeave، لكن بإرادة المضيف لا بانقطاع الشبكة.
+   */
+  kickPeer(peerId: string): boolean {
+    if (this.role !== "host" || this.closed) return false;
+    const seat = this.peerSeats.get(peerId);
+    if (seat === undefined) return false;
+    this.sendTo(peerId, { type: "kicked", reason: "أخرجك مضيف الغرفة." });
+    this.peerSeats.delete(peerId);
+    const previous = this.partnerChoices.get(seat);
+    if (previous) unregisterNetworkCustomPartner(previous.personaId);
+    this.partnerChoices.delete(seat);
+    this.members = this.members.map((item) => item.seat === seat ? virtualMember(seat, item.personaId) : item);
+    this.publishMembers();
+    return true;
+  }
+
+  /** طرد بالمقعد — يجد peerId المقعد ثم يطرده (المضيف فقط). */
+  kickSeat(seat: Seat): boolean {
+    if (this.role !== "host" || this.closed) return false;
+    for (const [peerId, peerSeat] of this.peerSeats.entries()) {
+      if (peerSeat === seat) return this.kickPeer(peerId);
+    }
+    return false;
+  }
+
   /** إعداد الإشراف الحالي (الجالب الحي أولاً، ثم الثابت، ثم الافتراضي). */
   private currentModeration(): ChatModerationSettings {
     return this.options.getChatModeration?.() ?? this.options.chatModeration ?? DEFAULT_CHAT_MODERATION;
+  }
+
+  /** بوابة دردشة الأصدقاء الإدارية — مفعّلة افتراضيًا عند غياب الجالب. */
+  private isRoomChatEnabled(): boolean {
+    return this.options.getRoomChatEnabled?.() ?? true;
   }
 
   /** محدد السرعة المطابق لإعداد الإشراف الحالي (يُعاد بناؤه عند تغيّره). */
@@ -276,6 +317,9 @@ export class RoomSession {
       return;
     }
     if (message.type === "chat") {
+      // بوابة الإدارة على المضيف: عميل معدَّل لا يستطيع تجاوز إيقاف
+      // الدردشة بإرسال مباشر — المضيف يسقط الرسالة ولا يبثّها.
+      if (!this.isRoomChatEnabled()) return;
       const seat = this.peerSeats.get(senderId);
       if (seat === undefined) return;
       const moderation = this.currentModeration();
@@ -289,6 +333,13 @@ export class RoomSession {
   }
 
   private receiveGuestMessage(message: RoomMessage): void {
+    if (message.type === "kicked") {
+      // طرد من المضيف: بلّغ الواجهة برسالة واضحة وأغلق الجلسة فورًا
+      // (دون إعادة اتصال — close() يوقف النقل).
+      this.options.onError?.("KICKED_BY_HOST");
+      this.close();
+      return;
+    }
     if (message.type === "welcome") {
       this.localSeat = message.seat;
       this.options.onStateChange?.(this.state);

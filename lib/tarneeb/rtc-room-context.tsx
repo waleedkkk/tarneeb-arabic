@@ -64,6 +64,8 @@ export interface RtcRoomContextValue {
   requestNextTrick: () => void;
   requestNextRound: () => void;
   sendChat: (text: string, emoji: string) => boolean;
+  /** طرد لاعب بشري من الغرفة (المضيف فقط) — يحل مقعده بوت افتراضي. */
+  kickPlayer: (seat: Seat) => boolean;
 }
 
 const RtcRoomContext = createContext<RtcRoomContextValue | null>(null);
@@ -156,6 +158,8 @@ function errorText(code: string, fallback: string): string {
     case "NOT_JOINED":
     case "HOST_CLOSED":
       return "أُغلقت غرفة المضيف أو لم يعد متاحًا. اطلب رمز دعوة جديدًا ثم حاول مجددًا.";
+    case "KICKED_BY_HOST":
+      return "أخرجك مضيف الغرفة.";
     case "UNSUPPORTED_BROWSER":
     case "WEBRTC_UNAVAILABLE":
       return "المتصفح لا يدعم WebRTC الآمن. جرّب متصفحًا حديثًا عبر HTTPS.";
@@ -179,6 +183,11 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     chatModerationRef.current = remoteConfig.config.moderation;
   }, [remoteConfig.config.moderation]);
+  /** بوابة دردشة الأصدقاء الإدارية (الدفعة 1) — مرجع حي كالإشراف أعلاه. */
+  const roomChatEnabledRef = useRef(remoteConfig.config.features.roomChatEnabled);
+  useEffect(() => {
+    roomChatEnabledRef.current = remoteConfig.config.features.roomChatEnabled;
+  }, [remoteConfig.config.features.roomChatEnabled]);
   const [support] = useState(() => getRtcRoomSupport());
   const [status, setStatus] = useState<RtcRoomStatus>("idle");
   const [statusMessage, setStatusMessage] = useState("غرفة WebRTC غير نشطة.");
@@ -323,9 +332,10 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
       },
       onTransportStatusChange: setTransportStatus,
       onError: (message) => {
-        if (!leavingRef.current) setConnectionError(message === "HOST_CLOSED" ? "HOST_CLOSED" : "SESSION_ERROR", message);
+        if (!leavingRef.current) setConnectionError(message === "HOST_CLOSED" ? "HOST_CLOSED" : message === "KICKED_BY_HOST" ? "KICKED_BY_HOST" : "SESSION_ERROR", message);
       },
       getChatModeration: () => chatModerationRef.current,
+      getRoomChatEnabled: () => roomChatEnabledRef.current,
     });
     connectionRef.current = connection;
     sessionRef.current = session;
@@ -449,9 +459,10 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
         setTransportStatus(nextStatus);
       },
       onError: (message) => {
-        if (!leavingRef.current) setConnectionError(message === "HOST_CLOSED" ? "HOST_CLOSED" : "SESSION_ERROR", message);
+        if (!leavingRef.current) setConnectionError(message === "HOST_CLOSED" ? "HOST_CLOSED" : message === "KICKED_BY_HOST" ? "KICKED_BY_HOST" : "SESSION_ERROR", message);
       },
       getChatModeration: () => chatModerationRef.current,
+      getRoomChatEnabled: () => roomChatEnabledRef.current,
     });
     manualTransportRef.current = transport;
     sessionRef.current = session;
@@ -637,6 +648,11 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     return sessionRef.current?.sendChat(chat.text, chat.emoji) ?? false;
   }, []);
 
+  /** طرد لاعب بشري من الغرفة (المضيف فقط) — يحل مقعده بوت افتراضي. */
+  const kickPlayer = useCallback((seat: Seat): boolean => {
+    return sessionRef.current?.kickSeat(seat) ?? false;
+  }, []);
+
   useEffect(() => () => {
     closeConnection();
   }, [closeConnection]);
@@ -676,7 +692,8 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     requestNextTrick,
     requestNextRound,
     sendChat,
-  }), [acceptManualAnswer, createManualRoom, createRtcRoom, error, joinManualOffer, joinRtcRoom, joinRtcRoomDescriptor, latestChatMessage, leaveRtcRoom, localSeat, manualAnswerPayload, manualOfferPayload, members, refreshManualOffer, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomId, roomQrData, rtcCustomPartnerName, rtcJoinCode, rtcPartnerChoice, sendChat, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
+    kickPlayer,
+  }), [acceptManualAnswer, createManualRoom, createRtcRoom, error, joinManualOffer, joinRtcRoom, joinRtcRoomDescriptor, kickPlayer, latestChatMessage, leaveRtcRoom, localSeat, manualAnswerPayload, manualOfferPayload, members, refreshManualOffer, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomId, roomQrData, rtcCustomPartnerName, rtcJoinCode, rtcPartnerChoice, sendChat, setRtcPartnerChoice, setRtcVirtualPersona, startRtcMatch, status, statusMessage, support.message, support.supported]);
 
   return <RtcRoomContext.Provider value={value}>{children}</RtcRoomContext.Provider>;
 }

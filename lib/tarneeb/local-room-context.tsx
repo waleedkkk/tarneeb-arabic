@@ -11,7 +11,7 @@ import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCo
 import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
-import { filterBlockedChatWords, parseRoomChatPayload } from "./room-chat";
+import { filterBlockedChatWords, FriendChatRateLimiter, parseRoomChatPayload } from "./room-chat";
 import {
   LOCAL_ROOM_PORT,
   discoverLocalRooms,
@@ -80,6 +80,8 @@ interface LocalRoomContextValue {
   requestNextRound: () => void;
   latestChatMessage: RoomChatMessage | null;
   sendChat: (text: string, emoji: string) => boolean;
+  /** طرد لاعب بشري من الغرفة (المضيف فقط) — يحل مقعده بوت افتراضي. */
+  kickPlayer: (seat: Seat) => boolean;
 }
 
 const LocalRoomContext = createContext<LocalRoomContextValue | null>(null);
@@ -127,6 +129,16 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     chatModerationRef.current = remoteConfig.config.moderation;
   }, [remoteConfig.config.moderation]);
+  /** بوابة دردشة الأصدقاء الإدارية (الدفعة 1) — مرجع حي كالإشراف أعلاه. */
+  const roomChatEnabledRef = useRef(remoteConfig.config.features.roomChatEnabled);
+  useEffect(() => {
+    roomChatEnabledRef.current = remoteConfig.config.features.roomChatEnabled;
+  }, [remoteConfig.config.features.roomChatEnabled]);
+  /**
+   * محدد سرعة الدردشة لمسار LAN القديم (TCP المباشر): المضيف وحده من
+   * يكبح المرسلين هنا — مسار الجلسة الآمنة (WSS/RTC) له محدده الخاص.
+   */
+  const legacyChatLimiterRef = useRef(new FriendChatRateLimiter());
   const [status, setStatus] = useState<LocalRoomStatus>("idle");
   const [role, setRole] = useState<LocalRoomRole>(null);
   const [members, setMembers] = useState<RoomMember[]>([]);
@@ -223,10 +235,11 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       },
       onError: (message) => {
         if (secureSessionRef.current !== session) return;
-        setError(message);
+        setError(message === "KICKED_BY_HOST" ? "أخرجك مضيف الغرفة." : message);
         setStatus("error");
       },
       getChatModeration: () => chatModerationRef.current,
+      getRoomChatEnabled: () => roomChatEnabledRef.current,
     });
     secureSessionRef.current = session;
     secureTransportRef.current = transport;
@@ -511,7 +524,11 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           if (seat === undefined) return;
           const chat = parseRoomChatPayload(message);
           if (chat) {
-            // فلتر الإشراف على المضيف قبل العرض والبث (الدفعة 3).
+            // فلتر الإشراف على المضيف قبل العرض والبث (الدفعة 3)، وبوابة
+            // الإدارة ومحدد السرعة (إصلاح الدردشة): عميل معدَّل لا يكبحه
+            // محدد الواجهة، فالكبح هنا إلزامي على المضيف.
+            if (!roomChatEnabledRef.current) return;
+            if (!legacyChatLimiterRef.current.allow(`seat-${seat}`).ok) return;
             const filtered = filterBlockedChatWords(chat.text, chatModerationRef.current.blockedWords);
             if (!filtered.allowed) return;
             publishChatMessage(seat, filtered.sanitized, chat.emoji);
@@ -784,6 +801,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendChat = useCallback((text: string, emoji: string): boolean => {
+    // بوابة الإدارة قبل أي إرسال: موقوفة إداريًا تعني لا رسالة تغادر.
+    if (!roomChatEnabledRef.current) return false;
     // فلتر الإشراف قبل أي إرسال (الدفعة 3): رسالة مرفوضة لا تغادر الجهاز.
     const filtered = filterBlockedChatWords(text, chatModerationRef.current.blockedWords);
     if (!filtered.allowed) return false;
@@ -793,6 +812,9 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     if (!chat) return false;
     const secureSession = secureSessionRef.current;
     if (secureSession) return secureSession.sendChat(chat.text, chat.emoji);
+    // مسار LAN القديم: محدد السرعة هنا على المرسِل المحلي (المضيف
+    // يكبح الضيوف عند الاستقبال؛ والجلسة الآمنة لها محددها الخاص).
+    if (!legacyChatLimiterRef.current.allow("local").ok) return false;
     if (role === "host") {
       const host = hostRef.current;
       if (!host) return false;
@@ -811,6 +833,41 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
   }, [role]);
+
+  /**
+   * طرد لاعب بشري من الغرفة (المضيف فقط): في الجلسة الآمنة (WSS) يُفوَّض
+   * للجلسة (إشعار kicked + تحويل المقعد لبوت)؛ وفي LAN القديم يُغلق
+   * مقبس الضيف برسالة واضحة وتُحذف جلسة إعادة اتصاله حتى لا يعود
+   * بنفس الرمز، ثم يُحوَّل المقعد إلى بوت (في الردهة) أو يُعلَّم
+   * منقطعًا (أثناء المباراة) كما يفعل الانقطاع العادي.
+   */
+  const kickPlayer = useCallback((seat: Seat): boolean => {
+    if (role !== "host") return false;
+    const secureSession = secureSessionRef.current;
+    if (secureSession) return secureSession.kickSeat(seat);
+    const member = membersRef.current.find((item) => item.seat === seat);
+    if (!member || member.isVirtual) return false;
+    for (const [socket, socketSeat] of socketToSeatRef.current.entries()) {
+      if (socketSeat !== seat) continue;
+      socketToSeatRef.current.delete(socket);
+      try {
+        hostRef.current?.send(socket, { type: "error", code: "KICKED", message: "أخرجك مضيف الغرفة." });
+      } catch {
+        // التجاهل آمن: المقبس يُغلق على أي حال أدناه.
+      }
+      try {
+        socket.destroy();
+      } catch {
+        // التجاهل آمن: المقبس مغلق أو ميت أصلًا.
+      }
+    }
+    playerSessionsRef.current.delete(seat);
+    setMemberList(membersRef.current.map((item) => item.seat === seat
+      ? (game.state.phase === "home" ? virtualMember(seat, item.personaId) : { ...item, connected: false })
+      : item));
+    broadcastLobby();
+    return true;
+  }, [role, broadcastLobby, game.state.phase, setMemberList]);
 
   const setVirtualPersona = useCallback((seat: Seat, personaId: AiPersonaId) => {
     if (game.state.phase !== "home") return;
@@ -1092,7 +1149,8 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     requestNextRound,
     latestChatMessage,
     sendChat,
-  }), [createRoom, createWssRoom, customPartnerName, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, joinWssRoomDescriptor, latestChatMessage, leaveRoom, localSeat, members, nativeSupported, partnerChoice, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomJoinCode, roomQrData, secureRoom, sendChat, setPartnerChoice, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
+    kickPlayer,
+  }), [createRoom, createWssRoom, customPartnerName, discoverRooms, discoveredRooms, error, joinRoom, joinWssRoom, joinWssRoomDescriptor, kickPlayer, latestChatMessage, leaveRoom, localSeat, members, nativeSupported, partnerChoice, requestBid, requestCard, requestNextRound, requestNextTrick, requestTrump, role, roomDetails, roomJoinCode, roomQrData, secureRoom, sendChat, setPartnerChoice, setVirtualPersona, startRoomMatch, status, stopDiscovering]);
 
   return <LocalRoomContext.Provider value={value}>{children}</LocalRoomContext.Provider>;
 }

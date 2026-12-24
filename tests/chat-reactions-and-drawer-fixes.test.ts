@@ -296,7 +296,9 @@ describe("chat reactions, gender agreement, and persistent drawer fixes", () => 
 
     expect(tableSrc).toContain('const countsAsUnread = speakerRole !== "self" && !showChatDrawerRef.current;');
     expect(tableSrc).toContain("EMOTE_COOLDOWN_MS = 2500");
-    expect(tableSrc).toContain("disabled={emoteCoolingDown}");
+    // رقائق الإيموجي معطلة عند التبريد، وعند الكتم، وعند إيقاف دردشة
+    // الغرف إداريًا — لا إرسال عبرها في أي من الحالات الثلاث.
+    expect(tableSrc).toContain("disabled={emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)}");
     expect(tableSrc).toContain("highestBid >= 8");
     expect(tableSrc).toContain("maxWidth: 104");
   });

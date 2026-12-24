@@ -576,14 +576,17 @@ export class LanRoomGateway {
       return;
     }
     const allowed = meta.role === "host"
-      ? envelope.message.type === "welcome" || envelope.message.type === "room_state" || envelope.message.type === "game_state" || envelope.message.type === "ping" || envelope.message.type === "pong" || envelope.message.type === "error"
-      : envelope.message.type === "intent" || envelope.message.type === "ping" || envelope.message.type === "pong";
+      ? envelope.message.type === "welcome" || envelope.message.type === "room_state" || envelope.message.type === "game_state" || envelope.message.type === "ping" || envelope.message.type === "pong" || envelope.message.type === "error" || envelope.message.type === "chat" || envelope.message.type === "kicked"
+      : envelope.message.type === "intent" || envelope.message.type === "ping" || envelope.message.type === "pong" || envelope.message.type === "chat";
     if (!allowed) {
       this.reject(socket, meta.roomId, LAN_ROOM_ERROR_CODES.FORBIDDEN_MESSAGE);
       return;
     }
     const participants = this.store.participants(meta.roomId).filter((participant) => participant.socketId !== this.socketIds.get(socket));
-    const targets = meta.role === "guest" && envelope.message.type === "intent"
+    // رسائل الضيف (نية/دردشة) تذهب للمضيف فقط — هو من يعيد بثّها بعد
+    // الفلترة وتدوير المقاعد؛ تمريرها المباشر للضيوف الآخرين بلا مقعد
+    // متكلم سيُتجاهل عندهم أصلًا، فلا فائدة منه.
+    const targets = meta.role === "guest" && (envelope.message.type === "intent" || envelope.message.type === "chat")
       ? participants.filter((participant) => participant.role === "host")
       : participants;
     for (const participant of targets) this.sendBySocketId(participant.socketId, envelope);

@@ -34,6 +34,9 @@ interface ChatDrawerProps {
   currentRound: number;
   chatMuted: boolean;
   onToggleMute?: () => void;
+  /** مقاعد اللاعبين المكتومين محليًا (في الغرف الشبكية) — إخفاء عن الكاتم فقط. */
+  mutedSeats?: ReadonlySet<number>;
+  onTogglePlayerMute?: (seat: number) => void;
   /** ذيل اختياري (مثلاً حقل دردشة الأصدقاء في الغرف الشبكية). */
   footer?: ReactNode;
 }
@@ -51,6 +54,8 @@ export function ChatDrawer({
   currentRound,
   chatMuted,
   onToggleMute,
+  mutedSeats,
+  onTogglePlayerMute,
   footer,
 }: ChatDrawerProps) {
   const scrollRef = useRef<ScrollView | null>(null);
@@ -131,6 +136,7 @@ export function ChatDrawer({
               entries.map((entry) => {
                 const isSelf = entry.speakerRole === "self";
                 const isPartner = entry.speakerRole === "partner";
+                const isSeatMuted = mutedSeats?.has(entry.speakerSeat) ?? false;
                 return (
                   <View
                     key={entry.id}
@@ -141,6 +147,7 @@ export function ChatDrawer({
                         : isPartner
                           ? styles.messagePartner
                           : styles.messageOpponent,
+                      isSeatMuted && styles.messageMuted,
                     ]}
                   >
                     <View style={styles.messageHeader}>
@@ -166,7 +173,20 @@ export function ChatDrawer({
                           </Text>
                         </View>
                       </View>
-                      <Text style={styles.roundTag}>ج{entry.round}</Text>
+                      <View style={styles.messageHeaderSide}>
+                        {!isSelf && onTogglePlayerMute ? (
+                          <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => onTogglePlayerMute(entry.speakerSeat)}
+                            accessibilityRole="button"
+                            accessibilityLabel={isSeatMuted ? `إلغاء كتم ${entry.speakerName}` : `كتم ${entry.speakerName}`}
+                            style={[styles.playerMuteBtn, isSeatMuted && styles.playerMuteBtnActive]}
+                          >
+                            <Text style={styles.playerMuteBtnText}>{isSeatMuted ? "مكتوم" : "كتم"}</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                        <Text style={styles.roundTag}>ج{entry.round}</Text>
+                      </View>
                     </View>
                     <View style={styles.messageBodyRow}>
                       {entry.emoji ? <Text style={styles.messageEmoji}>{entry.emoji}</Text> : null}
@@ -378,6 +398,31 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: "700",
     opacity: 0.8,
+  },
+  messageHeaderSide: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+  },
+  playerMuteBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: APP_COLORS.slate,
+    backgroundColor: APP_COLORS.moss,
+  },
+  playerMuteBtnActive: {
+    borderColor: APP_COLORS.danger,
+    backgroundColor: APP_COLORS.dangerSoft,
+  },
+  playerMuteBtnText: {
+    fontFamily: APP_FONTS.regular,
+    fontSize: 11,
+    color: APP_COLORS.mint,
+  },
+  messageMuted: {
+    opacity: 0.45,
   },
   messageBodyRow: {
     flexDirection: arabicRow(),
