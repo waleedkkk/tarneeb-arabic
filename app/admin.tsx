@@ -22,13 +22,14 @@ import { getAppApi } from "@/lib/admin-client";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { DEFAULT_GAME_ADMIN_CONFIG, type GameAdminConfig } from "@/shared/game-admin-config";
+import { DEFAULT_GAME_ADMIN_CONFIG, gameAdminConfigSchema, resolveActiveXpMultiplier, type GameAdminConfig } from "@/shared/game-admin-config";
 
 const api = getAppApi();
 
 type OverviewData = Awaited<ReturnType<typeof api.admin.overview.query>>;
 type UserPage = Awaited<ReturnType<typeof api.admin.listUsers.query>>;
 type AuditLogs = Awaited<ReturnType<typeof api.admin.listAuditLogs.query>>;
+type SeasonList = Awaited<ReturnType<typeof api.admin.listLeaderboardSeasons.query>>;
 type AdminUser = UserPage["items"][number];
 type AdminScreenState = "loading" | "ready" | "denied" | "error";
 type AdminTab = "users" | "config" | "audit";
@@ -53,8 +54,25 @@ const AUDIT_LABELS: Record<string, string> = {
   "user.reactivated": "إعادة تفعيل حساب",
   "user.password_reset": "إعادة تعيين كلمة مرور",
   "user.deleted": "حذف حساب",
+  "user.leaderboard_visibility_changed": "تغيير ظهور بالمتصدرين",
+  "user.progression_adjusted": "تعديل تقدم لاعب",
+  "leaderboard.season_started": "بدء موسم متصدرين جديد",
   "game.config_updated": "تحديث إعدادات اللعبة",
 };
+
+const XP_MULTIPLIERS: { value: GameAdminConfig["events"]["xpMultiplier"]; label: string }[] = [
+  { value: 1, label: "×1 (بدون مضاعف)" },
+  { value: 1.25, label: "×1.25" },
+  { value: 1.5, label: "×1.5" },
+  { value: 2, label: "×2" },
+];
+
+type ProgressionAdjustMode = "grant_xp" | "set_xp" | "reset";
+const PROGRESSION_MODES: { value: ProgressionAdjustMode; label: string }[] = [
+  { value: "grant_xp", label: "منح XP" },
+  { value: "set_xp", label: "تعيين XP" },
+  { value: "reset", label: "تصفير" },
+];
 
 const TARGET_SCORES: (31 | 41 | 61)[] = [31, 41, 61];
 const TURN_TIMERS: (0 | 30 | 45 | 60)[] = [0, 30, 45, 60];
@@ -150,6 +168,14 @@ export default function AdminDashboardScreen() {
   const [newPassword, setNewPassword] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
 
+  const [seasons, setSeasons] = useState<SeasonList>([]);
+  const [seasonName, setSeasonName] = useState("");
+  const [seasonConfirmOpen, setSeasonConfirmOpen] = useState(false);
+  const [progressionTarget, setProgressionTarget] = useState<AdminUser | null>(null);
+  const [progressionMode, setProgressionMode] = useState<ProgressionAdjustMode>("grant_xp");
+  const [progressionAmount, setProgressionAmount] = useState("");
+  const [progressionReason, setProgressionReason] = useState("");
+
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await api.admin.listUsers.query({
       search: searchRef.current.trim() || undefined,
@@ -177,7 +203,7 @@ export default function AdminDashboardScreen() {
         username: currentUser.username ?? null,
         name: currentUser.name ?? null,
       });
-      const [ov, page, savedConfig, logs] = await Promise.all([
+      const [ov, page, savedConfig, logs, seasonList] = await Promise.all([
         api.admin.overview.query(),
         api.admin.listUsers.query({
           search: searchRef.current.trim() || undefined,
@@ -187,6 +213,7 @@ export default function AdminDashboardScreen() {
         }),
         api.admin.getGameConfig.query(),
         api.admin.listAuditLogs.query({ limit: 50 }),
+        api.admin.listLeaderboardSeasons.query({ limit: 20 }),
       ]);
       setOverview(ov);
       setUsers(page.items);
@@ -196,6 +223,7 @@ export default function AdminDashboardScreen() {
       setConfigVersion(savedVersion);
       setConfigUpdatedAt(savedUpdatedAt ?? null);
       setAuditLogs(logs);
+      setSeasons(seasonList);
       setScreenState("ready");
     } catch (cause) {
       setError(errorMessage(cause));
@@ -263,6 +291,29 @@ export default function AdminDashboardScreen() {
     setConfig((current) => ({ ...current, announcement: { ...current.announcement, [key]: value } }));
   };
 
+  const updateEvents = <K extends keyof GameAdminConfig["events"]>(
+    key: K,
+    value: GameAdminConfig["events"][K],
+  ) => {
+    setConfig((current) => ({ ...current, events: { ...current.events, [key]: value } }));
+  };
+
+  /** يضبط فعالية 24 ساعة من الآن، أو حتى نهاية الأسبوع الحالي. */
+  const applyEventQuickRange = (kind: "day" | "weekend") => {
+    const start = new Date();
+    const end = new Date(start.getTime());
+    if (kind === "day") {
+      end.setTime(start.getTime() + 24 * 60 * 60 * 1000);
+    } else {
+      end.setDate(start.getDate() + ((7 - start.getDay()) % 7));
+      end.setHours(23, 59, 59, 0);
+    }
+    setConfig((current) => ({
+      ...current,
+      events: { ...current.events, startsAt: start.toISOString(), endsAt: end.toISOString() },
+    }));
+  };
+
   const updateDefault = <K extends keyof GameAdminConfig["defaults"]>(
     key: K,
     value: GameAdminConfig["defaults"][K],
@@ -275,6 +326,13 @@ export default function AdminDashboardScreen() {
   };
 
   const saveConfig = async () => {
+    // تحقق محلي مبكر: يلتقط خصوصاً تواريخ فعالية بصيغة ISO غير صالحة
+    // قبل إرسالها، برسالة واضحة بدل خطأ خادم عام.
+    const parsed = gameAdminConfigSchema.safeParse(config);
+    if (!parsed.success) {
+      setError("صيغة بعض حقول الإعدادات غير صالحة — تحقق من تواريخ الفعالية (صيغة ISO مثل 2026-12-25T18:00:00Z).");
+      return;
+    }
     await runAction("تم حفظ إعدادات اللعبة العامة بنجاح.", () =>
       api.admin.updateGameConfig.mutate(config),
     );
@@ -283,6 +341,9 @@ export default function AdminDashboardScreen() {
   const goHome = () => {
     router.replace("/");
   };
+
+  const eventPreview = resolveActiveXpMultiplier(config.events);
+  const currentSeason = seasons.find((season) => !season.endedAt);
 
   if (screenState === "loading") {
     return (
@@ -508,6 +569,11 @@ export default function AdminDashboardScreen() {
                               {isSuspended ? "موقوف" : "نشط"}
                             </Text>
                           </View>
+                          {user.leaderboardHidden === 1 ? (
+                            <View style={[styles.badge, styles.badgeGold]}>
+                              <Text style={[styles.badgeText, styles.badgeTextGold]}>مخفي من الترتيب</Text>
+                            </View>
+                          ) : null}
                         </View>
                       </View>
 
@@ -572,6 +638,37 @@ export default function AdminDashboardScreen() {
                           <Text style={[styles.actionBtnText, isSuspended && styles.actionBtnTextSuccess]}>
                             {isSuspended ? "إعادة تفعيل" : "إيقاف"}
                           </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => {
+                            const hidden = user.leaderboardHidden !== 1;
+                            void runAction(
+                              hidden ? "تم إخفاء الحساب من لوحة المتصدرين." : "تمت إعادة إظهار الحساب في لوحة المتصدرين.",
+                              () => api.admin.setUserLeaderboardHidden.mutate({ userId: user.id, hidden }),
+                            );
+                          }}
+                          style={styles.actionBtn}
+                        >
+                          <Text style={styles.actionBtnText}>
+                            {user.leaderboardHidden === 1 ? "إظهار بالمتصدرين" : "إخفاء من الترتيب"}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={busy}
+                          onPress={() => {
+                            setProgressionMode("grant_xp");
+                            setProgressionAmount("");
+                            setProgressionReason("");
+                            setProgressionTarget(user);
+                          }}
+                          style={styles.actionBtn}
+                        >
+                          <Text style={styles.actionBtnText}>تعديل التقدم</Text>
                         </TouchableOpacity>
 
                         <TouchableOpacity
@@ -928,6 +1025,136 @@ export default function AdminDashboardScreen() {
             </View>
 
             <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>مضاعف الخبرة والفعاليات</Text>
+              <Text style={styles.subLabel}>مضاعف الخبرة</Text>
+              <View style={styles.filterRow}>
+                {XP_MULTIPLIERS.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={config.events.xpMultiplier === opt.value}
+                    onPress={() => updateEvents("xpMultiplier", opt.value)}
+                  />
+                ))}
+              </View>
+              <Text style={styles.subLabel}>عنوان الفعالية</Text>
+              <TextInput
+                value={config.events.label}
+                onChangeText={(val) => updateEvents("label", val)}
+                maxLength={80}
+                placeholder="مثال: سهرة الجمعة"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={styles.searchInput}
+              />
+              <Text style={styles.subLabel}>بدء الفعالية (ISO، اختياري)</Text>
+              <TextInput
+                value={config.events.startsAt ?? ""}
+                onChangeText={(val) => updateEvents("startsAt", val.trim() === "" ? null : val)}
+                placeholder="2026-12-25T18:00:00Z"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                autoCapitalize="none"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <Text style={styles.subLabel}>انتهاء الفعالية (ISO، اختياري)</Text>
+              <TextInput
+                value={config.events.endsAt ?? ""}
+                onChangeText={(val) => updateEvents("endsAt", val.trim() === "" ? null : val)}
+                placeholder="2026-12-28T23:59:59Z"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                autoCapitalize="none"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <View style={styles.filterRow}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => applyEventQuickRange("day")}
+                  style={styles.secondaryBtnCompact}
+                >
+                  <Text style={styles.secondaryBtnText}>24 ساعة</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => applyEventQuickRange("weekend")}
+                  style={styles.secondaryBtnCompact}
+                >
+                  <Text style={styles.secondaryBtnText}>نهاية الأسبوع</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => {
+                    updateEvents("startsAt", null);
+                    updateEvents("endsAt", null);
+                  }}
+                  style={styles.secondaryBtnCompact}
+                >
+                  <Text style={styles.secondaryBtnText}>مسح التواريخ</Text>
+                </TouchableOpacity>
+              </View>
+              {eventPreview.active ? (
+                <Text style={styles.noticeBannerText}>
+                  الفعالية نشطة الآن: مضاعف خبرة ×{eventPreview.multiplier}
+                  {eventPreview.label ? ` — ${eventPreview.label}` : ""}
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>مواسم لوحة المتصدرين</Text>
+              <Text style={styles.saveBarText}>
+                {currentSeason
+                  ? `الموسم الحالي: ${currentSeason.name} · بدأ ${formatDate(currentSeason.startedAt)}`
+                  : "لا يوجد موسم مفتوح حالياً."}
+              </Text>
+              <Text style={styles.subLabel}>بدء موسم جديد</Text>
+              <TextInput
+                value={seasonName}
+                onChangeText={setSeasonName}
+                maxLength={80}
+                placeholder="اسم الموسم الجديد، مثال: موسم رمضان"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={styles.searchInput}
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={busy || seasonName.trim().length === 0}
+                onPress={() => setSeasonConfirmOpen(true)}
+                style={[styles.primaryBtn, seasonName.trim().length === 0 && styles.actionBtnDisabled]}
+              >
+                <Text style={styles.primaryBtnText}>بدء موسم جديد</Text>
+              </TouchableOpacity>
+              {seasons.length === 0 ? (
+                <Text style={styles.emptyText}>لا توجد مواسم مسجّلة بعد.</Text>
+              ) : (
+                <View style={styles.auditList}>
+                  {seasons.map((season) => (
+                    <View key={season.id} style={styles.auditCard}>
+                      <View style={styles.auditHeader}>
+                        <Text style={styles.auditAction}>{season.name}</Text>
+                        <Text style={styles.auditTime}>
+                          {season.endedAt ? `أُغلق ${formatDate(season.endedAt)}` : "مفتوح"}
+                        </Text>
+                      </View>
+                      <Text style={styles.auditMeta}>
+                        بدأ {formatDate(season.startedAt)} · أرشيف أعلى {season.topSnapshot.length} متصدراً
+                      </Text>
+                      {season.topSnapshot.length > 0 ? (
+                        <Text style={styles.auditDetails}>
+                          {season.topSnapshot
+                            .slice(0, 3)
+                            .map((entry) => `${entry.rank}. ${entry.displayName}`)
+                            .join(" · ")}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+
+            <View style={styles.sectionCard}>
               <View style={styles.saveBarRow}>
                 <Text style={styles.saveBarText}>
                   النسخة v{configVersion} · آخر تحديث: {formatDate(configUpdatedAt)}
@@ -1086,6 +1313,117 @@ export default function AdminDashboardScreen() {
                 style={[styles.primaryBtn, styles.dangerSolidBtn]}
               >
                 <Text style={styles.dangerSolidBtnText}>تأكيد الحذف النهائي</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      {/* Adjust progression modal */}
+      <Modal transparent visible={progressionTarget !== null} animationType="fade" onRequestClose={() => setProgressionTarget(null)}>
+        <View style={styles.modalWrap}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setProgressionTarget(null)} />
+          <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
+            <Text style={styles.modalTitle}>تعديل تقدم {progressionTarget?.name}</Text>
+            <Text style={styles.modalBody}>
+              التقدم الحالي: {progressionTarget?.totalXp ?? 0} XP. يُسجَّل هذا التعديل في سجل التدقيق مع السبب.
+            </Text>
+            <View style={styles.filterRow}>
+              {PROGRESSION_MODES.map((mode) => (
+                <FilterChip
+                  key={mode.value}
+                  label={mode.label}
+                  active={progressionMode === mode.value}
+                  onPress={() => setProgressionMode(mode.value)}
+                />
+              ))}
+            </View>
+            {progressionMode !== "reset" ? (
+              <>
+                <Text style={styles.subLabel}>قيمة XP (0 – 100,000)</Text>
+                <TextInput
+                  value={progressionAmount}
+                  onChangeText={(val) => setProgressionAmount(val.replace(/[^0-9]/g, ""))}
+                  placeholder="مثال: 500"
+                  placeholderTextColor="rgba(180,214,199,0.55)"
+                  keyboardType="number-pad"
+                  style={[styles.searchInput, styles.ltrInput]}
+                />
+              </>
+            ) : (
+              <Text style={styles.modalBody}>سيُصفَّر إجمالي XP إلى 0 مع إبقاء الأوسمة والإطارات والتحديات كما هي.</Text>
+            )}
+            <Text style={styles.subLabel}>سبب التعديل (إلزامي)</Text>
+            <TextInput
+              value={progressionReason}
+              onChangeText={setProgressionReason}
+              placeholder="مثال: تعويض عن خطأ تقني"
+              placeholderTextColor="rgba(180,214,199,0.55)"
+              maxLength={300}
+              style={styles.searchInput}
+            />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity onPress={() => setProgressionTarget(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>إلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={
+                  busy ||
+                  progressionReason.trim().length === 0 ||
+                  (progressionMode !== "reset" &&
+                    (progressionAmount.trim().length === 0 || Number(progressionAmount) > 100_000))
+                }
+                onPress={() => {
+                  const target = progressionTarget;
+                  const mode = progressionMode;
+                  const amountText = progressionAmount;
+                  const reason = progressionReason;
+                  setProgressionTarget(null);
+                  if (!target) return;
+                  void runAction("تم تعديل تقدم اللاعب بنجاح.", () =>
+                    api.admin.adjustUserProgression.mutate({
+                      userId: target.id,
+                      mode,
+                      amount: mode === "reset" ? undefined : Number(amountText),
+                      reason: reason.trim(),
+                    }),
+                  );
+                }}
+                style={[styles.primaryBtn, (busy || progressionReason.trim().length === 0) && styles.actionBtnDisabled]}
+              >
+                <Text style={styles.primaryBtnText}>تأكيد التعديل</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Start season confirmation modal */}
+      <Modal transparent visible={seasonConfirmOpen} animationType="fade" onRequestClose={() => setSeasonConfirmOpen(false)}>
+        <View style={styles.modalWrap}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setSeasonConfirmOpen(false)} />
+          <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
+            <Text style={styles.modalTitle}>بدء موسم جديد: {seasonName.trim()}</Text>
+            <Text style={styles.modalBody}>
+              سيتم أرشفة أعلى 25 متصدراً حالياً في هذا الموسم وإغلاق الموسم الحالي إن وُجد. لن يُحذف تقدّم أي لاعب ولا أوسمته ولا إطاراته.
+            </Text>
+            <View style={styles.modalButtons}>
+              <TouchableOpacity onPress={() => setSeasonConfirmOpen(false)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>تراجع</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={busy}
+                onPress={() => {
+                  const name = seasonName.trim();
+                  setSeasonConfirmOpen(false);
+                  if (!name) return;
+                  setSeasonName("");
+                  void runAction("تم بدء الموسم الجديد وأرشفة المتصدرين.", () =>
+                    api.admin.startNewLeaderboardSeason.mutate({ name }),
+                  );
+                }}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>تأكيد بدء الموسم</Text>
               </TouchableOpacity>
             </View>
           </View>

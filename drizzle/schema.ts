@@ -22,6 +22,8 @@ export const users = mysqlTable("users", {
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
   status: mysqlEnum("status", ["active", "suspended"]).default("active").notNull(),
+  /** إخفاء من لوحة المتصدرين العامة (الدفعة 2 LiveOps): 0 = ظاهر، 1 = مخفي. */
+  leaderboardHidden: int("leaderboardHidden").default(0).notNull(),
   suspendedAt: timestamp("suspendedAt"),
   suspensionReason: text("suspensionReason"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -150,6 +152,23 @@ export const adminGameConfig = mysqlTable("admin_game_config", {
 
 export type AdminGameConfigRow = typeof adminGameConfig.$inferSelect;
 export type InsertAdminGameConfigRow = typeof adminGameConfig.$inferInsert;
+
+/**
+ * مواسم لوحة المتصدرين (الدفعة 2 LiveOps): كل موسم يؤرشف لقطة أعلى 25
+ * متصدراً (أسماء عامة فقط) عند بدئه. لا يُحذف تقدّم أي لاعب أبداً عند
+ * بدء موسم جديد — `player_progress` يبقى كما هو.
+ */
+export const adminLeaderboardSeasons = mysqlTable("admin_leaderboard_seasons", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 80 }).notNull(),
+  startedAt: timestamp("startedAt").defaultNow().notNull(),
+  endedAt: timestamp("endedAt"),
+  topSnapshotJson: text("topSnapshotJson"),
+  createdBy: int("createdBy"),
+});
+
+export type AdminLeaderboardSeason = typeof adminLeaderboardSeasons.$inferSelect;
+export type InsertAdminLeaderboardSeason = typeof adminLeaderboardSeasons.$inferInsert;
 
 /**
  * سجل التدقيق الإداري لتوثيق تغييرات الأدوار والإيقاف وإعادة تعيين كلمات المرور والحذف والإعدادات.

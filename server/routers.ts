@@ -19,6 +19,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import {
   AdminActionError,
+  adjustUserProgression,
   changeAdminUserRole,
   deleteAdminUser,
   getAdminOverview,
@@ -27,8 +28,11 @@ import {
   getManagedGameAdminConfigWithVersion,
   listAdminAuditLogs,
   listAdminUsers,
+  listLeaderboardSeasons,
   resetAdminUserPassword,
   setAdminUserSuspended,
+  setUserLeaderboardHidden,
+  startNewLeaderboardSeason,
   updateGameAdminConfig,
 } from "./admin-db";
 import * as db from "./db";
@@ -73,7 +77,9 @@ function mapAdminError(error: unknown): never {
           ? "INTERNAL_SERVER_ERROR"
           : error.code === "INVALID_PASSWORD"
             ? "BAD_REQUEST"
-            : "CONFLICT";
+            : error.code === "INVALID_INPUT"
+              ? "BAD_REQUEST"
+              : "CONFLICT";
     throw new TRPCError({ code, message: error.message });
   }
   throw error;
@@ -488,6 +494,79 @@ export const appRouter = router({
       .query(async ({ input }) => {
         try {
           return await listAdminAuditLogs(input.limit);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    setUserLeaderboardHidden: adminProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive(),
+            hidden: z.boolean(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await setUserLeaderboardHidden(ctx.user.id, input.userId, input.hidden);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    adjustUserProgression: adminProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive(),
+            mode: z.enum(["grant_xp", "set_xp", "reset"]),
+            amount: z.number().int().min(0).max(100_000).optional(),
+            reason: z.string().trim().min(1).max(300),
+          })
+          .strict()
+          .superRefine((input, ctx) => {
+            if (input.mode !== "reset" && input.amount === undefined) {
+              ctx.addIssue({
+                code: "custom",
+                path: ["amount"],
+                message: "قيمة XP مطلوبة لمنح XP أو تعيينه.",
+              });
+            }
+          }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await adjustUserProgression(ctx.user.id, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    listLeaderboardSeasons: adminProcedure
+      .input(
+        z
+          .object({
+            limit: z.number().int().min(1).max(50).default(20),
+          })
+          .strict(),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await listLeaderboardSeasons(input.limit);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    startNewLeaderboardSeason: adminProcedure
+      .input(
+        z
+          .object({
+            name: z.string().trim().min(1).max(80),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await startNewLeaderboardSeason(ctx.user.id, input.name);
         } catch (error) {
           mapAdminError(error);
         }

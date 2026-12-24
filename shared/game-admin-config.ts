@@ -52,12 +52,48 @@ export const gameAdminDefaultsSchema = z
   })
   .strict();
 
+export const gameAdminEventsSchema = z
+  .object({
+    xpMultiplier: z.union([z.literal(1), z.literal(1.25), z.literal(1.5), z.literal(2)]),
+    label: z.string().trim().max(80),
+    startsAt: z.string().datetime().nullable(),
+    endsAt: z.string().datetime().nullable(),
+  })
+  .strict();
+
+export type GameAdminEvents = z.infer<typeof gameAdminEventsSchema>;
+
+/**
+ * يحلّ مضاعف الخبرة الفعّال لفعالية ما في لحظة معينة.
+ * يعيد 1 (غير فعّال) خارج النافذة الزمنية أو عند xpMultiplier === 1
+ * أو عند بيانات غير صالحة — لا يرمي استثناءات أبداً.
+ */
+export function resolveActiveXpMultiplier(
+  events: GameAdminEvents,
+  nowMs: number = Date.now(),
+): { multiplier: number; label: string | null; active: boolean } {
+  const inactive = { multiplier: 1, label: null, active: false } as const;
+  if (!events || typeof events !== "object") return { ...inactive };
+  const multiplier =
+    events.xpMultiplier === 1.25 || events.xpMultiplier === 1.5 || events.xpMultiplier === 2
+      ? events.xpMultiplier
+      : 1;
+  if (multiplier === 1) return { ...inactive };
+  const startMs = typeof events.startsAt === "string" ? Date.parse(events.startsAt) : Number.NaN;
+  const endMs = typeof events.endsAt === "string" ? Date.parse(events.endsAt) : Number.NaN;
+  if (!Number.isNaN(startMs) && nowMs < startMs) return { ...inactive };
+  if (!Number.isNaN(endMs) && nowMs > endMs) return { ...inactive };
+  const label = typeof events.label === "string" && events.label.trim().length > 0 ? events.label.trim() : null;
+  return { multiplier, label, active: true };
+}
+
 export const gameAdminConfigSchema = z
   .object({
     maintenance: maintenanceConfigSchema,
     announcement: announcementConfigSchema,
     features: gameAdminFeaturesSchema,
     defaults: gameAdminDefaultsSchema,
+    events: gameAdminEventsSchema,
   })
   .strict();
 
@@ -104,6 +140,12 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     chatDensity: "متوازن",
     dynamicBubblePlacement: false,
   },
+  events: {
+    xpMultiplier: 1,
+    label: "",
+    startsAt: null,
+    endsAt: null,
+  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -131,6 +173,17 @@ function pickInt(value: unknown, allowed: readonly number[], fallback: number): 
   return typeof value === "number" && Number.isInteger(value) && allowed.includes(value) ? value : fallback;
 }
 
+function pickXpMultiplier(value: unknown, fallback: number): 1 | 1.25 | 1.5 | 2 {
+  return value === 1.25 || value === 1.5 || value === 2 ? value : fallback === 1.25 || fallback === 1.5 || fallback === 2 ? fallback : 1;
+}
+
+function pickIsoDatetime(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim().length === 0) return null;
+  const ms = Date.parse(value.trim());
+  if (Number.isNaN(ms)) return null;
+  return new Date(ms).toISOString();
+}
+
 /**
  * دمج آمن ونقي لأي كائن جزئي/قديم/تالف مع الإعدادات الافتراضية.
  * لا يرمي استثناءات أبداً: كل حقل غير صالح يعود لقيمته الافتراضية.
@@ -144,6 +197,7 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const announcement = isRecord(raw.announcement) ? raw.announcement : {};
   const features = isRecord(raw.features) ? raw.features : {};
   const d = isRecord(raw.defaults) ? raw.defaults : {};
+  const ev = isRecord(raw.events) ? raw.events : {};
 
   const musicVolumeRaw = typeof d.musicVolume === "number" && Number.isFinite(d.musicVolume)
     ? Math.round(d.musicVolume)
@@ -189,6 +243,12 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       musicPlacement: pickEnum(d.musicPlacement, ["always", "homeOnly", "matchOnly"] as const, "always"),
       chatDensity: pickEnum(d.chatDensity, ["هادئ", "متوازن", "حيوي"] as const, "متوازن"),
       dynamicBubblePlacement: pickBoolean(d.dynamicBubblePlacement, false),
+    },
+    events: {
+      xpMultiplier: pickXpMultiplier(ev.xpMultiplier, defaults.events.xpMultiplier),
+      label: typeof ev.label === "string" ? ev.label.trim().slice(0, 80) : "",
+      startsAt: pickIsoDatetime(ev.startsAt),
+      endsAt: pickIsoDatetime(ev.endsAt),
     },
   };
 }

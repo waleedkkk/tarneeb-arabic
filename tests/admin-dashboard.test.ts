@@ -32,6 +32,7 @@ function makeContext(role: "user" | "admin" | null, overrides?: Partial<User>): 
           loginMethod: "local",
           role,
           status: "active",
+          leaderboardHidden: 0,
           suspendedAt: null,
           suspensionReason: null,
           createdAt: new Date(),
@@ -60,6 +61,16 @@ describe("admin dashboard V2 authorization & security", () => {
       await expect(caller.admin.getGameConfig()).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(caller.admin.updateGameConfig(DEFAULT_GAME_ADMIN_CONFIG)).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(caller.admin.listAuditLogs({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        caller.admin.setUserLeaderboardHidden({ userId: 2, hidden: true }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        caller.admin.adjustUserProgression({ userId: 2, mode: "grant_xp", amount: 10, reason: "x" }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(caller.admin.listLeaderboardSeasons({})).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(caller.admin.startNewLeaderboardSeason({ name: "موسم" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
     }
   });
 
@@ -239,6 +250,7 @@ describe("admin dashboard V2 authorization & security", () => {
       loginMethod: "local",
       role: "user",
       status: "suspended",
+      leaderboardHidden: 0,
       suspendedAt: new Date(),
       suspensionReason: "مخالفة قواعد المجلس",
       createdAt: new Date(),

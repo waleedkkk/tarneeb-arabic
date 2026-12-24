@@ -1,8 +1,9 @@
-import { and, count, desc, eq, gte, like, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, like, lt, or, sql } from "drizzle-orm";
 
 import {
   adminAuditLogs,
   adminGameConfig,
+  adminLeaderboardSeasons,
   customPartners,
   evolvedPersonas,
   playerCampaign,
@@ -20,7 +21,15 @@ import {
 } from "../shared/game-admin-config";
 import { ENV, isConfiguredOwnerOrAdmin } from "./_core/env";
 import { hashPassword } from "./_core/local-auth";
-import { getDb } from "./db";
+import { getDb, getGlobalLeaderboard, type DbClient } from "./db";
+import {
+  MAX_TOTAL_XP,
+  ProgressionStateSchema,
+} from "../lib/tarneeb/progression/schema";
+import {
+  createInitialProgression,
+  type ProgressionState,
+} from "../lib/tarneeb/progression/state";
 
 export type AdminUserRole = "user" | "admin";
 export type AdminUserStatus = "active" | "suspended";
@@ -31,7 +40,8 @@ export type AdminActionErrorCode =
   | "SELF_CHANGE"
   | "LAST_ADMIN"
   | "PROTECTED_OWNER"
-  | "INVALID_PASSWORD";
+  | "INVALID_PASSWORD"
+  | "INVALID_INPUT";
 
 export class AdminActionError extends Error {
   constructor(
@@ -345,6 +355,7 @@ export async function listAdminUsers(input: AdminUserListInput) {
       loginMethod: users.loginMethod,
       role: users.role,
       status: users.status,
+      leaderboardHidden: users.leaderboardHidden,
       suspensionReason: users.suspensionReason,
       suspendedAt: users.suspendedAt,
       createdAt: users.createdAt,
@@ -375,6 +386,7 @@ export async function listAdminUsers(input: AdminUserListInput) {
     loginMethod: row.loginMethod ?? null,
     role: row.role,
     status: row.status,
+    leaderboardHidden: Number(row.leaderboardHidden ?? 0),
     suspensionReason: row.suspensionReason ?? null,
     suspendedAt: row.suspendedAt ?? null,
     createdAt: row.createdAt,
@@ -612,4 +624,267 @@ export async function listAdminAuditLogs(limit: number) {
     .leftJoin(users, eq(adminAuditLogs.actorUserId, users.id))
     .orderBy(desc(adminAuditLogs.id))
     .limit(limit);
+}
+
+// ---------------------------------------------------------------------------
+// LiveOps الدفعة 2 — مواسم المتصدرين وتعديل تقدم المشترك
+// ---------------------------------------------------------------------------
+
+export interface SeasonTopEntry {
+  rank: number;
+  displayName: string;
+  totalXp: number;
+}
+
+export interface LeaderboardSeasonSummary {
+  id: number;
+  name: string;
+  startedAt: Date;
+  endedAt: Date | null;
+  createdBy: number | null;
+  /** لقطة أعلى 25 متصدراً وقت بدء الموسم — أسماء عامة فقط، بلا بريد أو هاتف. */
+  topSnapshot: SeasonTopEntry[];
+}
+
+/**
+ * يبني لقطة الموسم من مدخلات المتصدرين العامة (أسماء + XP فقط).
+ * دالة نقية قابلة للاختبار بلا قاعدة بيانات.
+ */
+export function buildSeasonTopSnapshot(
+  entries: ReadonlyArray<{ rank: number; displayName: string; totalXp: number }>,
+): SeasonTopEntry[] {
+  return entries.slice(0, 25).map((entry) => ({
+    rank: Math.max(1, Math.floor(entry.rank) || 1),
+    displayName: String(entry.displayName ?? "").trim().slice(0, 60) || "لاعب طرنيب",
+    totalXp: Math.max(0, Math.floor(entry.totalXp) || 0),
+  }));
+}
+
+function parseSeasonSnapshot(json: string | null): SeasonTopEntry[] {
+  if (!json) return [];
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (!Array.isArray(parsed)) return [];
+    return buildSeasonTopSnapshot(
+      parsed.filter(
+        (item): item is { rank: number; displayName: string; totalXp: number } =>
+          !!item &&
+          typeof item === "object" &&
+          typeof (item as { displayName?: unknown }).displayName === "string" &&
+          typeof (item as { totalXp?: unknown }).totalXp === "number",
+      ),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export async function listLeaderboardSeasons(limit: number, dbOverride?: DbClient) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
+  const rows = await db
+    .select()
+    .from(adminLeaderboardSeasons)
+    .orderBy(desc(adminLeaderboardSeasons.id))
+    .limit(safeLimit);
+  return rows.map((row): LeaderboardSeasonSummary => ({
+    id: row.id,
+    name: row.name,
+    startedAt: row.startedAt,
+    endedAt: row.endedAt ?? null,
+    createdBy: row.createdBy ?? null,
+    topSnapshot: parseSeasonSnapshot(row.topSnapshotJson),
+  }));
+}
+
+/**
+ * يبدأ موسم متصدرين جديداً: يؤرشف لقطة أعلى 25 متصدراً ظاهراً حالياً،
+ * ويغلق الموسم المفتوح السابق، ويفتح موسماً جديداً.
+ * **لا يمسح أبداً** `player_progress.totalXp` ولا الإطارات ولا الأوسمة —
+ * الموسم أرشفة وعرض فقط، والتقدّم التراكمي يبقى كما هو.
+ */
+export async function startNewLeaderboardSeason(
+  actorUserId: number,
+  name: string,
+  dbOverride?: DbClient,
+): Promise<LeaderboardSeasonSummary> {
+  const db = dbOverride ?? (await getDb());
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const cleanName = name.trim().slice(0, 80);
+  if (!cleanName) throw new AdminActionError("INVALID_INPUT", "اسم الموسم مطلوب.");
+
+  return db.transaction(async (tx) => {
+    await lockAdminConfigRow(tx);
+    const board = await getGlobalLeaderboard(25, null, tx as unknown as DbClient);
+    const snapshot = buildSeasonTopSnapshot(board.entries);
+    const now = new Date();
+    await tx
+      .update(adminLeaderboardSeasons)
+      .set({ endedAt: now })
+      .where(isNull(adminLeaderboardSeasons.endedAt));
+    const created = await tx
+      .insert(adminLeaderboardSeasons)
+      .values({
+        name: cleanName,
+        startedAt: now,
+        endedAt: null,
+        topSnapshotJson: JSON.stringify(snapshot),
+        createdBy: actorUserId,
+      })
+      .$returningId();
+    const seasonId = Number(created[0]?.id ?? 0);
+    await writeAudit(tx, actorUserId, null, "leaderboard.season_started", {
+      seasonId,
+      name: cleanName,
+      topCount: snapshot.length,
+    });
+    return {
+      id: seasonId,
+      name: cleanName,
+      startedAt: now,
+      endedAt: null,
+      createdBy: actorUserId,
+      topSnapshot: snapshot,
+    };
+  });
+}
+
+export async function setUserLeaderboardHidden(
+  actorUserId: number,
+  targetUserId: number,
+  hidden: boolean,
+  dbOverride?: DbClient,
+) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  return db.transaction(async (tx) => {
+    await lockAdminConfigRow(tx);
+    const rows = await tx
+      .select()
+      .from(users)
+      .where(eq(users.id, targetUserId))
+      .limit(1)
+      .for("update");
+    const target = rows[0];
+    if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+    const nextHidden = hidden ? 1 : 0;
+    if (target.leaderboardHidden === nextHidden) {
+      return { id: target.id, leaderboardHidden: nextHidden };
+    }
+    await tx
+      .update(users)
+      .set({ leaderboardHidden: nextHidden })
+      .where(eq(users.id, targetUserId));
+    await writeAudit(tx, actorUserId, targetUserId, "user.leaderboard_visibility_changed", {
+      username: target.username ?? null,
+      hidden,
+    });
+    return { id: target.id, leaderboardHidden: nextHidden };
+  });
+}
+
+export type ProgressionAdjustMode = "grant_xp" | "set_xp" | "reset";
+
+export interface ProgressionAdjustment {
+  state: ProgressionState;
+  beforeXp: number;
+  afterXp: number;
+}
+
+/**
+ * منطق تعديل التقدم النقي (قابل للاختبار بلا قاعدة بيانات):
+ * - `grant_xp`: يضيف `amount` إلى totalXp مع سقف `MAX_TOTAL_XP`.
+ * - `set_xp`: يعيّن totalXp إلى `amount`.
+ * - `reset`: يصفّر totalXp وعدّادات XP اليومية المرتبطة به.
+ * لا يمسّ أبداً الأوسمة أو الإطارات أو التحديات المفتوحة.
+ */
+export function adjustProgressionState(
+  current: ProgressionState,
+  mode: ProgressionAdjustMode,
+  amount?: number,
+): ProgressionAdjustment {
+  const beforeXp = Math.max(0, Math.floor(current.totalXp) || 0);
+  let next: ProgressionState;
+  if (mode === "reset") {
+    next = {
+      ...current,
+      totalXp: 0,
+      day: current.day ? { ...current.day, xp: 0 } : current.day,
+      bests: { ...current.bests, mostXpInDay: 0 },
+    };
+  } else {
+    if (amount === undefined) {
+      throw new AdminActionError("INVALID_INPUT", "قيمة XP مطلوبة لهذا التعديل.");
+    }
+    const safeAmount = Math.min(100_000, Math.max(0, Math.floor(amount)));
+    const afterXp = mode === "grant_xp" ? Math.min(MAX_TOTAL_XP, beforeXp + safeAmount) : safeAmount;
+    next = { ...current, totalXp: afterXp };
+  }
+  const validated = ProgressionStateSchema.parse(next);
+  return { state: validated, beforeXp, afterXp: validated.totalXp };
+}
+
+export interface AdjustUserProgressionInput {
+  userId: number;
+  mode: ProgressionAdjustMode;
+  amount?: number;
+  reason: string;
+}
+
+export async function adjustUserProgression(
+  actorUserId: number,
+  input: AdjustUserProgressionInput,
+  dbOverride?: DbClient,
+) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const reason = input.reason?.trim();
+  if (!reason) throw new AdminActionError("INVALID_INPUT", "سبب التعديل مطلوب.");
+
+  return db.transaction(async (tx) => {
+    await lockAdminConfigRow(tx);
+    const userRows = await tx
+      .select()
+      .from(users)
+      .where(eq(users.id, input.userId))
+      .limit(1)
+      .for("update");
+    const target = userRows[0];
+    if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+
+    const progressRows = await tx
+      .select()
+      .from(playerProgress)
+      .where(eq(playerProgress.userId, input.userId))
+      .limit(1)
+      .for("update");
+    const existing = progressRows[0];
+    let current: ProgressionState = createInitialProgression();
+    if (existing && typeof existing.data === "string") {
+      try {
+        const parsed = ProgressionStateSchema.safeParse(JSON.parse(existing.data));
+        if (parsed.success) current = parsed.data;
+      } catch {
+        // صف تقدّم تالف: نبدأ من حالة أولية نظيفة بدلاً من رفض التعديل.
+      }
+    }
+
+    const { state, beforeXp, afterXp } = adjustProgressionState(current, input.mode, input.amount);
+    const data = JSON.stringify(state);
+    await tx
+      .insert(playerProgress)
+      .values({ userId: input.userId, data, totalXp: afterXp })
+      .onDuplicateKeyUpdate({ set: { data, totalXp: afterXp } });
+    await writeAudit(tx, actorUserId, input.userId, "user.progression_adjusted", {
+      username: target.username ?? null,
+      mode: input.mode,
+      amount: input.amount ?? null,
+      beforeXp,
+      afterXp,
+      reason,
+    });
+    return { id: input.userId, beforeXp, afterXp, totalXp: afterXp };
+  });
 }
