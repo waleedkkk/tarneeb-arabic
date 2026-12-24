@@ -11,7 +11,7 @@ import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCo
 import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
 import { analyzeHumanDecision, appendPlayStyleDecision } from "./play-style-memory";
-import { parseRoomChatPayload, sanitizeFriendChatText } from "./room-chat";
+import { filterBlockedChatWords, parseRoomChatPayload } from "./room-chat";
 import {
   LOCAL_ROOM_PORT,
   discoverLocalRooms,
@@ -26,6 +26,7 @@ import { createBrowserLanGuestTransport } from "./network/lan-room-transport";
 import { isShortCode, resolveShortCode } from "./network/short-code";
 import { createNativeLanHostTransport } from "./network/native-lan-host-transport";
 import { createRoomSession, type RoomSession } from "./network/room-session";
+import { useRemoteGameConfig } from "./remote-config";
 import { parseRoomDescriptor, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
 import { LAN_ROOM_GATEWAY_PATH } from "./network/protocol-v2";
 import type { RoomTransport } from "./network/room-transport";
@@ -116,6 +117,16 @@ async function requestWssRoom(): Promise<{ descriptor: RoomDescriptor; joinCode:
 
 export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const game = useGame();
+  const remoteConfig = useRemoteGameConfig();
+  /**
+   * إشراف الدردشة الحي من لوحة الإدارة (الدفعة 3): مرجع يُحدَّث مع كل
+   * إعداد بعيد جديد، فيقرأه مرسِل/مستقبِل الدردشة والجلسة الآمنة دائمًا
+   * بأحدث قيم دون إعادة إنشاء الجلسة.
+   */
+  const chatModerationRef = useRef(remoteConfig.config.moderation);
+  useEffect(() => {
+    chatModerationRef.current = remoteConfig.config.moderation;
+  }, [remoteConfig.config.moderation]);
   const [status, setStatus] = useState<LocalRoomStatus>("idle");
   const [role, setRole] = useState<LocalRoomRole>(null);
   const [members, setMembers] = useState<RoomMember[]>([]);
@@ -215,6 +226,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
         setError(message);
         setStatus("error");
       },
+      getChatModeration: () => chatModerationRef.current,
     });
     secureSessionRef.current = session;
     secureTransportRef.current = transport;
@@ -499,10 +511,13 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           if (seat === undefined) return;
           const chat = parseRoomChatPayload(message);
           if (chat) {
-            publishChatMessage(seat, chat.text, chat.emoji);
+            // فلتر الإشراف على المضيف قبل العرض والبث (الدفعة 3).
+            const filtered = filterBlockedChatWords(chat.text, chatModerationRef.current.blockedWords);
+            if (!filtered.allowed) return;
+            publishChatMessage(seat, filtered.sanitized, chat.emoji);
             socketToSeatRef.current.forEach((viewerSeat, targetSocket) => {
               if (targetSocket === socket) return;
-              host.send(targetSocket, { type: "chat", speakerSeat: rotateSeat(seat, viewerSeat), text: chat.text, emoji: chat.emoji });
+              host.send(targetSocket, { type: "chat", speakerSeat: rotateSeat(seat, viewerSeat), text: filtered.sanitized, emoji: chat.emoji });
             });
             return;
           }
@@ -631,7 +646,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           const message = normalizeServerMessage(rawMessage) ?? (rawMessage as any);
           const chat = parseRoomChatPayload(message);
           if (chat && chat.speakerSeat !== undefined) {
-            publishChatMessage(chat.speakerSeat, chat.text, chat.emoji);
+            // فلتر الإشراف على الضيف قبل العرض (الدفعة 3).
+            const filtered = filterBlockedChatWords(chat.text, chatModerationRef.current.blockedWords);
+            if (!filtered.allowed) return;
+            publishChatMessage(chat.speakerSeat, filtered.sanitized, chat.emoji);
             return;
           }
           if (message.type === "error" && typeof message.message === "string") {
@@ -766,7 +784,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const sendChat = useCallback((text: string, emoji: string): boolean => {
-    const cleanText = sanitizeFriendChatText(text);
+    // فلتر الإشراف قبل أي إرسال (الدفعة 3): رسالة مرفوضة لا تغادر الجهاز.
+    const filtered = filterBlockedChatWords(text, chatModerationRef.current.blockedWords);
+    if (!filtered.allowed) return false;
+    const cleanText = filtered.sanitized;
     if (!cleanText) return false;
     const chat = parseRoomChatPayload({ type: "chat", text: cleanText, emoji });
     if (!chat) return false;

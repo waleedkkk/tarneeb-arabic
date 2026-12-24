@@ -42,6 +42,7 @@ export const LAN_ROOM_ERROR_CODES = {
   ROOM_EXPIRED: "ROOM_EXPIRED",
   ROOM_FULL: "ROOM_FULL",
   ROOM_NOT_FOUND: "ROOM_NOT_FOUND",
+  ROOM_CLOSED: "ROOM_CLOSED",
   SERVER_BUSY: "SERVER_BUSY",
 } as const;
 
@@ -64,6 +65,7 @@ const LAN_ROOM_ERROR_MESSAGES: Record<LanRoomErrorCode, string> = {
   ROOM_EXPIRED: "Room registration has expired",
   ROOM_FULL: "Room is full",
   ROOM_NOT_FOUND: "Room registration was not found",
+  ROOM_CLOSED: "تم إغلاق الغرفة من إدارة اللعبة.",
   SERVER_BUSY: "Room gateway is at capacity",
 };
 
@@ -107,6 +109,10 @@ interface LanRoomRecord {
   hostPeerId: string;
   secretHash: string;
   expiresAt: number;
+  /** لحظة إنشاء السجل (للعرض الإداري فقط — لا تُرسل لأي عميل). */
+  createdAt: number;
+  /** لحظة آخر نشاط (مصادقة/لمس) — تُجدَّد مع expiresAt. */
+  lastActivityAt: number;
   participants: Map<string, LanRoomParticipant>;
 }
 
@@ -125,6 +131,10 @@ export class LanRoomStore {
   private readonly roomTtlMs: number;
   private readonly maxRooms: number;
   private readonly now: () => number;
+  /**
+   * خطّاف إغلاق المقابس (يسجّله LanRoomGateway في بانيه) — انظر RoomManager.
+   */
+  private socketCloser: ((roomId: string, message: string) => void) | null = null;
 
   constructor(options: LanRoomStoreOptions = {}) {
     this.roomTtlMs = options.roomTtlMs ?? DEFAULT_ROOM_TTL_MS;
@@ -132,9 +142,43 @@ export class LanRoomStore {
     this.now = options.now ?? Date.now;
   }
 
+  setSocketCloser(closer: ((roomId: string, message: string) => void) | null): void {
+    this.socketCloser = closer;
+  }
+
   get roomCount(): number {
     this.cleanup();
     return this.rooms.size;
+  }
+
+  /**
+   * سرد الغرف النشطة للوحة الإدارة (الدفعة 3): بلا أسرار — لا secretHash
+   * ولا رموز؛ الطور "active" حين يكون المضيف متصلاً و"waiting" قبل ذلك.
+   */
+  listActiveRooms(): import("./active-rooms").ActiveRoomSummary[] {
+    this.cleanup();
+    return Array.from(this.rooms.values()).map((room) => ({
+      id: room.roomId,
+      kind: "lan" as const,
+      playerCount: room.participants.size,
+      phase: Array.from(room.participants.values()).some((participant) => participant.role === "host")
+        ? "active"
+        : "waiting",
+      createdAt: room.createdAt,
+      lastActivityAt: room.lastActivityAt,
+    }));
+  }
+
+  /**
+   * إغلاق إداري آمن: يغلق مقابس الغرفة أولاً (عبر الخطّاف المسجّل) ثم
+   * يحذف سجلها. يعيد false إن لم تكن الغرفة موجودة.
+   */
+  forceCloseRoom(roomId: string, message: string): boolean {
+    const room = this.rooms.get(roomId);
+    if (!room) return false;
+    this.socketCloser?.(roomId, message);
+    this.rooms.delete(roomId);
+    return true;
   }
 
   /** هل سجل الغرفة ما زال معروفًا (حتى بلا مشاركين)؟ يُستخدم لبوابة الحل. */
@@ -163,6 +207,8 @@ export class LanRoomStore {
       hostPeerId: input.hostPeerId,
       secretHash: secretHash(input.secret),
       expiresAt,
+      createdAt: now,
+      lastActivityAt: now,
       participants: new Map(),
     });
     return { ok: true, roomId: input.roomId, hostPeerId: input.hostPeerId, expiresAt };
@@ -191,6 +237,7 @@ export class LanRoomStore {
     const participant: LanRoomParticipant = { peerId, role, seat, socketId };
     room.participants.set(peerId, participant);
     room.expiresAt = this.now() + this.roomTtlMs;
+    room.lastActivityAt = this.now();
     return { ok: true, participant, expiresAt: room.expiresAt };
   }
 
@@ -204,6 +251,7 @@ export class LanRoomStore {
     const room = this.rooms.get(roomId);
     if (!room) return false;
     room.expiresAt = this.now() + this.roomTtlMs;
+    room.lastActivityAt = this.now();
     return true;
   }
 
@@ -346,6 +394,9 @@ export class LanRoomGateway {
 
   constructor(httpServer: Server, options: LanRoomGatewayOptions = {}) {
     this.store = options.store ?? new LanRoomStore(options);
+    // الإغلاق الإداري (الدفعة 3): يغلق المخزن مقابس الغرفة عبر هذا
+    // الخطّاف قبل حذف سجلها.
+    this.store.setSocketCloser((roomId, message) => this.closeRoomSockets(roomId, message));
     this.httpServer = httpServer;
     this.path = options.path ?? LAN_ROOM_GATEWAY_PATH;
     this.maxMessageBytes = Math.max(1, options.maxMessageBytes ?? ROOM_MAX_MESSAGE_BYTES);
@@ -371,6 +422,29 @@ export class LanRoomGateway {
 
   getStore(): LanRoomStore {
     return this.store;
+  }
+
+  /**
+   * يغلق كل مقابس غرفة برسالة خطأ عربية (ROOM_CLOSED) ثم يقطع الاتصال.
+   * يُستدعى من LanRoomStore.forceCloseRoom قبل حذف السجل؛ معالج onClose
+   * ينظّف المشاركين بعدها (السجل محذوف أصلاً فينتهي بلا أثر).
+   * يعيد عدد المقابس التي أُغلقت.
+   */
+  closeRoomSockets(roomId: string, message: string): number {
+    void message;
+    let closed = 0;
+    for (const socket of Array.from(this.sockets)) {
+      const meta = this.metas.get(socket);
+      if (!meta || meta.roomId !== roomId) continue;
+      this.sendError(socket, roomId, LAN_ROOM_ERROR_CODES.ROOM_CLOSED);
+      try {
+        socket.close(1008, LAN_ROOM_ERROR_CODES.ROOM_CLOSED);
+      } catch {
+        // المقبس مغلق أصلاً — ينظّفه onClose.
+      }
+      closed += 1;
+    }
+    return closed;
   }
 
   destroy(): void {

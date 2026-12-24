@@ -70,6 +70,18 @@ export class ShortCodeDirectory {
     return record.descriptor;
   }
 
+  /**
+   * يجد رمز الدعوة الصادر لغرفة (للعرض الإداري فقط — تلميح اكتشاف عام،
+   * وليس سرًا). يعيد null إن لم يكن للغرفة رمز صادر أو انتهى.
+   */
+  codeForRoomId(roomId: string): string | null {
+    this.cleanup();
+    for (const [code, record] of this.records) {
+      if (record.roomId === roomId) return code;
+    }
+    return null;
+  }
+
   /** يحذف كل رموز غرفة (عند إغلاقها أو مغادرة مضيفها). */
   revokeByRoomId(roomId: string): void {
     for (const [code, record] of this.records) {

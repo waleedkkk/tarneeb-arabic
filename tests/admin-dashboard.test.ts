@@ -71,6 +71,10 @@ describe("admin dashboard V2 authorization & security", () => {
       await expect(caller.admin.startNewLeaderboardSeason({ name: "موسم" })).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
+      await expect(caller.admin.listActiveRooms()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        caller.admin.closeActiveRoom({ kind: "ws", roomId: "room-1", reason: "اختبار" }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
   });
 
