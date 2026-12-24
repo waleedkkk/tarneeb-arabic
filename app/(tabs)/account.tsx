@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { router } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -283,6 +284,17 @@ function MembershipCard({
           </Text>
         </TouchableOpacity>
       </View>
+      {user.role === "admin" && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="فتح لوحة التحكم الإدارية"
+          activeOpacity={0.85}
+          onPress={() => router.push("/admin")}
+          style={styles.memberPrimaryBtn}
+        >
+          <Text style={styles.memberPrimaryBtnText}>لوحة التحكم الإدارية</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }

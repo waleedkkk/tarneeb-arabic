@@ -13,6 +13,7 @@ import type { User } from "../../drizzle/schema";
 import * as db from "../db";
 import { createHttpRateLimiter } from "../game/http-rate-limit";
 import { getSessionCookieOptions } from "./cookies";
+import { isConfiguredOwnerOrAdmin } from "./env";
 import { buildUserResponse } from "./oauth";
 import { sdk } from "./sdk";
 
@@ -342,12 +343,28 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
         return;
       }
 
+      if (user.status === "suspended") {
+        const message = user.suspensionReason?.trim()
+          ? `تم إيقاف هذا الحساب من قبل الإدارة: ${user.suspensionReason.trim()}`
+          : "تم إيقاف هذا الحساب من قبل الإدارة.";
+        res.status(403).json({ error: message });
+        return;
+      }
+
       const now = new Date();
+      const shouldPromoteAdmin = isConfiguredOwnerOrAdmin(user) && user.role !== "admin";
       try {
-        await deps.upsertUser({ openId: user.openId, lastSignedIn: now });
+        await deps.upsertUser({
+          openId: user.openId,
+          lastSignedIn: now,
+          ...(shouldPromoteAdmin ? { role: "admin" as const } : {}),
+        });
       } catch {
         // غير حرج
       }
+      const responseUser = shouldPromoteAdmin
+        ? { ...user, role: "admin" as const, lastSignedIn: now }
+        : { ...user, lastSignedIn: now };
 
       const sessionToken = await deps.createSessionToken(user.openId, {
         name: user.name || user.username || user.openId,
@@ -359,7 +376,7 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
 
       res.json({
         app_session_id: sessionToken,
-        user: buildUserResponse({ ...user, lastSignedIn: now }),
+        user: buildUserResponse(responseUser),
       });
     } catch (error) {
       console.error("[Auth] Login failed:", error);

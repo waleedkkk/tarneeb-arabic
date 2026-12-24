@@ -6,7 +6,7 @@ import type { Request } from "express";
 import { SignJWT, jwtVerify } from "jose";
 import type { User } from "../../drizzle/schema";
 import * as db from "../db";
-import { ENV, validateSessionSecret } from "./env";
+import { ENV, isConfiguredOwnerOrAdmin, validateSessionSecret } from "./env";
 import type {
   ExchangeTokenRequest,
   ExchangeTokenResponse,
@@ -295,12 +295,18 @@ export class SDKServer {
       throw ForbiddenError("User not found");
     }
 
+    if (user.status === "suspended") {
+      throw ForbiddenError("Account suspended");
+    }
+
+    const shouldBeAdmin = isConfiguredOwnerOrAdmin(user) && user.role !== "admin";
     await db.upsertUser({
       openId: user.openId,
       lastSignedIn: signedInAt,
+      ...(shouldBeAdmin ? { role: "admin" as const } : {}),
     });
 
-    return user;
+    return shouldBeAdmin ? { ...user, role: "admin" as const } : user;
   }
 }
 
@@ -321,6 +327,9 @@ function buildCronUser(userInfo: GetUserInfoWithJwtResponse): AuthenticatedUser 
     email: null,
     loginMethod: null,
     role: "user",
+    status: "active",
+    suspendedAt: null,
+    suspensionReason: null,
     createdAt: now,
     updatedAt: now,
     lastSignedIn: now,

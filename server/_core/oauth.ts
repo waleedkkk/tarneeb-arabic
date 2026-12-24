@@ -52,6 +52,8 @@ export function buildUserResponse(
         phone?: string | null;
         phoneCountryCode?: string | null;
         loginMethod?: string | null;
+        role?: "user" | "admin" | null;
+        status?: "active" | "suspended" | null;
         lastSignedIn?: Date | null;
       },
 ) {
@@ -64,6 +66,8 @@ export function buildUserResponse(
     phone: (user as any)?.phone ?? null,
     phoneCountryCode: (user as any)?.phoneCountryCode ?? null,
     loginMethod: user?.loginMethod ?? null,
+    role: (user as any)?.role === "admin" ? ("admin" as const) : ("user" as const),
+    status: (user as any)?.status === "suspended" ? ("suspended" as const) : ("active" as const),
     lastSignedIn: (user?.lastSignedIn ?? new Date()).toISOString(),
   };
 }
