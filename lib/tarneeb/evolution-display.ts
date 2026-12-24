@@ -1,4 +1,4 @@
-import type { EvolvedPersonaRecord } from "./storage";
+import type { CustomPartnerData, CustomPartnerTrainingProgress, EvolvedPersonaRecord } from "./storage";
 import type { PersonaGenome } from "./personas";
 
 export interface EvolutionSummary {
@@ -6,6 +6,19 @@ export interface EvolutionSummary {
   fitnessLine: string | null;
   statusLine: string | null;
   noteLine: string | null;
+}
+
+export type EvolutionStatusTone = "idle" | "training" | "evolving" | "stabilized";
+
+export interface PersonaEvolutionView {
+  generationLine: string;
+  fitnessPercent: number | null;
+  fitnessLine: string | null;
+  statusLabel: string;
+  statusTone: EvolutionStatusTone;
+  noteLine: string | null;
+  hintLine: string | null;
+  trainingProgress: { completedSteps: number; totalSteps: number; percent: number } | null;
 }
 
 /** نصوص عربية جاهزة لقسم التطور في بطاقة تعريف الخصم (دالة خالصة). */
@@ -21,6 +34,99 @@ export function formatEvolutionSummary(record: EvolvedPersonaRecord | null | und
     fitnessLine: `اللياقة ${percent}%`,
     statusLine: stabilized ? `مستقر ❄️ منذ الجيل ${record.stabilizedAtGeneration}` : "يتطور 🌱",
     noteLine: typeof record.lastNote === "string" && record.lastNote.length > 0 ? record.lastNote : null,
+  };
+}
+
+/** عرض غني لتطور الشخصيات المدمجة (خصم أو شريك غير مخصص). */
+export function formatStandardPersonaEvolutionView(record: EvolvedPersonaRecord | null | undefined): PersonaEvolutionView {
+  const base = formatEvolutionSummary(record);
+  if (!record) {
+    return {
+      generationLine: base.generationLine,
+      fitnessPercent: null,
+      fitnessLine: null,
+      statusLabel: "بانتظار الجولة 2",
+      statusTone: "idle",
+      noteLine: null,
+      hintLine: "يبدأ التطور تلقائيًا بدءًا من الجولة الثانية في اللعب الفردي، ويتجدد كل 45 دقيقة.",
+      trainingProgress: null,
+    };
+  }
+  const fitness = Number.isFinite(record.lastFitness) ? record.lastFitness : 0;
+  const fitnessPercent = Math.min(100, Math.max(0, Math.round(fitness * 100)));
+  const stabilized = record.stabilizedAtGeneration !== null && record.stabilizedAtGeneration !== undefined;
+  return {
+    generationLine: base.generationLine,
+    fitnessPercent,
+    fitnessLine: base.fitnessLine,
+    statusLabel: stabilized ? `مستقر منذ الجيل ${record.stabilizedAtGeneration}` : "يتطور نشطًا",
+    statusTone: stabilized ? "stabilized" : "evolving",
+    noteLine: base.noteLine,
+    hintLine: stabilized
+      ? "وصل لأداء متوازن عبر الجولات السابقة."
+      : "يتجدد تطوره تلقائيًا بعد الجولات كل 45 دقيقة.",
+    trainingProgress: null,
+  };
+}
+
+/** عرض غني لتطور الشريك المخصص مع قراءة checkpoint التدريب النشط. */
+export function formatCustomPartnerEvolutionView(
+  partner: CustomPartnerData | null | undefined,
+  progress?: CustomPartnerTrainingProgress | null,
+): PersonaEvolutionView {
+  const fitnessPercent = partner && typeof partner.lastFitness === "number" && Number.isFinite(partner.lastFitness)
+    ? Math.min(100, Math.max(0, Math.round(partner.lastFitness * 100)))
+    : null;
+  const noteLine = partner && typeof partner.lastNote === "string" && partner.lastNote.trim().length > 0
+    ? partner.lastNote.trim()
+    : null;
+
+  if (partner && progress && progress.partnerId === partner.id) {
+    const scenarioCount = progress.shadow ? 2 : 1;
+    const totalSteps = progress.candidates.length * scenarioCount * progress.handsPerScenario;
+    const completedSteps = Math.min(progress.step, totalSteps);
+    if (totalSteps > 0 && completedSteps < totalSteps) {
+      const percent = Math.round((completedSteps / totalSteps) * 100);
+      return {
+        generationLine: partner.generation > 0 ? `الجيل ${partner.generation}` : "أول دورة تدريب",
+        fitnessPercent,
+        fitnessLine: fitnessPercent !== null ? `اللياقة ${fitnessPercent}%` : null,
+        statusLabel: "قيد التدريب",
+        statusTone: "training",
+        noteLine,
+        hintLine: "يستكمل التدريب تلقائيًا بين الجولات وفي الشاشة الرئيسية.",
+        trainingProgress: { completedSteps, totalSteps, percent },
+      };
+    }
+  }
+
+  if (partner && (partner.generation > 0 || partner.lastTrainedAt !== undefined)) {
+    const stabilized = partner.stagnantGenerations >= 3;
+    return {
+      generationLine: partner.generation > 0 ? `الجيل ${partner.generation}` : "الجيل 0 · تدرّب",
+      fitnessPercent,
+      fitnessLine: fitnessPercent !== null ? `اللياقة ${fitnessPercent}%` : null,
+      statusLabel: stabilized
+        ? "متوازن على أسلوبك"
+        : partner.generation > 0
+          ? "يتطور على أسلوبك"
+          : "تدرّب وثبت أسلوبه",
+      statusTone: stabilized ? "stabilized" : "evolving",
+      noteLine,
+      hintLine: "يتدرّب تلقائيًا على أسلوبك بعد الجولات كل 10 دقائق.",
+      trainingProgress: null,
+    };
+  }
+
+  return {
+    generationLine: "لم يبدأ التطور بعد",
+    fitnessPercent: null,
+    fitnessLine: null,
+    statusLabel: "بانتظار أول جولة",
+    statusTone: "idle",
+    noteLine: null,
+    hintLine: "يبدأ التدريب تلقائيًا بعد إتمام أول جولة معك ثم يتجدد كل 10 دقائق.",
+    trainingProgress: null,
   };
 }
 

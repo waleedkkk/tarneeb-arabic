@@ -105,3 +105,98 @@ describe("شرح التغيّر الجينومي (describeGenomeShift)", () => {
       .toBe("بعد التدرب على أسلوبك: تزايد بجرأة أكبر");
   });
 });
+
+describe("عرض تطور الشريك المخصص والخصم المدمج (PersonaEvolutionView)", () => {
+  const basePartner = {
+    id: "custom-1",
+    name: "احمد",
+    avatarKey: "jihad",
+    templateId: "jihad" as const,
+    genome: {
+      bidBias: 0.6,
+      trumpLengthBias: 0.8,
+      trumpHonorBias: 0.25,
+      leadRankBias: 0.18,
+      preserveTrump: false,
+      preferWinningPressure: true,
+    },
+    generation: 0,
+    stagnantGenerations: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+
+  it("formatStandardPersonaEvolutionView يعرض تلميح الجولة الثانية عند غياب السجل وبيانات الجيل عند وجوده", async () => {
+    const { formatStandardPersonaEvolutionView } = await import("../lib/tarneeb/evolution-display");
+    const idle = formatStandardPersonaEvolutionView(null);
+    expect(idle.statusTone).toBe("idle");
+    expect(idle.generationLine).toBe("لم يبدأ التطور بعد");
+    expect(idle.hintLine).toContain("الجولة الثانية");
+
+    const evolving = formatStandardPersonaEvolutionView(record({ generation: 4, lastFitness: 0.51 }));
+    expect(evolving.statusTone).toBe("evolving");
+    expect(evolving.generationLine).toBe("الجيل 4");
+    expect(evolving.fitnessPercent).toBe(51);
+    expect(evolving.fitnessLine).toBe("اللياقة 51%");
+  });
+
+  it("formatCustomPartnerEvolutionView يغطي الحالات الأربع (خامل، قيد التدريب، متطور، مستقر)", async () => {
+    const { formatCustomPartnerEvolutionView } = await import("../lib/tarneeb/evolution-display");
+
+    const idle = formatCustomPartnerEvolutionView(basePartner, null);
+    expect(idle.statusTone).toBe("idle");
+    expect(idle.generationLine).toBe("لم يبدأ التطور بعد");
+    expect(idle.hintLine).toContain("10 دقائق");
+
+    const training = formatCustomPartnerEvolutionView(basePartner, {
+      version: 1,
+      partnerId: "custom-1",
+      partnerUpdatedAt: 1,
+      startedAt: 2,
+      seed: 9,
+      candidates: [basePartner.genome, basePartner.genome, basePartner.genome],
+      shadow: basePartner.genome,
+      handsPerScenario: 6,
+      step: 12,
+      scoreSums: [[0, 0], [0, 0], [0, 0]],
+      handsPlayed: [[0, 0], [0, 0], [0, 0]],
+    });
+    expect(training.statusTone).toBe("training");
+    expect(training.trainingProgress).toEqual({ completedSteps: 12, totalSteps: 36, percent: 33 });
+
+    const evolved = formatCustomPartnerEvolutionView({
+      ...basePartner,
+      generation: 2,
+      lastTrainedAt: 500,
+      lastFitness: 0.64,
+      lastNote: "بعد التدرب على أسلوبك: تزايد بجرأة أكبر",
+    }, null);
+    expect(evolved.statusTone).toBe("evolving");
+    expect(evolved.generationLine).toBe("الجيل 2");
+    expect(evolved.fitnessLine).toBe("اللياقة 64%");
+    expect(evolved.noteLine).toBe("بعد التدرب على أسلوبك: تزايد بجرأة أكبر");
+
+    const stabilized = formatCustomPartnerEvolutionView({
+      ...basePartner,
+      generation: 3,
+      stagnantGenerations: 3,
+      lastTrainedAt: 900,
+      lastFitness: 0.58,
+    }, null);
+    expect(stabilized.statusTone).toBe("stabilized");
+    expect(stabilized.statusLabel).toBe("متوازن على أسلوبك");
+  });
+
+  it("PersonaInfoCard يحمّل بيانات الشريك المخصص والـ checkpoint والتناغم ويثبّت RTL صحيحًا", () => {
+    const tableSrc = source("components/tarneeb/table.tsx");
+    expect(tableSrc).toContain("loadCustomPartners");
+    expect(tableSrc).toContain("loadCustomPartnerTrainingProgress");
+    expect(tableSrc).toContain("loadPartnershipLedger");
+    expect(tableSrc).toContain("شريكك المخصص");
+    expect(tableSrc).toContain("شريكك في الطاولة");
+    expect(tableSrc).toContain("ملف الخصم");
+    expect(tableSrc).toMatch(/personaModal:\s*\{[^}]*direction:\s*"ltr"/);
+    expect(tableSrc).toMatch(/personaCardHeader:\s*\{[^}]*arabicRow\(\)/);
+    expect(tableSrc).not.toContain("🏆");
+  });
+});

@@ -141,4 +141,27 @@ describe("استئناف دفعات تدريب الشريك المخصص", () =>
     await clearCustomPartnerTrainingProgress();
     expect(await loadCustomPartnerTrainingProgress()).toBeNull();
   });
+
+  it("يحفظ lastFitness وlastNote عند اكتمال التدريب ويعيدهما عبر تخزين الشركاء", async () => {
+    const { loadCustomPartners, saveCustomPartners } = await import("../lib/tarneeb/storage");
+    const progress = createCustomPartnerTrainingProgress(partner, {
+      mutations: 1,
+      hands: 1,
+      rng: seededRng(17),
+      shadow: genomeFromPersona(AI_PERSONAS.layaan),
+    });
+    const run = await runCustomPartnerTrainingBatch(partner, {}, progress, {
+      batchHands: 20,
+      runSimulation: async () => 0.62,
+    });
+    expect(run.completed).toBe(true);
+    expect(run.outcome?.partner.lastTrainedAt).toBeTypeOf("number");
+    expect(run.outcome?.partner.lastFitness).toBeCloseTo(0.62, 5);
+
+    const savedPartner = { ...run.outcome!.partner, lastNote: "بعد التدرب على أسلوبك: تزايد بجرأة أكبر" };
+    await saveCustomPartners([savedPartner]);
+    const loaded = await loadCustomPartners();
+    expect(loaded[0]?.lastFitness).toBeCloseTo(0.62, 5);
+    expect(loaded[0]?.lastNote).toBe("بعد التدرب على أسلوبك: تزايد بجرأة أكبر");
+  });
 });
