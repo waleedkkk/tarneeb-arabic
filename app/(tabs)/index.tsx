@@ -30,7 +30,7 @@ import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import * as Clipboard from "expo-clipboard";
 import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
 import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
-import { getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
+import { getRoyalTabBarStyle, getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
 import { formatScoreChange } from "@/lib/tarneeb/score-display";
 import { FINAL_TRICK_ADVANCE_MS, STANDARD_TRICK_ADVANCE_MS, isFinalTrickCompleted } from "@/lib/tarneeb/trick-advance";
@@ -129,7 +129,7 @@ export default function GameScreen() {
   const tabBarHidden = isGamePhase(state.phase) || (state.phase === "home" && welcomeGateState !== "done");
   const tabBarVisibleStyle = useMemo<BottomTabNavigationOptions["tabBarStyle"]>(() => {
     const metrics = getTabBarMetrics(Platform.OS === "web" ? 10 : Math.max(screenInsets.bottom, 8));
-    return { height: metrics.height, paddingTop: metrics.paddingTop, paddingBottom: metrics.paddingBottom, backgroundColor: APP_COLORS.ink, borderTopColor: APP_COLORS.pine, direction: "rtl" };
+    return getRoyalTabBarStyle(metrics);
   }, [screenInsets.bottom]);
   useEffect(() => {
     navigation.setOptions({ tabBarStyle: tabBarHidden ? { display: "none" } : tabBarVisibleStyle });
