@@ -136,6 +136,7 @@ describe("مسارات العضويات HTTP (/api/auth/register, /login, /chang
           loginMethod: "local",
           role: "user",
           status: "active",
+          leaderboardHidden: 0,
           suspendedAt: null,
           suspensionReason: null,
           createdAt: now,

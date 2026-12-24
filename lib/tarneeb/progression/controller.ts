@@ -32,8 +32,8 @@ export interface ProgressionPushEvent {
 }
 
 type PendingEvent =
-  | { kind: "round"; event: RoundEvent }
-  | { kind: "match"; event: MatchEvent }
+  | { kind: "round"; event: RoundEvent; eventMultiplier: number }
+  | { kind: "match"; event: MatchEvent; eventMultiplier: number }
   | { kind: "bonus"; xp: number; label: string; at: number };
 
 export interface ProgressionControllerDeps {
@@ -80,6 +80,15 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
   };
   let pending: PendingEvent[] = [];
   let queue: Promise<void> = Promise.resolve();
+  /** مضاعف فعالية XP الحي (من إعدادات LiveOps البعيدة)، مثبّت في [1, 2]. */
+  let eventMultiplier = 1;
+
+  /** يحدّث مضاعف الفعالية الحي؛ تُقتنص قيمته لحظة تسجيل كل جولة/مباراة. */
+  const setEventMultiplier = (value: number): void => {
+    eventMultiplier = typeof value === "number" && Number.isFinite(value)
+      ? Math.min(2, Math.max(1, value))
+      : 1;
+  };
   const listeners = new Set<(next: ProgressionSnapshot) => void>();
   const pushListeners = new Set<(event: ProgressionPushEvent) => void>();
 
@@ -104,9 +113,9 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
         if (disposed || epoch !== capturedEpoch) return;
         const current = snapshot.state;
         const res = item.kind === "round"
-          ? applyRound(current, item.event)
+          ? applyRound(current, item.event, item.eventMultiplier)
           : item.kind === "match"
-            ? applyMatch(current, item.event)
+            ? applyMatch(current, item.event, item.eventMultiplier)
             : applyBonusXp(current, { xp: item.xp, label: item.label, at: item.at });
         if (res.state === current) return;
         snapshot = {
@@ -152,19 +161,21 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
   };
 
   const recordRound = (event: RoundEvent) => {
+    const item: PendingEvent = { kind: "round", event, eventMultiplier };
     if (!snapshot.hydrated) {
-      pending.push({ kind: "round", event });
+      pending.push(item);
       return;
     }
-    enqueue({ kind: "round", event });
+    enqueue(item);
   };
 
   const recordMatch = (event: MatchEvent) => {
+    const item: PendingEvent = { kind: "match", event, eventMultiplier };
     if (!snapshot.hydrated) {
-      pending.push({ kind: "match", event });
+      pending.push(item);
       return;
     }
-    enqueue({ kind: "match", event });
+    enqueue(item);
   };
 
   const grantBonusXp = (xp: number, label: string, at?: number) => {
@@ -271,6 +282,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     hydrate,
     recordRound,
     recordMatch,
+    setEventMultiplier,
     grantBonusXp,
     applyMerged,
     setAvatarFrame,

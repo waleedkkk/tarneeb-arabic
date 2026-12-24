@@ -154,7 +154,7 @@ function finalizeResult(
   };
 }
 
-export function applyRound(s: ProgressionState, e: RoundEvent): ProgressionResult {
+export function applyRound(s: ProgressionState, e: RoundEvent, eventMultiplier = 1): ProgressionResult {
   if (s.countedRoundKeys.includes(e.key)) return emptyResult(s);
 
   const now = new Date(e.at);
@@ -178,7 +178,7 @@ export function applyRound(s: ProgressionState, e: RoundEvent): ProgressionResul
     gains.push({ kind: "streak", xp: streakRes.bonusXp, label: `سلسلة ${streakRes.next.streak} يوم` });
   }
 
-  const xpForRound = roundXp(e);
+  const xpForRound = roundXp(e, eventMultiplier);
   if (xpForRound > 0) {
     gains.push({ kind: "round", xp: xpForRound, label: "جولة" });
   }
@@ -232,7 +232,7 @@ export function applyRound(s: ProgressionState, e: RoundEvent): ProgressionResul
   return finalizeResult(s, nextState, gains, completedChallengeIds);
 }
 
-export function applyMatch(s: ProgressionState, e: MatchEvent): ProgressionResult {
+export function applyMatch(s: ProgressionState, e: MatchEvent, eventMultiplier = 1): ProgressionResult {
   if (s.countedMatchIds.includes(e.matchId)) return emptyResult(s);
 
   const now = new Date(e.at);
@@ -243,7 +243,7 @@ export function applyMatch(s: ProgressionState, e: MatchEvent): ProgressionResul
   const gains: Gain[] = [];
   const completedChallengeIds: string[] = [];
 
-  const xpForMatch = matchXp(e);
+  const xpForMatch = matchXp(e, eventMultiplier);
   if (xpForMatch > 0) {
     gains.push({ kind: "match", xp: xpForMatch, label: "فوز بالمباراة" });
   }

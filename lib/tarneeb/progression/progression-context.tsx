@@ -13,13 +13,23 @@ import { seedFromLegacy, type ProgressionState } from "./state";
 import { loadProgression, saveProgression } from "./storage";
 import type { LevelInfo, MatchEvent, RoundEvent } from "./types";
 import { levelFromXp } from "./xp";
+import { useRemoteGameConfig } from "../remote-config";
+import { resolveActiveXpMultiplier } from "@/shared/game-admin-config";
 
 export type { Celebration, ProgressionPushEvent };
+
+export interface XpEventInfo {
+  multiplier: number;
+  label: string | null;
+  active: boolean;
+}
 
 export interface ProgressionContextValue {
   hydrated: boolean;
   state: ProgressionState;
   level: LevelInfo;
+  /** مضاعف خبرة الفعالية الحي (من إعدادات LiveOps البعيدة). */
+  xpEvent: XpEventInfo;
   daily: Array<ChallengeProgress & { def: ChallengeDef }>;
   weekly: (ChallengeProgress & { def: ChallengeDef }) | null;
   recordRound: (e: RoundEvent) => void;
@@ -58,6 +68,16 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
   const controller = controllerRef.current;
 
   const [snap, setSnap] = useState<ProgressionSnapshot>(() => controller.getSnapshot());
+
+  const remoteGameConfig = useRemoteGameConfig();
+  const xpEvent = useMemo<XpEventInfo>(
+    () => resolveActiveXpMultiplier(remoteGameConfig.config.events),
+    [remoteGameConfig.config.events],
+  );
+
+  useEffect(() => {
+    controller.setEventMultiplier(xpEvent.multiplier);
+  }, [controller, xpEvent.multiplier]);
 
   useEffect(() => {
     const unsubscribe = controller.subscribe(setSnap);
@@ -124,6 +144,7 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     hydrated: snap.hydrated,
     state: snap.state,
     level,
+    xpEvent,
     daily,
     weekly,
     recordRound,
@@ -135,7 +156,7 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     celebration: snap.celebration,
     dismissCelebration,
     reset,
-  }), [snap, level, daily, weekly, recordRound, recordMatch, grantBonusXp, mergeRemote, setAvatarFrame, subscribePush, dismissCelebration, reset]);
+  }), [snap, level, xpEvent, daily, weekly, recordRound, recordMatch, grantBonusXp, mergeRemote, setAvatarFrame, subscribePush, dismissCelebration, reset]);
 
   return <ProgressionContext.Provider value={value}>{children}</ProgressionContext.Provider>;
 }

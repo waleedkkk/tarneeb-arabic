@@ -370,6 +370,16 @@ export async function upsertPlayerRoundStats(row: InsertPlayerRoundStats, dbOver
   }
 }
 
+/**
+ * شرط ظهور لوحة المتصدرين (الدفعة 2 LiveOps): يُحجب الموقوفون
+ * (`status <> 'active'`) والمخفيون إدارياً (`leaderboardHidden = 1`)،
+ * مع إبقاء الصفوف بلا حساب مستخدم مطابق (LEFT JOIN) ظاهرة كما قبل —
+ * فشرط `users.id IS NULL` يمنع تحويل الربط الأيسر إلى ربط داخلي.
+ */
+export function leaderboardVisibilityCondition() {
+  return sql`(${users.id} IS NULL OR (${users.status} = ${"active"} AND ${users.leaderboardHidden} = 0))`;
+}
+
 export async function getGlobalLeaderboard(
   limit = 25,
   currentUserId?: number | null,
@@ -395,6 +405,7 @@ export async function getGlobalLeaderboard(
       .from(playerProgress)
       .leftJoin(playerProfiles, eq(playerProgress.userId, playerProfiles.userId))
       .leftJoin(users, eq(playerProgress.userId, users.id))
+      .where(leaderboardVisibilityCondition())
       .orderBy(desc(playerProgress.totalXp), asc(playerProgress.updatedAt))
       .limit(safeLimit);
 
@@ -439,7 +450,10 @@ export async function getGlobalLeaderboard(
         const higher = await db
           .select({ count: sql<number>`count(*)` })
           .from(playerProgress)
-          .where(gt(playerProgress.totalXp, totalXp));
+          .leftJoin(users, eq(playerProgress.userId, users.id))
+          .where(
+            and(gt(playerProgress.totalXp, totalXp), leaderboardVisibilityCondition()),
+          );
         const rank = Number(higher[0]?.count ?? 0) + 1;
         const meta = extractPublicProgressMeta(row.data);
         myEntry = {

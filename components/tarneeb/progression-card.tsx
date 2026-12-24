@@ -21,7 +21,7 @@ export function ProgressionCard({
   animateFill?: boolean;
 }) {
   const { settings } = useGame();
-  const { state, level, daily } = useProgression();
+  const { state, level, daily, xpEvent } = useProgression();
   const reduceMotion = useReduceMotion();
   const ratio = level.xpForNext > 0 ? Math.min(1, Math.max(0, level.xpIntoLevel / level.xpForNext)) : 0;
   const targetPct = Math.round(ratio * 100);
@@ -88,6 +88,17 @@ export function ProgressionCard({
         <View style={styles.barTrack}>
           <Animated.View style={[styles.barFill, fillStyle]} />
         </View>
+        {xpEvent.active ? (
+          <View
+            style={styles.eventPill}
+            accessible
+            accessibilityLabel={`مضاعف خبرة ${xpEvent.multiplier}${xpEvent.label ? ` — ${xpEvent.label}` : ""}`}
+          >
+            <Text style={styles.eventPillText} numberOfLines={1}>
+              مضاعف خبرة ×{xpEvent.multiplier}{xpEvent.label ? ` — ${xpEvent.label}` : ""}
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.challengesLink}>تحديات اليوم</Text>
       </View>
     </Pressable>
@@ -252,6 +263,24 @@ const styles = StyleSheet.create({
     height: "100%",
     borderRadius: 999,
     backgroundColor: "#E8BA4A",
+  },
+  eventPill: {
+    maxWidth: 132,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: APP_COLORS.gold,
+    borderWidth: 1,
+    borderColor: APP_COLORS.goldPale,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  eventPillText: {
+    color: APP_COLORS.night,
+    fontSize: 10,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.bold,
+    writingDirection: "rtl",
   },
   challengesLink: {
     color: APP_COLORS.mintPale,

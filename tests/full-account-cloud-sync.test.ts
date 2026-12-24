@@ -49,6 +49,7 @@ function createAuthContext(userId: number): TrpcContext {
       loginMethod: "local",
       role: "user",
       status: "active",
+      leaderboardHidden: 0,
       suspendedAt: null,
       suspensionReason: null,
       createdAt: new Date(),
