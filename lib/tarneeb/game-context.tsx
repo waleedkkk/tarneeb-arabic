@@ -1074,6 +1074,10 @@ export function useGame() {
   return context;
 }
 
+export function useOptionalGame() {
+  return useContext(GameContext);
+}
+
 export function useTurnTimer() {
   return useContext(TurnTimerContext);
 }

@@ -122,6 +122,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
         : legacyTableTheme === "midnight" ? "midnight" : legacyTableTheme === "sand" ? "cafe" : "classic";
     const soundProfile = parsed.soundProfile === "هادئة" || parsed.soundProfile === "متوازنة" || parsed.soundProfile === "بارزة" ? parsed.soundProfile : "متوازنة";
     const animationSpeed = parsed.animationSpeed === "هادئة" || parsed.animationSpeed === "متوازنة" || parsed.animationSpeed === "سريعة" ? parsed.animationSpeed : "متوازنة";
+    const reduceMotion = typeof parsed.reduceMotion === "boolean" ? parsed.reduceMotion : false;
     const showOpponentProfileCards = typeof parsed.showOpponentProfileCards === "boolean" ? parsed.showOpponentProfileCards : true;
     const showTranscriptButton = typeof parsed.showTranscriptButton === "boolean" ? parsed.showTranscriptButton : false;
     const showTrickAdvanceNotice = typeof parsed.showTrickAdvanceNotice === "boolean" ? parsed.showTrickAdvanceNotice : false;
@@ -188,6 +189,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       turnTimerSeconds,
       soundProfile,
       animationSpeed,
+      reduceMotion,
       showOpponentProfileCards,
       showTranscriptButton,
       showTrickAdvanceNotice,

@@ -3,13 +3,14 @@ import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { ReduceMotion, ReducedMotionConfig } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Platform, StyleSheet, View } from "react-native";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { ProgressionProvider } from "@/lib/tarneeb/progression/progression-context";
 import { PuzzleProvider } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { CampaignProvider } from "@/lib/tarneeb/campaign/campaign-context";
-import { GameProvider } from "@/lib/tarneeb/game-context";
+import { GameProvider, useGame } from "@/lib/tarneeb/game-context";
 import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
 import { ProgressionSyncBridge } from "@/components/tarneeb/progression-sync-bridge";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
@@ -34,15 +35,27 @@ installGlobalDiagnosticHandler();
 // إبقاء شاشة البداية حتى يجهز الخط العربي المدمج (يعمل دون إنترنت).
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
+function MotionSettingsBridge({ onReduceMotionChange }: { onReduceMotionChange: (value: boolean) => void }) {
+  const { settings } = useGame();
+  useEffect(() => {
+    onReduceMotionChange(settings.reduceMotion);
+  }, [onReduceMotionChange, settings.reduceMotion]);
+  return null;
+}
+
 export default function RootLayout() {
   // تُحمَّل خطوط الثيمة النشطة فقط (لا الكل): التبديل من الإعدادات يعيد
   // التشغيل فيحمّل الجديد. الفشل يكمل بخط النظام ولا يعلق البداية أبدًا.
   const [storedFontTheme, setStoredFontTheme] = useState<AppFontTheme | null>(null);
   const [themeFontsReady, setThemeFontsReady] = useState(false);
+  const [reduceMotionSetting, setReduceMotionSetting] = useState(false);
   useEffect(() => {
     let mounted = true;
     void loadStoredSettings()
-      .then((stored) => resolveAppFontTheme(stored?.fontTheme))
+      .then((stored) => {
+        if (mounted) setReduceMotionSetting(Boolean(stored?.reduceMotion));
+        return resolveAppFontTheme(stored?.fontTheme);
+      })
       .catch(() => "plex-cairo" as const)
       .then(async (theme) => {
         setAppFontTheme(theme);
@@ -131,37 +144,43 @@ export default function RootLayout() {
     return undefined;
   }, []);
   const isAdminRoute = pathname === "/admin";
-  if (!storedFontTheme || !themeFontsReady || !resolveWebMountGate(Platform.OS, webMounted)) return null;
+  const isBootBlocked = !storedFontTheme || !themeFontsReady || !resolveWebMountGate(Platform.OS, webMounted);
   return (
-    <GestureHandlerRootView style={[styles.gestureRoot, isDesktopFramed && styles.desktopBackdrop]}>
-      <View style={isDesktopFramed ? [styles.desktopFrame, isAdminRoute && styles.desktopFrameWide] : styles.appShell}>
-        <DiagnosticErrorBoundary><SafeAreaProvider>
-          <ThemeProvider>
-             <ProgressionProvider>
-             <PuzzleProvider>
-             <CampaignProvider>
-             <GameProvider>
-               <CosmeticsGuard />
-               <ProgressionSyncBridge />
-               <RtcRoomProvider>
-               <LocalRoomProvider>
+    <>
+      <ReducedMotionConfig mode={reduceMotionSetting ? ReduceMotion.Always : ReduceMotion.Never} />
+      {isBootBlocked ? null : (
+        <GestureHandlerRootView style={[styles.gestureRoot, isDesktopFramed && styles.desktopBackdrop]}>
+          <View style={isDesktopFramed ? [styles.desktopFrame, isAdminRoute && styles.desktopFrameWide] : styles.appShell}>
+            <DiagnosticErrorBoundary><SafeAreaProvider>
+              <ThemeProvider>
+                 <ProgressionProvider>
+                 <PuzzleProvider>
+                 <CampaignProvider>
+                 <GameProvider>
+                   <MotionSettingsBridge onReduceMotionChange={setReduceMotionSetting} />
+                   <CosmeticsGuard />
+                   <ProgressionSyncBridge />
+                   <RtcRoomProvider>
+                   <LocalRoomProvider>
 
-                <Stack screenOptions={{ headerShown: false }}>
-                  <Stack.Screen name="(tabs)" />
-                  <Stack.Screen name="admin" />
-                </Stack>
-                <StatusBar style="light" />
-               </LocalRoomProvider>
-               </RtcRoomProvider>
-             </GameProvider>
-             </CampaignProvider>
-             </PuzzleProvider>
-             </ProgressionProvider>
+                    <Stack screenOptions={{ headerShown: false }}>
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="admin" />
+                    </Stack>
+                    <StatusBar style="light" />
+                   </LocalRoomProvider>
+                   </RtcRoomProvider>
+                 </GameProvider>
+                 </CampaignProvider>
+                 </PuzzleProvider>
+                 </ProgressionProvider>
 
-          </ThemeProvider>
-        </SafeAreaProvider></DiagnosticErrorBoundary>
-      </View>
-    </GestureHandlerRootView>
+              </ThemeProvider>
+            </SafeAreaProvider></DiagnosticErrorBoundary>
+          </View>
+        </GestureHandlerRootView>
+      )}
+    </>
   );
 }
 

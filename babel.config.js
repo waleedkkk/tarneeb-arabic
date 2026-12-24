@@ -3,7 +3,8 @@ module.exports = function (api) {
   let plugins = [];
 
   plugins.push(require.resolve("@ammarahmed/react-native-workers/plugin"));
-  plugins.push("react-native-worklets/plugin");
+  // لا نضيف react-native-worklets/plugin هنا لتجنّب تكراره قبل الـ presets؛
+  // كل من babel-preset-expo وnativewind/babel يُدرجانه تلقائيًا في موضعه الصحيح.
 
   return {
     presets: [["babel-preset-expo", { jsxImportSource: "nativewind" }], "nativewind/babel"],

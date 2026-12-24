@@ -164,6 +164,8 @@ export interface GameSettings {
   cardEmblemSize: CardSymbolSize;
 	  soundProfile: SoundProfile;
 	  animationSpeed: AnimationSpeed;
+  /** تقليل المؤثرات الحركية داخل اللعبة (مستقل عن إعدادات تسريع النظام في أندرويد). */
+  reduceMotion: boolean;
   hapticsEnabled: boolean;
   /** اهتزاز مستقل عند حسم عقد الجولة، بالإضافة إلى الاهتزازات العامة. */
   contractHapticsEnabled: boolean;
