@@ -1,7 +1,7 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigation, useRouter } from "expo-router";
@@ -49,6 +49,14 @@ import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/s
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
+import { useReduceMotion } from "@/components/ui/section-card";
+import { getHomeIntroTimings, hasPlayedHomeIntro, markHomeIntroPlayed } from "@/lib/tarneeb/home-intro";
+import {
+  HomeEyebrowOrnament,
+  HomeMajlisBackdrop,
+  HomeRoyalCtaButton,
+  HomeRoyalLogoStage,
+} from "@/components/tarneeb/home-majlis-stage";
 
 function motionScaleOf(animationSpeed: AnimationSpeed): number {
   return animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
@@ -309,6 +317,24 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
   return isAdvancing ? "تبدأ اللطش التالية…" : "تبدأ اللطش التالية تلقائيًا…";
 }
 
+function useHomeEntranceStyle(enabled: boolean, delayMs: number, durationMs: number, offsetY = 14) {
+  const progress = useSharedValue(enabled ? 0 : 1);
+  useEffect(() => {
+    if (!enabled) {
+      progress.value = 1;
+      return;
+    }
+    progress.value = withDelay(
+      delayMs,
+      withTiming(1, { duration: Math.max(180, durationMs), easing: Easing.out(Easing.cubic) }),
+    );
+  }, [delayMs, durationMs, enabled, progress]);
+  return useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: (1 - progress.value) * offsetY }],
+  }));
+}
+
 function Home({
   onStart,
   onLocal,
@@ -322,6 +348,28 @@ function Home({
   isGuest?: boolean;
   onOpenAuth?: (mode: "login" | "register") => void;
 }) {
+  const { settings } = useGame();
+  const reduceMotion = useReduceMotion();
+  const playIntroRef = useRef(!hasPlayedHomeIntro());
+  useEffect(() => {
+    markHomeIntroPlayed();
+  }, []);
+  const timings = useMemo(
+    () => getHomeIntroTimings({
+      playIntro: playIntroRef.current,
+      reduceMotion,
+      animationSpeed: settings.animationSpeed,
+    }),
+    [reduceMotion, settings.animationSpeed],
+  );
+  const topBarStyle = useHomeEntranceStyle(timings.shouldAnimate, Math.round(timings.copyDelayMs / 2), timings.staggerDurationMs, 10);
+  const copyStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.copyDelayMs, timings.staggerDurationMs, 12);
+  const progressionStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.progressionDelayMs, timings.staggerDurationMs, 16);
+  const puzzleStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.puzzleDelayMs, timings.staggerDurationMs, 16);
+  const ctaStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.ctaDelayMs, timings.staggerDurationMs, 18);
+  const secondaryStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.secondaryDelayMs, timings.staggerDurationMs, 16);
+  const footnoteStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.footnoteDelayMs, timings.staggerDurationMs, 10);
+
   const { summary: campaignSummary } = useCampaign();
   const { dailyPuzzle, summary: puzzleSummary } = usePuzzles();
   const { state: progressionState } = useProgression();
@@ -344,12 +392,19 @@ function Home({
   return (
     <>
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
-      <View style={styles.homeAccentOne} /><View style={styles.homeAccentTwo} />
+      <HomeMajlisBackdrop
+        shouldAnimate={timings.shouldAnimate}
+        allowAmbientMotion={timings.allowAmbientMotion}
+        backdropDurationMs={timings.backdropDurationMs}
+      />
       <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={styles.formScroll} contentContainerStyle={styles.homeContent}>
         {/* القسم العلوي: الشعار والسطر التعريفي */}
         <View style={styles.homeTop}>
-          <View style={styles.homeUtilityRow}>
-            <Text style={styles.homeEyebrow}>مجلس طرنيب</Text>
+          <Animated.View style={[styles.homeUtilityRow, topBarStyle]}>
+            <View style={styles.homeEyebrowBlock}>
+              <Text style={styles.homeEyebrow}>مجلس طرنيب</Text>
+              <HomeEyebrowOrnament />
+            </View>
             <View style={styles.homeUtilityActions}>
               {isGuest && onOpenAuth && (
                 <TouchableOpacity
@@ -375,52 +430,77 @@ function Home({
                 <RoyalBadgeArt
                   source={getHubIconAsset("leaderboard")}
                   fallback="🏅"
-                  size={18}
+                  size={19}
                   fallbackStyle={styles.homeUtilityIcon}
                 />
                 <Text style={styles.homeUtilityText}>#{councilRank}</Text>
               </TouchableOpacity>
             </View>
-          </View>
-          <Image source={require("@/assets/images/tarneeb-home-logo.png")} style={[styles.homeLogo, { width: logoSize, height: logoSize }]} resizeMode="contain" accessibilityLabel="شعار طرنيب" />
-          <Text style={styles.homeWelcome}>جاهز للجولة القادمة؟</Text>
-          <Text style={styles.subtitle}>اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
+          </Animated.View>
+          <HomeRoyalLogoStage
+            logoSize={logoSize}
+            shouldAnimate={timings.shouldAnimate}
+            allowAmbientMotion={timings.allowAmbientMotion}
+            haloDelayMs={timings.haloDelayMs}
+            haloDurationMs={timings.haloDurationMs}
+            logoDelayMs={timings.logoDelayMs}
+            haloRotationMs={timings.haloRotationMs}
+          />
+          <Animated.View style={[styles.homeCopyBlock, copyStyle]}>
+            <Text style={styles.homeWelcome}>جاهز للجولة القادمة؟</Text>
+            <Text style={styles.subtitle}>اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
+          </Animated.View>
         </View>
 
         {/* القسم الأوسط: التقدّم ولغز اليوم */}
         <View style={styles.homeMiddle}>
           <PwaInstallBanner />
-          <ProgressionCard onOpenChallenges={() => setChallengesVisible(true)} />
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={`فتح لغز اليوم: ${dailyPuzzle.title}`}
-            activeOpacity={0.84}
-            onPress={() => setPuzzleVisible(true)}
-            style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved]}
-          >
-            <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={26} />
-            <View style={styles.dailyPuzzleInfo}>
-              <Text style={styles.dailyPuzzleTitle} numberOfLines={1}>
-                لغز اليوم · {dailyPuzzle.title}
-              </Text>
-              <View style={styles.dailyPuzzleHintRow}>
-                <Text style={styles.dailyPuzzleHint} numberOfLines={1}>
-                  {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول ·
+          <Animated.View style={[styles.homeCardReveal, progressionStyle]}>
+            <ProgressionCard
+              onOpenChallenges={() => setChallengesVisible(true)}
+              animateFill={timings.shouldAnimate}
+            />
+          </Animated.View>
+          <Animated.View style={[styles.homeCardReveal, puzzleStyle]}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`فتح لغز اليوم: ${dailyPuzzle.title}`}
+              activeOpacity={0.84}
+              onPress={() => setPuzzleVisible(true)}
+              style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved]}
+            >
+              <View pointerEvents="none" style={styles.glassCardInnerRim} />
+              <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={28} />
+              <View style={styles.dailyPuzzleInfo}>
+                <Text style={styles.dailyPuzzleTitle} numberOfLines={1}>
+                  لغز اليوم · {dailyPuzzle.title}
                 </Text>
-                <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
-                <Text style={styles.dailyPuzzleHint}>{puzzleSummary.streak} يوم</Text>
+                <View style={styles.dailyPuzzleHintRow}>
+                  <Text style={styles.dailyPuzzleHint} numberOfLines={1}>
+                    {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول ·
+                  </Text>
+                  <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
+                  <Text style={styles.dailyPuzzleHint}>{puzzleSummary.streak} يوم</Text>
+                </View>
               </View>
-            </View>
-            <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
-              {puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
-            </Text>
-          </TouchableOpacity>
+              <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
+                {puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
 
         {/* القسم السفلي: الإجراءات مثبتة أسفل الشاشة */}
         <View style={styles.homeFooter}>
-          <PrimaryButton label="ابدأ مباراة جديدة" onPress={onStart} large />
-          <View style={styles.secondaryActionRow}>
+          <Animated.View style={ctaStyle}>
+            <HomeRoyalCtaButton
+              label="ابدأ مباراة جديدة"
+              onPress={onStart}
+              allowAmbientMotion={timings.allowAmbientMotion}
+              sheenIntervalMs={timings.ctaSheenIntervalMs}
+            />
+          </Animated.View>
+          <Animated.View style={[styles.secondaryActionRow, secondaryStyle]}>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="فتح رحلة المجلس طور الحملة"
@@ -428,8 +508,9 @@ function Home({
               onPress={onCampaign}
               style={[styles.localMatchButton, styles.secondaryActionCard, styles.campaignButton]}
             >
+              <View pointerEvents="none" style={styles.glassCardInnerRim} />
               <View style={styles.campaignButtonTitleRow}>
-                <RoyalBadgeArt source={getHubIconAsset("campaign")} fallback="🏆" size={20} />
+                <RoyalBadgeArt source={getHubIconAsset("campaign")} fallback="🏆" size={21} />
                 <Text style={styles.localMatchButtonText}>رحلة المجلس</Text>
               </View>
               <Text style={styles.localMatchButtonHint}>
@@ -443,11 +524,15 @@ function Home({
               onPress={onLocal}
               style={[styles.localMatchButton, styles.secondaryActionCard]}
             >
-              <Text style={styles.localMatchButtonText}>لعب محلي</Text>
+              <View pointerEvents="none" style={styles.glassCardInnerRim} />
+              <View style={styles.campaignButtonTitleRow}>
+                <RoyalSvgIcon name="devices" size={19} color={APP_COLORS.goldPale} />
+                <Text style={styles.localMatchButtonText}>لعب محلي</Text>
+              </View>
               <Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text>
             </TouchableOpacity>
-          </View>
-          <Text style={styles.homeFootnote}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Text>
+          </Animated.View>
+          <Animated.Text style={[styles.homeFootnote, footnoteStyle]}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Animated.Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -1223,23 +1308,24 @@ const styles = StyleSheet.create({
   recoveryText: { color: APP_COLORS.cream, fontSize: 17, fontWeight: "700", writingDirection: "rtl" },
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   homeSafe: { flex: 1, backgroundColor: APP_COLORS.ink, overflow: "hidden", direction: "ltr" },
-  homeContent: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 12, alignItems: "center", justifyContent: "space-between" },
+  homeContent: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 14, paddingBottom: 12, alignItems: "center", justifyContent: "space-between" },
   homeTop: { width: "100%", alignItems: "center" },
-  homeUtilityRow: { width: "100%", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
-  homeEyebrow: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
+  homeUtilityRow: { width: "100%", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 4 },
+  homeEyebrowBlock: { alignItems: "flex-end", gap: 2 },
+  homeEyebrow: { color: APP_COLORS.goldPale, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "right" },
   homeUtilityActions: { flexDirection: arabicRow(), gap: 7 },
-  homeUtilityButton: { minHeight: 36, flexDirection: arabicRow(), alignItems: "center", gap: 5, paddingHorizontal: 9, borderRadius: 11, backgroundColor: "rgba(255,248,231,0.07)", borderWidth: 1, borderColor: "rgba(255,248,231,0.16)" },
-  homeRankButton: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.45)" },
+  homeUtilityButton: { minHeight: 36, flexDirection: arabicRow(), alignItems: "center", gap: 5, paddingHorizontal: 10, borderRadius: 12, backgroundColor: "rgba(9, 44, 33, 0.8)", borderWidth: 1, borderColor: "rgba(246, 217, 134, 0.42)" },
+  homeRankButton: { backgroundColor: "rgba(11, 46, 35, 0.84)", borderColor: "rgba(246, 217, 134, 0.62)", shadowColor: APP_COLORS.gold, shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
   homeUtilityIcon: { color: APP_COLORS.gold, fontSize: 13, fontWeight: "900" },
-  homeUtilityText: { color: APP_COLORS.mintPale, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
-  homeMiddle: { width: "100%", alignItems: "center", gap: 10 },
+  homeUtilityText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
+  homeCopyBlock: { width: "100%", alignItems: "center" },
+  homeMiddle: { width: "100%", alignItems: "center", gap: 11 },
+  homeCardReveal: { width: "100%", alignItems: "center" },
   homeFooter: { width: "100%", alignItems: "stretch" },
-  homeLogo: { width: 188, height: 188, marginBottom: 6 },
-  homeAccentOne: { position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: APP_COLORS.pine, right: -120, top: -120 },
-  homeAccentTwo: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.18)", left: 40, bottom: 120 },
-  homeWelcome: { color: APP_COLORS.goldPale, fontSize: 18, lineHeight: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
-  subtitle: { color: APP_COLORS.cream, fontSize: 15, lineHeight: 23, fontWeight: "700", textAlign: "center", marginTop: 3, maxWidth: 330, writingDirection: "rtl" },
-  homeFootnote: { color: APP_COLORS.mint, fontSize: 12, textAlign: "center", lineHeight: 18, marginTop: 12, writingDirection: "rtl" },
+  glassCardInnerRim: { position: "absolute", top: 3, right: 3, bottom: 3, left: 3, borderRadius: 13, borderWidth: 1, borderColor: "rgba(246, 217, 134, 0.14)" },
+  homeWelcome: { color: APP_COLORS.goldPale, fontSize: 20, lineHeight: 26, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
+  subtitle: { color: APP_COLORS.cream, fontSize: 14.5, lineHeight: 22, fontWeight: "700", textAlign: "center", marginTop: 4, maxWidth: 332, writingDirection: "rtl", opacity: 0.94 },
+  homeFootnote: { color: APP_COLORS.mint, fontSize: 11.5, textAlign: "center", lineHeight: 17, marginTop: 11, writingDirection: "rtl", opacity: 0.9 },
   primaryButton: { minWidth: 240, minHeight: 52, paddingHorizontal: 18, borderRadius: 16, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 5, elevation: 3 },
   primaryButtonLarge: { alignSelf: "stretch" },
   primaryButtonText: { color: APP_COLORS.night, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
@@ -1310,11 +1396,11 @@ const styles = StyleSheet.create({
   exitButton: { padding: 12, marginTop: 12 },
   exitText: { color: APP_COLORS.mint, fontSize: 14, writingDirection: "rtl" },
   collectionWait: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", marginBottom: 14, writingDirection: "rtl" },
-  localMatchButton: { width: "100%", marginTop: 12, minHeight: 58, borderRadius: 17, borderWidth: 1, borderColor: "rgba(227,179,65,0.8)", backgroundColor: "rgba(255,248,231,0.08)", alignItems: "center", justifyContent: "center" },
-  secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 10 },
+  localMatchButton: { width: "100%", marginTop: 12, minHeight: 60, borderRadius: 17, borderWidth: 1.2, borderColor: "rgba(227,179,65,0.58)", backgroundColor: "rgba(9, 44, 33, 0.84)", alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: "#02120C", shadowOpacity: 0.36, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 11 },
   secondaryActionCard: { flex: 1, width: undefined, marginTop: 0, paddingHorizontal: 8 },
-  campaignButton: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: APP_COLORS.gold },
-  campaignButtonTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 5 },
+  campaignButton: { backgroundColor: "rgba(18, 56, 40, 0.88)", borderColor: "rgba(246, 217, 134, 0.72)" },
+  campaignButtonTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6 },
   campaignStagePill: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 8 },
   campaignStagePillText: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl", textAlign: "center" },
   campaignOutcomeCard: { width: "100%", maxWidth: 340, borderRadius: 18, padding: 12, marginTop: 10, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", alignItems: "center", gap: 5 },
@@ -1326,15 +1412,15 @@ const styles = StyleSheet.create({
   campaignNextRow: { width: "100%", maxWidth: 360, marginBottom: 8 },
   campaignMapButton: { minHeight: 40, paddingHorizontal: 18, borderRadius: 13, borderWidth: 1, borderColor: "rgba(227,179,65,0.6)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 6 },
   campaignMapButtonText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
-  dailyPuzzleBanner: { width: "100%", maxWidth: 332, minHeight: 48, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, backgroundColor: "rgba(227,179,65,0.11)", borderWidth: 1, borderColor: "rgba(227,179,65,0.42)" },
-  dailyPuzzleBannerSolved: { backgroundColor: "rgba(16,185,129,0.12)", borderColor: "rgba(52,211,153,0.48)" },
+  dailyPuzzleBanner: { width: "100%", maxWidth: 336, minHeight: 54, borderRadius: 17, paddingHorizontal: 13, paddingVertical: 9, flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 9, backgroundColor: "rgba(9, 44, 33, 0.84)", borderWidth: 1.2, borderColor: "rgba(227, 179, 65, 0.54)", overflow: "hidden", shadowColor: "#02120C", shadowOpacity: 0.36, shadowRadius: 9, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  dailyPuzzleBannerSolved: { backgroundColor: "rgba(10, 60, 44, 0.86)", borderColor: "rgba(110, 231, 183, 0.56)" },
   dailyPuzzleInfo: { flex: 1, alignItems: "stretch" },
-  dailyPuzzleTitle: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  dailyPuzzleTitle: { color: APP_COLORS.cream, fontSize: 12.5, fontWeight: "900", fontFamily: APP_FONTS.bold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   dailyPuzzleHintRow: { flexDirection: arabicRow(), alignItems: "center", gap: 4, marginTop: 2 },
-  dailyPuzzleHint: { color: APP_COLORS.mint, fontSize: 10, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  dailyPuzzleBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
+  dailyPuzzleHint: { color: APP_COLORS.mint, fontSize: 10.5, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  dailyPuzzleBadge: { color: APP_COLORS.night, backgroundColor: "#E4B84A", borderWidth: 1, borderColor: "#F8E09B", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: "900", writingDirection: "rtl", overflow: "hidden" },
   dailyPuzzleBadgeXp: { writingDirection: "ltr" },
-  dailyPuzzleBadgeSolved: { color: "#064E3B", backgroundColor: "#6EE7B7" },
+  dailyPuzzleBadgeSolved: { color: "#064E3B", backgroundColor: "#6EE7B7", borderColor: "#A7F3D0" },
   localMatchButtonText: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", writingDirection: "rtl" },
   localMatchButtonHint: { color: APP_COLORS.mint, fontSize: 11, marginTop: 3, writingDirection: "rtl" },
   connectionKicker: { color: APP_COLORS.gold, fontSize: 14, fontWeight: "800", writingDirection: "rtl" },

@@ -140,3 +140,11 @@ export function getEmotePackArtAsset(packId: EmotePackId): ImageSourcePropType |
       return null;
   }
 }
+
+export function getHomeMajlisBgAsset(): ImageSourcePropType | null {
+  return loadStaticAsset(() => require("../../assets/images/home-majlis-bg.jpg"));
+}
+
+export function getHomeLogoHaloAsset(): ImageSourcePropType | null {
+  return loadStaticAsset(() => require("../../assets/images/home-logo-halo.png"));
+}
