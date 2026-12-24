@@ -1,14 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { AppState, InteractionManager } from "react-native";
+import { AppState, InteractionManager, Platform } from "react-native";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { getSessionToken, getUserInfo } from "@/lib/_core/auth";
 import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+import { createSyncTransport, pushEvolvedPersonasToCloud, pushPartnerToCloud } from "./account-sync";
 import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
-import { appendRoundRecord, clearAllGameData, clearCustomPartnerTrainingProgress, loadCustomPartnerTrainingProgress, loadCustomPartners, loadEvolvedPersonas, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveCustomPartnerTrainingProgress, saveCustomPartnersChecked, saveEvolvedPersonas, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
+import { appendRoundRecord, clearAllGameData, clearCustomPartnerTrainingProgress, loadCustomPartnerTrainingProgress, loadCustomPartners, loadEvolvedPersonas, loadPlayerLearning, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveCustomPartnerTrainingProgress, saveCustomPartnersChecked, saveEvolvedPersonas, savePlayerLearning, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
 import { applyStoredGenomesToRegistry, createCustomPartnerTrainingProgress, EVOLUTION_CONFIG, evolveOnePersona, runCustomPartnerTrainingBatch } from "./persona-evolution";
 import { buildEvolutionQueue, isEvolutionWarmupRound } from "./evolution-queue";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
+import { extractRoundLearningObservation } from "./live-learning-observer";
+import { createPlayerLearningSummary, observeLearningEvent, type PlayerLearningSummary } from "./player-learning";
+import { clearAdaptiveReports, recordLearningSummary } from "./adaptive-memory";
 import { formatRoundTimings } from "./perf-format";
 import { recordPartnershipRound } from "./partnership-ledger";
 import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDecisions, flushPlayStyleMemory, loadPlayStyleMemory, summarizePlayStyle } from "./play-style-memory";
@@ -84,11 +90,27 @@ function reducer(state: MatchState, action: Action): MatchState {
   }
 }
 
+export interface QuickTrainingState {
+  partnerId: string;
+  completedSteps: number;
+  totalSteps: number;
+  percent: number;
+}
+
+export interface QuickTrainResult {
+  started: boolean;
+  reason?: "busy" | "in_match" | "not_found";
+  usedShadow?: boolean;
+}
+
 interface GameContextValue {
   state: MatchState;
   settings: GameSettings;
   activeCampaignStageId: CampaignStageId | null;
   lastCampaignOutcome: CampaignMatchOutcome | null;
+  quickTrainingState: QuickTrainingState | null;
+  evolutionRevision: number;
+  startQuickTrainPartner: (partnerId: string) => Promise<QuickTrainResult>;
   startMatch: () => void;
   startCampaignMatch: (stageId: CampaignStageId) => void;
   submitHumanBid: (bid: number | null) => void;
@@ -116,7 +138,7 @@ const GameContext = createContext<GameContextValue | null>(null);
 
 type EvolutionQueueItem =
   | { kind: "persona"; id: AiPersonaId; hands: number }
-  | { kind: "customPartner"; id: string; hands: number };
+  | { kind: "customPartner"; id: string; hands: number; force?: boolean };
 
 function customPartnerUsedByState(state: MatchState, activePartnerId: string | null): string | null {
   if (!activePartnerId) return null;
@@ -161,6 +183,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [activeCampaignStageId, setActiveCampaignStageId] = useState<CampaignStageId | null>(null);
   const [lastCampaignOutcome, setLastCampaignOutcome] = useState<CampaignMatchOutcome | null>(null);
+  const [quickTrainingState, setQuickTrainingState] = useState<QuickTrainingState | null>(null);
+  const [evolutionRevision, setEvolutionRevision] = useState(0);
   const activeCampaignStage = useMemo(
     () => (activeCampaignStageId ? getCampaignStage(activeCampaignStageId) : null),
     [activeCampaignStageId],
@@ -189,12 +213,25 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const evoQueueRef = useRef<EvolutionQueueItem[]>([]);
   const evoQueueRoundRef = useRef<string | null>(null);
   const evoShadowRef = useRef<{ key: string; shadow: PersonaGenome | null } | null>(null);
+  const learningSummaryRef = useRef<PlayerLearningSummary>(createPlayerLearningSummary("human-seat-0"));
+  const quickTrainingPartnerRef = useRef<string | null>(null);
   const customTrainingRoundRef = useRef<string | null>(null);
   const evoTimingsRef = useRef<{ round: number; timings: { name: string; ms: number }[] } | null>(null);
   const pumpingRef = useRef(false);
   const persistencePausedRef = useRef(false);
   const networkPersistenceRef = useRef(true);
   const drainEvolutionQueueRef = useRef<() => void>(() => undefined);
+  const syncTransportRef = useRef<ReturnType<typeof createSyncTransport> | null>(null);
+  const getSyncTransport = useCallback(() => {
+    if (!syncTransportRef.current) {
+      syncTransportRef.current = createSyncTransport({
+        apiBaseUrl: getApiBaseUrl(),
+        getToken: () => getSessionToken().catch(() => null),
+        webCookieAuth: Platform.OS === "web",
+      });
+    }
+    return syncTransportRef.current;
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -211,6 +248,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       setHydrated(true);
     });
     void loadEvolvedPersonas().then((stored) => applyStoredGenomesToRegistry(stored));
+    void loadPlayerLearning().then((summary) => {
+      if (mounted) learningSummaryRef.current = summary;
+    });
     return () => { mounted = false; };
   }, []);
 
@@ -306,6 +346,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       const isWin = (record.bidderTeam === 0 && record.madeContract) || (record.bidderTeam === 1 && !record.madeContract);
       void recordPartnershipRound(partnerId, isWin);
     }
+    const roundObservation = extractRoundLearningObservation(state);
+    learningSummaryRef.current = observeLearningEvent(learningSummaryRef.current, roundObservation, { now: eventAt });
+    recordLearningSummary(learningSummaryRef.current, effectiveAiLevel, eventAt);
+    void savePlayerLearning(learningSummaryRef.current);
     // جيل تطوري واحد بصمت بعد كل جولة حقيقية (مُعايَر ببصمة أسلوبك).
     // الاستنزاف عبر طابور نوافذ الخمول: شخصية لكل استدعاء، بلا حجب طويل وبلا إلغاء.
     void (async () => {
@@ -408,7 +452,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
             const partner = partners.find((entry) => entry.id === customPartnerId);
             const lastTrainedAt = partner?.lastTrainedAt;
             const isDue = partner && (progress?.partnerId === customPartnerId || lastTrainedAt === undefined || Date.now() - lastTrainedAt >= EVOLUTION_CONFIG.customPartnerMinGenerationIntervalMs);
-            if (partner && isDue && shadow) {
+            if (partner && isDue && (shadow || progress?.partnerId === customPartnerId)) {
               queue.unshift({ kind: "customPartner", id: customPartnerId, hands: EVOLUTION_CONFIG.customPartnerHands });
             }
           }
@@ -432,19 +476,24 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
               : null;
             if (!progress) {
               const shadow = await ensureEvoShadow(st.round, st.matchId);
-              if (!shadow) return;
+              if (!shadow && !item.force) return;
               progress = createCustomPartnerTrainingProgress(current, {
                 hands: item.hands,
                 mutations: EVOLUTION_CONFIG.customPartnerMutationsPerGeneration,
-                shadow,
+                shadow: shadow ?? null,
               });
               if (!await saveCustomPartnerTrainingProgress(progress)) {
                 void recordDiagnostic({ kind: "state", message: `تعذر حفظ checkpoint تدريب الشريك ${item.id}` });
+                if (quickTrainingPartnerRef.current === item.id) {
+                  quickTrainingPartnerRef.current = null;
+                  setQuickTrainingState(null);
+                }
                 evoQueueRoundRef.current = null;
                 deferDrain = true;
                 return;
               }
             }
+            const totalSteps = progress.candidates.length * (progress.shadow ? 2 : 1) * progress.handsPerScenario;
             let batch: Awaited<ReturnType<typeof runCustomPartnerTrainingBatch>>;
             try {
               batch = await runCustomPartnerTrainingBatch(current, stored, progress, {
@@ -458,6 +507,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
                 kind: "state",
                 message: `توقف عامل تدريب الشريك ${item.id}${checkpointSaved ? " مع حفظ التقدم" : " وتعذر حفظ التقدم"}: ${error instanceof Error ? error.message : String(error)}`,
               });
+              if (quickTrainingPartnerRef.current === item.id) {
+                quickTrainingPartnerRef.current = null;
+                setQuickTrainingState(null);
+              }
               evoQueueRef.current.unshift(item);
               deferDrain = true;
               return;
@@ -465,27 +518,68 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
             const checkpointSaved = await saveCustomPartnerTrainingProgress(batch.progress);
             if (!checkpointSaved) {
               void recordDiagnostic({ kind: "state", message: `تعذر حفظ تقدم تدريب الشريك ${item.id}` });
+              if (quickTrainingPartnerRef.current === item.id) {
+                quickTrainingPartnerRef.current = null;
+                setQuickTrainingState(null);
+              }
               evoQueueRoundRef.current = null;
               deferDrain = true;
               return;
             }
+            if (quickTrainingPartnerRef.current === item.id) {
+              const completedSteps = Math.min(batch.progress.step, totalSteps);
+              setQuickTrainingState({
+                partnerId: item.id,
+                completedSteps,
+                totalSteps,
+                percent: totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0,
+              });
+            }
             if (!batch.completed || !batch.outcome) {
+              if (!isAppForeground() || !isEvolutionIdlePhase(stateRef.current)) {
+                if (quickTrainingPartnerRef.current === item.id) {
+                  quickTrainingPartnerRef.current = null;
+                  setQuickTrainingState(null);
+                }
+              }
               evoQueueRef.current.unshift(item);
               return;
             }
             const savedPartner = await saveCustomPartnersChecked(partners.map((entry) => entry.id === item.id ? batch.outcome!.partner : entry));
             if (!savedPartner) {
+              if (quickTrainingPartnerRef.current === item.id) {
+                quickTrainingPartnerRef.current = null;
+                setQuickTrainingState(null);
+              }
               evoQueueRoundRef.current = null;
               deferDrain = true;
               return;
             }
             await clearCustomPartnerTrainingProgress();
             registerCustomPersona(batch.outcome.partner);
+            if (quickTrainingPartnerRef.current === item.id) {
+              quickTrainingPartnerRef.current = null;
+              setQuickTrainingState(null);
+            }
+            setEvolutionRevision((rev) => rev + 1);
+            void (async () => {
+              const user = await getUserInfo().catch(() => null);
+              if (!user) return;
+              const sessionToken = await getSessionToken().catch(() => null);
+              if (!sessionToken && Platform.OS !== "web") return;
+              await pushPartnerToCloud(
+                { sessionToken, allowCookieAuth: Platform.OS === "web", transport: getSyncTransport() },
+                batch.outcome!.partner,
+              ).catch(() => undefined);
+            })();
             const ms = Date.now() - started;
             if (evoTimingsRef.current?.round === st.round) {
               evoTimingsRef.current.timings.push({ name: `تدريب:${item.id}`, ms });
             }
             void recordDiagnostic({ kind: "state", message: `تدريب الشريك المخصص ${item.id}: جيل ${batch.outcome.partner.generation}${batch.outcome.adopted ? " (تحسن)" : " (ثبات)"}، ${ms}ms` });
+          } else if (quickTrainingPartnerRef.current === item.id) {
+            quickTrainingPartnerRef.current = null;
+            setQuickTrainingState(null);
           }
         } else {
           const shadow = await ensureEvoShadow(st.round, st.matchId);
@@ -509,6 +603,17 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           stored[item.id] = outcome.record;
           await saveEvolvedPersonas(stored);
           applyStoredGenomesToRegistry(stored);
+          setEvolutionRevision((rev) => rev + 1);
+          void (async () => {
+            const user = await getUserInfo().catch(() => null);
+            if (!user) return;
+            const sessionToken = await getSessionToken().catch(() => null);
+            if (!sessionToken && Platform.OS !== "web") return;
+            await pushEvolvedPersonasToCloud(
+              { sessionToken, allowCookieAuth: Platform.OS === "web", transport: getSyncTransport() },
+              stored,
+            ).catch(() => undefined);
+          })();
           const ms = Date.now() - started;
           if (evoTimingsRef.current?.round === st.round) {
             evoTimingsRef.current.timings.push({ name: `تطور:${item.id}`, ms });
@@ -523,8 +628,37 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         }
       }
     })();
-  }, [ensureEvoShadow, finishEvolutionTimings, settings.activePartnerId]);
+  }, [ensureEvoShadow, finishEvolutionTimings, getSyncTransport, settings.activePartnerId]);
   drainEvolutionQueueRef.current = drainEvolutionQueue;
+
+  const startQuickTrainPartner = useCallback(async (partnerId: string): Promise<QuickTrainResult> => {
+    const st = stateRef.current;
+    if (!isEvolutionIdlePhase(st)) return { started: false, reason: "in_match" };
+    if (pumpingRef.current) return { started: false, reason: "busy" };
+    const partners = await loadCustomPartners().catch(() => []);
+    const partner = partners.find((entry) => entry.id === partnerId);
+    if (!partner) return { started: false, reason: "not_found" };
+    await flushPlayStyleMemory();
+    const shadow = await ensureEvoShadow(st.round, st.matchId);
+    const progress = createCustomPartnerTrainingProgress(partner, {
+      hands: EVOLUTION_CONFIG.customPartnerHands,
+      mutations: EVOLUTION_CONFIG.customPartnerMutationsPerGeneration,
+      shadow: shadow ?? null,
+    });
+    const saved = await saveCustomPartnerTrainingProgress(progress);
+    if (!saved) return { started: false, reason: "busy" };
+    const totalSteps = progress.candidates.length * (progress.shadow ? 2 : 1) * progress.handsPerScenario;
+    const queueKey = `${st.matchId}:${st.round}:${st.phase}`;
+    quickTrainingPartnerRef.current = partnerId;
+    setQuickTrainingState({ partnerId, completedSteps: 0, totalSteps, percent: 0 });
+    evoQueueRoundRef.current = queueKey;
+    evoQueueRef.current = [
+      { kind: "customPartner", id: partnerId, hands: EVOLUTION_CONFIG.customPartnerHands, force: true },
+      ...evoQueueRef.current.filter((entry) => !(entry.kind === "customPartner" && entry.id === partnerId)),
+    ];
+    drainEvolutionQueueRef.current();
+    return { started: true, usedShadow: shadow !== null };
+  }, [ensureEvoShadow]);
 
   useEffect(() => {
     if (!hydrated || !isEvolutionIdlePhase(state)) return;
@@ -704,6 +838,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     clearPersonaGenomeOverrides();
     clearCustomPersonas();
     clearPendingPlayStyleDecisions();
+    clearAdaptiveReports();
+    learningSummaryRef.current = createPlayerLearningSummary("human-seat-0");
+    quickTrainingPartnerRef.current = null;
+    setQuickTrainingState(null);
     clearContractTimer();
     prevAudioStateRef.current = null;
     prevPendingTrumpRef.current = null;
@@ -736,7 +874,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     // ليراه اللاعب مظللًا على الشاشة — نفس القرار، بلا أي تغيير شبكي.
     if (isAiTrumpTurn) {
       const playerId = state.bidding.highestBidder as 1 | 2 | 3;
-      const suit = chooseAiTrump(state.players[playerId].hand, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId);
+      const suit = chooseAiTrump(state.players[playerId].hand, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
+        learningSummary: learningSummaryRef.current,
+      });
       setPendingTrump({ suit, playerId });
       const speedFactor = settings.animationSpeed === "هادئة" ? 1.24 : settings.animationSpeed === "سريعة" ? 0.74 : 1;
       const revealTimer = setTimeout(() => {
@@ -754,13 +894,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
           seat: playerId,
           highestBidder: state.bidding.highestBidder,
+          learningSummary: learningSummaryRef.current,
         });
         dispatch({ type: "BID", playerId, bid });
       }
       if (isAiPlayTurn) {
         const lastPlayer = state.trick.plays.length > 0 ? state.trick.plays.at(-1)!.playerId : state.trick.leaderId;
         const playerId = ((lastPlayer + (state.trick.plays.length > 0 ? 1 : 0)) % 4) as 1 | 2 | 3;
-        const card = chooseAiCard(state, playerId, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId);
+        const card = chooseAiCard(state, playerId, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
+          learningSummary: learningSummaryRef.current,
+        });
         dispatch({ type: "PLAY", playerId, cardId: card.id });
       }
     }, aiTurnDelayMs(isAiPlayTurn ? "play" : "bid", effectiveAiLevel, settings.animationSpeed));
@@ -773,6 +916,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       settings,
       activeCampaignStageId,
       lastCampaignOutcome,
+      quickTrainingState,
+      evolutionRevision,
+      startQuickTrainPartner,
       pendingTrump,
        startMatch: () => {
          if (!hydrated) return;
@@ -880,7 +1026,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
        playLevelUp: sounds.playLevelUp,
 
     }),
-    [activeCampaignStage, activeCampaignStageId, clearContractTimer, feedback, hydrated, lastCampaignOutcome, pendingTrump, resetLocalData, settings, sounds, state],
+    [activeCampaignStage, activeCampaignStageId, clearContractTimer, evolutionRevision, feedback, hydrated, lastCampaignOutcome, pendingTrump, quickTrainingState, resetLocalData, settings, sounds, startQuickTrainPartner, state],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;

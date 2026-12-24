@@ -9,6 +9,33 @@ import * as db from "./db";
 import { z } from "zod";
 
 export const MAX_PARTNER_GENOME_BYTES = 4096;
+export const MAX_EVOLVED_PERSONAS_BYTES = 16_384;
+
+const EvolvedPersonaIdSchema = z.enum([
+  "layaan",
+  "walid",
+  "jihad",
+  "rania",
+  "abdulsalam",
+  "hassan",
+  "humam",
+]);
+
+const EvolvedPersonaRecordSchema = z.object({
+  genome: PersonaGenomeSchema,
+  generation: z.number().int().min(0).max(1_000_000),
+  lastFitness: z.number().finite().min(0).max(1),
+  stagnantGenerations: z.number().int().min(0).max(1_000_000),
+  stabilizedAtGeneration: z.number().int().min(0).max(1_000_000).nullable(),
+  updatedAt: z.number().finite().min(0),
+  lastNote: z.string().max(120).nullable().optional(),
+  lastShadowGenome: PersonaGenomeSchema.nullable().optional(),
+});
+
+export const EvolvedPersonasMapSchema = z.partialRecord(
+  EvolvedPersonaIdSchema,
+  EvolvedPersonaRecordSchema,
+);
 
 export const appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
@@ -57,6 +84,27 @@ export const appRouter = router({
         const data = JSON.stringify(validated.data);
         await db.upsertPlayerProgress({ userId: ctx.user.id, data, totalXp });
         return { ok: true, totalXp } as const;
+      }),
+    getEvolvedPersonas: protectedProcedure.query(({ ctx }) => db.getEvolvedPersonas(ctx.user.id)),
+    saveEvolvedPersonas: protectedProcedure
+      .input(z.object({ data: z.string().min(2).max(MAX_EVOLVED_PERSONAS_BYTES) }))
+      .mutation(async ({ ctx, input }) => {
+        if (Buffer.byteLength(input.data, "utf8") > MAX_EVOLVED_PERSONAS_BYTES) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Evolved personas payload exceeds maximum size" });
+        }
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(input.data);
+        } catch {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid evolved personas JSON" });
+        }
+        const validated = EvolvedPersonasMapSchema.safeParse(parsed);
+        if (!validated.success) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid evolved personas payload" });
+        }
+        const data = JSON.stringify(validated.data);
+        await db.upsertEvolvedPersonas({ userId: ctx.user.id, data });
+        return { ok: true } as const;
       }),
     getLeaderboard: publicProcedure
       .input(z.object({ limit: z.number().int().min(1).max(50).optional() }).optional())

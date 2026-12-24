@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   KeyboardAvoidingView,
@@ -14,6 +14,7 @@ import {
 } from "react-native";
 
 import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
+import { useGame } from "@/lib/tarneeb/game-context";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -36,14 +37,50 @@ interface PartnerEditorState {
 }
 
 export function AccountManagementSection({ controller }: { controller: AccountController }) {
-  const { snapshot, pendingAction, setActivePartner } = controller;
+  const { snapshot, pendingAction, setActivePartner, setNotice, refresh } = controller;
+  const { state: gameState, quickTrainingState, evolutionRevision, startQuickTrainPartner } = useGame();
   const [editor, setEditor] = useState<PartnerEditorState | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [startingTrainId, setStartingTrainId] = useState<string | null>(null);
+  const lastRevisionRef = useRef(evolutionRevision);
+  useEffect(() => {
+    if (evolutionRevision > lastRevisionRef.current) {
+      lastRevisionRef.current = evolutionRevision;
+      void refresh();
+    }
+  }, [evolutionRevision, refresh]);
   const partners = useMemo(() => [...snapshot.partners].sort((left, right) => {
     if (left.id === snapshot.activePartnerId) return -1;
     if (right.id === snapshot.activePartnerId) return 1;
     return right.updatedAt - left.updatedAt;
   }), [snapshot.activePartnerId, snapshot.partners]);
+
+  const handleQuickTrain = async (partner: CustomPartnerData) => {
+    if (startingTrainId || quickTrainingState) return;
+    if (gameState.phase !== "home" && gameState.phase !== "roundResult") {
+      setNotice("أكمل الجولة الحالية أو عد للرئيسية لبدء التدريب السريع.");
+      return;
+    }
+    setStartingTrainId(partner.id);
+    try {
+      const result = await startQuickTrainPartner(partner.id);
+      if (result.started) {
+        setNotice(
+          result.usedShadow
+            ? `بدأت جلسة التدريب السريع لـ ${partner.name} على أسلوبك في الخلفية…`
+            : `بدأت جلسة التدريب السريع العامة لـ ${partner.name} في الخلفية…`,
+        );
+      } else if (result.reason === "in_match") {
+        setNotice("أكمل الجولة الحالية أو عد للرئيسية لبدء التدريب السريع.");
+      } else if (result.reason === "busy") {
+        setNotice("توجد عملية تدريب جارية حاليًا، انتظر قليلًا ثم حاول مجددًا.");
+      } else {
+        setNotice("تعذر العثور على بيانات الشريك لبدء التدريب.");
+      }
+    } finally {
+      setStartingTrainId(null);
+    }
+  };
 
   const openCreate = () => setEditor({
     mode: "create",
@@ -82,6 +119,11 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
       ) : partners.map((partner) => {
         const active = partner.id === snapshot.activePartnerId;
         const deleting = deleteId === partner.id;
+        const isTrainingThis = quickTrainingState?.partnerId === partner.id;
+        const trainBusy = Boolean(quickTrainingState) || startingTrainId !== null;
+        const fitnessPercent = typeof partner.lastFitness === "number" && Number.isFinite(partner.lastFitness)
+          ? Math.min(100, Math.max(0, Math.round(partner.lastFitness * 100)))
+          : null;
         return (
           <View key={partner.id} style={[styles.partnerRow, active && styles.partnerRowActive]}>
             <View style={styles.partnerHeaderRow}>
@@ -97,10 +139,29 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                 </View>
                 <Text style={styles.partnerMeta}>
                   {partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId].tendency : "دعم"} · الجيل {partner.generation}
+                  {fitnessPercent !== null ? ` · اللياقة ${fitnessPercent}%` : ""}
                   {partner.lastTrainedAt ? " · تدرّب على أسلوبك" : " · بانتظار أول تدريب"}
                 </Text>
+                {partner.lastNote ? (
+                  <Text style={styles.partnerNote} numberOfLines={2}>{partner.lastNote}</Text>
+                ) : null}
               </View>
             </View>
+            {isTrainingThis && quickTrainingState ? (
+              <View style={styles.quickTrainProgressWrap} accessibilityLiveRegion="polite">
+                <View style={styles.quickTrainTrack}>
+                  <View
+                    style={[
+                      styles.quickTrainFill,
+                      { width: `${Math.min(100, Math.max(0, quickTrainingState.percent))}%` },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.quickTrainProgressText}>
+                  جارٍ التدريب السريع… {quickTrainingState.percent}% ({quickTrainingState.completedSteps}/{quickTrainingState.totalSteps})
+                </Text>
+              </View>
+            ) : null}
             <View style={styles.partnerActions}>
               <TouchableOpacity
                 accessibilityRole="button"
@@ -110,6 +171,16 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                 style={[styles.compactButton, active && styles.compactButtonActive]}
               >
                 <Text style={[styles.compactButtonText, active && styles.compactButtonTextActive]}>{active ? "إيقاف" : "تفعيل"}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`تدريب سريع لـ ${partner.name}`}
+                accessibilityState={{ busy: isTrainingThis || startingTrainId === partner.id, disabled: trainBusy }}
+                disabled={trainBusy}
+                onPress={() => void handleQuickTrain(partner)}
+                style={[styles.compactButton, styles.quickTrainButton, trainBusy && styles.disabledButton]}
+              >
+                <Text style={styles.quickTrainButtonText}>{isTrainingThis ? "يتدرّب…" : "تدريب سريع"}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
@@ -298,11 +369,18 @@ const styles = StyleSheet.create({
   activePill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: APP_COLORS.gold },
   activePillText: { color: APP_COLORS.night, fontSize: 10, fontWeight: "900", writingDirection: "rtl" },
   partnerMeta: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 17, marginTop: 3, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  partnerActions: { flexDirection: arabicRow(), gap: 8 },
-  compactButton: { flex: 1, minHeight: 40, borderRadius: 11, paddingHorizontal: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)" },
+  partnerNote: { color: APP_COLORS.goldPale, fontSize: 11, lineHeight: 16, marginTop: 3, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  quickTrainProgressWrap: { gap: 5, paddingTop: 2 },
+  quickTrainTrack: { flexDirection: arabicRow(), height: 6, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.12)", overflow: "hidden" },
+  quickTrainFill: { height: "100%", borderRadius: 999, backgroundColor: APP_COLORS.gold },
+  quickTrainProgressText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  partnerActions: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
+  compactButton: { flexGrow: 1, minWidth: 68, minHeight: 40, borderRadius: 11, paddingHorizontal: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)" },
   compactButtonActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
   compactButtonText: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
   compactButtonTextActive: { color: APP_COLORS.night, fontWeight: "900" },
+  quickTrainButton: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: "rgba(227,179,65,0.58)" },
+  quickTrainButtonText: { color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "900", writingDirection: "rtl" },
   deleteButton: { backgroundColor: "rgba(245,152,146,0.14)", borderColor: "rgba(245,152,146,0.48)" },
   deleteButtonText: { color: APP_COLORS.dangerSoft, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
   confirmRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, padding: 10, borderRadius: 12, backgroundColor: "rgba(245,152,146,0.12)", borderWidth: 1, borderColor: "rgba(245,152,146,0.35)" },

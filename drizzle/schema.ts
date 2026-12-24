@@ -74,3 +74,15 @@ export const playerProgress = mysqlTable("player_progress", {
 
 export type PlayerProgress = typeof playerProgress.$inferSelect;
 export type InsertPlayerProgress = typeof playerProgress.$inferInsert;
+
+/**
+ * خريطة الشخصيات السبع المتطورة (EvolvedPersonaMap كـ JSON) — صف واحد لكل مستخدم.
+ */
+export const evolvedPersonas = mysqlTable("evolved_personas", {
+  userId: int("userId").notNull().primaryKey(),
+  data: text("data").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type EvolvedPersonasRow = typeof evolvedPersonas.$inferSelect;
+export type InsertEvolvedPersonasRow = typeof evolvedPersonas.$inferInsert;
