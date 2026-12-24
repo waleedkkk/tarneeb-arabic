@@ -40,12 +40,12 @@ function jpegDimensions(relative: string): { width: number; height: number } {
 }
 
 describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
-  it("شعار الرئيسية ≤440px (ضعف العرض المعروض 220) وحجمه ≤230KB", () => {
+  it("شعار الرئيسية ≤440px (ضعف العرض المعروض 220) وحجمه ≤120KB", () => {
     const file = "assets/images/tarneeb-home-logo.png";
     const { width, height } = pngDimensions(file);
     expect(width).toBeLessThanOrEqual(440);
     expect(height).toBeLessThanOrEqual(440);
-    expect(statSync(join(process.cwd(), file)).size).toBeLessThanOrEqual(230 * 1024);
+    expect(statSync(join(process.cwd(), file)).size).toBeLessThanOrEqual(120 * 1024);
   });
 
   it("الأيقونة تبقى 1024 (شرط المتاجر) وحجمها ≤1.10MB", () => {
@@ -85,8 +85,17 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
     expect(total).toBeLessThanOrEqual(50 * 1024);
   });
 
-  it("ظهور البطاقات الفنية ≤140×204px وكل منها ≤22KB والمجموع ≤90KB", () => {
-    const names = ["back-emerald.jpg", "back-arabesque.jpg", "back-sadu.jpg", "back-palace.jpg"];
+  it("ظهور البطاقات الفنية الثمانية ≤140×204px وكل منها ≤22KB والمجموع ≤160KB", () => {
+    const names = [
+      "back-emerald.jpg",
+      "back-arabesque.jpg",
+      "back-sadu.jpg",
+      "back-palace.jpg",
+      "back-walnut.jpg",
+      "back-navy.jpg",
+      "back-majesty.jpg",
+      "back-royal.jpg",
+    ];
     let total = 0;
     for (const name of names) {
       const file = join("assets/images/cards", name);
@@ -97,7 +106,22 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
       expect(size, name).toBeLessThanOrEqual(22 * 1024);
       total += size;
     }
-    expect(total).toBeLessThanOrEqual(90 * 1024);
+    expect(total).toBeLessThanOrEqual(160 * 1024);
+  });
+
+  it("إطارات الصورة الرمزية الأربعة ≤160×160px وكل منها ≤18KB والمجموع ≤72KB", () => {
+    const names = ["frame-bronze.png", "frame-silver.png", "frame-gold.png", "frame-diamond.png"];
+    let total = 0;
+    for (const name of names) {
+      const file = join("assets/images/frames", name);
+      const { width, height } = pngDimensions(file);
+      expect(width, name).toBeLessThanOrEqual(160);
+      expect(height, name).toBeLessThanOrEqual(160);
+      const size = statSync(join(process.cwd(), file)).size;
+      expect(size, name).toBeLessThanOrEqual(18 * 1024);
+      total += size;
+    }
+    expect(total).toBeLessThanOrEqual(72 * 1024);
   });
 
   it("نسيج الطاولة ≤256×256px وحجمه ≤45KB والعلامة المائية ≤256×256px وحجمها ≤35KB", () => {
