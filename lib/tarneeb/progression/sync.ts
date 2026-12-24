@@ -4,19 +4,19 @@
  */
 import type { ProgressionState } from "./state";
 
-export interface DebouncedProgressPusher {
-  schedule: (state: ProgressionState) => void;
+export interface DebouncedPusher<T> {
+  schedule: (state: T) => void;
   cancel: () => void;
   flushNow: () => Promise<void>;
 }
 
-export function createDebouncedProgressPusher(options: {
+export function createDebouncedPusher<T>(options: {
   delayMs?: number;
-  push: (state: ProgressionState) => Promise<unknown>;
-}): DebouncedProgressPusher {
+  push: (state: T) => Promise<unknown>;
+}): DebouncedPusher<T> {
   const delayMs = options.delayMs ?? 2000;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let latest: ProgressionState | null = null;
+  let latest: T | null = null;
 
   const clearTimer = () => {
     if (timer !== null) {
@@ -29,7 +29,7 @@ export function createDebouncedProgressPusher(options: {
     clearTimer();
     const state = latest;
     latest = null;
-    if (!state) return;
+    if (state === null) return;
     try {
       await options.push(state);
     } catch {
@@ -37,7 +37,7 @@ export function createDebouncedProgressPusher(options: {
     }
   };
 
-  const schedule = (state: ProgressionState) => {
+  const schedule = (state: T) => {
     latest = state;
     clearTimer();
     timer = setTimeout(() => {
@@ -52,3 +52,13 @@ export function createDebouncedProgressPusher(options: {
 
   return { schedule, cancel, flushNow };
 }
+
+export type DebouncedProgressPusher = DebouncedPusher<ProgressionState>;
+
+export function createDebouncedProgressPusher(options: {
+  delayMs?: number;
+  push: (state: ProgressionState) => Promise<unknown>;
+}): DebouncedProgressPusher {
+  return createDebouncedPusher<ProgressionState>(options);
+}
+

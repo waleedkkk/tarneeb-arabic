@@ -159,3 +159,90 @@ export function getPuzzleSummary(state: PuzzleState, dayKey: string): {
     bestStreak: state.bestStreak,
   };
 }
+
+/**
+ * دمج رتيب لحالة الألغاز: اتحاد الألغاز المحلولة والأيام المكافأة، وأحدث يوم لسلسلة
+ * الأيام والمحاولات، وأعلى أفضل سلسلة وإجمالي حلول.
+ */
+export function mergePuzzleState(local: PuzzleState, remote: PuzzleState): PuzzleState {
+  const solvedIds = Array.from(new Set([...remote.solvedIds, ...local.solvedIds]));
+  const dailyRewardedDays = Array.from(
+    new Set([...remote.dailyRewardedDays, ...local.dailyRewardedDays]),
+  )
+    .sort((a, b) => a.localeCompare(b))
+    .slice(-MAX_REWARDED_DAYS);
+
+  let lastSolvedDay: string | null = null;
+  let streak = 0;
+  if (local.lastSolvedDay !== null && remote.lastSolvedDay !== null) {
+    const diff = daysBetween(local.lastSolvedDay, remote.lastSolvedDay);
+    if (diff > 0) {
+      lastSolvedDay = remote.lastSolvedDay;
+      streak = remote.streak;
+    } else if (diff < 0) {
+      lastSolvedDay = local.lastSolvedDay;
+      streak = local.streak;
+    } else {
+      lastSolvedDay = local.lastSolvedDay;
+      streak = Math.max(local.streak, remote.streak);
+    }
+  } else if (remote.lastSolvedDay !== null) {
+    lastSolvedDay = remote.lastSolvedDay;
+    streak = remote.streak;
+  } else if (local.lastSolvedDay !== null) {
+    lastSolvedDay = local.lastSolvedDay;
+    streak = local.streak;
+  } else {
+    lastSolvedDay = null;
+    streak = Math.max(local.streak, remote.streak);
+  }
+
+  const bestStreak = Math.max(local.bestStreak, remote.bestStreak, streak);
+
+  let dailyAttemptDay: string | null = null;
+  let dailyWrongAttempts = 0;
+  if (local.dailyAttemptDay !== null && remote.dailyAttemptDay !== null) {
+    const diff = daysBetween(local.dailyAttemptDay, remote.dailyAttemptDay);
+    if (diff > 0) {
+      dailyAttemptDay = remote.dailyAttemptDay;
+      dailyWrongAttempts = remote.dailyWrongAttempts;
+    } else if (diff < 0) {
+      dailyAttemptDay = local.dailyAttemptDay;
+      dailyWrongAttempts = local.dailyWrongAttempts;
+    } else {
+      dailyAttemptDay = local.dailyAttemptDay;
+      dailyWrongAttempts = Math.max(local.dailyWrongAttempts, remote.dailyWrongAttempts);
+    }
+  } else if (remote.dailyAttemptDay !== null) {
+    dailyAttemptDay = remote.dailyAttemptDay;
+    dailyWrongAttempts = remote.dailyWrongAttempts;
+  } else if (local.dailyAttemptDay !== null) {
+    dailyAttemptDay = local.dailyAttemptDay;
+    dailyWrongAttempts = local.dailyWrongAttempts;
+  }
+
+  const totalSolvedCount = Math.max(solvedIds.length, local.totalSolvedCount, remote.totalSolvedCount);
+
+  return {
+    schemaVersion: 1,
+    streak,
+    bestStreak,
+    lastSolvedDay,
+    solvedIds,
+    dailyRewardedDays,
+    dailyAttemptDay,
+    dailyWrongAttempts,
+    totalSolvedCount,
+  };
+}
+
+export function hasMeaningfulPuzzleProgress(state: PuzzleState): boolean {
+  return (
+    state.solvedIds.length > 0 ||
+    state.dailyRewardedDays.length > 0 ||
+    state.totalSolvedCount > 0 ||
+    state.lastSolvedDay !== null ||
+    state.dailyAttemptDay !== null
+  );
+}
+

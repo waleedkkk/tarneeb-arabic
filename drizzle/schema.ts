@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { int, mediumtext, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
@@ -38,6 +38,7 @@ export const playerProfiles = mysqlTable("player_profiles", {
   userId: int("userId").notNull().primaryKey(),
   name: varchar("name", { length: 30 }).notNull(),
   avatarKey: varchar("avatarKey", { length: 64 }).notNull(),
+  titleKey: varchar("titleKey", { length: 24 }),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
@@ -86,3 +87,43 @@ export const evolvedPersonas = mysqlTable("evolved_personas", {
 
 export type EvolvedPersonasRow = typeof evolvedPersonas.$inferSelect;
 export type InsertEvolvedPersonasRow = typeof evolvedPersonas.$inferInsert;
+
+/**
+ * تقدّم رحلة المجلس (CampaignState كـ JSON) — صف واحد لكل مستخدم.
+ */
+export const playerCampaign = mysqlTable("player_campaign", {
+  userId: int("userId").notNull().primaryKey(),
+  data: text("data").notNull(),
+  totalStars: int("totalStars").default(0).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PlayerCampaign = typeof playerCampaign.$inferSelect;
+export type InsertPlayerCampaign = typeof playerCampaign.$inferInsert;
+
+/**
+ * تقدّم ألغاز اليوم والأرشيف (PuzzleState كـ JSON) — صف واحد لكل مستخدم.
+ */
+export const playerPuzzles = mysqlTable("player_puzzles", {
+  userId: int("userId").notNull().primaryKey(),
+  data: text("data").notNull(),
+  solvedCount: int("solvedCount").default(0).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PlayerPuzzles = typeof playerPuzzles.$inferSelect;
+export type InsertPlayerPuzzles = typeof playerPuzzles.$inferInsert;
+
+/**
+ * سجل نتائج الجولات لإعادة حساب الأوسمة ونبض المسيرة والألقاب (RoundRecord[] كـ JSON).
+ */
+export const playerRoundStats = mysqlTable("player_round_stats", {
+  userId: int("userId").notNull().primaryKey(),
+  data: mediumtext("data").notNull(),
+  totalRounds: int("totalRounds").default(0).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PlayerRoundStats = typeof playerRoundStats.$inferSelect;
+export type InsertPlayerRoundStats = typeof playerRoundStats.$inferInsert;
+

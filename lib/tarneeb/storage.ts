@@ -219,6 +219,15 @@ export async function appendRoundRecord(record: RoundRecord): Promise<void> {
   }
 }
 
+/** يحفظ سجل الجولات المدمج محليًا مع الاحتفاظ بأحدث مئة جولة فقط. */
+export async function saveStoredStats(records: RoundRecord[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STATS_KEY, JSON.stringify(records.slice(0, 100)));
+  } catch {
+    // تعذر الحفظ المحلي لا يوقف اللعب.
+  }
+}
+
 export async function clearStoredStats(): Promise<void> {
   try {
     await AsyncStorage.removeItem(STATS_KEY);

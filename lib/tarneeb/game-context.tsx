@@ -3,7 +3,7 @@ import { AppState, InteractionManager, Platform } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { getSessionToken, getUserInfo } from "@/lib/_core/auth";
 import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
-import { createSyncTransport, pushEvolvedPersonasToCloud, pushPartnerToCloud } from "./account-sync";
+import { createSyncTransport, pushEvolvedPersonasToCloud, pushPartnerToCloud, pushRoundStatsToCloud } from "./account-sync";
 import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
@@ -356,6 +356,18 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       try {
         const started = Date.now();
         await appendRoundRecord(record);
+        void (async () => {
+          const user = await getUserInfo().catch(() => null);
+          if (!user) return;
+          const sessionToken = await getSessionToken().catch(() => null);
+          if (!sessionToken && Platform.OS !== "web") return;
+          const latestRecords = await loadStoredStats().catch(() => []);
+          if (latestRecords.length === 0) return;
+          await pushRoundStatsToCloud(
+            { sessionToken, allowCookieAuth: Platform.OS === "web", transport: getSyncTransport() },
+            latestRecords,
+          ).catch(() => undefined);
+        })();
         evoTimingsRef.current = { round: state.round, timings: [{ name: "حفظ السجل", ms: Date.now() - started }] };
         void recordDiagnostic({ kind: "state", message: `حفظ سجل الجولة ${state.round}: ${Date.now() - started}ms` });
       } catch {
@@ -367,7 +379,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       }
       drainEvolutionQueueRef.current();
     })();
-  }, [activeCampaignStage, effectiveAiLevel, hydrated, recordMatch, recordRound, recordStageMatch, settings.activePartnerId, state]);
+  }, [activeCampaignStage, effectiveAiLevel, getSyncTransport, hydrated, recordMatch, recordRound, recordStageMatch, settings.activePartnerId, state]);
 
   const ensureEvoShadow = useCallback(async (round: number, matchId: string): Promise<PersonaGenome | null> => {
     const key = `${matchId}:${round}`;

@@ -2,10 +2,27 @@ import { createTRPCProxyClient, httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 
 import type { AppRouter } from "@/server/routers";
+import {
+  hasMeaningfulCampaignProgress,
+  mergeCampaignState,
+  type CampaignState,
+} from "./campaign/state";
 import { AVAILABLE_AI_PERSONA_IDS } from "./personas";
+import {
+  hasMeaningfulPuzzleProgress,
+  mergePuzzleState,
+} from "./puzzles/state";
+import type { PuzzleState } from "./puzzles/types";
 import type { CustomPartnerData, EvolvedPersonaMap, PlayerProfileData } from "./storage";
 import { mergeProgression, type ProgressionState } from "./progression/state";
 import { normalizeProgression } from "./progression/storage";
+import {
+  mergeRoundRecords,
+  parseCampaignJson,
+  parsePuzzleJson,
+  parseRoundStatsJson,
+} from "./sync-schemas";
+import type { RoundRecord } from "./types";
 
 /**
  * مزامنة الحساب (بروفايل + شركاء مخصصون + التقدّم) مع السيرفر.
@@ -22,14 +39,20 @@ import { normalizeProgression } from "./progression/storage";
 export interface SyncTransport {
   logout: () => Promise<unknown>;
   deletePartner: (id: string) => Promise<unknown>;
-  getProfile: () => Promise<{ name: string; avatarKey: string; updatedAt: number | Date } | null | undefined>;
+  getProfile: () => Promise<{ name: string; avatarKey: string; titleKey?: string | null; updatedAt: number | Date } | null | undefined>;
   listPartners: () => Promise<Array<{ id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number; createdAt: number | Date; updatedAt: number | Date }>>;
-  saveProfile: (input: { name: string; avatarKey: string }) => Promise<unknown>;
+  saveProfile: (input: { name: string; avatarKey: string; titleKey?: string | null }) => Promise<unknown>;
   savePartner: (input: { id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number }) => Promise<unknown>;
   getProgress?: () => Promise<{ data: string; totalXp: number; updatedAt: number | Date } | null | undefined>;
   saveProgress?: (input: { data: string }) => Promise<unknown>;
   getEvolvedPersonas?: () => Promise<{ data: string; updatedAt: number | Date } | null | undefined>;
   saveEvolvedPersonas?: (input: { data: string }) => Promise<unknown>;
+  getCampaign?: () => Promise<{ data: string; totalStars: number; updatedAt: number | Date } | null | undefined>;
+  saveCampaign?: (input: { data: string }) => Promise<unknown>;
+  getPuzzles?: () => Promise<{ data: string; solvedCount: number; updatedAt: number | Date } | null | undefined>;
+  savePuzzles?: (input: { data: string }) => Promise<unknown>;
+  getRoundStats?: () => Promise<{ data: string; totalRounds: number; updatedAt: number | Date } | null | undefined>;
+  saveRoundStats?: (input: { data: string }) => Promise<unknown>;
 }
 
 export function createSyncTransport(options: { apiBaseUrl: string; getToken: () => Promise<string | null>; webCookieAuth?: boolean }): SyncTransport {
@@ -65,6 +88,12 @@ export function createSyncTransport(options: { apiBaseUrl: string; getToken: () 
     saveProgress: (input) => proxy().tarneeb.saveProgress.mutate(input),
     getEvolvedPersonas: () => proxy().tarneeb.getEvolvedPersonas.query(),
     saveEvolvedPersonas: (input) => proxy().tarneeb.saveEvolvedPersonas.mutate(input),
+    getCampaign: () => proxy().tarneeb.getCampaign.query(),
+    saveCampaign: (input) => proxy().tarneeb.saveCampaign.mutate(input),
+    getPuzzles: () => proxy().tarneeb.getPuzzles.query(),
+    savePuzzles: (input) => proxy().tarneeb.savePuzzles.mutate(input),
+    getRoundStats: () => proxy().tarneeb.getRoundStats.query(),
+    saveRoundStats: (input) => proxy().tarneeb.saveRoundStats.mutate(input),
   };
 }
 
@@ -110,12 +139,17 @@ export interface ProfileMerge {
 /** دمج الأحدث-يفوز: الأحدث زمنيًا ينتصر، والتساوي يُبقي المحلي بلا حركة. */
 export function mergeProfile(
   local: PlayerProfileData | null,
-  remote: { name: string; avatarKey: string; updatedAt: number | Date } | null | undefined,
+  remote: { name: string; avatarKey: string; titleKey?: string | null; updatedAt: number | Date } | null | undefined,
 ): ProfileMerge {
   if (!local && !remote) return { profile: null, saveLocal: false, upload: false };
   if (!local && remote) {
     return {
-      profile: { name: remote.name, avatarKey: remote.avatarKey, updatedAt: toMs(remote.updatedAt) },
+      profile: {
+        name: remote.name,
+        avatarKey: remote.avatarKey,
+        ...(remote.titleKey ? { titleKey: remote.titleKey } : {}),
+        updatedAt: toMs(remote.updatedAt),
+      },
       saveLocal: true,
       upload: false,
     };
@@ -123,11 +157,12 @@ export function mergeProfile(
   if (local && !remote) return { profile: local, saveLocal: false, upload: true };
   const remoteMs = toMs(remote!.updatedAt);
   if (remoteMs > local!.updatedAt) {
+    const titleKey = remote!.titleKey ?? local!.titleKey;
     return {
       profile: {
         name: remote!.name,
         avatarKey: remote!.avatarKey,
-        ...(local!.titleKey ? { titleKey: local!.titleKey } : {}),
+        ...(titleKey ? { titleKey } : {}),
         ...(local!.avatarUri ? { avatarUri: local!.avatarUri } : {}),
         updatedAt: remoteMs,
       },
@@ -216,7 +251,11 @@ export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean
     if (profileMerge.upload && profileMerge.profile) {
       const guarded = sanitizeAvatarKeyForSync(profileMerge.profile.avatarKey);
       await deps.transport
-        .saveProfile({ name: profileMerge.profile.name, avatarKey: guarded.avatarKey })
+        .saveProfile({
+          name: profileMerge.profile.name,
+          avatarKey: guarded.avatarKey,
+          ...(profileMerge.profile.titleKey ? { titleKey: profileMerge.profile.titleKey } : {}),
+        })
         .catch(() => undefined);
     }
     const partnersMerge = mergePartners(localPartners, remotePartners);
@@ -257,7 +296,11 @@ export async function pushProfileToCloud(
     });
   }
   try {
-    await deps.transport.saveProfile({ name: profile.name, avatarKey: guarded.avatarKey });
+    await deps.transport.saveProfile({
+      name: profile.name,
+      avatarKey: guarded.avatarKey,
+      ...(profile.titleKey ? { titleKey: profile.titleKey } : {}),
+    });
     return { uploaded: true, substituted: guarded.substituted };
   } catch {
     // فشل الشبكة لا يوقف اللعب.
@@ -508,3 +551,182 @@ export async function pushEvolvedPersonasToCloud(
     return { uploaded: false };
   }
 }
+
+export interface CampaignSyncDeps {
+  sessionToken: string | null;
+  allowCookieAuth?: boolean;
+  transport: Pick<SyncTransport, "getCampaign" | "saveCampaign">;
+  loadCampaign: () => Promise<CampaignState | null>;
+  saveCampaign?: (state: CampaignState) => Promise<void>;
+  applyMerged?: (remote: CampaignState) => Promise<CampaignState>;
+}
+
+export async function pullCampaignFromCloud(
+  deps: CampaignSyncDeps,
+): Promise<{ pulled: boolean; state: CampaignState | null; changed: boolean }> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth) || !deps.transport.getCampaign) {
+    return { pulled: false, state: null, changed: false };
+  }
+  try {
+    const [localState, remoteRow] = await Promise.all([
+      deps.loadCampaign(),
+      deps.transport.getCampaign(),
+    ]);
+    const remoteState =
+      remoteRow && typeof remoteRow.data === "string" ? parseCampaignJson(remoteRow.data) : null;
+    if (remoteState) {
+      let merged: CampaignState;
+      if (deps.applyMerged) {
+        merged = await deps.applyMerged(remoteState);
+      } else {
+        merged = localState ? mergeCampaignState(localState, remoteState) : remoteState;
+        if (deps.saveCampaign) await deps.saveCampaign(merged);
+      }
+      const changed = !localState || JSON.stringify(merged) !== JSON.stringify(localState);
+      if (deps.transport.saveCampaign && JSON.stringify(merged) !== JSON.stringify(remoteState)) {
+        await deps.transport.saveCampaign({ data: JSON.stringify(merged) }).catch(() => undefined);
+      }
+      return { pulled: true, state: merged, changed };
+    }
+    if (localState && hasMeaningfulCampaignProgress(localState) && deps.transport.saveCampaign) {
+      await deps.transport.saveCampaign({ data: JSON.stringify(localState) }).catch(() => undefined);
+    }
+    return { pulled: true, state: localState, changed: false };
+  } catch {
+    return { pulled: false, state: null, changed: false };
+  }
+}
+
+export async function pushCampaignToCloud(
+  deps: Pick<CampaignSyncDeps, "sessionToken" | "allowCookieAuth" | "transport">,
+  state: CampaignState,
+): Promise<{ uploaded: boolean }> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth) || !deps.transport.saveCampaign) {
+    return { uploaded: false };
+  }
+  try {
+    await deps.transport.saveCampaign({ data: JSON.stringify(state) });
+    return { uploaded: true };
+  } catch {
+    return { uploaded: false };
+  }
+}
+
+export interface PuzzlesSyncDeps {
+  sessionToken: string | null;
+  allowCookieAuth?: boolean;
+  transport: Pick<SyncTransport, "getPuzzles" | "savePuzzles">;
+  loadPuzzles: () => Promise<PuzzleState | null>;
+  savePuzzles?: (state: PuzzleState) => Promise<void>;
+  applyMerged?: (remote: PuzzleState) => Promise<PuzzleState>;
+}
+
+export async function pullPuzzlesFromCloud(
+  deps: PuzzlesSyncDeps,
+): Promise<{ pulled: boolean; state: PuzzleState | null; changed: boolean }> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth) || !deps.transport.getPuzzles) {
+    return { pulled: false, state: null, changed: false };
+  }
+  try {
+    const [localState, remoteRow] = await Promise.all([
+      deps.loadPuzzles(),
+      deps.transport.getPuzzles(),
+    ]);
+    const remoteState =
+      remoteRow && typeof remoteRow.data === "string" ? parsePuzzleJson(remoteRow.data) : null;
+    if (remoteState) {
+      let merged: PuzzleState;
+      if (deps.applyMerged) {
+        merged = await deps.applyMerged(remoteState);
+      } else {
+        merged = localState ? mergePuzzleState(localState, remoteState) : remoteState;
+        if (deps.savePuzzles) await deps.savePuzzles(merged);
+      }
+      const changed = !localState || JSON.stringify(merged) !== JSON.stringify(localState);
+      if (deps.transport.savePuzzles && JSON.stringify(merged) !== JSON.stringify(remoteState)) {
+        await deps.transport.savePuzzles({ data: JSON.stringify(merged) }).catch(() => undefined);
+      }
+      return { pulled: true, state: merged, changed };
+    }
+    if (localState && hasMeaningfulPuzzleProgress(localState) && deps.transport.savePuzzles) {
+      await deps.transport.savePuzzles({ data: JSON.stringify(localState) }).catch(() => undefined);
+    }
+    return { pulled: true, state: localState, changed: false };
+  } catch {
+    return { pulled: false, state: null, changed: false };
+  }
+}
+
+export async function pushPuzzlesToCloud(
+  deps: Pick<PuzzlesSyncDeps, "sessionToken" | "allowCookieAuth" | "transport">,
+  state: PuzzleState,
+): Promise<{ uploaded: boolean }> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth) || !deps.transport.savePuzzles) {
+    return { uploaded: false };
+  }
+  try {
+    await deps.transport.savePuzzles({ data: JSON.stringify(state) });
+    return { uploaded: true };
+  } catch {
+    return { uploaded: false };
+  }
+}
+
+export interface RoundStatsSyncDeps {
+  sessionToken: string | null;
+  allowCookieAuth?: boolean;
+  transport: Pick<SyncTransport, "getRoundStats" | "saveRoundStats">;
+  loadStats: () => Promise<RoundRecord[]>;
+  saveStats: (records: RoundRecord[]) => Promise<void>;
+}
+
+export async function pullRoundStatsFromCloud(
+  deps: RoundStatsSyncDeps,
+): Promise<{ pulled: boolean; records: RoundRecord[]; changed: boolean }> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth) || !deps.transport.getRoundStats) {
+    return { pulled: false, records: [], changed: false };
+  }
+  try {
+    const [localRecords, remoteRow] = await Promise.all([
+      deps.loadStats(),
+      deps.transport.getRoundStats(),
+    ]);
+    const remoteRecords =
+      remoteRow && typeof remoteRow.data === "string" ? parseRoundStatsJson(remoteRow.data) : null;
+    if (remoteRecords) {
+      const merged = mergeRoundRecords(localRecords, remoteRecords);
+      const changed = JSON.stringify(merged) !== JSON.stringify(localRecords);
+      if (changed) await deps.saveStats(merged);
+      if (deps.transport.saveRoundStats && JSON.stringify(merged) !== JSON.stringify(remoteRecords)) {
+        await deps.transport.saveRoundStats({ data: JSON.stringify(merged) }).catch(() => undefined);
+      }
+      return { pulled: true, records: merged, changed };
+    }
+    if (localRecords.length > 0 && deps.transport.saveRoundStats) {
+      await deps.transport.saveRoundStats({ data: JSON.stringify(localRecords) }).catch(() => undefined);
+    }
+    return { pulled: true, records: localRecords, changed: false };
+  } catch {
+    return { pulled: false, records: [], changed: false };
+  }
+}
+
+export async function pushRoundStatsToCloud(
+  deps: Pick<RoundStatsSyncDeps, "sessionToken" | "allowCookieAuth" | "transport">,
+  records: RoundRecord[],
+): Promise<{ uploaded: boolean }> {
+  if (
+    !shouldSync(deps.sessionToken, deps.allowCookieAuth)
+    || !deps.transport.saveRoundStats
+    || records.length === 0
+  ) {
+    return { uploaded: false };
+  }
+  try {
+    await deps.transport.saveRoundStats({ data: JSON.stringify(records) });
+    return { uploaded: true };
+  } catch {
+    return { uploaded: false };
+  }
+}
+
