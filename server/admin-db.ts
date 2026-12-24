@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_GAME_ADMIN_CONFIG,
   gameAdminConfigSchema,
+  normalizeGameAdminConfig,
   type GameAdminConfig,
 } from "../shared/game-admin-config";
 import { ENV, isConfiguredOwnerOrAdmin } from "./_core/env";
@@ -129,7 +130,29 @@ export function assertCanResetAdminPassword(input: {
   }
 }
 
-function configFromRow(row: typeof adminGameConfig.$inferSelect | undefined): GameAdminConfig {
+export interface GameAdminConfigWithVersion {
+  config: GameAdminConfig;
+  version: number;
+  updatedAt: Date | null;
+}
+
+function configWithVersionFromRow(
+  row: typeof adminGameConfig.$inferSelect | undefined,
+): GameAdminConfigWithVersion {
+  if (!row) return { config: DEFAULT_GAME_ADMIN_CONFIG, version: 1, updatedAt: null };
+  const version = typeof row.configVersion === "number" && row.configVersion >= 1 ? row.configVersion : 1;
+  const updatedAt = row.updatedAt ?? null;
+  if (typeof row.configJson === "string" && row.configJson.trim().length > 0) {
+    try {
+      return { config: normalizeGameAdminConfig(JSON.parse(row.configJson)), version, updatedAt };
+    } catch {
+      // JSON تالف: نعود لنسخة المرآة من الأعمدة القديمة.
+    }
+  }
+  return { config: configFromMirrorColumns(row), version, updatedAt };
+}
+
+function configFromMirrorColumns(row: typeof adminGameConfig.$inferSelect | undefined): GameAdminConfig {
   if (!row) return DEFAULT_GAME_ADMIN_CONFIG;
   const candidate = {
     features: {
@@ -142,22 +165,66 @@ function configFromRow(row: typeof adminGameConfig.$inferSelect | undefined): Ga
       turnTimerSeconds: row.defaultTurnTimerSeconds,
     },
   };
-  const result = gameAdminConfigSchema.safeParse(candidate);
-  return result.success ? result.data : DEFAULT_GAME_ADMIN_CONFIG;
+  return normalizeGameAdminConfig(candidate);
+}
+
+function configFromRow(row: typeof adminGameConfig.$inferSelect | undefined): GameAdminConfig {
+  return configWithVersionFromRow(row).config;
+}
+
+/** كاش خفيف في الذاكرة لإعدادات اللعبة العامة (TTL ~5 ثوانٍ). */
+const GAME_CONFIG_CACHE_TTL_MS = 5_000;
+
+interface CachedGameConfig extends GameAdminConfigWithVersion {
+  fetchedAt: number;
+}
+
+let gameConfigCache: CachedGameConfig | null = null;
+
+/** يُصفَّر فوراً عند أي تحديث للإعدادات، وللاستخدام في الاختبارات. */
+export function invalidateGameAdminConfigCache(): void {
+  gameConfigCache = null;
+}
+
+/** للاختبارات فقط: يزرع إعدادات في الكاش دون قاعدة بيانات. */
+export function setGameAdminConfigCacheForTests(config: GameAdminConfig, version = 1): void {
+  gameConfigCache = { config, version, updatedAt: null, fetchedAt: Date.now() };
+}
+
+async function readGameAdminConfig(managed: boolean): Promise<GameAdminConfigWithVersion> {
+  const now = Date.now();
+  if (gameConfigCache && now - gameConfigCache.fetchedAt < GAME_CONFIG_CACHE_TTL_MS) {
+    return {
+      config: gameConfigCache.config,
+      version: gameConfigCache.version,
+      updatedAt: gameConfigCache.updatedAt,
+    };
+  }
+  const db = await getDb();
+  if (!db) {
+    if (managed) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+    return { config: DEFAULT_GAME_ADMIN_CONFIG, version: 1, updatedAt: null };
+  }
+  const rows = await db.select().from(adminGameConfig).where(eq(adminGameConfig.id, 1)).limit(1);
+  const result = configWithVersionFromRow(rows[0]);
+  gameConfigCache = { ...result, fetchedAt: now };
+  return result;
 }
 
 export async function getGameAdminConfig(): Promise<GameAdminConfig> {
-  const db = await getDb();
-  if (!db) return DEFAULT_GAME_ADMIN_CONFIG;
-  const rows = await db.select().from(adminGameConfig).where(eq(adminGameConfig.id, 1)).limit(1);
-  return configFromRow(rows[0]);
+  return (await readGameAdminConfig(false)).config;
+}
+
+export async function getGameAdminConfigWithVersion(): Promise<GameAdminConfigWithVersion> {
+  return readGameAdminConfig(false);
 }
 
 export async function getManagedGameAdminConfig(): Promise<GameAdminConfig> {
-  const db = await getDb();
-  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
-  const rows = await db.select().from(adminGameConfig).where(eq(adminGameConfig.id, 1)).limit(1);
-  return configFromRow(rows[0]);
+  return (await readGameAdminConfig(true)).config;
+}
+
+export async function getManagedGameAdminConfigWithVersion(): Promise<GameAdminConfigWithVersion> {
+  return readGameAdminConfig(true);
 }
 
 export interface AdminOverview {
@@ -505,6 +572,8 @@ export async function updateGameAdminConfig(actorUserId: number, config: GameAdm
     await tx
       .update(adminGameConfig)
       .set({
+        configJson: JSON.stringify(validated),
+        configVersion: sql`${adminGameConfig.configVersion} + 1`,
         networkRoomsEnabled: Number(validated.features.networkRoomsEnabled),
         customPartnerSyncEnabled: Number(validated.features.customPartnerSyncEnabled),
         customPartnerTrainingEnabled: Number(validated.features.customPartnerTrainingEnabled),
@@ -521,6 +590,7 @@ export async function updateGameAdminConfig(actorUserId: number, config: GameAdm
       validated as unknown as Record<string, unknown>,
     );
   });
+  invalidateGameAdminConfigCache();
   return getManagedGameAdminConfig();
 }
 

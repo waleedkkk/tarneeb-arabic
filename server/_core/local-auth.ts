@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import type { Express, Request, Response } from "express";
 
 import { COOKIE_NAME, ONE_YEAR_MS } from "../../shared/const.js";
+import type { GameAdminConfig } from "../../shared/game-admin-config";
 import {
   findCountryByDialCode,
   findCountryByIso,
@@ -151,6 +152,8 @@ export interface LocalAuthDeps {
   updateUserPasswordHash: typeof db.updateUserPasswordHash;
   createSessionToken: (openId: string, options: { name: string; expiresInMs: number }) => Promise<string>;
   authenticateRequest: (req: Request) => Promise<User>;
+  /** اختياري: مصدر إعدادات اللعبة العامة لحراسة التسجيل. */
+  getConfig?: () => Promise<GameAdminConfig>;
 }
 
 const defaultDeps: LocalAuthDeps = {
@@ -163,6 +166,9 @@ const defaultDeps: LocalAuthDeps = {
   updateUserPasswordHash: db.updateUserPasswordHash,
   createSessionToken: (openId, options) => sdk.createSessionToken(openId, options),
   authenticateRequest: (req) => sdk.authenticateRequest(req),
+  // استيراد ديناميكي لتفادي دورة استيراد ثابتة مع server/admin-db.ts
+  // (الذي يستورد hashPassword من هنا).
+  getConfig: async () => (await import("../admin-db")).getGameAdminConfig(),
 };
 
 async function findUserByIdentifier(deps: LocalAuthDeps, rawIdentifier: string, phoneDialCode?: string) {
@@ -240,6 +246,19 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
       res.setHeader("Retry-After", "60");
       res.status(429).json({ error: "محاولات كثيرة متتالية، انتظر دقيقة ثم حاول مجددًا." });
       return;
+    }
+
+    // حراسة التسجيل من لوحة الإدارة: عند التعطيل يُرفض التسجيل الجديد بـ 403
+    // قبل أي إنشاء. عند تعذر قراءة الإعدادات يُسمح بالتسجيل (سلوك افتراضي مفتوح).
+    try {
+      const getConfig = deps.getConfig ?? defaultDeps.getConfig;
+      const config = getConfig ? await getConfig() : null;
+      if (config && !config.features.registrationEnabled) {
+        res.status(403).json({ error: "تم إيقاف تسجيل الحسابات الجديدة مؤقتًا من الإدارة." });
+        return;
+      }
+    } catch {
+      // تعذر قراءة الإعدادات: نكمل مسار التسجيل المعتاد.
     }
 
     const validated = validateRegistrationInput(req.body);

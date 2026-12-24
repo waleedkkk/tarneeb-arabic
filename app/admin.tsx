@@ -58,6 +58,35 @@ const AUDIT_LABELS: Record<string, string> = {
 
 const TARGET_SCORES: (31 | 41 | 61)[] = [31, 41, 61];
 const TURN_TIMERS: (0 | 30 | 45 | 60)[] = [0, 30, 45, 60];
+const AI_LEVELS: GameAdminConfig["defaults"]["aiLevel"][] = ["مبتدئ", "متوازن", "خبير"];
+const AI_STYLES: GameAdminConfig["defaults"]["aiStyle"][] = ["حذر", "متوازن", "مبادر"];
+const THEME_PACKS: { value: GameAdminConfig["defaults"]["themePack"]; label: string }[] = [
+  { value: "classic", label: "كلاسيكي" },
+  { value: "cafe", label: "مقهى" },
+  { value: "midnight", label: "منتصف الليل" },
+  { value: "majesty", label: "ملكي" },
+];
+const CARD_FACE_COLORS: { value: GameAdminConfig["defaults"]["cardFaceColor"]; label: string }[] = [
+  { value: "ivory", label: "عاجي" },
+  { value: "white", label: "أبيض" },
+];
+const ANIMATION_SPEEDS: GameAdminConfig["defaults"]["animationSpeed"][] = ["هادئة", "متوازنة", "سريعة"];
+const MUSIC_TRACKS: { value: GameAdminConfig["defaults"]["musicTrack"]; label: string }[] = [
+  { value: "cafe-nights", label: "ليالي المقهى" },
+  { value: "tarab-evening", label: "أمسية طرب" },
+  { value: "oud-taqasim", label: "تقاسيم عود" },
+];
+const MUSIC_PLACEMENTS: { value: GameAdminConfig["defaults"]["musicPlacement"]; label: string }[] = [
+  { value: "always", label: "دائمًا" },
+  { value: "homeOnly", label: "البداية فقط" },
+  { value: "matchOnly", label: "أثناء اللعب فقط" },
+];
+const CHAT_DENSITIES: GameAdminConfig["defaults"]["chatDensity"][] = ["هادئ", "متوازن", "حيوي"];
+const ANNOUNCEMENT_TONES: { value: GameAdminConfig["announcement"]["tone"]; label: string }[] = [
+  { value: "gold", label: "ذهبي" },
+  { value: "emerald", label: "زمردي" },
+  { value: "warning", label: "تحذيري" },
+];
 
 function errorMessage(cause: unknown): string {
   if (cause && typeof cause === "object" && "message" in cause) {
@@ -111,6 +140,8 @@ export default function AdminDashboardScreen() {
   const roleRef = useRef<RoleFilter>("all");
 
   const [config, setConfig] = useState<GameAdminConfig>(DEFAULT_GAME_ADMIN_CONFIG);
+  const [configVersion, setConfigVersion] = useState(1);
+  const [configUpdatedAt, setConfigUpdatedAt] = useState<Date | string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogs>([]);
 
   const [suspendTarget, setSuspendTarget] = useState<AdminUser | null>(null);
@@ -160,7 +191,10 @@ export default function AdminDashboardScreen() {
       setOverview(ov);
       setUsers(page.items);
       setNextCursor(page.nextCursor);
-      setConfig(savedConfig);
+      const { version: savedVersion, updatedAt: savedUpdatedAt, ...savedConfigFields } = savedConfig;
+      setConfig(savedConfigFields);
+      setConfigVersion(savedVersion);
+      setConfigUpdatedAt(savedUpdatedAt ?? null);
       setAuditLogs(logs);
       setScreenState("ready");
     } catch (cause) {
@@ -213,6 +247,31 @@ export default function AdminDashboardScreen() {
 
   const updateFeature = (key: keyof GameAdminConfig["features"], value: boolean) => {
     setConfig((current) => ({ ...current, features: { ...current.features, [key]: value } }));
+  };
+
+  const updateMaintenance = <K extends keyof GameAdminConfig["maintenance"]>(
+    key: K,
+    value: GameAdminConfig["maintenance"][K],
+  ) => {
+    setConfig((current) => ({ ...current, maintenance: { ...current.maintenance, [key]: value } }));
+  };
+
+  const updateAnnouncement = <K extends keyof GameAdminConfig["announcement"]>(
+    key: K,
+    value: GameAdminConfig["announcement"][K],
+  ) => {
+    setConfig((current) => ({ ...current, announcement: { ...current.announcement, [key]: value } }));
+  };
+
+  const updateDefault = <K extends keyof GameAdminConfig["defaults"]>(
+    key: K,
+    value: GameAdminConfig["defaults"][K],
+  ) => {
+    setConfig((current) => ({ ...current, defaults: { ...current.defaults, [key]: value } }));
+  };
+
+  const regenerateAnnouncementId = () => {
+    updateAnnouncement("id", `ann-${Date.now().toString(36)}`);
   };
 
   const saveConfig = async () => {
@@ -560,60 +619,329 @@ export default function AdminDashboardScreen() {
         ) : null}
 
         {activeTab === "config" ? (
-          <View style={styles.sectionCard}>
+          <View style={styles.configTabWrap}>
             <Text style={styles.sectionTitle}>إعدادات اللعبة العامة</Text>
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>الصيانة والإعلان العام</Text>
 
-            <ConfigToggle
-              label="تفعيل الغرف الشبكية"
-              description="يسمح بإنشاء غرف اللعب الجماعي عبر LAN وWebRTC."
-              value={config.features.networkRoomsEnabled}
-              onChange={(val) => updateFeature("networkRoomsEnabled", val)}
-            />
-            <ConfigToggle
-              label="مزامنة الشريك المخصص"
-              description="يتحكم في حفظ وحذف الشركاء المخصصين على السحابة."
-              value={config.features.customPartnerSyncEnabled}
-              onChange={(val) => updateFeature("customPartnerSyncEnabled", val)}
-            />
-            <ConfigToggle
-              label="تدريب الشريك المخصص"
-              description="يتحكم في إتاحة ميزة التدريب السريع للشريك المخصص."
-              value={config.features.customPartnerTrainingEnabled}
-              onChange={(val) => updateFeature("customPartnerTrainingEnabled", val)}
-            />
+              <ConfigToggle
+                label="وضع الصيانة"
+                description="يحجب التطبيق عن المشتركين ويعرض رسالة الصيانة؛ المشرفون يستمرون بالدخول."
+                value={config.maintenance.enabled}
+                onChange={(val) => updateMaintenance("enabled", val)}
+              />
+              <Text style={styles.subLabel}>رسالة الصيانة</Text>
+              <TextInput
+                value={config.maintenance.message}
+                onChangeText={(val) => updateMaintenance("message", val)}
+                maxLength={300}
+                multiline
+                placeholder="نجري صيانة سريعة لتحسين تجربة اللعب…"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={styles.searchInput}
+              />
 
-            <Text style={styles.subLabel}>هدف المباراة الافتراضي</Text>
-            <View style={styles.filterRow}>
-              {TARGET_SCORES.map((score) => (
-                <FilterChip
-                  key={score}
-                  label={`${score}`}
-                  active={config.defaults.targetScore === score}
-                  onPress={() => setConfig((cur) => ({ ...cur, defaults: { ...cur.defaults, targetScore: score } }))}
-                />
-              ))}
+              <ConfigToggle
+                label="إظهار الإعلان العام"
+                description="يعرض شريط إعلان في الشاشة الرئيسية لجميع اللاعبين."
+                value={config.announcement.enabled}
+                onChange={(val) => updateAnnouncement("enabled", val)}
+              />
+              <Text style={styles.subLabel}>عنوان الإعلان</Text>
+              <TextInput
+                value={config.announcement.title}
+                onChangeText={(val) => updateAnnouncement("title", val)}
+                maxLength={80}
+                placeholder="عنوان قصير (اختياري)"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={styles.searchInput}
+              />
+              <Text style={styles.subLabel}>نص الإعلان</Text>
+              <TextInput
+                value={config.announcement.message}
+                onChangeText={(val) => updateAnnouncement("message", val)}
+                maxLength={280}
+                multiline
+                placeholder="نص الإعلان الذي يظهر للاعبين…"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={styles.searchInput}
+              />
+              <Text style={styles.subLabel}>لون الإعلان</Text>
+              <View style={styles.filterRow}>
+                {ANNOUNCEMENT_TONES.map((tone) => (
+                  <FilterChip
+                    key={tone.value}
+                    label={tone.label}
+                    active={config.announcement.tone === tone.value}
+                    onPress={() => updateAnnouncement("tone", tone.value)}
+                  />
+                ))}
+              </View>
+              <ConfigToggle
+                label="يسمح بإغلاق الإعلان"
+                description="عند التفعيل يستطيع اللاعب إغلاق الإعلان؛ إيقافه يجعله ثابتًا."
+                value={config.announcement.dismissible}
+                onChange={(val) => updateAnnouncement("dismissible", val)}
+              />
+              <View style={styles.saveBarRow}>
+                <Text style={styles.saveBarText}>المعرّف الحالي: {config.announcement.id}</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="توليد معرّف إعلان جديد"
+                  disabled={busy}
+                  onPress={regenerateAnnouncementId}
+                  style={styles.secondaryBtnCompact}
+                >
+                  <Text style={styles.secondaryBtnText}>توليد معرّف جديد</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
-            <Text style={styles.subLabel}>مؤقت الدور الافتراضي (ثانية)</Text>
-            <View style={styles.filterRow}>
-              {TURN_TIMERS.map((sec) => (
-                <FilterChip
-                  key={sec}
-                  label={sec === 0 ? "بلا مؤقت" : `${sec} ث`}
-                  active={config.defaults.turnTimerSeconds === sec}
-                  onPress={() => setConfig((cur) => ({ ...cur, defaults: { ...cur.defaults, turnTimerSeconds: sec } }))}
-                />
-              ))}
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>أوضاع اللعبة وبوابة الدخول</Text>
+
+              <ConfigToggle
+                label="تفعيل الغرف الشبكية"
+                description="يسمح بإنشاء غرف اللعب الجماعي عبر LAN وWebRTC."
+                value={config.features.networkRoomsEnabled}
+                onChange={(val) => updateFeature("networkRoomsEnabled", val)}
+              />
+              <ConfigToggle
+                label="مزامنة الشريك المخصص"
+                description="يتحكم في حفظ وحذف الشركاء المخصصين على السحابة."
+                value={config.features.customPartnerSyncEnabled}
+                onChange={(val) => updateFeature("customPartnerSyncEnabled", val)}
+              />
+              <ConfigToggle
+                label="تدريب الشريك المخصص"
+                description="يتحكم في إتاحة ميزة التدريب السريع للشريك المخصص."
+                value={config.features.customPartnerTrainingEnabled}
+                onChange={(val) => updateFeature("customPartnerTrainingEnabled", val)}
+              />
+              <ConfigToggle
+                label="رحلة المجلس"
+                description="يتحكم في إتاحة طور الحملة (رحلة المجلس) من الشاشة الرئيسية."
+                value={config.features.campaignEnabled}
+                onChange={(val) => updateFeature("campaignEnabled", val)}
+              />
+              <ConfigToggle
+                label="لغز اليوم"
+                description="يتحكم في إظهار بطاقة لغز اليوم في الشاشة الرئيسية."
+                value={config.features.dailyPuzzlesEnabled}
+                onChange={(val) => updateFeature("dailyPuzzlesEnabled", val)}
+              />
+              <ConfigToggle
+                label="لوحة المتصدرين"
+                description="يتحكم في إتاحة الترتيب العالمي للاعبين."
+                value={config.features.leaderboardEnabled}
+                onChange={(val) => updateFeature("leaderboardEnabled", val)}
+              />
+              <ConfigToggle
+                label="دردشة الأصدقاء في الغرف"
+                description="يتحكم في إدخال رسائل الأصدقاء داخل الغرف الجماعية فقط."
+                value={config.features.roomChatEnabled}
+                onChange={(val) => updateFeature("roomChatEnabled", val)}
+              />
+              <ConfigToggle
+                label="تسجيل الحسابات الجديدة"
+                description="عند الإيقاف يُرفض إنشاء أي حساب جديد برسالة واضحة."
+                value={config.features.registrationEnabled}
+                onChange={(val) => updateFeature("registrationEnabled", val)}
+              />
+              <ConfigToggle
+                label="الدخول كضيف"
+                description="يتحكم في إظهار خيار اللعب كضيف في بوابة الترحيب."
+                value={config.features.guestPlayEnabled}
+                onChange={(val) => updateFeature("guestPlayEnabled", val)}
+              />
+              <ConfigToggle
+                label="بوابة الترحيب"
+                description="عند الإيقاف يتخطى اللاعبون الجدد شاشة الترحيب مباشرة."
+                value={config.features.welcomeGateEnabled}
+                onChange={(val) => updateFeature("welcomeGateEnabled", val)}
+              />
             </View>
 
-            <TouchableOpacity
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void saveConfig()}
-              style={[styles.primaryBtn, styles.saveConfigBtn]}
-            >
-              <Text style={styles.primaryBtnText}>{busy ? "جارٍ الحفظ…" : "حفظ إعدادات اللعبة"}</Text>
-            </TouchableOpacity>
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>الإعدادات الافتراضية للاعبين الجدد</Text>
+
+              <Text style={styles.subLabel}>هدف المباراة الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {TARGET_SCORES.map((score) => (
+                  <FilterChip
+                    key={score}
+                    label={`${score}`}
+                    active={config.defaults.targetScore === score}
+                    onPress={() => updateDefault("targetScore", score)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>مؤقت الدور الافتراضي (ثانية)</Text>
+              <View style={styles.filterRow}>
+                {TURN_TIMERS.map((sec) => (
+                  <FilterChip
+                    key={sec}
+                    label={sec === 0 ? "بلا مؤقت" : `${sec} ث`}
+                    active={config.defaults.turnTimerSeconds === sec}
+                    onPress={() => updateDefault("turnTimerSeconds", sec)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>مستوى الذكاء الاصطناعي الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {AI_LEVELS.map((level) => (
+                  <FilterChip
+                    key={level}
+                    label={level}
+                    active={config.defaults.aiLevel === level}
+                    onPress={() => updateDefault("aiLevel", level)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>أسلوب الذكاء الاصطناعي الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {AI_STYLES.map((style) => (
+                  <FilterChip
+                    key={style}
+                    label={style}
+                    active={config.defaults.aiStyle === style}
+                    onPress={() => updateDefault("aiStyle", style)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>حزمة الثيم الافتراضية</Text>
+              <View style={styles.filterRow}>
+                {THEME_PACKS.map((pack) => (
+                  <FilterChip
+                    key={pack.value}
+                    label={pack.label}
+                    active={config.defaults.themePack === pack.value}
+                    onPress={() => updateDefault("themePack", pack.value)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>لون وجه الورق الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {CARD_FACE_COLORS.map((face) => (
+                  <FilterChip
+                    key={face.value}
+                    label={face.label}
+                    active={config.defaults.cardFaceColor === face.value}
+                    onPress={() => updateDefault("cardFaceColor", face.value)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>سرعة الحركات الافتراضية</Text>
+              <View style={styles.filterRow}>
+                {ANIMATION_SPEEDS.map((speed) => (
+                  <FilterChip
+                    key={speed}
+                    label={speed}
+                    active={config.defaults.animationSpeed === speed}
+                    onPress={() => updateDefault("animationSpeed", speed)}
+                  />
+                ))}
+              </View>
+
+              <ConfigToggle
+                label="تقليل الحركة"
+                description="يقلل المؤثرات الحركية داخل اللعبة للاعبين الجدد."
+                value={config.defaults.reduceMotion}
+                onChange={(val) => updateDefault("reduceMotion", val)}
+              />
+              <ConfigToggle
+                label="تشغيل الموسيقى"
+                description="موسيقى الخلفية مفعّلة افتراضيًا للاعبين الجدد."
+                value={config.defaults.musicEnabled}
+                onChange={(val) => updateDefault("musicEnabled", val)}
+              />
+
+              <Text style={styles.subLabel}>المقطوعة الموسيقية الافتراضية</Text>
+              <View style={styles.filterRow}>
+                {MUSIC_TRACKS.map((track) => (
+                  <FilterChip
+                    key={track.value}
+                    label={track.label}
+                    active={config.defaults.musicTrack === track.value}
+                    onPress={() => updateDefault("musicTrack", track.value)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>مستوى صوت الموسيقى الافتراضي</Text>
+              <View style={styles.volumeRow}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="خفض مستوى الصوت"
+                  onPress={() => updateDefault("musicVolume", Math.max(0, config.defaults.musicVolume - 5))}
+                  style={styles.secondaryBtnCompact}
+                >
+                  <Text style={styles.secondaryBtnText}>−</Text>
+                </TouchableOpacity>
+                <Text style={styles.volumeValue}>{config.defaults.musicVolume}%</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="رفع مستوى الصوت"
+                  onPress={() => updateDefault("musicVolume", Math.min(100, config.defaults.musicVolume + 5))}
+                  style={styles.secondaryBtnCompact}
+                >
+                  <Text style={styles.secondaryBtnText}>+</Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={styles.subLabel}>موضع تشغيل الموسيقى الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {MUSIC_PLACEMENTS.map((placement) => (
+                  <FilterChip
+                    key={placement.value}
+                    label={placement.label}
+                    active={config.defaults.musicPlacement === placement.value}
+                    onPress={() => updateDefault("musicPlacement", placement.value)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>كثافة حوار الشخصيات الافتراضية</Text>
+              <View style={styles.filterRow}>
+                {CHAT_DENSITIES.map((density) => (
+                  <FilterChip
+                    key={density}
+                    label={density}
+                    active={config.defaults.chatDensity === density}
+                    onPress={() => updateDefault("chatDensity", density)}
+                  />
+                ))}
+              </View>
+
+              <ConfigToggle
+                label="تموضع فقاعات الدردشة الديناميكي"
+                description="يغيّر مكان ظهور فقاعات الدردشة حول اللاعبين للاعبين الجدد."
+                value={config.defaults.dynamicBubblePlacement}
+                onChange={(val) => updateDefault("dynamicBubblePlacement", val)}
+              />
+            </View>
+
+            <View style={styles.sectionCard}>
+              <View style={styles.saveBarRow}>
+                <Text style={styles.saveBarText}>
+                  النسخة v{configVersion} · آخر تحديث: {formatDate(configUpdatedAt)}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void saveConfig()}
+                  style={[styles.primaryBtn, styles.saveConfigBtn]}
+                >
+                  <Text style={styles.primaryBtnText}>{busy ? "جارٍ الحفظ…" : "حفظ إعدادات اللعبة"}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
         ) : null}
 
@@ -924,6 +1252,11 @@ const styles = StyleSheet.create({
   tabPillText: { color: APP_COLORS.mintPale, fontSize: 12.5, fontWeight: "800", writingDirection: "rtl" },
   tabPillTextActive: { color: APP_COLORS.night, fontWeight: "900" },
   sectionCard: { backgroundColor: APP_COLORS.ink, borderRadius: 20, borderWidth: 1, borderColor: "rgba(227,179,65,0.24)", padding: 14, gap: 10 },
+  configTabWrap: { gap: 14 },
+  saveBarRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
+  saveBarText: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  volumeRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10 },
+  volumeValue: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", minWidth: 48, textAlign: "center" },
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.bold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   searchRow: { flexDirection: arabicRow(), gap: 8, alignItems: "center" },
   searchInput: {

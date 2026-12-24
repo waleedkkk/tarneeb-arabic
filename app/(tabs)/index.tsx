@@ -46,6 +46,8 @@ import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { getHubIconAsset, getRoundOutcomeArtAsset, resolveRoundOutcomeArtKey } from "@/lib/tarneeb/ui-art";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import { AnnouncementBanner } from "@/components/tarneeb/announcement-banner";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -67,6 +69,8 @@ const MAX_MATCH_CHAT_HISTORY_ENTRIES = 80;
 
 export default function GameScreen() {
   const game = useGame();
+  const remoteConfig = useRemoteGameConfig();
+  const features = remoteConfig.config.features;
   const accountController = useAccountController();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
@@ -101,9 +105,11 @@ export default function GameScreen() {
       storedChoice,
       hasSignedInUser: false,
       hasActiveMatch: statePhaseRef.current !== "home",
+      welcomeGateEnabled: features.welcomeGateEnabled,
+      guestPlayEnabled: features.guestPlayEnabled,
     });
     setWelcomeGateState(shouldShow ? "show" : "done");
-  }, []);
+  }, [features.welcomeGateEnabled, features.guestPlayEnabled]);
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -226,6 +232,8 @@ export default function GameScreen() {
           <WelcomeAuthGate
             onOpenAuth={(mode) => setAuthSheetMode(mode)}
             onContinueAsGuest={handleContinueAsGuest}
+            guestEnabled={features.guestPlayEnabled}
+            registrationEnabled={features.registrationEnabled}
           />
           <MembershipAuthSheet
             visible={authSheetMode !== null}
@@ -233,6 +241,7 @@ export default function GameScreen() {
             controller={accountController}
             onSuccess={handleAuthSuccess}
             onClose={() => setAuthSheetMode(null)}
+            registrationEnabled={features.registrationEnabled}
           />
         </>
       );
@@ -242,7 +251,7 @@ export default function GameScreen() {
         <Home
           onStart={game.startMatch}
           onLocal={() => setRoomSheetVisible(true)}
-          onCampaign={() => setCampaignVisible(true)}
+          onCampaign={() => { if (features.campaignEnabled) setCampaignVisible(true); }}
           isGuest={!hasSignedInUser}
           onOpenAuth={(mode) => setAuthSheetMode(mode)}
         />
@@ -261,6 +270,7 @@ export default function GameScreen() {
           controller={accountController}
           onSuccess={handleAuthSuccess}
           onClose={() => setAuthSheetMode(null)}
+          registrationEnabled={features.registrationEnabled}
         />
       </>
     );
@@ -285,7 +295,7 @@ export default function GameScreen() {
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
     </SafeAreaView>
   );
 }
@@ -358,6 +368,8 @@ function Home({
   onOpenAuth?: (mode: "login" | "register") => void;
 }) {
   const { settings } = useGame();
+  const remoteConfig = useRemoteGameConfig();
+  const features = remoteConfig.config.features;
   const reduceMotion = useReduceMotion();
   const playIntroRef = useRef(!hasPlayedHomeIntro());
   useEffect(() => {
@@ -433,8 +445,9 @@ function Home({
                 accessibilityLabel={`فتح لوحة المتصدرين، مركزك رقم ${councilRank}`}
                 activeOpacity={0.82}
                 hitSlop={TOUCH_SLOP}
+                disabled={!features.leaderboardEnabled}
                 onPress={() => setLeaderboardVisible(true)}
-                style={[styles.homeUtilityButton, styles.homeRankButton]}
+                style={[styles.homeUtilityButton, styles.homeRankButton, !features.leaderboardEnabled && styles.disabledAction]}
               >
                 <RoyalBadgeArt
                   source={getHubIconAsset("leaderboard")}
@@ -461,6 +474,8 @@ function Home({
           </Animated.View>
         </View>
 
+        <AnnouncementBanner />
+
         {/* القسم الأوسط: التقدّم ولغز اليوم */}
         <View style={styles.homeMiddle}>
           <PwaInstallBanner />
@@ -475,8 +490,9 @@ function Home({
               accessibilityRole="button"
               accessibilityLabel={`فتح لغز اليوم: ${dailyPuzzle.title}`}
               activeOpacity={0.84}
+              disabled={!features.dailyPuzzlesEnabled}
               onPress={() => setPuzzleVisible(true)}
-              style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved]}
+              style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved, !features.dailyPuzzlesEnabled && styles.disabledAction]}
             >
               <View pointerEvents="none" style={styles.glassCardInnerRim} />
               <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={28} />
@@ -493,7 +509,7 @@ function Home({
                 </View>
               </View>
               <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
-                {puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
+                {!features.dailyPuzzlesEnabled ? "موقوف مؤقتاً" : puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
               </Text>
             </TouchableOpacity>
           </Animated.View>
@@ -514,8 +530,9 @@ function Home({
               accessibilityRole="button"
               accessibilityLabel="فتح رحلة المجلس طور الحملة"
               activeOpacity={0.82}
+              disabled={!features.campaignEnabled}
               onPress={onCampaign}
-              style={[styles.localMatchButton, styles.secondaryActionCard, styles.campaignButton]}
+              style={[styles.localMatchButton, styles.secondaryActionCard, styles.campaignButton, !features.campaignEnabled && styles.disabledAction]}
             >
               <View pointerEvents="none" style={styles.glassCardInnerRim} />
               <View style={styles.campaignButtonTitleRow}>
@@ -523,22 +540,25 @@ function Home({
                 <Text style={styles.localMatchButtonText}>رحلة المجلس</Text>
               </View>
               <Text style={styles.localMatchButtonHint}>
-                {campaignSummary.clearedStages}/{campaignSummary.totalStages} · ★ {campaignSummary.totalStars}
+                {!features.campaignEnabled
+                  ? "موقوفة مؤقتًا من الإدارة"
+                  : `${campaignSummary.clearedStages}/${campaignSummary.totalStages} · ★ ${campaignSummary.totalStars}`}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="لعب محلي عبر الشبكة"
               activeOpacity={0.82}
+              disabled={!features.networkRoomsEnabled}
               onPress={onLocal}
-              style={[styles.localMatchButton, styles.secondaryActionCard]}
+              style={[styles.localMatchButton, styles.secondaryActionCard, !features.networkRoomsEnabled && styles.disabledAction]}
             >
               <View pointerEvents="none" style={styles.glassCardInnerRim} />
               <View style={styles.campaignButtonTitleRow}>
                 <RoyalSvgIcon name="devices" size={19} color={APP_COLORS.goldPale} />
                 <Text style={styles.localMatchButtonText}>لعب محلي</Text>
               </View>
-              <Text style={styles.localMatchButtonHint}>4 أجهزة · دون إنترنت</Text>
+              <Text style={styles.localMatchButtonHint}>{!features.networkRoomsEnabled ? "موقوف مؤقتًا من الإدارة" : "4 أجهزة · دون إنترنت"}</Text>
             </TouchableOpacity>
           </Animated.View>
           <Animated.Text style={[styles.homeFootnote, footnoteStyle]}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Animated.Text>
@@ -1454,6 +1474,7 @@ const styles = StyleSheet.create({
   exitText: { color: APP_COLORS.mint, fontSize: 14, writingDirection: "rtl" },
   collectionWait: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", marginBottom: 14, writingDirection: "rtl" },
   localMatchButton: { width: "100%", marginTop: 12, minHeight: 60, borderRadius: 17, borderWidth: 1.2, borderColor: "rgba(227,179,65,0.58)", backgroundColor: "rgba(9, 44, 33, 0.84)", alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: "#02120C", shadowOpacity: 0.36, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  disabledAction: { opacity: 0.55 },
   secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 11 },
   secondaryActionCard: { flex: 1, width: undefined, marginTop: 0, paddingHorizontal: 8 },
   campaignButton: { backgroundColor: "rgba(18, 56, 40, 0.88)", borderColor: "rgba(246, 217, 134, 0.72)" },

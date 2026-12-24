@@ -23,7 +23,8 @@ import {
   deleteAdminUser,
   getAdminOverview,
   getGameAdminConfig,
-  getManagedGameAdminConfig,
+  getGameAdminConfigWithVersion,
+  getManagedGameAdminConfigWithVersion,
   listAdminAuditLogs,
   listAdminUsers,
   resetAdminUserPassword,
@@ -316,8 +317,22 @@ export const appRouter = router({
       }),
     getLeaderboard: publicProcedure
       .input(z.object({ limit: z.number().int().min(1).max(50).optional() }).optional())
-      .query(({ ctx, input }) => db.getGlobalLeaderboard(input?.limit ?? 25, ctx.user?.id ?? null)),
-    getPublicConfig: publicProcedure.query(() => getGameAdminConfig()),
+      .query(async ({ ctx, input }) => {
+        const config = await getGameAdminConfig();
+        if (!config.features.leaderboardEnabled) {
+          return {
+            available: false,
+            entries: [],
+            myEntry: null,
+            disabledReason: "تم إيقاف لوحة المتصدرين مؤقتًا من الإدارة.",
+          };
+        }
+        return db.getGlobalLeaderboard(input?.limit ?? 25, ctx.user?.id ?? null);
+      }),
+    getPublicConfig: publicProcedure.query(async () => {
+      const { config, version } = await getGameAdminConfigWithVersion();
+      return { ...config, version };
+    }),
     listCustomPartners: protectedProcedure.query(({ ctx }) => db.getCustomPartners(ctx.user.id)),
     deleteCustomPartner: protectedProcedure
       .input(z.object({ id: z.string().min(1).max(36) }))
@@ -449,7 +464,8 @@ export const appRouter = router({
       }),
     getGameConfig: adminProcedure.query(async () => {
       try {
-        return await getManagedGameAdminConfig();
+        const { config, version, updatedAt } = await getManagedGameAdminConfigWithVersion();
+        return { ...config, version, updatedAt };
       } catch (error) {
         mapAdminError(error);
       }

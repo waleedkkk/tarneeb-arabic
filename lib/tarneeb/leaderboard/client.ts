@@ -41,6 +41,7 @@ export async function fetchGlobalLeaderboard(options: {
       available: res.available,
       entries: res.entries,
       myEntry: res.myEntry,
+      disabledReason: res.disabledReason,
     };
   } catch {
     return { status: "offline", available: false, entries: [], myEntry: null };

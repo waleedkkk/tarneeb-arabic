@@ -32,6 +32,7 @@ import { createMatchId, matchEventFromState, roundEventFromState } from "./progr
 import { useProgression } from "./progression/progression-context";
 import { usePuzzles } from "./puzzles/puzzle-context";
 import { useCampaign } from "./campaign/campaign-context";
+import { useRemoteGameConfig } from "./remote-config";
 import { getCampaignStage, type CampaignStageId } from "./campaign/stages";
 import type { CampaignMatchOutcome } from "./campaign/state";
 import { setChatDensity } from "./chat";
@@ -101,7 +102,7 @@ export interface QuickTrainingState {
 
 export interface QuickTrainResult {
   started: boolean;
-  reason?: "busy" | "in_match" | "not_found";
+  reason?: "busy" | "in_match" | "not_found" | "disabled";
   usedShadow?: boolean;
 }
 
@@ -227,6 +228,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const readyToRecordStats = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const remoteConfig = useRemoteGameConfig();
+  const remoteConfigRef = useRef(remoteConfig);
+  remoteConfigRef.current = remoteConfig;
   const evoQueueRef = useRef<EvolutionQueueItem[]>([]);
   const evoQueueRoundRef = useRef<string | null>(null);
   const evoShadowRef = useRef<{ key: string; shadow: PersonaGenome | null } | null>(null);
@@ -661,6 +665,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   drainEvolutionQueueRef.current = drainEvolutionQueue;
 
   const startQuickTrainPartner = useCallback(async (partnerId: string): Promise<QuickTrainResult> => {
+    if (!remoteConfigRef.current.config.features.customPartnerTrainingEnabled) {
+      return { started: false, reason: "disabled" };
+    }
     const st = stateRef.current;
     if (!isEvolutionIdlePhase(st)) return { started: false, reason: "in_match" };
     if (pumpingRef.current) return { started: false, reason: "busy" };

@@ -11,6 +11,9 @@ import { ProgressionProvider } from "@/lib/tarneeb/progression/progression-conte
 import { PuzzleProvider } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { CampaignProvider } from "@/lib/tarneeb/campaign/campaign-context";
 import { GameProvider, useGame } from "@/lib/tarneeb/game-context";
+import { RemoteGameConfigProvider } from "@/lib/tarneeb/remote-config";
+import { RemoteDefaultsBridge } from "@/lib/tarneeb/remote-defaults-bridge";
+import { MaintenanceGate } from "@/components/tarneeb/maintenance-gate";
 import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
 import { ProgressionSyncBridge } from "@/components/tarneeb/progression-sync-bridge";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
@@ -152,22 +155,25 @@ export default function RootLayout() {
         <GestureHandlerRootView style={[styles.gestureRoot, isDesktopFramed && styles.desktopBackdrop]}>
           <View style={isDesktopFramed ? [styles.desktopFrame, isAdminRoute && styles.desktopFrameWide] : styles.appShell}>
             <DiagnosticErrorBoundary><SafeAreaProvider>
+              <RemoteGameConfigProvider>
               <ThemeProvider>
                  <ProgressionProvider>
                  <PuzzleProvider>
                  <CampaignProvider>
                  <GameProvider>
                    <MotionSettingsBridge onReduceMotionChange={setReduceMotionSetting} />
+                   <RemoteDefaultsBridge />
                    <CosmeticsGuard />
                    <ProgressionSyncBridge />
                    <RtcRoomProvider>
                    <LocalRoomProvider>
-
+                    <MaintenanceGate>
                     <Stack screenOptions={{ headerShown: false }}>
                       <Stack.Screen name="(tabs)" />
                       <Stack.Screen name="admin" />
                     </Stack>
                     <StatusBar style="light" />
+                    </MaintenanceGate>
                    </LocalRoomProvider>
                    </RtcRoomProvider>
                  </GameProvider>
@@ -176,6 +182,7 @@ export default function RootLayout() {
                  </ProgressionProvider>
 
               </ThemeProvider>
+              </RemoteGameConfigProvider>
             </SafeAreaProvider></DiagnosticErrorBoundary>
           </View>
         </GestureHandlerRootView>
