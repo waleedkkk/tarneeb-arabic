@@ -1,3 +1,4 @@
+import { APP_COLORS } from "./theme-tokens";
 import type { GamePhase } from "./types";
 
 /**
@@ -16,6 +17,11 @@ export const TAB_BAR_LABEL_LINE_HEIGHT = 15;
 export const TAB_BAR_TOP_PADDING = 7;
 export const TAB_BAR_MIN_CONTENT_HEIGHT = 60;
 
+export const TAB_BAR_ACTIVE_TINT = APP_COLORS.goldPale;
+export const TAB_BAR_INACTIVE_TINT = "rgba(235, 224, 192, 0.68)";
+export const TAB_BAR_SURFACE_TOP = "#0A261C";
+export const TAB_BAR_SURFACE_BOTTOM = "#051610";
+
 /** true عندما تكون الشاشة جزءًا من سير اللعب (يُخفى الشريط). */
 export function isGamePhase(phase: GamePhase): boolean {
   return phase !== "home";
@@ -29,6 +35,17 @@ export interface TabBarMetrics {
   itemPaddingBottom: number;
   labelFontSize: number;
   labelLineHeight: number;
+}
+
+export interface RoyalTabBarStyle {
+  height: number;
+  paddingTop: number;
+  paddingBottom: number;
+  backgroundColor: string;
+  borderTopWidth: number;
+  borderTopColor: string;
+  elevation: number;
+  direction: "rtl";
 }
 
 /**
@@ -48,5 +65,22 @@ export function getTabBarMetrics(insetsBottom: number): TabBarMetrics {
     itemPaddingBottom: 0,
     labelFontSize: TAB_BAR_LABEL_FONT_SIZE,
     labelLineHeight: TAB_BAR_LABEL_LINE_HEIGHT,
+  };
+}
+
+/**
+ * النمط المشترك لشريط المجلس الملكي المدمج (يُستخدم في `_layout.tsx`
+ * وعند الاستعادة في `index.tsx` لمنع رجوع الألوان القديمة).
+ */
+export function getRoyalTabBarStyle(metrics: TabBarMetrics): RoyalTabBarStyle {
+  return {
+    height: metrics.height,
+    paddingTop: metrics.paddingTop,
+    paddingBottom: metrics.paddingBottom,
+    backgroundColor: APP_COLORS.deepGreen,
+    borderTopWidth: 0,
+    borderTopColor: "transparent",
+    elevation: 0,
+    direction: "rtl",
   };
 }
