@@ -22,7 +22,7 @@ import type { CustomPartnerData } from "@/lib/tarneeb/storage";
 import type { AiPersonaId } from "@/lib/tarneeb/types";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { SectionCard } from "@/components/ui/section-card";
-import type { AccountController, AccountPartnerInput } from "@/hooks/useAccountController";
+import type { AccountController } from "@/hooks/useAccountController";
 
 /** محاذاة عناوين البطاقات المشتركة — هذا الملف شجرة RTL غير مثبتة. */
 const sectionTextAlign = { textAlign: rtlTextAlign() };
@@ -256,12 +256,6 @@ function PartnerEditorSheet({
   onSave: () => void;
 }) {
   if (!editor) return null;
-  const input: AccountPartnerInput = {
-    name: editor.name,
-    avatarKey: editor.avatarKey,
-    avatarUri: editor.avatarUri,
-    templateId: editor.templateId,
-  };
   return (
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
