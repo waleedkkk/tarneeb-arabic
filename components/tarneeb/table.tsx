@@ -23,6 +23,8 @@ import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/st
 import { TrickHistoryModal } from "./trick-history-modal";
 import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
 import { TableFeltSurface } from "./table-felt-surface";
+import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
+import { getEmotePackArtAsset, getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
 import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -647,9 +649,26 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                       !unlocked && styles.emotePackTabLocked,
                     ]}
                   >
+                    <RoyalBadgeArt
+                      source={getEmotePackArtAsset(packDef.id)}
+                      fallback={packDef.icon}
+                      size={15}
+                    />
                     <Text style={[styles.emotePackTabText, selected && styles.emotePackTabTextActive]}>
-                      {packDef.icon} {packDef.title}{!unlocked ? ` 🔒م${packDef.unlockLevel}` : ""}
+                      {packDef.title}
                     </Text>
+                    {!unlocked && (
+                      <>
+                        <RoyalSvgIcon
+                          name="lock"
+                          size={11}
+                          color={selected ? APP_COLORS.ink : APP_COLORS.goldPale}
+                        />
+                        <Text style={[styles.emotePackTabText, selected && styles.emotePackTabTextActive]}>
+                          م{packDef.unlockLevel}
+                        </Text>
+                      </>
+                    )}
                   </TouchableOpacity>
                 );
               })}
@@ -673,7 +692,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         <View style={styles.handHeader}>
           <View style={styles.handMeta}>
             <TouchableOpacity activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="ردود سريعة" hitSlop={TOUCH_SLOP} onPress={() => { setShowEmotePicker((p) => !p); setLockedPackHint(null); }} style={styles.emoteButton}>
-              <Text style={styles.emoteButtonText}>💬</Text>
+              <RoyalSvgIcon name="chat" size={15} color={APP_COLORS.goldPale} />
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.8}
@@ -687,7 +706,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               }}
               style={styles.emoteButton}
             >
-              <Text style={styles.emoteButtonText}>📜</Text>
+              <RoyalSvgIcon name="scroll" size={15} color={APP_COLORS.goldPale} />
               {unreadChatCount > 0 && (
                 <View style={styles.chatUnreadBadge}>
                   <Text style={styles.chatUnreadBadgeText}>{unreadChatCount > 9 ? "9+" : unreadChatCount}</Text>
@@ -709,7 +728,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               }}
               style={[styles.emoteButton, isChatMuted && styles.muteButtonActive]}
             >
-              <Text style={styles.emoteButtonText}>{isChatMuted ? "🔇" : "🔊"}</Text>
+              <RoyalSvgIcon
+                name={isChatMuted ? "sound-off" : "sound-on"}
+                size={15}
+                color={isChatMuted ? APP_COLORS.dangerSoft : APP_COLORS.goldPale}
+              />
             </TouchableOpacity>
             <View style={[styles.cardCountPill, styles.humanTricksPill, isHumanTrickWinner && styles.humanTricksPillWin]}>
               <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>لطوشك {tricksBySeat[0]}</Text>
@@ -886,7 +909,12 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
         <Animated.View pointerEvents="none" style={[styles.crestFlashOverlay, crestFlashStyle]} />
       )}
       <View style={styles.crestCrown}>
-        <Text style={styles.crestCrownText}>👑</Text>
+        <RoyalBadgeArt
+          source={getHubIconAsset("crown")}
+          fallback="👑"
+          size={18}
+          fallbackStyle={styles.crestCrownText}
+        />
       </View>
       <Animated.View style={[styles.crestBody, trump && styles.crestBodyActive, crestScaleStyle]}>
         <TrumpSuitCrestEmblem suit={trump} bid={bid} />
@@ -1864,7 +1892,7 @@ const styles = StyleSheet.create({
   chatUnreadBadgeText: { color: APP_COLORS.ink, fontSize: 8.5, fontWeight: "900", lineHeight: 10 },
   emotePickerWrap: { position: "absolute", bottom: "100%", left: 4, right: 4, marginBottom: 6, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 16, backgroundColor: "rgba(7, 29, 22, 0.96)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.48)", shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, alignItems: "center", gap: 6, zIndex: 250, elevation: 40 },
   emotePackTabsRow: { flexDirection: arabicRow(), flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 4 },
-  emotePackTab: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 10, backgroundColor: "rgba(10, 36, 28, 0.88)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
+  emotePackTab: { flexDirection: arabicRow(), alignItems: "center", gap: 4, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 10, backgroundColor: "rgba(10, 36, 28, 0.88)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   emotePackTabActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.goldBright },
   emotePackTabLocked: { opacity: 0.65 },
   emotePackTabText: { color: APP_COLORS.cream, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },

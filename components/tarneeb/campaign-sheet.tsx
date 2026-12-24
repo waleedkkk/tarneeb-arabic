@@ -4,8 +4,10 @@ import { CAMPAIGN_STAGES, type CampaignStageDef, type CampaignStageId } from "@/
 import type { CampaignStars } from "@/lib/tarneeb/campaign/state";
 import { AI_PERSONAS, getPersonaAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
 export interface CampaignSheetProps {
   visible: boolean;
@@ -59,9 +61,12 @@ export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetP
               <Text style={styles.summaryLabel}>مجموع النجوم</Text>
             </View>
             <View style={[styles.summaryPill, summary.completed && styles.summaryPillChampion]}>
-              <Text style={[styles.summaryValue, summary.completed && styles.summaryChampionText]}>
-                {summary.completed ? "🏆 مفتوح" : "🔒 مقفل"}
-              </Text>
+              <View style={styles.summaryChampionRow}>
+                <RoyalBadgeArt source={getHubIconAsset(summary.completed ? "campaign" : "locked")} size={16} />
+                <Text style={[styles.summaryValue, summary.completed && styles.summaryChampionText]}>
+                  {summary.completed ? "مفتوح" : "مقفل"}
+                </Text>
+              </View>
               <Text style={styles.summaryLabel}>بطل المجلس</Text>
             </View>
           </View>
@@ -134,7 +139,11 @@ function StageCard({
             </View>
           )}
           <View style={[styles.stageNumberBadge, stage.boss && styles.stageNumberBadgeBoss]}>
-            <Text style={styles.stageNumberText}>{stage.boss ? "👑" : stage.index}</Text>
+            {stage.boss ? (
+              <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={15} />
+            ) : (
+              <Text style={styles.stageNumberText}>{stage.index}</Text>
+            )}
           </View>
         </View>
 
@@ -143,9 +152,13 @@ function StageCard({
             <Text style={styles.stageTitle} numberOfLines={1}>
               {stage.index}. {stage.title}
             </Text>
-            <Text style={[styles.starsText, cleared && styles.starsTextEarned]}>
-              {unlocked ? renderStarsText(stars) : "🔒"}
-            </Text>
+            {unlocked ? (
+              <Text style={[styles.starsText, cleared && styles.starsTextEarned]}>
+                {renderStarsText(stars)}
+              </Text>
+            ) : (
+              <RoyalSvgIcon name="lock" size={14} color={APP_COLORS.mint} />
+            )}
           </View>
           <Text style={styles.stageOpponents} numberOfLines={1}>
             الخصوم: {stage.opponentLabel}
@@ -279,6 +292,12 @@ const styles = StyleSheet.create({
   summaryPillChampion: {
     backgroundColor: "rgba(227,179,65,0.18)",
     borderColor: "rgba(227,179,65,0.65)",
+  },
+  summaryChampionRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
   },
   summaryValue: {
     color: APP_COLORS.goldPale,

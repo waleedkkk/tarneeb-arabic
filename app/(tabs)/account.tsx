@@ -29,6 +29,7 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { AvatarFrameRing } from "@/components/tarneeb/avatar-frame-ring";
+import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievements";
 import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
@@ -36,6 +37,7 @@ import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { suitSymbol } from "@/lib/tarneeb/engine";
 import { resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { getAchievementBadgeAsset } from "@/lib/tarneeb/ui-art";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 
@@ -448,9 +450,14 @@ function TitlePickerSheet({
                   !title.unlocked && styles.titleOptionLocked,
                 ]}
               >
-                <Text style={styles.titleOptionLabel}>
-                  {title.unlocked ? "✦" : "🔒"} {title.label}
-                </Text>
+                <View style={styles.titleOptionHeader}>
+                  {title.unlocked ? (
+                    <Text style={styles.titleOptionStar}>✦</Text>
+                  ) : (
+                    <RoyalSvgIcon name="lock" size={14} color={APP_COLORS.mint} />
+                  )}
+                  <Text style={styles.titleOptionLabel}>{title.label}</Text>
+                </View>
                 <Text style={styles.titleOptionDescription}>{title.description}</Text>
               </TouchableOpacity>
             ))}
@@ -548,7 +555,12 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
               accessibilityLabel={`${badge.title}، ${badge.description}`}
               style={[styles.badgeTile, !badge.unlocked && styles.badgeTileLocked]}
             >
-              <Text style={styles.badgeIcon}>{badge.unlocked ? badge.icon : "🔒"}</Text>
+              <RoyalBadgeArt
+                source={getAchievementBadgeAsset(badge.id, badge.unlocked)}
+                fallback={badge.unlocked ? badge.icon : "🔒"}
+                size={42}
+                fallbackStyle={styles.badgeIcon}
+              />
               <Text style={styles.badgeTitle} numberOfLines={1}>{badge.title}</Text>
               <Text style={styles.badgeDescription} numberOfLines={2}>{badge.description}</Text>
               {!badge.unlocked && badge.target !== undefined && (
@@ -940,6 +952,8 @@ const styles = StyleSheet.create({
   titleOption: { minHeight: 56, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.2)", marginBottom: 8 },
   titleOptionSelected: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.16)" },
   titleOptionLocked: { opacity: 0.5 },
+  titleOptionHeader: { flexDirection: arabicRow(), alignItems: "center", gap: 6 },
+  titleOptionStar: { color: APP_COLORS.gold, fontSize: 14, fontWeight: "900" },
   titleOptionLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   titleOptionDescription: { color: APP_COLORS.mint, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
   sheetClose: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },

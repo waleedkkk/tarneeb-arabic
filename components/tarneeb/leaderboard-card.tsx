@@ -2,9 +2,12 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { getHubIconAsset, getRankMedalAsset } from "@/lib/tarneeb/ui-art";
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { RoyalBadgeArt } from "./royal-icons";
 
 export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
   const { state } = useProgression();
@@ -31,12 +34,20 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
     >
       <View style={styles.topRow}>
         <View style={styles.titleBlock}>
-          <Text style={styles.title}>🏅 لوحة المتصدرين</Text>
-          <Text style={styles.subtitle}>
-            {council.nextRival
-              ? `تبقّى ${council.xpToNextRival} XP لتجاوز ${council.nextRival.displayName}`
-              : "🏆 أنت في صدارة المجلس!"}
-          </Text>
+          <View style={styles.titleRow}>
+            <RoyalBadgeArt source={getHubIconAsset("leaderboard")} fallback="🏅" size={18} />
+            <Text style={styles.title}>لوحة المتصدرين</Text>
+          </View>
+          {council.nextRival ? (
+            <Text style={styles.subtitle}>
+              {`تبقّى ${council.xpToNextRival} XP لتجاوز ${council.nextRival.displayName}`}
+            </Text>
+          ) : (
+            <View style={styles.subtitleRow}>
+              <RoyalBadgeArt source={VICTORY_CREST_ASSET} fallback="🏆" size={15} />
+              <Text style={styles.subtitle}>أنت في صدارة المجلس!</Text>
+            </View>
+          )}
         </View>
         <View style={styles.rankBadge}>
           <Text style={styles.rankBadgeValue}>#{council.selfEntry.rank}</Text>
@@ -47,9 +58,12 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
       <View style={styles.topThreeRow}>
         {council.entries.slice(0, 3).map((entry) => (
           <View key={entry.id} style={styles.podiumChip}>
-            <Text style={styles.podiumRank}>
-              {entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : "🥉"}
-            </Text>
+            <RoyalBadgeArt
+              source={getRankMedalAsset(entry.rank)}
+              fallback={entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : "🥉"}
+              size={24}
+              fallbackStyle={styles.podiumRank}
+            />
             <Text style={styles.podiumName} numberOfLines={1}>
               {entry.displayName}
             </Text>
@@ -90,6 +104,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "stretch",
   },
+  titleRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+  },
   title: {
     color: APP_COLORS.goldPale,
     fontSize: 16,
@@ -97,6 +116,12 @@ const styles = StyleSheet.create({
     fontFamily: APP_FONTS.extraBold,
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
+  },
+  subtitleRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 4,
+    marginTop: 2,
   },
   subtitle: {
     color: APP_COLORS.mintPale,

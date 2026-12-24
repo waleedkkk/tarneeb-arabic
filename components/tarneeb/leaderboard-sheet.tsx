@@ -5,11 +5,14 @@ import { buildCouncilLeaderboard, type LeaderboardEntry } from "@/lib/tarneeb/le
 import { resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
+import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { getHubIconAsset, getRankMedalAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AvatarFrameRing } from "./avatar-frame-ring";
+import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
 export interface LeaderboardSheetProps {
   visible: boolean;
@@ -73,7 +76,10 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>
-              <Text style={styles.title}>🏅 لوحة المتصدرين</Text>
+              <View style={styles.titleRow}>
+                <RoyalBadgeArt source={getHubIconAsset("leaderboard")} fallback="🏅" size={22} />
+                <Text style={styles.title}>لوحة المتصدرين</Text>
+              </View>
               <Text style={styles.subtitle}>
                 تسلّق ترتيب المجلس أو نافس لاعبي طرنيب عالميًا بنقاط الخبرة (XP)
               </Text>
@@ -118,11 +124,16 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
                 <Text style={styles.selfBannerTitle}>
                   مركزك في المجلس: #{council.selfEntry.rank} من {council.entries.length}
                 </Text>
-                <Text style={styles.selfBannerHint}>
-                  {council.nextRival
-                    ? `تبقّى ${council.xpToNextRival} XP لتجاوز ${council.nextRival.displayName} (المركز #${council.nextRival.rank})`
-                    : "🏆 أنت في صدارة المجلس!"}
-                </Text>
+                {council.nextRival ? (
+                  <Text style={styles.selfBannerHint}>
+                    {`تبقّى ${council.xpToNextRival} XP لتجاوز ${council.nextRival.displayName} (المركز #${council.nextRival.rank})`}
+                  </Text>
+                ) : (
+                  <View style={styles.selfBannerHintRow}>
+                    <RoyalBadgeArt source={VICTORY_CREST_ASSET} fallback="🏆" size={15} />
+                    <Text style={styles.selfBannerHint}>أنت في صدارة المجلس!</Text>
+                  </View>
+                )}
               </View>
               <Text style={styles.selfBannerXp}>{council.selfEntry.totalXp} XP</Text>
             </View>
@@ -158,7 +169,7 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
             </View>
           ) : tab === "global" && (!globalData?.available || activeEntries.length === 0) ? (
             <View style={styles.emptyGlobal}>
-              <Text style={styles.emptyGlobalIcon}>🌐</Text>
+              <RoyalSvgIcon name="globe" size={36} color={APP_COLORS.goldPale} />
               <Text style={styles.emptyGlobalTitle}>
                 {globalData?.available ? "لا يوجد لاعبون مسجلون في اللوحة بعد" : "الترتيب العالمي غير متاح حاليًا"}
               </Text>
@@ -205,9 +216,16 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
   return (
     <View style={[styles.row, entry.isSelf && styles.rowSelf, isTop3 && styles.rowTop]}>
       <View style={styles.rankCol}>
-        <Text style={[styles.rankText, isTop3 && styles.rankTextMedal]}>
-          {rankBadgeText(entry.rank)}
-        </Text>
+        {isTop3 ? (
+          <RoyalBadgeArt
+            source={getRankMedalAsset(entry.rank)}
+            fallback={rankBadgeText(entry.rank)}
+            size={24}
+            fallbackStyle={styles.rankTextMedal}
+          />
+        ) : (
+          <Text style={styles.rankText}>{rankBadgeText(entry.rank)}</Text>
+        )}
       </View>
 
       <AvatarFrameRing frame={entry.avatarFrame} style={styles.avatarRing}>
@@ -224,11 +242,19 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
         <Text style={[styles.nameText, entry.isSelf && styles.nameTextSelf]} numberOfLines={1}>
           {entry.displayName} {entry.isSelf ? "(أنت)" : ""}
         </Text>
-        <Text style={styles.metaText} numberOfLines={1}>
-          المستوى {entry.level}
-          {entry.subtitle ? ` · ${entry.subtitle}` : ""}
-          {entry.streak > 0 ? ` · 🔥 ${entry.streak}` : ""}
-        </Text>
+        <View style={styles.metaRow}>
+          <Text style={styles.metaText} numberOfLines={1}>
+            المستوى {entry.level}
+            {entry.subtitle ? ` · ${entry.subtitle}` : ""}
+          </Text>
+          {entry.streak > 0 && (
+            <View style={styles.streakMeta}>
+              <Text style={styles.metaText}>·</Text>
+              <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={12} />
+              <Text style={styles.metaText}>{entry.streak}</Text>
+            </View>
+          )}
+        </View>
       </View>
 
       <View style={styles.xpCol}>
@@ -279,6 +305,11 @@ const styles = StyleSheet.create({
   headerTitles: {
     flex: 1,
     alignItems: "stretch",
+  },
+  titleRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 7,
   },
   title: {
     color: APP_COLORS.goldPale,
@@ -361,6 +392,12 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
+  },
+  selfBannerHintRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 4,
+    marginTop: 2,
   },
   selfBannerHint: {
     color: APP_COLORS.cream,
@@ -534,10 +571,21 @@ const styles = StyleSheet.create({
   nameTextSelf: {
     color: "#6EE7B7",
   },
+  metaRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 4,
+    marginTop: 2,
+  },
+  streakMeta: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 2,
+  },
   metaText: {
     color: APP_COLORS.mint,
     fontSize: 10,
-    marginTop: 2,
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
   },

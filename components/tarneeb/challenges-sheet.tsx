@@ -1,8 +1,10 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RoyalBadgeArt } from "./royal-icons";
 
 export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { daily, weekly, state } = useProgression();
@@ -21,7 +23,10 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
           <View style={styles.header}>
             <View style={styles.headerTitles}>
               <Text style={styles.title}>تحديات اليوم</Text>
-              <Text style={styles.subtitle}>🔥 {state.streak} يوم · أكمل التحديات لكسب نقاط خبرة إضافية</Text>
+              <View style={styles.subtitleRow}>
+                <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={14} />
+                <Text style={styles.subtitle}>{state.streak} يوم · أكمل التحديات لكسب نقاط خبرة إضافية</Text>
+              </View>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -159,10 +164,16 @@ const styles = StyleSheet.create({
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
   },
+  subtitleRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 4,
+    marginTop: 4,
+  },
   subtitle: {
+    flex: 1,
     color: APP_COLORS.slate,
     fontSize: 12,
-    marginTop: 4,
     fontFamily: APP_FONTS.regular,
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
