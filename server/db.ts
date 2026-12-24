@@ -25,7 +25,7 @@ import {
   type LeaderboardEntry,
 } from "../lib/tarneeb/leaderboard/council";
 import { levelFromXp } from "../lib/tarneeb/progression/xp";
-import { ENV } from "./_core/env";
+import { isConfiguredOwnerOrAdmin } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -79,7 +79,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     if (user.role !== undefined) {
       values.role = user.role;
       updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
+    } else if (isConfiguredOwnerOrAdmin(user)) {
       values.role = "admin";
       updateSet.role = "admin";
     }
@@ -157,6 +157,7 @@ export async function createLocalUser(input: {
     phoneCountryCode: input.phoneCountryCode,
     passwordHash: input.passwordHash,
     loginMethod: "local",
+    role: isConfiguredOwnerOrAdmin(input) ? "admin" : "user",
     lastSignedIn: now,
   });
   return getUserByOpenId(input.openId);

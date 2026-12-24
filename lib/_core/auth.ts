@@ -11,6 +11,8 @@ export type User = {
   phone?: string | null;
   phoneCountryCode?: string | null;
   loginMethod: string | null;
+  role?: "user" | "admin";
+  status?: "active" | "suspended";
   lastSignedIn: Date;
 };
 

@@ -43,6 +43,13 @@
       "when": 1798107663939,
       "tag": "0005_full_account_cloud_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1798117461677,
+      "tag": "0006_admin_dashboard",
+      "breakpoints": true
     }
   ]
 }

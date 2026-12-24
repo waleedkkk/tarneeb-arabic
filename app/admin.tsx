@@ -1,0 +1,1020 @@
+import { useCallback, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
+
+import { RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { getAppApi } from "@/lib/admin-client";
+import { levelFromXp } from "@/lib/tarneeb/progression/xp";
+import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { DEFAULT_GAME_ADMIN_CONFIG, type GameAdminConfig } from "@/shared/game-admin-config";
+
+const api = getAppApi();
+
+type OverviewData = Awaited<ReturnType<typeof api.admin.overview.query>>;
+type UserPage = Awaited<ReturnType<typeof api.admin.listUsers.query>>;
+type AuditLogs = Awaited<ReturnType<typeof api.admin.listAuditLogs.query>>;
+type AdminUser = UserPage["items"][number];
+type AdminScreenState = "loading" | "ready" | "denied" | "error";
+type AdminTab = "users" | "config" | "audit";
+type StatusFilter = "all" | "active" | "suspended";
+type RoleFilter = "all" | "admin" | "user";
+
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "الكل" },
+  { value: "active", label: "نشط" },
+  { value: "suspended", label: "موقوف" },
+];
+
+const ROLE_OPTIONS: { value: RoleFilter; label: string }[] = [
+  { value: "all", label: "الكل" },
+  { value: "admin", label: "مشرف" },
+  { value: "user", label: "لاعب" },
+];
+
+const AUDIT_LABELS: Record<string, string> = {
+  "user.role_changed": "تغيير صلاحية",
+  "user.suspended": "إيقاف حساب",
+  "user.reactivated": "إعادة تفعيل حساب",
+  "user.password_reset": "إعادة تعيين كلمة مرور",
+  "user.deleted": "حذف حساب",
+  "game.config_updated": "تحديث إعدادات اللعبة",
+};
+
+const TARGET_SCORES: (31 | 41 | 61)[] = [31, 41, 61];
+const TURN_TIMERS: (0 | 30 | 45 | 60)[] = [0, 30, 45, 60];
+
+function errorMessage(cause: unknown): string {
+  if (cause && typeof cause === "object" && "message" in cause) {
+    const msg = String((cause as { message?: unknown }).message ?? "").trim();
+    if (msg.length > 0 && msg.length < 220) return msg;
+  }
+  return "تعذر الاتصال بالخادم الإداري، حاول مجددًا.";
+}
+
+function formatDate(value: Date | string | null | undefined): string {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  try {
+    return date.toLocaleString("ar-EG", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return date.toISOString().slice(0, 16).replace("T", " ");
+  }
+}
+
+function generateTempPassword(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  let out = "Trn-";
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export default function AdminDashboardScreen() {
+  const [screenState, setScreenState] = useState<AdminScreenState>("loading");
+  const [activeTab, setActiveTab] = useState<AdminTab>("users");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [currentAdmin, setCurrentAdmin] = useState<{ id: number; username: string | null; name: string | null } | null>(null);
+
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [nextCursor, setNextCursor] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+  const searchRef = useRef("");
+  const statusRef = useRef<StatusFilter>("all");
+  const roleRef = useRef<RoleFilter>("all");
+
+  const [config, setConfig] = useState<GameAdminConfig>(DEFAULT_GAME_ADMIN_CONFIG);
+  const [auditLogs, setAuditLogs] = useState<AuditLogs>([]);
+
+  const [suspendTarget, setSuspendTarget] = useState<AdminUser | null>(null);
+  const [suspendReason, setSuspendReason] = useState("");
+  const [passwordTarget, setPasswordTarget] = useState<AdminUser | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
+
+  const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
+    const page = await api.admin.listUsers.query({
+      search: searchRef.current.trim() || undefined,
+      status: statusRef.current,
+      role: roleRef.current,
+      cursor: append ? cursor ?? undefined : undefined,
+      limit: 25,
+    });
+    setUsers((current) => (append ? [...current, ...page.items] : page.items));
+    setNextCursor(page.nextCursor);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const currentUser = await api.auth.me.query();
+      if (!currentUser || currentUser.role !== "admin") {
+        setCurrentAdmin(null);
+        setScreenState("denied");
+        return;
+      }
+      setCurrentAdmin({
+        id: currentUser.id,
+        username: currentUser.username ?? null,
+        name: currentUser.name ?? null,
+      });
+      const [ov, page, savedConfig, logs] = await Promise.all([
+        api.admin.overview.query(),
+        api.admin.listUsers.query({
+          search: searchRef.current.trim() || undefined,
+          status: statusRef.current,
+          role: roleRef.current,
+          limit: 25,
+        }),
+        api.admin.getGameConfig.query(),
+        api.admin.listAuditLogs.query({ limit: 50 }),
+      ]);
+      setOverview(ov);
+      setUsers(page.items);
+      setNextCursor(page.nextCursor);
+      setConfig(savedConfig);
+      setAuditLogs(logs);
+      setScreenState("ready");
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setScreenState("error");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+
+  const runAction = async (successText: string, action: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+      setNotice(successText);
+      await refresh();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applySearchAndFilters = async (
+    nextSearch: string,
+    nextStatus: StatusFilter,
+    nextRole: RoleFilter,
+  ) => {
+    searchRef.current = nextSearch;
+    statusRef.current = nextStatus;
+    roleRef.current = nextRole;
+    setBusy(true);
+    setError(null);
+    try {
+      await loadUsers(false, null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateFeature = (key: keyof GameAdminConfig["features"], value: boolean) => {
+    setConfig((current) => ({ ...current, features: { ...current.features, [key]: value } }));
+  };
+
+  const saveConfig = async () => {
+    await runAction("تم حفظ إعدادات اللعبة العامة بنجاح.", () =>
+      api.admin.updateGameConfig.mutate(config),
+    );
+  };
+
+  const goHome = () => {
+    router.replace("/");
+  };
+
+  if (screenState === "loading") {
+    return (
+      <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+        <View style={styles.centerCardWrap}>
+          <ActivityIndicator color={APP_COLORS.gold} size="large" />
+          <Text style={styles.loadingText}>جارٍ التحقق من صلاحيات الإدارة…</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (screenState === "denied") {
+    return (
+      <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+        <View style={styles.centerCardWrap}>
+          <View style={styles.guardCard}>
+            <View style={styles.guardIconWrap}>
+              <RoyalSvgIcon name="lock" size={26} color={APP_COLORS.goldPale} />
+            </View>
+            <Text style={styles.guardTitle}>صلاحية المشرفين فقط</Text>
+            <Text style={styles.guardBody}>
+              هذه اللوحة مخصصة لإدارة لعبة طرنيب وحسابات المشتركين. سجّل الدخول بحساب مشرف للمتابعة.
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="العودة إلى اللعبة"
+              onPress={goHome}
+              style={styles.primaryBtn}
+            >
+              <Text style={styles.primaryBtnText}>العودة إلى اللعبة</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (screenState === "error") {
+    return (
+      <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+        <View style={styles.centerCardWrap}>
+          <View style={styles.guardCard}>
+            <Text style={styles.guardTitle}>تعذر تحميل لوحة الإدارة</Text>
+            <Text style={styles.guardBody}>{error ?? "تحقق من الاتصال بالخادم ثم أعد المحاولة."}</Text>
+            <View style={styles.guardButtons}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="إعادة المحاولة"
+                onPress={() => void refresh()}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>إعادة المحاولة</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="العودة إلى اللعبة"
+                onPress={goHome}
+                style={styles.secondaryBtn}
+              >
+                <Text style={styles.secondaryBtnText}>العودة إلى اللعبة</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headerRow}>
+          <View style={styles.headerTextCol}>
+            <Text style={styles.pageTitle}>لوحة التحكم الإدارية</Text>
+            <Text style={styles.headerSub}>
+              {currentAdmin?.username ? `مشرف نشط: @${currentAdmin.username}` : `مشرف نشط: ${currentAdmin?.name ?? "المدير"}`}
+            </Text>
+          </View>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="تحديث البيانات"
+              hitSlop={TOUCH_SLOP}
+              disabled={busy}
+              onPress={() => void refresh()}
+              style={styles.secondaryBtnCompact}
+            >
+              <Text style={styles.secondaryBtnText}>تحديث</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="العودة إلى اللعبة"
+              hitSlop={TOUCH_SLOP}
+              onPress={goHome}
+              style={styles.secondaryBtnCompact}
+            >
+              <Text style={styles.secondaryBtnText}>اللعبة</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {error ? (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>{error}</Text>
+          </View>
+        ) : null}
+        {notice ? (
+          <View style={styles.noticeBanner}>
+            <Text style={styles.noticeBannerText}>{notice}</Text>
+          </View>
+        ) : null}
+
+        {overview ? (
+          <View style={styles.kpiGrid}>
+            <KpiCard label="المشتركون" value={overview.totalUsers} />
+            <KpiCard label="نشطون (7 أيام)" value={overview.activeLast7Days} />
+            <KpiCard label="موقوفون" value={overview.suspendedUsers} tone={overview.suspendedUsers > 0 ? "danger" : "default"} />
+            <KpiCard label="المشرفون" value={overview.adminCount} tone="gold" />
+            <KpiCard label="الجولات" value={overview.totalRoundsRecorded} />
+            <KpiCard label="الألغاز" value={overview.totalPuzzlesSolved} />
+            <KpiCard label="الشركاء" value={overview.totalPartners} />
+            <KpiCard
+              label="الأعلى خبرة"
+              value={overview.topXpPlayer ? `${overview.topXpPlayer.totalXp} XP` : "—"}
+              caption={overview.topXpPlayer?.username ? `@${overview.topXpPlayer.username}` : overview.topXpPlayer?.name}
+              tone="gold"
+            />
+          </View>
+        ) : null}
+
+        <View accessibilityRole="tablist" style={styles.tabRow}>
+          <TabPill label="المشتركون" active={activeTab === "users"} onPress={() => setActiveTab("users")} />
+          <TabPill label="إعدادات اللعبة" active={activeTab === "config"} onPress={() => setActiveTab("config")} />
+          <TabPill label="سجل التدقيق" active={activeTab === "audit"} onPress={() => setActiveTab("audit")} />
+        </View>
+
+        {activeTab === "users" ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionTitle}>إدارة حسابات المشتركين</Text>
+            <View style={styles.searchRow}>
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                onSubmitEditing={() => void applySearchAndFilters(search, statusFilter, roleFilter)}
+                placeholder="ابحث بالاسم أو @username أو البريد أو الهاتف"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={styles.searchInput}
+                returnKeyType="search"
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="تنفيذ البحث"
+                disabled={busy}
+                onPress={() => void applySearchAndFilters(search, statusFilter, roleFilter)}
+                style={styles.primaryBtnCompact}
+              >
+                <Text style={styles.primaryBtnText}>بحث</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.filterGroup}>
+              <Text style={styles.filterLabel}>الحالة:</Text>
+              <View style={styles.filterRow}>
+                {STATUS_OPTIONS.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={statusFilter === opt.value}
+                    onPress={() => {
+                      setStatusFilter(opt.value);
+                      void applySearchAndFilters(search, opt.value, roleFilter);
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.filterGroup}>
+              <Text style={styles.filterLabel}>الصلاحية:</Text>
+              <View style={styles.filterRow}>
+                {ROLE_OPTIONS.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={roleFilter === opt.value}
+                    onPress={() => {
+                      setRoleFilter(opt.value);
+                      void applySearchAndFilters(search, statusFilter, opt.value);
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+
+            {users.length === 0 ? (
+              <Text style={styles.emptyText}>لا توجد حسابات مطابقة للبحث الحالي.</Text>
+            ) : (
+              <View style={styles.userList}>
+                {users.map((user) => {
+                  const isSelf = currentAdmin?.id === user.id;
+                  const levelInfo = levelFromXp(user.totalXp);
+                  const isSuspended = user.status === "suspended";
+                  return (
+                    <View key={user.id} style={[styles.userCard, isSuspended && styles.userCardSuspended]}>
+                      <View style={styles.userHeaderRow}>
+                        <View style={styles.userIdentity}>
+                          <Text style={styles.userName}>{user.name}</Text>
+                          {user.username ? <Text style={styles.userHandle}>@{user.username}</Text> : null}
+                        </View>
+                        <View style={styles.badgeRow}>
+                          <View style={[styles.badge, user.role === "admin" ? styles.badgeGold : styles.badgeNeutral]}>
+                            <Text style={[styles.badgeText, user.role === "admin" && styles.badgeTextGold]}>
+                              {user.role === "admin" ? "مشرف" : "لاعب"}
+                            </Text>
+                          </View>
+                          <View style={[styles.badge, isSuspended ? styles.badgeDanger : styles.badgeActive]}>
+                            <Text style={[styles.badgeText, isSuspended && styles.badgeTextDanger]}>
+                              {isSuspended ? "موقوف" : "نشط"}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+
+                      <View style={styles.userMetaWrap}>
+                        {user.email ? <Text style={styles.userMeta}>{user.email}</Text> : null}
+                        {user.phone ? <Text style={styles.userMeta}>{user.phone}</Text> : null}
+                        <Text style={styles.userMeta}>آخر دخول: {formatDate(user.lastSignedIn)}</Text>
+                      </View>
+
+                      <View style={styles.userStatsRow}>
+                        <MiniStat label="المستوى" value={`${levelInfo.level}`} />
+                        <MiniStat label="XP" value={`${user.totalXp}`} />
+                        <MiniStat label="النجوم" value={`${user.totalStars}`} />
+                        <MiniStat label="الألغاز" value={`${user.solvedPuzzles}`} />
+                        <MiniStat label="الجولات" value={`${user.totalRounds}`} />
+                      </View>
+
+                      {isSuspended && user.suspensionReason ? (
+                        <Text style={styles.suspensionReasonText}>سبب الإيقاف: {user.suspensionReason}</Text>
+                      ) : null}
+
+                      <View style={styles.userActionRow}>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={busy || isSelf || (user.isProtectedOwner && user.role === "admin")}
+                          onPress={() => {
+                            const nextRole = user.role === "admin" ? "user" : "admin";
+                            void runAction(
+                              nextRole === "admin" ? "تمت ترقية الحساب إلى مشرف." : "تم خفض الحساب إلى لاعب.",
+                              () => api.admin.changeUserRole.mutate({ userId: user.id, role: nextRole }),
+                            );
+                          }}
+                          style={[
+                            styles.actionBtn,
+                            (isSelf || (user.isProtectedOwner && user.role === "admin")) && styles.actionBtnDisabled,
+                          ]}
+                        >
+                          <Text style={styles.actionBtnText}>
+                            {user.role === "admin" ? "خفض للاعب" : "ترقية لمشرف"}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={busy || isSelf || (user.isProtectedOwner && !isSuspended)}
+                          onPress={() => {
+                            if (isSuspended) {
+                              void runAction("تمت إعادة تفعيل الحساب.", () =>
+                                api.admin.setUserSuspended.mutate({ userId: user.id, suspended: false }),
+                              );
+                            } else {
+                              setSuspendReason("");
+                              setSuspendTarget(user);
+                            }
+                          }}
+                          style={[
+                            styles.actionBtn,
+                            isSuspended ? styles.actionBtnSuccess : styles.actionBtnWarn,
+                            (isSelf || (user.isProtectedOwner && !isSuspended)) && styles.actionBtnDisabled,
+                          ]}
+                        >
+                          <Text style={[styles.actionBtnText, isSuspended && styles.actionBtnTextSuccess]}>
+                            {isSuspended ? "إعادة تفعيل" : "إيقاف"}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={busy || (user.isProtectedOwner && !isSelf)}
+                          onPress={() => {
+                            setNewPassword(generateTempPassword());
+                            setPasswordTarget(user);
+                          }}
+                          style={[styles.actionBtn, user.isProtectedOwner && !isSelf && styles.actionBtnDisabled]}
+                        >
+                          <Text style={styles.actionBtnText}>كلمة المرور</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={busy || isSelf || user.isProtectedOwner}
+                          onPress={() => setDeleteTarget(user)}
+                          style={[
+                            styles.actionBtn,
+                            styles.actionBtnDanger,
+                            (isSelf || user.isProtectedOwner) && styles.actionBtnDisabled,
+                          ]}
+                        >
+                          <Text style={[styles.actionBtnText, styles.actionBtnTextDanger]}>حذف</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
+            {nextCursor !== null ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => void loadUsers(true, nextCursor)}
+                style={styles.loadMoreBtn}
+              >
+                <Text style={styles.secondaryBtnText}>تحميل المزيد</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
+        {activeTab === "config" ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionTitle}>إعدادات اللعبة العامة</Text>
+
+            <ConfigToggle
+              label="تفعيل الغرف الشبكية"
+              description="يسمح بإنشاء غرف اللعب الجماعي عبر LAN وWebRTC."
+              value={config.features.networkRoomsEnabled}
+              onChange={(val) => updateFeature("networkRoomsEnabled", val)}
+            />
+            <ConfigToggle
+              label="مزامنة الشريك المخصص"
+              description="يتحكم في حفظ وحذف الشركاء المخصصين على السحابة."
+              value={config.features.customPartnerSyncEnabled}
+              onChange={(val) => updateFeature("customPartnerSyncEnabled", val)}
+            />
+            <ConfigToggle
+              label="تدريب الشريك المخصص"
+              description="يتحكم في إتاحة ميزة التدريب السريع للشريك المخصص."
+              value={config.features.customPartnerTrainingEnabled}
+              onChange={(val) => updateFeature("customPartnerTrainingEnabled", val)}
+            />
+
+            <Text style={styles.subLabel}>هدف المباراة الافتراضي</Text>
+            <View style={styles.filterRow}>
+              {TARGET_SCORES.map((score) => (
+                <FilterChip
+                  key={score}
+                  label={`${score}`}
+                  active={config.defaults.targetScore === score}
+                  onPress={() => setConfig((cur) => ({ ...cur, defaults: { ...cur.defaults, targetScore: score } }))}
+                />
+              ))}
+            </View>
+
+            <Text style={styles.subLabel}>مؤقت الدور الافتراضي (ثانية)</Text>
+            <View style={styles.filterRow}>
+              {TURN_TIMERS.map((sec) => (
+                <FilterChip
+                  key={sec}
+                  label={sec === 0 ? "بلا مؤقت" : `${sec} ث`}
+                  active={config.defaults.turnTimerSeconds === sec}
+                  onPress={() => setConfig((cur) => ({ ...cur, defaults: { ...cur.defaults, turnTimerSeconds: sec } }))}
+                />
+              ))}
+            </View>
+
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void saveConfig()}
+              style={[styles.primaryBtn, styles.saveConfigBtn]}
+            >
+              <Text style={styles.primaryBtnText}>{busy ? "جارٍ الحفظ…" : "حفظ إعدادات اللعبة"}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {activeTab === "audit" ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionTitle}>سجل التدقيق الإداري</Text>
+            {auditLogs.length === 0 ? (
+              <Text style={styles.emptyText}>لا توجد عمليات إدارية مسجّلة حتى الآن.</Text>
+            ) : (
+              <View style={styles.auditList}>
+                {auditLogs.map((entry) => (
+                  <View key={entry.id} style={styles.auditCard}>
+                    <View style={styles.auditHeader}>
+                      <Text style={styles.auditAction}>{AUDIT_LABELS[entry.action] ?? entry.action}</Text>
+                      <Text style={styles.auditTime}>{formatDate(entry.createdAt)}</Text>
+                    </View>
+                    <Text style={styles.auditMeta}>
+                      المنفّذ: {entry.actorUsername ? `@${entry.actorUsername}` : entry.actorName ?? `#${entry.actorUserId}`}
+                      {entry.targetUserId ? ` · الهدف: #${entry.targetUserId}` : ""}
+                    </Text>
+                    {entry.details ? <Text style={styles.auditDetails}>{entry.details}</Text> : null}
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        ) : null}
+      </ScrollView>
+
+      {/* Suspend modal */}
+      <Modal transparent visible={suspendTarget !== null} animationType="fade" onRequestClose={() => setSuspendTarget(null)}>
+        <View style={styles.modalWrap}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setSuspendTarget(null)} />
+          <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
+            <Text style={styles.modalTitle}>إيقاف حساب {suspendTarget?.name}</Text>
+            <Text style={styles.modalBody}>سيُمنع هذا الحساب من تسجيل الدخول واستخدام الجلسات النشطة فورًا.</Text>
+            <TextInput
+              value={suspendReason}
+              onChangeText={setSuspendReason}
+              placeholder="سبب الإيقاف (اختياري)"
+              placeholderTextColor="rgba(180,214,199,0.55)"
+              style={styles.searchInput}
+            />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity onPress={() => setSuspendTarget(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>إلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={busy}
+                onPress={() => {
+                  const target = suspendTarget;
+                  setSuspendTarget(null);
+                  if (!target) return;
+                  void runAction("تم إيقاف الحساب وحظر دخوله.", () =>
+                    api.admin.setUserSuspended.mutate({
+                      userId: target.id,
+                      suspended: true,
+                      reason: suspendReason.trim() || undefined,
+                    }),
+                  );
+                }}
+                style={[styles.primaryBtn, styles.dangerSolidBtn]}
+              >
+                <Text style={styles.dangerSolidBtnText}>تأكيد الإيقاف</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Reset password modal */}
+      <Modal transparent visible={passwordTarget !== null} animationType="fade" onRequestClose={() => setPasswordTarget(null)}>
+        <View style={styles.modalWrap}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setPasswordTarget(null)} />
+          <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
+            <Text style={styles.modalTitle}>إعادة تعيين كلمة مرور {passwordTarget?.name}</Text>
+            <Text style={styles.modalBody}>أدخل كلمة مرور جديدة (6 أحرف على الأقل) وسلمها للاعب بشكل آمن.</Text>
+            <View style={styles.searchRow}>
+              <TextInput
+                value={newPassword}
+                onChangeText={setNewPassword}
+                placeholder="كلمة المرور الجديدة"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                autoCapitalize="none"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <TouchableOpacity
+                onPress={() => setNewPassword(generateTempPassword())}
+                style={styles.secondaryBtnCompact}
+              >
+                <Text style={styles.secondaryBtnText}>توليد</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.modalButtons}>
+              <TouchableOpacity onPress={() => setPasswordTarget(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>إلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={busy || newPassword.length < 6}
+                onPress={() => {
+                  const target = passwordTarget;
+                  const pwd = newPassword;
+                  setPasswordTarget(null);
+                  if (!target) return;
+                  void runAction("تم تحديث كلمة المرور بنجاح.", () =>
+                    api.admin.resetUserPassword.mutate({ userId: target.id, newPassword: pwd }),
+                  );
+                }}
+                style={[styles.primaryBtn, newPassword.length < 6 && styles.actionBtnDisabled]}
+              >
+                <Text style={styles.primaryBtnText}>حفظ كلمة المرور</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete confirmation modal */}
+      <Modal transparent visible={deleteTarget !== null} animationType="fade" onRequestClose={() => setDeleteTarget(null)}>
+        <View style={styles.modalWrap}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setDeleteTarget(null)} />
+          <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
+            <Text style={styles.modalTitle}>حذف الحساب نهائيًا</Text>
+            <Text style={styles.modalBody}>
+              سيتم حذف حساب {deleteTarget?.name}
+              {deleteTarget?.username ? ` (@${deleteTarget.username})` : ""} مع كامل بيانات تقدّمه وشركائه وإحصاءاته ولا يمكن التراجع.
+            </Text>
+            <View style={styles.modalButtons}>
+              <TouchableOpacity onPress={() => setDeleteTarget(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>تراجع</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={busy}
+                onPress={() => {
+                  const target = deleteTarget;
+                  setDeleteTarget(null);
+                  if (!target) return;
+                  void runAction("تم حذف الحساب وبياناته نهائيًا.", () =>
+                    api.admin.deleteUser.mutate({ userId: target.id }),
+                  );
+                }}
+                style={[styles.primaryBtn, styles.dangerSolidBtn]}
+              >
+                <Text style={styles.dangerSolidBtnText}>تأكيد الحذف النهائي</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+function KpiCard({
+  label,
+  value,
+  caption,
+  tone = "default",
+}: {
+  label: string;
+  value: number | string;
+  caption?: string;
+  tone?: "default" | "gold" | "danger";
+}) {
+  return (
+    <View style={[styles.kpiCard, tone === "gold" && styles.kpiCardGold, tone === "danger" && styles.kpiCardDanger]}>
+      <Text style={styles.kpiLabel}>{label}</Text>
+      <Text style={[styles.kpiValue, tone === "gold" && styles.kpiValueGold, tone === "danger" && styles.kpiValueDanger]}>
+        {value}
+      </Text>
+      {caption ? <Text style={styles.kpiCaption} numberOfLines={1}>{caption}</Text> : null}
+    </View>
+  );
+}
+
+function TabPill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <TouchableOpacity
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[styles.tabPill, active && styles.tabPillActive]}
+    >
+      <Text style={[styles.tabPillText, active && styles.tabPillTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={[styles.filterChip, active && styles.filterChipActive]}
+    >
+      <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.miniStat}>
+      <Text style={styles.miniStatValue}>{value}</Text>
+      <Text style={styles.miniStatLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function ConfigToggle({
+  label,
+  description,
+  value,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  value: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <View style={styles.toggleRow}>
+      <View style={styles.toggleTextWrap}>
+        <Text style={styles.toggleLabel}>{label}</Text>
+        <Text style={styles.toggleDesc}>{description}</Text>
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onChange}
+        trackColor={{ false: APP_COLORS.slate, true: APP_COLORS.gold }}
+        thumbColor={APP_COLORS.cream}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: APP_COLORS.deepGreen, direction: "ltr" },
+  scrollContent: { padding: 16, paddingBottom: 40, gap: 14 },
+  centerCardWrap: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, gap: 12 },
+  loadingText: { color: APP_COLORS.mintPale, fontSize: 14, fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
+  guardCard: {
+    width: "100%",
+    maxWidth: 420,
+    backgroundColor: APP_COLORS.ink,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: "rgba(227,179,65,0.4)",
+    padding: 24,
+    alignItems: "center",
+    gap: 12,
+  },
+  guardIconWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: "rgba(227,179,65,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  guardTitle: { color: APP_COLORS.goldPale, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
+  guardBody: { color: APP_COLORS.mintPale, fontSize: 13.5, lineHeight: 21, textAlign: "center", writingDirection: "rtl" },
+  guardButtons: { flexDirection: arabicRow(), gap: 10, marginTop: 6 },
+  headerRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
+  headerTextCol: { flex: 1, minWidth: 180, alignItems: "flex-end" },
+  pageTitle: { color: APP_COLORS.goldPale, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  headerSub: { color: APP_COLORS.mint, fontSize: 12, marginTop: 2, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  headerActions: { flexDirection: arabicRow(), gap: 8 },
+  errorBanner: { backgroundColor: "rgba(211,47,47,0.18)", borderWidth: 1, borderColor: APP_COLORS.dangerSoft, borderRadius: 14, padding: 11 },
+  errorBannerText: { color: APP_COLORS.dangerSoft, fontSize: 12.5, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  noticeBanner: { backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 14, padding: 11 },
+  noticeBannerText: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  kpiGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
+  kpiCard: {
+    width: Platform.OS === "web" ? "23.5%" : "48%",
+    minWidth: 138,
+    flexGrow: 1,
+    backgroundColor: APP_COLORS.ink,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(180,214,199,0.22)",
+    padding: 12,
+    alignItems: "flex-end",
+  },
+  kpiCardGold: { borderColor: "rgba(227,179,65,0.5)", backgroundColor: "rgba(227,179,65,0.1)" },
+  kpiCardDanger: { borderColor: "rgba(245,152,146,0.5)", backgroundColor: "rgba(211,47,47,0.12)" },
+  kpiLabel: { color: APP_COLORS.mint, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  kpiValue: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 4 },
+  kpiValueGold: { color: APP_COLORS.goldPale },
+  kpiValueDanger: { color: APP_COLORS.dangerSoft },
+  kpiCaption: { color: APP_COLORS.mintPale, fontSize: 10.5, marginTop: 2, writingDirection: "rtl" },
+  tabRow: { flexDirection: arabicRow(), gap: 8 },
+  tabPill: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.16)",
+    backgroundColor: APP_COLORS.ink,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  tabPillActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
+  tabPillText: { color: APP_COLORS.mintPale, fontSize: 12.5, fontWeight: "800", writingDirection: "rtl" },
+  tabPillTextActive: { color: APP_COLORS.night, fontWeight: "900" },
+  sectionCard: { backgroundColor: APP_COLORS.ink, borderRadius: 20, borderWidth: 1, borderColor: "rgba(227,179,65,0.24)", padding: 14, gap: 10 },
+  sectionTitle: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.bold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  searchRow: { flexDirection: arabicRow(), gap: 8, alignItems: "center" },
+  searchInput: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(180,214,199,0.3)",
+    backgroundColor: APP_COLORS.deepGreen,
+    color: APP_COLORS.cream,
+    paddingHorizontal: 12,
+    fontSize: 13,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  ltrInput: { textAlign: "right", writingDirection: "ltr" },
+  filterGroup: { flexDirection: arabicRow(), alignItems: "center", gap: 8, flexWrap: "wrap" },
+  filterLabel: { color: APP_COLORS.mint, fontSize: 12, fontWeight: "700", writingDirection: "rtl" },
+  filterRow: { flexDirection: arabicRow(), gap: 7, flexWrap: "wrap", flex: 1 },
+  filterChip: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.2)",
+    backgroundColor: APP_COLORS.deepGreen,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterChipActive: { backgroundColor: "rgba(227,179,65,0.2)", borderColor: APP_COLORS.gold },
+  filterChipText: { color: APP_COLORS.mintPale, fontSize: 11.5, fontWeight: "700", writingDirection: "rtl" },
+  filterChipTextActive: { color: APP_COLORS.goldPale, fontWeight: "900" },
+  emptyText: { color: APP_COLORS.mint, fontSize: 13, textAlign: "center", paddingVertical: 18, writingDirection: "rtl" },
+  userList: { gap: 10 },
+  userCard: { backgroundColor: APP_COLORS.deepGreen, borderRadius: 16, borderWidth: 1, borderColor: "rgba(180,214,199,0.2)", padding: 12, gap: 8 },
+  userCardSuspended: { borderColor: "rgba(245,152,146,0.5)" },
+  userHeaderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
+  userIdentity: { flex: 1, alignItems: "flex-end" },
+  userName: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  userHandle: { color: APP_COLORS.goldPale, fontSize: 11.5, writingDirection: "ltr" },
+  badgeRow: { flexDirection: arabicRow(), gap: 6 },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
+  badgeGold: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.18)" },
+  badgeNeutral: { borderColor: "rgba(180,214,199,0.28)", backgroundColor: "rgba(180,214,199,0.08)" },
+  badgeActive: { borderColor: "rgba(180,214,199,0.45)", backgroundColor: "rgba(22,98,74,0.42)" },
+  badgeDanger: { borderColor: APP_COLORS.dangerSoft, backgroundColor: "rgba(211,47,47,0.2)" },
+  badgeText: { color: APP_COLORS.mintPale, fontSize: 10.5, fontWeight: "800", writingDirection: "rtl" },
+  badgeTextGold: { color: APP_COLORS.goldPale },
+  badgeTextDanger: { color: APP_COLORS.dangerSoft },
+  userMetaWrap: { gap: 2, alignItems: "flex-end" },
+  userMeta: { color: APP_COLORS.mint, fontSize: 11.5, textAlign: rtlTextAlign() },
+  userStatsRow: { flexDirection: arabicRow(), gap: 6, flexWrap: "wrap" },
+  miniStat: { flex: 1, minWidth: 52, backgroundColor: APP_COLORS.ink, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 6, alignItems: "center" },
+  miniStatValue: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900" },
+  miniStatLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 1, writingDirection: "rtl" },
+  suspensionReasonText: { color: APP_COLORS.dangerSoft, fontSize: 11.5, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  userActionRow: { flexDirection: arabicRow(), gap: 6, flexWrap: "wrap", marginTop: 2 },
+  actionBtn: { minHeight: 34, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227,179,65,0.42)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center" },
+  actionBtnWarn: { borderColor: "rgba(245,152,146,0.5)", backgroundColor: "rgba(211,47,47,0.12)" },
+  actionBtnSuccess: { borderColor: "rgba(180,214,199,0.5)", backgroundColor: "rgba(22,98,74,0.45)" },
+  actionBtnDanger: { borderColor: APP_COLORS.danger, backgroundColor: "rgba(211,47,47,0.22)" },
+  actionBtnDisabled: { opacity: 0.35 },
+  actionBtnText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  actionBtnTextSuccess: { color: APP_COLORS.mintPale },
+  actionBtnTextDanger: { color: APP_COLORS.dangerSoft },
+  loadMoreBtn: { minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: "rgba(227,179,65,0.45)", alignItems: "center", justifyContent: "center", marginTop: 4 },
+  subLabel: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "800", textAlign: rtlTextAlign(), marginTop: 8, writingDirection: "rtl" },
+  toggleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "rgba(255,248,231,0.1)" },
+  toggleTextWrap: { flex: 1, alignItems: "flex-end" },
+  toggleLabel: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  toggleDesc: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 17, textAlign: rtlTextAlign(), marginTop: 2, writingDirection: "rtl" },
+  saveConfigBtn: { marginTop: 12 },
+  auditList: { gap: 8 },
+  auditCard: { backgroundColor: APP_COLORS.deepGreen, borderRadius: 14, borderWidth: 1, borderColor: "rgba(180,214,199,0.18)", padding: 11, gap: 4 },
+  auditHeader: { flexDirection: arabicRow(), justifyContent: "space-between", alignItems: "center", gap: 8 },
+  auditAction: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+  auditTime: { color: APP_COLORS.mint, fontSize: 10.5 },
+  auditMeta: { color: APP_COLORS.mintPale, fontSize: 11.5, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  auditDetails: { color: APP_COLORS.mint, fontSize: 10.5, textAlign: "right", writingDirection: "ltr" },
+  primaryBtn: { minHeight: 42, paddingHorizontal: 18, borderRadius: 12, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
+  primaryBtnCompact: { minHeight: 42, paddingHorizontal: 14, borderRadius: 12, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
+  primaryBtnText: { color: APP_COLORS.night, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+  secondaryBtn: { minHeight: 42, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.28)", backgroundColor: "rgba(255,248,231,0.08)", alignItems: "center", justifyContent: "center" },
+  secondaryBtnCompact: { minHeight: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227,179,65,0.4)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center" },
+  secondaryBtnText: { color: APP_COLORS.cream, fontSize: 12.5, fontWeight: "800", writingDirection: "rtl" },
+  dangerSolidBtn: { backgroundColor: APP_COLORS.danger },
+  dangerSolidBtnText: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+  modalWrap: { flex: 1, justifyContent: "center", alignItems: "center", padding: 18 },
+  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.72)" },
+  modalSheet: { width: "100%", maxWidth: 420, backgroundColor: APP_COLORS.ink, borderRadius: 20, borderWidth: 1.5, borderColor: "rgba(227,179,65,0.45)", padding: 18, gap: 12 },
+  modalTitle: { color: APP_COLORS.goldPale, fontSize: 17, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  modalBody: { color: APP_COLORS.mintPale, fontSize: 13, lineHeight: 19, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  modalButtons: { flexDirection: arabicRow(), gap: 10, marginTop: 4 },
+});

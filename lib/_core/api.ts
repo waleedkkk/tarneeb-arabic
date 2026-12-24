@@ -66,6 +66,8 @@ export interface ApiAuthUser {
   phone?: string | null;
   phoneCountryCode?: string | null;
   loginMethod: string | null;
+  role?: "user" | "admin";
+  status?: "active" | "suspended";
   lastSignedIn: string;
 }
 

@@ -132,6 +132,8 @@ function toStoredUser(apiUser: Api.ApiAuthUser): User {
     phone: apiUser.phone ?? null,
     phoneCountryCode: apiUser.phoneCountryCode ?? null,
     loginMethod: apiUser.loginMethod,
+    role: apiUser.role === "admin" ? "admin" : "user",
+    status: apiUser.status === "suspended" ? "suspended" : "active",
     lastSignedIn: new Date(apiUser.lastSignedIn),
   };
 }

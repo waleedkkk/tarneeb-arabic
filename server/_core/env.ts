@@ -4,6 +4,7 @@ export const ENV = {
   databaseUrl: process.env.DATABASE_URL ?? "",
   oAuthServerUrl: process.env.OAUTH_SERVER_URL ?? "",
   ownerOpenId: process.env.OWNER_OPEN_ID ?? "",
+  adminUsernames: process.env.ADMIN_USERNAMES ?? "",
   isProduction: process.env.NODE_ENV === "production",
   forgeApiUrl: process.env.BUILT_IN_FORGE_API_URL ?? "",
   forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
@@ -11,6 +12,30 @@ export const ENV = {
   trustedProxyCidrs: process.env.TRUST_PROXY_CIDRS ?? "",
   publicServerUrl: process.env.PUBLIC_SERVER_URL ?? "",
 };
+
+export function parseAdminIdentifiers(raw: string): Set<string> {
+  const result = new Set<string>();
+  for (const part of raw.split(",")) {
+    const normalized = part.trim().toLowerCase();
+    if (normalized.length > 0) result.add(normalized);
+  }
+  return result;
+}
+
+export function isConfiguredOwnerOrAdmin(
+  user: { openId?: string | null; username?: string | null; email?: string | null },
+  env: Pick<typeof ENV, "ownerOpenId" | "adminUsernames"> = ENV,
+): boolean {
+  const ownerOpenId = env.ownerOpenId.trim();
+  if (ownerOpenId.length > 0 && user.openId === ownerOpenId) return true;
+  const adminIds = parseAdminIdentifiers(env.adminUsernames);
+  if (adminIds.size === 0) return false;
+  const username = user.username?.trim().toLowerCase();
+  if (username && adminIds.has(username)) return true;
+  const email = user.email?.trim().toLowerCase();
+  if (email && adminIds.has(email)) return true;
+  return false;
+}
 
 export const MIN_SESSION_SECRET_BYTES = 32;
 

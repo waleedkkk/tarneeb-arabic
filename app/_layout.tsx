@@ -130,10 +130,11 @@ export default function RootLayout() {
     }
     return undefined;
   }, []);
+  const isAdminRoute = pathname === "/admin";
   if (!storedFontTheme || !themeFontsReady || !resolveWebMountGate(Platform.OS, webMounted)) return null;
   return (
     <GestureHandlerRootView style={[styles.gestureRoot, isDesktopFramed && styles.desktopBackdrop]}>
-      <View style={isDesktopFramed ? styles.desktopFrame : styles.appShell}>
+      <View style={isDesktopFramed ? [styles.desktopFrame, isAdminRoute && styles.desktopFrameWide] : styles.appShell}>
         <DiagnosticErrorBoundary><SafeAreaProvider>
           <ThemeProvider>
              <ProgressionProvider>
@@ -147,6 +148,7 @@ export default function RootLayout() {
 
                 <Stack screenOptions={{ headerShown: false }}>
                   <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="admin" />
                 </Stack>
                 <StatusBar style="light" />
                </LocalRoomProvider>
@@ -176,5 +178,8 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: "rgba(227, 179, 65, 0.22)",
+  },
+  desktopFrameWide: {
+    maxWidth: 960,
   },
 });

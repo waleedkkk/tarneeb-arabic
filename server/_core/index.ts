@@ -20,6 +20,7 @@ import { sdk } from "./sdk";
 import { createCorsMiddleware, parseCorsAllowedOrigins } from "./cors";
 import { assertServerSecurityConfig, ENV } from "./env";
 import { buildPublicWssUrl } from "./public-url";
+import { getGameAdminConfig } from "../admin-db";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -82,6 +83,11 @@ async function startServer() {
       res.status(401).json({ error: "Authentication required" });
       return;
     }
+    const adminConfig = await getGameAdminConfig();
+    if (!adminConfig.features.networkRoomsEnabled) {
+      res.status(503).json({ error: "تم إيقاف الغرف الشبكية مؤقتًا من لوحة الإدارة." });
+      return;
+    }
     const gatewayUrl = buildPublicWssUrl(ENV.publicServerUrl, "/ws/lan/v2");
     if (!gatewayUrl) {
       res.status(503).json({ error: "Public HTTPS server URL is not configured" });
@@ -106,10 +112,15 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
-  app.post("/api/rtc/rooms", (req, res) => {
+  app.post("/api/rtc/rooms", async (req, res) => {
     if (!rtcRoomCreateAllowed(req.ip ?? "unknown")) {
       res.setHeader("Retry-After", "60");
       res.status(429).json({ error: "Too many requests" });
+      return;
+    }
+    const adminConfig = await getGameAdminConfig();
+    if (!adminConfig.features.networkRoomsEnabled) {
+      res.status(503).json({ error: "تم إيقاف الغرف الشبكية مؤقتًا من لوحة الإدارة." });
       return;
     }
     const signalingUrl = buildPublicWssUrl(ENV.publicServerUrl, RTC_SIGNALING_PATH);

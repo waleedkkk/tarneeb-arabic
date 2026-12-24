@@ -16,8 +16,22 @@ import {
 } from "../lib/tarneeb/sync-schemas";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  AdminActionError,
+  changeAdminUserRole,
+  deleteAdminUser,
+  getAdminOverview,
+  getGameAdminConfig,
+  getManagedGameAdminConfig,
+  listAdminAuditLogs,
+  listAdminUsers,
+  resetAdminUserPassword,
+  setAdminUserSuspended,
+  updateGameAdminConfig,
+} from "./admin-db";
 import * as db from "./db";
+import { gameAdminConfigSchema } from "../shared/game-admin-config";
 import { z } from "zod";
 
 export const MAX_PARTNER_GENOME_BYTES = 4096;
@@ -49,11 +63,46 @@ export const EvolvedPersonasMapSchema = z.partialRecord(
   EvolvedPersonaRecordSchema,
 );
 
+function mapAdminError(error: unknown): never {
+  if (error instanceof AdminActionError) {
+    const code =
+      error.code === "NOT_FOUND"
+        ? "NOT_FOUND"
+        : error.code === "DATABASE_UNAVAILABLE"
+          ? "INTERNAL_SERVER_ERROR"
+          : error.code === "INVALID_PASSWORD"
+            ? "BAD_REQUEST"
+            : "CONFLICT";
+    throw new TRPCError({ code, message: error.message });
+  }
+  throw error;
+}
+
 export const appRouter = router({
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query((opts) => opts.ctx.user),
+    me: publicProcedure.query((opts) => {
+      const user = opts.ctx.user;
+      if (!user) return null;
+      return {
+        id: user.id,
+        openId: user.openId,
+        username: user.username ?? null,
+        name: user.name ?? null,
+        email: user.email ?? null,
+        phone: user.phone ?? null,
+        phoneCountryCode: user.phoneCountryCode ?? null,
+        loginMethod: user.loginMethod ?? null,
+        role: user.role,
+        status: user.status,
+        suspendedAt: user.suspendedAt ?? null,
+        suspensionReason: user.suspensionReason ?? null,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+        lastSignedIn: user.lastSignedIn,
+      };
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
@@ -268,10 +317,17 @@ export const appRouter = router({
     getLeaderboard: publicProcedure
       .input(z.object({ limit: z.number().int().min(1).max(50).optional() }).optional())
       .query(({ ctx, input }) => db.getGlobalLeaderboard(input?.limit ?? 25, ctx.user?.id ?? null)),
+    getPublicConfig: publicProcedure.query(() => getGameAdminConfig()),
     listCustomPartners: protectedProcedure.query(({ ctx }) => db.getCustomPartners(ctx.user.id)),
     deleteCustomPartner: protectedProcedure
       .input(z.object({ id: z.string().min(1).max(36) }))
-      .mutation(({ ctx, input }) => db.deleteCustomPartner(ctx.user.id, input.id)),
+      .mutation(async ({ ctx, input }) => {
+        const config = await getGameAdminConfig();
+        if (!config.features.customPartnerSyncEnabled) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "تم إيقاف مزامنة الشريك المخصص مؤقتًا من الإدارة." });
+        }
+        return db.deleteCustomPartner(ctx.user.id, input.id);
+      }),
     saveCustomPartner: protectedProcedure
       .input(z.object({
         id: z.string().min(1).max(36),
@@ -282,6 +338,10 @@ export const appRouter = router({
         stagnantGenerations: z.number().int().min(0),
       }))
       .mutation(async ({ ctx, input }) => {
+        const config = await getGameAdminConfig();
+        if (!config.features.customPartnerSyncEnabled) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "تم إيقاف مزامنة الشريك المخصص مؤقتًا من الإدارة." });
+        }
         if (Buffer.byteLength(input.genome, "utf8") > MAX_PARTNER_GENOME_BYTES) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Partner genome exceeds maximum size" });
         }
@@ -302,6 +362,118 @@ export const appRouter = router({
             throw new TRPCError({ code: "FORBIDDEN", message: "Custom partner does not belong to current user" });
           }
           throw error;
+        }
+      }),
+  }),
+
+  admin: router({
+    overview: adminProcedure.query(async () => {
+      try {
+        return await getAdminOverview();
+      } catch (error) {
+        mapAdminError(error);
+      }
+    }),
+    listUsers: adminProcedure
+      .input(
+        z.object({
+          search: z.string().max(120).optional(),
+          status: z.enum(["all", "active", "suspended"]).optional(),
+          role: z.enum(["all", "admin", "user"]).optional(),
+          cursor: z.number().int().positive().optional(),
+          limit: z.number().int().min(1).max(50).default(25),
+        }),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await listAdminUsers(input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    changeUserRole: adminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          role: z.enum(["user", "admin"]),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await changeAdminUserRole(ctx.user.id, input.userId, input.role);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    setUserSuspended: adminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          suspended: z.boolean(),
+          reason: z.string().max(300).optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await setAdminUserSuspended(ctx.user.id, input.userId, input.suspended, input.reason);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    resetUserPassword: adminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+          newPassword: z.string().min(6).max(128),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await resetAdminUserPassword(ctx.user.id, input.userId, input.newPassword);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    deleteUser: adminProcedure
+      .input(
+        z.object({
+          userId: z.number().int().positive(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await deleteAdminUser(ctx.user.id, input.userId);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    getGameConfig: adminProcedure.query(async () => {
+      try {
+        return await getManagedGameAdminConfig();
+      } catch (error) {
+        mapAdminError(error);
+      }
+    }),
+    updateGameConfig: adminProcedure
+      .input(gameAdminConfigSchema)
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await updateGameAdminConfig(ctx.user.id, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    listAuditLogs: adminProcedure
+      .input(
+        z.object({
+          limit: z.number().int().min(1).max(100).default(40),
+        }),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await listAdminAuditLogs(input.limit);
+        } catch (error) {
+          mapAdminError(error);
         }
       }),
   }),
