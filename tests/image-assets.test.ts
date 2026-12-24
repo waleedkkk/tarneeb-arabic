@@ -145,5 +145,66 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
     expect(height).toBeLessThanOrEqual(160);
     expect(statSync(join(process.cwd(), file)).size).toBeLessThanOrEqual(30 * 1024);
   });
+
+  it("شارات الإنجازات والميداليات وأيقونات المجلس والحزم (21 PNG) ≤96×96px وكل منها ≤12KB", () => {
+    const names = [
+      "achievement-first-round.png",
+      "achievement-bid-king.png",
+      "achievement-contract-breaker.png",
+      "achievement-kabwa.png",
+      "achievement-iron-defense.png",
+      "achievement-persistent.png",
+      "achievement-streak.png",
+      "achievement-partner-maker.png",
+      "badge-locked.png",
+      "rank-1.png",
+      "rank-2.png",
+      "rank-3.png",
+      "icon-campaign.png",
+      "icon-puzzle.png",
+      "icon-leaderboard.png",
+      "icon-streak-flame.png",
+      "icon-royal-crown.png",
+      "pack-council.png",
+      "pack-cafe.png",
+      "pack-challenge.png",
+      "pack-royal.png",
+    ];
+    for (const name of names) {
+      const file = join("assets/images/badges", name);
+      const { width, height } = pngDimensions(file);
+      expect(width, name).toBeLessThanOrEqual(96);
+      expect(height, name).toBeLessThanOrEqual(96);
+      expect(statSync(join(process.cwd(), file)).size, name).toBeLessThanOrEqual(12 * 1024);
+    }
+  });
+
+  it("شارات نتائج الجولات (5 PNG) ≤128×128px وكل منها ≤16KB ومجموع المرحلة ب ≤280KB", () => {
+    const outcomeNames = [
+      "outcome-contract-made.png",
+      "outcome-opponent-broken.png",
+      "outcome-contract-broken.png",
+      "outcome-opponent-made.png",
+      "outcome-match-defeat.png",
+    ];
+    for (const name of outcomeNames) {
+      const file = join("assets/images/badges", name);
+      const { width, height } = pngDimensions(file);
+      expect(width, name).toBeLessThanOrEqual(128);
+      expect(height, name).toBeLessThanOrEqual(128);
+      expect(statSync(join(process.cwd(), file)).size, name).toBeLessThanOrEqual(16 * 1024);
+    }
+
+    const dir = join(process.cwd(), "assets/images/badges");
+    const stageBFiles = readdirSync(dir).filter(
+      (name) => name.endsWith(".png") && name !== "victory-crest.png",
+    );
+    expect(stageBFiles.length).toBe(26);
+    let total = 0;
+    for (const name of stageBFiles) {
+      total += statSync(join(dir, name)).size;
+    }
+    expect(total).toBeLessThanOrEqual(280 * 1024);
+  });
 });
 

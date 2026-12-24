@@ -4,7 +4,9 @@ import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { REWARDS, isRewardUnlocked } from "@/lib/tarneeb/progression/rewards";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { StyleSheet, Text, View } from "react-native";
+import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
 export function ProgressionSection() {
   const { state, daily, weekly } = useProgression();
@@ -25,7 +27,8 @@ export function ProgressionSection() {
             </Text>
           </View>
           <View style={styles.streakPill}>
-            <Text style={styles.streakText}>🔥 {state.streak} يوم</Text>
+            <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
+            <Text style={styles.streakText}>{state.streak} يوم</Text>
           </View>
         </View>
         <View style={styles.barTrack}>
@@ -71,7 +74,13 @@ export function ProgressionSection() {
           const unlocked = isRewardUnlocked(reward.id, level.level);
           return (
             <View key={reward.id} style={[styles.rewardRow, unlocked ? styles.rewardUnlocked : styles.rewardLocked]}>
-              <Text style={styles.rewardIcon}>{unlocked ? "✓" : "🔒"}</Text>
+              <View style={styles.rewardIconWrap}>
+                <RoyalSvgIcon
+                  name={unlocked ? "check" : "lock"}
+                  size={15}
+                  color={unlocked ? APP_COLORS.goldPale : APP_COLORS.mint}
+                />
+              </View>
               <Text style={[styles.rewardLabel, !unlocked && styles.rewardLabelLocked]}>{reward.label}</Text>
               <Text style={[styles.rewardStatus, unlocked ? styles.rewardStatusOpen : styles.rewardStatusLocked]}>
                 {unlocked ? "مفتوح" : `يُفتح بالمستوى ${reward.level}`}
@@ -178,6 +187,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   streakPill: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
@@ -331,6 +343,11 @@ const styles = StyleSheet.create({
   rewardLocked: {
     backgroundColor: "rgba(255,248,231,0.05)",
     borderColor: "rgba(255,248,231,0.12)",
+  },
+  rewardIconWrap: {
+    width: 20,
+    alignItems: "center",
+    justifyContent: "center",
   },
   rewardIcon: {
     color: APP_COLORS.goldPale,

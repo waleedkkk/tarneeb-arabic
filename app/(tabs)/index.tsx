@@ -31,7 +31,9 @@ import { DailyPuzzleSheet } from "@/components/tarneeb/daily-puzzle-sheet";
 import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
 import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
+import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
+import { getHubIconAsset, getRoundOutcomeArtAsset, resolveRoundOutcomeArtKey } from "@/lib/tarneeb/ui-art";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
@@ -230,7 +232,12 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
                 onPress={() => setLeaderboardVisible(true)}
                 style={[styles.homeUtilityButton, styles.homeRankButton]}
               >
-                <Text style={styles.homeUtilityIcon}>🏅</Text>
+                <RoyalBadgeArt
+                  source={getHubIconAsset("leaderboard")}
+                  fallback="🏅"
+                  size={18}
+                  fallbackStyle={styles.homeUtilityIcon}
+                />
                 <Text style={styles.homeUtilityText}>#{councilRank}</Text>
               </TouchableOpacity>
             </View>
@@ -251,13 +258,18 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
             onPress={() => setPuzzleVisible(true)}
             style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved]}
           >
+            <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={26} />
             <View style={styles.dailyPuzzleInfo}>
               <Text style={styles.dailyPuzzleTitle} numberOfLines={1}>
-                🧩 لغز اليوم · {dailyPuzzle.title}
+                لغز اليوم · {dailyPuzzle.title}
               </Text>
-              <Text style={styles.dailyPuzzleHint} numberOfLines={1}>
-                {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول · 🔥 {puzzleSummary.streak} يوم
-              </Text>
+              <View style={styles.dailyPuzzleHintRow}>
+                <Text style={styles.dailyPuzzleHint} numberOfLines={1}>
+                  {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول ·
+                </Text>
+                <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
+                <Text style={styles.dailyPuzzleHint}>{puzzleSummary.streak} يوم</Text>
+              </View>
             </View>
             <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
               {puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
@@ -276,7 +288,10 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
               onPress={onCampaign}
               style={[styles.localMatchButton, styles.secondaryActionCard, styles.campaignButton]}
             >
-              <Text style={styles.localMatchButtonText}>🏆 رحلة المجلس</Text>
+              <View style={styles.campaignButtonTitleRow}>
+                <RoyalBadgeArt source={getHubIconAsset("campaign")} fallback="🏆" size={20} />
+                <Text style={styles.localMatchButtonText}>رحلة المجلس</Text>
+              </View>
               <Text style={styles.localMatchButtonHint}>
                 {campaignSummary.clearedStages}/{campaignSummary.totalStages} · ★ {campaignSummary.totalStars}
               </Text>
@@ -408,7 +423,7 @@ function MatchActions() {
                 style={[styles.matchAction, styles.matchActionDefault]}
               >
                 <View style={[styles.matchActionIcon, styles.matchActionIconGold]}>
-                  <Text style={styles.matchActionIconText}>{soundEnabled ? "🔊" : "🔇"}</Text>
+                  <RoyalSvgIcon name={soundEnabled ? "sound-on" : "sound-off"} size={18} color={APP_COLORS.goldPale} />
                 </View>
                 <View style={styles.matchActionContent}>
                   <Text style={styles.matchActionTitle}>أصوات اللعبة</Text>
@@ -432,7 +447,7 @@ function MatchActions() {
                 style={[styles.matchAction, styles.matchActionDefault]}
               >
                 <View style={[styles.matchActionIcon, styles.matchActionIconGold]}>
-                  <Text style={styles.matchActionIconText}>⚙</Text>
+                  <RoyalSvgIcon name="settings" size={18} color={APP_COLORS.goldPale} />
                 </View>
                 <View style={styles.matchActionContent}>
                   <Text style={styles.matchActionTitle}>الإعدادات</Text>
@@ -662,6 +677,12 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
   const trumpSpoken = trumpSuit ? ` ${suitName(trumpSuit)}` : "";
   const motion = motionScaleOf(game.settings.animationSpeed);
   const isMatchVictory = matchWinner === "فريقك";
+  const outcomeArtKey = resolveRoundOutcomeArtKey({
+    bidderTeam: summary.bidderTeam,
+    madeContract: summary.madeContract,
+    matchWinner,
+  });
+  const outcomeArt = getRoundOutcomeArtAsset(outcomeArtKey);
   const showVictoryParticles =
     isMatchVictory ||
     (summary.bid === 13 && summary.madeContract && summary.bidderTeam === 0);
@@ -715,8 +736,12 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
       >
         {activeStage && (
           <View style={styles.campaignStagePill}>
+            <RoyalBadgeArt
+              source={getHubIconAsset(activeStage.boss ? "crown" : "campaign")}
+              size={17}
+            />
             <Text style={styles.campaignStagePillText}>
-              {activeStage.boss ? "👑 " : "🏆 "}رحلة المجلس · المرحلة {activeStage.index}: {activeStage.title}
+              رحلة المجلس · المرحلة {activeStage.index}: {activeStage.title}
             </Text>
           </View>
         )}
@@ -730,6 +755,8 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
             importantForAccessibility="no"
             accessibilityElementsHidden
           />
+        ) : outcomeArt ? (
+          <RoyalBadgeArt source={outcomeArt} size={68} style={styles.victoryCrest} />
         ) : null}
 
         <View style={styles.resultTopRow}>
@@ -738,7 +765,12 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
             {isMatchVictory && (
               <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
             )}
-            <Text style={styles.resultBadgeIcon}>{outcome.badge}</Text>
+            <RoyalBadgeArt
+              source={outcomeArt}
+              fallback={outcome.badge}
+              size={20}
+              fallbackStyle={styles.resultBadgeIcon}
+            />
             <Text style={[styles.resultBadgeLabel, outcome.isWin ? styles.resultBadgeLabelWin : styles.resultBadgeLabelLose]}>{outcome.badgeText}</Text>
             {isMatchVictory && (
               <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
@@ -765,15 +797,22 @@ function RoundResult({ onOpenCampaign }: { onOpenCampaign: () => void }) {
             <Text style={styles.campaignStarsDisplay}>
               {"★".repeat(campaignOutcome.starsEarned)}{"☆".repeat(3 - campaignOutcome.starsEarned)}
             </Text>
-            <Text style={styles.campaignOutcomeTitle}>
-              {campaignOutcome.completedCampaignNow
-                ? "🏆 أتممت رحلة المجلس وفتحت لقب «بطل المجلس»!"
-                : campaignOutcome.won
+            {campaignOutcome.completedCampaignNow ? (
+              <View style={styles.campaignOutcomeTitleRow}>
+                <RoyalBadgeArt source={getHubIconAsset("campaign")} size={20} />
+                <Text style={styles.campaignOutcomeTitle}>
+                  أتممت رحلة المجلس وفتحت لقب «بطل المجلس»!
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.campaignOutcomeTitle}>
+                {campaignOutcome.won
                   ? campaignOutcome.unlockedNextStageId
                     ? "تم فتح المرحلة التالية في رحلة المجلس!"
                     : "انتصار رائع في هذه المرحلة!"
                   : "حاول مجددًا لتجاوز هذه المرحلة"}
-            </Text>
+              </Text>
+            )}
             {campaignOutcome.xpAwarded > 0 && (
               <Text style={styles.campaignXpBadge}>+{campaignOutcome.xpAwarded} XP مكافأة المرحلة</Text>
             )}
@@ -1124,11 +1163,13 @@ const styles = StyleSheet.create({
   secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 10 },
   secondaryActionCard: { flex: 1, width: undefined, marginTop: 0, paddingHorizontal: 8 },
   campaignButton: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: APP_COLORS.gold },
-  campaignStagePill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 8 },
+  campaignButtonTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 5 },
+  campaignStagePill: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 8 },
   campaignStagePillText: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl", textAlign: "center" },
   campaignOutcomeCard: { width: "100%", maxWidth: 340, borderRadius: 18, padding: 12, marginTop: 10, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", alignItems: "center", gap: 5 },
   campaignOutcomeCardWin: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.65)" },
   campaignStarsDisplay: { color: APP_COLORS.gold, fontSize: 26, letterSpacing: 4, fontWeight: "900" },
+  campaignOutcomeTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6 },
   campaignOutcomeTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   campaignXpBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 3, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
   campaignNextRow: { width: "100%", maxWidth: 360, marginBottom: 8 },
@@ -1138,7 +1179,8 @@ const styles = StyleSheet.create({
   dailyPuzzleBannerSolved: { backgroundColor: "rgba(16,185,129,0.12)", borderColor: "rgba(52,211,153,0.48)" },
   dailyPuzzleInfo: { flex: 1, alignItems: "stretch" },
   dailyPuzzleTitle: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  dailyPuzzleHint: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  dailyPuzzleHintRow: { flexDirection: arabicRow(), alignItems: "center", gap: 4, marginTop: 2 },
+  dailyPuzzleHint: { color: APP_COLORS.mint, fontSize: 10, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   dailyPuzzleBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "900", writingDirection: "rtl" },
   dailyPuzzleBadgeXp: { writingDirection: "ltr" },
   dailyPuzzleBadgeSolved: { color: "#064E3B", backgroundColor: "#6EE7B7" },

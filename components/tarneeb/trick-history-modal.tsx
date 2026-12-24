@@ -11,7 +11,9 @@ import {
 } from "react-native";
 import { arabicRow } from "@/lib/rtl-style";
 import { cardLabel, rankLabel } from "@/lib/tarneeb/engine";
+import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import type { Card, Seat, Suit, TrickLogEntry } from "@/lib/tarneeb/types";
+import { RoyalBadgeArt } from "./royal-icons";
 
 interface TrickHistoryModalProps {
   visible: boolean;
@@ -65,7 +67,7 @@ function MiniCard({
     <View style={[styles.miniCard, isWinner && styles.miniCardWinner]}>
       {isWinner && (
         <View style={styles.winnerBadge}>
-          <Text style={styles.winnerBadgeIcon}>👑</Text>
+          <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={15} />
         </View>
       )}
       <Text style={[styles.miniCardRank, { color }]}>{rankLabel(card.rank)}</Text>

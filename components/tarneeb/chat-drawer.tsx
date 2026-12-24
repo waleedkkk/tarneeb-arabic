@@ -11,6 +11,7 @@ import {
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { RoyalSvgIcon } from "./royal-icons";
 
 export type ChatSpeakerRole = "self" | "partner" | "opponent";
 
@@ -91,7 +92,12 @@ export function ChatDrawer({
                   accessibilityLabel={chatMuted ? "تشغيل المحادثات" : "كتم المحادثات"}
                   style={[styles.muteChip, chatMuted && styles.muteChipActive]}
                 >
-                  <Text style={styles.muteChipText}>{chatMuted ? "🔇 مكتوم" : "🔊 مفعّل"}</Text>
+                  <RoyalSvgIcon
+                    name={chatMuted ? "sound-off" : "sound-on"}
+                    size={13}
+                    color={chatMuted ? APP_COLORS.dangerSoft : APP_COLORS.goldPale}
+                  />
+                  <Text style={styles.muteChipText}>{chatMuted ? "مكتوم" : "مفعّل"}</Text>
                 </TouchableOpacity>
               )}
               <TouchableOpacity
@@ -114,7 +120,7 @@ export function ChatDrawer({
           >
             {entries.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyIcon}>💬</Text>
+                <RoyalSvgIcon name="chat" size={32} color={APP_COLORS.goldPale} />
                 <Text style={styles.emptyTitle}>المجلس هادئ حتى الآن</Text>
                 <Text style={styles.emptyText}>
                   ستظهر هنا تعليقات الشخصيات وردود الشريك والرسائل السريعة طوال المباراة.
@@ -240,6 +246,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   muteChip: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,

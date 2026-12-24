@@ -2,8 +2,10 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { AvatarFrameRing } from "./avatar-frame-ring";
+import { RoyalBadgeArt } from "./royal-icons";
 
 export const PROGRESSION_CARD_HEIGHT = 76;
 
@@ -37,7 +39,8 @@ export function ProgressionCard({ onOpenChallenges }: { onOpenChallenges: () => 
 
         <View style={styles.rightMeta}>
           <View style={styles.streakPill}>
-            <Text style={styles.streakText}>🔥 {state.streak} يوم</Text>
+            <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
+            <Text style={styles.streakText}>{state.streak} يوم</Text>
           </View>
           <View style={styles.dotsRow} accessible accessibilityLabel={`مكتمل ${completedCount} من ${daily.length} من تحديات اليوم`}>
             {daily.slice(0, 3).map((item) => (
@@ -134,6 +137,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   streakPill: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 999,

@@ -5,11 +5,13 @@ import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { ARCHIVE_PUZZLE_XP, DAILY_PUZZLE_XP_FIRST_TRY } from "@/lib/tarneeb/puzzles/state";
 import type { PuzzleKind, PuzzleOption, PuzzleSubmissionResult, TarneebPuzzle } from "@/lib/tarneeb/puzzles/types";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import type { Card, Suit } from "@/lib/tarneeb/types";
 import { SUITS } from "@/lib/tarneeb/types";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RoyalBadgeArt } from "./royal-icons";
 
 export interface DailyPuzzleSheetProps {
   visible: boolean;
@@ -87,7 +89,10 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>
-              <Text style={styles.title}>🧩 لغز اليوم</Text>
+              <View style={styles.titleRow}>
+                <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={22} />
+                <Text style={styles.title}>لغز اليوم</Text>
+              </View>
               <Text style={styles.subtitle}>
                 تحدٍ تكتيكي يومي في طرنيب لتقوية قرارات اللعب والمزايدة والحكم
               </Text>
@@ -105,7 +110,10 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
 
           <View style={styles.summaryBar}>
             <View style={styles.summaryPill}>
-              <Text style={styles.summaryValue}>🔥 {summary.streak}</Text>
+              <View style={styles.summaryStreakRow}>
+                <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={15} />
+                <Text style={styles.summaryValue}>{summary.streak}</Text>
+              </View>
               <Text style={styles.summaryLabel}>سلسلة الألغاز</Text>
             </View>
             <View style={styles.summaryPill}>
@@ -397,6 +405,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "stretch",
   },
+  titleRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 7,
+  },
   title: {
     color: APP_COLORS.goldPale,
     fontSize: 20,
@@ -445,6 +458,12 @@ const styles = StyleSheet.create({
   summaryPillDone: {
     backgroundColor: "rgba(110,231,183,0.14)",
     borderColor: "rgba(110,231,183,0.5)",
+  },
+  summaryStreakRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
   },
   summaryValue: {
     color: APP_COLORS.goldPale,
