@@ -317,13 +317,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         evoTimingsRef.current = { round: state.round, timings: [] };
       }
       await flushPlayStyleMemory();
+      if (!pumpingRef.current && evoQueueRef.current.length === 0) {
+        evoQueueRoundRef.current = null;
+      }
       drainEvolutionQueueRef.current();
     })();
   }, [activeCampaignStage, effectiveAiLevel, hydrated, recordMatch, recordRound, recordStageMatch, settings.activePartnerId, state]);
 
   const ensureEvoShadow = useCallback(async (round: number, matchId: string): Promise<PersonaGenome | null> => {
     const key = `${matchId}:${round}`;
-    if (evoShadowRef.current?.key === key) return evoShadowRef.current.shadow;
+    if (evoShadowRef.current?.key === key && evoShadowRef.current.shadow !== null) return evoShadowRef.current.shadow;
     try {
       const started = Date.now();
       const [stats, profile, decisions] = await Promise.all([
@@ -333,7 +336,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       ]);
       const style = summarizePlayStyle(decisions);
       const shadow = shadowGenomeFromFingerprint(computeHumanFingerprint(stats, profile?.name ?? null), style);
-      evoShadowRef.current = { key, shadow };
+      if (shadow) evoShadowRef.current = { key, shadow };
       const ms = Date.now() - started;
       if (evoTimingsRef.current?.round === round) evoTimingsRef.current.timings.push({ name: "البصمة والظل", ms });
       void recordDiagnostic({ kind: "state", message: `البصمة والظل (الجولة ${round}): ${ms}ms` });
@@ -496,12 +499,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated || !isEvolutionIdlePhase(state)) return;
     let cancelled = false;
-    void loadCustomPartnerTrainingProgress().then((progress) => {
+    void (async () => {
+      await flushPlayStyleMemory();
+      const progress = await loadCustomPartnerTrainingProgress();
       const completedRoundUsedPartner = customPartnerUsedByState(state, settings.activePartnerId);
       if (!cancelled && (progress || completedRoundUsedPartner)) {
         drainEvolutionQueueRef.current();
       }
-    });
+    })();
     return () => { cancelled = true; };
   }, [hydrated, settings.activePartnerId, state]);
 

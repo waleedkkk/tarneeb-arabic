@@ -166,6 +166,9 @@ export function mergePartners(
       stagnantGenerations: entry.stagnantGenerations,
       ...(current?.templateId ? { templateId: current.templateId } : {}),
       ...(current?.avatarUri ? { avatarUri: current.avatarUri } : {}),
+      ...(current?.lastTrainedAt !== undefined ? { lastTrainedAt: current.lastTrainedAt } : {}),
+      ...(current?.lastFitness !== undefined ? { lastFitness: current.lastFitness } : {}),
+      ...(current?.lastNote !== undefined ? { lastNote: current.lastNote } : {}),
       createdAt: toMs(entry.createdAt),
       updatedAt: toMs(entry.updatedAt),
     };

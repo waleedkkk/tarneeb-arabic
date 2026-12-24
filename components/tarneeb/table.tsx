@@ -7,7 +7,7 @@ import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from
 import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
-import { getAiPersona } from "@/lib/tarneeb/personas";
+import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
 import { FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, sanitizeFriendChatText } from "@/lib/tarneeb/room-chat";
@@ -18,8 +18,9 @@ import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useTurnTimer } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
-import { loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
+import { formatCustomPartnerEvolutionView, formatEvolutionSummary, formatStandardPersonaEvolutionView, type PersonaEvolutionView } from "@/lib/tarneeb/evolution-display";
+import { loadPartnershipLedger, type PartnershipLedger, type PartnershipRecord } from "@/lib/tarneeb/partnership-ledger";
+import { loadCustomPartners, loadCustomPartnerTrainingProgress, loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
 import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
 import { TableFeltSurface } from "./table-felt-surface";
@@ -119,15 +120,27 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const bidder = state.bidding.highestBidder === null ? null : state.players[state.bidding.highestBidder];
   const hand = state.players[0].hand;
   const dragProgress = useSharedValue(0);
-  const [selectedPersona, setSelectedPersona] = useState<ReturnType<typeof getAiPersona> | null>(null);
+  const [selectedSeatProfile, setSelectedSeatProfile] = useState<{
+    persona: ReturnType<typeof getAiPersona>;
+    role: "partner" | "opponent";
+    isCustomPartner: boolean;
+  } | null>(null);
   const largeText = tableTextSize === "large";
   const pack = getThemePack(themePack);
   const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
   const cardFace = resolveCardFace(pack, cardFaceColor);
 
   useEffect(() => {
-    if (!showOpponentProfileCards) setSelectedPersona(null);
+    if (!showOpponentProfileCards) setSelectedSeatProfile(null);
   }, [showOpponentProfileCards]);
+
+  const handlePartnerPress = useCallback((persona: ReturnType<typeof getAiPersona>) => {
+    setSelectedSeatProfile({ persona, role: "partner", isCustomPartner: Boolean(getCustomPersona(persona.id)) });
+  }, []);
+
+  const handleOpponentPress = useCallback((persona: ReturnType<typeof getAiPersona>) => {
+    setSelectedSeatProfile({ persona, role: "opponent", isCustomPartner: false });
+  }, []);
 
   const tricksBySeat = {
     0: (state.matchLog?.tricks ?? []).filter((t) => t.winnerId === (state.players[0]?.id ?? 0)).length,
@@ -591,9 +604,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <TableFeltSurface pack={pack} borderRadius={166} showWatermark />
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} isLeader={state.phase === "playing" && state.trick.leaderId === 3} isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} isLeader={state.phase === "playing" && state.trick.leaderId === 1} isHotStreak={Boolean(trickStreak?.isHot && teamOf(1) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={setSelectedPersona} />
+            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handlePartnerPress} />
+            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} isLeader={state.phase === "playing" && state.trick.leaderId === 3} isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
+            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} isLeader={state.phase === "playing" && state.trick.leaderId === 1} isHotStreak={Boolean(trickStreak?.isHot && teamOf(1) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
 
             <View style={styles.trickArea}>
               <Animated.View style={[styles.trickAreaMotion, trickAreaThumpStyle]}>
@@ -764,7 +777,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           />
         )}
       </View>
-      <PersonaInfoCard persona={showOpponentProfileCards ? selectedPersona : null} onClose={() => setSelectedPersona(null)} />
+      <PersonaInfoCard
+        persona={showOpponentProfileCards ? (selectedSeatProfile?.persona ?? null) : null}
+        role={selectedSeatProfile?.role ?? "opponent"}
+        isCustomPartner={selectedSeatProfile?.isCustomPartner ?? false}
+        onClose={() => setSelectedSeatProfile(null)}
+      />
       <TrickHistoryModal
         visible={showTrickHistory}
         onClose={() => setShowTrickHistory(false)}
@@ -1647,47 +1665,195 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
   );
 });
 
-function PersonaInfoCard({ persona, onClose }: { persona: ReturnType<typeof getAiPersona> | null; onClose: () => void }) {
-  const [evolution, setEvolution] = useState<EvolvedPersonaRecord | null | undefined>(undefined);
+function PersonaInfoCard({
+  persona,
+  role,
+  isCustomPartner,
+  onClose,
+}: {
+  persona: ReturnType<typeof getAiPersona> | null;
+  role: "partner" | "opponent";
+  isCustomPartner: boolean;
+  onClose: () => void;
+}) {
+  const [evolutionView, setEvolutionView] = useState<PersonaEvolutionView | null>(null);
+  const [partnership, setPartnership] = useState<PartnershipRecord | null>(null);
+
   useEffect(() => {
     let mounted = true;
-    setEvolution(undefined);
+    setEvolutionView(null);
+    setPartnership(null);
     if (!persona) return;
-    loadEvolvedPersonas()
-      .then((stored) => {
-        if (mounted) setEvolution(stored[persona.id] ?? null);
-      })
-      .catch(() => {
-        if (mounted) setEvolution(null);
+
+    const customLookup = isCustomPartner || Boolean(getCustomPersona(persona.id));
+    if (customLookup) {
+      Promise.all([
+        loadCustomPartners().catch(() => []),
+        loadCustomPartnerTrainingProgress().catch(() => null),
+        loadPartnershipLedger().catch((): PartnershipLedger => ({})),
+      ]).then(([partners, progress, ledger]) => {
+        if (!mounted) return;
+        const storedPartner = partners.find((entry) => entry.id === persona.id) ?? getCustomPersona(persona.id) ?? null;
+        setEvolutionView(formatCustomPartnerEvolutionView(storedPartner, progress));
+        setPartnership(ledger[persona.id] ?? null);
       });
+    } else {
+      Promise.all([
+        loadEvolvedPersonas().catch(() => ({} as Record<string, EvolvedPersonaRecord | undefined>)),
+        role === "partner" ? loadPartnershipLedger().catch((): PartnershipLedger => ({})) : Promise.resolve({} as PartnershipLedger),
+      ]).then(([stored, ledger]) => {
+        if (!mounted) return;
+        const record = stored[persona.id] ?? null;
+        // يحافظ على دالة الملخص الأساسية لمرجعية السجل القياسي.
+        const baseSummary = formatEvolutionSummary(record);
+        const view = formatStandardPersonaEvolutionView(record);
+        setEvolutionView({ ...view, generationLine: baseSummary.generationLine });
+        setPartnership(role === "partner" ? (ledger[persona.id] ?? null) : null);
+      });
+    }
+
     return () => {
       mounted = false;
     };
-  }, [persona]);
-  const summary = evolution === undefined ? null : formatEvolutionSummary(evolution);
+  }, [persona, role, isCustomPartner]);
+
+  const roleLabel = isCustomPartner ? "شريكك المخصص" : role === "partner" ? "شريكك في الطاولة" : "ملف الخصم";
+  const closeA11yLabel = role === "partner" ? "إغلاق بطاقة الشريك" : "إغلاق بطاقة تعريف الخصم";
+  const statusBadgeStyle =
+    evolutionView?.statusTone === "training"
+      ? styles.evolutionStatusTraining
+      : evolutionView?.statusTone === "evolving"
+        ? styles.evolutionStatusEvolving
+        : evolutionView?.statusTone === "stabilized"
+          ? styles.evolutionStatusStabilized
+          : styles.evolutionStatusIdle;
+  const statusTextStyle =
+    evolutionView?.statusTone === "training"
+      ? styles.evolutionStatusTextTraining
+      : evolutionView?.statusTone === "evolving"
+        ? styles.evolutionStatusTextEvolving
+        : evolutionView?.statusTone === "stabilized"
+          ? styles.evolutionStatusTextStabilized
+          : styles.evolutionStatusTextIdle;
+  const barPercent = evolutionView?.trainingProgress
+    ? evolutionView.trainingProgress.percent
+    : (evolutionView?.fitnessPercent ?? null);
+  const barColor = evolutionView?.trainingProgress
+    ? APP_COLORS.gold
+    : (evolutionView?.fitnessPercent ?? 0) >= 55
+      ? "#34D399"
+      : APP_COLORS.gold;
+
   return (
     <Modal visible={persona !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.personaModal}>
-        <Pressable accessibilityRole="button" accessibilityLabel="إغلاق بطاقة تعريف الخصم" onPress={onClose} style={styles.personaBackdrop} />
+        <Pressable accessibilityRole="button" accessibilityLabel={closeA11yLabel} onPress={onClose} style={styles.personaBackdrop} />
         {persona && (
           <View accessibilityViewIsModal style={[styles.personaCard, WEB_MODAL_SHEET_FRAME]}>
             <View style={styles.personaCardHeader}>
-              <Image source={persona.avatarSource ?? { uri: persona.avatarUri }} style={styles.personaCardAvatar} accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`} />
+              <Image
+                source={persona.avatarSource ?? { uri: persona.avatarUri }}
+                style={[styles.personaCardAvatar, isCustomPartner && styles.personaCardAvatarGold]}
+                accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`}
+              />
               <View style={styles.personaCardTitleGroup}>
-                <Text style={styles.personaCardEyebrow}>ملف الخصم</Text>
-                <Text style={styles.personaCardTitle}>{persona.name} · {persona.title}</Text>
+                <View
+                  style={[
+                    styles.personaRolePill,
+                    isCustomPartner
+                      ? styles.personaRolePillCustom
+                      : role === "partner"
+                        ? styles.personaRolePillPartner
+                        : styles.personaRolePillOpponent,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.personaCardEyebrow,
+                      role === "partner" && !isCustomPartner && styles.personaCardEyebrowPartner,
+                    ]}
+                  >
+                    {roleLabel}
+                  </Text>
+                </View>
+                <Text style={styles.personaCardTitle} numberOfLines={1}>{persona.name}</Text>
+                <Text style={styles.personaCardSubtitle} numberOfLines={1}>{persona.title}</Text>
               </View>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={closeA11yLabel}
+                hitSlop={TOUCH_SLOP}
+                onPress={onClose}
+                style={styles.personaHeaderClose}
+              >
+                <Text style={styles.personaHeaderCloseText}>×</Text>
+              </TouchableOpacity>
             </View>
-            <View style={styles.personaTendencyPill}><Text style={styles.personaTendencyText}>أسلوب اللعب: {persona.tendency}</Text></View>
-            {summary && (
+
+            <View style={styles.personaPillsRow}>
+              <View style={styles.personaTendencyPill}>
+                <Text style={styles.personaTendencyText}>أسلوب اللعب: {persona.tendency}</Text>
+              </View>
+              {role === "partner" && partnership && partnership.rounds > 0 && (
+                <View style={styles.personaChemistryPill}>
+                  <Text style={styles.personaChemistryText}>
+                    التناغم: {partnership.winRate}% · {partnership.rounds} جولات
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {evolutionView && (
               <View style={styles.evolutionSection}>
-                <Text style={styles.evolutionTitle}>التطور الذاتي</Text>
-                <Text style={styles.evolutionLine}>{summary.generationLine}{summary.fitnessLine ? ` · ${summary.fitnessLine}` : ""}</Text>
-                {summary.statusLine && <Text style={styles.evolutionLine}>{summary.statusLine}</Text>}
+                <View style={styles.evolutionHeaderRow}>
+                  <Text style={styles.evolutionTitle}>التطور الذاتي</Text>
+                  <View style={[styles.evolutionStatusPill, statusBadgeStyle]}>
+                    <Text style={[styles.evolutionStatusText, statusTextStyle]}>{evolutionView.statusLabel}</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.evolutionLine}>
+                  {evolutionView.generationLine}
+                  {evolutionView.fitnessLine ? ` · ${evolutionView.fitnessLine}` : ""}
+                </Text>
+
+                {barPercent !== null && (
+                  <View style={styles.evolutionBarWrap}>
+                    <View style={styles.evolutionBarTrack}>
+                      <View
+                        style={[
+                          styles.evolutionBarFill,
+                          { width: `${Math.min(100, Math.max(0, barPercent))}%`, backgroundColor: barColor },
+                        ]}
+                      />
+                    </View>
+                    {evolutionView.trainingProgress && (
+                      <Text style={styles.evolutionProgressMeta}>
+                        اكتمل {evolutionView.trainingProgress.completedSteps} من {evolutionView.trainingProgress.totalSteps} يد محاكاة ({evolutionView.trainingProgress.percent}%)
+                      </Text>
+                    )}
+                  </View>
+                )}
+
+                {evolutionView.noteLine && (
+                  <Text style={styles.evolutionNote}>{evolutionView.noteLine}</Text>
+                )}
+                {evolutionView.hintLine && (
+                  <Text style={styles.evolutionHint}>{evolutionView.hintLine}</Text>
+                )}
               </View>
             )}
+
             <Text style={styles.personaCardDescription}>{persona.description}</Text>
-            <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إغلاق بطاقة تعريف الخصم" onPress={onClose} style={styles.personaCloseButton}>
+
+            <TouchableOpacity
+              activeOpacity={0.84}
+              accessibilityRole="button"
+              accessibilityLabel={closeA11yLabel}
+              onPress={onClose}
+              style={styles.personaCloseButton}
+            >
               <Text style={styles.personaCloseText}>إغلاق</Text>
             </TouchableOpacity>
           </View>
@@ -1919,21 +2085,50 @@ const styles = StyleSheet.create({
   lastTrick: { margin: 12, backgroundColor: APP_COLORS.cream, borderRadius: 18, padding: 14, alignItems: "center" },
   lastTrickTitle: { color: APP_COLORS.ink, fontSize: 16, fontWeight: "900", writingDirection: "rtl" },
   lastTrickDetail: { color: APP_COLORS.slate, fontSize: 13, marginTop: 3, writingDirection: "rtl" },
-  personaModal: { flex: 1, justifyContent: "center", paddingHorizontal: 24 },
-  personaBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(5, 25, 18, 0.72)" },
-  personaCard: { borderRadius: 24, padding: 18, backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: APP_COLORS.gold, shadowColor: "#000", shadowOpacity: 0.32, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
-  personaCardHeader: { flexDirection: "row-reverse", alignItems: "center", gap: 12 },
-  personaCardAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: APP_COLORS.gold, borderWidth: 2, borderColor: APP_COLORS.ink },
-  personaCardTitleGroup: { flex: 1, alignItems: "flex-end" },
-  personaCardEyebrow: { color: "#6F5A22", fontSize: 11, lineHeight: 14, fontWeight: "800", writingDirection: "rtl" },
-  personaCardTitle: { color: APP_COLORS.ink, fontSize: 18, lineHeight: 24, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  personaTendencyPill: { alignSelf: "flex-end", marginTop: 14, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: APP_COLORS.mintPale },
-  personaTendencyText: { color: APP_COLORS.ink, fontSize: 12, lineHeight: 16, fontWeight: "800", writingDirection: "rtl" },
-  evolutionSection: { alignSelf: "stretch", marginTop: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: APP_COLORS.mintPale },
-  evolutionTitle: { color: "#6F5A22", fontSize: 11, lineHeight: 14, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  evolutionLine: { color: APP_COLORS.ink, fontSize: 13, lineHeight: 18, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
-  personaCardDescription: { marginTop: 12, color: "#40544B", fontSize: 14, lineHeight: 21, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  personaCloseButton: { alignSelf: "stretch", alignItems: "center", marginTop: 18, paddingVertical: 11, borderRadius: 13, backgroundColor: APP_COLORS.ink },
+  personaModal: { flex: 1, justifyContent: "center", paddingHorizontal: 20, direction: "ltr" },
+  personaBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(3, 18, 13, 0.80)" },
+  personaCard: { borderRadius: 24, padding: 18, backgroundColor: "#0D2F24", borderWidth: 1.25, borderColor: "rgba(227, 179, 65, 0.52)", shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 22, shadowOffset: { width: 0, height: 12 }, elevation: 16, direction: "ltr" },
+  personaCardHeader: { flexDirection: arabicRow(), alignItems: "center", gap: 12 },
+  personaCardAvatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: APP_COLORS.pine, borderWidth: 2, borderColor: "rgba(227, 179, 65, 0.65)" },
+  personaCardAvatarGold: { borderColor: APP_COLORS.goldBright, borderWidth: 2.5 },
+  personaCardTitleGroup: { flex: 1, alignItems: "flex-end", gap: 2 },
+  personaRolePill: { alignSelf: "flex-end", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
+  personaRolePillCustom: { backgroundColor: "rgba(227, 179, 65, 0.2)", borderColor: "rgba(227, 179, 65, 0.6)" },
+  personaRolePillPartner: { backgroundColor: "rgba(52, 211, 153, 0.16)", borderColor: "rgba(52, 211, 153, 0.48)" },
+  personaRolePillOpponent: { backgroundColor: "rgba(255, 248, 231, 0.08)", borderColor: "rgba(227, 179, 65, 0.32)" },
+  personaCardEyebrow: { color: APP_COLORS.goldPale, fontSize: 10.5, lineHeight: 14, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  personaCardEyebrowPartner: { color: "#6EE7B7" },
+  personaCardTitle: { color: APP_COLORS.cream, fontSize: 19, lineHeight: 25, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  personaCardSubtitle: { color: APP_COLORS.goldPale, fontSize: 12.5, lineHeight: 17, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  personaHeaderClose: { width: 32, height: 32, borderRadius: 16, backgroundColor: "rgba(255, 248, 231, 0.1)", borderWidth: 1, borderColor: "rgba(255, 248, 231, 0.2)", alignItems: "center", justifyContent: "center", alignSelf: "flex-start" },
+  personaHeaderCloseText: { color: APP_COLORS.cream, fontSize: 20, lineHeight: 22, fontWeight: "700" },
+  personaPillsRow: { flexDirection: arabicRow(), flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 12 },
+  personaTendencyPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: "rgba(255, 248, 231, 0.08)", borderWidth: 1, borderColor: "rgba(255, 248, 231, 0.16)" },
+  personaTendencyText: { color: APP_COLORS.cream, fontSize: 11.5, lineHeight: 16, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  personaChemistryPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: "rgba(52, 211, 153, 0.14)", borderWidth: 1, borderColor: "rgba(52, 211, 153, 0.42)" },
+  personaChemistryText: { color: "#A7F3D0", fontSize: 11.5, lineHeight: 16, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionSection: { alignSelf: "stretch", marginTop: 12, padding: 12, borderRadius: 16, backgroundColor: "rgba(255, 248, 231, 0.06)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.3)", gap: 6 },
+  evolutionHeaderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
+  evolutionTitle: { color: APP_COLORS.goldPale, fontSize: 12, lineHeight: 16, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionStatusPill: { paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 999, borderWidth: 1 },
+  evolutionStatusIdle: { backgroundColor: "rgba(255, 248, 231, 0.08)", borderColor: "rgba(255, 248, 231, 0.2)" },
+  evolutionStatusTraining: { backgroundColor: "rgba(227, 179, 65, 0.2)", borderColor: APP_COLORS.gold },
+  evolutionStatusEvolving: { backgroundColor: "rgba(52, 211, 153, 0.18)", borderColor: "rgba(52, 211, 153, 0.55)" },
+  evolutionStatusStabilized: { backgroundColor: "rgba(147, 197, 253, 0.16)", borderColor: "rgba(147, 197, 253, 0.45)" },
+  evolutionStatusText: { fontSize: 10.5, lineHeight: 14, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionStatusTextIdle: { color: APP_COLORS.mintPale },
+  evolutionStatusTextTraining: { color: APP_COLORS.goldPale },
+  evolutionStatusTextEvolving: { color: "#6EE7B7" },
+  evolutionStatusTextStabilized: { color: "#BFDBFE" },
+  evolutionLine: { color: APP_COLORS.cream, fontSize: 14, lineHeight: 19, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionBarWrap: { gap: 4 },
+  evolutionBarTrack: { flexDirection: arabicRow(), height: 6, borderRadius: 999, backgroundColor: "rgba(255, 248, 231, 0.12)", overflow: "hidden" },
+  evolutionBarFill: { height: "100%", borderRadius: 999 },
+  evolutionProgressMeta: { color: APP_COLORS.goldPale, fontSize: 10.5, lineHeight: 14, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionNote: { color: APP_COLORS.mintPale, fontSize: 11.5, lineHeight: 17, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionHint: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 16, fontWeight: "600", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  personaCardDescription: { marginTop: 12, color: APP_COLORS.mintPale, fontSize: 13.5, lineHeight: 21, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  personaCloseButton: { alignSelf: "stretch", alignItems: "center", justifyContent: "center", marginTop: 16, minHeight: 44, paddingVertical: 11, borderRadius: 14, backgroundColor: APP_COLORS.gold },
   personaCloseButtonPressed: { opacity: 0.84, transform: [{ scale: 0.98 }] },
-  personaCloseText: { color: APP_COLORS.cream, fontSize: 14, lineHeight: 18, fontWeight: "900", writingDirection: "rtl" },
+  personaCloseText: { color: APP_COLORS.night, fontSize: 14.5, lineHeight: 19, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
 });

@@ -340,6 +340,12 @@ export async function runCustomPartnerTrainingBatch(
     if (candidateFitness[index] > candidateFitness[bestIndex] + EPS) bestIndex = index;
   }
   const adopted = bestIndex > 0;
+  const parentFitness = candidateFitness[0] ?? 0;
+  const bestFitness = candidateFitness[bestIndex] ?? 0;
+  const lastFitness = Math.min(1, Math.max(0, adopted ? bestFitness : parentFitness));
+  const lastNote = adopted
+    ? describeGenomeShift(progress.candidates[0], progress.candidates[bestIndex], progress.shadow !== null)
+    : (partner.lastNote ?? null);
   const updatedAt = now();
   const outcome: CustomPartnerTrainingOutcome = {
     partner: {
@@ -348,11 +354,13 @@ export async function runCustomPartnerTrainingBatch(
       generation: adopted ? partner.generation + 1 : partner.generation,
       stagnantGenerations: adopted ? 0 : partner.stagnantGenerations + 1,
       lastTrainedAt: updatedAt,
+      lastFitness,
+      lastNote,
       updatedAt,
     },
     adopted,
-    parentFitness: candidateFitness[0] ?? 0,
-    bestFitness: candidateFitness[bestIndex] ?? 0,
+    parentFitness,
+    bestFitness,
   };
   return { progress, completed: true, outcome };
 }

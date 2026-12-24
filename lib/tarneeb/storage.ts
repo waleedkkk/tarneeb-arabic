@@ -254,6 +254,10 @@ export interface CustomPartnerData {
   stagnantGenerations: number;
   /** آخر تدريب ناجح/محاولة محلية، لمنع محاكاة متكررة لكل جولة؛ لا يلزم للبيانات القديمة. */
   lastTrainedAt?: number;
+  /** آخر لياقة مقاسة خلال محاكاة تدريب الشريك (0..1) — اختيارية للتوافق الرجعي. */
+  lastFitness?: number;
+  /** آخر ملاحظة عربية تفسيرية لتطور الشريك — اختيارية للتوافق الرجعي. */
+  lastNote?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -306,6 +310,12 @@ function sanitizePartner(value: unknown): CustomPartnerData | null {
   } catch {
     return null;
   }
+  const lastFitness = typeof partner.lastFitness === "number" && Number.isFinite(partner.lastFitness)
+    ? Math.min(1, Math.max(0, partner.lastFitness))
+    : undefined;
+  const lastNote = typeof partner.lastNote === "string" && partner.lastNote.trim().length > 0
+    ? partner.lastNote.trim().slice(0, 120)
+    : undefined;
   return {
     id: partner.id,
     name: partner.name.trim(),
@@ -318,6 +328,8 @@ function sanitizePartner(value: unknown): CustomPartnerData | null {
     generation: Math.max(0, Math.floor(partner.generation)),
     stagnantGenerations: Math.max(0, Math.floor(partner.stagnantGenerations)),
     lastTrainedAt: typeof partner.lastTrainedAt === "number" ? partner.lastTrainedAt : undefined,
+    ...(lastFitness !== undefined ? { lastFitness } : {}),
+    ...(lastNote !== undefined ? { lastNote } : {}),
     createdAt: partner.createdAt,
     updatedAt: partner.updatedAt,
   };
