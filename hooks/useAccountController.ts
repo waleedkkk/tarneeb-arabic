@@ -45,6 +45,7 @@ import {
   saveCustomPartners,
   saveEvolvedPersonas,
   savePlayerProfile,
+  saveWelcomeGateChoice,
   type CustomPartnerData,
   type EvolvedPersonaMap,
   type PlayerProfileData,
@@ -505,6 +506,7 @@ export function useAccountController(): AccountController {
         await setSessionToken(sessionToken);
       }
       await setUserInfo(user);
+      void saveWelcomeGateChoice("member");
       await syncLocalGuestDataAfterAuth(Platform.OS === "web" ? null : sessionToken, user);
       await refresh();
       setNotice(`مرحبًا ${user.name ?? user.username ?? "بك"}! تم إنشاء حسابك وحفظ تقدّمك سحابيًا.`);
@@ -526,6 +528,7 @@ export function useAccountController(): AccountController {
         await setSessionToken(sessionToken);
       }
       await setUserInfo(user);
+      void saveWelcomeGateChoice("member");
       await syncLocalGuestDataAfterAuth(Platform.OS === "web" ? null : sessionToken, user);
       await refresh();
       setNotice(`أهلًا بعودتك ${user.name ?? user.username ?? ""}! تمت مزامنة حسابك.`);
@@ -574,6 +577,7 @@ export function useAccountController(): AccountController {
       }
       await clearUserInfo();
       await removeSessionToken();
+      void saveWelcomeGateChoice("guest");
       setSnapshot((state) => ({ ...state, user: null }));
       setSyncState("idle");
       setNotice("تم تسجيل الخروج. البيانات المحلية باقية على هذا الجهاز.");
