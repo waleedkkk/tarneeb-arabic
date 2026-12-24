@@ -1,6 +1,23 @@
 import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { customPartners, evolvedPersonas, InsertCustomPartner, InsertEvolvedPersonasRow, InsertPlayerProfile, InsertPlayerProgress, InsertUser, playerProfiles, playerProgress, users } from "../drizzle/schema";
+import {
+  customPartners,
+  evolvedPersonas,
+  InsertCustomPartner,
+  InsertEvolvedPersonasRow,
+  InsertPlayerCampaign,
+  InsertPlayerProfile,
+  InsertPlayerProgress,
+  InsertPlayerPuzzles,
+  InsertPlayerRoundStats,
+  InsertUser,
+  playerCampaign,
+  playerProfiles,
+  playerProgress,
+  playerPuzzles,
+  playerRoundStats,
+  users,
+} from "../drizzle/schema";
 import {
   extractPublicProgressMeta,
   sanitizePublicDisplayName,
@@ -172,11 +189,18 @@ export async function upsertPlayerProfile(profile: InsertPlayerProfile): Promise
     return;
   }
   try {
+    const updateSet: { name: string; avatarKey: string; titleKey?: string | null } = {
+      name: profile.name,
+      avatarKey: profile.avatarKey,
+    };
+    if (profile.titleKey !== undefined) {
+      updateSet.titleKey = profile.titleKey;
+    }
     await db
       .insert(playerProfiles)
       .values(profile)
       .onDuplicateKeyUpdate({
-        set: { name: profile.name, avatarKey: profile.avatarKey },
+        set: updateSet,
       });
   } catch (error) {
     console.error("[Database] Failed to upsert player profile:", error);
@@ -242,6 +266,105 @@ export async function upsertEvolvedPersonas(row: InsertEvolvedPersonasRow): Prom
       });
   } catch (error) {
     console.error("[Database] Failed to upsert evolved personas:", error);
+    throw error;
+  }
+}
+
+export async function getPlayerCampaign(userId: number, dbOverride?: DbClient) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot get player campaign: database not available");
+    return undefined;
+  }
+  const rows = await db
+    .select()
+    .from(playerCampaign)
+    .where(eq(playerCampaign.userId, userId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function upsertPlayerCampaign(row: InsertPlayerCampaign, dbOverride?: DbClient): Promise<void> {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot upsert player campaign: database not available");
+    return;
+  }
+  try {
+    await db
+      .insert(playerCampaign)
+      .values(row)
+      .onDuplicateKeyUpdate({
+        set: { data: row.data, totalStars: row.totalStars },
+      });
+  } catch (error) {
+    console.error("[Database] Failed to upsert player campaign:", error);
+    throw error;
+  }
+}
+
+export async function getPlayerPuzzles(userId: number, dbOverride?: DbClient) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot get player puzzles: database not available");
+    return undefined;
+  }
+  const rows = await db
+    .select()
+    .from(playerPuzzles)
+    .where(eq(playerPuzzles.userId, userId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function upsertPlayerPuzzles(row: InsertPlayerPuzzles, dbOverride?: DbClient): Promise<void> {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot upsert player puzzles: database not available");
+    return;
+  }
+  try {
+    await db
+      .insert(playerPuzzles)
+      .values(row)
+      .onDuplicateKeyUpdate({
+        set: { data: row.data, solvedCount: row.solvedCount },
+      });
+  } catch (error) {
+    console.error("[Database] Failed to upsert player puzzles:", error);
+    throw error;
+  }
+}
+
+export async function getPlayerRoundStats(userId: number, dbOverride?: DbClient) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot get player round stats: database not available");
+    return undefined;
+  }
+  const rows = await db
+    .select()
+    .from(playerRoundStats)
+    .where(eq(playerRoundStats.userId, userId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function upsertPlayerRoundStats(row: InsertPlayerRoundStats, dbOverride?: DbClient): Promise<void> {
+  const db = dbOverride ?? (await getDb());
+  if (!db) {
+    console.warn("[Database] Cannot upsert player round stats: database not available");
+    return;
+  }
+  try {
+    await db
+      .insert(playerRoundStats)
+      .values(row)
+      .onDuplicateKeyUpdate({
+        set: { data: row.data, totalRounds: row.totalRounds },
+      });
+  } catch (error) {
+    console.error("[Database] Failed to upsert player round stats:", error);
     throw error;
   }
 }

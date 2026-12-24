@@ -36,6 +36,13 @@
       "when": 1798075500140,
       "tag": "0004_evolved_personas_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1798107663939,
+      "tag": "0005_full_account_cloud_sync",
+      "breakpoints": true
     }
   ]
 }

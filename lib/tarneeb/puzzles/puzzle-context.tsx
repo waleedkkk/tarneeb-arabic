@@ -2,9 +2,20 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useProgression } from "../progression/progression-context";
 import { dayKey } from "../progression/streak";
 import { getDailyPuzzle, getPuzzleById } from "./bank";
-import { createInitialPuzzleState, getPuzzleSummary, isPuzzleSolved, submitPuzzleAnswer } from "./state";
+import {
+  createInitialPuzzleState,
+  getPuzzleSummary,
+  isPuzzleSolved,
+  mergePuzzleState,
+  submitPuzzleAnswer,
+} from "./state";
 import { loadPuzzleState, savePuzzleState } from "./storage";
 import type { PuzzleState, PuzzleSubmissionResult, TarneebPuzzle } from "./types";
+
+export interface PuzzlePushEvent {
+  reason: "answer" | "reset";
+  state: PuzzleState;
+}
 
 export interface PuzzleContextValue {
   hydrated: boolean;
@@ -14,6 +25,8 @@ export interface PuzzleContextValue {
   summary: ReturnType<typeof getPuzzleSummary>;
   isSolved: (puzzleId: string) => boolean;
   submitAnswer: (puzzleId: string, optionId: string, isDailyMode: boolean) => PuzzleSubmissionResult;
+  mergeRemote: (remote: PuzzleState) => Promise<PuzzleState>;
+  subscribePush: (listener: (event: PuzzlePushEvent) => void) => () => void;
   reset: () => Promise<void>;
 }
 
@@ -25,6 +38,13 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const pushListenersRef = useRef(new Set<(event: PuzzlePushEvent) => void>());
+
+  const emitPush = useCallback((event: PuzzlePushEvent) => {
+    for (const listener of pushListenersRef.current) {
+      listener(event);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -60,6 +80,7 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
         stateRef.current = res.state;
         setState(res.state);
         void savePuzzleState(res.state);
+        emitPush({ reason: "answer", state: res.state });
       }
       if (res.xpAwarded > 0) {
         const puzzle = getPuzzleById(puzzleId);
@@ -68,15 +89,33 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
       }
       return res;
     },
-    [grantBonusXp],
+    [emitPush, grantBonusXp],
   );
+
+  const mergeRemote = useCallback(async (remote: PuzzleState): Promise<PuzzleState> => {
+    const merged = mergePuzzleState(stateRef.current, remote);
+    if (JSON.stringify(merged) !== JSON.stringify(stateRef.current)) {
+      stateRef.current = merged;
+      setState(merged);
+    }
+    await savePuzzleState(merged);
+    return merged;
+  }, []);
+
+  const subscribePush = useCallback((listener: (event: PuzzlePushEvent) => void) => {
+    pushListenersRef.current.add(listener);
+    return () => {
+      pushListenersRef.current.delete(listener);
+    };
+  }, []);
 
   const reset = useCallback(async () => {
     const fresh = createInitialPuzzleState();
     stateRef.current = fresh;
     setState(fresh);
+    emitPush({ reason: "reset", state: fresh });
     await savePuzzleState(fresh);
-  }, []);
+  }, [emitPush]);
 
   const isSolved = useCallback((puzzleId: string) => isPuzzleSolved(state, puzzleId), [state]);
   const summary = useMemo(() => getPuzzleSummary(state, todayKey), [state, todayKey]);
@@ -89,8 +128,10 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
     summary,
     isSolved,
     submitAnswer,
+    mergeRemote,
+    subscribePush,
     reset,
-  }), [hydrated, state, todayKey, dailyPuzzle, summary, isSolved, submitAnswer, reset]);
+  }), [hydrated, state, todayKey, dailyPuzzle, summary, isSolved, submitAnswer, mergeRemote, subscribePush, reset]);
 
   return <PuzzleContext.Provider value={value}>{children}</PuzzleContext.Provider>;
 }

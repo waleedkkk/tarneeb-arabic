@@ -223,3 +223,52 @@ export function applyCampaignMatchResult(
     },
   };
 }
+
+function earliestTimestamp(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.min(a, b);
+}
+
+/**
+ * دمج رتيب لحالة رحلة المجلس: أعلى نجوم وانتصارات ومحاولات وأفضل فارق لكل مرحلة،
+ * وأقدم طابع زمني للفتح الأول، واتحاد معرّفات المباريات المحتسبة.
+ */
+export function mergeCampaignState(local: CampaignState, remote: CampaignState): CampaignState {
+  const stages = {} as Record<CampaignStageId, CampaignStageRecord>;
+  for (const stage of CAMPAIGN_STAGES) {
+    const loc = local.stages[stage.id] ?? emptyStageRecord();
+    const rem = remote.stages[stage.id] ?? emptyStageRecord();
+    const stars = Math.max(loc.stars, rem.stars) as CampaignStars;
+    const wins = Math.max(loc.wins, rem.wins, stars >= 1 ? 1 : 0);
+    const attempts = Math.max(loc.attempts, rem.attempts, wins);
+    stages[stage.id] = {
+      stars,
+      wins,
+      attempts,
+      bestMargin: Math.max(loc.bestMargin, rem.bestMargin),
+      firstClearedAt: earliestTimestamp(loc.firstClearedAt, rem.firstClearedAt),
+      xpAwarded: loc.xpAwarded || rem.xpAwarded || stars >= 1,
+    };
+  }
+  const countedMatchIds = Array.from(
+    new Set([...remote.countedMatchIds, ...local.countedMatchIds]),
+  ).slice(-MAX_CAMPAIGN_MATCH_IDS);
+  return {
+    schemaVersion: 1,
+    stages,
+    countedMatchIds,
+    championUnlockedAt: earliestTimestamp(local.championUnlockedAt, remote.championUnlockedAt),
+  };
+}
+
+export function hasMeaningfulCampaignProgress(state: CampaignState): boolean {
+  return (
+    state.countedMatchIds.length > 0 ||
+    state.championUnlockedAt !== null ||
+    CAMPAIGN_STAGES.some(
+      (stage) => (state.stages[stage.id]?.attempts ?? 0) > 0 || (state.stages[stage.id]?.stars ?? 0) > 0,
+    )
+  );
+}
+

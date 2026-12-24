@@ -16,19 +16,24 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import {
   createSyncTransport,
   pullAccountData,
+  pullCampaignFromCloud,
   pullEvolvedPersonasFromCloud,
   pullProgressFromCloud,
-  pushEvolvedPersonasToCloud,
+  pullPuzzlesFromCloud,
+  pullRoundStatsFromCloud,
   pushPartnerDeletionToCloud,
   pushPartnerToCloud,
   pushProfileToCloud,
-  pushProgressToCloud,
 } from "@/lib/tarneeb/account-sync";
+import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
+import { loadCampaignState } from "@/lib/tarneeb/campaign/storage";
 import { applyStoredGenomesToRegistry } from "@/lib/tarneeb/persona-evolution";
 import { isAvatarFrameUnlocked } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
-import { loadProgression } from "@/lib/tarneeb/progression/storage";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
+import { loadProgression } from "@/lib/tarneeb/progression/storage";
+import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
+import { loadPuzzleState } from "@/lib/tarneeb/puzzles/storage";
 import { recordDiagnostic } from "@/lib/tarneeb/diagnostics";
 import {
   AI_PERSONAS,
@@ -45,6 +50,7 @@ import {
   saveCustomPartners,
   saveEvolvedPersonas,
   savePlayerProfile,
+  saveStoredStats,
   saveWelcomeGateChoice,
   type CustomPartnerData,
   type EvolvedPersonaMap,
@@ -133,6 +139,8 @@ function toStoredUser(apiUser: Api.ApiAuthUser): User {
 export function useAccountController(): AccountController {
   const { settings, updateSettings } = useGame();
   const { mergeRemote: mergeRemoteProgression } = useProgression();
+  const { mergeRemote: mergeRemoteCampaign } = useCampaign();
+  const { mergeRemote: mergeRemotePuzzles } = usePuzzles();
   const avatarFrameRef = useRef(settings.avatarFrame);
   avatarFrameRef.current = settings.avatarFrame;
   const [snapshot, setSnapshot] = useState<AccountSnapshot>(EMPTY_SNAPSHOT);
@@ -224,6 +232,27 @@ export function useAccountController(): AccountController {
           loadEvolvedPersonas,
           saveEvolvedPersonas,
         }),
+        pullCampaignFromCloud({
+          sessionToken,
+          allowCookieAuth: Platform.OS === "web",
+          transport,
+          loadCampaign: loadCampaignState,
+          applyMerged: mergeRemoteCampaign,
+        }),
+        pullPuzzlesFromCloud({
+          sessionToken,
+          allowCookieAuth: Platform.OS === "web",
+          transport,
+          loadPuzzles: loadPuzzleState,
+          applyMerged: mergeRemotePuzzles,
+        }),
+        pullRoundStatsFromCloud({
+          sessionToken,
+          allowCookieAuth: Platform.OS === "web",
+          transport,
+          loadStats: loadStoredStats,
+          saveStats: saveStoredStats,
+        }),
       ]);
       if (requestId !== requestRef.current) return;
       if (evolvedPull.pulled && Object.keys(evolvedPull.map).length > 0) {
@@ -241,9 +270,10 @@ export function useAccountController(): AccountController {
         setSyncState("error");
         return;
       }
-      const [freshProfile, freshPartners, freshEvolved] = await Promise.all([
+      const [freshProfile, freshPartners, freshRecords, freshEvolved] = await Promise.all([
         loadPlayerProfile(),
         loadCustomPartners(),
+        loadStoredStats().catch(() => [] as RoundRecord[]),
         loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
       ]);
       if (requestId !== requestRef.current) return;
@@ -257,13 +287,14 @@ export function useAccountController(): AccountController {
         profile: freshProfile,
         partners: freshPartners,
         activePartnerId,
+        records: freshRecords,
         evolvedPersonas: freshEvolved,
       }));
       setSyncState("synced");
     } catch {
       if (requestId === requestRef.current) setSyncState("error");
     }
-  }, [mergeRemoteProgression, settings.activePartnerId, transport, updateSettings]);
+  }, [mergeRemoteCampaign, mergeRemoteProgression, mergeRemotePuzzles, settings.activePartnerId, transport, updateSettings]);
 
   const setActivePartner = useCallback((partnerId: string | null) => {
     updateSettings({ activePartnerId: partnerId });
@@ -276,13 +307,24 @@ export function useAccountController(): AccountController {
     try {
       await savePlayerProfile(profile);
       setSnapshot((state) => ({ ...state, profile }));
+      const sessionToken = await getSessionToken().catch(() => null);
+      if (snapshot.user && (sessionToken || Platform.OS === "web")) {
+        const result = await pushProfileToCloud({
+          sessionToken,
+          allowCookieAuth: Platform.OS === "web",
+          transport,
+        }, profile);
+        setSyncState(result.uploaded ? "synced" : "pending");
+        setNotice(result.uploaded ? "تم حفظ اللقب ومزامنته." : "تم حفظ اللقب على هذا الجهاز، والمزامنة معلقة.");
+        return true;
+      }
       setNotice("تم حفظ اللقب على هذا الجهاز.");
       return true;
     } catch {
       setNotice("تعذر حفظ اللقب على هذا الجهاز.");
       return false;
     }
-  }, [snapshot.profile]);
+  }, [snapshot.profile, snapshot.user, transport]);
 
   const saveProfile = useCallback(async (input: AccountProfileInput) => {
     setPendingAction("profile");
@@ -463,37 +505,24 @@ export function useAccountController(): AccountController {
     }
   }, [setActivePartner, snapshot.activePartnerId, snapshot.partners, snapshot.user, transport]);
 
-  const syncLocalGuestDataAfterAuth = useCallback(async (sessionToken: string | null, signedInUser: User) => {
-    const syncOptions = {
-      sessionToken,
-      allowCookieAuth: Platform.OS === "web",
-      transport,
-    };
+  const ensureDefaultProfileIfMissing = useCallback(async (sessionToken: string | null, signedInUser: User) => {
     try {
-      const [localProfile, localPartners, localProgress, localEvolved] = await Promise.all([
-        loadPlayerProfile(),
-        loadCustomPartners(),
-        loadProgression().catch(() => null),
-        loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
-      ]);
-      const profileToPush: PlayerProfileData = localProfile ?? {
+      const existing = await loadPlayerProfile();
+      if (existing) return;
+      const defaultProfile: PlayerProfileData = {
         name: signedInUser.name ?? signedInUser.username ?? "لاعب طرنيب",
         avatarKey: "male",
         updatedAt: Date.now(),
       };
-      if (!localProfile) {
-        await savePlayerProfile(profileToPush);
-      }
-      await Promise.all([
-        pushProfileToCloud(syncOptions, profileToPush).catch(() => undefined),
-        ...localPartners.map((partner) => pushPartnerToCloud(syncOptions, partner).catch(() => undefined)),
-        localProgress ? pushProgressToCloud(syncOptions, localProgress).catch(() => undefined) : Promise.resolve(),
-        Object.keys(localEvolved).length > 0
-          ? pushEvolvedPersonasToCloud(syncOptions, localEvolved).catch(() => undefined)
-          : Promise.resolve(),
-      ]);
+      await savePlayerProfile(defaultProfile);
+      setSnapshot((current) => ({ ...current, profile: defaultProfile }));
+      await pushProfileToCloud({
+        sessionToken,
+        allowCookieAuth: Platform.OS === "web",
+        transport,
+      }, defaultProfile).catch(() => undefined);
     } catch {
-      // ستكتمل المزامنة تلقائيًا عبر refresh()
+      // يمكن إنشاء البروفايل لاحقًا من محرر الحساب.
     }
   }, [transport]);
 
@@ -507,8 +536,8 @@ export function useAccountController(): AccountController {
       }
       await setUserInfo(user);
       void saveWelcomeGateChoice("member");
-      await syncLocalGuestDataAfterAuth(Platform.OS === "web" ? null : sessionToken, user);
       await refresh();
+      await ensureDefaultProfileIfMissing(Platform.OS === "web" ? null : sessionToken, user);
       setNotice(`مرحبًا ${user.name ?? user.username ?? "بك"}! تم إنشاء حسابك وحفظ تقدّمك سحابيًا.`);
       return { ok: true };
     } catch (error) {
@@ -517,7 +546,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [refresh, syncLocalGuestDataAfterAuth]);
+  }, [ensureDefaultProfileIfMissing, refresh]);
 
   const loginWithCredentials = useCallback(async (input: Api.LoginAccountPayload): Promise<AuthActionResult> => {
     setPendingAction("login");
@@ -529,8 +558,8 @@ export function useAccountController(): AccountController {
       }
       await setUserInfo(user);
       void saveWelcomeGateChoice("member");
-      await syncLocalGuestDataAfterAuth(Platform.OS === "web" ? null : sessionToken, user);
       await refresh();
+      await ensureDefaultProfileIfMissing(Platform.OS === "web" ? null : sessionToken, user);
       setNotice(`أهلًا بعودتك ${user.name ?? user.username ?? ""}! تمت مزامنة حسابك.`);
       return { ok: true };
     } catch (error) {
@@ -539,7 +568,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [refresh, syncLocalGuestDataAfterAuth]);
+  }, [ensureDefaultProfileIfMissing, refresh]);
 
   const changePassword = useCallback(async (input: { currentPassword: string; newPassword: string }): Promise<AuthActionResult> => {
     setPendingAction("password");

@@ -7,11 +7,17 @@ import {
   getCampaignSummary,
   isCampaignCompleted,
   isStageUnlocked,
+  mergeCampaignState,
   type CampaignMatchInput,
   type CampaignMatchOutcome,
   type CampaignState,
 } from "./state";
 import { loadCampaignState, saveCampaignState } from "./storage";
+
+export interface CampaignPushEvent {
+  reason: "stage" | "reset";
+  state: CampaignState;
+}
 
 export interface CampaignContextValue {
   hydrated: boolean;
@@ -20,6 +26,8 @@ export interface CampaignContextValue {
   isCompleted: boolean;
   isUnlocked: (stageId: CampaignStageId) => boolean;
   recordStageMatch: (input: CampaignMatchInput) => CampaignMatchOutcome;
+  mergeRemote: (remote: CampaignState) => Promise<CampaignState>;
+  subscribePush: (listener: (event: CampaignPushEvent) => void) => () => void;
   reset: () => Promise<void>;
 }
 
@@ -31,6 +39,13 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const pushListenersRef = useRef(new Set<(event: CampaignPushEvent) => void>());
+
+  const emitPush = useCallback((event: CampaignPushEvent) => {
+    for (const listener of pushListenersRef.current) {
+      listener(event);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -56,20 +71,39 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
       stateRef.current = nextState;
       setState(nextState);
       void saveCampaignState(nextState);
+      emitPush({ reason: "stage", state: nextState });
     }
     if (outcome.xpAwarded > 0) {
       const stage = getCampaignStage(input.stageId);
       grantBonusXp(outcome.xpAwarded, `رحلة المجلس · ${stage.title}`, input.at);
     }
     return outcome;
-  }, [grantBonusXp]);
+  }, [emitPush, grantBonusXp]);
+
+  const mergeRemote = useCallback(async (remote: CampaignState): Promise<CampaignState> => {
+    const merged = mergeCampaignState(stateRef.current, remote);
+    if (JSON.stringify(merged) !== JSON.stringify(stateRef.current)) {
+      stateRef.current = merged;
+      setState(merged);
+    }
+    await saveCampaignState(merged);
+    return merged;
+  }, []);
+
+  const subscribePush = useCallback((listener: (event: CampaignPushEvent) => void) => {
+    pushListenersRef.current.add(listener);
+    return () => {
+      pushListenersRef.current.delete(listener);
+    };
+  }, []);
 
   const reset = useCallback(async () => {
     const fresh = createInitialCampaignState();
     stateRef.current = fresh;
     setState(fresh);
+    emitPush({ reason: "reset", state: fresh });
     await saveCampaignState(fresh);
-  }, []);
+  }, [emitPush]);
 
   const isUnlocked = useCallback((stageId: CampaignStageId) => isStageUnlocked(state, stageId), [state]);
   const summary = useMemo(() => getCampaignSummary(state), [state]);
@@ -82,8 +116,10 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
     isCompleted,
     isUnlocked,
     recordStageMatch,
+    mergeRemote,
+    subscribePush,
     reset,
-  }), [hydrated, state, summary, isCompleted, isUnlocked, recordStageMatch, reset]);
+  }), [hydrated, state, summary, isCompleted, isUnlocked, recordStageMatch, mergeRemote, subscribePush, reset]);
 
   return <CampaignContext.Provider value={value}>{children}</CampaignContext.Provider>;
 }
