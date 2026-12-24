@@ -218,4 +218,116 @@ describe("طابور التطور على الطاولة", () => {
     expect(isEvolutionWarmupRound(2)).toBe(false);
     expect(isEvolutionWarmupRound(3)).toBe(false);
   });
+
+  it("يعيد إيقاظ الشخصية المستقرة عند تغيّر ظل اللاعب أو انقضاء مهلة 7 أيام", () => {
+    const baseShadow = genomeFromPersona(AI_PERSONAS.layaan);
+    const driftedShadow = {
+      ...baseShadow,
+      bidBias: 1.1,
+      trumpLengthBias: 1.1,
+      leadRankBias: 0.45,
+      preserveTrump: !baseShadow.preserveTrump,
+      preferWinningPressure: !baseShadow.preferWinningPressure,
+    };
+    const stored: EvolvedPersonaMap = {
+      layaan: record("layaan", now - interval - 1, {
+        stabilizedAtGeneration: 2,
+        lastShadowGenome: baseShadow,
+      }),
+      walid: record("walid", now - 7 * 24 * 60 * 60 * 1000 - 1, {
+        stabilizedAtGeneration: 3,
+        lastShadowGenome: baseShadow,
+      }),
+    };
+    // نفس الظل قبل 7 أيام: يبقى مجمّدًا
+    expect(buildEvolutionQueue(["layaan"], stored, 30, now, baseShadow)).toEqual([]);
+    // ظل متغيّر بشكل ملموس: يُعاد إيقاظ ليان
+    expect(buildEvolutionQueue(["layaan"], stored, 30, now, driftedShadow)).toEqual([{ id: "layaan", hands: 30 }]);
+    // انقضاء 7 أيام: يُعاد إيقاظ وليد حتى بنفس الظل
+    expect(buildEvolutionQueue(["walid"], stored, 30, now, baseShadow)).toEqual([{ id: "walid", hands: 30 }]);
+  });
+});
+
+describe("تحسينات الدفعة 1 و 2: CRN وهامش التبني والتعاون والعامل", () => {
+  it("يستخدم نفس بذور الأوراق لجميع المرشحين (CRN) ويحترم هامش التبني", async () => {
+    const seedsByCandidate: number[][] = [[], []];
+    let callCount = 0;
+    const rejected = await evolveOnePersona("layaan", null, {}, {
+      mutations: 1,
+      hands: 4,
+      rng: seededRng(101),
+      runSimulation: async (input) => {
+        const candidateIdx = callCount < 4 ? 0 : 1;
+        seedsByCandidate[candidateIdx].push(input.seed);
+        callCount += 1;
+        return candidateIdx === 0 ? 0.50 : 0.51; // أقل من الهامش 0.025
+      },
+    });
+    expect(seedsByCandidate[0]).toEqual(seedsByCandidate[1]);
+    expect(rejected.adopted).toBe(false);
+    expect(rejected.record.generation).toBe(0);
+
+    let callCount2 = 0;
+    const accepted = await evolveOnePersona("layaan", null, {}, {
+      mutations: 1,
+      hands: 4,
+      rng: seededRng(101),
+      runSimulation: async () => {
+        const candidateIdx = callCount2 < 4 ? 0 : 1;
+        callCount2 += 1;
+        return candidateIdx === 0 ? 0.50 : 0.55; // فوق الهامش 0.025
+      },
+    });
+    expect(accepted.adopted).toBe(true);
+    expect(accepted.record.generation).toBe(1);
+    expect(accepted.record.stabilizedAtGeneration).toBeNull();
+  });
+
+  it("يرفض الإنهاء الجزئي عند إشارة الإيقاف أثناء تطور الشخصية", async () => {
+    const { TrainingSimulationCancelledError } = await import("../lib/tarneeb/training-executor-errors");
+    let checks = 0;
+    await expect(
+      evolveOnePersona("layaan", null, {}, {
+        mutations: 1,
+        hands: 4,
+        rng: seededRng(77),
+        shouldPause: () => ++checks > 2,
+        runSimulation: async () => 0.6,
+      }),
+    ).rejects.toBeInstanceOf(TrainingSimulationCancelledError);
+  });
+
+  it("يدرّب الشريك المخصص تعاونيًا فقط في المقعد 2 أمام زوجين مختلفين من الخصوم", async () => {
+    const { createCustomPartnerTrainingProgress, runCustomPartnerTrainingBatch } = await import("../lib/tarneeb/persona-evolution");
+    const partner: CustomPartnerData = {
+      id: "coop-partner",
+      name: "شريكي التعاوني",
+      avatarKey: "male",
+      genome: genomeFromPersona(AI_PERSONAS.walid),
+      generation: 0,
+      stagnantGenerations: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const progress = createCustomPartnerTrainingProgress(partner, {
+      mutations: 1,
+      hands: 2,
+      rng: seededRng(55),
+      shadow: genomeFromPersona(AI_PERSONAS.layaan),
+    });
+    const subjectSeats = new Set<number>();
+    const opponentPairs = new Set<string>();
+    const batch = await runCustomPartnerTrainingBatch(partner, {}, progress, {
+      batchHands: 20,
+      runSimulation: async (input) => {
+        subjectSeats.add(input.sparring?.subjectSeat ?? -1);
+        opponentPairs.add(`${input.seatPersonas[1]}:${input.seatPersonas[3]}`);
+        return 0.6;
+      },
+    });
+    expect(batch.completed).toBe(true);
+    expect([...subjectSeats]).toEqual([2]);
+    expect(opponentPairs.size).toBe(2);
+    expect(batch.outcome?.adopted).toBe(false);
+  });
 });

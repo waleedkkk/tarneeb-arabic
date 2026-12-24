@@ -610,7 +610,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const requestCard = useCallback((cardId: string) => {
     const player = game.state.players.find((entry) => entry.id === localSeat);
     const playedCard = player?.hand.find((card) => card.id === cardId);
-    if (player?.isHuman && playedCard) appendPlayStyleDecision(analyzeHumanDecision(playedCard, game.state, player.hand));
+    if (player?.isHuman && playedCard) appendPlayStyleDecision(analyzeHumanDecision(playedCard, game.state, player.hand, player.id));
     sessionRef.current?.sendIntent(randomToken(8), { type: "playCard", cardId });
   }, [game.state, localSeat]);
   const requestNextTrick = useCallback(() => {

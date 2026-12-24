@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { Card, MatchState, Suit } from "./types";
+import { cardBeats, legalCards, teamOf } from "./engine";
+import type { Card, MatchState, Seat, Suit } from "./types";
 
 export interface HumanCardDecision {
   /** هل كان بإمكان اللاعب الفوز باللطش لكنه رمى ورقة أصغر؟ */
@@ -52,19 +53,31 @@ const MAX_STORED_DECISIONS = 300;
 export function analyzeHumanDecision(
   playedCard: Card,
   state: MatchState,
-  handBeforePlay: Card[]
+  handBeforePlay: Card[],
+  actorSeat?: Seat,
 ): HumanCardDecision {
   const leadSuit = state.trick.leadSuit;
   const trump = state.bidding.trumpSuit;
   const isLeader = state.trick.plays.length === 0;
+  const matchingHumanSeat = state.players.find((p) => p.isHuman && p.hand.some((c) => c.id === playedCard.id))?.id;
+  const humanPlayers = state.players.filter((p) => p.isHuman);
+  const resolvedSeat: Seat = actorSeat
+    ?? matchingHumanSeat
+    ?? (humanPlayers.length === 1 ? humanPlayers[0].id : undefined)
+    ?? (isLeader ? state.trick.leaderId : (((state.trick.plays.at(-1)!.playerId + 1) % 4) as Seat));
 
   let duckedTrick = false;
-  if (!isLeader && leadSuit) {
-    const highestInTrick = Math.max(...state.trick.plays.filter(p => p.card.suit === leadSuit).map(p => p.card.rank), 0);
-    const couldBeat = handBeforePlay.some(c => c.suit === leadSuit && c.rank > highestInTrick);
-    if (couldBeat && playedCard.rank < highestInTrick) {
-      duckedTrick = true;
-    }
+  if (!isLeader && leadSuit && state.trick.plays.length > 0) {
+    const effectiveTrump = trump ?? leadSuit;
+    const currentWinner = state.trick.plays.reduce((winner, play) => (
+      cardBeats(play.card, winner.card, leadSuit, effectiveTrump) ? play : winner
+    ));
+    const partnerIsWinning = currentWinner.playerId !== resolvedSeat
+      && teamOf(currentWinner.playerId) === teamOf(resolvedSeat);
+    const legal = legalCards(handBeforePlay, state.trick);
+    const couldBeat = legal.some((c) => cardBeats(c, currentWinner.card, leadSuit, effectiveTrump));
+    const playedWins = cardBeats(playedCard, currentWinner.card, leadSuit, effectiveTrump);
+    duckedTrick = !partnerIsWinning && couldBeat && !playedWins;
   }
 
   const ledTrump = isLeader && Boolean(trump && playedCard.suit === trump);

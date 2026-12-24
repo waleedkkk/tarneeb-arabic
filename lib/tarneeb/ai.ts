@@ -206,8 +206,14 @@ function chooseAiTrumpImpl(hand: Card[], level: AiLevel, style: AiStyle, persona
     const rightCards = cardsOfSuit(hand, right);
     const levelWeight = level === "مبتدئ" ? 0.2 : level === "خبير" ? 1.2 : 0.7;
     const controlBias = persona.trumpControlBias ?? 0.5;
-    const leftScore = leftCards.length * (1.1 + levelWeight + persona.trumpLengthBias * 0.45) + aiSuitStrength(hand, left) * (1 + persona.trumpHonorBias * 0.08) + leftCards.filter((card) => card.rank >= 12).length * controlBias * 0.12 + (style === "مبادر" && leftCards.some((card) => card.rank === 14) ? 0.4 : 0) - leftCards.length * adaptive.trumpPreservation * 0.2;
-    const rightScore = rightCards.length * (1.1 + levelWeight + persona.trumpLengthBias * 0.45) + aiSuitStrength(hand, right) * (1 + persona.trumpHonorBias * 0.08) + rightCards.filter((card) => card.rank >= 12).length * controlBias * 0.12 + (style === "مبادر" && rightCards.some((card) => card.rank === 14) ? 0.4 : 0) - rightCards.length * adaptive.trumpPreservation * 0.2;
+    const leftPreserveBonus = persona.preserveTrump
+      ? (leftCards.some((c) => c.rank === 14) ? 0.25 : 0) + (leftCards.some((c) => c.rank === 13) ? 0.15 : 0)
+      : leftCards.length * 0.08;
+    const rightPreserveBonus = persona.preserveTrump
+      ? (rightCards.some((c) => c.rank === 14) ? 0.25 : 0) + (rightCards.some((c) => c.rank === 13) ? 0.15 : 0)
+      : rightCards.length * 0.08;
+    const leftScore = leftCards.length * (1.1 + levelWeight + persona.trumpLengthBias * 0.45) + aiSuitStrength(hand, left) * (1 + persona.trumpHonorBias * 0.08) + leftCards.filter((card) => card.rank >= 12).length * controlBias * 0.12 + leftPreserveBonus + (style === "مبادر" && leftCards.some((card) => card.rank === 14) ? 0.4 : 0) - leftCards.length * adaptive.trumpPreservation * 0.2;
+    const rightScore = rightCards.length * (1.1 + levelWeight + persona.trumpLengthBias * 0.45) + aiSuitStrength(hand, right) * (1 + persona.trumpHonorBias * 0.08) + rightCards.filter((card) => card.rank >= 12).length * controlBias * 0.12 + rightPreserveBonus + (style === "مبادر" && rightCards.some((card) => card.rank === 14) ? 0.4 : 0) - rightCards.length * adaptive.trumpPreservation * 0.2;
     return rightScore - leftScore || rightCards.length - leftCards.length || left.localeCompare(right);
   })[0];
 }
@@ -435,7 +441,7 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
         + discardSignalBonus
         + partnerSupport * adaptive.partnerReliance
         + (opponentIsBidder ? trumpRisk * adaptive.opponentPressure : 0)
-        - (card.suit === trump ? adaptive.trumpPreservation * 0.2 : 0)
+        - (card.suit === trump ? adaptive.trumpPreservation * 0.2 + (persona.preserveTrump ? 1.1 : 0) : 0)
         - trumpRisk * 3.2 * (0.75 + (persona.cutRiskBias ?? 0.5) * 0.5)
         - exposedVoidPenalty,
     };
@@ -665,6 +671,20 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
       // اليد الثانية تلعب واطي: الشخصيات الضاغطة تستمر بالضغط العالي عادة،
       // لكن فخ الاستدراج خلف صاحب الطلب يتجاوز الضغط للحفاظ على الآمرة.
       if (seatPositionInTrick(state) === 2 && !mustSecureThisTrick) {
+        if (
+          persona.preserveTrump &&
+          losingOptions.length > 0 &&
+          winner.card.suit !== trumpSuit &&
+          winner.card.rank <= 9 &&
+          winningOptions.every((c) => c.suit === trumpSuit)
+        ) {
+          const trumpsInHand = hand.filter((c) => c.suit === trumpSuit).length;
+          const cheapestTrumpWin = [...winningOptions].sort(byLowestRank)[0];
+          const nonTrumpLosing = losingOptions.filter((c) => c.suit !== trumpSuit);
+          if (nonTrumpLosing.length > 0 && (trumpsInHand <= 2 || cheapestTrumpWin.rank >= 11)) {
+            return [...nonTrumpLosing].sort(byLowestRank)[0];
+          }
+        }
         const isPressure = style === "مبادر" || persona.preferWinningPressure;
         if (!isPressure || bidderActsAfter(state, playerId)) {
           const duck = secondHandLowCard(state, playerId, playable, winningOptions);
@@ -696,7 +716,9 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
       return scorePartnerCardInterest(state, playerId, right, learningSummary).score - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
     })[0];
   }
-  return [...playable].sort(byLowestRank)[0];
+  const nonTrumpFallback = persona.preserveTrump ? playable.filter((c) => c.suit !== trumpSuit) : [];
+  const fallbackPool = nonTrumpFallback.length > 0 ? nonTrumpFallback : playable;
+  return [...fallbackPool].sort(byLowestRank)[0];
 }
 
 export function chooseAiCard(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, options?: AiDecisionOptions): Card {

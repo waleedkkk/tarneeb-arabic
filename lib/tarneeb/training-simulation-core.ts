@@ -80,6 +80,21 @@ function stableState(state: MatchState): MatchState {
 }
 
 /**
+ * يحسب لياقة اليد من فرق النقاط الفعلي في الطرنيب (النطاق [-26, +26]) مدمجًا بحصة اللمم.
+ * الناتج دائمًا مقصور ضمن [0, 1].
+ */
+export function computeTarneebHandFitness(
+  summary: NonNullable<MatchState["roundSummary"]>,
+  subjectTeam: 0 | 1,
+): number {
+  const otherTeam = subjectTeam === 0 ? 1 : 0;
+  const pointSwing = (summary.scoreChange[subjectTeam] ?? 0) - (summary.scoreChange[otherTeam] ?? 0);
+  const normalizedSwing = Math.max(0, Math.min(1, (pointSwing + 26) / 52));
+  const trickShare = Math.max(0, Math.min(1, (summary.roundTricks[subjectTeam] ?? 0) / 13));
+  return 0.75 * normalizedSwing + 0.25 * trickShare;
+}
+
+/**
  * يحاكي يدًا كاملة ويعيد درجة أداء الفريق المستهدف.
  * المدخلات صريحة، العشوائية مشتقة من seed، ولا يُعدّل سجلات personas أو ذاكرة AI العامة.
  */
@@ -171,11 +186,7 @@ function simulateTrainingHandCore(input: TrainingSimulationInput): number | null
     if (!summary || state.bidding.highestBid === null) return null;
     const subjectSeat = input.sparring?.subjectSeat ?? 1;
     const subjectTeam = teamOf(subjectSeat);
-    const trickShare = (state.tricksWon[subjectTeam] ?? 0) / 13;
-    const contractAccuracy = summary.bidderTeam === subjectTeam
-      ? (summary.madeContract ? 1 : 0)
-      : (summary.madeContract ? 0 : 1);
-    return 0.5 * trickShare + 0.5 * contractAccuracy;
+    return computeTarneebHandFitness(summary, subjectTeam);
   } catch {
     return null;
   }
