@@ -42,7 +42,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
   return "bottom";
 }
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1 }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found"; usedShadow?: boolean }> }) {
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -781,6 +781,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         persona={showOpponentProfileCards ? (selectedSeatProfile?.persona ?? null) : null}
         role={selectedSeatProfile?.role ?? "opponent"}
         isCustomPartner={selectedSeatProfile?.isCustomPartner ?? false}
+        quickTrainingState={quickTrainingState}
+        evolutionRevision={evolutionRevision}
+        canQuickTrain={state.phase === "home" || state.phase === "roundResult"}
+        onQuickTrainPartner={onQuickTrainPartner}
         onClose={() => setSelectedSeatProfile(null)}
       />
       <TrickHistoryModal
@@ -1669,20 +1673,31 @@ function PersonaInfoCard({
   persona,
   role,
   isCustomPartner,
+  quickTrainingState = null,
+  evolutionRevision = 0,
+  canQuickTrain = false,
+  onQuickTrainPartner,
   onClose,
 }: {
   persona: ReturnType<typeof getAiPersona> | null;
   role: "partner" | "opponent";
   isCustomPartner: boolean;
+  quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null;
+  evolutionRevision?: number;
+  canQuickTrain?: boolean;
+  onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found"; usedShadow?: boolean }>;
   onClose: () => void;
 }) {
   const [evolutionView, setEvolutionView] = useState<PersonaEvolutionView | null>(null);
   const [partnership, setPartnership] = useState<PartnershipRecord | null>(null);
+  const [quickTrainNotice, setQuickTrainNotice] = useState<string | null>(null);
+  const [startingQuickTrain, setStartingQuickTrain] = useState(false);
 
   useEffect(() => {
     let mounted = true;
     setEvolutionView(null);
     setPartnership(null);
+    setQuickTrainNotice(null);
     if (!persona) return;
 
     const customLookup = isCustomPartner || Boolean(getCustomPersona(persona.id));
@@ -1715,32 +1730,62 @@ function PersonaInfoCard({
     return () => {
       mounted = false;
     };
-  }, [persona, role, isCustomPartner]);
+  }, [persona, role, isCustomPartner, evolutionRevision]);
+
+  const activeLiveTraining = Boolean(
+    persona && isCustomPartner && quickTrainingState && quickTrainingState.partnerId === persona.id,
+  );
+  const effectiveEvolutionView = evolutionView && activeLiveTraining && quickTrainingState
+    ? {
+      ...evolutionView,
+      statusLabel: "قيد التدريب السريع",
+      statusTone: "training" as const,
+      trainingProgress: {
+        completedSteps: quickTrainingState.completedSteps,
+        totalSteps: quickTrainingState.totalSteps,
+        percent: quickTrainingState.percent,
+      },
+    }
+    : evolutionView;
+
+  const handleCardQuickTrain = useCallback(() => {
+    if (!persona || !onQuickTrainPartner || startingQuickTrain || activeLiveTraining) return;
+    setStartingQuickTrain(true);
+    setQuickTrainNotice(null);
+    void onQuickTrainPartner(persona.id)
+      .then((res) => {
+        if (res.started) setQuickTrainNotice("بدأت جلسة التدريب السريع في الخلفية…");
+        else if (res.reason === "in_match") setQuickTrainNotice("التدريب السريع متاح بين الجولات أو من شاشة حسابي.");
+        else if (res.reason === "busy") setQuickTrainNotice("توجد جلسة تدريب جارية حاليًا.");
+        else setQuickTrainNotice("تعذر بدء التدريب السريع.");
+      })
+      .finally(() => setStartingQuickTrain(false));
+  }, [activeLiveTraining, onQuickTrainPartner, persona, startingQuickTrain]);
 
   const roleLabel = isCustomPartner ? "شريكك المخصص" : role === "partner" ? "شريكك في الطاولة" : "ملف الخصم";
   const closeA11yLabel = role === "partner" ? "إغلاق بطاقة الشريك" : "إغلاق بطاقة تعريف الخصم";
   const statusBadgeStyle =
-    evolutionView?.statusTone === "training"
+    effectiveEvolutionView?.statusTone === "training"
       ? styles.evolutionStatusTraining
-      : evolutionView?.statusTone === "evolving"
+      : effectiveEvolutionView?.statusTone === "evolving"
         ? styles.evolutionStatusEvolving
-        : evolutionView?.statusTone === "stabilized"
+        : effectiveEvolutionView?.statusTone === "stabilized"
           ? styles.evolutionStatusStabilized
           : styles.evolutionStatusIdle;
   const statusTextStyle =
-    evolutionView?.statusTone === "training"
+    effectiveEvolutionView?.statusTone === "training"
       ? styles.evolutionStatusTextTraining
-      : evolutionView?.statusTone === "evolving"
+      : effectiveEvolutionView?.statusTone === "evolving"
         ? styles.evolutionStatusTextEvolving
-        : evolutionView?.statusTone === "stabilized"
+        : effectiveEvolutionView?.statusTone === "stabilized"
           ? styles.evolutionStatusTextStabilized
           : styles.evolutionStatusTextIdle;
-  const barPercent = evolutionView?.trainingProgress
-    ? evolutionView.trainingProgress.percent
-    : (evolutionView?.fitnessPercent ?? null);
-  const barColor = evolutionView?.trainingProgress
+  const barPercent = effectiveEvolutionView?.trainingProgress
+    ? effectiveEvolutionView.trainingProgress.percent
+    : (effectiveEvolutionView?.fitnessPercent ?? null);
+  const barColor = effectiveEvolutionView?.trainingProgress
     ? APP_COLORS.gold
-    : (evolutionView?.fitnessPercent ?? 0) >= 55
+    : (effectiveEvolutionView?.fitnessPercent ?? 0) >= 55
       ? "#34D399"
       : APP_COLORS.gold;
 
@@ -1804,22 +1849,22 @@ function PersonaInfoCard({
               )}
             </View>
 
-            {evolutionView && (
+            {effectiveEvolutionView && (
               <View style={styles.evolutionSection}>
                 <View style={styles.evolutionHeaderRow}>
                   <Text style={styles.evolutionTitle}>التطور الذاتي</Text>
                   <View style={[styles.evolutionStatusPill, statusBadgeStyle]}>
-                    <Text style={[styles.evolutionStatusText, statusTextStyle]}>{evolutionView.statusLabel}</Text>
+                    <Text style={[styles.evolutionStatusText, statusTextStyle]}>{effectiveEvolutionView.statusLabel}</Text>
                   </View>
                 </View>
 
                 <Text style={styles.evolutionLine}>
-                  {evolutionView.generationLine}
-                  {evolutionView.fitnessLine ? ` · ${evolutionView.fitnessLine}` : ""}
+                  {effectiveEvolutionView.generationLine}
+                  {effectiveEvolutionView.fitnessLine ? ` · ${effectiveEvolutionView.fitnessLine}` : ""}
                 </Text>
 
                 {barPercent !== null && (
-                  <View style={styles.evolutionBarWrap}>
+                  <View style={styles.evolutionBarWrap} accessibilityLiveRegion="polite">
                     <View style={styles.evolutionBarTrack}>
                       <View
                         style={[
@@ -1828,19 +1873,44 @@ function PersonaInfoCard({
                         ]}
                       />
                     </View>
-                    {evolutionView.trainingProgress && (
+                    {effectiveEvolutionView.trainingProgress && (
                       <Text style={styles.evolutionProgressMeta}>
-                        اكتمل {evolutionView.trainingProgress.completedSteps} من {evolutionView.trainingProgress.totalSteps} يد محاكاة ({evolutionView.trainingProgress.percent}%)
+                        اكتمل {effectiveEvolutionView.trainingProgress.completedSteps} من {effectiveEvolutionView.trainingProgress.totalSteps} يد محاكاة ({effectiveEvolutionView.trainingProgress.percent}%)
                       </Text>
                     )}
                   </View>
                 )}
 
-                {evolutionView.noteLine && (
-                  <Text style={styles.evolutionNote}>{evolutionView.noteLine}</Text>
+                {effectiveEvolutionView.noteLine && (
+                  <Text style={styles.evolutionNote}>{effectiveEvolutionView.noteLine}</Text>
                 )}
-                {evolutionView.hintLine && (
-                  <Text style={styles.evolutionHint}>{evolutionView.hintLine}</Text>
+                {effectiveEvolutionView.hintLine && (
+                  <Text style={styles.evolutionHint}>{effectiveEvolutionView.hintLine}</Text>
+                )}
+                {isCustomPartner && onQuickTrainPartner && (
+                  canQuickTrain ? (
+                    <TouchableOpacity
+                      activeOpacity={0.84}
+                      accessibilityRole="button"
+                      accessibilityLabel="جلسة تدريب سريعة"
+                      accessibilityState={{ busy: activeLiveTraining || startingQuickTrain, disabled: Boolean(quickTrainingState) || startingQuickTrain }}
+                      disabled={Boolean(quickTrainingState) || startingQuickTrain}
+                      onPress={handleCardQuickTrain}
+                      style={[
+                        styles.evolutionQuickTrainBtn,
+                        (Boolean(quickTrainingState) || startingQuickTrain) && styles.evolutionQuickTrainBtnDisabled,
+                      ]}
+                    >
+                      <Text style={styles.evolutionQuickTrainText}>
+                        {activeLiveTraining ? "جارٍ التدريب السريع…" : "جلسة تدريب سريعة"}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.evolutionHint}>التدريب السريع متاح بين الجولات أو من شاشة حسابي.</Text>
+                  )
+                )}
+                {quickTrainNotice && (
+                  <Text style={styles.evolutionProgressMeta}>{quickTrainNotice}</Text>
                 )}
               </View>
             )}
@@ -2127,6 +2197,9 @@ const styles = StyleSheet.create({
   evolutionProgressMeta: { color: APP_COLORS.goldPale, fontSize: 10.5, lineHeight: 14, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   evolutionNote: { color: APP_COLORS.mintPale, fontSize: 11.5, lineHeight: 17, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   evolutionHint: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 16, fontWeight: "600", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  evolutionQuickTrainBtn: { alignSelf: "stretch", marginTop: 4, minHeight: 38, borderRadius: 11, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227, 179, 65, 0.16)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.62)" },
+  evolutionQuickTrainBtnDisabled: { opacity: 0.55 },
+  evolutionQuickTrainText: { color: APP_COLORS.goldPale, fontSize: 12, lineHeight: 16, fontWeight: "900", writingDirection: "rtl" },
   personaCardDescription: { marginTop: 12, color: APP_COLORS.mintPale, fontSize: 13.5, lineHeight: 21, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   personaCloseButton: { alignSelf: "stretch", alignItems: "center", justifyContent: "center", marginTop: 16, minHeight: 44, paddingVertical: 11, borderRadius: 14, backgroundColor: APP_COLORS.gold },
   personaCloseButtonPressed: { opacity: 0.84, transform: [{ scale: 0.98 }] },

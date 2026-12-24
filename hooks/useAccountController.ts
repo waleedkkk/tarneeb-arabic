@@ -16,12 +16,15 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import {
   createSyncTransport,
   pullAccountData,
+  pullEvolvedPersonasFromCloud,
   pullProgressFromCloud,
+  pushEvolvedPersonasToCloud,
   pushPartnerDeletionToCloud,
   pushPartnerToCloud,
   pushProfileToCloud,
   pushProgressToCloud,
 } from "@/lib/tarneeb/account-sync";
+import { applyStoredGenomesToRegistry } from "@/lib/tarneeb/persona-evolution";
 import { isAvatarFrameUnlocked } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { loadProgression } from "@/lib/tarneeb/progression/storage";
@@ -40,6 +43,7 @@ import {
   loadPlayerProfile,
   loadStoredStats,
   saveCustomPartners,
+  saveEvolvedPersonas,
   savePlayerProfile,
   type CustomPartnerData,
   type EvolvedPersonaMap,
@@ -195,7 +199,7 @@ export function useAccountController(): AccountController {
     }
     setSyncState("syncing");
     try {
-      const [{ pulled }, progressPull] = await Promise.all([
+      const [{ pulled }, progressPull, evolvedPull] = await Promise.all([
         pullAccountData({
           sessionToken,
           allowCookieAuth: Platform.OS === "web",
@@ -212,8 +216,18 @@ export function useAccountController(): AccountController {
           loadProgression,
           applyMerged: mergeRemoteProgression,
         }),
+        pullEvolvedPersonasFromCloud({
+          sessionToken,
+          allowCookieAuth: Platform.OS === "web",
+          transport,
+          loadEvolvedPersonas,
+          saveEvolvedPersonas,
+        }),
       ]);
       if (requestId !== requestRef.current) return;
+      if (evolvedPull.pulled && Object.keys(evolvedPull.map).length > 0) {
+        applyStoredGenomesToRegistry(evolvedPull.map);
+      }
       if (progressPull.pulled && progressPull.state) {
         const mergedFrame = progressPull.state.avatarFrame;
         const mergedLevel = levelFromXp(progressPull.state.totalXp).level;
@@ -226,7 +240,11 @@ export function useAccountController(): AccountController {
         setSyncState("error");
         return;
       }
-      const [freshProfile, freshPartners] = await Promise.all([loadPlayerProfile(), loadCustomPartners()]);
+      const [freshProfile, freshPartners, freshEvolved] = await Promise.all([
+        loadPlayerProfile(),
+        loadCustomPartners(),
+        loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
+      ]);
       if (requestId !== requestRef.current) return;
       loadCustomPersonasIntoRegistry(freshPartners);
       const activePartnerId = settings.activePartnerId && freshPartners.some((partner) => partner.id === settings.activePartnerId)
@@ -238,6 +256,7 @@ export function useAccountController(): AccountController {
         profile: freshProfile,
         partners: freshPartners,
         activePartnerId,
+        evolvedPersonas: freshEvolved,
       }));
       setSyncState("synced");
     } catch {
@@ -444,10 +463,11 @@ export function useAccountController(): AccountController {
       transport,
     };
     try {
-      const [localProfile, localPartners, localProgress] = await Promise.all([
+      const [localProfile, localPartners, localProgress, localEvolved] = await Promise.all([
         loadPlayerProfile(),
         loadCustomPartners(),
         loadProgression().catch(() => null),
+        loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
       ]);
       const profileToPush: PlayerProfileData = localProfile ?? {
         name: signedInUser.name ?? signedInUser.username ?? "لاعب طرنيب",
@@ -461,6 +481,9 @@ export function useAccountController(): AccountController {
         pushProfileToCloud(syncOptions, profileToPush).catch(() => undefined),
         ...localPartners.map((partner) => pushPartnerToCloud(syncOptions, partner).catch(() => undefined)),
         localProgress ? pushProgressToCloud(syncOptions, localProgress).catch(() => undefined) : Promise.resolve(),
+        Object.keys(localEvolved).length > 0
+          ? pushEvolvedPersonasToCloud(syncOptions, localEvolved).catch(() => undefined)
+          : Promise.resolve(),
       ]);
     } catch {
       // ستكتمل المزامنة تلقائيًا عبر refresh()

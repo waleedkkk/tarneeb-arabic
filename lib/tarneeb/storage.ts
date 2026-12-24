@@ -15,6 +15,7 @@ const CUSTOM_PARTNER_TRAINING_KEY = "tarneeb.customPartnerTrainingProgress.v1";
 export const PROGRESSION_KEY = "tarneeb.progression.v1";
 export const CAMPAIGN_KEY = "tarneeb.campaign.v1";
 export const PUZZLES_KEY = "tarneeb.puzzles.v1";
+export const PLAYER_LEARNING_KEY = "tarneeb.playerLearning.v1";
 export const LOCAL_GAME_DATA_KEYS = [
   MATCH_KEY,
   SETTINGS_KEY,
@@ -29,6 +30,7 @@ export const LOCAL_GAME_DATA_KEYS = [
   PROGRESSION_KEY,
   CAMPAIGN_KEY,
   PUZZLES_KEY,
+  PLAYER_LEARNING_KEY,
 ] as const;
 
 export async function loadStoredMatch(): Promise<MatchState | null> {
@@ -553,5 +555,30 @@ export async function saveEvolvedPersonas(map: EvolvedPersonaMap): Promise<void>
     await AsyncStorage.setItem(EVOLVED_PERSONAS_KEY, JSON.stringify(sanitized));
   } catch {
     // فشل حفظ التطور لا يوقف اللعب — يُعاد حسابه لاحقًا.
+  }
+}
+
+export async function loadPlayerLearning(
+  playerId = "human-seat-0",
+): Promise<import("./player-learning").PlayerLearningSummary> {
+  const { createPlayerLearningSummary, decayPlayerLearning, sanitizePlayerLearning } = await import("./player-learning");
+  try {
+    const raw = await AsyncStorage.getItem(PLAYER_LEARNING_KEY);
+    if (!raw) return createPlayerLearningSummary(playerId);
+    const parsed = JSON.parse(raw);
+    return decayPlayerLearning(sanitizePlayerLearning(parsed, playerId));
+  } catch {
+    return createPlayerLearningSummary(playerId);
+  }
+}
+
+export async function savePlayerLearning(
+  summary: import("./player-learning").PlayerLearningSummary,
+): Promise<void> {
+  const { sanitizePlayerLearning } = await import("./player-learning");
+  try {
+    await AsyncStorage.setItem(PLAYER_LEARNING_KEY, JSON.stringify(sanitizePlayerLearning(summary, summary.playerId)));
+  } catch {
+    // فشل حفظ ذاكرة التكيف لا يوقف اللعب.
   }
 }

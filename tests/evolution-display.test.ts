@@ -215,4 +215,16 @@ describe("عرض تطور الشريك المخصص والخصم المدمج (P
     expect(tableSrc).toMatch(/personaCardHeader:\s*\{[^}]*arabicRow\(\)/);
     expect(tableSrc).not.toContain("🏆");
   });
+
+  it("يدعم زر التدريب السريع وشريط التقدم الحي في بطاقة الشريك وشاشة حسابي", () => {
+    const accountSrc = source("components/account/account-management-section.tsx");
+    const tableSrc = source("components/tarneeb/table.tsx");
+    expect(accountSrc).toContain("تدريب سريع");
+    expect(accountSrc).toContain("startQuickTrainPartner");
+    expect(accountSrc).toContain("quickTrainTrack");
+    expect(accountSrc).toContain("arabicRow()");
+    expect(tableSrc).toContain("جلسة تدريب سريعة");
+    expect(tableSrc).toContain("quickTrainingState");
+    expect(tableSrc).toContain("التدريب السريع متاح بين الجولات أو من شاشة حسابي.");
+  });
 });

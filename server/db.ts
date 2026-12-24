@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { customPartners, InsertCustomPartner, InsertPlayerProfile, InsertPlayerProgress, InsertUser, playerProfiles, playerProgress, users } from "../drizzle/schema";
+import { customPartners, evolvedPersonas, InsertCustomPartner, InsertEvolvedPersonasRow, InsertPlayerProfile, InsertPlayerProgress, InsertUser, playerProfiles, playerProgress, users } from "../drizzle/schema";
 import {
   extractPublicProgressMeta,
   sanitizePublicDisplayName,
@@ -209,6 +209,39 @@ export async function upsertPlayerProgress(progress: InsertPlayerProgress, dbOve
       });
   } catch (error) {
     console.error("[Database] Failed to upsert player progress:", error);
+    throw error;
+  }
+}
+
+export async function getEvolvedPersonas(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get evolved personas: database not available");
+    return undefined;
+  }
+  const rows = await db
+    .select()
+    .from(evolvedPersonas)
+    .where(eq(evolvedPersonas.userId, userId))
+    .limit(1);
+  return rows[0];
+}
+
+export async function upsertEvolvedPersonas(row: InsertEvolvedPersonasRow): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot upsert evolved personas: database not available");
+    return;
+  }
+  try {
+    await db
+      .insert(evolvedPersonas)
+      .values(row)
+      .onDuplicateKeyUpdate({
+        set: { data: row.data },
+      });
+  } catch (error) {
+    console.error("[Database] Failed to upsert evolved personas:", error);
     throw error;
   }
 }

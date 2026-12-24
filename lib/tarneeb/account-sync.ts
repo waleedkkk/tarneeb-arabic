@@ -2,7 +2,8 @@ import { createTRPCProxyClient, httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 
 import type { AppRouter } from "@/server/routers";
-import type { CustomPartnerData, PlayerProfileData } from "./storage";
+import { AVAILABLE_AI_PERSONA_IDS } from "./personas";
+import type { CustomPartnerData, EvolvedPersonaMap, PlayerProfileData } from "./storage";
 import { mergeProgression, type ProgressionState } from "./progression/state";
 import { normalizeProgression } from "./progression/storage";
 
@@ -27,6 +28,8 @@ export interface SyncTransport {
   savePartner: (input: { id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number }) => Promise<unknown>;
   getProgress?: () => Promise<{ data: string; totalXp: number; updatedAt: number | Date } | null | undefined>;
   saveProgress?: (input: { data: string }) => Promise<unknown>;
+  getEvolvedPersonas?: () => Promise<{ data: string; updatedAt: number | Date } | null | undefined>;
+  saveEvolvedPersonas?: (input: { data: string }) => Promise<unknown>;
 }
 
 export function createSyncTransport(options: { apiBaseUrl: string; getToken: () => Promise<string | null>; webCookieAuth?: boolean }): SyncTransport {
@@ -60,6 +63,8 @@ export function createSyncTransport(options: { apiBaseUrl: string; getToken: () 
     savePartner: (input) => proxy().tarneeb.saveCustomPartner.mutate(input),
     getProgress: () => proxy().tarneeb.getProgress.query(),
     saveProgress: (input) => proxy().tarneeb.saveProgress.mutate(input),
+    getEvolvedPersonas: () => proxy().tarneeb.getEvolvedPersonas.query(),
+    saveEvolvedPersonas: (input) => proxy().tarneeb.saveEvolvedPersonas.mutate(input),
   };
 }
 
@@ -373,6 +378,131 @@ export async function pushProgressToCloud(
   }
   try {
     await deps.transport.saveProgress({ data: JSON.stringify(state) });
+    return { uploaded: true };
+  } catch {
+    return { uploaded: false };
+  }
+}
+
+export interface EvolvedPersonasMerge {
+  merged: EvolvedPersonaMap;
+  saveLocal: boolean;
+  upload: boolean;
+}
+
+/** دمج خرائط الشخصيات المتطورة السبع: الجيل الأعلى يفوز، والتعادل يحسمه الأحدث زمنيًا. */
+export function mergeEvolvedPersonas(
+  local: EvolvedPersonaMap,
+  remote: EvolvedPersonaMap,
+): EvolvedPersonasMerge {
+  const merged: EvolvedPersonaMap = {};
+  let saveLocal = false;
+  let upload = false;
+
+  for (const id of AVAILABLE_AI_PERSONA_IDS) {
+    const loc = local[id];
+    const rem = remote[id];
+    if (!loc && !rem) continue;
+    if (loc && !rem) {
+      merged[id] = loc;
+      upload = true;
+      continue;
+    }
+    if (!loc && rem) {
+      merged[id] = rem;
+      saveLocal = true;
+      continue;
+    }
+    if (rem!.generation > loc!.generation) {
+      merged[id] = rem!;
+      saveLocal = true;
+    } else if (loc!.generation > rem!.generation) {
+      merged[id] = loc!;
+      upload = true;
+    } else if (rem!.updatedAt > loc!.updatedAt) {
+      merged[id] = rem!;
+      saveLocal = true;
+    } else if (loc!.updatedAt > rem!.updatedAt) {
+      merged[id] = loc!;
+      upload = true;
+    } else {
+      merged[id] = loc!;
+    }
+  }
+
+  return { merged, saveLocal, upload };
+}
+
+export interface EvolvedPersonasSyncDeps {
+  sessionToken: string | null;
+  allowCookieAuth?: boolean;
+  transport: Pick<SyncTransport, "getEvolvedPersonas" | "saveEvolvedPersonas">;
+  loadEvolvedPersonas: () => Promise<EvolvedPersonaMap>;
+  saveEvolvedPersonas: (map: EvolvedPersonaMap) => Promise<void>;
+}
+
+export interface EvolvedPersonasPullResult {
+  pulled: boolean;
+  map: EvolvedPersonaMap;
+  changed: boolean;
+}
+
+/** سحب ودمج الشخصيات السبع المتطورة من السحابة. بلا جلسة = صفر شبكة، والفشل صامت تمامًا. */
+export async function pullEvolvedPersonasFromCloud(
+  deps: EvolvedPersonasSyncDeps,
+): Promise<EvolvedPersonasPullResult> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth) || !deps.transport.getEvolvedPersonas) {
+    return { pulled: false, map: {}, changed: false };
+  }
+  try {
+    const [localMap, remoteRow] = await Promise.all([
+      deps.loadEvolvedPersonas(),
+      deps.transport.getEvolvedPersonas(),
+    ]);
+    let remoteMap: EvolvedPersonaMap = {};
+    if (remoteRow && typeof remoteRow.data === "string") {
+      try {
+        const parsed = JSON.parse(remoteRow.data);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          remoteMap = parsed as EvolvedPersonaMap;
+        }
+      } catch {
+        remoteMap = {};
+      }
+    }
+    const hasRemote = Object.keys(remoteMap).length > 0;
+    const hasLocal = Object.keys(localMap).length > 0;
+    if (!hasRemote) {
+      if (hasLocal && deps.transport.saveEvolvedPersonas) {
+        await deps.transport.saveEvolvedPersonas({ data: JSON.stringify(localMap) }).catch(() => undefined);
+      }
+      return { pulled: true, map: localMap, changed: false };
+    }
+    const { merged, saveLocal, upload } = mergeEvolvedPersonas(localMap, remoteMap);
+    if (saveLocal) await deps.saveEvolvedPersonas(merged);
+    if (upload && deps.transport.saveEvolvedPersonas) {
+      await deps.transport.saveEvolvedPersonas({ data: JSON.stringify(merged) }).catch(() => undefined);
+    }
+    return { pulled: true, map: merged, changed: saveLocal };
+  } catch {
+    return { pulled: false, map: {}, changed: false };
+  }
+}
+
+/** رفع الشخصيات السبع المتطورة للسحابة: بلا جلسة يُتخطى، والفشل لا يرمي أبدًا. */
+export async function pushEvolvedPersonasToCloud(
+  deps: Pick<EvolvedPersonasSyncDeps, "sessionToken" | "allowCookieAuth" | "transport">,
+  map: EvolvedPersonaMap,
+): Promise<{ uploaded: boolean }> {
+  if (
+    !shouldSync(deps.sessionToken, deps.allowCookieAuth)
+    || !deps.transport.saveEvolvedPersonas
+    || Object.keys(map).length === 0
+  ) {
+    return { uploaded: false };
+  }
+  try {
+    await deps.transport.saveEvolvedPersonas({ data: JSON.stringify(map) });
     return { uploaded: true };
   } catch {
     return { uploaded: false };

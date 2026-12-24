@@ -29,6 +29,13 @@
       "when": 1798046389777,
       "tag": "0003_local_membership_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1798075500140,
+      "tag": "0004_evolved_personas_sync",
+      "breakpoints": true
     }
   ]
 }
