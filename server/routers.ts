@@ -21,11 +21,13 @@ import {
   AdminActionError,
   adjustUserProgression,
   changeAdminUserRole,
+  closeActiveRoom,
   deleteAdminUser,
   getAdminOverview,
   getGameAdminConfig,
   getGameAdminConfigWithVersion,
   getManagedGameAdminConfigWithVersion,
+  listActiveRooms,
   listAdminAuditLogs,
   listAdminUsers,
   listLeaderboardSeasons,
@@ -567,6 +569,26 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         try {
           return await startNewLeaderboardSeason(ctx.user.id, input.name);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    listActiveRooms: adminProcedure.query(() => {
+      return listActiveRooms();
+    }),
+    closeActiveRoom: adminProcedure
+      .input(
+        z
+          .object({
+            kind: z.enum(["ws", "lan", "rtc"]),
+            roomId: z.string().trim().min(1).max(128),
+            reason: z.string().trim().min(1).max(300),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await closeActiveRoom(ctx.user.id, input);
         } catch (error) {
           mapAdminError(error);
         }

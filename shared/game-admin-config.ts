@@ -64,6 +64,33 @@ export const gameAdminEventsSchema = z
 export type GameAdminEvents = z.infer<typeof gameAdminEventsSchema>;
 
 /**
+ * حدود الغرف النشطة وعمر رموز الدعوة القصيرة (الدفعة 3).
+ * maxConcurrentRooms هو إجمالي الغرف النشطة عبر الأنواع الثلاثة (WS + LAN + RTC).
+ */
+export const gameAdminLimitsSchema = z
+  .object({
+    maxConcurrentRooms: z.number().int().min(1).max(1000),
+    shortCodeTtlMinutes: z.number().int().min(5).max(180),
+  })
+  .strict();
+
+export type GameAdminLimits = z.infer<typeof gameAdminLimitsSchema>;
+
+/**
+ * إشراف دردشة الأصدقاء (الدفعة 3): كلمات محظورة + محدد معدل الإرسال.
+ * القيم الافتراضية تطابق محدد السرعة الحالي (1500ms / 5 رسائل).
+ */
+export const gameAdminModerationSchema = z
+  .object({
+    blockedWords: z.array(z.string().trim().min(1).max(40)).max(200),
+    friendChatMinIntervalMs: z.number().int().min(500).max(15_000),
+    friendChatMaxPerWindow: z.number().int().min(1).max(20),
+  })
+  .strict();
+
+export type GameAdminModeration = z.infer<typeof gameAdminModerationSchema>;
+
+/**
  * يحلّ مضاعف الخبرة الفعّال لفعالية ما في لحظة معينة.
  * يعيد 1 (غير فعّال) خارج النافذة الزمنية أو عند xpMultiplier === 1
  * أو عند بيانات غير صالحة — لا يرمي استثناءات أبداً.
@@ -94,6 +121,8 @@ export const gameAdminConfigSchema = z
     features: gameAdminFeaturesSchema,
     defaults: gameAdminDefaultsSchema,
     events: gameAdminEventsSchema,
+    limits: gameAdminLimitsSchema,
+    moderation: gameAdminModerationSchema,
   })
   .strict();
 
@@ -146,6 +175,15 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     startsAt: null,
     endsAt: null,
   },
+  limits: {
+    maxConcurrentRooms: 1000,
+    shortCodeTtlMinutes: 30,
+  },
+  moderation: {
+    blockedWords: [],
+    friendChatMinIntervalMs: 1500,
+    friendChatMaxPerWindow: 5,
+  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -184,6 +222,24 @@ function pickIsoDatetime(value: unknown): string | null {
   return new Date(ms).toISOString();
 }
 
+function pickIntInRange(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function pickBlockedWords(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const words: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const word = entry.trim();
+    if (word.length === 0 || word.length > 40) continue;
+    words.push(word);
+    if (words.length >= 200) break;
+  }
+  return words;
+}
+
 /**
  * دمج آمن ونقي لأي كائن جزئي/قديم/تالف مع الإعدادات الافتراضية.
  * لا يرمي استثناءات أبداً: كل حقل غير صالح يعود لقيمته الافتراضية.
@@ -198,6 +254,8 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const features = isRecord(raw.features) ? raw.features : {};
   const d = isRecord(raw.defaults) ? raw.defaults : {};
   const ev = isRecord(raw.events) ? raw.events : {};
+  const limits = isRecord(raw.limits) ? raw.limits : {};
+  const moderation = isRecord(raw.moderation) ? raw.moderation : {};
 
   const musicVolumeRaw = typeof d.musicVolume === "number" && Number.isFinite(d.musicVolume)
     ? Math.round(d.musicVolume)
@@ -249,6 +307,35 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       label: typeof ev.label === "string" ? ev.label.trim().slice(0, 80) : "",
       startsAt: pickIsoDatetime(ev.startsAt),
       endsAt: pickIsoDatetime(ev.endsAt),
+    },
+    limits: {
+      maxConcurrentRooms: pickIntInRange(
+        limits.maxConcurrentRooms,
+        1,
+        1000,
+        defaults.limits.maxConcurrentRooms,
+      ),
+      shortCodeTtlMinutes: pickIntInRange(
+        limits.shortCodeTtlMinutes,
+        5,
+        180,
+        defaults.limits.shortCodeTtlMinutes,
+      ),
+    },
+    moderation: {
+      blockedWords: pickBlockedWords(moderation.blockedWords),
+      friendChatMinIntervalMs: pickIntInRange(
+        moderation.friendChatMinIntervalMs,
+        500,
+        15_000,
+        defaults.moderation.friendChatMinIntervalMs,
+      ),
+      friendChatMaxPerWindow: pickIntInRange(
+        moderation.friendChatMaxPerWindow,
+        1,
+        20,
+        defaults.moderation.friendChatMaxPerWindow,
+      ),
     },
   };
 }

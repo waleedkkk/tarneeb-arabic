@@ -11,6 +11,7 @@ import { ManualRtcRoomTransport } from "./network/manual-rtc-transport";
 import { decodeManualRtcPayload } from "./network/manual-rtc-signaling";
 import { parseRoomDescriptor, RoomDescriptorSchema, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
 import { createRoomSession, type RoomSession } from "./network/room-session";
+import { useRemoteGameConfig } from "./remote-config";
 import { parseRoomChatPayload } from "./room-chat";
 import type { RoomChatMessage } from "./local-room-context";
 import type { RoomRole } from "./network/protocol-v2";
@@ -169,6 +170,15 @@ function errorText(code: string, fallback: string): string {
 
 export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const game = useGame();
+  const remoteConfig = useRemoteGameConfig();
+  /**
+   * إشراف الدردشة الحي من لوحة الإدارة (الدفعة 3): مرجع يُحدَّث مع كل
+   * إعداد بعيد جديد، وتقرأه الجلسة لحظة كل رسالة عبر الجالب.
+   */
+  const chatModerationRef = useRef(remoteConfig.config.moderation);
+  useEffect(() => {
+    chatModerationRef.current = remoteConfig.config.moderation;
+  }, [remoteConfig.config.moderation]);
   const [support] = useState(() => getRtcRoomSupport());
   const [status, setStatus] = useState<RtcRoomStatus>("idle");
   const [statusMessage, setStatusMessage] = useState("غرفة WebRTC غير نشطة.");
@@ -315,6 +325,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
       onError: (message) => {
         if (!leavingRef.current) setConnectionError(message === "HOST_CLOSED" ? "HOST_CLOSED" : "SESSION_ERROR", message);
       },
+      getChatModeration: () => chatModerationRef.current,
     });
     connectionRef.current = connection;
     sessionRef.current = session;
@@ -440,6 +451,7 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
       onError: (message) => {
         if (!leavingRef.current) setConnectionError(message === "HOST_CLOSED" ? "HOST_CLOSED" : "SESSION_ERROR", message);
       },
+      getChatModeration: () => chatModerationRef.current,
     });
     manualTransportRef.current = transport;
     sessionRef.current = session;

@@ -16,6 +16,9 @@ import { createLanRoomRegistration, LanRoomGateway, lanRoomStore } from "../game
 import { ShortCodeDirectory } from "../game/short-code-directory";
 import { createHttpRateLimiter } from "../game/http-rate-limit";
 import { handleResolveByCode } from "../game/short-code-http";
+import { countActiveRooms } from "../admin-db";
+import { isRoomLimitReached } from "../game/active-rooms";
+import { registerLiveRoomInfrastructure } from "../game/room-registry";
 import { sdk } from "./sdk";
 import { createCorsMiddleware, parseCorsAllowedOrigins } from "./cors";
 import { assertServerSecurityConfig, ENV } from "./env";
@@ -44,11 +47,14 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 // Singleton managers (shared across all connections)
 const roomManager = new RoomManager();
 const matchManager = new MatchManager();
-/** دليل رموز الدعوة القصيرة لغرف WSS-LAN (TTL يطابق الغرف نفسها). */
-const lanShortCodes = new ShortCodeDirectory();
+/**
+ * دليل رموز الدعوة القصيرة لغرف WSS-LAN — يُعاد إنشاؤه عند الإقلاع بعمر
+ * من إعداد الإدارة (limits.shortCodeTtlMinutes، الدفعة 3).
+ */
+let lanShortCodes = new ShortCodeDirectory();
 const lanCodeResolveAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
 /** دليل رموز غرف RTC + حدود صارمة (الإصدار بلا دخول — حد إنشاء أشد). */
-const rtcShortCodes = new ShortCodeDirectory();
+let rtcShortCodes = new ShortCodeDirectory();
 const rtcCodeResolveAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
 const rtcRoomCreateAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
 
@@ -60,8 +66,23 @@ async function startServer() {
   const server = createServer(app);
 
   const _wsTransport = new WsTransport(server, roomManager, matchManager, "/ws", { trustedProxyCidrs });
-  const _rtcSignalingServer = new RtcSignalingServer(server);
+  const rtcSignalingServer = new RtcSignalingServer(server);
   const _lanRoomGateway = new LanRoomGateway(server, { store: lanRoomStore });
+
+  // البنية الحية للغرف (الدفعة 3): يسجَّل مديرو الغرف والبوابات هنا
+  // فتصل إليهم دوال الإدارة (سرد/إغلاق/عدّ) دون استيراد دائري.
+  // عمر رموز الدعوة القصيرة يُقرأ من إعداد الإدارة (fail-open للافتراضي
+  // 30 دقيقة عند غياب قاعدة البيانات).
+  const adminConfigAtStartup = await getGameAdminConfig();
+  const shortCodeTtlMs = adminConfigAtStartup.limits.shortCodeTtlMinutes * 60_000;
+  lanShortCodes = new ShortCodeDirectory({ ttlMs: shortCodeTtlMs });
+  rtcShortCodes = new ShortCodeDirectory({ ttlMs: shortCodeTtlMs });
+  registerLiveRoomInfrastructure({
+    roomManager,
+    rtcServer: rtcSignalingServer,
+    lanShortCodes,
+    rtcShortCodes,
+  });
 
   app.use(createCorsMiddleware(parseCorsAllowedOrigins(ENV.corsAllowedOrigins)));
 
@@ -86,6 +107,10 @@ async function startServer() {
     const adminConfig = await getGameAdminConfig();
     if (!adminConfig.features.networkRoomsEnabled) {
       res.status(503).json({ error: "تم إيقاف الغرف الشبكية مؤقتًا من لوحة الإدارة." });
+      return;
+    }
+    if (isRoomLimitReached(countActiveRooms(), adminConfig.limits.maxConcurrentRooms)) {
+      res.status(503).json({ error: "بلغت الغرف النشطة الحد الأقصى حاليًا، حاول بعد قليل." });
       return;
     }
     const gatewayUrl = buildPublicWssUrl(ENV.publicServerUrl, "/ws/lan/v2");
@@ -121,6 +146,10 @@ async function startServer() {
     const adminConfig = await getGameAdminConfig();
     if (!adminConfig.features.networkRoomsEnabled) {
       res.status(503).json({ error: "تم إيقاف الغرف الشبكية مؤقتًا من لوحة الإدارة." });
+      return;
+    }
+    if (isRoomLimitReached(countActiveRooms(), adminConfig.limits.maxConcurrentRooms)) {
+      res.status(503).json({ error: "بلغت الغرف النشطة الحد الأقصى حاليًا، حاول بعد قليل." });
       return;
     }
     const signalingUrl = buildPublicWssUrl(ENV.publicServerUrl, RTC_SIGNALING_PATH);

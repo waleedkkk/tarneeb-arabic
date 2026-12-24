@@ -30,9 +30,11 @@ type OverviewData = Awaited<ReturnType<typeof api.admin.overview.query>>;
 type UserPage = Awaited<ReturnType<typeof api.admin.listUsers.query>>;
 type AuditLogs = Awaited<ReturnType<typeof api.admin.listAuditLogs.query>>;
 type SeasonList = Awaited<ReturnType<typeof api.admin.listLeaderboardSeasons.query>>;
+type ActiveRoomsData = Awaited<ReturnType<typeof api.admin.listActiveRooms.query>>;
+type ActiveRoomItem = ActiveRoomsData["rooms"][number];
 type AdminUser = UserPage["items"][number];
 type AdminScreenState = "loading" | "ready" | "denied" | "error";
-type AdminTab = "users" | "config" | "audit";
+type AdminTab = "users" | "config" | "audit" | "rooms";
 type StatusFilter = "all" | "active" | "suspended";
 type RoleFilter = "all" | "admin" | "user";
 
@@ -57,6 +59,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "user.leaderboard_visibility_changed": "تغيير ظهور بالمتصدرين",
   "user.progression_adjusted": "تعديل تقدم لاعب",
   "leaderboard.season_started": "بدء موسم متصدرين جديد",
+  "room.closed": "إغلاق غرفة نشطة",
   "game.config_updated": "تحديث إعدادات اللعبة",
 };
 
@@ -114,8 +117,8 @@ function errorMessage(cause: unknown): string {
   return "تعذر الاتصال بالخادم الإداري، حاول مجددًا.";
 }
 
-function formatDate(value: Date | string | null | undefined): string {
-  if (!value) return "—";
+function formatDate(value: Date | string | number | null | undefined): string {
+  if (!value && value !== 0) return "—";
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   try {
@@ -176,6 +179,10 @@ export default function AdminDashboardScreen() {
   const [progressionAmount, setProgressionAmount] = useState("");
   const [progressionReason, setProgressionReason] = useState("");
 
+  const [activeRooms, setActiveRooms] = useState<ActiveRoomsData | null>(null);
+  const [closeRoomTarget, setCloseRoomTarget] = useState<ActiveRoomItem | null>(null);
+  const [closeRoomReason, setCloseRoomReason] = useState("");
+
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await api.admin.listUsers.query({
       search: searchRef.current.trim() || undefined,
@@ -203,7 +210,7 @@ export default function AdminDashboardScreen() {
         username: currentUser.username ?? null,
         name: currentUser.name ?? null,
       });
-      const [ov, page, savedConfig, logs, seasonList] = await Promise.all([
+      const [ov, page, savedConfig, logs, seasonList, roomsData] = await Promise.all([
         api.admin.overview.query(),
         api.admin.listUsers.query({
           search: searchRef.current.trim() || undefined,
@@ -214,6 +221,7 @@ export default function AdminDashboardScreen() {
         api.admin.getGameConfig.query(),
         api.admin.listAuditLogs.query({ limit: 50 }),
         api.admin.listLeaderboardSeasons.query({ limit: 20 }),
+        api.admin.listActiveRooms.query(),
       ]);
       setOverview(ov);
       setUsers(page.items);
@@ -224,6 +232,7 @@ export default function AdminDashboardScreen() {
       setConfigUpdatedAt(savedUpdatedAt ?? null);
       setAuditLogs(logs);
       setSeasons(seasonList);
+      setActiveRooms(roomsData);
       setScreenState("ready");
     } catch (cause) {
       setError(errorMessage(cause));
@@ -321,16 +330,66 @@ export default function AdminDashboardScreen() {
     setConfig((current) => ({ ...current, defaults: { ...current.defaults, [key]: value } }));
   };
 
+  const updateLimits = <K extends keyof GameAdminConfig["limits"]>(
+    key: K,
+    value: GameAdminConfig["limits"][K],
+  ) => {
+    setConfig((current) => ({ ...current, limits: { ...current.limits, [key]: value } }));
+  };
+
+  const updateModeration = <K extends keyof GameAdminConfig["moderation"]>(
+    key: K,
+    value: GameAdminConfig["moderation"][K],
+  ) => {
+    setConfig((current) => ({ ...current, moderation: { ...current.moderation, [key]: value } }));
+  };
+
+  /** يحوّل نصًا عدديًا إلى عدد صحيح ضمن نطاق، أو null إن لم يكن رقمًا صالحًا. */
+  const parseBoundedInt = (text: string, min: number, max: number): number | null => {
+    const trimmed = text.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const value = Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(value)) return null;
+    return Math.min(max, Math.max(min, value));
+  };
+
+  /** يحدّث حقل حد عددي من إدخال نصي؛ يُتجاهل النص غير الرقمي دون مسح الحقل. */
+  const updateLimitNumber = (key: keyof GameAdminConfig["limits"], text: string, min: number, max: number) => {
+    const value = parseBoundedInt(text, min, max);
+    if (value !== null) updateLimits(key, value);
+  };
+
+  const updateModerationNumber = (
+    key: "friendChatMinIntervalMs" | "friendChatMaxPerWindow",
+    text: string,
+    min: number,
+    max: number,
+  ) => {
+    const value = parseBoundedInt(text, min, max);
+    if (value !== null) updateModeration(key, value);
+  };
+
+  /** الكلمات المحظورة: سطر أو فاصلة لكل كلمة، بحد 200 كلمة (يطابق المخطط). */
+  const updateBlockedWordsText = (text: string) => {
+    const words = text
+      .split(/[\n,]+/)
+      .map((word) => word.trim())
+      .filter((word) => word.length > 0)
+      .slice(0, 200);
+    updateModeration("blockedWords", words);
+  };
+
   const regenerateAnnouncementId = () => {
     updateAnnouncement("id", `ann-${Date.now().toString(36)}`);
   };
 
   const saveConfig = async () => {
     // تحقق محلي مبكر: يلتقط خصوصاً تواريخ فعالية بصيغة ISO غير صالحة
-    // قبل إرسالها، برسالة واضحة بدل خطأ خادم عام.
+    // وقيم حدود الغرف والإشراف خارج النطاق قبل إرسالها، برسالة واضحة
+    // بدل خطأ خادم عام.
     const parsed = gameAdminConfigSchema.safeParse(config);
     if (!parsed.success) {
-      setError("صيغة بعض حقول الإعدادات غير صالحة — تحقق من تواريخ الفعالية (صيغة ISO مثل 2026-12-25T18:00:00Z).");
+      setError("صيغة بعض حقول الإعدادات غير صالحة — تحقق من تواريخ الفعالية (صيغة ISO مثل 2026-12-25T18:00:00Z) وقيم حدود الغرف والإشراف.");
       return;
     }
     await runAction("تم حفظ إعدادات اللعبة العامة بنجاح.", () =>
@@ -482,6 +541,7 @@ export default function AdminDashboardScreen() {
         <View accessibilityRole="tablist" style={styles.tabRow}>
           <TabPill label="المشتركون" active={activeTab === "users"} onPress={() => setActiveTab("users")} />
           <TabPill label="إعدادات اللعبة" active={activeTab === "config"} onPress={() => setActiveTab("config")} />
+          <TabPill label="الغرف المباشرة" active={activeTab === "rooms"} onPress={() => setActiveTab("rooms")} />
           <TabPill label="سجل التدقيق" active={activeTab === "audit"} onPress={() => setActiveTab("audit")} />
         </View>
 
@@ -1155,6 +1215,71 @@ export default function AdminDashboardScreen() {
             </View>
 
             <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>حدود الغرف</Text>
+              <Text style={styles.auditMeta}>
+                الحد الأقصى لإجمالي الغرف النشطة (WS + LAN + RTC) — عند بلوغه ترفض بوابتا إنشاء الغرف الطلبات الجديدة برسالة «حاول بعد قليل».
+              </Text>
+              <Text style={styles.subLabel}>الحد الأقصى للغرف النشطة (1–1000)</Text>
+              <TextInput
+                value={String(config.limits.maxConcurrentRooms)}
+                onChangeText={(text) => updateLimitNumber("maxConcurrentRooms", text, 1, 1000)}
+                keyboardType="number-pad"
+                maxLength={4}
+                placeholder="1000"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <Text style={styles.subLabel}>عمر رمز الدعوة القصير بالدقائق (5–180)</Text>
+              <TextInput
+                value={String(config.limits.shortCodeTtlMinutes)}
+                onChangeText={(text) => updateLimitNumber("shortCodeTtlMinutes", text, 5, 180)}
+                keyboardType="number-pad"
+                maxLength={3}
+                placeholder="30"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <Text style={styles.auditMeta}>يُطبَّق عمر الرمز الجديد على الأدلة عند إعادة تشغيل السيرفر.</Text>
+            </View>
+
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>إشراف دردشة الأصدقاء</Text>
+              <Text style={styles.auditMeta}>
+                كلمات محظورة تُرفض رسائل الأصدقاء التي تحويها — مع مراعاة التشكيل والتطويل وتبديل أ/إ/آ وة/ه وى/ي. المرسِل يبقى في الغرفة.
+              </Text>
+              <Text style={styles.subLabel}>الكلمات المحظورة ({config.moderation.blockedWords.length} / 200)</Text>
+              <TextInput
+                value={config.moderation.blockedWords.join("\n")}
+                onChangeText={updateBlockedWordsText}
+                multiline
+                numberOfLines={4}
+                placeholder={"كلمة في كل سطر أو مفصولة بفاصلة"}
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={[styles.searchInput, { minHeight: 96, textAlignVertical: "top" }]}
+              />
+              <Text style={styles.subLabel}>أدنى فاصل بين رسالتين بالمللي ثانية (500–15000)</Text>
+              <TextInput
+                value={String(config.moderation.friendChatMinIntervalMs)}
+                onChangeText={(text) => updateModerationNumber("friendChatMinIntervalMs", text, 500, 15_000)}
+                keyboardType="number-pad"
+                maxLength={5}
+                placeholder="1500"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <Text style={styles.subLabel}>أقصى رسائل في النافذة (1–20)</Text>
+              <TextInput
+                value={String(config.moderation.friendChatMaxPerWindow)}
+                onChangeText={(text) => updateModerationNumber("friendChatMaxPerWindow", text, 1, 20)}
+                keyboardType="number-pad"
+                maxLength={2}
+                placeholder="5"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+            </View>
+
+            <View style={styles.sectionCard}>
               <View style={styles.saveBarRow}>
                 <Text style={styles.saveBarText}>
                   النسخة v{configVersion} · آخر تحديث: {formatDate(configUpdatedAt)}
@@ -1169,6 +1294,72 @@ export default function AdminDashboardScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+          </View>
+        ) : null}
+
+        {activeTab === "rooms" ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionTitle}>الغرف المباشرة</Text>
+            <Text style={styles.auditMeta}>
+              مراقبة لحظية للغرف النشطة عبر الأنواع الثلاثة — بلا أي بيانات حساسة (لا رموز إعادة اتصال ولا عناوين IP ولا مفاتيح جلسة).
+            </Text>
+            <View style={styles.kpiGrid}>
+              <KpiCard label="غرف WS" value={activeRooms?.totals.ws ?? 0} />
+              <KpiCard label="غرف LAN" value={activeRooms?.totals.lan ?? 0} />
+              <KpiCard label="غرف RTC" value={activeRooms?.totals.rtc ?? 0} />
+              <KpiCard label="الإجمالي" value={activeRooms?.totals.total ?? 0} tone="gold" />
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => void refresh()}
+              style={[styles.primaryBtn, busy && styles.actionBtnDisabled]}
+            >
+              <Text style={styles.primaryBtnText}>{busy ? "جارٍ التحديث…" : "تحديث القائمة"}</Text>
+            </TouchableOpacity>
+            {!activeRooms || activeRooms.rooms.length === 0 ? (
+              <Text style={styles.emptyText}>لا توجد غرف نشطة حالياً.</Text>
+            ) : (
+              <View style={styles.auditList}>
+                {activeRooms.rooms.map((room) => (
+                  <View key={`${room.kind}:${room.id}`} style={styles.auditCard}>
+                    <View style={styles.auditHeader}>
+                      <Text style={styles.auditAction}>
+                        {room.kind === "ws" ? "غرفة ويب" : room.kind === "lan" ? "غرفة محلية" : "غرفة WebRTC"}
+                        {` · ${room.playerCount} لاعبين`}
+                      </Text>
+                      <Text style={styles.auditTime}>
+                        {room.phase === "waiting"
+                          ? "بانتظار اللاعبين"
+                          : room.phase === "in_game"
+                            ? "مباراة جارية"
+                            : room.phase === "finished"
+                              ? "منتهية"
+                              : "نشطة"}
+                      </Text>
+                    </View>
+                    <Text style={styles.auditMeta}>
+                      أُنشئت {formatDate(room.createdAt)} · آخر نشاط {formatDate(room.lastActivityAt)}
+                      {room.shortCodeHint ? ` · الرمز ${room.shortCodeHint}` : ""}
+                    </Text>
+                    <Text style={styles.auditDetails} numberOfLines={1}>
+                      {room.id}
+                    </Text>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      disabled={busy}
+                      onPress={() => {
+                        setCloseRoomTarget(room);
+                        setCloseRoomReason("");
+                      }}
+                      style={[styles.primaryBtn, styles.dangerSolidBtn]}
+                    >
+                      <Text style={styles.dangerSolidBtnText}>إغلاق الغرفة</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
         ) : null}
 
@@ -1391,6 +1582,55 @@ export default function AdminDashboardScreen() {
                 style={[styles.primaryBtn, (busy || progressionReason.trim().length === 0) && styles.actionBtnDisabled]}
               >
                 <Text style={styles.primaryBtnText}>تأكيد التعديل</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Close active room modal */}
+      <Modal transparent visible={closeRoomTarget !== null} animationType="fade" onRequestClose={() => setCloseRoomTarget(null)}>
+        <View style={styles.modalWrap}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setCloseRoomTarget(null)} />
+          <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
+            <Text style={styles.modalTitle}>إغلاق الغرفة النشطة</Text>
+            <Text style={styles.modalBody}>
+              سيتم قطع اتصال كل اللاعبين في هذه الغرفة فورًا برسالة «تم إغلاق الغرفة من إدارة اللعبة.» وحذف الغرفة من السيرفر. يُسجَّل الإغلاق في سجل التدقيق.
+            </Text>
+            <Text style={styles.auditDetails} numberOfLines={1}>
+              {closeRoomTarget ? `${closeRoomTarget.kind === "ws" ? "غرفة ويب" : closeRoomTarget.kind === "lan" ? "غرفة محلية" : "غرفة WebRTC"} · ${closeRoomTarget.id}` : ""}
+            </Text>
+            <TextInput
+              value={closeRoomReason}
+              onChangeText={setCloseRoomReason}
+              maxLength={300}
+              placeholder="سبب الإغلاق (إلزامي)"
+              placeholderTextColor="rgba(180,214,199,0.55)"
+              style={styles.searchInput}
+            />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity onPress={() => setCloseRoomTarget(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>تراجع</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={busy || closeRoomReason.trim().length === 0}
+                onPress={() => {
+                  const target = closeRoomTarget;
+                  const reason = closeRoomReason.trim();
+                  setCloseRoomTarget(null);
+                  setCloseRoomReason("");
+                  if (!target || !reason) return;
+                  void runAction("تم إغلاق الغرفة وإشعار اللاعبين.", () =>
+                    api.admin.closeActiveRoom.mutate({
+                      kind: target.kind,
+                      roomId: target.id,
+                      reason,
+                    }),
+                  );
+                }}
+                style={[styles.primaryBtn, styles.dangerSolidBtn, closeRoomReason.trim().length === 0 && styles.actionBtnDisabled]}
+              >
+                <Text style={styles.dangerSolidBtnText}>تأكيد الإغلاق</Text>
               </TouchableOpacity>
             </View>
           </View>

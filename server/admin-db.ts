@@ -23,6 +23,18 @@ import { ENV, isConfiguredOwnerOrAdmin } from "./_core/env";
 import { hashPassword } from "./_core/local-auth";
 import { getDb, getGlobalLeaderboard, type DbClient } from "./db";
 import {
+  ROOM_CLOSED_MESSAGE,
+  isRoomLimitReached,
+  type ActiveRoomKind,
+  type ActiveRoomSummary,
+  type ActiveRoomsResult,
+} from "./game/active-rooms";
+import { lanRoomStore } from "./game/lan-room-gateway";
+import {
+  liveRoomInfrastructure,
+  type LiveRoomInfrastructure,
+} from "./game/room-registry";
+import {
   MAX_TOTAL_XP,
   ProgressionStateSchema,
 } from "../lib/tarneeb/progression/schema";
@@ -887,4 +899,128 @@ export async function adjustUserProgression(
     });
     return { id: input.userId, beforeXp, afterXp, totalXp: afterXp };
   });
+}
+
+// ---------------------------------------------------------------------------
+// الغرف النشطة — مراقبة وإغلاق إداري (الدفعة 3 — LiveOps)
+// ---------------------------------------------------------------------------
+
+export type { ActiveRoomKind, ActiveRoomSummary, ActiveRoomsResult };
+
+export interface CloseActiveRoomInput {
+  kind: ActiveRoomKind;
+  roomId: string;
+  reason: string;
+}
+
+export interface CloseActiveRoomResult {
+  kind: ActiveRoomKind;
+  roomId: string;
+  closed: boolean;
+}
+
+/**
+ * يحلّ البنية الحية للغرف: القيم الممرَّرة (للاختبارات) تتغلب على المسجَّلة
+ * عند الإقلاع في `liveRoomInfrastructure`؛ مخزن LAN افتراضيًا هو المفردة
+ * المصدَّرة من lan-room-gateway (نفس المثيل الذي يستخدمه السيرفر).
+ */
+function resolveRoomInfrastructure(
+  overrides: Partial<LiveRoomInfrastructure> = {},
+): LiveRoomInfrastructure {
+  return {
+    roomManager: overrides.roomManager ?? liveRoomInfrastructure.roomManager,
+    lanRoomStore: overrides.lanRoomStore ?? liveRoomInfrastructure.lanRoomStore ?? lanRoomStore,
+    rtcServer: overrides.rtcServer ?? liveRoomInfrastructure.rtcServer,
+    lanShortCodes: overrides.lanShortCodes ?? liveRoomInfrastructure.lanShortCodes,
+    rtcShortCodes: overrides.rtcShortCodes ?? liveRoomInfrastructure.rtcShortCodes,
+  };
+}
+
+/**
+ * يسرد كل الغرف النشطة عبر الأنواع الثلاثة مع إجماليات حسب النوع.
+ * بلا أسرار أبدًا: الملخصات نفسها لا تحمل reconnectToken ولا IP ولا
+ * أسرارًا (انظر server/game/active-rooms.ts)؛ وتلميح الرمز القصير هو
+ * رمز الاكتشاف العام فقط.
+ */
+export function listActiveRooms(
+  infraOverrides: Partial<LiveRoomInfrastructure> = {},
+): ActiveRoomsResult {
+  const infra = resolveRoomInfrastructure(infraOverrides);
+  const rooms: ActiveRoomSummary[] = [];
+  if (infra.roomManager) rooms.push(...infra.roomManager.listActiveRooms());
+  if (infra.lanRoomStore) {
+    for (const room of infra.lanRoomStore.listActiveRooms()) {
+      const hint = infra.lanShortCodes?.codeForRoomId(room.id) ?? undefined;
+      rooms.push(hint ? { ...room, shortCodeHint: hint } : room);
+    }
+  }
+  if (infra.rtcServer) {
+    for (const room of infra.rtcServer.listActiveRooms()) {
+      const hint = infra.rtcShortCodes?.codeForRoomId(room.id) ?? undefined;
+      rooms.push(hint ? { ...room, shortCodeHint: hint } : room);
+    }
+  }
+  rooms.sort((a, b) => b.createdAt - a.createdAt);
+  const totals = {
+    ws: rooms.filter((room) => room.kind === "ws").length,
+    lan: rooms.filter((room) => room.kind === "lan").length,
+    rtc: rooms.filter((room) => room.kind === "rtc").length,
+    total: rooms.length,
+  };
+  return { rooms, totals };
+}
+
+/** إجمالي عدد الغرف النشطة عبر الأنواع الثلاثة (لبوابة حد الإنشاء). */
+export function countActiveRooms(
+  infraOverrides: Partial<LiveRoomInfrastructure> = {},
+): number {
+  const infra = resolveRoomInfrastructure(infraOverrides);
+  return (
+    (infra.roomManager?.roomCount ?? 0) +
+    (infra.lanRoomStore?.roomCount ?? 0) +
+    (infra.rtcServer?.roomCount ?? 0)
+  );
+}
+
+/**
+ * يغلق غرفة نشطة إداريًا: يتحقق أولاً من وجودها (بلا تدقيق عند الغياب)،
+ * ثم يسجّل `room.closed` في سجل التدقيق داخل معاملة، ثم يغلق مقابس
+ * الغرفة برسالة عربية ويحذفها. الترتيب مقصود: عند غياب قاعدة البيانات
+ * يفشل الإجراء بـ DATABASE_UNAVAILABLE وتبقى الغرفة مفتوحة (آمن
+ * للمراجعة) بدل إغلاق بلا أثر تدقيق.
+ */
+export async function closeActiveRoom(
+  actorUserId: number,
+  input: CloseActiveRoomInput,
+  dbOverride?: DbClient,
+  infraOverrides: Partial<LiveRoomInfrastructure> = {},
+): Promise<CloseActiveRoomResult> {
+  const roomId = input.roomId.trim();
+  const reason = input.reason.trim();
+  if (!roomId || !reason) {
+    throw new AdminActionError("INVALID_INPUT", "معرّف الغرفة وسبب الإغلاق مطلوبان.");
+  }
+  const infra = resolveRoomInfrastructure(infraOverrides);
+  const present = listActiveRooms(infraOverrides).rooms.some(
+    (room) => room.kind === input.kind && room.id === roomId,
+  );
+  if (!present) throw new AdminActionError("NOT_FOUND", "الغرفة غير موجودة.");
+  const db = dbOverride ?? (await getDb());
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  await db.transaction(async (tx) => {
+    await writeAudit(tx, actorUserId, null, "room.closed", {
+      kind: input.kind,
+      roomId,
+      reason,
+    });
+  });
+  let closed = false;
+  if (input.kind === "ws") {
+    closed = infra.roomManager?.forceCloseRoom(roomId, ROOM_CLOSED_MESSAGE) ?? false;
+  } else if (input.kind === "lan") {
+    closed = infra.lanRoomStore?.forceCloseRoom(roomId, ROOM_CLOSED_MESSAGE) ?? false;
+  } else {
+    closed = infra.rtcServer?.forceCloseRoom(roomId, ROOM_CLOSED_MESSAGE) ?? false;
+  }
+  return { kind: input.kind, roomId, closed };
 }

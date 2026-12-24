@@ -100,6 +100,9 @@ export class WsTransport {
     this.rateLimiter = new WsRateLimiter({ windowMs: 1_000, maxMessages: 30, ...rateLimiterOptions });
     this.rooms = rooms;
     this.matches = matches;
+    // الإغلاق الإداري (الدفعة 3): يغلق RoomManager مقابس الغرفة عبر هذا
+    // الخطّاف قبل حذفها، فتصل رسالة الإغلاق العربية للاعبين المتصلين.
+    rooms.setSocketCloser((roomId, message) => this.closeRoomSockets(roomId, message));
     this.httpServer = httpServer;
     this.path = path;
     this.wss = new WebSocketServer({ noServer: true });
@@ -532,6 +535,30 @@ export class WsTransport {
       m.isAlive = false;
       ws.ping();
     }
+  }
+
+  /**
+   * يغلق كل مقابس غرفة برسالة خطأ عربية ثم يقطع الاتصال (1008).
+   * يُستدعى من RoomManager.forceCloseRoom قبل حذف الغرفة؛ معالج
+   * onClose ينظّف المقاعد بعدها (الغرفة محذوفة أصلاً فينتهي بلا أثر).
+   * يعيد عدد المقابس التي أُغلقت.
+   */
+  closeRoomSockets(roomId: string, message: string): number {
+    const socketIds = this.roomSockets.get(roomId);
+    if (!socketIds || socketIds.size === 0) return 0;
+    let closed = 0;
+    for (const socketId of Array.from(socketIds)) {
+      const ws = this.sockets.get(socketId);
+      if (!ws) continue;
+      sendError(ws, message, undefined, "ROOM_CLOSED");
+      try {
+        ws.close(1008, "ROOM_CLOSED");
+      } catch {
+        // المقبس مغلق أصلاً — ينظّفه onClose.
+      }
+      closed += 1;
+    }
+    return closed;
   }
 
   // ──────────────────────────────────────────────────────────────────────────

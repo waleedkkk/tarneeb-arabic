@@ -34,6 +34,10 @@ interface SignalingRoom {
   secretHash: string;
   expiresAt: number;
   hostPeerId: string;
+  /** لحظة إنشاء السجل (للعرض الإداري فقط — لا تُرسل لأي عميل). */
+  createdAt: number;
+  /** لحظة آخر نشاط (انضمام/مغادرة) — تُجدَّد مع expiresAt. */
+  lastActivityAt: number;
   participants: Map<string, SignalingParticipant>;
 }
 
@@ -52,6 +56,10 @@ export class RtcSignalingStore {
   private readonly roomTtlMs: number;
   private readonly maxRooms: number;
   private readonly now: () => number;
+  /**
+   * خطّاف إغلاق المقابس (يسجّله RtcSignalingServer في بانيه) — انظر RoomManager.
+   */
+  private socketCloser: ((roomId: string, message: string) => void) | null = null;
 
   constructor(options: RtcSignalingStoreOptions = {}) {
     this.roomTtlMs = options.roomTtlMs ?? DEFAULT_ROOM_TTL_MS;
@@ -59,9 +67,43 @@ export class RtcSignalingStore {
     this.now = options.now ?? Date.now;
   }
 
+  setSocketCloser(closer: ((roomId: string, message: string) => void) | null): void {
+    this.socketCloser = closer;
+  }
+
   get roomCount(): number {
     this.cleanup();
     return this.rooms.size;
+  }
+
+  /**
+   * سرد الغرف النشطة للوحة الإدارة (الدفعة 3): بلا أسرار — لا secretHash
+   * ولا رموز؛ الطور "active" حين يكون المضيف متصلاً و"waiting" قبل ذلك.
+   */
+  listActiveRooms(): import("./active-rooms").ActiveRoomSummary[] {
+    this.cleanup();
+    return Array.from(this.rooms.values()).map((room) => ({
+      id: room.roomId,
+      kind: "rtc" as const,
+      playerCount: room.participants.size,
+      phase: Array.from(room.participants.values()).some((participant) => participant.peerId === room.hostPeerId)
+        ? "active"
+        : "waiting",
+      createdAt: room.createdAt,
+      lastActivityAt: room.lastActivityAt,
+    }));
+  }
+
+  /**
+   * إغلاق إداري آمن: يغلق مقابس الغرفة أولاً (عبر الخطّاف المسجّل) ثم
+   * يحذف سجلها. يعيد false إن لم تكن الغرفة موجودة.
+   */
+  forceCloseRoom(roomId: string, message: string): boolean {
+    const room = this.rooms.get(roomId);
+    if (!room) return false;
+    this.socketCloser?.(roomId, message);
+    this.rooms.delete(roomId);
+    return true;
   }
 
   join(roomId: string, peerId: string, role: "host" | "guest", secret: string, socketId: string): SignalingJoinResult {
@@ -70,11 +112,14 @@ export class RtcSignalingStore {
     if (!existing) {
       if (role !== "host") return { ok: false, code: "HOST_REQUIRED" };
       if (this.rooms.size >= this.maxRooms) return { ok: false, code: "SERVER_BUSY" };
+      const now = this.now();
       const room: SignalingRoom = {
         roomId,
         secretHash: hashSecret(secret),
-        expiresAt: this.now() + this.roomTtlMs,
+        expiresAt: now + this.roomTtlMs,
         hostPeerId: peerId,
+        createdAt: now,
+        lastActivityAt: now,
         participants: new Map(),
       };
       const participant: SignalingParticipant = { peerId, role, socketId };
@@ -89,6 +134,7 @@ export class RtcSignalingStore {
     const participant: SignalingParticipant = { peerId, role, socketId };
     existing.participants.set(peerId, participant);
     existing.expiresAt = this.now() + this.roomTtlMs;
+    existing.lastActivityAt = this.now();
     return { ok: true, room: existing, participant };
   }
 
@@ -114,6 +160,7 @@ export class RtcSignalingStore {
       return true;
     }
     room.expiresAt = this.now() + this.roomTtlMs;
+    room.lastActivityAt = this.now();
     return true;
   }
 
@@ -249,6 +296,9 @@ export class RtcSignalingServer {
 
   constructor(httpServer: Server, options: RtcSignalingServerOptions = {}) {
     this.store = options.store ?? new RtcSignalingStore(options);
+    // الإغلاق الإداري (الدفعة 3): يغلق المخزن مقابس الغرفة عبر هذا
+    // الخطّاف قبل حذف سجلها.
+    this.store.setSocketCloser((roomId, message) => this.closeRoomSockets(roomId, message));
     this.maxMessageBytes = Math.max(1, options.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES);
     this.maxConnections = Math.max(1, options.maxConnections ?? DEFAULT_MAX_CONNECTIONS);
     this.rateWindowMs = Math.max(1, options.rateWindowMs ?? DEFAULT_RATE_WINDOW_MS);
@@ -292,6 +342,42 @@ export class RtcSignalingServer {
 
   getStore(): RtcSignalingStore {
     return this.store;
+  }
+
+  get roomCount(): number {
+    return this.store.roomCount;
+  }
+
+  /** سرد الغرف النشطة للوحة الإدارة (الدفعة 3) — يفوَّض للمخزن. */
+  listActiveRooms(): import("./active-rooms").ActiveRoomSummary[] {
+    return this.store.listActiveRooms();
+  }
+
+  /** إغلاق إداري آمن (الدفعة 3) — يفوَّض للمخزن (يغلق المقابس أولاً). */
+  forceCloseRoom(roomId: string, message: string): boolean {
+    return this.store.forceCloseRoom(roomId, message);
+  }
+
+  /**
+   * يغلق كل مقابس غرفة برسالة خطأ عربية (ROOM_CLOSED) ثم يقطع الاتصال.
+   * يُستدعى من RtcSignalingStore.forceCloseRoom قبل حذف السجل؛ معالج
+   * onClose ينظّف المشاركين بعدها (السجل محذوف أصلاً فينتهي بلا أثر).
+   * يعيد عدد المقابس التي أُغلقت.
+   */
+  closeRoomSockets(roomId: string, message: string): number {
+    let closed = 0;
+    for (const socket of Array.from(this.socketIds.keys())) {
+      const meta = this.metas.get(socket);
+      if (!meta || meta.roomId !== roomId) continue;
+      this.send(socket, { type: "error", version: 2, code: "ROOM_CLOSED", message });
+      try {
+        socket.close(1008, "ROOM_CLOSED");
+      } catch {
+        // المقبس مغلق أصلاً — ينظّفه onClose.
+      }
+      closed += 1;
+    }
+    return closed;
   }
 
   private onConnection(socket: WebSocket): void {

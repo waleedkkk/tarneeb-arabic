@@ -10,7 +10,7 @@ import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
-import { FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, sanitizeFriendChatText } from "@/lib/tarneeb/room-chat";
+import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
@@ -43,7 +43,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
   return "bottom";
 }
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -171,6 +171,15 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [friendDraft, setFriendDraft] = useState("");
   const [friendChatNotice, setFriendChatNotice] = useState<string | null>(null);
   const friendRateLimiterRef = useRef(new FriendChatRateLimiter());
+  // محدد سرعة الدردشة يتبع إعداد الإشراف الحي من لوحة الإدارة (الدفعة 3):
+  // عند تغيّر الفاصل/الحد يُعاد بناؤه (سجل السرعة يُصفَّر حينها — مقبول،
+  // فالإعداد يتغيّر نادرًا وبإرادة المشرف).
+  useEffect(() => {
+    friendRateLimiterRef.current = new FriendChatRateLimiter({
+      minIntervalMs: chatModeration.friendChatMinIntervalMs,
+      maxPerWindow: chatModeration.friendChatMaxPerWindow,
+    });
+  }, [chatModeration]);
   const activePackDef = getEmotePack(isEmotePackUnlocked(activeEmotePack, progressionLevel) ? activeEmotePack : "council");
   const [localChatMuted, setLocalChatMuted] = useState(false);
   const isChatMuted = chatMuted ?? localChatMuted;
@@ -342,8 +351,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
   useEffect(() => {
     if (!remoteReaction || isChatMutedRef.current) return;
+    // فلتر الإشراف قبل عرض أي رسالة واردة (الدفعة 3).
+    const filtered = filterBlockedChatWords(remoteReaction.text, chatModeration.blockedWords);
+    if (!filtered.allowed) return;
     const current = stateRef.current;
-    showReaction({ playerId: remoteReaction.speakerSeat, text: remoteReaction.text, emoji: remoteReaction.emoji });
+    showReaction({ playerId: remoteReaction.speakerSeat, text: filtered.sanitized, emoji: remoteReaction.emoji });
     recordTranscriptBubble({
       matchId: current.matchId,
       round: current.round,
@@ -351,12 +363,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       speakerName: current.players[remoteReaction.speakerSeat]?.name ?? `اللاعب ${remoteReaction.speakerSeat + 1}`,
       speakerHuman: current.players[remoteReaction.speakerSeat]?.isHuman === true,
       targetName: null,
-      text: `${remoteReaction.emoji} ${remoteReaction.text}`,
+      text: `${remoteReaction.emoji} ${filtered.sanitized}`,
       category: null,
       intent: null,
       importance: null,
     });
-  }, [remoteReaction, showReaction]);
+  }, [remoteReaction, showReaction, chatModeration]);
 
   // مسجل سجل المباراة للتطوير: المزامنة تعيش في GameScreen (تبقى حية في
   // كل الأطوار بما فيها نتيجة الجولة) — انظر app/(tabs)/index.tsx.
@@ -541,7 +553,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
   const handleSendFriendText = () => {
     if (!isNetworkMatch || !roomChatEnabled) return;
-    const clean = sanitizeFriendChatText(friendDraft);
+    // فلتر الإشراف قبل أي إرسال (الدفعة 3): رسالة مرفوضة تُبلَّغ لصاحبها
+    // برسالة مهذبة ولا تغادر الجهاز.
+    const filtered = filterBlockedChatWords(friendDraft, chatModeration.blockedWords);
+    if (!filtered.allowed) {
+      setFriendChatNotice(CHAT_BLOCKED_MESSAGE);
+      return;
+    }
+    const clean = filtered.sanitized;
     if (!clean) return;
     const limit = friendRateLimiterRef.current.allow("local");
     if (!limit.ok) {

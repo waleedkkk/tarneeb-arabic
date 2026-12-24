@@ -29,9 +29,11 @@ import type { RoomTransport, RoomTransportHandlers, RoomTransportStatus } from "
 import { IntentPayloadSchema, MatchStateSchema, type IntentPayload } from "../network-protocol";
 import type { LocalRoomMember, MatchState, Seat } from "../types";
 import {
+  DEFAULT_CHAT_MODERATION,
   FriendChatRateLimiter,
   RoomChatPayloadSchema,
-  sanitizeFriendChatText,
+  filterBlockedChatWords,
+  type ChatModerationSettings,
   type RoomChatPayload,
 } from "../room-chat";
 
@@ -49,6 +51,13 @@ export interface RoomSessionOptions {
   onStatusChange?: (status: "active" | "ended") => void;
   onTransportStatusChange?: (status: RoomTransportStatus) => void;
   onError?: (message: string) => void;
+  /**
+   * إشراف دردشة الأصدقاء (الدفعة 3): قيم ثابتة أو دالة جالبة تُقرأ لحظة
+   * كل رسالة (فالسياقات تمرّر مرجعًا حيًا لإعداد الإدارة البعيد).
+   * بلا أي منهما تُستخدم الافتراضيات الآمنة.
+   */
+  chatModeration?: ChatModerationSettings;
+  getChatModeration?: () => ChatModerationSettings;
 }
 
 export class RoomSession {
@@ -62,7 +71,12 @@ export class RoomSession {
   private readonly peerSeats = new Map<string, Seat>();
   /** اختيارات الشركاء المخصصين المحسومة (المفتاح: مقعد البشري) — تُطبَّق لحظة البدء فقط. */
   private readonly partnerChoices = new Map<Seat, CustomBotAssignment>();
-  private readonly chatLimiter = new FriendChatRateLimiter();
+  /**
+   * محدد سرعة الدردشة: يُعاد إنشاؤه عند تغيّر قيم الإشراف (المفتاح هو
+   * الزوج minInterval/maxPerWindow) حتى يتبع إعداد الإدارة الحي.
+   */
+  private chatLimiter = new FriendChatRateLimiter();
+  private chatLimiterKey = "";
   private members: LocalRoomMember[];
   private localSeat: Seat;
   private state: MatchState;
@@ -129,16 +143,35 @@ export class RoomSession {
   }
 
   sendChat(text: string, emoji: string): boolean {
-    const cleanText = sanitizeFriendChatText(text);
-    if (!cleanText) return false;
-    const parsed = RoomChatPayloadSchema.safeParse({ type: "chat", text: cleanText, emoji });
+    const moderation = this.currentModeration();
+    const filtered = filterBlockedChatWords(text, moderation.blockedWords);
+    if (!filtered.allowed) return false;
+    const parsed = RoomChatPayloadSchema.safeParse({ type: "chat", text: filtered.sanitized, emoji });
     if (!parsed.success) return false;
-    if (!this.chatLimiter.allow(this.peerId).ok) return false;
+    if (!this.chatLimiterFor(moderation).allow(this.peerId).ok) return false;
     if (this.role === "host") {
       this.broadcastChat(this.localSeat, parsed.data);
       return true;
     }
     return this.send(parsed.data);
+  }
+
+  /** إعداد الإشراف الحالي (الجالب الحي أولاً، ثم الثابت، ثم الافتراضي). */
+  private currentModeration(): ChatModerationSettings {
+    return this.options.getChatModeration?.() ?? this.options.chatModeration ?? DEFAULT_CHAT_MODERATION;
+  }
+
+  /** محدد السرعة المطابق لإعداد الإشراف الحالي (يُعاد بناؤه عند تغيّره). */
+  private chatLimiterFor(moderation: ChatModerationSettings): FriendChatRateLimiter {
+    const key = `${moderation.friendChatMinIntervalMs}:${moderation.friendChatMaxPerWindow}`;
+    if (this.chatLimiterKey !== key) {
+      this.chatLimiter = new FriendChatRateLimiter({
+        minIntervalMs: moderation.friendChatMinIntervalMs,
+        maxPerWindow: moderation.friendChatMaxPerWindow,
+      });
+      this.chatLimiterKey = key;
+    }
+    return this.chatLimiter;
   }
 
   /**
@@ -245,11 +278,12 @@ export class RoomSession {
     if (message.type === "chat") {
       const seat = this.peerSeats.get(senderId);
       if (seat === undefined) return;
-      const cleanText = sanitizeFriendChatText(message.text);
-      if (!cleanText) return;
-      const parsed = RoomChatPayloadSchema.safeParse({ type: "chat", text: cleanText, emoji: message.emoji });
+      const moderation = this.currentModeration();
+      const filtered = filterBlockedChatWords(message.text, moderation.blockedWords);
+      if (!filtered.allowed) return;
+      const parsed = RoomChatPayloadSchema.safeParse({ type: "chat", text: filtered.sanitized, emoji: message.emoji });
       if (!parsed.success) return;
-      if (!this.chatLimiter.allow(senderId).ok) return;
+      if (!this.chatLimiterFor(moderation).allow(senderId).ok) return;
       this.broadcastChat(seat, parsed.data, senderId);
     }
   }
@@ -277,7 +311,9 @@ export class RoomSession {
       return;
     }
     if (message.type === "chat" && message.speakerSeat !== undefined) {
-      this.options.onChatMessage?.({ speakerSeat: message.speakerSeat, text: message.text, emoji: message.emoji });
+      const filtered = filterBlockedChatWords(message.text, this.currentModeration().blockedWords);
+      if (!filtered.allowed) return;
+      this.options.onChatMessage?.({ speakerSeat: message.speakerSeat, text: filtered.sanitized, emoji: message.emoji });
     }
   }
 

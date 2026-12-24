@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { AiPersonaId, Seat, TarneebRuleset } from "../../lib/tarneeb/types";
 import { generateShortCode } from "./short-code";
+import type { ActiveRoomSummary } from "./active-rooms";
 
 export interface RoomSeatMember {
   playerId: string;
@@ -66,6 +67,51 @@ function keysEqual(a: string, b: string): boolean {
 export class RoomManager {
   private readonly rooms = new Map<string, GameRoom>();
   private readonly roomsByCode = new Map<string, string>(); // code -> roomId
+  /**
+   * خطّاف إغلاق المقابس (يسجّله WsTransport في بانيه): يُستدعى قبل حذف
+   * الغرفة عند الإغلاق الإداري، فيغلق مقابس الغرفة برسالة عربية.
+   * بلا خطّاف (اختبارات/استخدام مستقل) يقتصر الإغلاق على حذف السجل.
+   */
+  private socketCloser: ((roomId: string, message: string) => void) | null = null;
+
+  setSocketCloser(closer: ((roomId: string, message: string) => void) | null): void {
+    this.socketCloser = closer;
+  }
+
+  get roomCount(): number {
+    return this.rooms.size;
+  }
+
+  /**
+   * سرد الغرف النشطة للوحة الإدارة (الدفعة 3): بلا أسرار — لا roomKey
+   * ولا reconnectToken ولا IP؛ shortCodeHint هو رمز الاكتشاف العام فقط.
+   */
+  listActiveRooms(): ActiveRoomSummary[] {
+    return Array.from(this.rooms.values()).map((room) => ({
+      id: room.roomId,
+      kind: "ws" as const,
+      // البشر المتصلون فقط — البوتات تملأ المقاعد لكنها ليست لاعبين مراقَبين.
+      playerCount: ([0, 1, 2, 3] as Seat[]).filter(
+        (seat) => room.seats[seat] && !room.seats[seat]?.isVirtual && room.seats[seat]?.isConnected,
+      ).length,
+      phase: room.status,
+      createdAt: room.createdAt,
+      lastActivityAt: room.updatedAt,
+      shortCodeHint: room.joinCode,
+    }));
+  }
+
+  /**
+   * إغلاق إداري آمن: يغلق مقابس الغرفة أولاً (عبر الخطّاف المسجّل) ثم
+   * يحذفها. يعيد false إن لم تكن الغرفة موجودة.
+   */
+  forceCloseRoom(roomId: string, message: string): boolean {
+    const room = this.rooms.get(roomId);
+    if (!room) return false;
+    this.socketCloser?.(roomId, message);
+    this.closeRoom(roomId);
+    return true;
+  }
 
   createRoom(
     hostPlayerId: string,
