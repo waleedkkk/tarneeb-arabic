@@ -5,8 +5,11 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withT
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigation, useRouter } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { getUserInfo } from "@/lib/_core/auth";
+import { useAccountController } from "@/hooks/useAccountController";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
@@ -14,10 +17,15 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { effectiveCardBack, getThemePack } from "@/lib/tarneeb/themes";
 import { isFemalePlayer } from "@/lib/tarneeb/personas";
+import { loadWelcomeGateChoice, saveWelcomeGateChoice } from "@/lib/tarneeb/storage";
+import { shouldShowWelcomeGate } from "@/lib/tarneeb/welcome-gate";
 import type { AnimationSpeed, MatchState, Suit } from "@/lib/tarneeb/types";
 import { GameTable } from "@/components/tarneeb/table";
 import type { ChatDrawerEntry } from "@/components/tarneeb/chat-drawer";
 import { BiddingTableStage } from "@/components/tarneeb/bidding-table-stage";
+import { MembershipAuthSheet, type MembershipAuthMode } from "@/components/account/membership-auth-sheet";
+import { WelcomeAuthGate } from "@/components/account/welcome-auth-gate";
+import { TabIcon } from "@/components/ui/tab-icons";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import * as Clipboard from "expo-clipboard";
 import { exportTranscript, isTranscriptEnabled, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
@@ -50,19 +58,67 @@ const MAX_MATCH_CHAT_HISTORY_ENTRIES = 80;
 
 export default function GameScreen() {
   const game = useGame();
+  const accountController = useAccountController();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const { level: progressionLevelInfo } = useProgression();
   const { state } = game;
+  const statePhaseRef = useRef(state.phase);
+  statePhaseRef.current = state.phase;
   const [roomSheetVisible, setRoomSheetVisible] = useState(false);
   const [campaignVisible, setCampaignVisible] = useState(false);
+  const [welcomeGateState, setWelcomeGateState] = useState<"checking" | "show" | "done">("checking");
+  const [hasSignedInUser, setHasSignedInUser] = useState(false);
+  const [authSheetMode, setAuthSheetMode] = useState<Exclude<MembershipAuthMode, "change-password"> | null>(null);
   const [matchChatHistory, setMatchChatHistory] = useState<ChatDrawerEntry[]>([]);
   const [matchUnreadChatCount, setMatchUnreadChatCount] = useState(0);
   const navigation = useNavigation();
   const screenInsets = useSafeAreaInsets();
-  // شاشات اللعب (مزايدة/حكم/طاولة/نتائج) تخفي شريط التبويب بالكامل عبر
+  const syncWelcomeGate = useCallback(async () => {
+    const [storedChoice, cachedUser] = await Promise.all([
+      loadWelcomeGateChoice().catch(() => null),
+      getUserInfo().catch(() => null),
+    ]);
+    if (cachedUser) {
+      if (storedChoice !== "member") {
+        void saveWelcomeGateChoice("member");
+      }
+      setHasSignedInUser(true);
+      setWelcomeGateState("done");
+      return;
+    }
+    setHasSignedInUser(false);
+    const shouldShow = shouldShowWelcomeGate({
+      storedChoice,
+      hasSignedInUser: false,
+      hasActiveMatch: statePhaseRef.current !== "home",
+    });
+    setWelcomeGateState(shouldShow ? "show" : "done");
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void syncWelcomeGate().catch(() => {
+        if (active) setWelcomeGateState("done");
+      });
+      return () => {
+        active = false;
+      };
+    }, [syncWelcomeGate]),
+  );
+  const handleContinueAsGuest = useCallback(() => {
+    void saveWelcomeGateChoice("guest");
+    setWelcomeGateState("done");
+  }, []);
+  const handleAuthSuccess = useCallback(() => {
+    void saveWelcomeGateChoice("member");
+    setHasSignedInUser(true);
+    setWelcomeGateState("done");
+    setAuthSheetMode(null);
+  }, []);
+  // شاشات اللعب (مزايدة/حكم/طاولة/نتائج) وبوابة الترحيب تخفي شريط التبويب بالكامل عبر
   // خيارات التنقل المركزية — بلا مساحة محجوزة ولا طبقة شفافة.
-  const tabBarHidden = isGamePhase(state.phase);
+  const tabBarHidden = isGamePhase(state.phase) || (state.phase === "home" && welcomeGateState !== "done");
   const tabBarVisibleStyle = useMemo<BottomTabNavigationOptions["tabBarStyle"]>(() => {
     const metrics = getTabBarMetrics(Platform.OS === "web" ? 10 : Math.max(screenInsets.bottom, 8));
     return { height: metrics.height, paddingTop: metrics.paddingTop, paddingBottom: metrics.paddingBottom, backgroundColor: APP_COLORS.ink, borderTopColor: APP_COLORS.pine, direction: "rtl" };
@@ -144,12 +200,34 @@ export default function GameScreen() {
   if (isNetworkMatch && rtc.role !== null && rtc.status === "error") return <ConnectionLostScreen message={rtc.error ?? "تعذر متابعة غرفة WebRTC."} onReturn={() => { void rtc.leaveRtcRoom().finally(() => game.exitMatch()); }} />;
   if (!hasPlayableSeats) return <StateRecoveryScreen />;
   if (state.phase === "home") {
+    if (welcomeGateState === "checking") {
+      return <View style={styles.homeSafe} />;
+    }
+    if (welcomeGateState === "show") {
+      return (
+        <>
+          <WelcomeAuthGate
+            onOpenAuth={(mode) => setAuthSheetMode(mode)}
+            onContinueAsGuest={handleContinueAsGuest}
+          />
+          <MembershipAuthSheet
+            visible={authSheetMode !== null}
+            initialMode={authSheetMode ?? "register"}
+            controller={accountController}
+            onSuccess={handleAuthSuccess}
+            onClose={() => setAuthSheetMode(null)}
+          />
+        </>
+      );
+    }
     return (
       <>
         <Home
           onStart={game.startMatch}
           onLocal={() => setRoomSheetVisible(true)}
           onCampaign={() => setCampaignVisible(true)}
+          isGuest={!hasSignedInUser}
+          onOpenAuth={(mode) => setAuthSheetMode(mode)}
         />
         <LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} />
         <CampaignSheet
@@ -159,6 +237,13 @@ export default function GameScreen() {
             setCampaignVisible(false);
             game.startCampaignMatch(stageId);
           }}
+        />
+        <MembershipAuthSheet
+          visible={authSheetMode !== null}
+          initialMode={authSheetMode ?? "login"}
+          controller={accountController}
+          onSuccess={handleAuthSuccess}
+          onClose={() => setAuthSheetMode(null)}
         />
       </>
     );
@@ -224,7 +309,19 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
   return isAdvancing ? "تبدأ اللطش التالية…" : "تبدأ اللطش التالية تلقائيًا…";
 }
 
-function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: () => void; onCampaign: () => void }) {
+function Home({
+  onStart,
+  onLocal,
+  onCampaign,
+  isGuest = false,
+  onOpenAuth,
+}: {
+  onStart: () => void;
+  onLocal: () => void;
+  onCampaign: () => void;
+  isGuest?: boolean;
+  onOpenAuth?: (mode: "login" | "register") => void;
+}) {
   const { summary: campaignSummary } = useCampaign();
   const { dailyPuzzle, summary: puzzleSummary } = usePuzzles();
   const { state: progressionState } = useProgression();
@@ -254,6 +351,19 @@ function Home({ onStart, onLocal, onCampaign }: { onStart: () => void; onLocal: 
           <View style={styles.homeUtilityRow}>
             <Text style={styles.homeEyebrow}>مجلس طرنيب</Text>
             <View style={styles.homeUtilityActions}>
+              {isGuest && onOpenAuth && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="تسجيل الدخول أو إنشاء حساب"
+                  activeOpacity={0.82}
+                  hitSlop={TOUCH_SLOP}
+                  onPress={() => onOpenAuth("login")}
+                  style={[styles.homeUtilityButton, styles.homeRankButton]}
+                >
+                  <TabIcon name="profile" size={14} color={APP_COLORS.goldPale} />
+                  <Text style={styles.homeUtilityText}>تسجيل / دخول</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`فتح لوحة المتصدرين، مركزك رقم ${councilRank}`}

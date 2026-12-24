@@ -32,6 +32,7 @@ interface MembershipAuthSheetProps {
   initialMode: MembershipAuthMode;
   controller: AccountController;
   onClose: () => void;
+  onSuccess?: () => void;
 }
 
 export function MembershipAuthSheet({
@@ -39,6 +40,7 @@ export function MembershipAuthSheet({
   initialMode,
   controller,
   onClose,
+  onSuccess,
 }: MembershipAuthSheetProps) {
   const [mode, setMode] = useState<MembershipAuthMode>(initialMode);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -114,8 +116,10 @@ export function MembershipAuthSheet({
         phoneDialCode: selectedCountry.dialCode,
         password,
       });
-      if (result.ok) onClose();
-      else setError(result.error);
+      if (result.ok) {
+        onSuccess?.();
+        onClose();
+      } else setError(result.error);
       return;
     }
 
@@ -125,8 +129,10 @@ export function MembershipAuthSheet({
         password,
         phoneDialCode: selectedCountry.dialCode,
       });
-      if (result.ok) onClose();
-      else setError(result.error);
+      if (result.ok) {
+        onSuccess?.();
+        onClose();
+      } else setError(result.error);
       return;
     }
 

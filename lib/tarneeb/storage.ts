@@ -4,6 +4,7 @@ import { CARD_BACK_KEYS, THEME_PACKS, type ThemePackId } from "./themes";
 import { isAvatarFrameId } from "./progression/cosmetics";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
+import type { WelcomeGateChoice } from "./welcome-gate";
 
 const MATCH_KEY = "tarneeb.match.v1";
 const SETTINGS_KEY = "tarneeb.settings.v1";
@@ -16,6 +17,7 @@ export const PROGRESSION_KEY = "tarneeb.progression.v1";
 export const CAMPAIGN_KEY = "tarneeb.campaign.v1";
 export const PUZZLES_KEY = "tarneeb.puzzles.v1";
 export const PLAYER_LEARNING_KEY = "tarneeb.playerLearning.v1";
+export const WELCOME_GATE_KEY = "tarneeb.welcomeGate.v1";
 export const LOCAL_GAME_DATA_KEYS = [
   MATCH_KEY,
   SETTINGS_KEY,
@@ -31,6 +33,7 @@ export const LOCAL_GAME_DATA_KEYS = [
   CAMPAIGN_KEY,
   PUZZLES_KEY,
   PLAYER_LEARNING_KEY,
+  WELCOME_GATE_KEY,
 ] as const;
 
 export async function loadStoredMatch(): Promise<MatchState | null> {
@@ -580,5 +583,30 @@ export async function savePlayerLearning(
     await AsyncStorage.setItem(PLAYER_LEARNING_KEY, JSON.stringify(sanitizePlayerLearning(summary, summary.playerId)));
   } catch {
     // فشل حفظ ذاكرة التكيف لا يوقف اللعب.
+  }
+}
+
+export async function loadWelcomeGateChoice(): Promise<WelcomeGateChoice | null> {
+  try {
+    const raw = await AsyncStorage.getItem(WELCOME_GATE_KEY);
+    return raw === "guest" || raw === "member" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveWelcomeGateChoice(choice: WelcomeGateChoice): Promise<void> {
+  try {
+    await AsyncStorage.setItem(WELCOME_GATE_KEY, choice);
+  } catch {
+    // فشل حفظ قرار بوابة الترحيب لا يوقف الدخول للعبة.
+  }
+}
+
+export async function clearWelcomeGateChoice(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(WELCOME_GATE_KEY);
+  } catch {
+    // تجاهل آمن عند تعذر مسح المفتاح.
   }
 }
