@@ -14,6 +14,8 @@ import { GameProvider, useGame } from "@/lib/tarneeb/game-context";
 import { RemoteGameConfigProvider } from "@/lib/tarneeb/remote-config";
 import { RemoteDefaultsBridge } from "@/lib/tarneeb/remote-defaults-bridge";
 import { MaintenanceGate } from "@/components/tarneeb/maintenance-gate";
+import { AppVersionGate } from "@/components/tarneeb/app-version-gate";
+import { DynamicSplashOverlay } from "@/components/tarneeb/dynamic-splash-overlay";
 import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
 import { ProgressionSyncBridge } from "@/components/tarneeb/progression-sync-bridge";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
@@ -167,6 +169,7 @@ export default function RootLayout() {
                    <ProgressionSyncBridge />
                    <RtcRoomProvider>
                    <LocalRoomProvider>
+                    <AppVersionGate>
                     <MaintenanceGate>
                     <Stack screenOptions={{ headerShown: false }}>
                       <Stack.Screen name="(tabs)" />
@@ -174,6 +177,8 @@ export default function RootLayout() {
                     </Stack>
                     <StatusBar style="light" />
                     </MaintenanceGate>
+                    </AppVersionGate>
+                    <DynamicSplashOverlay />
                    </LocalRoomProvider>
                    </RtcRoomProvider>
                  </GameProvider>

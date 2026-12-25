@@ -138,6 +138,7 @@ export function detectDeviceCountryIso(hints?: {
   serverCountryIso?: string | null;
   timeZone?: string | null;
   locales?: readonly string[] | null;
+  fallbackIso?: string | null;
 }): string {
   const serverIso = hints?.serverCountryIso?.trim().toUpperCase();
   if (serverIso && COUNTRY_BY_ISO.has(serverIso)) {
@@ -179,6 +180,10 @@ export function detectDeviceCountryIso(hints?: {
     }
   }
 
+  const fallbackIso = hints?.fallbackIso?.trim().toUpperCase();
+  if (fallbackIso && COUNTRY_BY_ISO.has(fallbackIso)) {
+    return fallbackIso;
+  }
   return DEFAULT_COUNTRY_ISO;
 }
 

@@ -2,6 +2,7 @@ import { and, count, desc, eq, gte, isNull, like, lt, or, sql } from "drizzle-or
 
 import {
   adminAuditLogs,
+  adminConfigHistory,
   adminGameConfig,
   adminLeaderboardSeasons,
   customPartners,
@@ -17,6 +18,7 @@ import {
   DEFAULT_GAME_ADMIN_CONFIG,
   gameAdminConfigSchema,
   normalizeGameAdminConfig,
+  summarizeConfigDiff,
   type GameAdminConfig,
 } from "../shared/game-admin-config";
 import { ENV, isConfiguredOwnerOrAdmin } from "./_core/env";
@@ -587,12 +589,44 @@ export async function deleteAdminUser(actorUserId: number, targetUserId: number)
   });
 }
 
+const MAX_CONFIG_HISTORY_ROWS = 50;
+
+async function pruneConfigHistory(tx: any) {
+  const keepRows = await tx
+    .select({ id: adminConfigHistory.id })
+    .from(adminConfigHistory)
+    .orderBy(desc(adminConfigHistory.id))
+    .limit(MAX_CONFIG_HISTORY_ROWS);
+  if (keepRows.length < MAX_CONFIG_HISTORY_ROWS) return;
+  const oldestKeptId = keepRows[keepRows.length - 1]?.id;
+  if (typeof oldestKeptId === "number") {
+    await tx.delete(adminConfigHistory).where(lt(adminConfigHistory.id, oldestKeptId));
+  }
+}
+
 export async function updateGameAdminConfig(actorUserId: number, config: GameAdminConfig) {
   const db = await getDb();
   if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
   const validated = gameAdminConfigSchema.parse(config);
   await db.transaction(async (tx) => {
     await lockAdminConfigRow(tx);
+    const currentRows = await tx
+      .select()
+      .from(adminGameConfig)
+      .where(eq(adminGameConfig.id, 1))
+      .limit(1);
+    const currentRow = currentRows[0];
+    const prevSnapshot = configWithVersionFromRow(currentRow);
+    const summary = summarizeConfigDiff(prevSnapshot.config, validated);
+
+    await tx.insert(adminConfigHistory).values({
+      configVersion: prevSnapshot.version,
+      configJson: JSON.stringify(prevSnapshot.config),
+      summary,
+      actorUserId,
+    });
+    await pruneConfigHistory(tx);
+
     await tx
       .update(adminGameConfig)
       .set({
@@ -611,11 +645,113 @@ export async function updateGameAdminConfig(actorUserId: number, config: GameAdm
       actorUserId,
       null,
       "game.config_updated",
-      validated as unknown as Record<string, unknown>,
+      { summary, previousVersion: prevSnapshot.version, nextVersion: prevSnapshot.version + 1 },
     );
   });
   invalidateGameAdminConfigCache();
   return getManagedGameAdminConfig();
+}
+
+export async function listConfigHistory(limit = 25) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
+  return db
+    .select({
+      id: adminConfigHistory.id,
+      configVersion: adminConfigHistory.configVersion,
+      summary: adminConfigHistory.summary,
+      actorUserId: adminConfigHistory.actorUserId,
+      actorName: users.name,
+      actorUsername: users.username,
+      createdAt: adminConfigHistory.createdAt,
+    })
+    .from(adminConfigHistory)
+    .leftJoin(users, eq(adminConfigHistory.actorUserId, users.id))
+    .orderBy(desc(adminConfigHistory.id))
+    .limit(safeLimit);
+}
+
+export async function rollbackGameAdminConfig(
+  actorUserId: number,
+  historyId: number,
+  reason: string,
+) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const cleanReason = reason.trim().slice(0, 300);
+  if (!cleanReason) {
+    throw new AdminActionError("INVALID_INPUT", "يرجى إدخال سبب الاسترجاع.");
+  }
+
+  let restoredVersion = 1;
+  let restoredConfig: GameAdminConfig = DEFAULT_GAME_ADMIN_CONFIG;
+
+  await db.transaction(async (tx) => {
+    await lockAdminConfigRow(tx);
+    const targetRows = await tx
+      .select()
+      .from(adminConfigHistory)
+      .where(eq(adminConfigHistory.id, historyId))
+      .limit(1);
+    const targetRow = targetRows[0];
+    if (!targetRow) {
+      throw new AdminActionError("NOT_FOUND", "النسخة المطلوبة غير موجودة في سجل الإعدادات.");
+    }
+
+    let parsedRaw: unknown;
+    try {
+      parsedRaw = JSON.parse(targetRow.configJson);
+    } catch {
+      throw new AdminActionError("INVALID_INPUT", "بيانات النسخة المحفوظة تالفة ولا يمكن استرجاعها.");
+    }
+    restoredConfig = gameAdminConfigSchema.parse(normalizeGameAdminConfig(parsedRaw));
+    restoredVersion = targetRow.configVersion;
+
+    const currentRows = await tx
+      .select()
+      .from(adminGameConfig)
+      .where(eq(adminGameConfig.id, 1))
+      .limit(1);
+    const prevSnapshot = configWithVersionFromRow(currentRows[0]);
+
+    await tx.insert(adminConfigHistory).values({
+      configVersion: prevSnapshot.version,
+      configJson: JSON.stringify(prevSnapshot.config),
+      summary: `نسخة قبل الاسترجاع إلى v${targetRow.configVersion}`,
+      actorUserId,
+    });
+    await pruneConfigHistory(tx);
+
+    await tx
+      .update(adminGameConfig)
+      .set({
+        configJson: JSON.stringify(restoredConfig),
+        configVersion: sql`${adminGameConfig.configVersion} + 1`,
+        networkRoomsEnabled: Number(restoredConfig.features.networkRoomsEnabled),
+        customPartnerSyncEnabled: Number(restoredConfig.features.customPartnerSyncEnabled),
+        customPartnerTrainingEnabled: Number(restoredConfig.features.customPartnerTrainingEnabled),
+        defaultTargetScore: restoredConfig.defaults.targetScore,
+        defaultTurnTimerSeconds: restoredConfig.defaults.turnTimerSeconds,
+        updatedBy: actorUserId,
+      })
+      .where(eq(adminGameConfig.id, 1));
+
+    await writeAudit(tx, actorUserId, null, "game.config_rolled_back", {
+      historyId,
+      restoredFromVersion: targetRow.configVersion,
+      previousVersion: prevSnapshot.version,
+      reason: cleanReason,
+    });
+  });
+
+  invalidateGameAdminConfigCache();
+  const next = await getManagedGameAdminConfigWithVersion();
+  return {
+    config: next.config,
+    version: next.version,
+    restoredFromVersion: restoredVersion,
+  };
 }
 
 export async function listAdminAuditLogs(limit: number) {

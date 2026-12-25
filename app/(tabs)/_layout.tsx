@@ -10,9 +10,12 @@ import {
 } from "@/lib/tarneeb/tab-bar";
 import { RoyalTabBarBackground, RoyalTabBarButton } from "@/components/ui/royal-tab-bar";
 import { TabIcon } from "@/components/ui/tab-icons";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const { config } = useRemoteGameConfig();
+  const tabs = config.ui.tabs;
   const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
   const metrics = getTabBarMetrics(bottomPadding);
   return (
@@ -38,8 +41,8 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: "اللعبة", tabBarIcon: ({ color, focused }) => <TabIcon name="cards" color={color} focused={focused} /> }} />
-      <Tabs.Screen name="stats" options={{ title: "الإحصاءات", tabBarIcon: ({ color, focused }) => <TabIcon name="chart" color={color} focused={focused} /> }} />
-      <Tabs.Screen name="rules" options={{ title: "القواعد", tabBarIcon: ({ color, focused }) => <TabIcon name="book" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="stats" options={{ title: "الإحصاءات", href: tabs.showStatsTab ? undefined : null, tabBarIcon: ({ color, focused }) => <TabIcon name="chart" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="rules" options={{ title: "القواعد", href: tabs.showRulesTab ? undefined : null, tabBarIcon: ({ color, focused }) => <TabIcon name="book" color={color} focused={focused} /> }} />
       <Tabs.Screen name="settings" options={{ title: "الإعدادات", tabBarIcon: ({ color, focused }) => <TabIcon name="gear" color={color} focused={focused} /> }} />
       <Tabs.Screen name="account" options={{ title: "حسابي", tabBarIcon: ({ color, focused }) => <TabIcon name="profile" color={color} focused={focused} /> }} />
     </Tabs>

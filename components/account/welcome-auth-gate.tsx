@@ -3,6 +3,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 
@@ -15,14 +16,10 @@ interface WelcomeAuthGateProps {
   registrationEnabled?: boolean;
 }
 
-const BENEFITS = [
-  { icon: "check" as const, text: "حفظ تلقائي لتقدّمك ومستواك وإنجازاتك" },
-  { icon: "globe" as const, text: "مزامنة الشركاء المخصّصين وتطوّرهم بين أجهزتك" },
-  { icon: "lock" as const, text: "تقدر تسجّل لاحقًا في أي وقت دون فقدان لعبك" },
-] as const;
-
 export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = true, registrationEnabled = true }: WelcomeAuthGateProps) {
   const { height } = useEffectiveViewportWidth();
+  const { config } = useRemoteGameConfig();
+  const welcome = config.ui.welcomeGate;
   const logoSize = Math.min(168, Math.max(118, Math.round(height * 0.2)));
 
   return (
@@ -37,7 +34,7 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
       >
         <View style={styles.hero}>
           <View style={styles.eyebrowPill}>
-            <Text style={styles.eyebrowText}>مجلس طرنيب</Text>
+            <Text style={styles.eyebrowText}>{welcome.eyebrow}</Text>
           </View>
           <Image
             source={require("@/assets/images/tarneeb-home-logo.png")}
@@ -45,15 +42,15 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
             resizeMode="contain"
             accessibilityLabel="شعار طرنيب"
           />
-          <Text style={styles.title}>أهلًا بك في مجلس طرنيب</Text>
-          <Text style={styles.subtitle}>
-            سجّل حسابك لحفظ تقدّمك وشركائك عبر أجهزتك، أو ابدأ اللعب فورًا كضيف.
-          </Text>
+          <Text style={styles.title}>{welcome.title}</Text>
+          {welcome.subtitle.trim().length > 0 ? (
+            <Text style={styles.subtitle}>{welcome.subtitle}</Text>
+          ) : null}
         </View>
 
         <View style={styles.benefitsCard}>
-          {BENEFITS.map((item) => (
-            <View key={item.text} style={styles.benefitRow}>
+          {welcome.benefits.map((item, idx) => (
+            <View key={`${idx}-${item.text}`} style={styles.benefitRow}>
               <View style={styles.benefitIconBadge}>
                 <RoyalSvgIcon name={item.icon} size={15} color={APP_COLORS.goldBright} />
               </View>
@@ -66,37 +63,39 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
           {registrationEnabled ? (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="إنشاء حساب جديد"
+              accessibilityLabel={welcome.registerBtnLabel || "إنشاء حساب جديد"}
               activeOpacity={0.85}
               onPress={() => onOpenAuth("register")}
               style={styles.primaryButton}
             >
-              <Text style={styles.primaryButtonText}>إنشاء حساب جديد</Text>
+              <Text style={styles.primaryButtonText}>{welcome.registerBtnLabel || "إنشاء حساب جديد"}</Text>
             </TouchableOpacity>
           ) : (
-            <Text style={styles.registrationPausedText}>التسجيل موقوف مؤقتًا من الإدارة — يمكنك تسجيل الدخول بحسابك الحالي.</Text>
+            <Text style={styles.registrationPausedText}>{welcome.registrationPausedMessage}</Text>
           )}
 
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="تسجيل الدخول"
+            accessibilityLabel={welcome.loginBtnLabel || "تسجيل الدخول"}
             activeOpacity={0.85}
             onPress={() => onOpenAuth("login")}
             style={styles.secondaryButton}
           >
-            <Text style={styles.secondaryButtonText}>تسجيل الدخول</Text>
+            <Text style={styles.secondaryButtonText}>{welcome.loginBtnLabel || "تسجيل الدخول"}</Text>
           </TouchableOpacity>
 
           {guestEnabled ? (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="الدخول كضيف"
+              accessibilityLabel={welcome.guestBtnLabel || "الدخول كضيف"}
               activeOpacity={0.82}
               onPress={onContinueAsGuest}
               style={styles.guestButton}
             >
-              <Text style={styles.guestButtonText}>الدخول كضيف</Text>
-              <Text style={styles.guestButtonHint}>العب فورًا — بياناتك محفوظة على هذا الجهاز</Text>
+              <Text style={styles.guestButtonText}>{welcome.guestBtnLabel || "الدخول كضيف"}</Text>
+              {welcome.guestBtnHint.trim().length > 0 ? (
+                <Text style={styles.guestButtonHint}>{welcome.guestBtnHint}</Text>
+              ) : null}
             </TouchableOpacity>
           ) : null}
         </View>

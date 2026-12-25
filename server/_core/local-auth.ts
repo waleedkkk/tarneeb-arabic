@@ -52,13 +52,29 @@ export async function verifyPassword(password: string, storedHash: string | null
 export interface ValidatedRegistration {
   username: string;
   name: string;
-  email: string;
-  phone: string;
-  phoneCountryCode: string;
+  email: string | null;
+  phone: string | null;
+  phoneCountryCode: string | null;
   password: string;
 }
 
-export function validateRegistrationInput(body: unknown): { ok: true; data: ValidatedRegistration } | { ok: false; error: string } {
+export type RegistrationAuthPolicy = GameAdminConfig["ui"]["authPolicy"];
+
+export function validateRegistrationInput(
+  body: unknown,
+  policy?: Partial<RegistrationAuthPolicy>,
+): { ok: true; data: ValidatedRegistration } | { ok: false; error: string } {
+  const emailReq = policy?.emailRequirement ?? "required";
+  const phoneReq = policy?.phoneRequirement ?? "required";
+  const fallbackIso =
+    typeof policy?.fallbackCountryIso === "string" && /^[A-Z]{2}$/.test(policy.fallbackCountryIso)
+      ? policy.fallbackCountryIso
+      : "PS";
+  const minPasswordLength =
+    typeof policy?.minPasswordLength === "number" && Number.isInteger(policy.minPasswordLength)
+      ? Math.min(12, Math.max(6, policy.minPasswordLength))
+      : 6;
+
   const input = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const rawUsername = typeof input.username === "string" ? input.username.trim() : "";
   const rawName = typeof input.name === "string" ? input.name.trim() : "";
@@ -76,21 +92,44 @@ export function validateRegistrationInput(body: unknown): { ok: true; data: Vali
     };
   }
 
-  if (!rawEmail || rawEmail.length > 254 || !EMAIL_PATTERN.test(rawEmail)) {
-    return { ok: false, error: "يرجى إدخال بريد إلكتروني صحيح." };
+  let email: string | null = null;
+  if (emailReq !== "hidden") {
+    if (!rawEmail) {
+      if (emailReq === "required") {
+        return { ok: false, error: "يرجى إدخال بريد إلكتروني صحيح." };
+      }
+    } else if (rawEmail.length > 254 || !EMAIL_PATTERN.test(rawEmail)) {
+      return { ok: false, error: "يرجى إدخال بريد إلكتروني صحيح." };
+    } else {
+      email = rawEmail;
+    }
   }
 
-  const country = rawCountryIso
-    ? findCountryByIso(rawCountryIso)
-    : findCountryByDialCode(rawDialCode) ?? findCountryByIso(undefined);
-  const effectiveDialCode = rawDialCode || country.dialCode;
-  const normalizedPhone = normalizePhoneNumber(effectiveDialCode, rawPhone);
-  if (!normalizedPhone.ok) {
-    return { ok: false, error: normalizedPhone.error };
+  let phone: string | null = null;
+  let phoneCountryCode: string | null = null;
+  if (phoneReq !== "hidden") {
+    if (!rawPhone) {
+      if (phoneReq === "required") {
+        return { ok: false, error: "يرجى إدخال رقم هاتف صحيح." };
+      }
+    } else {
+      const country = rawCountryIso
+        ? findCountryByIso(rawCountryIso)
+        : rawDialCode
+          ? findCountryByDialCode(rawDialCode) ?? findCountryByIso(fallbackIso)
+          : findCountryByIso(fallbackIso);
+      const effectiveDialCode = rawDialCode || country.dialCode;
+      const normalizedPhone = normalizePhoneNumber(effectiveDialCode, rawPhone);
+      if (!normalizedPhone.ok) {
+        return { ok: false, error: normalizedPhone.error };
+      }
+      phone = normalizedPhone.e164;
+      phoneCountryCode = country.iso;
+    }
   }
 
-  if (rawPassword.length < 6) {
-    return { ok: false, error: "كلمة المرور يجب أن تكون 6 أحرف على الأقل." };
+  if (rawPassword.length < minPasswordLength) {
+    return { ok: false, error: `كلمة المرور يجب أن تكون ${minPasswordLength} أحرف على الأقل.` };
   }
   if (rawPassword.length > 128) {
     return { ok: false, error: "كلمة المرور طويلة جدًا (الحد الأقصى 128 حرفًا)." };
@@ -103,9 +142,9 @@ export function validateRegistrationInput(body: unknown): { ok: true; data: Vali
     data: {
       username,
       name: displayName,
-      email: rawEmail,
-      phone: normalizedPhone.e164,
-      phoneCountryCode: country.iso,
+      email,
+      phone,
+      phoneCountryCode,
       password: rawPassword,
     },
   };
@@ -248,12 +287,13 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
       return;
     }
 
-    // حراسة التسجيل من لوحة الإدارة: عند التعطيل يُرفض التسجيل الجديد بـ 403
-    // قبل أي إنشاء. عند تعذر قراءة الإعدادات يُسمح بالتسجيل (سلوك افتراضي مفتوح).
+    // حراسة التسجيل وسياسة الحقول من لوحة الإدارة: عند التعطيل يُرفض التسجيل الجديد بـ 403
+    // قبل أي إنشاء. عند تعذر قراءة الإعدادات يُسمح بالتسجيل بالسياسة الافتراضية.
+    let loadedConfig: GameAdminConfig | null = null;
     try {
       const getConfig = deps.getConfig ?? defaultDeps.getConfig;
-      const config = getConfig ? await getConfig() : null;
-      if (config && !config.features.registrationEnabled) {
+      loadedConfig = getConfig ? await getConfig() : null;
+      if (loadedConfig && !loadedConfig.features.registrationEnabled) {
         res.status(403).json({ error: "تم إيقاف تسجيل الحسابات الجديدة مؤقتًا من الإدارة." });
         return;
       }
@@ -261,7 +301,7 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
       // تعذر قراءة الإعدادات: نكمل مسار التسجيل المعتاد.
     }
 
-    const validated = validateRegistrationInput(req.body);
+    const validated = validateRegistrationInput(req.body, loadedConfig?.ui.authPolicy);
     if (!validated.ok) {
       res.status(400).json({ error: validated.error });
       return;
@@ -272,8 +312,8 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
     try {
       const [existingUsername, existingEmail, existingPhone] = await Promise.all([
         deps.getUserByUsername(username),
-        deps.getUserByEmail(email),
-        deps.getUserByPhone(phone),
+        email ? deps.getUserByEmail(email) : Promise.resolve(undefined),
+        phone ? deps.getUserByPhone(phone) : Promise.resolve(undefined),
       ]);
 
       if (existingUsername) {

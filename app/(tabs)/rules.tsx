@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { SectionCard } from "@/components/ui/section-card";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
 type DiagramKind = "rankLadder" | "trumpCutDemo" | "scoringDemo";
 
@@ -171,6 +172,8 @@ function RuleDiagram({ kind }: { kind?: DiagramKind }) {
 
 export default function RulesScreen() {
   const insets = useSafeAreaInsets();
+  const { config } = useRemoteGameConfig();
+  const extraCards = config.ui.rules.extraCards;
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
@@ -188,6 +191,19 @@ export default function RulesScreen() {
               </View>
             </View>
             <RuleDiagram kind={rule.diagram} />
+          </SectionCard>
+        ))}
+        {extraCards.map((card, extraIdx) => (
+          <SectionCard key={card.id} index={RULES.length + extraIdx}>
+            <View style={styles.ruleInner}>
+              <View style={styles.ruleNumber}>
+                <Text style={styles.ruleNumberText}>{RULES.length + extraIdx + 1}</Text>
+              </View>
+              <View style={styles.ruleCopy}>
+                <Text style={styles.ruleTitle}>{card.title}</Text>
+                <Text style={styles.ruleText}>{card.text}</Text>
+              </View>
+            </View>
           </SectionCard>
         ))}
         <View style={styles.tip}>

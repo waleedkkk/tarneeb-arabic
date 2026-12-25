@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -23,6 +23,7 @@ export interface HomeMajlisBackdropProps {
   shouldAnimate: boolean;
   allowAmbientMotion: boolean;
   backdropDurationMs: number;
+  customBackdropUrl?: string | null;
 }
 
 /**
@@ -34,8 +35,12 @@ export function HomeMajlisBackdrop({
   shouldAnimate,
   allowAmbientMotion,
   backdropDurationMs,
+  customBackdropUrl,
 }: HomeMajlisBackdropProps) {
-  const bgSource = getHomeMajlisBgAsset();
+  const defaultBgSource = getHomeMajlisBgAsset();
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const useCustom = Boolean(customBackdropUrl && customBackdropUrl !== failedUrl);
+  const bgSource = useCustom ? { uri: customBackdropUrl as string } : defaultBgSource;
   const fade = useSharedValue(shouldAnimate ? 0.52 : 1);
 
   useEffect(() => {
@@ -61,6 +66,7 @@ export function HomeMajlisBackdrop({
             source={bgSource}
             resizeMode="cover"
             style={styles.backdropImage}
+            onError={useCustom ? () => setFailedUrl(customBackdropUrl ?? null) : undefined}
             accessible={false}
             importantForAccessibility="no"
             accessibilityElementsHidden
@@ -167,6 +173,7 @@ export interface HomeRoyalLogoStageProps {
   haloDurationMs: number;
   logoDelayMs: number;
   haloRotationMs: number;
+  customLogoUrl?: string | null;
 }
 
 /**
@@ -181,8 +188,12 @@ export function HomeRoyalLogoStage({
   haloDurationMs,
   logoDelayMs,
   haloRotationMs,
+  customLogoUrl,
 }: HomeRoyalLogoStageProps) {
   const haloSource = getHomeLogoHaloAsset();
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const useCustomLogo = Boolean(customLogoUrl && customLogoUrl !== failedLogoUrl);
+  const logoSource = useCustomLogo ? { uri: customLogoUrl as string } : HOME_LOGO_ASSET;
   const haloSize = Math.round(logoSize * 1.44);
 
   const haloScale = useSharedValue(shouldAnimate ? 0.84 : 1);
@@ -288,9 +299,10 @@ export function HomeRoyalLogoStage({
       )}
       <Animated.View style={[styles.logoWrap, { width: logoSize, height: logoSize }, logoStyle]}>
         <Image
-          source={HOME_LOGO_ASSET}
+          source={logoSource}
           style={{ width: logoSize, height: logoSize }}
           resizeMode="contain"
+          onError={useCustomLogo ? () => setFailedLogoUrl(customLogoUrl ?? null) : undefined}
           accessibilityLabel="شعار طرنيب"
         />
         <View pointerEvents="none" style={[styles.logoSheenMask, { width: logoSize, height: logoSize }]}>

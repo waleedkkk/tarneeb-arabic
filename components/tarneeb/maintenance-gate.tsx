@@ -8,6 +8,7 @@ import { getUserInfo } from "@/lib/_core/auth";
 import { rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import { isScheduledWindowActive } from "@/shared/game-admin-config";
 
 /**
  * نافذة دخول المشرف أثناء الصيانة — مُركَّبة فقط عند طلبها حتى لا نُشغّل
@@ -59,6 +60,12 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
     setIsAdmin(user?.role === "admin");
   }, []);
 
+  const maintenanceActive = isScheduledWindowActive(
+    config.maintenance.enabled,
+    config.maintenance.startsAt,
+    config.maintenance.endsAt,
+  );
+
   useEffect(() => {
     let active = true;
     void getUserInfo()
@@ -69,9 +76,9 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [pathname, config.maintenance.enabled, recheckAdmin]);
+  }, [pathname, maintenanceActive, recheckAdmin]);
 
-  if (!config.maintenance.enabled) return <>{children}</>;
+  if (!maintenanceActive) return <>{children}</>;
 
   // داخل /admin نمرّر فورًا؛ خارج /admin ننتظر حسم الصلاحية لتفادي وميض التطبيق.
   if (pathname !== "/admin" && isAdmin === null) {

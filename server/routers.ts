@@ -30,8 +30,10 @@ import {
   listActiveRooms,
   listAdminAuditLogs,
   listAdminUsers,
+  listConfigHistory,
   listLeaderboardSeasons,
   resetAdminUserPassword,
+  rollbackGameAdminConfig,
   setAdminUserSuspended,
   setUserLeaderboardHidden,
   startNewLeaderboardSeason,
@@ -495,6 +497,37 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         try {
           return await updateGameAdminConfig(ctx.user.id, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    listConfigHistory: adminProcedure
+      .input(
+        z
+          .object({
+            limit: z.number().int().min(1).max(50).default(25),
+          })
+          .strict(),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await listConfigHistory(input.limit);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    rollbackConfig: adminProcedure
+      .input(
+        z
+          .object({
+            historyId: z.number().int().positive(),
+            reason: z.string().trim().min(1).max(300),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await rollbackGameAdminConfig(ctx.user.id, input.historyId, input.reason);
         } catch (error) {
           mapAdminError(error);
         }

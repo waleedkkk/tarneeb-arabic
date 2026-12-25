@@ -138,9 +138,9 @@ export async function createLocalUser(input: {
   openId: string;
   username: string;
   name: string;
-  email: string;
-  phone: string;
-  phoneCountryCode: string;
+  email: string | null;
+  phone: string | null;
+  phoneCountryCode: string | null;
   passwordHash: string;
 }) {
   const db = await getDb();

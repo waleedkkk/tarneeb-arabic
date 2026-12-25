@@ -65,6 +65,17 @@ function parseStoredRemoteConfig(raw: string | null): StoredRemoteConfig | null 
   }
 }
 
+export const BOOT_SPLASH_WEB_CACHE_KEY = "tarneeb.boot_splash.v1";
+
+function persistBootSplashWebCache(bootSplash: GameAdminConfig["ui"]["bootSplash"]): void {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
+  try {
+    window.localStorage.setItem(BOOT_SPLASH_WEB_CACHE_KEY, JSON.stringify(bootSplash));
+  } catch {
+    // وضع التصفح الخفي أو امتلاء المساحة — نتجاهل بأمان.
+  }
+}
+
 /**
  * مزوّد الإعدادات البعيدة (LiveOps): يقرأ الكاش المحلي أولاً للعمل السريع
  * دون إنترنت، ثم يجلب `tarneeb.getPublicConfig` في الخلفية عند الإقلاع
@@ -95,6 +106,7 @@ export function RemoteGameConfigProvider({ children }: { children: ReactNode }) 
       setLoadedFromRemote(true);
       setLastFetchedAt(now);
       setLoaded(true);
+      persistBootSplashWebCache(nextConfig.ui.bootSplash);
       await AsyncStorage.setItem(
         REMOTE_CONFIG_STORAGE_KEY,
         JSON.stringify({ version: nextVersion, config: nextConfig, fetchedAt: now }),
@@ -114,6 +126,7 @@ export function RemoteGameConfigProvider({ children }: { children: ReactNode }) 
       if (stored) {
         setConfig(stored.config);
         setVersion(stored.version);
+        persistBootSplashWebCache(stored.config.ui.bootSplash);
         if (stored.fetchedAt > 0) setLastFetchedAt(stored.fetchedAt);
         // الكاش وحده إعدادات بعيدة حقيقية؛ أما بلا كاش فينتظر الجسر
         // اكتمال أول جلب من الخادم حتى لا تُطبَّق افتراضيات محلية.
