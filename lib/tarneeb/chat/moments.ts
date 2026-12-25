@@ -402,45 +402,61 @@ export function evaluateRoundMoment(
       .sort((a, b) => b.rest - a.rest || a.seat - b.seat)[0];
     if (fallback) chosen = { ...fallback, passes: true, score: fallback.profile.chatFrequency };
   }
-  if (!chosen) return silent(importance, level);
-
-  const personaId = playerPersonaOf(input.state, chosen.seat);
-  const mood = pickMoodFor(chosen.profile, category, importance);
-  // أسطر الجولة/المباراة بلا {name}: لا مخاطبة بالاسم ولا استهداف بشري.
-  const line = selectDialogueLine({
-    personaId,
-    category,
-    mood,
-    importance,
-    recentTexts: memory.recentTexts,
-    rng,
-    speakerName: null,
-    allowedNameTargets: [],
-    callbackActive: isCallbackActive(input.state, importance),
-    trickFacts: {
-      wasTrumpCut: false,
-      speakerWon: chosen.speakerWon,
-      notablePlay: false,
-      trumpSuit: input.state.bidding.trumpSuit,
-    },
-    roundFacts: { contractLive: false, tricksRemaining: 0 },
-  });
-  if (!line) return silent(importance, level);
-
-  // توجيه المخاطَب من السطر نفسه (طاولة/ذاتي هنا — بلا فائز لمّة).
-  const routedTarget = resolveTargetSeat(line.target, chosen.seat, input.state);
-  return {
-    shouldSpeak: true,
-    importance,
-    level,
-    category,
-    mood,
-    speaker: chosen.seat,
-    target: routedTarget,
-    intent: openerIntentFor(category),
-    text: line.text,
-    emoji: line.emoji,
-  };
+  // لحظة نهاية الجولة/المباراة حدث رفيع (مرة بالجولة) — لا تصمت لمجرد
+  // أن بركة المتكلم الأعلى نقاطًا فارغة (سطر وحيد مستعمل حديثًا مثلًا):
+  // جرّب المتكلمين المرشحين بالترتيب حتى يجد أحدهم سطرًا متاحًا.
+  // (الجولة 5 من مباراة التحقق الثانية صمتت لهذا السبب: الشريك الفائز
+  // كان في تبريد المتكلم، والخاسر الأول بركته سطر واحد مستعمل بالجولة 4.)
+  const candidates = chosen ? [chosen] : [];
+  // المرشحون الذين اجتازوا البوابات لكنهم دون الأول — بالترتيب نفسه.
+  for (const entry of scored) {
+    if (!candidates.some((candidate) => candidate.seat === entry.seat)) {
+      candidates.push(entry);
+    }
+  }
+  for (const candidate of candidates) {
+    const candidatePersonaId = playerPersonaOf(input.state, candidate.seat);
+    const candidateMood = pickMoodFor(candidate.profile, category, importance);
+    // أسطر الجولة/المباراة بلا {name}: لا مخاطبة بالاسم ولا استهداف بشري.
+    // منع التكرار عبر الجولات (minRoundsSinceRepeat) يشمل فئتي round/match
+    // كما يشمل contract — سطر نهاية جولة لا يتكرر في جولات متقاربة.
+    const candidateLine = selectDialogueLine({
+      personaId: candidatePersonaId,
+      category,
+      mood: candidateMood,
+      importance,
+      recentTexts: memory.recentTexts,
+      rng,
+      speakerName: null,
+      allowedNameTargets: [],
+      callbackActive: isCallbackActive(input.state, importance),
+      trickFacts: {
+        wasTrumpCut: false,
+        speakerWon: candidate.speakerWon,
+        notablePlay: false,
+        trumpSuit: input.state.bidding.trumpSuit,
+      },
+      roundFacts: { contractLive: false, tricksRemaining: 0 },
+      round: input.state.round,
+      minRoundsSinceRepeat: 3,
+    });
+    if (!candidateLine) continue;
+    // توجيه المخاطَب من السطر نفسه (طاولة/ذاتي هنا — بلا فائز لمّة).
+    const routedTarget = resolveTargetSeat(candidateLine.target, candidate.seat, input.state);
+    return {
+      shouldSpeak: true,
+      importance,
+      level,
+      category,
+      mood: candidateMood,
+      speaker: candidate.seat,
+      target: routedTarget,
+      intent: openerIntentFor(category),
+      text: candidateLine.text,
+      emoji: candidateLine.emoji,
+    };
+  }
+  return silent(importance, level);
 }
 
 /**

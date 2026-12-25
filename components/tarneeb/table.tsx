@@ -5,7 +5,7 @@ import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
 import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
-import { getCurrentTrickNumber, getHumanTurnHint, getPreviousTrickCaption, isHumanTurn } from "@/lib/tarneeb/table-display";
+import { getCurrentTrickNumber, getHumanTurnHint, getIllegalCardReason, getPreviousTrickCaption, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
@@ -213,6 +213,24 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   onBubblePopRef.current = onBubblePop;
   const stateRef = useRef(state);
   stateRef.current = state;
+  // تغذية راجعة فورية عند النقر على ورقة غير قانونية: كانت النقرة
+  // تُبتلع بصمت (الإيماءة معطلة) فيظن اللاعب أن اللعبة تجمدت.
+  // التلميح يشرح السبب ويختفي تلقائياً بعد لحظات.
+  const [illegalHint, setIllegalHint] = useState<{ text: string; key: number } | null>(null);
+  const illegalHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleIllegalCardPress = useCallback((cardId: string) => {
+    const reason = getIllegalCardReason(stateRef.current, cardId);
+    if (!reason) return;
+    if (illegalHintTimerRef.current) clearTimeout(illegalHintTimerRef.current);
+    setIllegalHint({ text: reason, key: Date.now() });
+    illegalHintTimerRef.current = setTimeout(() => {
+      illegalHintTimerRef.current = null;
+      setIllegalHint(null);
+    }, 2400);
+  }, []);
+  useEffect(() => () => {
+    if (illegalHintTimerRef.current) clearTimeout(illegalHintTimerRef.current);
+  }, []);
   const reactionNonceRef = useRef(0);
   const showReaction = useCallback((reaction: Omit<PersonaReaction, "nonce">) => {
     reactionNonceRef.current += 1;
@@ -574,7 +592,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     onHumanEmote?.(text, emoji);
     if (isChatMuted) return;
     // رد الشريك: عبر المخرج المركزي فقط — قرار جاف الآن، وإظهار بعد
-    // التأخير فقط إن بقي صالحًا (لا فقاعة/لمّة/طور/إيموجي أحدث).
+    // تأخير قصير (~1200ms، أقل من تقدّم اللمّة التلقائي 1250ms) فقط
+    // إن بقي صالحًا (لا فقاعة أحدث/جولة جديدة/خروج من طور اللعب —
+    // تقدّم لمّة أثناء الانتظار لم يعد يُلغي الرد الاجتماعي).
     const ticket = scheduleEmojiReaction({ state, emoji, text, senderId: 0, humanName: profileName ?? undefined });
     if (!ticket) return;
     if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
@@ -583,11 +603,15 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       const current = stateRef.current;
       if (!revalidateEmojiTicket(ticket, current)) return;
       emitBotBubble({ speaker: ticket.speaker, category: ticket.category, text: ticket.text, emoji: ticket.emoji, target: 0, intent: ticket.intent, importance: ticket.importance });
-    }, 1900);
+    }, 1200);
   };
 
-  const handleSendFriendText = () => {
-    if (!isNetworkMatch || !roomChatEnabled) return;
+  // إرسال رسالة حرة: في الغرف الشبكية تذهب للأصدقاء عبر onHumanEmote،
+  // وفي اللعب المحلي تذهب للبوتات عبر triggerHumanEmote نفسه (فقاعة
+  // + رد شريك عبر المخرج المركزي). كان الحقل غائباً تماماً في اللعب
+  // المحلي (التذييل مشروط بـ isNetworkMatch) فلا رسائل حرة إطلاقاً.
+  const handleSendChatText = () => {
+    if (isNetworkMatch && !roomChatEnabled) return;
     if (isChatMuted) {
       setFriendChatNotice("المحادثة مكتومة حاليًا.");
       return;
@@ -705,11 +729,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
                 <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
                 {/* لافتة الدور: تظهر في كل دور بشري (قيادة أو متابعة)، لا عند الطاولة الفارغة فقط.
-                    عند غياب الدور والطاولة فارغة يُعرض سطر اللمّة السابقة من سجل اللطوش
-                    حتى لا تُنسب أوراق اللمّة التالية إلى السابقة بعد التقدّم التلقائي. */}
+                    وسطر اللمّة السابقة يبقى ظاهراً طوال اللمّة الجارية حتى لا تُنسب
+                    أوراق اللمّة التالية إلى السابقة بعد التقدّم التلقائي — قيد
+                    «الطاولة الفارغة» السابق جعله يومض لحظة واحدة قبل ورقة
+                    القائد فلم يُرَ حياً أبداً. */}
                 {turnHint ? (
                   <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>{turnHint}</Text>
-                ) : prevTrickCaption ? (
+                ) : null}
+                {prevTrickCaption ? (
                   <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>{prevTrickCaption}</Text>
                 ) : null}
                 {bottomNoticeText ? <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text> : null}
@@ -728,7 +755,18 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             pointerEvents="none"
             style={styles.playHintPill}
           >
-            <Text style={styles.playHintText}>اضغط مجددًا لرمي {cardLabel(selectedHandCard)}</Text>
+            <Text style={styles.playHintText}>{`اضغط مجددًا لرمي ${cardLabel(selectedHandCard)}`}</Text>
+          </Animated.View>
+        )}
+        {illegalHint && !showEmotePicker && (
+          <Animated.View
+            key={illegalHint.key}
+            entering={FadeIn.duration(140)}
+            exiting={FadeOut.duration(120)}
+            pointerEvents="none"
+            style={styles.playHintPill}
+          >
+            <Text style={styles.playHintText}>{illegalHint.text}</Text>
           </Animated.View>
         )}
         {showEmotePicker && (
@@ -869,7 +907,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <TurnTimerBadge />
           </View>
         </View>
-        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} highlightedCardIds={playable} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} />
+        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} highlightedCardIds={playable} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} />
       </View>
       <View pointerEvents="none" style={styles.bubbleOverlayLayer}>
         {!isChatMuted && activeReaction && (
@@ -926,10 +964,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           if (onToggleChatMuted) onToggleChatMuted();
           else setLocalChatMuted((prev) => !prev);
         }}
-        footer={isNetworkMatch ? (
+        footer={(
           <View style={styles.friendInputWrap}>
             {friendChatNotice ? <Text style={styles.friendChatNotice}>{friendChatNotice}</Text> : null}
-            {!roomChatEnabled ? (
+            {isNetworkMatch && !roomChatEnabled ? (
               <Text style={styles.friendChatNotice}>دردشة الأصدقاء موقوفة مؤقتًا من الإدارة.</Text>
             ) : (
               <View style={styles.friendInputRow}>
@@ -939,19 +977,19 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                     setFriendDraft(next);
                     if (friendChatNotice) setFriendChatNotice(null);
                   }}
-                  onSubmitEditing={handleSendFriendText}
+                  onSubmitEditing={handleSendChatText}
                   maxLength={FRIEND_CHAT_MAX_LENGTH}
-                  placeholder="اكتب رسالة قصيرة للأصدقاء…"
+                  placeholder={isNetworkMatch ? "اكتب رسالة قصيرة للأصدقاء…" : "اكتب رسالة قصيرة…"}
                   placeholderTextColor="rgba(217, 238, 228, 0.52)"
                   returnKeyType="send"
-                  accessibilityLabel="رسالة قصيرة للأصدقاء"
+                  accessibilityLabel={isNetworkMatch ? "رسالة قصيرة للأصدقاء" : "رسالة قصيرة"}
                   style={styles.friendInput}
                 />
                 <TouchableOpacity
                   activeOpacity={0.82}
                   accessibilityRole="button"
-                  accessibilityLabel="إرسال الرسالة للأصدقاء"
-                  onPress={handleSendFriendText}
+                  accessibilityLabel={isNetworkMatch ? "إرسال الرسالة للأصدقاء" : "إرسال الرسالة"}
+                  onPress={handleSendChatText}
                   disabled={!friendDraft.trim()}
                   style={[styles.friendSendBtn, !friendDraft.trim() && styles.friendSendBtnDisabled]}
                 >
@@ -960,7 +998,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               </View>
             )}
           </View>
-        ) : undefined}
+        )}
       />
     </View>
   );

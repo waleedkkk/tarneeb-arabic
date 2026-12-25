@@ -167,7 +167,7 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
 
     expect(src).toContain("selectedHandCard");
     expect(src).toContain("setSelectedHandCard");
-    expect(src).toContain("اضغط مجددًا لرمي {cardLabel(selectedHandCard)}");
+    expect(src).toContain("اضغط مجددًا لرمي ${cardLabel(selectedHandCard)}");
     expect(src).toMatch(/playHintPill:\s*\{[^}]*position:\s*"absolute"[^}]*bottom:\s*"100%"[^}]*marginBottom:\s*4/);
 
     expect(src).toContain("trumpSuit={trump}");

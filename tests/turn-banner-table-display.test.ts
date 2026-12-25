@@ -5,6 +5,7 @@ import { advanceTrick, createDeck, createHomeState, createRound, legalCards, pla
 import {
   getCurrentTrickNumber,
   getHumanTurnHint,
+  getIllegalCardReason,
   getPlayableCardIds,
   getPreviousTrickCaption,
   isHumanTurn,
@@ -126,12 +127,17 @@ describe("سطر اللمّة السابقة (getPreviousTrickCaption)", () => {
     expect(caption).toContain("Q♥");
   });
 
-  it("يختفي عند أول ورقة في اللمّة التالية، وبلا سجل", () => {
+  it("يبقى ظاهراً طوال اللمّة التالية (لا يومض في الطاولة الفارغة فقط)، ويختفي بلا سجل", () => {
+    // القيد القديم (طاولة فارغة) جعل السطر يومض لحظة واحدة قبل ورقة
+    // القائد البوت، فلم يُرَ في اللعب الحي أبداً — رغم أن الكود كان
+    // «يعمل». الآن يبقى حتى اكتمال اللمّة التالية (طور trickResult).
     const winningCard = DECK[10];
     const base = playingState(2, []);
     const withLog = { ...base, matchLog: { bids: [], tricks: [logEntry(7, 2, "جهاد", winningCard)] } };
     expect(getPreviousTrickCaption(withLog)).not.toBeNull();
-    expect(getPreviousTrickCaption({ ...withLog, trick: { ...withLog.trick, plays: trickPlays(2, 1) } })).toBeNull();
+    expect(getPreviousTrickCaption({ ...withLog, trick: { ...withLog.trick, plays: trickPlays(2, 1) } })).not.toBeNull();
+    expect(getPreviousTrickCaption({ ...withLog, trick: { ...withLog.trick, plays: trickPlays(2, 3) } })).not.toBeNull();
+    expect(getPreviousTrickCaption({ ...withLog, phase: "trickResult" })).toBeNull();
     expect(getPreviousTrickCaption(base)).toBeNull();
   });
 
@@ -162,6 +168,30 @@ describe("سطر اللمّة السابقة (getPreviousTrickCaption)", () => {
   });
 });
 
+describe("الخلل 2 — تغذية راجعة عند النقر على ورقة غير قانونية (getIllegalCardReason)", () => {
+  it("ورقة من لون آخر مع وجود لون القيادة في اليد → «يجب متابعة لون …»", () => {
+    const base = playingState(3, trickPlays(3, 1));
+    const leadSuit = base.trick.plays[0].card.suit;
+    const leadCard = DECK.find((card) => card.suit === leadSuit)!;
+    const offSuit = DECK.find((card) => card.suit !== leadSuit)!;
+    const hand = [leadCard, offSuit];
+    const state = { ...base, players: base.players.map((p, i) => (i === 0 ? { ...p, hand } : p)) };
+    // الدور دور البشري: القائد مقعد 3 ولعب ورقة واحدة → التالي مقعد 0.
+    expect(isHumanTurn(state)).toBe(true);
+    expect(getIllegalCardReason(state, offSuit.id)).toContain("يجب متابعة لون");
+    expect(getIllegalCardReason(state, leadCard.id)).toBeNull();
+  });
+
+  it("خارج الدور → «انتظر دورك»، وخارج طور اللعب → بلا تلميح", () => {
+    const base = playingState(1, trickPlays(1, 1));
+    const hand = DECK.slice(0, 3);
+    const state = { ...base, players: base.players.map((p, i) => (i === 0 ? { ...p, hand } : p)) };
+    expect(isHumanTurn(state)).toBe(false);
+    expect(getIllegalCardReason(state, hand[0].id)).toBe("انتظر دورك");
+    expect(getIllegalCardReason({ ...state, phase: "trickResult" }, hand[0].id)).toBeNull();
+  });
+});
+
 describe("انحدار عرض لافتة الدور في table.tsx", () => {
   it("اللافتة لا تُربط بعد اليوم بالطاولة الفارغة", () => {
     const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
@@ -169,5 +199,23 @@ describe("انحدار عرض لافتة الدور في table.tsx", () => {
     expect(source).toContain("getHumanTurnHint(state)");
     expect(source).toContain("getPreviousTrickCaption(state)");
     expect(source).toContain("highlightedCardIds={playable}");
+  });
+
+  it("الخلل 8 — تلميح «اضغط مجددًا لرمي …» بمسافة مضمونة قبل اسم الورقة", () => {
+    // JSX يحذف المسافة في نهاية سطر نصي قبل تعبير {…}، فكان التلميح
+    // يُعرض «لرمي4♠» بلا مسافة. قالب نصي واحد يضمن المسافة.
+    const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(source).not.toContain("لرمي {cardLabel(");
+    expect(source).toContain("اضغط مجددًا لرمي ${cardLabel(selectedHandCard)}");
+  });
+
+  it("الخلل 2 — النقر على ورقة معطلة موصول بتلميح السبب (لا يُبتلع بصمت)", () => {
+    const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(source).toContain("onIllegalCardPress={handleIllegalCardPress}");
+    expect(source).toContain("getIllegalCardReason(stateRef.current, cardId)");
+    expect(source).toContain("illegalHint");
+    const fanSource = readFileSync(join(process.cwd(), "components/tarneeb/card-fan.tsx"), "utf8");
+    expect(fanSource).toContain("onIllegalCardPress");
+    expect(fanSource).toContain("onDisabledTap");
   });
 });

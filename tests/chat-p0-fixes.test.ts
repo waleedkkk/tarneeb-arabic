@@ -119,7 +119,11 @@ describe("P0.1 — تذاكر المزاح والإيموجي تصمد بعد ا
     expect(revalidateBanterTicket(ticket!, { ...afterAdvance, phase: "trump" })).toBe(false);
   });
 
-  it("تذكرة الإيموجي تصمد بعد advanceTrick وتُبطل عند اكتمال لطشة جديدة", () => {
+  it("تذكرة الإيموجي تصمد بعد advanceTrick وبعد اكتمال لطشة جديدة، وتُبطل عند الخروج من طور اللعب", () => {
+    // تغيّر العقد (مباراة التحقق الثانية): الرد الاجتماعي على رسالة
+    // اللاعب لا على لمّة بعينها، فتقدّم لمّة أثناء الانتظار لم يعد
+    // يُبطله — التقدّم التلقائي 1250ms كان يلغي الردود كلها تقريباً.
+    // ما يُبطله: خروج من طور اللعب أو جولة جديدة أو فقاعة تدخلت.
     const state = trickResultState();
     state.players[2].personaId = "humam";
     const ticket = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
@@ -132,7 +136,9 @@ describe("P0.1 — تذاكر المزاح والإيموجي تصمد بعد ا
       ...afterAdvance,
       matchLog: { ...afterAdvance.matchLog, tricks: [...afterAdvance.matchLog.tricks, trickEntry(11, 1 as Seat)] },
     };
-    expect(revalidateEmojiTicket(ticket!, afterNextTrick)).toBe(false);
+    expect(revalidateEmojiTicket(ticket!, afterNextTrick)).toBe(true);
+    expect(revalidateEmojiTicket(ticket!, { ...afterAdvance, phase: "trump" })).toBe(false);
+    expect(revalidateEmojiTicket(ticket!, { ...afterAdvance, phase: "roundResult" })).toBe(false);
   });
 });
 

@@ -259,7 +259,11 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     expect(resultSection).toContain("مباراة جديدة");
     expect(resultSection).toContain("خروج سريع");
     expect(resultSection).toContain("MatchLogButton");
-    expect(resultSection).toContain("LevelUpModal");
+    // نافذة الترقية لم تعد داخل RoundResult (كانت تحجب النتيجة فور
+    // الفوز) — تعيش في فرع المزايدة بعد إغلاق النتيجة (انظر
+    // tests/chat-playtest-round2.test.ts).
+    expect(resultSection).not.toContain("LevelUpModal");
+    expect(indexSrc).toContain("<LevelUpModal />");
     expect(resultSection).toContain("DevTranscriptGate");
     expect(resultSection).toContain("WEB_MODAL_SHEET_FRAME");
     expect(resultSection).toContain("TAB_SCREEN_SAFE_EDGES");

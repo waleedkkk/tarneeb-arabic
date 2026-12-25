@@ -31,9 +31,10 @@ export interface EmojiTicket {
 }
 
 /**
- * هل ما زلنا في نافذة اللعب ذاتها؟
+ * هل ما زلنا في نافذة اللعب ذاتها؟ (تذاكر المزاح فقط — تذاكر الإيموجي
+ * لها قاعدتها المخففة في revalidateEmojiTicket.)
  * يسمح بالانتقال الطبيعي trickResult → playing (تقدم تلقائي بعد 1250ms قبل
- * أن تنتهي مهلة الرد 1900/2200ms) ما دام عدد اللطوش ثابتًا ولم تُحسم لمّة جديدة،
+ * أن تنتهي مهلة الرد 2200ms) ما دام عدد اللطوش ثابتًا ولم تُحسم لمّة جديدة،
  * ويرفض أي طور آخر (trump/bidding/roundResult) أو لمّة جديدة أو تغيير جولة.
  */
 function isSamePlayWindow(
@@ -52,7 +53,7 @@ function isSamePlayWindow(
 }
 
 /**
- * جدولة رد الإيموجي المؤجل (يحافظ على تأخير ~1900ms الحالي):
+ * جدولة رد الإيموجي المؤجل (تأخير ~1200ms — انظر table.tsx):
  * يمر بالبوابة الكاملة الآن، ويعيد التحقق قبل الإظهار.
  * إيموجي جديد يُبطل تذكرة السابق (الأحدث فقط يبقى).
  */
@@ -80,11 +81,21 @@ export function scheduleEmojiReaction(
   };
 }
 
-/** إعادة التحقق قبل الإظهار: أي فقاعة/لمّة جديدة/طور مختلف/جولة/إيموجي أحدث = إلغاء صامت. */
+/**
+ * إعادة التحقق قبل الإظهار: إيموجي أحدث أو فقاعة لعبة تدخلت أثناء
+ * الانتظار أو جولة جديدة أو خروج من طور اللعب = إلغاء صامت.
+ * الرد اجتماعي (على رسالة اللاعب لا على لمّة بعينها) فتقدّم لمّة
+ * أثناء الانتظار لا يُبطله: التقدّم التلقائي 1250ms كان أقصر من مهلة
+ * الرد فألغى الردود كلها تقريباً في اللعب الحي (مباراة التحقق الثانية:
+ * رسالة «كفو والله!» بلا أي رد). تذاكر المزاح تبقى صارمة (انظر
+ * revalidateBanterTicket) لأن ردودها مرتبطة بسياق لمّة محددة.
+ */
 export function revalidateEmojiTicket(ticket: EmojiTicket, state: MatchState): boolean {
   if (ticket.id !== memory.latestEmojiTicketId) return false;
   if (memory.lastGlobalBubble >= ticket.clock) return false;
-  return isSamePlayWindow(ticket, state);
+  if (state.round !== ticket.round) return false;
+  if (state.phase !== "playing" && state.phase !== "trickResult") return false;
+  return true;
 }
 
 /* =====================================================================
