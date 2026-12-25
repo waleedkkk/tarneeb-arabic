@@ -335,28 +335,28 @@ export default function SettingsScreen() {
               onSelect={(cardBackOverride) => updateSettings({ cardBackOverride })}
             />
 
+            <Section title="لون وجه الورق">
+              <View style={styles.choiceRow}>
+                <Choice
+                  label="عاجي"
+                  swatchColor={getThemePack(settings.themePack).cardFace.bg}
+                  active={settings.cardFaceColor !== "white"}
+                  onPress={() => updateSettings({ cardFaceColor: "ivory" })}
+                />
+                <Choice
+                  label="أبيض"
+                  swatchColor="#FFFFFF"
+                  active={settings.cardFaceColor === "white"}
+                  onPress={() => updateSettings({ cardFaceColor: "white" })}
+                />
+              </View>
+              <Text style={styles.curveDescription}>
+                العاجي يمنح الأوراق دفئًا كلاسيكيًا مريحًا للعين، والأبيض الناصع يعطي تباينًا حديثًا حادًا.
+              </Text>
+            </Section>
+
             {isSuperAdmin && (
               <>
-                <Section title="لون وجه الورق" adminOnly>
-                  <View style={styles.choiceRow}>
-                    <Choice
-                      label="عاجي"
-                      swatchColor={getThemePack(settings.themePack).cardFace.bg}
-                      active={settings.cardFaceColor !== "white"}
-                      onPress={() => updateSettings({ cardFaceColor: "ivory" })}
-                    />
-                    <Choice
-                      label="أبيض"
-                      swatchColor="#FFFFFF"
-                      active={settings.cardFaceColor === "white"}
-                      onPress={() => updateSettings({ cardFaceColor: "white" })}
-                    />
-                  </View>
-                  <Text style={styles.curveDescription}>
-                    العاجي يمنح الأوراق دفئًا كلاسيكيًا مريحًا للعين، والأبيض الناصع يعطي تباينًا حديثًا حادًا.
-                  </Text>
-                </Section>
-
                 <Section title="مظهر الأوراق" adminOnly>
                   <View style={styles.choiceRow}>
                     {CARD_FAN_CURVES.map((curve) => (

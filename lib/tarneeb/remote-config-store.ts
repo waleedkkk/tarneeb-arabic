@@ -56,13 +56,12 @@ export function mergeRemoteDefaultsIntoSettings(
 }
 
 /**
- * الإعدادات الـ15 التصميمية والتقنية المحجوبة عن اللاعبين العاديين والمفروضة حيًا من /admin.
+ * الإعدادات الـ14 التصميمية والتقنية المحجوبة عن اللاعبين العاديين والمفروضة حيًا من /admin.
  * (تُضاف إليها `showTranscriptButton: false` دائمًا لغير المشرف العام.)
  */
 export const ADMIN_LOCKED_SETTING_KEYS = [
   "aiStyle",
   "fontTheme",
-  "cardFaceColor",
   "cardFanCurve",
   "cardPipSize",
   "cardEmblemSize",
@@ -103,7 +102,6 @@ export function applyAdminLockedSettings(
     ...base,
     aiStyle: defaults.aiStyle,
     fontTheme: defaults.fontTheme,
-    cardFaceColor: defaults.cardFaceColor,
     cardFanCurve: defaults.cardFanCurve,
     cardPipSize: defaults.cardPipSize,
     cardEmblemSize: defaults.cardEmblemSize,

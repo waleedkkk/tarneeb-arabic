@@ -4,13 +4,13 @@
 **الحالة:** معتمد (المقاربة 1)
 
 ## 1. الهدف ولماذا الآن
-- تقليص شاشة [`app/(tabs)/settings.tsx`](../../../app/(tabs)/settings.tsx) للاعب العادي من ~32 عنصرًا مزدحمًا إلى **~13 خيارًا أساسيًا واضحًا** فقط.
+- تقليص شاشة [`app/(tabs)/settings.tsx`](../../../app/(tabs)/settings.tsx) للاعب العادي من ~32 عنصرًا مزدحمًا إلى **~14 خيارًا أساسيًا واضحًا** فقط.
 - حماية الهوية البصرية وتوازن اللعب بجعل الإعدادات التصميمية والتقنية **تحت سيطرة المشرف العام (`role === "admin"`) فقط**، ومفروضة حيًا من `/admin` على جميع اللاعبين (وليس كافتراضيات أول تشغيل فقط).
 - إزالة أي أثر لصفحات أو أزرار تطوير/إدارة مكشوفة للاعبين العاديين.
 
 ## 2. ما لا يشمله التصميم (Non-Goals)
 - لا توجد كتابة أو حفظ إلى الخادم من داخل شاشة إعدادات اللعبة؛ يبقى `/admin` المصدر الوحيد لتعميم الإعدادات على الجميع، بينما تعديلات المشرف داخل اللعبة **معاينة محلية على جهازه فقط**.
-- لا تعديل في مخطط قاعدة البيانات أو واجهة tRPC (جميع الحقول الـ15 موجودة مسبقًا في [`shared/game-admin-config.ts`](../../../shared/game-admin-config.ts)).
+- لا تعديل في مخطط قاعدة البيانات أو واجهة tRPC (جميع الحقول الـ14 موجودة مسبقًا في [`shared/game-admin-config.ts`](../../../shared/game-admin-config.ts)).
 - لا بناء APK ولا رفع إصدار `app.config.ts` ولا اعتماديات npm جديدة.
 
 ## 3. المقاربة المعتمدة والبدائل المستبعدة
@@ -24,7 +24,7 @@
 | التبويب | اللاعب العادي / الضيف / المراقب | إضافات المشرف العام (`role === "admin"`) |
 |---|---|---|
 | **اللعب** | هدف المباراة، مستوى الخصوم، مؤقّت الدور، الشريك النشط | أسلوب الخصوم (`aiStyle`) |
-| **المظهر** | المعاينة الحية، الثيم، ظهر الورق، قراءة الطاولة، إطار الصورة | لون وجه الورق (`cardFaceColor`)، تقوّس المروحة (`cardFanCurve`)، الرمز الصغير (`cardPipSize`)، الرمز الكبير (`cardEmblemSize`)، تكديس أوراق الخصوم (`opponentCardDensity`)، خط اللعبة + إعادة التشغيل (`fontTheme`) |
+| **المظهر** | المعاينة الحية، الثيم، ظهر الورق، لون وجه الورق (`cardFaceColor`)، قراءة الطاولة، إطار الصورة | تقوّس المروحة (`cardFanCurve`)، الرمز الصغير (`cardPipSize`)، الرمز الكبير (`cardEmblemSize`)، تكديس أوراق الخصوم (`opponentCardDensity`)، خط اللعبة + إعادة التشغيل (`fontTheme`) |
 | **الصوت** | الموسيقى (تشغيل/مستوى/مقطوعة)، المؤثرات (تشغيل/شدة)، الاهتزاز بمفتاح واحد على الجوال فقط (مخفي على الويب)، سرعة الحركات وتقليلها، الدردشة (كتم/كثافة) | موضع تشغيل الموسيقى (`musicPlacement`)، الخفض الذكي (`musicAutoDuck`)، اهتزاز حسم العقد وقوته (`contractHapticsEnabled` / `contractHapticsStrength` على الجوال)، تموضع عشوائي لفقاعات الدردشة (`dynamicBubblePlacement`) |
 | **النظام** | استعادة الإعدادات الافتراضية، تصفير بيانات اللعبة | أدوات المشرف والمعاينة («العودة لقيم الإدارة» + «فتح لوحة الإدارة /admin»)، مؤشر قوة الأنواع (`showStrengthIndicator`)، بطاقات تعريف الخصوم (`showOpponentProfileCards`)، زر نسخ سجل الجولة (`showTranscriptButton`)، إشعار تقدّم اللطشة (`showTrickAdvanceNotice`)، لوحة التشخيص (`DiagnosticPanel`) |
 
@@ -35,9 +35,9 @@
 
 ## 6. السلوك المعماري والفرض الحي
 - تصدير `userRole` و`isSuperAdmin` (`isSuperAdminRole(userRole)`) و`roleResolved` من `lib/tarneeb/player-account-live.tsx`، وتحديثها عند تسجيل الدخول والخروج في `app/(tabs)/account.tsx` وعند فتح شاشة الإعدادات.
-- إضافة `ADMIN_LOCKED_SETTING_KEYS` (الـ15 حقلًا) والدالة النقية `applyAdminLockedSettings(base, defaults, isSuperAdmin)` في `lib/tarneeb/remote-config-store.ts`.
-- في `lib/tarneeb/remote-defaults-bridge.tsx` (بانتظار `game.hydrated` و`remote.loaded` و`playerLive.roleResolved`): لكل غير مشرف عام تُفرض الحقول الـ15 من `remote.config.defaults` و`showTranscriptButton: false` عبر تمرير patch بالاختلافات فقط لتفادي مسح إعدادات اللاعب أو حدوث حلقات تحديث.
-- إضافة توضيح في `admin-web/src/tabs/GameConfigTab.tsx` يبيّن أن الـ15 خيارًا المقفلين تُفرض حيًا على جميع اللاعبين العاديين بينما البقية افتراضيات لأول فتح.
+- إضافة `ADMIN_LOCKED_SETTING_KEYS` (الـ14 حقلًا) والدالة النقية `applyAdminLockedSettings(base, defaults, isSuperAdmin)` في `lib/tarneeb/remote-config-store.ts`.
+- في `lib/tarneeb/remote-defaults-bridge.tsx` (بانتظار `game.hydrated` و`remote.loaded` و`playerLive.roleResolved`): لكل غير مشرف عام تُفرض الحقول الـ14 من `remote.config.defaults` و`showTranscriptButton: false` عبر تمرير patch بالاختلافات فقط لتفادي مسح إعدادات اللاعب أو حدوث حلقات تحديث.
+- إضافة توضيح في `admin-web/src/tabs/GameConfigTab.tsx` يبيّن أن الـ14 خيارًا المقفلين تُفرض حيًا على جميع اللاعبين العاديين بينما البقية افتراضيات لأول فتح.
 
 ## 7. التحقق
 - اختبارات وحدة وتكامل جديدة في `tests/settings-admin-gating.test.ts` + تحديث أي اختبارات متأثرة.
