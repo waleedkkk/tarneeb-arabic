@@ -1,13 +1,15 @@
 import { readFileSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { advanceTrick, createDeck, createHomeState, createRound, legalCards, playCard } from "../lib/tarneeb/engine";
+import { advanceTrick, createDeck, createHomeState, createRound, legalCards, playCard, selectTrump, submitBid } from "../lib/tarneeb/engine";
 import {
+  collectSweepOpacity,
   getCurrentTrickNumber,
   getHumanTurnHint,
   getIllegalCardReason,
   getPlayableCardIds,
   getPreviousTrickCaption,
+  getTrickHistoryBadgeCount,
   isHumanTurn,
 } from "../lib/tarneeb/table-display";
 import type { Card, MatchState, Seat, Trick } from "../lib/tarneeb/types";
@@ -193,9 +195,15 @@ describe("الخلل 2 — تغذية راجعة عند النقر على ورق
 });
 
 describe("انحدار عرض لافتة الدور في table.tsx", () => {
-  it("التصميم النظيف: لافتة الدور عند الطاولة الفارغة فقط وبلا إضافات ازدحام", () => {
+  it("اللافتة تظهر في كل دور بشري (قيادة أو متابعة) عبر getHumanTurnHint — بلا قيد الطاولة الفارغة وبلا عناصر #66", () => {
+    // القيد القديم `plays.length === 0 && humanTurn` جعل اللافتة تغيب
+    // ~20 ثانية في دور متابعة (ج1 لمّة 8 في المباراة 4) رغم أن الدور
+    // كان دور اللاعب. اللافتة الآن نص نقي من الحالة في كل دور بشري.
     const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
-    expect(source).toContain("state.trick.plays.length === 0 && humanTurn");
+    expect(source).toContain("const turnHint = getHumanTurnHint(state);");
+    expect(source).toContain("{turnHint ? (");
+    expect(source).not.toContain("state.trick.plays.length === 0 && humanTurn");
+    // ولا تعود العناصر التي أزالها PR #66:
     expect(source).not.toContain("prevTrickCaption");
     expect(source).not.toContain("trickNumberPill");
     expect(source).not.toContain("humanTurnPill");
@@ -225,5 +233,97 @@ describe("انحدار عرض لافتة الدور في table.tsx", () => {
     const fanSource = readFileSync(join(process.cwd(), "components/tarneeb/card-fan.tsx"), "utf8");
     expect(fanSource).toContain("onIllegalCardPress");
     expect(fanSource).toContain("onDisabledTap");
+  });
+});
+
+describe("عدّاد زر السجل (getTrickHistoryBadgeCount)", () => {
+  it("أثناء لعب اللمّة N يعرض N (المكتملات + الجارية)، لا N−1", () => {
+    // «التأخر بلمّة» في المباراة 4 (ج7: «6» بعد 7 لمّات) وهم قراءة:
+    // العدّاد كان يعرض المكتملات فقط، فأثناء لعب اللمّة 7 يعرض 6
+    // بينما اللاعب يعدّ اللمّة الجارية. الآن يعرض رقم اللمّة الجارية.
+    const base = playingState(0, []);
+    expect(getTrickHistoryBadgeCount(base)).toBe(1);
+    const withLog = { ...base, matchLog: { bids: [], tricks: Array.from({ length: 6 }, (_, i) => logEntry(i + 1, 0, "أنت", DECK[10])) } };
+    expect(getTrickHistoryBadgeCount(withLog)).toBe(7);
+    expect(getTrickHistoryBadgeCount({ ...withLog, phase: "bidding" as const })).toBe(6);
+  });
+
+  it("أثناء trickResult لا إضافة — اللمّة في السجل أصلاً", () => {
+    const base = playingState(0, []);
+    const withLog = { ...base, phase: "trickResult" as const, matchLog: { bids: [], tricks: Array.from({ length: 7 }, (_, i) => logEntry(i + 1, 0, "أنت", DECK[10])) } };
+    expect(getTrickHistoryBadgeCount(withLog)).toBe(7);
+  });
+
+  it("خارج اللعب = المكتملات فقط، وبلا سجل = صفر", () => {
+    const base = playingState(0, []);
+    expect(getTrickHistoryBadgeCount({ ...base, phase: "bidding" })).toBe(0);
+    const withLog = { ...base, phase: "roundResult" as const, matchLog: { bids: [], tricks: Array.from({ length: 13 }, (_, i) => logEntry(i + 1, 0, "أنت", DECK[10])) } };
+    expect(getTrickHistoryBadgeCount(withLog)).toBe(13);
+  });
+
+  it("انحدار المحرك: matchLog.tricks يساوي اللمّات المكتملة في كل خطوة من جولة كاملة", () => {
+    // يثبت أن «التأخر» ليس في المحرك — السجل يُلحق اللمّة لحظة حسمها.
+    let state = createRound(createHomeState(), true);
+    let guard = 0;
+    while (state.phase !== "roundResult" && guard < 500) {
+      guard += 1;
+      if (state.phase === "bidding") {
+        const bidder = state.bidding.currentPlayer;
+        state = submitBid(state, bidder, state.bidding.highestBid === null ? 7 : null);
+      } else if (state.phase === "trump") {
+        state = selectTrump(state, state.bidding.highestBidder as Seat, "spades");
+      } else if (state.phase === "playing") {
+        const seat = (state.trick.plays.length === 0
+          ? state.trick.leaderId
+          : ((state.trick.plays.at(-1)!.playerId + 1) % 4) as Seat);
+        const card = legalCards(state.players[seat].hand, state.trick)[0];
+        const wonBefore = state.tricksWon[0] + state.tricksWon[1];
+        state = playCard(state, seat, card.id);
+        if (state.phase === "trickResult") {
+          expect(state.matchLog.tricks.length).toBe(wonBefore + 1);
+          expect(state.matchLog.tricks.length).toBe(state.tricksWon[0] + state.tricksWon[1]);
+        }
+      } else if (state.phase === "trickResult") {
+        state = advanceTrick(state);
+      } else {
+        break;
+      }
+    }
+    expect(state.phase).toBe("roundResult");
+    expect(state.matchLog.tricks.length).toBe(13);
+  });
+});
+
+describe("تلاشي سحب اللمّة عند الحسم (collectSweepOpacity)", () => {
+  it("معتمة تماماً أثناء ثلثي السحب الأولين، وتتلاشى في الثلث الأخير فقط", () => {
+    expect(collectSweepOpacity(0)).toBe(1);
+    expect(collectSweepOpacity(0.5)).toBe(1);
+    expect(collectSweepOpacity(0.65)).toBe(1);
+    expect(collectSweepOpacity(0.8)).toBeCloseTo(1 - 0.15 / 0.35, 5);
+    expect(collectSweepOpacity(1)).toBe(0);
+  });
+
+  it("مضمّنة في TrickCard كما هي في الدالة النقية (الـ worklet لا يستوردها)", () => {
+    const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(source).toContain("(1 - Math.max(0, (sweep.value - 0.65) / 0.35))");
+    expect(source).not.toContain("(1 - sweep.value)");
+  });
+
+  it("تقليل الحركة يلغي سحب الحسم وتلاشيه في TrickCard", () => {
+    const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(source).toContain("reduceMotion = false");
+    expect(source).toContain("if (reduceMotion) return;");
+    expect(source).toContain("reduceMotion={reduceMotion}");
+    expect(source).toContain("useOptionalGame()?.settings.reduceMotion");
+  });
+});
+
+describe("وضوح رزمة أوراق الخصم (حرف «ط»)", () => {
+  it("الرزمتان تعرضان شارة العدّد وتسمية «أوراق … المتبقية» — لا تُقرآن عدّاد لمّات", () => {
+    const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(source).toContain("showCountBadge accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`}");
+    expect(source).not.toContain("showCountBadge={false}");
+    const cardSource = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
+    expect(cardSource).toContain("accessibilityLabel?: string");
   });
 });

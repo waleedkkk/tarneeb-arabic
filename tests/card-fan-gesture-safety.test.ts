@@ -15,11 +15,31 @@ describe("card-fan.tsx: لا تعارض بين Pressable وGestureDetector", () 
   });
 
   it("يركّب النقر والسحب عبر Gesture.Race في GestureDetector واحد", () => {
-    expect(src).toMatch(/Gesture\.Race\(drag,\s*tap,\s*disabledTap\)/);
+    expect(src).toMatch(/Gesture\.Race\(drag,\s*tap,\s*disabledTap,\s*disabledDrag\)/);
     expect(src).toMatch(/<GestureDetector gesture=\{composedGesture\}>/);
     // نقرة الورقة المعطلة إيماءة بديلة حصرية: مفعّلة فقط عند disabled،
     // فالنقر على ورقة غير قانونية يصل للأب (تلميح السبب) بدل ابتلاعه.
     expect(src).toMatch(/\.enabled\(disabled && Boolean\(onDisabledTap\)\)/);
+  });
+
+  it("سحب الورقة المعطلة إيماءة بديلة تعرض سبب الرفض بدل ابتلاعه بصمت", () => {
+    // السحب العادي معطل عند disabled، والنقرة البديلة تشترط maxDistance(12)
+    // — فسحب ورقة غير قانونية كان صامتاً. disabledDrag إيماءة Pan بديلة
+    // مفعّلة عند disabled فقط، تنتهي بتلميح السبب نفسه.
+    expect(src).toContain("const disabledDrag = Gesture.Pan()");
+    expect(src).toMatch(/disabledDrag = Gesture\.Pan\(\)[\s\S]*?\.enabled\(disabled && Boolean\(onDisabledTap\)\)/);
+    expect(src).toMatch(/disabledDrag = Gesture\.Pan\(\)[\s\S]*?\.minDistance\(6\)/);
+    expect(src).toMatch(/disabledDrag = Gesture\.Pan\(\)[\s\S]*?runOnJS\(handleDisabledTap\)\(\)/);
+  });
+
+  it("السحب القصير المتعمَّد للأعلى يرمي، والقصير غير البالغ يحدّد بدل الصمت", () => {
+    // المنطقة الميتة بين minDistance(6) وعتبة الإفلات (8/12) كانت تبتلع
+    // السحب القصير: يلغي النقرة ثم يرتد بلا أي أثر. الآن سحب قصير واضح
+    // (إزاحة ≥6px وسرعة ≤ −150) يرمي، وسحب علوي قصير دونه يقع على
+    // النقر (تحديد/رمي) بدل الصمت؛ والسحب للأسفل يرتد بصمت كالسابق.
+    expect(src).toContain("const isShortUpwardDrag = event.translationY <= -6 && event.velocityY <= -150;");
+    expect(src).toContain("event.translationY <= -dropThreshold || isUpwardFlick || isShortUpwardDrag");
+    expect(src).toContain("if (success && event.translationY < 0) runOnJS(handleTap)();");
   });
 
   it("يمرر pressSignal للوميض البصري بدل Pressable الداخلية", () => {

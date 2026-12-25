@@ -60,5 +60,16 @@ describe("مروحة أوراق الخصوم", () => {
     expect(tableSrc).toContain("<OpponentDeckStack count={cards} pattern={cardBackPattern} density={density}");
     expect(tableSrc).toContain("<OpponentTopFan count={cards} pattern={cardBackPattern} density={density}");
   });
+
+  it("رزمتا الخصم تعرضان شارة العدّد وتسمية «أوراق … المتبقية» — حرف «ط» ليس عدّاد لمّات", () => {
+    // حرف «ط» على ظهر كل ورقة مقلوبة هو شعار الطرنيب، وعدد الأوراق هو
+    // أوراق اليد المتبقية — فقُرئ في اللعب الحي عدّاد لمّات (حسن 5 «ط»
+    // مع 0–1 لمّة في ج7). الشارة العددية والتسمية توضحان المعنى.
+    const tableSrc = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(tableSrc).toContain("showCountBadge accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`}");
+    expect(tableSrc).not.toContain("showCountBadge={false}");
+    const cardSrc = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
+    expect(cardSrc).toContain("accessibilityLabel?: string");
+  });
 });
 

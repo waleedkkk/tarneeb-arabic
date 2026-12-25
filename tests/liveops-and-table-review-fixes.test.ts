@@ -109,10 +109,16 @@ afterEach(() => {
 });
 
 describe("Review fixes — clean non-cluttered table and round result", () => {
-  it("keeps turnHint only on empty table and removes cluttered banners, pills, card borders, and round bubble card", () => {
+  it("shows turnHint in every human turn (not only empty table) and keeps the table uncluttered", () => {
+    // القيد القديم `plays.length === 0 && humanTurn` جعل لافتة الدور تغيب
+    // في دور متابعة (ج1 لمّة 8 في المباراة 4) رغم أن الدور دور اللاعب —
+    // اللافتة الآن نص نقي من الحالة في كل دور بشري، داخل حزمة سفلية
+    // مشتركة مع الإشعار، دون أي عنصر من عناصر الازدحام المزالة.
     const src = readRepoFile("components/tarneeb/table.tsx");
-    expect(src).toContain("state.trick.plays.length === 0 && humanTurn");
-    expect(src).not.toContain("styles.tableBottomBannerStack");
+    expect(src).toContain("const turnHint = getHumanTurnHint(state);");
+    expect(src).toContain("{turnHint ? (");
+    expect(src).not.toContain("state.trick.plays.length === 0 && humanTurn");
+    expect(src).toContain("styles.tableBottomBannerStack");
     expect(src).not.toContain("prevTrickCaption");
     expect(src).not.toContain("trickNumberPill");
     expect(src).not.toContain("humanTurnPill");
@@ -120,8 +126,8 @@ describe("Review fixes — clean non-cluttered table and round result", () => {
 
     const turnStyle = src.match(/turnHintFar:\s*\{[^}]+\}/)?.[0] ?? "";
     const noticeStyle = src.match(/trickAdvanceNotice:\s*\{[^}]+\}/)?.[0] ?? "";
-    expect(turnStyle).toContain('position: "absolute"');
-    expect(noticeStyle).toContain('position: "absolute"');
+    expect(turnStyle).not.toContain('position: "absolute"');
+    expect(noticeStyle).not.toContain('position: "absolute"');
 
     const cardSrc = readRepoFile("components/tarneeb/card.tsx");
     expect(cardSrc).not.toContain("highlightedCard");

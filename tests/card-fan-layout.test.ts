@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics, isCardDragDrop } from "../lib/tarneeb/card-fan-layout";
+import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics, isCardDragDrop, isDeliberateShortUpwardDrag } from "../lib/tarneeb/card-fan-layout";
 
 describe("balanced card hand layout", () => {
   it("keeps the center card upright at the top of an even arc", () => {
@@ -108,5 +108,18 @@ describe("balanced card hand layout", () => {
     expect(isCardDragDrop(-7, true)).toBe(false);
     expect(isCardDragDrop(-12, false)).toBe(true);
     expect(isCardDragDrop(-11, false)).toBe(false);
+  });
+
+  it("يميز السحب القصير المتعمَّد للأعلى عن نقرة مرتجفة", () => {
+    // سحب قصير واضح: إزاحة ≥6px للأعلى وسرعة إفلات ≤ −150px/s.
+    expect(isDeliberateShortUpwardDrag(-10, -200)).toBe(true);
+    expect(isDeliberateShortUpwardDrag(-6, -150)).toBe(true);
+    // نقرة مرتجفة: إزاحة صغيرة أو سرعة قريبة من الصفر عند الرفع.
+    expect(isDeliberateShortUpwardDrag(-5, -400)).toBe(false);
+    expect(isDeliberateShortUpwardDrag(-10, -100)).toBe(false);
+    expect(isDeliberateShortUpwardDrag(-10, 0)).toBe(false);
+    // سحب للأسفل/الجانب ليس سحباً للأعلى مهما كانت سرعته.
+    expect(isDeliberateShortUpwardDrag(10, -400)).toBe(false);
+    expect(isDeliberateShortUpwardDrag(0, -400)).toBe(false);
   });
 });
