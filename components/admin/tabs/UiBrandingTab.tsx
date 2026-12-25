@@ -65,16 +65,16 @@ function ToggleRow({
 }) {
   return (
     <View style={s.toggleRow}>
+      <View style={s.toggleCopy}>
+        <Text style={s.toggleLabel}>{label}</Text>
+        {description ? <Text style={s.toggleDesc}>{description}</Text> : null}
+      </View>
       <Switch
         value={value}
         onValueChange={onChange}
         trackColor={{ false: "rgba(180,214,199,0.22)", true: APP_COLORS.gold }}
         thumbColor={SWITCH_THUMB_COLOR}
       />
-      <View style={s.toggleCopy}>
-        <Text style={s.toggleLabel}>{label}</Text>
-        {description ? <Text style={s.toggleDesc}>{description}</Text> : null}
-      </View>
     </View>
   );
 }

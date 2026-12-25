@@ -348,6 +348,10 @@ export function AudioMediaTab({
       <View style={s.card}>
         <Text style={s.cardTitle}>التحكم العام بالموسيقى وتوجيه المراحل</Text>
         <View style={s.toggleRow}>
+          <View style={s.toggleCopy}>
+            <Text style={s.toggleLabel}>كتم الموسيقى لجميع اللاعبين فورًا</Text>
+            <Text style={s.toggleDesc}>يُوقف موسيقى الخلفية مركزيًا دون حذف تفضيلات اللاعبين.</Text>
+          </View>
           <Switch
             value={audio.musicGlobalMute}
             onValueChange={(musicGlobalMute) =>
@@ -356,10 +360,6 @@ export function AudioMediaTab({
             trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.gold }}
             thumbColor={APP_COLORS.cream}
           />
-          <View style={s.toggleCopy}>
-            <Text style={s.toggleLabel}>كتم الموسيقى لجميع اللاعبين فورًا</Text>
-            <Text style={s.toggleDesc}>يُوقف موسيقى الخلفية مركزيًا دون حذف تفضيلات اللاعبين.</Text>
-          </View>
         </View>
 
         <Text style={s.subLabel}>سقف مستوى الموسيقى الأقصى</Text>
@@ -413,6 +413,10 @@ export function AudioMediaTab({
         </View>
 
         <View style={s.toggleRow}>
+          <View style={s.toggleCopy}>
+            <Text style={s.toggleLabel}>توجيه المقطوعات حسب مرحلة اللعب</Text>
+            <Text style={s.toggleDesc}>يفرض مقطوعة مخصصة للشاشة الأولى أو اللعب أو اللحظات الحاسمة.</Text>
+          </View>
           <Switch
             value={audio.stageMusicRouting.enabled}
             onValueChange={(enabled) =>
@@ -424,10 +428,6 @@ export function AudioMediaTab({
             trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.gold }}
             thumbColor={APP_COLORS.cream}
           />
-          <View style={s.toggleCopy}>
-            <Text style={s.toggleLabel}>توجيه المقطوعات حسب مرحلة اللعب</Text>
-            <Text style={s.toggleDesc}>يفرض مقطوعة مخصصة للشاشة الأولى أو اللعب أو اللحظات الحاسمة.</Text>
-          </View>
         </View>
 
         {audio.stageMusicRouting.enabled ? (
@@ -491,13 +491,6 @@ export function AudioMediaTab({
           return (
             <View key={track.id} style={s.itemBox}>
               <View style={localStyles.trackHeader}>
-                <Switch
-                  value={track.enabled}
-                  disabled={actionDisabled}
-                  onValueChange={(enabled) => void onUpdateMusicTrack({ id: track.id, enabled })}
-                  trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.gold }}
-                  thumbColor={APP_COLORS.cream}
-                />
                 <View style={localStyles.trackInfo}>
                   <Text style={s.toggleLabel}>{track.title}</Text>
                   <Text style={s.hint}>
@@ -520,6 +513,13 @@ export function AudioMediaTab({
                     <Text style={s.hint}>مستوى الفتح: {track.unlockLevel}</Text>
                   </View>
                 </View>
+                <Switch
+                  value={track.enabled}
+                  disabled={actionDisabled}
+                  onValueChange={(enabled) => void onUpdateMusicTrack({ id: track.id, enabled })}
+                  trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.gold }}
+                  thumbColor={APP_COLORS.cream}
+                />
               </View>
 
               {isEditing ? (
@@ -763,15 +763,15 @@ export function AudioMediaTab({
           </View>
 
           <View style={s.toggleRow}>
+            <View style={s.toggleCopy}>
+              <Text style={s.toggleLabel}>تعيين كمقطوعة افتراضية بعد الإضافة</Text>
+            </View>
             <Switch
               value={newIsDefault}
               onValueChange={setNewIsDefault}
               trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.gold }}
               thumbColor={APP_COLORS.cream}
             />
-            <View style={s.toggleCopy}>
-              <Text style={s.toggleLabel}>تعيين كمقطوعة افتراضية بعد الإضافة</Text>
-            </View>
           </View>
 
           <TouchableOpacity
@@ -788,6 +788,10 @@ export function AudioMediaTab({
       <View style={s.card}>
         <Text style={s.cardTitle}>استوديو المؤثرات الصوتية ({SFX_CUE_IDS.length})</Text>
         <View style={s.toggleRow}>
+          <View style={s.toggleCopy}>
+            <Text style={s.toggleLabel}>تفعيل المؤثرات الصوتية عالميًا</Text>
+            <Text style={s.toggleDesc}>عند الإيقاف تُكتم كل مؤثرات اللعب مؤقتًا لجميع اللاعبين.</Text>
+          </View>
           <Switch
             value={audio.sfxGlobalEnabled}
             onValueChange={(sfxGlobalEnabled) =>
@@ -796,10 +800,6 @@ export function AudioMediaTab({
             trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.gold }}
             thumbColor={APP_COLORS.cream}
           />
-          <View style={s.toggleCopy}>
-            <Text style={s.toggleLabel}>تفعيل المؤثرات الصوتية عالميًا</Text>
-            <Text style={s.toggleDesc}>عند الإيقاف تُكتم كل مؤثرات اللعب مؤقتًا لجميع اللاعبين.</Text>
-          </View>
         </View>
 
         {SFX_CUE_IDS.map((cueId) => {
@@ -813,6 +813,12 @@ export function AudioMediaTab({
           return (
             <View key={cueId} style={s.itemBox}>
               <View style={localStyles.trackHeader}>
+                <View style={localStyles.trackInfo}>
+                  <Text style={s.toggleLabel}>{SFX_CUE_LABELS[cueId]}</Text>
+                  <Text style={s.hint}>
+                    {override.customUrl ? "ملف مخصّص" : "الصوت المدمج"} · معامل الشدة {override.volumeScale}×
+                  </Text>
+                </View>
                 <Switch
                   value={override.enabled}
                   disabled={actionDisabled}
@@ -820,12 +826,6 @@ export function AudioMediaTab({
                   trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.gold }}
                   thumbColor={APP_COLORS.cream}
                 />
-                <View style={localStyles.trackInfo}>
-                  <Text style={s.toggleLabel}>{SFX_CUE_LABELS[cueId]}</Text>
-                  <Text style={s.hint}>
-                    {override.customUrl ? "ملف مخصّص" : "الصوت المدمج"} · معامل الشدة {override.volumeScale}×
-                  </Text>
-                </View>
               </View>
               <View style={s.row}>
                 {SFX_VOLUME_SCALES.map((scale) => {

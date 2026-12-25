@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 
+import { formatAdminHandle } from "@/components/admin/admin-format";
 import { adminSharedStyles as s } from "@/components/admin/admin-styles";
 import { APP_COLORS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -170,7 +171,7 @@ export function SystemVersionHistoryTab({
                     نسخة v{entry.configVersion} — {entry.summary}
                   </Text>
                   <Text style={s.toggleDesc}>
-                    {entry.actorUsername ? `@${entry.actorUsername}` : entry.actorName ?? `مشرف #${entry.actorUserId}`} ·{" "}
+                    {entry.actorUsername ? formatAdminHandle(entry.actorUsername) : entry.actorName ?? `مشرف #${entry.actorUserId}`} ·{" "}
                     {formatDate(entry.createdAt)}
                   </Text>
                 </View>
