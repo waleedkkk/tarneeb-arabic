@@ -1359,6 +1359,8 @@ a {
   position: relative;
   display: flex;
   align-items: center;
+  /* Match the LTR password input so inset-inline-end toggle and padding-inline-end stay on the right edge */
+  direction: ltr;
 }
 
 .adm-password-wrap .adm-input {
