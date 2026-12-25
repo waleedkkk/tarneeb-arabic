@@ -38,6 +38,12 @@ import { UsersTab, type RoleFilter, type StatusFilter } from "./tabs/UsersTab";
 const AnalyticsTab = lazy(() => import("./tabs/AnalyticsTab"));
 const RoomsTab = lazy(() => import("./tabs/RoomsTab"));
 const AuditTab = lazy(() => import("./tabs/AuditTab"));
+const GameConfigTab = lazy(() => import("./tabs/GameConfigTab"));
+const UiBrandingTab = lazy(() => import("./tabs/UiBrandingTab"));
+const AudioMediaTab = lazy(() => import("./tabs/AudioMediaTab"));
+const ProgressionTab = lazy(() => import("./tabs/ProgressionTab"));
+const ContentPersonasTab = lazy(() => import("./tabs/ContentPersonasTab"));
+const SystemHistoryTab = lazy(() => import("./tabs/SystemHistoryTab"));
 const PlayerDetailDrawer = lazy(() => import("./components/PlayerDetailDrawer"));
 
 type ScreenState = "loading" | "login" | "denied" | "ready" | "error";
@@ -96,16 +102,16 @@ export function App() {
   const [activeRooms, setActiveRooms] = useState<ActiveRoomsData | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogs>([]);
 
-  // Shared LiveOps config state prepared for Batch 3 tabs (schema loaded lazily to keep zod out of initial bundle).
+  // Shared LiveOps config state (schema loaded lazily to keep zod out of initial bundle).
   const [config, setConfig] = useState<GameAdminConfig | null>(null);
   const [savedConfigSnapshot, setSavedConfigSnapshot] = useState<GameAdminConfig | null>(null);
   const [configVersion, setConfigVersion] = useState(1);
-  const [, setConfigUpdatedAt] = useState<Date | string | null>(null);
-  const [, setConfigHistory] = useState<ConfigHistoryEntry[]>([]);
-  const [, setSeasons] = useState<SeasonList>([]);
-  const [, setMusicTracks] = useState<PublicMusicTrack[]>([]);
-  const [, setMediaAssets] = useState<AdminMediaAssetItem[]>([]);
-  const [, setMediaTotalBytes] = useState(0);
+  const [configUpdatedAt, setConfigUpdatedAt] = useState<Date | string | null>(null);
+  const [configHistory, setConfigHistory] = useState<ConfigHistoryEntry[]>([]);
+  const [seasons, setSeasons] = useState<SeasonList>([]);
+  const [musicTracks, setMusicTracks] = useState<PublicMusicTrack[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<AdminMediaAssetItem[]>([]);
+  const [mediaTotalBytes, setMediaTotalBytes] = useState(0);
 
   const [blockedWordsDraft, setBlockedWordsDraft] = useState("");
   const [maxRoomsDraft, setMaxRoomsDraft] = useState("");
@@ -561,7 +567,6 @@ export function App() {
       bootTipsDraft !== savedConfigSnapshot.ui.bootSplash.loadingTips.join("\n") ||
       bootOverlayMsDraft !== String(savedConfigSnapshot.ui.bootSplash.inAppOverlayMinMs));
 
-  // Reserved rollback handler for Batch 3 SystemHistoryTab.
   const handleRollbackConfig = async (historyId: number, reason: string) => {
     await runAction(
       "تمت استعادة النسخة السابقة وحفظ نسخة احتياطية قبل الاسترجاع.",
@@ -569,8 +574,6 @@ export function App() {
       { reload: ["config", "history"], invalidate: ["audit"] },
     );
   };
-  void configVersion;
-  void handleRollbackConfig;
 
   if (screenState === "loading") {
     return (
@@ -634,14 +637,6 @@ export function App() {
   const adminHandleText = currentAdmin?.username
     ? formatAdminHandle(currentAdmin.username)
     : currentAdmin?.name ?? "المدير";
-
-  const isBatch3Tab =
-    activeTab === "config" ||
-    activeTab === "ui" ||
-    activeTab === "audio" ||
-    activeTab === "progression" ||
-    activeTab === "content" ||
-    activeTab === "system";
 
   return (
     <div className="adm-app">
@@ -753,11 +748,194 @@ export function App() {
             </Suspense>
           ) : null}
 
-          {isBatch3Tab ? (
-            <section className="adm-card">
-              <h2 className="adm-card-title">{activeTabMeta.label}</h2>
-              <p className="adm-hint">هذا القسم جاهز للربط في الدفعة الثالثة.</p>
-            </section>
+          {isSuperAdmin && activeTab === "config" ? (
+            !config ? (
+              <TabSuspenseFallback />
+            ) : (
+              <Suspense fallback={<TabSuspenseFallback />}>
+                <GameConfigTab
+                  config={config}
+                  configVersion={configVersion}
+                  configUpdatedAt={configUpdatedAt}
+                  seasons={seasons}
+                  musicTracks={musicTracks}
+                  blockedWordsDraft={blockedWordsDraft}
+                  maxRoomsDraft={maxRoomsDraft}
+                  shortCodeTtlDraft={shortCodeTtlDraft}
+                  chatMinIntervalDraft={chatMinIntervalDraft}
+                  chatMaxWindowDraft={chatMaxWindowDraft}
+                  busy={busy || tabLoading}
+                  onChangeConfig={(updater) =>
+                    setConfig((current) => (current ? updater(current) : current))
+                  }
+                  onChangeBlockedWordsDraft={setBlockedWordsDraft}
+                  onChangeMaxRoomsDraft={setMaxRoomsDraft}
+                  onChangeShortCodeTtlDraft={setShortCodeTtlDraft}
+                  onChangeChatMinIntervalDraft={setChatMinIntervalDraft}
+                  onChangeChatMaxWindowDraft={setChatMaxWindowDraft}
+                  onSave={() => void saveConfig()}
+                  onStartSeason={async (name) => {
+                    await runAction(
+                      "تم بدء الموسم الجديد وأرشفة المتصدرين.",
+                      () => adminApi.admin.startNewLeaderboardSeason.mutate({ name }),
+                      { reload: ["seasons"], invalidate: ["audit"] },
+                    );
+                  }}
+                />
+              </Suspense>
+            )
+          ) : null}
+
+          {isSuperAdmin && activeTab === "ui" ? (
+            !config ? (
+              <TabSuspenseFallback />
+            ) : (
+              <Suspense fallback={<TabSuspenseFallback />}>
+                <UiBrandingTab
+                  ui={config.ui}
+                  bootTipsDraft={bootTipsDraft}
+                  bootOverlayMsDraft={bootOverlayMsDraft}
+                  busy={busy || tabLoading}
+                  onChangeUi={(updater) =>
+                    setConfig((current) => (current ? { ...current, ui: updater(current.ui) } : current))
+                  }
+                  onChangeBootTipsDraft={setBootTipsDraft}
+                  onChangeBootOverlayMsDraft={setBootOverlayMsDraft}
+                  onResetUiDefaults={(defaultUi) =>
+                    setConfig((current) => (current ? { ...current, ui: defaultUi } : current))
+                  }
+                  onSave={() => void saveConfig()}
+                />
+              </Suspense>
+            )
+          ) : null}
+
+          {isSuperAdmin && activeTab === "audio" ? (
+            !config ? (
+              <TabSuspenseFallback />
+            ) : (
+              <Suspense fallback={<TabSuspenseFallback />}>
+                <AudioMediaTab
+                  audio={config.audio}
+                  musicTracks={musicTracks}
+                  mediaAssets={mediaAssets}
+                  mediaTotalBytes={mediaTotalBytes}
+                  busy={busy || tabLoading}
+                  onChangeAudio={(updater) =>
+                    setConfig((current) => (current ? { ...current, audio: updater(current.audio) } : current))
+                  }
+                  onAssignImageTarget={(target, url) => {
+                    setConfig((current) => {
+                      if (!current) return current;
+                      if (target === "homeLogo") {
+                        return { ...current, ui: { ...current.ui, home: { ...current.ui.home, customLogoUrl: url } } };
+                      }
+                      if (target === "homeBackdrop") {
+                        return { ...current, ui: { ...current.ui, home: { ...current.ui.home, customBackdropUrl: url } } };
+                      }
+                      return { ...current, ui: { ...current.ui, bootSplash: { ...current.ui.bootSplash, customLogoUrl: url } } };
+                    });
+                    pushNotice("تم ربط الصورة بالواجهة — اضغط «حفظ التغييرات» من شريط الحفظ بالأسفل لتطبيق التغيير.");
+                  }}
+                  onSaveConfig={() => void saveConfig()}
+                  onRefreshData={async () => {
+                    loadedScopesRef.current.delete("audit");
+                    await loadScopes(["media"], { force: true });
+                  }}
+                  onCreateMusicTrack={async (input) => {
+                    await runAction(
+                      "تمت إضافة المقطوعة الموسيقية للمكتبة.",
+                      () => adminApi.admin.createMusicTrack.mutate(input),
+                      { reload: ["music"], invalidate: ["audit"] },
+                    );
+                  }}
+                  onUpdateMusicTrack={async (input) => {
+                    await runAction(
+                      "تم تحديث المقطوعة الموسيقية.",
+                      () => adminApi.admin.updateMusicTrack.mutate(input),
+                      { reload: ["music"], invalidate: ["audit"] },
+                    );
+                  }}
+                  onDeleteMusicTrack={async (id) => {
+                    await runAction(
+                      "تم حذف المقطوعة الموسيقية.",
+                      () => adminApi.admin.deleteMusicTrack.mutate({ id }),
+                      { reload: ["music"], invalidate: ["audit"] },
+                    );
+                  }}
+                  onDeleteMediaAsset={async (id) => {
+                    await runAction(
+                      "تم حذف ملف الوسائط.",
+                      () => adminApi.admin.deleteMediaAsset.mutate({ id }),
+                      { reload: ["media"], invalidate: ["audit"] },
+                    );
+                  }}
+                  onNotify={pushNotice}
+                  onError={pushError}
+                />
+              </Suspense>
+            )
+          ) : null}
+
+          {isSuperAdmin && activeTab === "progression" ? (
+            !config ? (
+              <TabSuspenseFallback />
+            ) : (
+              <Suspense fallback={<TabSuspenseFallback />}>
+                <ProgressionTab
+                  progression={config.progression}
+                  mediaAssets={mediaAssets}
+                  busy={busy || tabLoading}
+                  onChangeProgression={(updater) =>
+                    setConfig((current) =>
+                      current ? { ...current, progression: updater(current.progression) } : current,
+                    )
+                  }
+                  onSave={() => void saveConfig()}
+                />
+              </Suspense>
+            )
+          ) : null}
+
+          {isSuperAdmin && activeTab === "content" ? (
+            !config ? (
+              <TabSuspenseFallback />
+            ) : (
+              <Suspense fallback={<TabSuspenseFallback />}>
+                <ContentPersonasTab
+                  content={config.content}
+                  mediaAssets={mediaAssets}
+                  busy={busy || tabLoading}
+                  onChangeContent={(updater) =>
+                    setConfig((current) =>
+                      current ? { ...current, content: updater(current.content) } : current,
+                    )
+                  }
+                  onSave={() => void saveConfig()}
+                />
+              </Suspense>
+            )
+          ) : null}
+
+          {isSuperAdmin && activeTab === "system" ? (
+            !config ? (
+              <TabSuspenseFallback />
+            ) : (
+              <Suspense fallback={<TabSuspenseFallback />}>
+                <SystemHistoryTab
+                  appVersion={config.appVersion}
+                  currentConfigVersion={configVersion}
+                  history={configHistory}
+                  busy={busy || tabLoading}
+                  onChangeAppVersion={(nextAppVersion) =>
+                    setConfig((current) => (current ? { ...current, appVersion: nextAppVersion } : current))
+                  }
+                  onSave={() => void saveConfig()}
+                  onRefreshHistory={() => void loadScopes(["history"], { force: true })}
+                  onRollback={handleRollbackConfig}
+                />
+              </Suspense>
+            )
           ) : null}
         </main>
       </div>
