@@ -315,21 +315,21 @@ export async function getAdminOverview(): Promise<AdminOverview> {
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const [
-    totalRows,
-    activeRows,
-    suspendedRows,
-    adminRows,
-    recentRows,
+    userSummaryRows,
     roundRows,
     puzzleRows,
     partnerRows,
     topXpRows,
   ] = await Promise.all([
-    db.select({ total: count() }).from(users),
-    db.select({ total: count() }).from(users).where(eq(users.status, "active")),
-    db.select({ total: count() }).from(users).where(eq(users.status, "suspended")),
-    db.select({ total: count() }).from(users).where(and(eq(users.role, "admin"), eq(users.status, "active"))),
-    db.select({ total: count() }).from(users).where(gte(users.lastSignedIn, sevenDaysAgo)),
+    db
+      .select({
+        total: count(),
+        active: sql<number>`coalesce(sum(case when ${users.status} = 'active' then 1 else 0 end), 0)`,
+        suspended: sql<number>`coalesce(sum(case when ${users.status} = 'suspended' then 1 else 0 end), 0)`,
+        admins: sql<number>`coalesce(sum(case when ${users.role} = 'admin' and ${users.status} = 'active' then 1 else 0 end), 0)`,
+        recent: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${sevenDaysAgo} then 1 else 0 end), 0)`,
+      })
+      .from(users),
     db.select({ total: sql<number>`coalesce(sum(${playerRoundStats.totalRounds}), 0)` }).from(playerRoundStats),
     db.select({ total: sql<number>`coalesce(sum(${playerPuzzles.solvedCount}), 0)` }).from(playerPuzzles),
     db.select({ total: count() }).from(customPartners),
@@ -347,13 +347,14 @@ export async function getAdminOverview(): Promise<AdminOverview> {
       .limit(1),
   ]);
 
+  const userSummary = userSummaryRows[0];
   const top = topXpRows[0];
   return {
-    totalUsers: Number(totalRows[0]?.total ?? 0),
-    activeUsers: Number(activeRows[0]?.total ?? 0),
-    suspendedUsers: Number(suspendedRows[0]?.total ?? 0),
-    adminCount: Number(adminRows[0]?.total ?? 0),
-    activeLast7Days: Number(recentRows[0]?.total ?? 0),
+    totalUsers: Number(userSummary?.total ?? 0),
+    activeUsers: Number(userSummary?.active ?? 0),
+    suspendedUsers: Number(userSummary?.suspended ?? 0),
+    adminCount: Number(userSummary?.admins ?? 0),
+    activeLast7Days: Number(userSummary?.recent ?? 0),
     totalRoundsRecorded: Number(roundRows[0]?.total ?? 0),
     totalPuzzlesSolved: Number(puzzleRows[0]?.total ?? 0),
     totalPartners: Number(partnerRows[0]?.total ?? 0),
@@ -2777,21 +2778,22 @@ export async function getAdminAnalytics() {
   const fourteenDaysAgo = new Date(nowMs - 14 * 24 * 3600_000);
 
   const [
-    dauRows,
-    wauRows,
-    mauRows,
+    activityRows,
     roleRows,
-    mutedRows,
     recentUsers,
     progressXpRows,
     activeGrantsRows,
     inboxStatsRows,
   ] = await Promise.all([
-    db.select({ total: count() }).from(users).where(gte(users.lastSignedIn, oneDayAgo)),
-    db.select({ total: count() }).from(users).where(gte(users.lastSignedIn, sevenDaysAgo)),
-    db.select({ total: count() }).from(users).where(gte(users.lastSignedIn, thirtyDaysAgo)),
+    db
+      .select({
+        dau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${oneDayAgo} then 1 else 0 end), 0)`,
+        wau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${sevenDaysAgo} then 1 else 0 end), 0)`,
+        mau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${thirtyDaysAgo} then 1 else 0 end), 0)`,
+        muted: sql<number>`coalesce(sum(case when ${users.chatMutedUntil} > ${now} then 1 else 0 end), 0)`,
+      })
+      .from(users),
     db.select({ role: users.role, total: count() }).from(users).groupBy(users.role),
-    db.select({ total: count() }).from(users).where(gt(users.chatMutedUntil, now)),
     db.select({ createdAt: users.createdAt }).from(users).where(gte(users.createdAt, fourteenDaysAgo)),
     db.select({ totalXp: playerProgress.totalXp }).from(playerProgress),
     db
@@ -2852,11 +2854,12 @@ export async function getAdminAnalytics() {
     pendingGiftsCount += Number(row.pending ?? 0);
   }
 
+  const activity = activityRows[0];
   return {
-    dau: Number(dauRows[0]?.total ?? 0),
-    wau: Number(wauRows[0]?.total ?? 0),
-    mau: Number(mauRows[0]?.total ?? 0),
-    mutedUsersCount: Number(mutedRows[0]?.total ?? 0),
+    dau: Number(activity?.dau ?? 0),
+    wau: Number(activity?.wau ?? 0),
+    mau: Number(activity?.mau ?? 0),
+    mutedUsersCount: Number(activity?.muted ?? 0),
     roleBreakdown,
     signupsLast14Days,
     levelBuckets,

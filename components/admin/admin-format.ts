@@ -163,3 +163,31 @@ export function getVisibleAdminGroups(isSuperAdmin: boolean): AdminTabGroup[] {
 export function getAdminTabMeta(tab: AdminTabId): AdminTabMeta {
   return ADMIN_TABS.find((item) => item.id === tab) ?? ADMIN_TABS[0];
 }
+
+export type AdminDataScope =
+  | "users"
+  | "analytics"
+  | "config"
+  | "seasons"
+  | "rooms"
+  | "history"
+  | "music"
+  | "media"
+  | "audit";
+
+export const ADMIN_TAB_SCOPES: Record<AdminTabId, readonly AdminDataScope[]> = {
+  users: ["users"],
+  analytics: ["analytics"],
+  config: ["config", "seasons", "music"],
+  ui: ["config"],
+  audio: ["config", "music", "media"],
+  progression: ["config", "media"],
+  content: ["config", "media"],
+  rooms: ["rooms"],
+  system: ["config", "history"],
+  audit: ["audit"],
+};
+
+export function getAdminTabScopes(tab: AdminTabId): readonly AdminDataScope[] {
+  return ADMIN_TAB_SCOPES[tab];
+}

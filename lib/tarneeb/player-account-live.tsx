@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "expo-router";
 import { AppState, Platform } from "react-native";
 
 import { getAppApi } from "@/lib/admin-client";
@@ -81,6 +82,8 @@ function isFutureIso(value: string | Date | null | undefined): boolean {
  * - يتحقق من حالة كتم الدردشة الإداري (`chatMutedUntil`).
  */
 export function PlayerAccountLiveProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isAdminRoute = pathname === "/admin";
   const { mergeRemote: mergeRemoteProgression } = useProgression();
   const [grantedRewardIds, setGrantedRewardIds] = useState<string[]>([]);
   const [inbox, setInbox] = useState<PlayerInboxItem[]>([]);
@@ -157,6 +160,11 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
 
   useEffect(() => {
     mountedRef.current = true;
+    if (isAdminRoute) {
+      return () => {
+        mountedRef.current = false;
+      };
+    }
     void refresh();
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "active") void refresh();
@@ -165,7 +173,7 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
       mountedRef.current = false;
       sub.remove();
     };
-  }, [refresh]);
+  }, [isAdminRoute, refresh]);
 
   const markRead = useCallback(async (messageId: string) => {
     setInbox((prev) =>
