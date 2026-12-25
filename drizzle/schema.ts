@@ -20,12 +20,18 @@ export const users = mysqlTable("users", {
   phoneCountryCode: varchar("phoneCountryCode", { length: 8 }),
   passwordHash: varchar("passwordHash", { length: 255 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  role: mysqlEnum("role", ["user", "moderator", "admin"]).default("user").notNull(),
   status: mysqlEnum("status", ["active", "suspended"]).default("active").notNull(),
+  /** رقم نسخة الجلسة لإبطال جميع التوكنات السابقة فور رفعه (LiveOps V4 الدفعة 4). */
+  tokenVersion: int("tokenVersion").default(1).notNull(),
   /** إخفاء من لوحة المتصدرين العامة (الدفعة 2 LiveOps): 0 = ظاهر، 1 = مخفي. */
   leaderboardHidden: int("leaderboardHidden").default(0).notNull(),
   suspendedAt: timestamp("suspendedAt"),
+  suspendedUntil: timestamp("suspendedUntil"),
   suspensionReason: text("suspensionReason"),
+  chatMutedUntil: timestamp("chatMutedUntil"),
+  chatMuteReason: varchar("chatMuteReason", { length: 300 }),
+  adminNotes: text("adminNotes"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -243,4 +249,42 @@ export const adminAuditLogs = mysqlTable("admin_audit_logs", {
 
 export type AdminAuditLog = typeof adminAuditLogs.$inferSelect;
 export type InsertAdminAuditLog = typeof adminAuditLogs.$inferInsert;
+
+/**
+ * الامتيازات والمنح المباشرة للاعبين (LiveOps V4 الدفعة 4): فتح مظاهر/ألقاب أو vip-all مع دعم الانتهاء والإلغاء.
+ */
+export const playerGrants = mysqlTable("player_grants", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: int("userId").notNull(),
+  rewardId: varchar("rewardId", { length: 48 }).notNull(),
+  reason: varchar("reason", { length: 240 }),
+  grantedBy: int("grantedBy").notNull(),
+  expiresAt: timestamp("expiresAt"),
+  revokedAt: timestamp("revokedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type PlayerGrantRow = typeof playerGrants.$inferSelect;
+export type InsertPlayerGrantRow = typeof playerGrants.$inferInsert;
+
+/**
+ * صندوق رسائل وهدايا اللاعب المباشر من لوحة الإدارة (LiveOps V4 الدفعة 4).
+ */
+export const playerInboxMessages = mysqlTable("player_inbox_messages", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  userId: int("userId").notNull(),
+  kind: mysqlEnum("kind", ["notice", "warning", "gift"]).default("notice").notNull(),
+  title: varchar("title", { length: 100 }).notNull(),
+  body: text("body").notNull(),
+  giftXp: int("giftXp").default(0).notNull(),
+  giftRewardId: varchar("giftRewardId", { length: 48 }),
+  sentBy: int("sentBy").notNull(),
+  readAt: timestamp("readAt"),
+  claimedAt: timestamp("claimedAt"),
+  expiresAt: timestamp("expiresAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type PlayerInboxMessageRow = typeof playerInboxMessages.$inferSelect;
+export type InsertPlayerInboxMessageRow = typeof playerInboxMessages.$inferInsert;
 

@@ -189,7 +189,11 @@ export interface LocalAuthDeps {
   upsertUser: typeof db.upsertUser;
   upsertPlayerProfile: typeof db.upsertPlayerProfile;
   updateUserPasswordHash: typeof db.updateUserPasswordHash;
-  createSessionToken: (openId: string, options: { name: string; expiresInMs: number }) => Promise<string>;
+  clearExpiredUserSuspension?: typeof db.clearExpiredUserSuspension;
+  createSessionToken: (
+    openId: string,
+    options: { name: string; expiresInMs: number; tokenVersion?: number },
+  ) => Promise<string>;
   authenticateRequest: (req: Request) => Promise<User>;
   /** اختياري: مصدر إعدادات اللعبة العامة لحراسة التسجيل. */
   getConfig?: () => Promise<GameAdminConfig>;
@@ -203,6 +207,7 @@ const defaultDeps: LocalAuthDeps = {
   upsertUser: db.upsertUser,
   upsertPlayerProfile: db.upsertPlayerProfile,
   updateUserPasswordHash: db.updateUserPasswordHash,
+  clearExpiredUserSuspension: db.clearExpiredUserSuspension,
   createSessionToken: (openId, options) => sdk.createSessionToken(openId, options),
   authenticateRequest: (req) => sdk.authenticateRequest(req),
   // استيراد ديناميكي لتفادي دورة استيراد ثابتة مع server/admin-db.ts
@@ -360,6 +365,7 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
       const sessionToken = await deps.createSessionToken(created.openId, {
         name: created.name || created.username || created.openId,
         expiresInMs: ONE_YEAR_MS,
+        tokenVersion: created.tokenVersion ?? 1,
       });
 
       const cookieOptions = getSessionCookieOptions(req);
@@ -394,7 +400,7 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
     }
 
     try {
-      const user = await findUserByIdentifier(deps, validated.identifier, validated.phoneDialCode);
+      let user = await findUserByIdentifier(deps, validated.identifier, validated.phoneDialCode);
       const passwordOk = user ? await verifyPassword(validated.password, user.passwordHash) : false;
 
       if (!user || !passwordOk) {
@@ -403,11 +409,33 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
       }
 
       if (user.status === "suspended") {
-        const message = user.suspensionReason?.trim()
-          ? `تم إيقاف هذا الحساب من قبل الإدارة: ${user.suspensionReason.trim()}`
-          : "تم إيقاف هذا الحساب من قبل الإدارة.";
-        res.status(403).json({ error: message });
-        return;
+        const suspendedUntil = user.suspendedUntil ? new Date(user.suspendedUntil) : null;
+        if (suspendedUntil && !Number.isNaN(suspendedUntil.getTime()) && suspendedUntil.getTime() <= Date.now()) {
+          try {
+            const clearFn = deps.clearExpiredUserSuspension ?? db.clearExpiredUserSuspension;
+            await clearFn(user.id);
+          } catch {
+            // غير حرج: سيُعاد مسحه في الطلب التالي
+          }
+          user = {
+            ...user,
+            status: "active",
+            suspendedAt: null,
+            suspendedUntil: null,
+            suspensionReason: null,
+          };
+        } else {
+          const reasonPart = user.suspensionReason?.trim()
+            ? `: ${user.suspensionReason.trim()}`
+            : ".";
+          const untilPart =
+            suspendedUntil && !Number.isNaN(suspendedUntil.getTime())
+              ? ` (ينتهي في ${suspendedUntil.toISOString().slice(0, 16).replace("T", " ")} UTC)`
+              : "";
+          const message = `تم إيقاف هذا الحساب من قبل الإدارة${reasonPart}${untilPart}`;
+          res.status(403).json({ error: message });
+          return;
+        }
       }
 
       const now = new Date();
@@ -428,6 +456,7 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
       const sessionToken = await deps.createSessionToken(user.openId, {
         name: user.name || user.username || user.openId,
         expiresInMs: ONE_YEAR_MS,
+        tokenVersion: user.tokenVersion ?? 1,
       });
 
       const cookieOptions = getSessionCookieOptions(req);

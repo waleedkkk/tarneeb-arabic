@@ -252,6 +252,7 @@ describe("JWT_SECRET validation in env and SDKServer", () => {
       openId: "u1",
       appId: "tarneeb",
       name: "Ali",
+      tv: 1,
     });
   });
 

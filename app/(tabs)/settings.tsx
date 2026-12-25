@@ -19,7 +19,8 @@ import { MUSIC_PLACEMENTS, MUSIC_TRACKS, MUSIC_VOLUME_PRESETS, normalizeMusicTra
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ChatDensity, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { CARD_BACK_KEYS, THEME_PACKS, applyThemePackOverride, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
-import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
+import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, isAvatarFrameUnlocked, isCardBackUnlocked, isThemePackUnlocked, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
+import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import type { CardBackArtOverrides, RewardUnlockOverrides } from "@/shared/game-admin-config";
 
@@ -101,6 +102,7 @@ const CHAT_DENSITIES: { value: ChatDensity; label: string }[] = [
 export default function SettingsScreen() {
   const { settings, updateSettings, state } = useGame();
   const progressionLevel = useProgression().level.level;
+  const { grantedRewardIds } = usePlayerAccountLive();
   const remoteConfig = useRemoteGameConfig();
   const insets = useSafeAreaInsets();
   const activePartner = getCustomPersona(settings.activePartnerId);
@@ -262,12 +264,13 @@ export default function SettingsScreen() {
                   const themePackOverrides = remoteConfig.config.progression.cosmeticCustomization.themePackOverrides;
                   const effectivePack = applyThemePackOverride(pack, themePackOverrides);
                   const unlockLevel = cosmeticUnlockLevel("themePack", pack.id, rewardOverrides);
+                  const unlocked = isThemePackUnlocked(pack.id, progressionLevel, rewardOverrides, grantedRewardIds);
                   return (
                     <ThemePackCard
                       key={pack.id}
                       pack={effectivePack}
                       active={settings.themePack === pack.id}
-                      lockedLevel={progressionLevel < unlockLevel ? unlockLevel : null}
+                      lockedLevel={!unlocked ? unlockLevel : null}
                       onPress={() => updateSettings({ themePack: pack.id })}
                     />
                   );
@@ -289,6 +292,7 @@ export default function SettingsScreen() {
               )}
               level={progressionLevel}
               rewardOverrides={remoteConfig.config.progression.unlockMatrix.rewardOverrides}
+              grantedRewardIds={grantedRewardIds}
               cardBackArtOverrides={remoteConfig.config.progression.cosmeticCustomization.cardBackArtOverrides}
               onSelect={(cardBackOverride) => updateSettings({ cardBackOverride })}
             />
@@ -397,6 +401,7 @@ export default function SettingsScreen() {
               selected={settings.avatarFrame}
               level={progressionLevel}
               rewardOverrides={remoteConfig.config.progression.unlockMatrix.rewardOverrides}
+              grantedRewardIds={grantedRewardIds}
               onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
             />
 
@@ -871,6 +876,7 @@ function CardBackPicker({
   themeBack,
   level,
   rewardOverrides,
+  grantedRewardIds,
   cardBackArtOverrides,
   onSelect,
 }: {
@@ -878,6 +884,7 @@ function CardBackPicker({
   themeBack: CardBackKey;
   level: number;
   rewardOverrides?: RewardUnlockOverrides;
+  grantedRewardIds?: readonly string[];
   cardBackArtOverrides?: CardBackArtOverrides;
   onSelect: (key: CardBackKey | null) => void;
 }) {
@@ -889,9 +896,10 @@ function CardBackPicker({
         </CosmeticOption>
         {CARD_BACK_KEYS.map((key) => {
           const unlockLevel = cosmeticUnlockLevel("cardBack", key, rewardOverrides);
+          const unlocked = isCardBackUnlocked(key, level, rewardOverrides, grantedRewardIds);
           const label = cardBackArtOverrides?.[key]?.label || CARD_BACK_LABELS[key];
           return (
-            <CosmeticOption key={key} label={label} active={selected === key} lockedLevel={level < unlockLevel ? unlockLevel : null} onPress={() => onSelect(key)}>
+            <CosmeticOption key={key} label={label} active={selected === key} lockedLevel={!unlocked ? unlockLevel : null} onPress={() => onSelect(key)}>
               <CardBack compact pattern={key} />
             </CosmeticOption>
           );
@@ -906,11 +914,13 @@ function AvatarFramePicker({
   selected,
   level,
   rewardOverrides,
+  grantedRewardIds,
   onSelect,
 }: {
   selected: AvatarFrameId | null;
   level: number;
   rewardOverrides?: RewardUnlockOverrides;
+  grantedRewardIds?: readonly string[];
   onSelect: (id: AvatarFrameId | null) => void;
 }) {
   return (
@@ -922,8 +932,9 @@ function AvatarFramePicker({
         {AVATAR_FRAME_IDS.map((id) => {
           const def = AVATAR_FRAMES[id];
           const unlockLevel = cosmeticUnlockLevel("avatarFrame", id, rewardOverrides);
+          const unlocked = isAvatarFrameUnlocked(id, level, rewardOverrides, grantedRewardIds);
           return (
-            <CosmeticOption key={id} label={def.label} active={selected === id} lockedLevel={level < unlockLevel ? unlockLevel : null} onPress={() => onSelect(id)}>
+            <CosmeticOption key={id} label={def.label} active={selected === id} lockedLevel={!unlocked ? unlockLevel : null} onPress={() => onSelect(id)}>
               <View style={[styles.framePreview, { borderColor: def.color, backgroundColor: def.glow, borderWidth: 3 }]} />
             </CosmeticOption>
           );

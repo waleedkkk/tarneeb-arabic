@@ -16,20 +16,27 @@ import {
 } from "../lib/tarneeb/sync-schemas";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router, staffProcedure } from "./_core/trpc";
 import {
   AdminActionError,
   adjustUserProgression,
   changeAdminUserRole,
+  claimPlayerInboxGift,
   closeActiveRoom,
   createAdminMusicTrack,
   deleteAdminMediaAsset,
   deleteAdminMusicTrack,
   deleteAdminUser,
+  exportAdminUsersCsv,
+  getActivePlayerRewardIds,
+  getAdminAnalytics,
+  getAdminDiagnosticsSummary,
   getAdminOverview,
+  getAdminPlayerDetail,
   getGameAdminConfig,
   getGameAdminConfigWithVersion,
   getManagedGameAdminConfigWithVersion,
+  grantPlayerReward,
   listActiveRooms,
   listAdminAuditLogs,
   listAdminMediaAssets,
@@ -37,18 +44,32 @@ import {
   listAdminUsers,
   listConfigHistory,
   listLeaderboardSeasons,
+  listPlayerInboxAdmin,
+  listPlayerOwnInbox,
   listPublicMusicCatalog,
+  listUserGrants,
+  markPlayerInboxRead,
   resetAdminUserPassword,
+  revokeAdminUserSessions,
+  revokePlayerGrant,
   rollbackGameAdminConfig,
+  runBulkUserAction,
+  sendPlayerInboxMessage,
+  setAdminUserChatMuted,
   setAdminUserSuspended,
   setUserLeaderboardHidden,
   startNewLeaderboardSeason,
   updateAdminMusicTrack,
+  updateAdminUserNotes,
+  updateAdminUserProfile,
   updateGameAdminConfig,
 } from "./admin-db";
 import * as db from "./db";
+import { GRANTABLE_REWARD_IDS } from "../shared/admin-rbac";
 import { gameAdminConfigSchema, isSafeHttpsUrl } from "../shared/game-admin-config";
 import { z } from "zod";
+
+const GrantableRewardIdSchema = z.enum(GRANTABLE_REWARD_IDS);
 
 export const MAX_PARTNER_GENOME_BYTES = 4096;
 export const MAX_EVOLVED_PERSONAS_BYTES = 16_384;
@@ -84,13 +105,15 @@ function mapAdminError(error: unknown): never {
     const code =
       error.code === "NOT_FOUND"
         ? "NOT_FOUND"
-        : error.code === "DATABASE_UNAVAILABLE"
-          ? "INTERNAL_SERVER_ERROR"
-          : error.code === "INVALID_PASSWORD"
-            ? "BAD_REQUEST"
-            : error.code === "INVALID_INPUT"
+        : error.code === "FORBIDDEN"
+          ? "FORBIDDEN"
+          : error.code === "DATABASE_UNAVAILABLE"
+            ? "INTERNAL_SERVER_ERROR"
+            : error.code === "INVALID_PASSWORD"
               ? "BAD_REQUEST"
-              : "CONFLICT";
+              : error.code === "INVALID_INPUT"
+                ? "BAD_REQUEST"
+                : "CONFLICT";
     throw new TRPCError({ code, message: error.message });
   }
   throw error;
@@ -115,7 +138,10 @@ export const appRouter = router({
         role: user.role,
         status: user.status,
         suspendedAt: user.suspendedAt ?? null,
+        suspendedUntil: user.suspendedUntil ?? null,
         suspensionReason: user.suspensionReason ?? null,
+        chatMutedUntil: user.chatMutedUntil ?? null,
+        chatMuteReason: user.chatMuteReason ?? null,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
         lastSignedIn: user.lastSignedIn,
@@ -411,22 +437,48 @@ export const appRouter = router({
           throw error;
         }
       }),
+    getMyGrants: protectedProcedure.query(async ({ ctx }) => {
+      const rewardIds = await getActivePlayerRewardIds(ctx.user.id);
+      return { rewardIds };
+    }),
+    listMyInbox: protectedProcedure.query(async ({ ctx }) => {
+      const items = await listPlayerOwnInbox(ctx.user.id);
+      return { items };
+    }),
+    markInboxRead: protectedProcedure
+      .input(z.object({ messageId: z.string().trim().min(1).max(36) }).strict())
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await markPlayerInboxRead(ctx.user.id, input.messageId);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    claimInboxGift: protectedProcedure
+      .input(z.object({ messageId: z.string().trim().min(1).max(36) }).strict())
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await claimPlayerInboxGift(ctx.user.id, input.messageId);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
   }),
 
   admin: router({
-    overview: adminProcedure.query(async () => {
+    overview: staffProcedure.query(async () => {
       try {
         return await getAdminOverview();
       } catch (error) {
         mapAdminError(error);
       }
     }),
-    listUsers: adminProcedure
+    listUsers: staffProcedure
       .input(
         z.object({
           search: z.string().max(120).optional(),
           status: z.enum(["all", "active", "suspended"]).optional(),
-          role: z.enum(["all", "admin", "user"]).optional(),
+          role: z.enum(["all", "admin", "moderator", "user"]).optional(),
           cursor: z.number().int().positive().optional(),
           limit: z.number().int().min(1).max(50).default(25),
         }),
@@ -438,11 +490,20 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
+    getPlayerDetail: staffProcedure
+      .input(z.object({ userId: z.number().int().positive() }).strict())
+      .query(async ({ input }) => {
+        try {
+          return await getAdminPlayerDetail(input.userId);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
     changeUserRole: adminProcedure
       .input(
         z.object({
           userId: z.number().int().positive(),
-          role: z.enum(["user", "admin"]),
+          role: z.enum(["user", "moderator", "admin"]),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -452,17 +513,94 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    setUserSuspended: adminProcedure
+    updateUserProfile: adminProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive(),
+            name: z.string().trim().min(1).max(30).optional(),
+            email: z.string().trim().max(254).nullable().optional(),
+            phone: z.string().trim().max(32).nullable().optional(),
+            phoneCountryCode: z.string().trim().max(8).nullable().optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await updateAdminUserProfile(ctx.user.id, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    updateUserAdminNotes: staffProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive(),
+            notes: z.string().max(4000),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await updateAdminUserNotes(ctx.user.id, input.userId, input.notes);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    setUserSuspended: staffProcedure
       .input(
         z.object({
           userId: z.number().int().positive(),
           suspended: z.boolean(),
           reason: z.string().max(300).optional(),
+          durationHours: z.number().int().min(1).max(8760).nullable().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
         try {
-          return await setAdminUserSuspended(ctx.user.id, input.userId, input.suspended, input.reason);
+          return await setAdminUserSuspended(ctx.user.id, input.userId, input.suspended, input.reason, {
+            durationHours: input.durationHours,
+            actorRole: ctx.user.role,
+          });
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    setUserChatMuted: staffProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive(),
+            muted: z.boolean(),
+            reason: z.string().max(300).optional(),
+            durationHours: z.number().int().min(1).max(8760).nullable().optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await setAdminUserChatMuted(ctx.user.id, input.userId, input.muted, {
+            durationHours: input.durationHours,
+            reason: input.reason,
+            actorRole: ctx.user.role,
+          });
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    revokeUserSessions: staffProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive(),
+            reason: z.string().trim().min(1).max(300),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await revokeAdminUserSessions(ctx.user.id, input.userId, input.reason, ctx.user.role);
         } catch (error) {
           mapAdminError(error);
         }
@@ -494,7 +632,141 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    getGameConfig: adminProcedure.query(async () => {
+    listUserGrants: staffProcedure
+      .input(z.object({ userId: z.number().int().positive() }).strict())
+      .query(async ({ input }) => {
+        try {
+          return await listUserGrants(input.userId);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    grantPlayerReward: adminProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive(),
+            rewardId: GrantableRewardIdSchema,
+            reason: z.string().max(240).optional(),
+            expiresAt: z.string().max(64).nullable().optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await grantPlayerReward(ctx.user.id, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    revokePlayerGrant: adminProcedure
+      .input(
+        z
+          .object({
+            grantId: z.string().trim().min(1).max(36),
+            reason: z.string().max(240).optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await revokePlayerGrant(ctx.user.id, input.grantId, input.reason);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    listPlayerInboxAdmin: staffProcedure
+      .input(z.object({ userId: z.number().int().positive() }).strict())
+      .query(async ({ input }) => {
+        try {
+          return await listPlayerInboxAdmin(input.userId);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    sendPlayerInboxMessage: staffProcedure
+      .input(
+        z
+          .object({
+            userId: z.number().int().positive(),
+            kind: z.enum(["notice", "warning", "gift"]),
+            title: z.string().trim().min(1).max(100),
+            body: z.string().trim().min(1).max(2000),
+            giftXp: z.number().int().min(0).max(100_000).optional(),
+            giftRewardId: GrantableRewardIdSchema.nullable().optional(),
+            expiresAt: z.string().max(64).nullable().optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await sendPlayerInboxMessage(ctx.user.id, ctx.user.role, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    bulkUserAction: adminProcedure
+      .input(
+        z
+          .object({
+            userIds: z.array(z.number().int().positive()).min(1).max(50),
+            action: z.enum([
+              "suspend",
+              "unsuspend",
+              "mute_chat",
+              "unmute_chat",
+              "hide_leaderboard",
+              "show_leaderboard",
+              "revoke_sessions",
+              "send_notice",
+            ]),
+            reason: z.string().max(300).optional(),
+            durationHours: z.number().int().min(1).max(8760).nullable().optional(),
+            title: z.string().trim().max(100).optional(),
+            body: z.string().trim().max(2000).optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await runBulkUserAction(ctx.user.id, ctx.user.role, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    exportUsersCsv: adminProcedure
+      .input(
+        z
+          .object({
+            search: z.string().max(120).optional(),
+            status: z.enum(["all", "active", "suspended"]).optional(),
+            role: z.enum(["all", "admin", "moderator", "user"]).optional(),
+          })
+          .strict()
+          .optional(),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await exportAdminUsersCsv(input ?? {});
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    getAnalytics: staffProcedure.query(async () => {
+      try {
+        return await getAdminAnalytics();
+      } catch (error) {
+        mapAdminError(error);
+      }
+    }),
+    getDiagnosticsSummary: staffProcedure.query(async () => {
+      try {
+        return await getAdminDiagnosticsSummary();
+      } catch (error) {
+        mapAdminError(error);
+      }
+    }),
+    getGameConfig: staffProcedure.query(async () => {
       try {
         const { config, version, updatedAt } = await getManagedGameAdminConfigWithVersion();
         return { ...config, version, updatedAt };
@@ -511,7 +783,7 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    listConfigHistory: adminProcedure
+    listConfigHistory: staffProcedure
       .input(
         z
           .object({
@@ -542,7 +814,7 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    listAuditLogs: adminProcedure
+    listAuditLogs: staffProcedure
       .input(
         z.object({
           limit: z.number().int().min(1).max(100).default(40),
@@ -555,7 +827,7 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    setUserLeaderboardHidden: adminProcedure
+    setUserLeaderboardHidden: staffProcedure
       .input(
         z
           .object({
@@ -598,7 +870,7 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    listLeaderboardSeasons: adminProcedure
+    listLeaderboardSeasons: staffProcedure
       .input(
         z
           .object({
@@ -628,10 +900,10 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    listActiveRooms: adminProcedure.query(() => {
+    listActiveRooms: staffProcedure.query(() => {
       return listActiveRooms();
     }),
-    closeActiveRoom: adminProcedure
+    closeActiveRoom: staffProcedure
       .input(
         z
           .object({
@@ -648,7 +920,7 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    listMusicTracks: adminProcedure.query(async () => {
+    listMusicTracks: staffProcedure.query(async () => {
       try {
         return await listAdminMusicTracks();
       } catch (error) {
@@ -736,7 +1008,7 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    listMediaAssets: adminProcedure
+    listMediaAssets: staffProcedure
       .input(
         z
           .object({

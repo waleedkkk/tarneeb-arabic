@@ -29,7 +29,9 @@ import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { loadCampaignState } from "@/lib/tarneeb/campaign/storage";
 import { applyStoredGenomesToRegistry } from "@/lib/tarneeb/persona-evolution";
 import { isAvatarFrameUnlocked } from "@/lib/tarneeb/progression/cosmetics";
+import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { loadProgression } from "@/lib/tarneeb/progression/storage";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
@@ -132,8 +134,10 @@ function toStoredUser(apiUser: Api.ApiAuthUser): User {
     phone: apiUser.phone ?? null,
     phoneCountryCode: apiUser.phoneCountryCode ?? null,
     loginMethod: apiUser.loginMethod,
-    role: apiUser.role === "admin" ? "admin" : "user",
+    role: apiUser.role === "admin" ? "admin" : apiUser.role === "moderator" ? "moderator" : "user",
     status: apiUser.status === "suspended" ? "suspended" : "active",
+    chatMutedUntil: apiUser.chatMutedUntil ?? null,
+    chatMuteReason: apiUser.chatMuteReason ?? null,
     lastSignedIn: new Date(apiUser.lastSignedIn),
   };
 }
@@ -143,8 +147,14 @@ export function useAccountController(): AccountController {
   const { mergeRemote: mergeRemoteProgression } = useProgression();
   const { mergeRemote: mergeRemoteCampaign } = useCampaign();
   const { mergeRemote: mergeRemotePuzzles } = usePuzzles();
+  const remoteConfig = useRemoteGameConfig();
+  const { grantedRewardIds } = usePlayerAccountLive();
   const avatarFrameRef = useRef(settings.avatarFrame);
   avatarFrameRef.current = settings.avatarFrame;
+  const rewardOverridesRef = useRef(remoteConfig.config.progression.unlockMatrix.rewardOverrides);
+  rewardOverridesRef.current = remoteConfig.config.progression.unlockMatrix.rewardOverrides;
+  const grantedRewardIdsRef = useRef(grantedRewardIds);
+  grantedRewardIdsRef.current = grantedRewardIds;
   const [snapshot, setSnapshot] = useState<AccountSnapshot>(EMPTY_SNAPSHOT);
   const [loadState, setLoadState] = useState<AccountLoadState>("loading");
   const [syncState, setSyncState] = useState<AccountSyncState>("idle");
@@ -263,7 +273,14 @@ export function useAccountController(): AccountController {
       if (progressPull.pulled && progressPull.state) {
         const mergedFrame = progressPull.state.avatarFrame;
         const mergedLevel = levelFromXp(progressPull.state.totalXp).level;
-        const allowed = mergedFrame === null || isAvatarFrameUnlocked(mergedFrame, mergedLevel);
+        const allowed =
+          mergedFrame === null ||
+          isAvatarFrameUnlocked(
+            mergedFrame,
+            mergedLevel,
+            rewardOverridesRef.current,
+            grantedRewardIdsRef.current,
+          );
         if (allowed && mergedFrame !== avatarFrameRef.current) {
           updateSettings({ avatarFrame: mergedFrame });
         }

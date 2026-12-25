@@ -11,8 +11,10 @@ export type User = {
   phone?: string | null;
   phoneCountryCode?: string | null;
   loginMethod: string | null;
-  role?: "user" | "admin";
+  role?: "user" | "moderator" | "admin";
   status?: "active" | "suspended";
+  chatMutedUntil?: string | null;
+  chatMuteReason?: string | null;
   lastSignedIn: Date;
 };
 

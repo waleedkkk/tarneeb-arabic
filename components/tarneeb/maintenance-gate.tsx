@@ -8,6 +8,7 @@ import { getUserInfo } from "@/lib/_core/auth";
 import { rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import { isStaffRole } from "@/shared/admin-rbac";
 import { isScheduledWindowActive } from "@/shared/game-admin-config";
 
 /**
@@ -27,7 +28,7 @@ function AdminMaintenanceAuthModal({
 
   const handleSuccess = async () => {
     const user = await getUserInfo().catch(() => null);
-    onResult(user?.role === "admin");
+    onResult(isStaffRole(user?.role));
   };
 
   return (
@@ -57,7 +58,7 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
 
   const recheckAdmin = useCallback(async () => {
     const user = await getUserInfo().catch(() => null);
-    setIsAdmin(user?.role === "admin");
+    setIsAdmin(isStaffRole(user?.role));
   }, []);
 
   const maintenanceActive = isScheduledWindowActive(
@@ -71,7 +72,7 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
     void getUserInfo()
       .catch(() => null)
       .then((user) => {
-        if (active) setIsAdmin(user?.role === "admin");
+        if (active) setIsAdmin(isStaffRole(user?.role));
       });
     return () => {
       active = false;
