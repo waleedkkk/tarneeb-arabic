@@ -25,7 +25,7 @@ import {
   type AccountPendingAction,
   type AccountSyncState,
 } from "@/hooks/useAccountController";
-import { getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
+import { applyTitleRewardOverrides, getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
@@ -62,10 +62,20 @@ export default function AccountScreen() {
   const career = useMemo(() => summarizeCareer(snapshot.records), [snapshot.records]);
   const progressionLevel = useProgression().level.level;
   const campaignCompleted = useCampaign().isCompleted;
-  const registrationEnabled = useRemoteGameConfig().config.features.registrationEnabled;
+  const remoteConfig = useRemoteGameConfig();
+  const registrationEnabled = remoteConfig.config.features.registrationEnabled;
+  const rewardOverrides = remoteConfig.config.progression.unlockMatrix.rewardOverrides;
   const titles = useMemo(
-    () => withCampaignTitle(getUnlockedTitles(career, progressionLevel), campaignCompleted),
-    [career, progressionLevel, campaignCompleted],
+    () =>
+      withCampaignTitle(
+        applyTitleRewardOverrides(
+          getUnlockedTitles(career, progressionLevel),
+          progressionLevel,
+          rewardOverrides,
+        ),
+        campaignCompleted,
+      ),
+    [career, progressionLevel, rewardOverrides, campaignCompleted],
   );
   const displayTitle = resolveDisplayTitle(titles, snapshot.profile?.titleKey ?? null);
   const badges = useMemo(

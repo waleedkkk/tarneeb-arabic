@@ -18,6 +18,8 @@ import {
   users,
 } from "../drizzle/schema";
 import {
+  CARD_BACK_IDS,
+  CORE_PERSONA_IDS,
   DEFAULT_GAME_ADMIN_CONFIG,
   DEFAULT_PUBLIC_MUSIC_CATALOG,
   SFX_CUE_IDS,
@@ -1659,6 +1661,26 @@ export async function deleteAdminMediaAsset(actorUserId: number, assetId: string
     if (cfg.ui.bootSplash.customLogoUrl === mediaUrl) {
       cfg.ui.bootSplash.customLogoUrl = null;
       dirty = true;
+    }
+    for (const key of CARD_BACK_IDS) {
+      const ov = cfg.progression.cosmeticCustomization.cardBackArtOverrides[key];
+      if (ov && ov.customImageUrl === mediaUrl) {
+        cfg.progression.cosmeticCustomization.cardBackArtOverrides[key] = {
+          ...ov,
+          customImageUrl: null,
+        };
+        dirty = true;
+      }
+    }
+    for (const id of CORE_PERSONA_IDS) {
+      const ov = cfg.content.personas.overrides[id];
+      if (ov && ov.customAvatarUrl === mediaUrl) {
+        cfg.content.personas.overrides[id] = {
+          ...ov,
+          customAvatarUrl: null,
+        };
+        dirty = true;
+      }
     }
     if (dirty) {
       configPatched = true;

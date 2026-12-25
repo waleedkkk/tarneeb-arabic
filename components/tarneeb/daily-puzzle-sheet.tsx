@@ -2,7 +2,6 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { rankLabel, suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { PUZZLE_BANK } from "@/lib/tarneeb/puzzles/bank";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
-import { ARCHIVE_PUZZLE_XP, DAILY_PUZZLE_XP_FIRST_TRY } from "@/lib/tarneeb/puzzles/state";
 import type { PuzzleKind, PuzzleOption, PuzzleSubmissionResult, TarneebPuzzle } from "@/lib/tarneeb/puzzles/types";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
@@ -29,7 +28,7 @@ function isRedSuit(suit: Suit): boolean {
 }
 
 export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
-  const { dailyPuzzle, summary, isSolved, submitAnswer } = usePuzzles();
+  const { dailyPuzzle, xpRewards, summary, isSolved, submitAnswer } = usePuzzles();
   const [tab, setTab] = useState<"daily" | "archive">("daily");
   const [activePuzzle, setActivePuzzle] = useState<TarneebPuzzle>(dailyPuzzle);
   const [isDailyMode, setIsDailyMode] = useState(true);
@@ -122,7 +121,7 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
             </View>
             <View style={[styles.summaryPill, summary.dailySolved && styles.summaryPillDone]}>
               <Text style={styles.summaryValue}>
-                {summary.dailySolved ? "تم ✓" : `+${DAILY_PUZZLE_XP_FIRST_TRY} XP`}
+                {summary.dailySolved ? "تم ✓" : `+${xpRewards.dailyFirstTry} XP`}
               </Text>
               <Text style={styles.summaryLabel}>مكافأة اليوم</Text>
             </View>
@@ -179,7 +178,7 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
                       </View>
                     </View>
                     <Text style={[styles.archiveStatus, solved && styles.archiveStatusDone]}>
-                      {solved ? "محلول ✓" : `+${isToday ? DAILY_PUZZLE_XP_FIRST_TRY : ARCHIVE_PUZZLE_XP} XP`}
+                      {solved ? "محلول ✓" : `+${isToday ? xpRewards.dailyFirstTry : xpRewards.archive} XP`}
                     </Text>
                   </Pressable>
                 );

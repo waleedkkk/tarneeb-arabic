@@ -454,19 +454,29 @@ export const PUZZLE_BANK: readonly TarneebPuzzle[] = [
   },
 ] as const;
 
+import type { PuzzlesAdminConfig } from "../../../shared/game-admin-config";
+
 export function getPuzzleById(id: string): TarneebPuzzle | undefined {
   return PUZZLE_BANK.find((puzzle) => puzzle.id === id);
 }
 
 /**
  * يختار لغز اليوم بشكل حتمي من مفتاح اليوم المحلي `YYYY-MM-DD`.
- * يدور عبر البنك كاملًا دون تكرار لـ 21 يومًا متتاليًا.
+ * يدعم التثبيت والتعطيل الإداري مع fallback آمن إلى البنك الكامل إن عُطّلت كل الألغاز.
  */
-export function getDailyPuzzle(dateKey: string): TarneebPuzzle {
+export function getDailyPuzzle(dateKey: string, config?: PuzzlesAdminConfig): TarneebPuzzle {
+  if (config?.featuredPuzzleId) {
+    const featured = getPuzzleById(config.featuredPuzzleId);
+    if (featured) return featured;
+  }
+  const disabledSet = config?.disabledPuzzleIds?.length ? new Set(config.disabledPuzzleIds) : null;
+  const activePool = disabledSet ? PUZZLE_BANK.filter((p) => !disabledSet.has(p.id)) : PUZZLE_BANK;
+  const pool = activePool.length > 0 ? activePool : PUZZLE_BANK;
+
   const parts = dateKey.split("-").map(Number);
   const utcDayNumber = parts.length === 3 && parts.every(Number.isFinite)
     ? Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86_400_000)
     : 0;
-  const idx = ((utcDayNumber % PUZZLE_BANK.length) + PUZZLE_BANK.length) % PUZZLE_BANK.length;
-  return PUZZLE_BANK[idx];
+  const idx = ((utcDayNumber % pool.length) + pool.length) % pool.length;
+  return pool[idx];
 }

@@ -33,7 +33,7 @@ import { useProgression } from "./progression/progression-context";
 import { usePuzzles } from "./puzzles/puzzle-context";
 import { useCampaign } from "./campaign/campaign-context";
 import { useRemoteGameConfig } from "./remote-config";
-import { getCampaignStage, type CampaignStageId } from "./campaign/stages";
+import { getEffectiveCampaignStage, type CampaignStageId } from "./campaign/stages";
 import type { CampaignMatchOutcome } from "./campaign/state";
 import { setChatDensity } from "./chat";
 
@@ -192,8 +192,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [quickTrainingState, setQuickTrainingState] = useState<QuickTrainingState | null>(null);
   const [evolutionRevision, setEvolutionRevision] = useState(0);
   const activeCampaignStage = useMemo(
-    () => (activeCampaignStageId ? getCampaignStage(activeCampaignStageId) : null),
-    [activeCampaignStageId],
+    () => (activeCampaignStageId ? getEffectiveCampaignStage(activeCampaignStageId, remoteConfig.config.content.campaign) : null),
+    [activeCampaignStageId, remoteConfig.config.content.campaign],
   );
   const effectiveAiLevel = activeCampaignStage?.aiLevel ?? settings.aiLevel;
   const effectiveAiStyle = activeCampaignStage?.aiStyle ?? settings.aiStyle;
@@ -983,7 +983,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       },
       startCampaignMatch: (stageId) => {
         if (!hydrated) return;
-        const stage = getCampaignStage(stageId);
+        const stage = getEffectiveCampaignStage(stageId, remoteConfig.config.content.campaign);
         networkPersistenceRef.current = true;
         setActiveCampaignStageId(stage.id);
         setLastCampaignOutcome(null);
@@ -1073,7 +1073,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
        },
 
     }),
-    [activeCampaignStage, activeCampaignStageId, clearContractTimer, evolutionRevision, feedback, hydrated, lastCampaignOutcome, pendingTrump, quickTrainingState, resetLocalData, settings, sounds, startQuickTrainPartner, state],
+    [activeCampaignStage, activeCampaignStageId, clearContractTimer, evolutionRevision, feedback, hydrated, lastCampaignOutcome, pendingTrump, quickTrainingState, remoteConfig.config.content.campaign, resetLocalData, settings, sounds, startQuickTrainPartner, state],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;

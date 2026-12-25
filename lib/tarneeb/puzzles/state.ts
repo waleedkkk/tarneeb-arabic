@@ -1,3 +1,4 @@
+import type { PuzzlesAdminConfig } from "../../../shared/game-admin-config";
 import { daysBetween } from "../progression/streak";
 import { getDailyPuzzle, getPuzzleById, PUZZLE_BANK } from "./bank";
 import type { PuzzleState, PuzzleSubmissionInput, PuzzleSubmissionResult } from "./types";
@@ -37,6 +38,7 @@ export function isPuzzleSolved(state: PuzzleState, puzzleId: string): boolean {
 export function submitPuzzleAnswer(
   state: PuzzleState,
   input: PuzzleSubmissionInput,
+  config?: PuzzlesAdminConfig,
 ): PuzzleSubmissionResult {
   const puzzle = getPuzzleById(input.puzzleId);
   if (!puzzle) {
@@ -50,7 +52,10 @@ export function submitPuzzleAnswer(
     };
   }
 
-  const dailyPuzzle = getDailyPuzzle(input.dayKey);
+  const dailyXpFirstTry = config?.dailyXpFirstTry ?? DAILY_PUZZLE_XP_FIRST_TRY;
+  const dailyXpRetry = config?.dailyXpRetry ?? DAILY_PUZZLE_XP_RETRY;
+  const archiveXp = config?.archiveXp ?? ARCHIVE_PUZZLE_XP;
+  const dailyPuzzle = getDailyPuzzle(input.dayKey, config);
   const isTodayDaily = input.isDailyMode && puzzle.id === dailyPuzzle.id;
   const wrongToday = state.dailyAttemptDay === input.dayKey ? state.dailyWrongAttempts : 0;
   const correct = input.optionId === puzzle.correctOptionId;
@@ -93,7 +98,7 @@ export function submitPuzzleAnswer(
 
   if (isTodayDaily && !alreadyRewardedToday) {
     firstTryDaily = wrongToday === 0;
-    xpAwarded = firstTryDaily ? DAILY_PUZZLE_XP_FIRST_TRY : DAILY_PUZZLE_XP_RETRY;
+    xpAwarded = firstTryDaily ? dailyXpFirstTry : dailyXpRetry;
     dailyRewardedDays = [...state.dailyRewardedDays, input.dayKey].slice(-MAX_REWARDED_DAYS);
 
     if (lastSolvedDay === null) {
@@ -114,7 +119,7 @@ export function submitPuzzleAnswer(
     }
     bestStreak = Math.max(bestStreak, streak);
   } else if (!alreadySolvedBefore) {
-    xpAwarded = ARCHIVE_PUZZLE_XP;
+    xpAwarded = archiveXp;
   }
 
   const solvedIds = alreadySolvedBefore ? state.solvedIds : [...state.solvedIds, puzzle.id];

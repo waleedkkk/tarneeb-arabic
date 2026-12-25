@@ -1,6 +1,9 @@
 import { Image, Pressable, StyleSheet, Text, type Insets, View } from "react-native";
+import { getApiBaseUrl } from "@/constants/oauth";
 import { getCardBackArtAsset, getCourtEmblemAsset } from "@/lib/tarneeb/card-art";
 import { cardLabel, rankLabel, suitSymbol } from "@/lib/tarneeb/engine";
+import { resolveMediaAssetUri } from "@/lib/tarneeb/music";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { getCardEmblemStyle, getCardPipStyle, THEME_PACKS, type CardFacePalette, type CardSymbolSize } from "@/lib/tarneeb/themes";
 import { getOpponentDeckMetrics, getOpponentTopFanMetrics } from "@/lib/tarneeb/opponent-card-fan-layout";
@@ -156,8 +159,11 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
 });
 
 export const CardBack = memo(function CardBack({ compact = false, horizontal = false, pattern = "emerald", size = "seat" }: { compact?: boolean; horizontal?: boolean; pattern?: CardBackPattern; size?: "seat" | "card" }) {
+  const remoteConfig = useRemoteGameConfig();
+  const customUrl = remoteConfig.config.progression.cosmeticCustomization.cardBackArtOverrides[pattern]?.customImageUrl ?? null;
+  const customUri = customUrl ? resolveMediaAssetUri(customUrl, getApiBaseUrl()) : null;
   const theme = CARD_BACK_THEMES[pattern] ?? CARD_BACK_THEMES.emerald;
-  const backArt = getCardBackArtAsset(pattern);
+  const backArt = customUri ? { uri: customUri } : getCardBackArtAsset(pattern);
   return (
     <View style={[
       styles.back,

@@ -18,9 +18,10 @@ import { saveStoredSettings } from "@/lib/tarneeb/storage";
 import { MUSIC_PLACEMENTS, MUSIC_TRACKS, MUSIC_VOLUME_PRESETS, normalizeMusicTrack } from "@/lib/tarneeb/music";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ChatDensity, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
-import { CARD_BACK_KEYS, THEME_PACKS, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
+import { CARD_BACK_KEYS, THEME_PACKS, applyThemePackOverride, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
 import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import type { CardBackArtOverrides, RewardUnlockOverrides } from "@/shared/game-admin-config";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
 const SWITCH_THUMB_COLOR = APP_COLORS.cream;
@@ -257,11 +258,14 @@ export default function SettingsScreen() {
             <Section title="الثيم">
               <View style={styles.themePackGrid}>
                 {Object.values(THEME_PACKS).map((pack) => {
-                  const unlockLevel = cosmeticUnlockLevel("themePack", pack.id);
+                  const rewardOverrides = remoteConfig.config.progression.unlockMatrix.rewardOverrides;
+                  const themePackOverrides = remoteConfig.config.progression.cosmeticCustomization.themePackOverrides;
+                  const effectivePack = applyThemePackOverride(pack, themePackOverrides);
+                  const unlockLevel = cosmeticUnlockLevel("themePack", pack.id, rewardOverrides);
                   return (
                     <ThemePackCard
                       key={pack.id}
-                      pack={pack}
+                      pack={effectivePack}
                       active={settings.themePack === pack.id}
                       lockedLevel={progressionLevel < unlockLevel ? unlockLevel : null}
                       onPress={() => updateSettings({ themePack: pack.id })}
@@ -276,8 +280,16 @@ export default function SettingsScreen() {
 
             <CardBackPicker
               selected={settings.cardBackOverride}
-              themeBack={effectiveCardBack(getThemePack(settings.themePack), null)}
+              themeBack={effectiveCardBack(
+                getThemePack(
+                  settings.themePack,
+                  remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
+                ),
+                null,
+              )}
               level={progressionLevel}
+              rewardOverrides={remoteConfig.config.progression.unlockMatrix.rewardOverrides}
+              cardBackArtOverrides={remoteConfig.config.progression.cosmeticCustomization.cardBackArtOverrides}
               onSelect={(cardBackOverride) => updateSettings({ cardBackOverride })}
             />
 
@@ -384,6 +396,7 @@ export default function SettingsScreen() {
             <AvatarFramePicker
               selected={settings.avatarFrame}
               level={progressionLevel}
+              rewardOverrides={remoteConfig.config.progression.unlockMatrix.rewardOverrides}
               onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
             />
 
@@ -853,7 +866,21 @@ function CosmeticOption({ label, active, lockedLevel, onPress, children }: { lab
   );
 }
 
-function CardBackPicker({ selected, themeBack, level, onSelect }: { selected: CardBackKey | null; themeBack: CardBackKey; level: number; onSelect: (key: CardBackKey | null) => void }) {
+function CardBackPicker({
+  selected,
+  themeBack,
+  level,
+  rewardOverrides,
+  cardBackArtOverrides,
+  onSelect,
+}: {
+  selected: CardBackKey | null;
+  themeBack: CardBackKey;
+  level: number;
+  rewardOverrides?: RewardUnlockOverrides;
+  cardBackArtOverrides?: CardBackArtOverrides;
+  onSelect: (key: CardBackKey | null) => void;
+}) {
   return (
     <Section title="ظهر الورق">
       <View style={styles.cosmeticGrid}>
@@ -861,9 +888,10 @@ function CardBackPicker({ selected, themeBack, level, onSelect }: { selected: Ca
           <CardBack compact pattern={themeBack} />
         </CosmeticOption>
         {CARD_BACK_KEYS.map((key) => {
-          const unlockLevel = cosmeticUnlockLevel("cardBack", key);
+          const unlockLevel = cosmeticUnlockLevel("cardBack", key, rewardOverrides);
+          const label = cardBackArtOverrides?.[key]?.label || CARD_BACK_LABELS[key];
           return (
-            <CosmeticOption key={key} label={CARD_BACK_LABELS[key]} active={selected === key} lockedLevel={level < unlockLevel ? unlockLevel : null} onPress={() => onSelect(key)}>
+            <CosmeticOption key={key} label={label} active={selected === key} lockedLevel={level < unlockLevel ? unlockLevel : null} onPress={() => onSelect(key)}>
               <CardBack compact pattern={key} />
             </CosmeticOption>
           );
@@ -874,7 +902,17 @@ function CardBackPicker({ selected, themeBack, level, onSelect }: { selected: Ca
   );
 }
 
-function AvatarFramePicker({ selected, level, onSelect }: { selected: AvatarFrameId | null; level: number; onSelect: (id: AvatarFrameId | null) => void }) {
+function AvatarFramePicker({
+  selected,
+  level,
+  rewardOverrides,
+  onSelect,
+}: {
+  selected: AvatarFrameId | null;
+  level: number;
+  rewardOverrides?: RewardUnlockOverrides;
+  onSelect: (id: AvatarFrameId | null) => void;
+}) {
   return (
     <Section title="إطار الصورة">
       <View style={styles.cosmeticGrid}>
@@ -883,7 +921,7 @@ function AvatarFramePicker({ selected, level, onSelect }: { selected: AvatarFram
         </CosmeticOption>
         {AVATAR_FRAME_IDS.map((id) => {
           const def = AVATAR_FRAMES[id];
-          const unlockLevel = cosmeticUnlockLevel("avatarFrame", id);
+          const unlockLevel = cosmeticUnlockLevel("avatarFrame", id, rewardOverrides);
           return (
             <CosmeticOption key={id} label={def.label} active={selected === id} lockedLevel={level < unlockLevel ? unlockLevel : null} onPress={() => onSelect(id)}>
               <View style={[styles.framePreview, { borderColor: def.color, backgroundColor: def.glow, borderWidth: 3 }]} />

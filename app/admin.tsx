@@ -26,6 +26,8 @@ import {
   AudioMediaTab,
   type AdminMediaAssetItem,
 } from "@/components/admin/tabs/AudioMediaTab";
+import { ProgressionCosmeticsTab } from "@/components/admin/tabs/ProgressionCosmeticsTab";
+import { ContentPersonasTab } from "@/components/admin/tabs/ContentPersonasTab";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getAppApi } from "@/lib/admin-client";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
@@ -52,7 +54,7 @@ type ActiveRoomsData = Awaited<ReturnType<typeof api.admin.listActiveRooms.query
 type ActiveRoomItem = ActiveRoomsData["rooms"][number];
 type AdminUser = UserPage["items"][number];
 type AdminScreenState = "loading" | "ready" | "denied" | "error";
-type AdminTab = "users" | "config" | "ui" | "audio" | "rooms" | "system" | "audit";
+type AdminTab = "users" | "config" | "ui" | "audio" | "progression" | "content" | "rooms" | "system" | "audit";
 type StatusFilter = "all" | "active" | "suspended";
 type RoleFilter = "all" | "admin" | "user";
 
@@ -670,6 +672,8 @@ export default function AdminDashboardScreen() {
           <TabPill label="إعدادات اللعبة" active={activeTab === "config"} onPress={() => setActiveTab("config")} />
           <TabPill label="الواجهات والهوية" active={activeTab === "ui"} onPress={() => setActiveTab("ui")} />
           <TabPill label="الصوت والوسائط" active={activeTab === "audio"} onPress={() => setActiveTab("audio")} />
+          <TabPill label="التقدّم والمظاهر" active={activeTab === "progression"} onPress={() => setActiveTab("progression")} />
+          <TabPill label="المحتوى والشخصيات" active={activeTab === "content"} onPress={() => setActiveTab("content")} />
           <TabPill label="الغرف المباشرة" active={activeTab === "rooms"} onPress={() => setActiveTab("rooms")} />
           <TabPill label="الإصدار والسجل" active={activeTab === "system"} onPress={() => setActiveTab("system")} />
           <TabPill label="سجل التدقيق" active={activeTab === "audit"} onPress={() => setActiveTab("audit")} />
@@ -1765,6 +1769,30 @@ export default function AdminDashboardScreen() {
               setNotice(null);
               setError(message);
             }}
+          />
+        ) : null}
+
+        {activeTab === "progression" ? (
+          <ProgressionCosmeticsTab
+            progression={config.progression}
+            mediaAssets={mediaAssets}
+            busy={busy}
+            onChangeProgression={(updater) =>
+              setConfig((current) => ({ ...current, progression: updater(current.progression) }))
+            }
+            onSave={() => void saveConfig()}
+          />
+        ) : null}
+
+        {activeTab === "content" ? (
+          <ContentPersonasTab
+            content={config.content}
+            mediaAssets={mediaAssets}
+            busy={busy}
+            onChangeContent={(updater) =>
+              setConfig((current) => ({ ...current, content: updater(current.content) }))
+            }
+            onSave={() => void saveConfig()}
           />
         ) : null}
 

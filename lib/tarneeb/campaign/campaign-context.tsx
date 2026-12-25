@@ -1,6 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useProgression } from "../progression/progression-context";
-import { getCampaignStage, type CampaignStageId } from "./stages";
+import { useRemoteGameConfig } from "../remote-config";
+import {
+  getEffectiveCampaignStage,
+  getEffectiveCampaignStages,
+  type CampaignStageDef,
+  type CampaignStageId,
+} from "./stages";
 import {
   applyCampaignMatchResult,
   createInitialCampaignState,
@@ -22,6 +28,7 @@ export interface CampaignPushEvent {
 export interface CampaignContextValue {
   hydrated: boolean;
   state: CampaignState;
+  stages: CampaignStageDef[];
   summary: ReturnType<typeof getCampaignSummary>;
   isCompleted: boolean;
   isUnlocked: (stageId: CampaignStageId) => boolean;
@@ -35,6 +42,8 @@ const CampaignContext = createContext<CampaignContextValue | null>(null);
 
 export function CampaignProvider({ children }: { children: React.ReactNode }) {
   const { grantBonusXp } = useProgression();
+  const remoteConfig = useRemoteGameConfig();
+  const campaignAdmin = remoteConfig.config.content.campaign;
   const [state, setState] = useState<CampaignState>(createInitialCampaignState);
   const [hydrated, setHydrated] = useState(false);
   const stateRef = useRef(state);
@@ -66,7 +75,7 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const recordStageMatch = useCallback((input: CampaignMatchInput): CampaignMatchOutcome => {
-    const { state: nextState, outcome } = applyCampaignMatchResult(stateRef.current, input);
+    const { state: nextState, outcome } = applyCampaignMatchResult(stateRef.current, input, campaignAdmin);
     if (nextState !== stateRef.current) {
       stateRef.current = nextState;
       setState(nextState);
@@ -74,11 +83,11 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
       emitPush({ reason: "stage", state: nextState });
     }
     if (outcome.xpAwarded > 0) {
-      const stage = getCampaignStage(input.stageId);
+      const stage = getEffectiveCampaignStage(input.stageId, campaignAdmin);
       grantBonusXp(outcome.xpAwarded, `رحلة المجلس · ${stage.title}`, input.at);
     }
     return outcome;
-  }, [emitPush, grantBonusXp]);
+  }, [campaignAdmin, emitPush, grantBonusXp]);
 
   const mergeRemote = useCallback(async (remote: CampaignState): Promise<CampaignState> => {
     const merged = mergeCampaignState(stateRef.current, remote);
@@ -105,13 +114,18 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
     await saveCampaignState(fresh);
   }, [emitPush]);
 
-  const isUnlocked = useCallback((stageId: CampaignStageId) => isStageUnlocked(state, stageId), [state]);
+  const stages = useMemo(() => getEffectiveCampaignStages(campaignAdmin), [campaignAdmin]);
+  const isUnlocked = useCallback(
+    (stageId: CampaignStageId) => isStageUnlocked(state, stageId, campaignAdmin),
+    [campaignAdmin, state],
+  );
   const summary = useMemo(() => getCampaignSummary(state), [state]);
   const isCompleted = useMemo(() => isCampaignCompleted(state), [state]);
 
   const value = useMemo<CampaignContextValue>(() => ({
     hydrated,
     state,
+    stages,
     summary,
     isCompleted,
     isUnlocked,
@@ -119,7 +133,7 @@ export function CampaignProvider({ children }: { children: React.ReactNode }) {
     mergeRemote,
     subscribePush,
     reset,
-  }), [hydrated, state, summary, isCompleted, isUnlocked, recordStageMatch, mergeRemote, subscribePush, reset]);
+  }), [hydrated, state, stages, summary, isCompleted, isUnlocked, recordStageMatch, mergeRemote, subscribePush, reset]);
 
   return <CampaignContext.Provider value={value}>{children}</CampaignContext.Provider>;
 }

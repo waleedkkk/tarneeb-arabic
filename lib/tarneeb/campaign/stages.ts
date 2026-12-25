@@ -210,6 +210,41 @@ export function getCampaignStage(id: CampaignStageId): CampaignStageDef {
   return CAMPAIGN_STAGES.find((stage) => stage.id === id) ?? CAMPAIGN_STAGES[0];
 }
 
+export function getEffectiveCampaignStage(
+  id: CampaignStageId,
+  config?: {
+    xpScale?: number;
+    stageOverrides?: Partial<Record<CampaignStageId, Partial<Pick<CampaignStageDef, "title" | "subtitle" | "tip" | "targetScore" | "aiLevel" | "aiStyle" | "firstClearXp" | "starBonusXp">>>>;
+  },
+): CampaignStageDef {
+  const base = getCampaignStage(id);
+  if (!config) return base;
+  const ov = config.stageOverrides?.[id];
+  const scale = typeof config.xpScale === "number" && Number.isFinite(config.xpScale)
+    ? Math.min(3, Math.max(0.5, config.xpScale))
+    : 1;
+  return {
+    ...base,
+    ...(ov?.title ? { title: ov.title } : null),
+    ...(ov?.subtitle !== undefined ? { subtitle: ov.subtitle } : null),
+    ...(ov?.tip !== undefined ? { tip: ov.tip } : null),
+    ...(ov?.targetScore ? { targetScore: ov.targetScore } : null),
+    ...(ov?.aiLevel ? { aiLevel: ov.aiLevel } : null),
+    ...(ov?.aiStyle ? { aiStyle: ov.aiStyle } : null),
+    firstClearXp: Math.max(0, Math.round((ov?.firstClearXp ?? base.firstClearXp) * scale)),
+    starBonusXp: Math.max(0, Math.round((ov?.starBonusXp ?? base.starBonusXp) * scale)),
+  };
+}
+
+export function getEffectiveCampaignStages(
+  config?: {
+    xpScale?: number;
+    stageOverrides?: Partial<Record<CampaignStageId, Partial<Pick<CampaignStageDef, "title" | "subtitle" | "tip" | "targetScore" | "aiLevel" | "aiStyle" | "firstClearXp" | "starBonusXp">>>>;
+  },
+): CampaignStageDef[] {
+  return CAMPAIGN_STAGES.map((stage) => getEffectiveCampaignStage(stage.id, config));
+}
+
 export function getNextCampaignStage(id: CampaignStageId): CampaignStageDef | null {
   const index = CAMPAIGN_STAGES.findIndex((stage) => stage.id === id);
   if (index < 0 || index + 1 >= CAMPAIGN_STAGES.length) return null;

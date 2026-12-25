@@ -2,9 +2,10 @@
  * ربط مكافآت التقدّم (rewards.ts — المصدر الوحيد للمستويات) بالعناصر الشكلية
  * الفعلية: ظهور الورق، حزم الثيم، إطارات الصورة. دوال خالصة وحتمية.
  */
+import type { RewardUnlockOverrides } from "../../../shared/game-admin-config";
 import { APP_COLORS } from "../theme-tokens";
 import { THEME_PACKS, type CardBackKey, type ThemePackId } from "../themes";
-import { REWARDS, isRewardUnlocked } from "./rewards";
+import { getEffectiveReward, isRewardUnlocked } from "./rewards";
 
 export const AVATAR_FRAME_IDS = ["bronze", "silver", "gold", "diamond"] as const;
 export type AvatarFrameId = (typeof AVATAR_FRAME_IDS)[number];
@@ -42,38 +43,56 @@ export const CARD_BACK_LABELS: Record<CardBackKey, string> = {
   palace: "القصر",
 };
 
-function rewardLevel(rewardId: string | undefined): number {
+function rewardLevel(rewardId: string | undefined, overrides?: RewardUnlockOverrides): number {
   if (!rewardId) return 1;
-  return REWARDS.find((r) => r.id === rewardId)?.level ?? Number.POSITIVE_INFINITY;
+  const def = getEffectiveReward(rewardId, overrides);
+  if (!def || def.disabled) return Number.POSITIVE_INFINITY;
+  return def.level;
 }
 
 export function isAvatarFrameId(value: unknown): value is AvatarFrameId {
   return typeof value === "string" && (AVATAR_FRAME_IDS as readonly string[]).includes(value);
 }
 
-/** مستوى فتح العنصر (1 = مجاني). مفاتيح مجهولة → ما لا نهاية. */
-export function cosmeticUnlockLevel(kind: "cardBack" | "themePack" | "avatarFrame", key: string): number {
-  if (kind === "cardBack") return rewardLevel(COSMETIC_CARD_BACK_REWARDS[key as CardBackKey]);
+/** مستوى فتح العنصر (1 = مجاني). مفاتيح مجهولة أو معطّلة → ما لا نهاية. */
+export function cosmeticUnlockLevel(
+  kind: "cardBack" | "themePack" | "avatarFrame",
+  key: string,
+  overrides?: RewardUnlockOverrides,
+): number {
+  if (kind === "cardBack") return rewardLevel(COSMETIC_CARD_BACK_REWARDS[key as CardBackKey], overrides);
   if (kind === "themePack") {
     if (!Object.hasOwn(THEME_PACKS, key)) return Number.POSITIVE_INFINITY;
-    return rewardLevel(THEME_PACKS[key as ThemePackId].rewardId);
+    return rewardLevel(THEME_PACKS[key as ThemePackId].rewardId, overrides);
   }
-  return isAvatarFrameId(key) ? rewardLevel(AVATAR_FRAMES[key].rewardId) : Number.POSITIVE_INFINITY;
+  return isAvatarFrameId(key) ? rewardLevel(AVATAR_FRAMES[key].rewardId, overrides) : Number.POSITIVE_INFINITY;
 }
 
-export function isCardBackUnlocked(key: CardBackKey, level: number): boolean {
+export function isCardBackUnlocked(
+  key: CardBackKey,
+  level: number,
+  overrides?: RewardUnlockOverrides,
+): boolean {
   const rewardId = COSMETIC_CARD_BACK_REWARDS[key];
-  return rewardId ? isRewardUnlocked(rewardId, level) : true;
+  return rewardId ? isRewardUnlocked(rewardId, level, overrides) : true;
 }
 
-export function isThemePackUnlocked(id: string, level: number): boolean {
+export function isThemePackUnlocked(
+  id: string,
+  level: number,
+  overrides?: RewardUnlockOverrides,
+): boolean {
   if (!Object.hasOwn(THEME_PACKS, id)) return false;
   const rewardId = THEME_PACKS[id as ThemePackId].rewardId;
-  return rewardId ? isRewardUnlocked(rewardId, level) : true;
+  return rewardId ? isRewardUnlocked(rewardId, level, overrides) : true;
 }
 
-export function isAvatarFrameUnlocked(id: AvatarFrameId, level: number): boolean {
-  return isRewardUnlocked(AVATAR_FRAMES[id].rewardId, level);
+export function isAvatarFrameUnlocked(
+  id: AvatarFrameId,
+  level: number,
+  overrides?: RewardUnlockOverrides,
+): boolean {
+  return isRewardUnlocked(AVATAR_FRAMES[id].rewardId, level, overrides);
 }
 
 export interface CosmeticSelection {
@@ -83,10 +102,14 @@ export interface CosmeticSelection {
 }
 
 /** الحقول الواجب إرجاعها للافتراضي لأنها غير مفتوحة بعد عند هذا المستوى. */
-export function lockedCosmeticsPatch(selection: CosmeticSelection, level: number): Partial<CosmeticSelection> {
+export function lockedCosmeticsPatch(
+  selection: CosmeticSelection,
+  level: number,
+  overrides?: RewardUnlockOverrides,
+): Partial<CosmeticSelection> {
   const patch: Partial<CosmeticSelection> = {};
-  if (!isThemePackUnlocked(selection.themePack, level)) patch.themePack = "classic";
-  if (selection.cardBackOverride && !isCardBackUnlocked(selection.cardBackOverride, level)) patch.cardBackOverride = null;
-  if (selection.avatarFrame && !isAvatarFrameUnlocked(selection.avatarFrame, level)) patch.avatarFrame = null;
+  if (!isThemePackUnlocked(selection.themePack, level, overrides)) patch.themePack = "classic";
+  if (selection.cardBackOverride && !isCardBackUnlocked(selection.cardBackOverride, level, overrides)) patch.cardBackOverride = null;
+  if (selection.avatarFrame && !isAvatarFrameUnlocked(selection.avatarFrame, level, overrides)) patch.avatarFrame = null;
   return patch;
 }

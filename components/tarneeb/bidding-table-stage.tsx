@@ -22,6 +22,7 @@ import {
 import { suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { getAiPersona, isFemalePlayer } from "@/lib/tarneeb/personas";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { getBidGridLayout, getStrengthColumns } from "@/lib/tarneeb/responsive-layout";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -142,9 +143,10 @@ export function BiddingTableStage({
 }: BiddingTableStageProps) {
   const insets = useSafeAreaInsets();
   const { width } = useEffectiveViewportWidth();
+  const remoteConfig = useRemoteGameConfig();
   const [strengthOpen, setStrengthOpen] = useState(false);
 
-  const pack = getThemePack(themePack);
+  const pack = getThemePack(themePack, remoteConfig.config.progression.cosmeticCustomization.themePackOverrides);
   const resolvedCardBack = cardBackPattern ?? effectiveCardBack(pack, cardBackOverride);
   const resolvedCardFace = resolveCardFace(pack, cardFaceColor);
   const motion = motionScaleOf(animationSpeed);

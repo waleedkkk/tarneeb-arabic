@@ -1,6 +1,7 @@
+import type { CampaignAdminConfig } from "../../../shared/game-admin-config";
 import {
   CAMPAIGN_STAGES,
-  getCampaignStage,
+  getEffectiveCampaignStage,
   getNextCampaignStage,
   type CampaignStageId,
 } from "./stages";
@@ -90,7 +91,12 @@ export function computeCampaignStars(
   return 1;
 }
 
-export function isStageUnlocked(state: CampaignState, stageId: CampaignStageId): boolean {
+export function isStageUnlocked(
+  state: CampaignState,
+  stageId: CampaignStageId,
+  config?: CampaignAdminConfig,
+): boolean {
+  if (config?.unlockAllStages) return true;
   const index = CAMPAIGN_STAGES.findIndex((s) => s.id === stageId);
   if (index <= 0) return true;
   const prev = CAMPAIGN_STAGES[index - 1];
@@ -142,8 +148,9 @@ export function getCampaignSummary(state: CampaignState): {
 export function applyCampaignMatchResult(
   state: CampaignState,
   input: CampaignMatchInput,
+  config?: CampaignAdminConfig,
 ): { state: CampaignState; outcome: CampaignMatchOutcome } {
-  const stage = getCampaignStage(input.stageId);
+  const stage = getEffectiveCampaignStage(input.stageId, config);
   const current = state.stages[input.stageId] ?? emptyStageRecord();
   const starsEarned = computeCampaignStars(input.scoreTeam0, input.scoreTeam1, input.targetScore);
   const won = starsEarned >= 1;

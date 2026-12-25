@@ -1,3 +1,4 @@
+import type { ChallengesAdminConfig } from "../../../shared/game-admin-config";
 import type { AiLevel, Suit } from "../types";
 import type { MatchEvent, RoundEvent } from "./types";
 
@@ -63,8 +64,21 @@ const LEVEL_RANK: Record<AiLevel, number> = {
   "خبير": 2,
 };
 
-export function getChallenge(id: string): ChallengeDef | undefined {
-  return CHALLENGE_MAP.get(id);
+export function getChallenge(id: string, config?: ChallengesAdminConfig): ChallengeDef | undefined {
+  const base = CHALLENGE_MAP.get(id);
+  if (!base) return undefined;
+  if (!config) return base;
+  const ov = config.overrides?.[id];
+  const scale = typeof config.xpScale === "number" && Number.isFinite(config.xpScale)
+    ? Math.min(3, Math.max(0.5, config.xpScale))
+    : 1;
+  const baseXp = ov?.xp ?? base.xp;
+  return {
+    ...base,
+    title: ov?.title && ov.title.trim().length > 0 ? ov.title.trim() : base.title,
+    target: ov?.target ?? base.target,
+    xp: Math.max(1, Math.round(baseXp * scale)),
+  };
 }
 
 function fnv1a32(input: string): number {
@@ -86,21 +100,54 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-export function pickDaily(dayKey: string): string[] {
+export function pickDaily(dayKey: string, config?: ChallengesAdminConfig): string[] {
+  const disabled = new Set(config?.disabledIds ?? []);
+  const pinned: string[] = [];
+  for (const id of config?.pinnedDailyIds ?? []) {
+    const def = CHALLENGE_MAP.get(id);
+    if (!def || def.tier === "weekly" || disabled.has(id) || pinned.includes(id)) continue;
+    pinned.push(id);
+    if (pinned.length >= 3) return pinned;
+  }
+
   const rng = mulberry32(fnv1a32(`daily:${dayKey}`));
-  const easyPool = [...EASY_IDS];
-  const firstIdx = Math.floor(rng() * easyPool.length);
-  const first = easyPool.splice(firstIdx, 1)[0];
-  const secondIdx = Math.floor(rng() * easyPool.length);
-  const second = easyPool[secondIdx];
-  const mediumIdx = Math.floor(rng() * MEDIUM_IDS.length);
-  const medium = MEDIUM_IDS[mediumIdx];
-  return [first, second, medium];
+  const easyFiltered = EASY_IDS.filter((id) => !disabled.has(id));
+  const mediumFiltered = MEDIUM_IDS.filter((id) => !disabled.has(id));
+  const easyPool = easyFiltered.length >= 2 ? [...easyFiltered] : [...EASY_IDS];
+  const mediumPool = mediumFiltered.length >= 1 ? [...mediumFiltered] : [...MEDIUM_IDS];
+
+  const picked = [...pinned];
+  while (picked.length < 2) {
+    const candidates = easyPool.filter((id) => !picked.includes(id));
+    if (candidates.length === 0) break;
+    picked.push(candidates[Math.floor(rng() * candidates.length)]);
+  }
+  while (picked.length < 3) {
+    const candidates = mediumPool.filter((id) => !picked.includes(id));
+    if (candidates.length === 0) {
+      const fallback = [...EASY_IDS, ...MEDIUM_IDS].filter((id) => !picked.includes(id));
+      if (fallback.length === 0) break;
+      picked.push(fallback[Math.floor(rng() * fallback.length)]);
+      continue;
+    }
+    picked.push(candidates[Math.floor(rng() * candidates.length)]);
+  }
+  return picked.slice(0, 3);
 }
 
-export function pickWeekly(weekKey: string): string {
+export function pickWeekly(weekKey: string, config?: ChallengesAdminConfig): string {
+  const disabled = new Set(config?.disabledIds ?? []);
+  const pinnedId = config?.pinnedWeeklyId;
+  if (pinnedId) {
+    const def = CHALLENGE_MAP.get(pinnedId);
+    if (def && def.tier === "weekly" && !disabled.has(pinnedId)) {
+      return pinnedId;
+    }
+  }
+  const filtered = WEEKLY_IDS.filter((id) => !disabled.has(id));
+  const pool = filtered.length > 0 ? filtered : WEEKLY_IDS;
   const rng = mulberry32(fnv1a32(`weekly:${weekKey}`));
-  return WEEKLY_IDS[Math.floor(rng() * WEEKLY_IDS.length)];
+  return pool[Math.floor(rng() * pool.length)];
 }
 
 function isRoundEvent(e: RoundEvent | MatchEvent): e is RoundEvent {
