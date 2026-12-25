@@ -1,9 +1,11 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { openAdminRoute } from "@/lib/admin-navigation";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
@@ -17,6 +19,7 @@ import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
 import { MUSIC_PLACEMENTS, MUSIC_TRACKS, MUSIC_VOLUME_PRESETS, normalizeMusicTrack } from "@/lib/tarneeb/music";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import { applyAdminLockedSettings, mergeRemoteDefaultsIntoSettings } from "@/lib/tarneeb/remote-config-store";
 import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ChatDensity, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { CARD_BACK_KEYS, THEME_PACKS, applyThemePackOverride, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
 import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, isAvatarFrameUnlocked, isCardBackUnlocked, isThemePackUnlocked, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
@@ -40,7 +43,7 @@ const SETTINGS_TABS: SettingsTabConfig[] = [
   { id: "game", label: "اللعب", description: "قواعد المباراة والخصوم والمؤقت", icon: "people" },
   { id: "appearance", label: "المظهر", description: "الهوية البصرية والطاولة والأوراق", icon: "image" },
   { id: "audio", label: "الصوت", description: "الصوت والاهتزاز وسرعة الحركات", icon: "sound" },
-  { id: "advanced", label: "النظام", description: "خيارات متقدمة والتشخيص والبيانات", icon: "sliders" },
+  { id: "advanced", label: "النظام", description: "استعادة الإعدادات وتصفير البيانات", icon: "sliders" },
 ];
 
 const CARD_FAN_CURVES: { value: CardFanCurve; label: string }[] = [
@@ -102,20 +105,51 @@ const CHAT_DENSITIES: { value: ChatDensity; label: string }[] = [
 export default function SettingsScreen() {
   const { settings, updateSettings, state } = useGame();
   const progressionLevel = useProgression().level.level;
-  const { grantedRewardIds } = usePlayerAccountLive();
+  const { grantedRewardIds, isSuperAdmin, refresh: refreshPlayerLive } = usePlayerAccountLive();
   const remoteConfig = useRemoteGameConfig();
   const insets = useSafeAreaInsets();
   const activePartner = getCustomPersona(settings.activePartnerId);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [adminNotice, setAdminNotice] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshPlayerLive();
+    }, [refreshPlayerLive]),
+  );
+
   const resetSettings = () => {
-    const fontChanged = settings.fontTheme !== DEFAULT_SETTINGS.fontTheme;
-    const restored = { ...DEFAULT_SETTINGS, activePartnerId: settings.activePartnerId };
+    const baseDefaults = mergeRemoteDefaultsIntoSettings(
+      DEFAULT_SETTINGS,
+      remoteConfig.config.defaults,
+      false,
+    );
+    const restoredBase = {
+      ...baseDefaults,
+      activePartnerId: settings.activePartnerId,
+      showTranscriptButton: false,
+    };
+    const restored = isSuperAdmin
+      ? restoredBase
+      : applyAdminLockedSettings(restoredBase, remoteConfig.config.defaults, false);
+    const fontChanged = settings.fontTheme !== restored.fontTheme;
     updateSettings(restored);
     setResetNotice("تمت استعادة الإعدادات الافتراضية بنجاح.");
     if (fontChanged) {
       void saveStoredSettings(restored).then(() => restartForFontChange());
     }
   };
+
+  const syncFromAdminDefaults = () => {
+    const synced = applyAdminLockedSettings(settings, remoteConfig.config.defaults, false);
+    const fontChanged = settings.fontTheme !== synced.fontTheme;
+    updateSettings(synced);
+    setAdminNotice("تمت مطابقة إعدادات المعاينة مع قيم لوحة الإدارة.");
+    if (fontChanged) {
+      void saveStoredSettings(synced).then(() => restartForFontChange());
+    }
+  };
+
   const [activeTab, setActiveTab] = useState<SettingsTabId>("game");
 
   return (
@@ -124,10 +158,12 @@ export default function SettingsScreen() {
         <View style={styles.settingsAccent} />
         <View style={styles.headerTopLine}>
           <Text style={styles.title}>الإعدادات</Text>
-          <View style={styles.localStatus}>
-            <View style={styles.localStatusDot} />
-            <Text style={styles.localStatusText}>محفوظ محليًا</Text>
-          </View>
+          {isSuperAdmin ? (
+            <View style={styles.adminStatusPill}>
+              <View style={styles.adminStatusDot} />
+              <Text style={styles.adminStatusText}>وضع المشرف · معاينة محلية</Text>
+            </View>
+          ) : null}
         </View>
         <View style={styles.modeGrid} accessibilityRole="tablist">
           {SETTINGS_TABS.map((tab) => {
@@ -212,21 +248,23 @@ export default function SettingsScreen() {
               </Text>
             </Section>
 
-            <Section title="أسلوب الخصوم">
-              <View style={styles.choiceRow}>
-                {AI_STYLES.map((style) => (
-                  <Choice
-                    key={style.value}
-                    label={style.label}
-                    active={settings.aiStyle === style.value}
-                    onPress={() => updateSettings({ aiStyle: style.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                الحذر يقلّل المزايدات والمخاطرة، والمتوازن مناسب للتعلّم، والمبادر يضغط لحصد اللطوش عندما تكون يده قوية.
-              </Text>
-            </Section>
+            {isSuperAdmin && (
+              <Section title="أسلوب الخصوم" adminOnly>
+                <View style={styles.choiceRow}>
+                  {AI_STYLES.map((style) => (
+                    <Choice
+                      key={style.value}
+                      label={style.label}
+                      active={settings.aiStyle === style.value}
+                      onPress={() => updateSettings({ aiStyle: style.value })}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.curveDescription}>
+                  الحذر يقلّل المزايدات والمخاطرة، والمتوازن مناسب للتعلّم، والمبادر يضغط لحصد اللطوش عندما تكون يده قوية.
+                </Text>
+              </Section>
+            )}
 
             <Section title="مؤقّت الدور">
               <View style={styles.timerChoiceRow}>
@@ -297,73 +335,77 @@ export default function SettingsScreen() {
               onSelect={(cardBackOverride) => updateSettings({ cardBackOverride })}
             />
 
-            <Section title="لون وجه الورق">
-              <View style={styles.choiceRow}>
-                <Choice
-                  label="عاجي"
-                  swatchColor={getThemePack(settings.themePack).cardFace.bg}
-                  active={settings.cardFaceColor !== "white"}
-                  onPress={() => updateSettings({ cardFaceColor: "ivory" })}
-                />
-                <Choice
-                  label="أبيض"
-                  swatchColor="#FFFFFF"
-                  active={settings.cardFaceColor === "white"}
-                  onPress={() => updateSettings({ cardFaceColor: "white" })}
-                />
-              </View>
-              <Text style={styles.curveDescription}>
-                العاجي يمنح الأوراق دفئًا كلاسيكيًا مريحًا للعين، والأبيض الناصع يعطي تباينًا حديثًا حادًا.
-              </Text>
-            </Section>
+            {isSuperAdmin && (
+              <>
+                <Section title="لون وجه الورق" adminOnly>
+                  <View style={styles.choiceRow}>
+                    <Choice
+                      label="عاجي"
+                      swatchColor={getThemePack(settings.themePack).cardFace.bg}
+                      active={settings.cardFaceColor !== "white"}
+                      onPress={() => updateSettings({ cardFaceColor: "ivory" })}
+                    />
+                    <Choice
+                      label="أبيض"
+                      swatchColor="#FFFFFF"
+                      active={settings.cardFaceColor === "white"}
+                      onPress={() => updateSettings({ cardFaceColor: "white" })}
+                    />
+                  </View>
+                  <Text style={styles.curveDescription}>
+                    العاجي يمنح الأوراق دفئًا كلاسيكيًا مريحًا للعين، والأبيض الناصع يعطي تباينًا حديثًا حادًا.
+                  </Text>
+                </Section>
 
-            <Section title="مظهر الأوراق">
-              <View style={styles.choiceRow}>
-                {CARD_FAN_CURVES.map((curve) => (
-                  <Choice
-                    key={curve.value}
-                    label={curve.label}
-                    active={settings.cardFanCurve === curve.value}
-                    onPress={() => updateSettings({ cardFanCurve: curve.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                اختر ارتفاع القوس وميل الأوراق في يدك.
-              </Text>
-            </Section>
+                <Section title="مظهر الأوراق" adminOnly>
+                  <View style={styles.choiceRow}>
+                    {CARD_FAN_CURVES.map((curve) => (
+                      <Choice
+                        key={curve.value}
+                        label={curve.label}
+                        active={settings.cardFanCurve === curve.value}
+                        onPress={() => updateSettings({ cardFanCurve: curve.value })}
+                      />
+                    ))}
+                  </View>
+                  <Text style={styles.curveDescription}>
+                    اختر ارتفاع القوس وميل الأوراق في يدك.
+                  </Text>
+                </Section>
 
-            <Section title="الرمز الصغير">
-              <View style={styles.choiceRow}>
-                {CARD_SYMBOL_SIZES.map((size) => (
-                  <Choice
-                    key={size.value}
-                    label={size.label}
-                    active={settings.cardPipSize === size.value}
-                    onPress={() => updateSettings({ cardPipSize: size.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                حجم رمز الفهرس تحت الرقم في زاوية البطاقة.
-              </Text>
-            </Section>
+                <Section title="الرمز الصغير" adminOnly>
+                  <View style={styles.choiceRow}>
+                    {CARD_SYMBOL_SIZES.map((size) => (
+                      <Choice
+                        key={size.value}
+                        label={size.label}
+                        active={settings.cardPipSize === size.value}
+                        onPress={() => updateSettings({ cardPipSize: size.value })}
+                      />
+                    ))}
+                  </View>
+                  <Text style={styles.curveDescription}>
+                    حجم رمز الفهرس تحت الرقم في زاوية البطاقة.
+                  </Text>
+                </Section>
 
-            <Section title="الرمز الكبير">
-              <View style={styles.choiceRow}>
-                {CARD_SYMBOL_SIZES.map((size) => (
-                  <Choice
-                    key={size.value}
-                    label={size.label}
-                    active={settings.cardEmblemSize === size.value}
-                    onPress={() => updateSettings({ cardEmblemSize: size.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                حجم الشعار الأوسط للبطاقة على اليد والطاولة.
-              </Text>
-            </Section>
+                <Section title="الرمز الكبير" adminOnly>
+                  <View style={styles.choiceRow}>
+                    {CARD_SYMBOL_SIZES.map((size) => (
+                      <Choice
+                        key={size.value}
+                        label={size.label}
+                        active={settings.cardEmblemSize === size.value}
+                        onPress={() => updateSettings({ cardEmblemSize: size.value })}
+                      />
+                    ))}
+                  </View>
+                  <Text style={styles.curveDescription}>
+                    حجم الشعار الأوسط للبطاقة على اليد والطاولة.
+                  </Text>
+                </Section>
+              </>
+            )}
 
             <Section title="قراءة الطاولة">
               <View style={styles.choiceRow}>
@@ -381,21 +423,23 @@ export default function SettingsScreen() {
               </Text>
             </Section>
 
-            <Section title="تكديس أوراق الخصوم">
-              <View style={styles.choiceRow}>
-                {OPPONENT_CARD_DENSITIES.map((density) => (
-                  <Choice
-                    key={density.value}
-                    label={density.label}
-                    active={settings.opponentCardDensity === density.value}
-                    onPress={() => updateSettings({ opponentCardDensity: density.value })}
-                  />
-                ))}
-              </View>
-              <Text style={styles.curveDescription}>
-                يتحكم في تباعد أوراق الخصوم على الطاولة. اختر المتقارب للشاشات الصغيرة أو المتباعد لتمييز الأوراق أكثر.
-              </Text>
-            </Section>
+            {isSuperAdmin && (
+              <Section title="تكديس أوراق الخصوم" adminOnly>
+                <View style={styles.choiceRow}>
+                  {OPPONENT_CARD_DENSITIES.map((density) => (
+                    <Choice
+                      key={density.value}
+                      label={density.label}
+                      active={settings.opponentCardDensity === density.value}
+                      onPress={() => updateSettings({ opponentCardDensity: density.value })}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.curveDescription}>
+                  يتحكم في تباعد أوراق الخصوم على الطاولة. اختر المتقارب للشاشات الصغيرة أو المتباعد لتمييز الأوراق أكثر.
+                </Text>
+              </Section>
+            )}
 
             <AvatarFramePicker
               selected={settings.avatarFrame}
@@ -405,7 +449,7 @@ export default function SettingsScreen() {
               onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
             />
 
-            <FontThemeSection />
+            {isSuperAdmin && <FontThemeSection adminOnly />}
           </>
         )}
 
@@ -529,24 +573,28 @@ export default function SettingsScreen() {
                   })}
                 </View>
 
-                <Text style={styles.subGroupLabel}>موضع تشغيل الموسيقى</Text>
-                <View style={styles.choiceRow}>
-                  {MUSIC_PLACEMENTS.map((entry) => (
-                    <Choice
-                      key={entry.value}
-                      label={entry.label}
-                      active={settings.musicPlacement === entry.value}
-                      onPress={() => updateSettings({ musicPlacement: entry.value })}
-                    />
-                  ))}
-                </View>
+                {isSuperAdmin && (
+                  <>
+                    <AdminInlineHeader label="موضع تشغيل الموسيقى" />
+                    <View style={styles.choiceRow}>
+                      {MUSIC_PLACEMENTS.map((entry) => (
+                        <Choice
+                          key={entry.value}
+                          label={entry.label}
+                          active={settings.musicPlacement === entry.value}
+                          onPress={() => updateSettings({ musicPlacement: entry.value })}
+                        />
+                      ))}
+                    </View>
 
-                <ToggleRow
-                  label="خفض ذكي أثناء اللعب والمؤثرات"
-                  description="يخفض الموسيقى تلقائيًا أثناء المزايدة واللعب والانتصارات لتبقى المؤثرات والدردشة واضحة."
-                  value={settings.musicAutoDuck}
-                  onChange={(musicAutoDuck) => updateSettings({ musicAutoDuck })}
-                />
+                    <ToggleRow
+                      label="خفض ذكي أثناء اللعب والمؤثرات"
+                      description="يخفض الموسيقى تلقائيًا أثناء المزايدة واللعب والانتصارات لتبقى المؤثرات والدردشة واضحة."
+                      value={settings.musicAutoDuck}
+                      onChange={(musicAutoDuck) => updateSettings({ musicAutoDuck })}
+                    />
+                  </>
+                )}
               </View>
             </Section>
 
@@ -575,38 +623,40 @@ export default function SettingsScreen() {
               </View>
             </Section>
 
-            <Section title="الاهتزاز واللمس">
-              {Platform.OS === "web" && (
-                <Text style={styles.webInfoBanner}>
-                  يعمل الاهتزاز على تطبيق الجوال (Android وiOS) فقط؛ متصفحات الويب لا تدعم محرّك الاهتزاز، لكن تفضيلاتك تُحفظ لمزامنتها.
-                </Text>
-              )}
-              <ToggleRow
-                label="الاهتزاز للمسات المهمة"
-                description="عند بدء الجولة ولعب الورق والنتائج."
-                value={settings.hapticsEnabled}
-                onChange={(hapticsEnabled) => updateSettings({ hapticsEnabled })}
-              />
-              <ToggleRow
-                label="اهتزاز بطاقة حسم العقد"
-                description="اهتزاز مستقل عند تأمين العقد أو كسره."
-                value={settings.contractHapticsEnabled}
-                onChange={(contractHapticsEnabled) => updateSettings({ contractHapticsEnabled })}
-              />
-              <View style={!settings.contractHapticsEnabled && styles.subControlDisabled}>
-                <Text style={styles.subGroupLabel}>قوة اهتزاز بطاقة الحسم</Text>
-                <View style={styles.choiceRow}>
-                  {CONTRACT_HAPTICS_STRENGTHS.map((strength) => (
-                    <Choice
-                      key={strength.value}
-                      label={strength.label}
-                      active={settings.contractHapticsStrength === strength.value}
-                      onPress={() => updateSettings({ contractHapticsStrength: strength.value })}
+            {Platform.OS !== "web" && (
+              <Section title="الاهتزاز واللمس">
+                <ToggleRow
+                  label="الاهتزاز للمسات المهمة"
+                  description="عند بدء الجولة ولعب الورق والنتائج."
+                  value={settings.hapticsEnabled}
+                  onChange={(hapticsEnabled) => updateSettings({ hapticsEnabled })}
+                />
+                {isSuperAdmin && (
+                  <>
+                    <AdminInlineHeader label="خيارات المشرف للاهتزاز" />
+                    <ToggleRow
+                      label="اهتزاز بطاقة حسم العقد"
+                      description="اهتزاز مستقل عند تأمين العقد أو كسره."
+                      value={settings.contractHapticsEnabled}
+                      onChange={(contractHapticsEnabled) => updateSettings({ contractHapticsEnabled })}
                     />
-                  ))}
-                </View>
-              </View>
-            </Section>
+                    <View style={!settings.contractHapticsEnabled && styles.subControlDisabled}>
+                      <Text style={styles.subGroupLabel}>قوة اهتزاز بطاقة الحسم</Text>
+                      <View style={styles.choiceRow}>
+                        {CONTRACT_HAPTICS_STRENGTHS.map((strength) => (
+                          <Choice
+                            key={strength.value}
+                            label={strength.label}
+                            active={settings.contractHapticsStrength === strength.value}
+                            onPress={() => updateSettings({ contractHapticsStrength: strength.value })}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  </>
+                )}
+              </Section>
+            )}
 
             <Section title="سرعة الحركات">
               <ToggleRow
@@ -654,12 +704,17 @@ export default function SettingsScreen() {
                 <Text style={styles.curveDescription}>
                   «هادئ» للحظات الحاسمة فقط، «متوازن» لإيقاع طبيعي مريح، و«حيوي» لتعليقات وردود أكثر داخل المجلس.
                 </Text>
-                <ToggleRow
-                  label="تموضع عشوائي لفقاعات الدردشة"
-                  description="عند التفعيل يتغيّر مكان ظهور فقاعات الدردشة ديناميكيًا حول كل لاعب؛ وعند الإيقاف تثبت في أنظف موضع طافٍ بلا تداخل."
-                  value={settings.dynamicBubblePlacement}
-                  onChange={(dynamicBubblePlacement) => updateSettings({ dynamicBubblePlacement })}
-                />
+                {isSuperAdmin && (
+                  <>
+                    <AdminInlineHeader label="خيارات المشرف للدردشة" />
+                    <ToggleRow
+                      label="تموضع عشوائي لفقاعات الدردشة"
+                      description="عند التفعيل يتغيّر مكان ظهور فقاعات الدردشة ديناميكيًا حول كل لاعب؛ وعند الإيقاف تثبت في أنظف موضع طافٍ بلا تداخل."
+                      value={settings.dynamicBubblePlacement}
+                      onChange={(dynamicBubblePlacement) => updateSettings({ dynamicBubblePlacement })}
+                    />
+                  </>
+                )}
               </View>
             </Section>
           </>
@@ -668,34 +723,49 @@ export default function SettingsScreen() {
         {/* تبويب 4: النظام */}
         {activeTab === "advanced" && (
           <>
-            <Section title="للاعبين المتقدمين">
-              <ToggleRow
-                label="مؤشر قوة الأنواع"
-                description="يعرض الاقتراح والدرجات وأيقونة شرح طريقة الاحتساب في المزايدة."
-                value={settings.showStrengthIndicator}
-                onChange={(showStrengthIndicator) => updateSettings({ showStrengthIndicator })}
-              />
-              <ToggleRow
-                label="بطاقات تعريف الخصوم"
-                description="اعرض ملف كل خصم وأسلوب لعبه عند النقر على صورته الرمزية أثناء المباراة."
-                value={settings.showOpponentProfileCards}
-                onChange={(showOpponentProfileCards) => updateSettings({ showOpponentProfileCards })}
-              />
-              <ToggleRow
-                label="زر نسخ سجل الجولة"
-                description="يعرض زر نسخ سجل المباراة (للمشاركة والتحليل) بعد كل جولة. متوقف افتراضيًا."
-                value={settings.showTranscriptButton}
-                onChange={(showTranscriptButton) => updateSettings({ showTranscriptButton })}
-              />
-              <ToggleRow
-                label="إشعار تقدّم اللطشة"
-                description="يعرض عبارة «تبدأ اللطشة التالية تلقائيًا» داخل الطاولة بعد حسم اللطشة. أوقفه لتلخيص اللعب."
-                value={settings.showTrickAdvanceNotice}
-                onChange={(showTrickAdvanceNotice) => updateSettings({ showTrickAdvanceNotice })}
-              />
-            </Section>
+            {isSuperAdmin && (
+              <>
+                <Section title="أدوات المشرف والمعاينة" adminOnly>
+                  <Text style={styles.curveDescription}>
+                    أي تعديل تجريه على الخيارات المميزة بشارة «مشرف» يُطبَّق كمعاينة محلية على جهازك فقط. لتعميم التغييرات على جميع اللاعبين استخدم لوحة الإدارة.
+                  </Text>
+                  <View style={diagnosticStyles.actions}>
+                    <DiagnosticAction label="العودة لقيم الإدارة" onPress={syncFromAdminDefaults} />
+                    <DiagnosticAction label="فتح لوحة الإدارة /admin" onPress={() => openAdminRoute(router)} />
+                  </View>
+                  {adminNotice && <Text style={diagnosticStyles.notice}>{adminNotice}</Text>}
+                </Section>
 
-            <DiagnosticPanel />
+                <Section title="للاعبين المتقدمين" adminOnly>
+                  <ToggleRow
+                    label="مؤشر قوة الأنواع"
+                    description="يعرض الاقتراح والدرجات وأيقونة شرح طريقة الاحتساب في المزايدة."
+                    value={settings.showStrengthIndicator}
+                    onChange={(showStrengthIndicator) => updateSettings({ showStrengthIndicator })}
+                  />
+                  <ToggleRow
+                    label="بطاقات تعريف الخصوم"
+                    description="اعرض ملف كل خصم وأسلوب لعبه عند النقر على صورته الرمزية أثناء المباراة."
+                    value={settings.showOpponentProfileCards}
+                    onChange={(showOpponentProfileCards) => updateSettings({ showOpponentProfileCards })}
+                  />
+                  <ToggleRow
+                    label="زر نسخ سجل الجولة"
+                    description="يعرض زر نسخ سجل المباراة (للمشاركة والتحليل) بعد كل جولة. متوقف افتراضيًا."
+                    value={settings.showTranscriptButton}
+                    onChange={(showTranscriptButton) => updateSettings({ showTranscriptButton })}
+                  />
+                  <ToggleRow
+                    label="إشعار تقدّم اللطشة"
+                    description="يعرض عبارة «تبدأ اللطشة التالية تلقائيًا» داخل الطاولة بعد حسم اللطشة. أوقفه لتلخيص اللعب."
+                    value={settings.showTrickAdvanceNotice}
+                    onChange={(showTrickAdvanceNotice) => updateSettings({ showTrickAdvanceNotice })}
+                  />
+                </Section>
+
+                <DiagnosticPanel adminOnly />
+              </>
+            )}
 
             <Section title="استعادة الإعدادات">
               <Text style={styles.curveDescription}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
@@ -704,13 +774,6 @@ export default function SettingsScreen() {
             </Section>
 
             <DataResetSection />
-
-            <View style={styles.note}>
-              <Text style={styles.noteTitle}>اللعب الجماعي</Text>
-              <Text style={styles.noteText}>
-                يمكنك إنشاء غرفة محلية وضم ثلاثة لاعبين عبر الشبكة نفسها أو نقطة الاتصال، من دون حاجة إلى الإنترنت.
-              </Text>
-            </View>
           </>
         )}
       </ScrollView>
@@ -752,7 +815,7 @@ function restartForFontChange() {
   }
 }
 
-function FontThemeSection() {
+function FontThemeSection({ adminOnly = false }: { adminOnly?: boolean }) {
   const { settings, updateSettings } = useGame();
   const [draft, setDraft] = useState<AppFontTheme>(settings.fontTheme);
   const [applying, setApplying] = useState(false);
@@ -777,7 +840,11 @@ function FontThemeSection() {
     })();
   };
   return (
-    <SectionCard title="خط اللعبة" hint="بلكس للنصوص وقاهرة للعناوين في الوضع الموصى به.">
+    <SectionCard
+      title="خط اللعبة"
+      hint="بلكس للنصوص وقاهرة للعناوين في الوضع الموصى به."
+      action={adminOnly ? <AdminBadge /> : undefined}
+    >
       <View style={styles.choiceRow}>
         {FONT_THEMES.map((theme) => (
           <Choice key={theme.value} label={theme.label} active={draft === theme.value} onPress={() => setDraft(theme.value)} />
@@ -790,8 +857,25 @@ function FontThemeSection() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return <SectionCard title={title}>{children}</SectionCard>;
+function AdminBadge() {
+  return (
+    <View style={styles.adminBadge}>
+      <Text style={styles.adminBadgeText}>مشرف</Text>
+    </View>
+  );
+}
+
+function AdminInlineHeader({ label }: { label: string }) {
+  return (
+    <View style={styles.adminInlineHeader}>
+      <Text style={styles.adminInlineLabel}>{label}</Text>
+      <AdminBadge />
+    </View>
+  );
+}
+
+function Section({ title, adminOnly = false, children }: { title: string; adminOnly?: boolean; children: React.ReactNode }) {
+  return <SectionCard title={title} action={adminOnly ? <AdminBadge /> : undefined}>{children}</SectionCard>;
 }
 
 function Choice({ label, active, onPress, swatchColor }: { label: string; active: boolean; onPress: () => void; swatchColor?: string }) {
@@ -966,7 +1050,7 @@ function ToggleRow({ label, description, value, onChange }: { label: string; des
   );
 }
 
-function DiagnosticPanel() {
+function DiagnosticPanel({ adminOnly = false }: { adminOnly?: boolean }) {
   const [entries, setEntries] = useState<DiagnosticEntry[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = async () => setEntries(await readDiagnostics());
@@ -994,7 +1078,7 @@ function DiagnosticPanel() {
     setNotice("تم مسح السجل من هذا الهاتف.");
   };
   return (
-    <Section title="التشخيص">
+    <Section title="التشخيص" adminOnly={adminOnly}>
         <Text style={styles.curveDescription}>
           يحفظ هذا السجل الأخطاء وقياسات الأداء ومعلومات الإصدار والمنصة فقط. لا يتضمن أوراق اللاعبين أو رموز الغرفة أو مفاتيح الاتصال.
         </Text>
@@ -1091,9 +1175,13 @@ const styles = StyleSheet.create({
   },
   headerTopLine: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
   settingsAccent: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.14)", right: -64, top: -86 },
-  localStatus: { minHeight: 28, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "rgba(180,214,199,0.1)", borderWidth: 1, borderColor: "rgba(180,214,199,0.22)" },
-  localStatusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#6EE7B7" },
-  localStatusText: { color: APP_COLORS.mint, fontSize: 10.5, fontWeight: "800", writingDirection: "rtl" },
+  adminStatusPill: { minHeight: 28, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "rgba(227,179,65,0.14)", borderWidth: 1, borderColor: "rgba(227,179,65,0.4)" },
+  adminStatusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: APP_COLORS.gold },
+  adminStatusText: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "800", writingDirection: "rtl" },
+  adminBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.45)" },
+  adminBadgeText: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "900", writingDirection: "rtl" },
+  adminInlineHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 12, marginBottom: 8 },
+  adminInlineLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   modeGrid: { flexDirection: arabicRow(), gap: 6 },
   modeCard: { flex: 1, minHeight: 58, paddingHorizontal: 4, paddingVertical: 7, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.05)", borderWidth: 1, borderColor: "rgba(255,248,231,0.11)" },
   modeCardActive: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: APP_COLORS.gold },
@@ -1169,9 +1257,6 @@ const styles = StyleSheet.create({
   cosmeticOptionActive: { borderColor: APP_COLORS.gold },
   cosmeticLabel: { color: APP_COLORS.mintPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
   framePreview: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: "rgba(180,214,199,0.3)", backgroundColor: APP_COLORS.deepGreen },
-  note: { backgroundColor: "rgba(227,179,65,0.12)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)", borderRadius: 18, padding: 15, marginTop: 14 },
-  noteTitle: { color: APP_COLORS.goldPale, fontSize: 14.5, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
-  noteText: { color: APP_COLORS.mintPale, fontSize: 12.5, lineHeight: 19, textAlign: "right", marginTop: 5, writingDirection: "rtl" },
 });
 
 const diagnosticStyles = StyleSheet.create({
