@@ -6,7 +6,7 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, SPACING, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { REMOTE_ANNOUNCEMENT_DISMISSED_KEY } from "@/lib/tarneeb/remote-config-store";
-import type { GameAdminConfig } from "@/shared/game-admin-config";
+import { isScheduledWindowActive, type GameAdminConfig } from "@/shared/game-admin-config";
 
 type AnnouncementTone = GameAdminConfig["announcement"]["tone"];
 
@@ -42,8 +42,13 @@ export function AnnouncementBanner() {
     };
   }, []);
 
+  const isWindowActive = isScheduledWindowActive(
+    announcement.enabled,
+    announcement.startsAt,
+    announcement.endsAt,
+  );
   if (!dismissedLoaded) return null;
-  if (!announcement.enabled) return null;
+  if (!isWindowActive) return null;
   if (!announcement.title.trim() && !announcement.message.trim()) return null;
   if (announcement.dismissible && dismissedId === announcement.id) return null;
 

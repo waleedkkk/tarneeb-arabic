@@ -21,6 +21,7 @@ import {
   type CountryCallingCode,
 } from "@/lib/tarneeb/country-codes";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import type { AccountController } from "@/hooks/useAccountController";
@@ -45,11 +46,15 @@ export function MembershipAuthSheet({
   onSuccess,
   registrationEnabled = true,
 }: MembershipAuthSheetProps) {
+  const { config: remoteConfig } = useRemoteGameConfig();
+  const authPolicy = remoteConfig.ui.authPolicy;
   const [mode, setMode] = useState<MembershipAuthMode>(initialMode);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [countrySearch, setCountrySearch] = useState("");
   const [countryTouched, setCountryTouched] = useState(false);
-  const [countryIso, setCountryIso] = useState<string>(() => detectDeviceCountryIso());
+  const [countryIso, setCountryIso] = useState<string>(() =>
+    detectDeviceCountryIso({ fallbackIso: authPolicy.fallbackCountryIso }),
+  );
 
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
@@ -87,12 +92,17 @@ export function MembershipAuthSheet({
       setDisplayName(controller.snapshot.profile.name);
     }
     if (!countryTouched) {
-      const localDetected = detectDeviceCountryIso();
+      const localDetected = detectDeviceCountryIso({ fallbackIso: authPolicy.fallbackCountryIso });
       setCountryIso(localDetected);
       let cancelled = false;
       void fetchGeoCountryIso().then((serverIso) => {
         if (!cancelled && serverIso && !countryTouched) {
-          setCountryIso(detectDeviceCountryIso({ serverCountryIso: serverIso }));
+          setCountryIso(
+            detectDeviceCountryIso({
+              serverCountryIso: serverIso,
+              fallbackIso: authPolicy.fallbackCountryIso,
+            }),
+          );
         }
       });
       return () => {
@@ -100,7 +110,14 @@ export function MembershipAuthSheet({
       };
     }
     return undefined;
-  }, [visible, initialMode, controller.snapshot.profile?.name, countryTouched, displayName]);
+  }, [
+    visible,
+    initialMode,
+    controller.snapshot.profile?.name,
+    countryTouched,
+    displayName,
+    authPolicy.fallbackCountryIso,
+  ]);
 
   // عند إيقاف التسجيل من الإدارة لا يبقى وضع إنشاء الحساب متاحاً.
   useEffect(() => {
@@ -118,8 +135,8 @@ export function MembershipAuthSheet({
       const result = await controller.register({
         username: username.trim(),
         name: displayName.trim() || username.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
+        email: authPolicy.emailRequirement === "hidden" ? "" : email.trim(),
+        phone: authPolicy.phoneRequirement === "hidden" ? "" : phone.trim(),
         phoneCountryCode: selectedCountry.iso,
         phoneDialCode: selectedCountry.dialCode,
         password,
@@ -273,7 +290,8 @@ export function MembershipAuthSheet({
                 {mode === "register" && registrationEnabled && (
                   <>
                     <Text style={styles.formLead}>
-                      احفظ تقدّمك وشركاءك المخصصين وتنافس في قائمة المتصدرين عبر جميع أجهزتك.
+                      {authPolicy.postRegisterWelcomeNote.trim() ||
+                        "احفظ تقدّمك وشركاءك المخصصين وتنافس في قائمة المتصدرين عبر جميع أجهزتك."}
                     </Text>
 
                     <Text style={styles.fieldLabel}>اسم المستخدم *</Text>
@@ -300,47 +318,63 @@ export function MembershipAuthSheet({
                       style={styles.inputRtl}
                     />
 
-                    <Text style={styles.fieldLabel}>البريد الإلكتروني *</Text>
-                    <TextInput
-                      accessibilityLabel="البريد الإلكتروني"
-                      value={email}
-                      onChangeText={setEmail}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="email-address"
-                      maxLength={254}
-                      placeholder="name@example.com"
-                      placeholderTextColor="rgba(180,214,199,0.52)"
-                      style={styles.inputLtr}
-                    />
+                    {authPolicy.emailRequirement !== "hidden" ? (
+                      <>
+                        <Text style={styles.fieldLabel}>
+                          {authPolicy.emailRequirement === "required"
+                            ? "البريد الإلكتروني *"
+                            : "البريد الإلكتروني (اختياري)"}
+                        </Text>
+                        <TextInput
+                          accessibilityLabel="البريد الإلكتروني"
+                          value={email}
+                          onChangeText={setEmail}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          keyboardType="email-address"
+                          maxLength={254}
+                          placeholder="name@example.com"
+                          placeholderTextColor="rgba(180,214,199,0.52)"
+                          style={styles.inputLtr}
+                        />
+                      </>
+                    ) : null}
 
-                    <Text style={styles.fieldLabel}>رقم الهاتف *</Text>
-                    <View style={styles.phoneRow}>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`مقدمة الدولة ${selectedCountry.nameAr} ${selectedCountry.dialCode}`}
-                        activeOpacity={0.82}
-                        onPress={() => setPickerOpen(true)}
-                        style={styles.countryPickerBtn}
-                      >
-                        <Text style={styles.countryPickerFlag}>{selectedCountry.flag}</Text>
-                        <Text style={styles.countryPickerCode}>{selectedCountry.dialCode}</Text>
-                        <Text style={styles.countryPickerCaret}>▾</Text>
-                      </TouchableOpacity>
-                      <TextInput
-                        accessibilityLabel="رقم الهاتف"
-                        value={phone}
-                        onChangeText={setPhone}
-                        keyboardType="phone-pad"
-                        maxLength={20}
-                        placeholder={selectedCountry.example}
-                        placeholderTextColor="rgba(180,214,199,0.52)"
-                        style={[styles.inputLtr, styles.phoneInput]}
-                      />
-                    </View>
-                    <Text style={styles.fieldHint}>
-                      تم اختيار مقدمة {selectedCountry.nameAr} ({selectedCountry.dialCode}) تلقائيًا — يمكنك تغييرها بالضغط عليها.
-                    </Text>
+                    {authPolicy.phoneRequirement !== "hidden" ? (
+                      <>
+                        <Text style={styles.fieldLabel}>
+                          {authPolicy.phoneRequirement === "required"
+                            ? "رقم الهاتف *"
+                            : "رقم الهاتف (اختياري)"}
+                        </Text>
+                        <View style={styles.phoneRow}>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel={`مقدمة الدولة ${selectedCountry.nameAr} ${selectedCountry.dialCode}`}
+                            activeOpacity={0.82}
+                            onPress={() => setPickerOpen(true)}
+                            style={styles.countryPickerBtn}
+                          >
+                            <Text style={styles.countryPickerFlag}>{selectedCountry.flag}</Text>
+                            <Text style={styles.countryPickerCode}>{selectedCountry.dialCode}</Text>
+                            <Text style={styles.countryPickerCaret}>▾</Text>
+                          </TouchableOpacity>
+                          <TextInput
+                            accessibilityLabel="رقم الهاتف"
+                            value={phone}
+                            onChangeText={setPhone}
+                            keyboardType="phone-pad"
+                            maxLength={20}
+                            placeholder={selectedCountry.example}
+                            placeholderTextColor="rgba(180,214,199,0.52)"
+                            style={[styles.inputLtr, styles.phoneInput]}
+                          />
+                        </View>
+                        <Text style={styles.fieldHint}>
+                          تم اختيار مقدمة {selectedCountry.nameAr} ({selectedCountry.dialCode}) تلقائيًا — يمكنك تغييرها بالضغط عليها.
+                        </Text>
+                      </>
+                    ) : null}
 
                     <Text style={styles.fieldLabel}>كلمة المرور *</Text>
                     <View style={styles.passwordWrap}>
@@ -351,7 +385,7 @@ export function MembershipAuthSheet({
                         secureTextEntry={!showPassword}
                         autoCapitalize="none"
                         maxLength={128}
-                        placeholder="6 أحرف على الأقل"
+                        placeholder={`${authPolicy.minPasswordLength} أحرف على الأقل`}
                         placeholderTextColor="rgba(180,214,199,0.52)"
                         style={[styles.inputLtr, styles.passwordInput]}
                       />

@@ -74,10 +74,10 @@ export interface ApiAuthUser {
 export interface RegisterAccountPayload {
   username: string;
   name?: string;
-  email: string;
-  phone: string;
-  phoneCountryCode: string;
-  phoneDialCode: string;
+  email?: string;
+  phone?: string;
+  phoneCountryCode?: string;
+  phoneDialCode?: string;
   password: string;
 }
 

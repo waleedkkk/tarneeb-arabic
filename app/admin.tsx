@@ -17,6 +17,11 @@ import { router } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
+import { UiBrandingTab } from "@/components/admin/tabs/UiBrandingTab";
+import {
+  SystemVersionHistoryTab,
+  type ConfigHistoryEntry,
+} from "@/components/admin/tabs/SystemVersionHistoryTab";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getAppApi } from "@/lib/admin-client";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
@@ -27,6 +32,7 @@ import {
   gameAdminConfigSchema,
   parseBlockedWordsDraft,
   parseDraftIntInRange,
+  parseLinesDraft,
   resolveActiveXpMultiplier,
   type GameAdminConfig,
 } from "@/shared/game-admin-config";
@@ -41,7 +47,7 @@ type ActiveRoomsData = Awaited<ReturnType<typeof api.admin.listActiveRooms.query
 type ActiveRoomItem = ActiveRoomsData["rooms"][number];
 type AdminUser = UserPage["items"][number];
 type AdminScreenState = "loading" | "ready" | "denied" | "error";
-type AdminTab = "users" | "config" | "audit" | "rooms";
+type AdminTab = "users" | "config" | "ui" | "rooms" | "system" | "audit";
 type StatusFilter = "all" | "active" | "suspended";
 type RoleFilter = "all" | "admin" | "user";
 
@@ -68,6 +74,7 @@ const AUDIT_LABELS: Record<string, string> = {
   "leaderboard.season_started": "بدء موسم متصدرين جديد",
   "room.closed": "إغلاق غرفة نشطة",
   "game.config_updated": "تحديث إعدادات اللعبة",
+  "game.config_rolled_back": "استعادة نسخة إعدادات",
 };
 
 const XP_MULTIPLIERS: { value: GameAdminConfig["events"]["xpMultiplier"]; label: string }[] = [
@@ -168,8 +175,10 @@ export default function AdminDashboardScreen() {
   const roleRef = useRef<RoleFilter>("all");
 
   const [config, setConfig] = useState<GameAdminConfig>(DEFAULT_GAME_ADMIN_CONFIG);
+  const [savedConfigSnapshot, setSavedConfigSnapshot] = useState<GameAdminConfig>(DEFAULT_GAME_ADMIN_CONFIG);
   const [configVersion, setConfigVersion] = useState(1);
   const [configUpdatedAt, setConfigUpdatedAt] = useState<Date | string | null>(null);
+  const [configHistory, setConfigHistory] = useState<ConfigHistoryEntry[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogs>([]);
 
   const [suspendTarget, setSuspendTarget] = useState<AdminUser | null>(null);
@@ -194,6 +203,8 @@ export default function AdminDashboardScreen() {
   const [shortCodeTtlDraft, setShortCodeTtlDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.limits.shortCodeTtlMinutes));
   const [chatMinIntervalDraft, setChatMinIntervalDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.moderation.friendChatMinIntervalMs));
   const [chatMaxWindowDraft, setChatMaxWindowDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.moderation.friendChatMaxPerWindow));
+  const [bootTipsDraft, setBootTipsDraft] = useState(DEFAULT_GAME_ADMIN_CONFIG.ui.bootSplash.loadingTips.join("\n"));
+  const [bootOverlayMsDraft, setBootOverlayMsDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.ui.bootSplash.inAppOverlayMinMs));
 
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await api.admin.listUsers.query({
@@ -222,7 +233,7 @@ export default function AdminDashboardScreen() {
         username: currentUser.username ?? null,
         name: currentUser.name ?? null,
       });
-      const [ov, page, savedConfig, logs, seasonList, roomsData] = await Promise.all([
+      const [ov, page, savedConfig, logs, seasonList, roomsData, historyData] = await Promise.all([
         api.admin.overview.query(),
         api.admin.listUsers.query({
           search: searchRef.current.trim() || undefined,
@@ -234,22 +245,27 @@ export default function AdminDashboardScreen() {
         api.admin.listAuditLogs.query({ limit: 50 }),
         api.admin.listLeaderboardSeasons.query({ limit: 20 }),
         api.admin.listActiveRooms.query(),
+        api.admin.listConfigHistory.query({ limit: 25 }),
       ]);
       setOverview(ov);
       setUsers(page.items);
       setNextCursor(page.nextCursor);
       const { version: savedVersion, updatedAt: savedUpdatedAt, ...savedConfigFields } = savedConfig;
       setConfig(savedConfigFields);
+      setSavedConfigSnapshot(savedConfigFields);
       setBlockedWordsDraft(savedConfigFields.moderation.blockedWords.join("\n"));
       setMaxRoomsDraft(String(savedConfigFields.limits.maxConcurrentRooms));
       setShortCodeTtlDraft(String(savedConfigFields.limits.shortCodeTtlMinutes));
       setChatMinIntervalDraft(String(savedConfigFields.moderation.friendChatMinIntervalMs));
       setChatMaxWindowDraft(String(savedConfigFields.moderation.friendChatMaxPerWindow));
+      setBootTipsDraft(savedConfigFields.ui.bootSplash.loadingTips.join("\n"));
+      setBootOverlayMsDraft(String(savedConfigFields.ui.bootSplash.inAppOverlayMinMs));
       setConfigVersion(savedVersion);
       setConfigUpdatedAt(savedUpdatedAt ?? null);
       setAuditLogs(logs);
       setSeasons(seasonList);
       setActiveRooms(roomsData);
+      setConfigHistory(historyData);
       setScreenState("ready");
     } catch (cause) {
       setError(errorMessage(cause));
@@ -372,7 +388,13 @@ export default function AdminDashboardScreen() {
       setError("أقصى رسائل في النافذة يجب أن يكون رقمًا صحيحًا بين 1 و20.");
       return;
     }
+    const inAppOverlayMinMs = parseDraftIntInRange(bootOverlayMsDraft, 0, 2500);
+    if (inAppOverlayMinMs === null) {
+      setError("مدة طبقة التحميل داخل التطبيق يجب أن تكون رقمًا صحيحًا بين 0 و2500 مللي ثانية.");
+      return;
+    }
     const blockedWords = parseBlockedWordsDraft(blockedWordsDraft);
+    const loadingTips = parseLinesDraft(bootTipsDraft, 20, 140);
     const nextConfig: GameAdminConfig = {
       ...config,
       limits: {
@@ -384,10 +406,18 @@ export default function AdminDashboardScreen() {
         friendChatMinIntervalMs,
         friendChatMaxPerWindow,
       },
+      ui: {
+        ...config.ui,
+        bootSplash: {
+          ...config.ui.bootSplash,
+          loadingTips,
+          inAppOverlayMinMs,
+        },
+      },
     };
     const parsed = gameAdminConfigSchema.safeParse(nextConfig);
     if (!parsed.success) {
-      setError("صيغة بعض حقول الإعدادات غير صالحة — تحقق من تواريخ الفعالية (صيغة ISO مثل 2026-12-25T18:00:00Z) وقيم حدود الغرف والإشراف.");
+      setError("صيغة بعض حقول الإعدادات غير صالحة — تحقق من التواريخ (ISO)، الروابط (https://)، أرقام الإصدار (X.Y.Z)، أو لون Hex (#RRGGBB).");
       return;
     }
     setConfig(parsed.data);
@@ -395,6 +425,35 @@ export default function AdminDashboardScreen() {
       api.admin.updateGameConfig.mutate(parsed.data),
     );
   };
+
+  const handleRollbackConfig = async (historyId: number, reason: string) => {
+    await runAction("تمت استعادة النسخة السابقة وحفظ نسخة احتياطية قبل الاسترجاع.", () =>
+      api.admin.rollbackConfig.mutate({ historyId, reason }),
+    );
+  };
+
+  const discardUnsavedChanges = () => {
+    setConfig(savedConfigSnapshot);
+    setBlockedWordsDraft(savedConfigSnapshot.moderation.blockedWords.join("\n"));
+    setMaxRoomsDraft(String(savedConfigSnapshot.limits.maxConcurrentRooms));
+    setShortCodeTtlDraft(String(savedConfigSnapshot.limits.shortCodeTtlMinutes));
+    setChatMinIntervalDraft(String(savedConfigSnapshot.moderation.friendChatMinIntervalMs));
+    setChatMaxWindowDraft(String(savedConfigSnapshot.moderation.friendChatMaxPerWindow));
+    setBootTipsDraft(savedConfigSnapshot.ui.bootSplash.loadingTips.join("\n"));
+    setBootOverlayMsDraft(String(savedConfigSnapshot.ui.bootSplash.inAppOverlayMinMs));
+    setError(null);
+    setNotice("تم التراجع عن التعديلات غير المحفوظة.");
+  };
+
+  const isConfigDirty =
+    JSON.stringify(config) !== JSON.stringify(savedConfigSnapshot) ||
+    blockedWordsDraft !== savedConfigSnapshot.moderation.blockedWords.join("\n") ||
+    maxRoomsDraft !== String(savedConfigSnapshot.limits.maxConcurrentRooms) ||
+    shortCodeTtlDraft !== String(savedConfigSnapshot.limits.shortCodeTtlMinutes) ||
+    chatMinIntervalDraft !== String(savedConfigSnapshot.moderation.friendChatMinIntervalMs) ||
+    chatMaxWindowDraft !== String(savedConfigSnapshot.moderation.friendChatMaxPerWindow) ||
+    bootTipsDraft !== savedConfigSnapshot.ui.bootSplash.loadingTips.join("\n") ||
+    bootOverlayMsDraft !== String(savedConfigSnapshot.ui.bootSplash.inAppOverlayMinMs);
 
   const goHome = () => {
     router.replace("/");
@@ -537,10 +596,38 @@ export default function AdminDashboardScreen() {
           </View>
         ) : null}
 
+        {isConfigDirty ? (
+          <View style={styles.noticeBanner}>
+            <View style={styles.saveBarRow}>
+              <Text style={styles.noticeBannerText}>توجد تغييرات غير محفوظة في الإعدادات</Text>
+              <View style={styles.filterRow}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={discardUnsavedChanges}
+                  style={styles.secondaryBtnCompact}
+                >
+                  <Text style={styles.secondaryBtnText}>تراجع</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void saveConfig()}
+                  style={styles.primaryBtnCompact}
+                >
+                  <Text style={styles.primaryBtnText}>حفظ</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
         <View accessibilityRole="tablist" style={styles.tabRow}>
           <TabPill label="المشتركون" active={activeTab === "users"} onPress={() => setActiveTab("users")} />
           <TabPill label="إعدادات اللعبة" active={activeTab === "config"} onPress={() => setActiveTab("config")} />
+          <TabPill label="الواجهات والهوية" active={activeTab === "ui"} onPress={() => setActiveTab("ui")} />
           <TabPill label="الغرف المباشرة" active={activeTab === "rooms"} onPress={() => setActiveTab("rooms")} />
+          <TabPill label="الإصدار والسجل" active={activeTab === "system"} onPress={() => setActiveTab("system")} />
           <TabPill label="سجل التدقيق" active={activeTab === "audit"} onPress={() => setActiveTab("audit")} />
         </View>
 
@@ -796,6 +883,35 @@ export default function AdminDashboardScreen() {
                 placeholderTextColor="rgba(180,214,199,0.55)"
                 style={styles.searchInput}
               />
+              <Text style={styles.subLabel}>بدء الصيانة المجدولة (ISO، اختياري)</Text>
+              <TextInput
+                value={config.maintenance.startsAt ?? ""}
+                onChangeText={(val) => updateMaintenance("startsAt", val.trim() === "" ? null : val)}
+                placeholder="2026-12-25T18:00:00Z"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                autoCapitalize="none"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <Text style={styles.subLabel}>انتهاء الصيانة المجدولة (ISO، اختياري)</Text>
+              <TextInput
+                value={config.maintenance.endsAt ?? ""}
+                onChangeText={(val) => updateMaintenance("endsAt", val.trim() === "" ? null : val)}
+                placeholder="2026-12-25T20:00:00Z"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                autoCapitalize="none"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                disabled={busy}
+                onPress={() => {
+                  updateMaintenance("startsAt", null);
+                  updateMaintenance("endsAt", null);
+                }}
+                style={styles.secondaryBtnCompact}
+              >
+                <Text style={styles.secondaryBtnText}>مسح جدولة الصيانة</Text>
+              </TouchableOpacity>
 
               <ConfigToggle
                 label="إظهار الإعلان العام"
@@ -839,17 +955,48 @@ export default function AdminDashboardScreen() {
                 value={config.announcement.dismissible}
                 onChange={(val) => updateAnnouncement("dismissible", val)}
               />
+              <Text style={styles.subLabel}>بدء الإعلان المجدول (ISO، اختياري)</Text>
+              <TextInput
+                value={config.announcement.startsAt ?? ""}
+                onChangeText={(val) => updateAnnouncement("startsAt", val.trim() === "" ? null : val)}
+                placeholder="2026-12-25T18:00:00Z"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                autoCapitalize="none"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
+              <Text style={styles.subLabel}>انتهاء الإعلان المجدول (ISO، اختياري)</Text>
+              <TextInput
+                value={config.announcement.endsAt ?? ""}
+                onChangeText={(val) => updateAnnouncement("endsAt", val.trim() === "" ? null : val)}
+                placeholder="2026-12-28T23:59:59Z"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                autoCapitalize="none"
+                style={[styles.searchInput, styles.ltrInput]}
+              />
               <View style={styles.saveBarRow}>
                 <Text style={styles.saveBarText}>المعرّف الحالي: {config.announcement.id}</Text>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="توليد معرّف إعلان جديد"
-                  disabled={busy}
-                  onPress={regenerateAnnouncementId}
-                  style={styles.secondaryBtnCompact}
-                >
-                  <Text style={styles.secondaryBtnText}>توليد معرّف جديد</Text>
-                </TouchableOpacity>
+                <View style={styles.filterRow}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => {
+                      updateAnnouncement("startsAt", null);
+                      updateAnnouncement("endsAt", null);
+                    }}
+                    style={styles.secondaryBtnCompact}
+                  >
+                    <Text style={styles.secondaryBtnText}>مسح الجدولة</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="توليد معرّف إعلان جديد"
+                    disabled={busy}
+                    onPress={regenerateAnnouncementId}
+                    style={styles.secondaryBtnCompact}
+                  >
+                    <Text style={styles.secondaryBtnText}>توليد معرّف جديد</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
 
@@ -1360,6 +1507,40 @@ export default function AdminDashboardScreen() {
               </View>
             )}
           </View>
+        ) : null}
+
+        {activeTab === "ui" ? (
+          <UiBrandingTab
+            ui={config.ui}
+            bootTipsDraft={bootTipsDraft}
+            bootOverlayMsDraft={bootOverlayMsDraft}
+            busy={busy}
+            onChangeUi={(updater) =>
+              setConfig((current) => ({ ...current, ui: updater(current.ui) }))
+            }
+            onChangeBootTipsDraft={setBootTipsDraft}
+            onChangeBootOverlayMsDraft={setBootOverlayMsDraft}
+            onResetUiDefaults={() =>
+              setConfig((current) => ({ ...current, ui: DEFAULT_GAME_ADMIN_CONFIG.ui }))
+            }
+            onSave={() => void saveConfig()}
+          />
+        ) : null}
+
+        {activeTab === "system" ? (
+          <SystemVersionHistoryTab
+            appVersion={config.appVersion}
+            currentConfigVersion={configVersion}
+            history={configHistory}
+            busy={busy}
+            onChangeAppVersion={(nextAppVersion) =>
+              setConfig((current) => ({ ...current, appVersion: nextAppVersion }))
+            }
+            onSave={() => void saveConfig()}
+            onRefreshHistory={() => void refresh()}
+            onRollback={handleRollbackConfig}
+            formatDate={formatDate}
+          />
         ) : null}
 
         {activeTab === "audit" ? (

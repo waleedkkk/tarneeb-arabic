@@ -1,6 +1,6 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform } from "react-native";
+import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -87,6 +87,7 @@ export default function GameScreen() {
   const [matchChatHistory, setMatchChatHistory] = useState<ChatDrawerEntry[]>([]);
   const [matchUnreadChatCount, setMatchUnreadChatCount] = useState(0);
   const navigation = useNavigation();
+  const router = useRouter();
   const screenInsets = useSafeAreaInsets();
   const syncWelcomeGate = useCallback(async () => {
     const [storedChoice, cachedUser] = await Promise.all([
@@ -255,6 +256,7 @@ export default function GameScreen() {
           onCampaign={() => { if (features.campaignEnabled) setCampaignVisible(true); }}
           isGuest={!hasSignedInUser}
           onOpenAuth={(mode) => setAuthSheetMode(mode)}
+          onOpenAccount={() => router.push("/(tabs)/account")}
         />
         <LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} />
         <CampaignSheet
@@ -373,16 +375,20 @@ function Home({
   onCampaign,
   isGuest = false,
   onOpenAuth,
+  onOpenAccount,
 }: {
   onStart: () => void;
   onLocal: () => void;
   onCampaign: () => void;
   isGuest?: boolean;
   onOpenAuth?: (mode: "login" | "register") => void;
+  onOpenAccount?: () => void;
 }) {
   const { settings } = useGame();
   const remoteConfig = useRemoteGameConfig();
   const features = remoteConfig.config.features;
+  const homeUi = remoteConfig.config.ui.home;
+  const promo = homeUi.promoCard;
   const reduceMotion = useReduceMotion();
   const playIntroRef = useRef(!hasPlayedHomeIntro());
   useEffect(() => {
@@ -390,11 +396,11 @@ function Home({
   }, []);
   const timings = useMemo(
     () => getHomeIntroTimings({
-      playIntro: playIntroRef.current,
-      reduceMotion,
+      playIntro: playIntroRef.current && homeUi.enableIntroAnimation,
+      reduceMotion: reduceMotion || !homeUi.enableIntroAnimation,
       animationSpeed: settings.animationSpeed,
     }),
-    [reduceMotion, settings.animationSpeed],
+    [reduceMotion, settings.animationSpeed, homeUi.enableIntroAnimation],
   );
   const topBarStyle = useHomeEntranceStyle(timings.shouldAnimate, Math.round(timings.copyDelayMs / 2), timings.staggerDurationMs, 10);
   const copyStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.copyDelayMs, timings.staggerDurationMs, 12);
@@ -423,24 +429,37 @@ function Home({
     [progressionState.avatarFrame, progressionState.totalXp, progressionState.streak],
   );
   const logoSize = Math.min(188, Math.max(136, Math.round(height * 0.22)));
+  const showPromo = promo.enabled && (promo.title.trim().length > 0 || promo.body.trim().length > 0);
+  const handlePromoPress = () => {
+    if (promo.actionType === "url" && promo.actionUrl.startsWith("https://")) {
+      void Linking.openURL(promo.actionUrl).catch(() => undefined);
+    } else if (promo.actionType === "campaign" && features.campaignEnabled) {
+      onCampaign();
+    } else if (promo.actionType === "puzzle" && features.dailyPuzzlesEnabled) {
+      setPuzzleVisible(true);
+    } else if (promo.actionType === "account") {
+      onOpenAccount?.();
+    }
+  };
   return (
     <>
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <HomeMajlisBackdrop
         shouldAnimate={timings.shouldAnimate}
-        allowAmbientMotion={timings.allowAmbientMotion}
+        allowAmbientMotion={timings.allowAmbientMotion && homeUi.enableAmbientMotes}
         backdropDurationMs={timings.backdropDurationMs}
+        customBackdropUrl={homeUi.customBackdropUrl}
       />
       <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={styles.formScroll} contentContainerStyle={styles.homeContent}>
         {/* القسم العلوي: الشعار والسطر التعريفي */}
         <View style={styles.homeTop}>
           <Animated.View style={[styles.homeUtilityRow, topBarStyle]}>
             <View style={styles.homeEyebrowBlock}>
-              <Text style={styles.homeEyebrow}>مجلس طرنيب</Text>
+              <Text style={styles.homeEyebrow}>{homeUi.eyebrow || "مجلس طرنيب"}</Text>
               <HomeEyebrowOrnament />
             </View>
             <View style={styles.homeUtilityActions}>
-              {isGuest && onOpenAuth && (
+              {isGuest && onOpenAuth && homeUi.showGuestAuthButton && (
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel="تسجيل الدخول أو إنشاء حساب"
@@ -453,128 +472,177 @@ function Home({
                   <Text style={styles.homeUtilityText}>تسجيل / دخول</Text>
                 </TouchableOpacity>
               )}
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={`فتح لوحة المتصدرين، مركزك رقم ${councilRank}`}
-                activeOpacity={0.82}
-                hitSlop={TOUCH_SLOP}
-                disabled={!features.leaderboardEnabled}
-                onPress={() => setLeaderboardVisible(true)}
-                style={[styles.homeUtilityButton, styles.homeRankButton, !features.leaderboardEnabled && styles.disabledAction]}
-              >
-                <RoyalBadgeArt
-                  source={getHubIconAsset("leaderboard")}
-                  fallback="🏅"
-                  size={19}
-                  fallbackStyle={styles.homeUtilityIcon}
-                />
-                <Text style={styles.homeUtilityText}>#{councilRank}</Text>
-              </TouchableOpacity>
+              {homeUi.showRankBadge && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`فتح لوحة المتصدرين، مركزك رقم ${councilRank}`}
+                  activeOpacity={0.82}
+                  hitSlop={TOUCH_SLOP}
+                  disabled={!features.leaderboardEnabled}
+                  onPress={() => setLeaderboardVisible(true)}
+                  style={[styles.homeUtilityButton, styles.homeRankButton, !features.leaderboardEnabled && styles.disabledAction]}
+                >
+                  <RoyalBadgeArt
+                    source={getHubIconAsset("leaderboard")}
+                    fallback="🏅"
+                    size={19}
+                    fallbackStyle={styles.homeUtilityIcon}
+                  />
+                  <Text style={styles.homeUtilityText}>#{councilRank}</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </Animated.View>
           <HomeRoyalLogoStage
             logoSize={logoSize}
             shouldAnimate={timings.shouldAnimate}
-            allowAmbientMotion={timings.allowAmbientMotion}
+            allowAmbientMotion={timings.allowAmbientMotion && homeUi.enableAmbientMotes}
             haloDelayMs={timings.haloDelayMs}
             haloDurationMs={timings.haloDurationMs}
             logoDelayMs={timings.logoDelayMs}
             haloRotationMs={timings.haloRotationMs}
+            customLogoUrl={homeUi.customLogoUrl}
           />
           <Animated.View style={[styles.homeCopyBlock, copyStyle]}>
-            <Text style={styles.homeWelcome}>جاهز للجولة القادمة؟</Text>
-            <Text style={styles.subtitle}>اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف.</Text>
+            <Text style={styles.homeWelcome}>{homeUi.welcomeTitle}</Text>
+            {homeUi.subtitle.trim().length > 0 ? (
+              <Text style={styles.subtitle}>{homeUi.subtitle}</Text>
+            ) : null}
           </Animated.View>
         </View>
 
         <AnnouncementBanner />
 
+        {showPromo ? (
+          <View
+            style={[
+              styles.promoCard,
+              promo.tone === "emerald"
+                ? styles.promoCardEmerald
+                : promo.tone === "warning"
+                  ? styles.promoCardWarning
+                  : styles.promoCardGold,
+            ]}
+          >
+            <View style={styles.promoCopy}>
+              {promo.title.trim().length > 0 ? (
+                <Text style={styles.promoTitle}>{promo.title}</Text>
+              ) : null}
+              {promo.body.trim().length > 0 ? (
+                <Text style={styles.promoBody}>{promo.body}</Text>
+              ) : null}
+            </View>
+            {promo.actionType !== "none" && promo.ctaLabel.trim().length > 0 ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={promo.ctaLabel}
+                onPress={handlePromoPress}
+                style={styles.promoCta}
+              >
+                <Text style={styles.promoCtaText}>{promo.ctaLabel}</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* القسم الأوسط: التقدّم ولغز اليوم */}
         <View style={styles.homeMiddle}>
-          <PwaInstallBanner />
-          <Animated.View style={[styles.homeCardReveal, progressionStyle]}>
-            <ProgressionCard
-              onOpenChallenges={() => setChallengesVisible(true)}
-              animateFill={timings.shouldAnimate}
-            />
-          </Animated.View>
-          <Animated.View style={[styles.homeCardReveal, puzzleStyle]}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`فتح لغز اليوم: ${dailyPuzzle.title}`}
-              activeOpacity={0.84}
-              disabled={!features.dailyPuzzlesEnabled}
-              onPress={() => setPuzzleVisible(true)}
-              style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved, !features.dailyPuzzlesEnabled && styles.disabledAction]}
-            >
-              <View pointerEvents="none" style={styles.glassCardInnerRim} />
-              <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={28} />
-              <View style={styles.dailyPuzzleInfo}>
-                <Text style={styles.dailyPuzzleTitle} numberOfLines={1}>
-                  لغز اليوم · {dailyPuzzle.title}
-                </Text>
-                <View style={styles.dailyPuzzleHintRow}>
-                  <Text style={styles.dailyPuzzleHint} numberOfLines={1}>
-                    {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول ·
+          {homeUi.showPwaInstallBanner ? <PwaInstallBanner /> : null}
+          {homeUi.showProgressionCard ? (
+            <Animated.View style={[styles.homeCardReveal, progressionStyle]}>
+              <ProgressionCard
+                onOpenChallenges={() => setChallengesVisible(true)}
+                animateFill={timings.shouldAnimate}
+              />
+            </Animated.View>
+          ) : null}
+          {homeUi.showDailyPuzzleBanner ? (
+            <Animated.View style={[styles.homeCardReveal, puzzleStyle]}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`فتح لغز اليوم: ${dailyPuzzle.title}`}
+                activeOpacity={0.84}
+                disabled={!features.dailyPuzzlesEnabled}
+                onPress={() => setPuzzleVisible(true)}
+                style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved, !features.dailyPuzzlesEnabled && styles.disabledAction]}
+              >
+                <View pointerEvents="none" style={styles.glassCardInnerRim} />
+                <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={28} />
+                <View style={styles.dailyPuzzleInfo}>
+                  <Text style={styles.dailyPuzzleTitle} numberOfLines={1}>
+                    لغز اليوم · {dailyPuzzle.title}
                   </Text>
-                  <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
-                  <Text style={styles.dailyPuzzleHint}>{puzzleSummary.streak} يوم</Text>
+                  <View style={styles.dailyPuzzleHintRow}>
+                    <Text style={styles.dailyPuzzleHint} numberOfLines={1}>
+                      {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول ·
+                    </Text>
+                    <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
+                    <Text style={styles.dailyPuzzleHint}>{puzzleSummary.streak} يوم</Text>
+                  </View>
                 </View>
-              </View>
-              <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
-                {!features.dailyPuzzlesEnabled ? "موقوف مؤقتاً" : puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
-              </Text>
-            </TouchableOpacity>
-          </Animated.View>
+                <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
+                  {!features.dailyPuzzlesEnabled ? "موقوف مؤقتاً" : puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
+                </Text>
+              </TouchableOpacity>
+            </Animated.View>
+          ) : null}
         </View>
 
         {/* القسم السفلي: الإجراءات مثبتة أسفل الشاشة */}
         <View style={styles.homeFooter}>
           <Animated.View style={ctaStyle}>
             <HomeRoyalCtaButton
-              label="ابدأ مباراة جديدة"
+              label={homeUi.primaryCtaLabel}
               onPress={onStart}
-              allowAmbientMotion={timings.allowAmbientMotion}
+              allowAmbientMotion={timings.allowAmbientMotion && homeUi.enableAmbientMotes}
               sheenIntervalMs={timings.ctaSheenIntervalMs}
             />
           </Animated.View>
-          <Animated.View style={[styles.secondaryActionRow, secondaryStyle]}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="فتح رحلة المجلس طور الحملة"
-              activeOpacity={0.82}
-              disabled={!features.campaignEnabled}
-              onPress={onCampaign}
-              style={[styles.localMatchButton, styles.secondaryActionCard, styles.campaignButton, !features.campaignEnabled && styles.disabledAction]}
-            >
-              <View pointerEvents="none" style={styles.glassCardInnerRim} />
-              <View style={styles.campaignButtonTitleRow}>
-                <RoyalBadgeArt source={getHubIconAsset("campaign")} fallback="🏆" size={21} />
-                <Text style={styles.localMatchButtonText}>رحلة المجلس</Text>
-              </View>
-              <Text style={styles.localMatchButtonHint}>
-                {!features.campaignEnabled
-                  ? "موقوفة مؤقتًا من الإدارة"
-                  : `${campaignSummary.clearedStages}/${campaignSummary.totalStages} · ★ ${campaignSummary.totalStars}`}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="لعب محلي عبر الشبكة"
-              activeOpacity={0.82}
-              disabled={!features.networkRoomsEnabled}
-              onPress={onLocal}
-              style={[styles.localMatchButton, styles.secondaryActionCard, !features.networkRoomsEnabled && styles.disabledAction]}
-            >
-              <View pointerEvents="none" style={styles.glassCardInnerRim} />
-              <View style={styles.campaignButtonTitleRow}>
-                <RoyalSvgIcon name="devices" size={19} color={APP_COLORS.goldPale} />
-                <Text style={styles.localMatchButtonText}>لعب محلي</Text>
-              </View>
-              <Text style={styles.localMatchButtonHint}>{!features.networkRoomsEnabled ? "موقوف مؤقتًا من الإدارة" : "4 أجهزة · دون إنترنت"}</Text>
-            </TouchableOpacity>
-          </Animated.View>
-          <Animated.Text style={[styles.homeFootnote, footnoteStyle]}>خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.</Animated.Text>
+          {homeUi.showCampaignButton || homeUi.showLocalRoomButton ? (
+            <Animated.View style={[styles.secondaryActionRow, secondaryStyle]}>
+              {homeUi.showCampaignButton ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="فتح رحلة المجلس طور الحملة"
+                  activeOpacity={0.82}
+                  disabled={!features.campaignEnabled}
+                  onPress={onCampaign}
+                  style={[styles.localMatchButton, styles.secondaryActionCard, styles.campaignButton, !features.campaignEnabled && styles.disabledAction]}
+                >
+                  <View pointerEvents="none" style={styles.glassCardInnerRim} />
+                  <View style={styles.campaignButtonTitleRow}>
+                    <RoyalBadgeArt source={getHubIconAsset("campaign")} fallback="🏆" size={21} />
+                    <Text style={styles.localMatchButtonText}>رحلة المجلس</Text>
+                  </View>
+                  <Text style={styles.localMatchButtonHint}>
+                    {!features.campaignEnabled
+                      ? "موقوفة مؤقتًا من الإدارة"
+                      : `${campaignSummary.clearedStages}/${campaignSummary.totalStages} · ★ ${campaignSummary.totalStars}`}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+              {homeUi.showLocalRoomButton ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="لعب محلي عبر الشبكة"
+                  activeOpacity={0.82}
+                  disabled={!features.networkRoomsEnabled}
+                  onPress={onLocal}
+                  style={[styles.localMatchButton, styles.secondaryActionCard, !features.networkRoomsEnabled && styles.disabledAction]}
+                >
+                  <View pointerEvents="none" style={styles.glassCardInnerRim} />
+                  <View style={styles.campaignButtonTitleRow}>
+                    <RoyalSvgIcon name="devices" size={19} color={APP_COLORS.goldPale} />
+                    <Text style={styles.localMatchButtonText}>لعب محلي</Text>
+                  </View>
+                  <Text style={styles.localMatchButtonHint}>{!features.networkRoomsEnabled ? "موقوف مؤقتًا من الإدارة" : "4 أجهزة · دون إنترنت"}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </Animated.View>
+          ) : null}
+          {homeUi.footnote.trim().length > 0 ? (
+            <Animated.Text style={[styles.homeFootnote, footnoteStyle]}>{homeUi.footnote}</Animated.Text>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -1639,4 +1707,13 @@ const styles = StyleSheet.create({
   logTrickPlays: { color: APP_COLORS.slate, fontSize: 12, lineHeight: 19, textAlign: rtlTextAlign(), marginTop: 5, writingDirection: "rtl" },
   logDoneButton: { minHeight: 48, borderRadius: 14, backgroundColor: APP_COLORS.ink, alignItems: "center", justifyContent: "center", marginTop: 12 },
   logDoneButtonText: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", writingDirection: "rtl" },
+  promoCard: { flexDirection: arabicRow(), alignItems: "center", gap: 10, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, marginBottom: 4 },
+  promoCardGold: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.55)" },
+  promoCardEmerald: { backgroundColor: "rgba(22,98,74,0.34)", borderColor: "rgba(180,214,199,0.42)" },
+  promoCardWarning: { backgroundColor: "rgba(211,47,47,0.18)", borderColor: "rgba(245,152,146,0.5)" },
+  promoCopy: { flex: 1, gap: 2, alignItems: "flex-end" },
+  promoTitle: { color: APP_COLORS.goldPale, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  promoBody: { color: APP_COLORS.cream, fontSize: 12, lineHeight: 18, fontFamily: APP_FONTS.regular, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  promoCta: { minHeight: 36, borderRadius: 11, backgroundColor: APP_COLORS.gold, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
+  promoCtaText: { color: APP_COLORS.night, fontSize: 12, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
 });

@@ -145,13 +145,29 @@ export const adminGameConfig = mysqlTable("admin_game_config", {
   // جديد في الدفعة 1 (LiveOps): الإعدادات الكاملة كـ JSON + رقم نسخة،
   // والأعمدة الخمسة أعلاه تبقى مرآة للتوافق الخلفي.
   configVersion: int("configVersion").default(1).notNull(),
-  configJson: text("configJson"),
+  configJson: mediumtext("configJson"),
   updatedBy: int("updatedBy"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
 export type AdminGameConfigRow = typeof adminGameConfig.$inferSelect;
 export type InsertAdminGameConfigRow = typeof adminGameConfig.$inferInsert;
+
+/**
+ * سجل نسخ إعدادات اللعبة (LiveOps V4 الدفعة 1): يحفظ لقطة قبل كل تعديل
+ * لدعم الاسترجاع بنقرة واحدة مع الاحتفاظ بآخر 50 نسخة فقط.
+ */
+export const adminConfigHistory = mysqlTable("admin_config_history", {
+  id: int("id").autoincrement().primaryKey(),
+  configVersion: int("configVersion").notNull(),
+  configJson: mediumtext("configJson").notNull(),
+  summary: varchar("summary", { length: 240 }).notNull(),
+  actorUserId: int("actorUserId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type AdminConfigHistoryRow = typeof adminConfigHistory.$inferSelect;
+export type InsertAdminConfigHistoryRow = typeof adminConfigHistory.$inferInsert;
 
 /**
  * مواسم لوحة المتصدرين (الدفعة 2 LiveOps): كل موسم يؤرشف لقطة أعلى 25

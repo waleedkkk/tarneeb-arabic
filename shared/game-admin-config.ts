@@ -1,9 +1,58 @@
 import { z } from "zod";
 
+export const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+export const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+const CONTROL_OR_SPACE_RE = /[\x00-\x1f\x7f\s]/;
+
+/**
+ * يتحقق من أن الرابط آمن للاستخدام كأصل وسائط عام:
+ * - مسار نسبي `/api/media/...` بدون `..` أو مسافات أو محارف تحكم، أو
+ * - رابط `https://...` بلا اسم مستخدم/كلمة مرور.
+ */
+export function isSafePublicOrMediaUrl(value: string): boolean {
+  if (typeof value !== "string" || value.length === 0 || value.length > 500) return false;
+  if (CONTROL_OR_SPACE_RE.test(value)) return false;
+  if (value.startsWith("/api/media/")) {
+    return !value.includes("..") && !value.includes("\\") && !value.includes("%");
+  }
+  return isSafeHttpsUrl(value);
+}
+
+export function isSafeHttpsUrl(value: string): boolean {
+  if (typeof value !== "string" || value.length === 0 || value.length > 500) return false;
+  if (CONTROL_OR_SPACE_RE.test(value)) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * يحدد ما إذا كانت نافذة زمنية مجدولة فعّالة في لحظة معينة.
+ * إذا كان enabled = false تعود false دائماً؛ وإن كان startsAt/endsAt = null فالطرف غير مقيّد.
+ */
+export function isScheduledWindowActive(
+  enabled: boolean,
+  startsAt: string | null | undefined,
+  endsAt: string | null | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!enabled) return false;
+  const startMs = typeof startsAt === "string" && startsAt.trim().length > 0 ? Date.parse(startsAt) : Number.NaN;
+  const endMs = typeof endsAt === "string" && endsAt.trim().length > 0 ? Date.parse(endsAt) : Number.NaN;
+  if (!Number.isNaN(startMs) && nowMs < startMs) return false;
+  if (!Number.isNaN(endMs) && nowMs > endMs) return false;
+  return true;
+}
+
 export const maintenanceConfigSchema = z
   .object({
     enabled: z.boolean(),
     message: z.string().trim().min(1).max(300),
+    startsAt: z.string().datetime().nullable(),
+    endsAt: z.string().datetime().nullable(),
   })
   .strict();
 
@@ -15,6 +64,8 @@ export const announcementConfigSchema = z
     message: z.string().trim().max(280),
     tone: z.enum(["gold", "emerald", "warning"]),
     dismissible: z.boolean(),
+    startsAt: z.string().datetime().nullable(),
+    endsAt: z.string().datetime().nullable(),
   })
   .strict();
 
@@ -114,6 +165,185 @@ export function resolveActiveXpMultiplier(
   return { multiplier, label, active: true };
 }
 
+const nullableSafeMediaUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(isSafePublicOrMediaUrl, { message: "يجب أن يكون الرابط https:// أو مسار /api/media/ آمنًا." })
+  .nullable();
+
+const optionalSafeHttpsUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => value === "" || isSafeHttpsUrl(value), {
+    message: "يجب أن يكون الرابط فارغًا أو يبدأ بـ https://",
+  });
+
+export const uiHomePromoCardSchema = z
+  .object({
+    enabled: z.boolean(),
+    id: z.string().trim().min(1).max(48),
+    title: z.string().trim().max(80),
+    body: z.string().trim().max(240),
+    ctaLabel: z.string().trim().max(40),
+    actionType: z.enum(["none", "url", "campaign", "puzzle", "account"]),
+    actionUrl: optionalSafeHttpsUrlSchema,
+    tone: z.enum(["gold", "emerald", "warning"]),
+  })
+  .strict();
+
+export const uiHomeConfigSchema = z
+  .object({
+    eyebrow: z.string().trim().min(1).max(40),
+    welcomeTitle: z.string().trim().min(1).max(80),
+    subtitle: z.string().trim().max(160),
+    primaryCtaLabel: z.string().trim().min(1).max(48),
+    footnote: z.string().trim().max(160),
+    showProgressionCard: z.boolean(),
+    showDailyPuzzleBanner: z.boolean(),
+    showCampaignButton: z.boolean(),
+    showLocalRoomButton: z.boolean(),
+    showRankBadge: z.boolean(),
+    showPwaInstallBanner: z.boolean(),
+    showGuestAuthButton: z.boolean(),
+    enableIntroAnimation: z.boolean(),
+    enableAmbientMotes: z.boolean(),
+    customLogoUrl: nullableSafeMediaUrlSchema,
+    customBackdropUrl: nullableSafeMediaUrlSchema,
+    promoCard: uiHomePromoCardSchema,
+  })
+  .strict();
+
+export const uiBootSplashConfigSchema = z
+  .object({
+    brandTitle: z.string().trim().min(1).max(40),
+    tagline: z.string().trim().max(80),
+    statusTitle: z.string().trim().min(1).max(60),
+    statusSubtitle: z.string().trim().max(80),
+    showTips: z.boolean(),
+    loadingTips: z.array(z.string().trim().min(1).max(140)).max(20),
+    accentColor: z.string().trim().regex(HEX_COLOR_RE).nullable(),
+    customLogoUrl: nullableSafeMediaUrlSchema,
+    inAppOverlayMinMs: z.number().int().min(0).max(2500),
+  })
+  .strict();
+
+export const uiWelcomeBenefitSchema = z
+  .object({
+    icon: z.enum(["check", "globe", "lock"]),
+    text: z.string().trim().min(1).max(120),
+  })
+  .strict();
+
+export const uiWelcomeGateConfigSchema = z
+  .object({
+    eyebrow: z.string().trim().min(1).max(40),
+    title: z.string().trim().min(1).max(80),
+    subtitle: z.string().trim().max(220),
+    benefits: z.array(uiWelcomeBenefitSchema).min(1).max(5),
+    registerBtnLabel: z.string().trim().min(1).max(48),
+    loginBtnLabel: z.string().trim().min(1).max(48),
+    guestBtnLabel: z.string().trim().min(1).max(48),
+    guestBtnHint: z.string().trim().max(100),
+    registrationPausedMessage: z.string().trim().max(200),
+  })
+  .strict();
+
+export const fieldRequirementSchema = z.enum(["required", "optional", "hidden"]);
+
+export const uiAuthPolicyConfigSchema = z
+  .object({
+    emailRequirement: fieldRequirementSchema,
+    phoneRequirement: fieldRequirementSchema,
+    fallbackCountryIso: z.string().trim().regex(/^[A-Z]{2}$/),
+    minPasswordLength: z.number().int().min(6).max(12),
+    postRegisterWelcomeNote: z.string().trim().max(200),
+  })
+  .strict();
+
+export const uiRulesExtraCardSchema = z
+  .object({
+    id: z.string().trim().min(1).max(48),
+    title: z.string().trim().min(1).max(80),
+    text: z.string().trim().min(1).max(500),
+  })
+  .strict();
+
+export const uiRulesConfigSchema = z
+  .object({
+    extraCards: z.array(uiRulesExtraCardSchema).max(8),
+  })
+  .strict();
+
+export const uiTabsConfigSchema = z
+  .object({
+    showStatsTab: z.boolean(),
+    showRulesTab: z.boolean(),
+  })
+  .strict();
+
+export const gameAdminUiConfigSchema = z
+  .object({
+    home: uiHomeConfigSchema,
+    bootSplash: uiBootSplashConfigSchema,
+    welcomeGate: uiWelcomeGateConfigSchema,
+    authPolicy: uiAuthPolicyConfigSchema,
+    rules: uiRulesConfigSchema,
+    tabs: uiTabsConfigSchema,
+  })
+  .strict();
+
+export type GameAdminUiConfig = z.infer<typeof gameAdminUiConfigSchema>;
+export type FieldRequirement = z.infer<typeof fieldRequirementSchema>;
+
+export const appVersionConfigSchema = z
+  .object({
+    minSupportedVersion: z.string().trim().regex(SEMVER_RE),
+    latestVersion: z.string().trim().regex(SEMVER_RE),
+    updateMode: z.enum(["off", "optional", "force"]),
+    androidDownloadUrl: optionalSafeHttpsUrlSchema,
+    releaseNotes: z.string().trim().max(400),
+  })
+  .strict();
+
+export type AppVersionConfig = z.infer<typeof appVersionConfigSchema>;
+
+/** يقارن نسختَي SemVer من الصيغة X.Y.Z؛ يعيد -1 أو 0 أو 1. */
+export function compareSemver(a: string, b: string): -1 | 0 | 1 {
+  const parse = (value: string): [number, number, number] | null => {
+    const trimmed = value.trim();
+    if (!SEMVER_RE.test(trimmed)) return null;
+    const parts = trimmed.split(".").map((segment) => Number.parseInt(segment, 10));
+    if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n) || n < 0)) return null;
+    return [parts[0], parts[1], parts[2]];
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  if (!pa || !pb) return 0;
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] < pb[i]) return -1;
+    if (pa[i] > pb[i]) return 1;
+  }
+  return 0;
+}
+
+/** يحلّ حالة تحديث التطبيق لنسخة عميل محددة دون رمي استثناءات. */
+export function resolveAppUpdateStatus(
+  appVersion: AppVersionConfig,
+  currentVersion: string,
+): "none" | "optional" | "force" {
+  if (!appVersion || appVersion.updateMode === "off") return "none";
+  if (!SEMVER_RE.test(currentVersion.trim())) return "none";
+  if (appVersion.updateMode === "force" && compareSemver(currentVersion, appVersion.minSupportedVersion) < 0) {
+    return "force";
+  }
+  if (compareSemver(currentVersion, appVersion.latestVersion) < 0) {
+    return "optional";
+  }
+  return "none";
+}
+
 export const gameAdminConfigSchema = z
   .object({
     maintenance: maintenanceConfigSchema,
@@ -123,6 +353,8 @@ export const gameAdminConfigSchema = z
     events: gameAdminEventsSchema,
     limits: gameAdminLimitsSchema,
     moderation: gameAdminModerationSchema,
+    ui: gameAdminUiConfigSchema,
+    appVersion: appVersionConfigSchema,
   })
   .strict();
 
@@ -132,6 +364,8 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
   maintenance: {
     enabled: false,
     message: "نجري صيانة سريعة لتحسين تجربة اللعب. نعود إليكم خلال دقائق قليلة.",
+    startsAt: null,
+    endsAt: null,
   },
   announcement: {
     enabled: false,
@@ -140,6 +374,8 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     message: "",
     tone: "gold",
     dismissible: true,
+    startsAt: null,
+    endsAt: null,
   },
   features: {
     networkRoomsEnabled: true,
@@ -184,6 +420,87 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     friendChatMinIntervalMs: 1500,
     friendChatMaxPerWindow: 5,
   },
+  ui: {
+    home: {
+      eyebrow: "مجلس طرنيب",
+      welcomeTitle: "جاهز للجولة القادمة؟",
+      subtitle: "اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف.",
+      primaryCtaLabel: "ابدأ مباراة جديدة",
+      footnote: "خصوم آليون بثلاثة أنماط لعب وإعدادات محفوظة على جهازك.",
+      showProgressionCard: true,
+      showDailyPuzzleBanner: true,
+      showCampaignButton: true,
+      showLocalRoomButton: true,
+      showRankBadge: true,
+      showPwaInstallBanner: true,
+      showGuestAuthButton: true,
+      enableIntroAnimation: true,
+      enableAmbientMotes: true,
+      customLogoUrl: null,
+      customBackdropUrl: null,
+      promoCard: {
+        enabled: false,
+        id: "promo-default",
+        title: "",
+        body: "",
+        ctaLabel: "",
+        actionType: "none",
+        actionUrl: "",
+        tone: "gold",
+      },
+    },
+    bootSplash: {
+      brandTitle: "طرنيب",
+      tagline: "مجلس الورق العربي",
+      statusTitle: "جارٍ تجهيز الطاولة…",
+      statusSubtitle: "ثوانٍ ويبدأ اللعب",
+      showTips: false,
+      loadingTips: [
+        "احفظ أوراق الطرنيب القوية لانتزاع اللطوش الحاسمة.",
+        "راقب الأنواع التي نفدت من الخصوم لتعرف متى تقطع.",
+        "ارفع طلبك بثقة عندما يكون لديك سند قوي من شريكك.",
+      ],
+      accentColor: null,
+      customLogoUrl: null,
+      inAppOverlayMinMs: 0,
+    },
+    welcomeGate: {
+      eyebrow: "مجلس طرنيب",
+      title: "أهلًا بك في مجلس طرنيب",
+      subtitle: "سجّل حسابك لحفظ تقدّمك وشركائك عبر أجهزتك، أو ابدأ اللعب فورًا كضيف.",
+      benefits: [
+        { icon: "check", text: "حفظ تلقائي لتقدّمك ومستواك وإنجازاتك" },
+        { icon: "globe", text: "مزامنة الشركاء المخصّصين وتطوّرهم بين أجهزتك" },
+        { icon: "lock", text: "تقدر تسجّل لاحقًا في أي وقت دون فقدان لعبك" },
+      ],
+      registerBtnLabel: "إنشاء حساب جديد",
+      loginBtnLabel: "تسجيل الدخول",
+      guestBtnLabel: "الدخول كضيف",
+      guestBtnHint: "العب فورًا — بياناتك محفوظة على هذا الجهاز",
+      registrationPausedMessage: "التسجيل موقوف مؤقتًا من الإدارة — يمكنك تسجيل الدخول بحسابك الحالي.",
+    },
+    authPolicy: {
+      emailRequirement: "required",
+      phoneRequirement: "required",
+      fallbackCountryIso: "PS",
+      minPasswordLength: 6,
+      postRegisterWelcomeNote: "احفظ تقدّمك وشركاءك المخصصين وتنافس في قائمة المتصدرين عبر جميع أجهزتك.",
+    },
+    rules: {
+      extraCards: [],
+    },
+    tabs: {
+      showStatsTab: true,
+      showRulesTab: true,
+    },
+  },
+  appVersion: {
+    minSupportedVersion: "1.0.0",
+    latestVersion: "1.0.47",
+    updateMode: "off",
+    androidDownloadUrl: "",
+    releaseNotes: "",
+  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -199,6 +516,11 @@ function pickString(value: unknown, fallback: string, maxLength: number): string
   const trimmed = value.trim();
   if (trimmed.length === 0) return fallback;
   return trimmed.slice(0, maxLength);
+}
+
+function pickOptionalString(value: unknown, fallback: string, maxLength: number): string {
+  if (typeof value !== "string") return fallback;
+  return value.trim().slice(0, maxLength);
 }
 
 function pickEnum<T extends readonly string[]>(value: unknown, allowed: T, fallback: T[number]): T[number] {
@@ -225,6 +547,45 @@ function pickIsoDatetime(value: unknown): string | null {
 function pickIntInRange(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== "number" || !Number.isInteger(value)) return fallback;
   return Math.min(max, Math.max(min, value));
+}
+
+function pickNullableMediaUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  return isSafePublicOrMediaUrl(trimmed) ? trimmed : null;
+}
+
+function pickOptionalHttpsUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return "";
+  return isSafeHttpsUrl(trimmed) ? trimmed : "";
+}
+
+function pickHexColorNullable(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : null;
+}
+
+function pickSemver(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return SEMVER_RE.test(trimmed) ? trimmed : fallback;
+}
+
+function pickStringList(value: unknown, maxItems: number, maxLen: number, fallback: string[]): string[] {
+  if (!Array.isArray(value)) return [...fallback];
+  const out: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const item = entry.trim();
+    if (item.length === 0) continue;
+    out.push(item.slice(0, maxLen));
+    if (out.length >= maxItems) break;
+  }
+  return out;
 }
 
 function pickBlockedWords(value: unknown): string[] {
@@ -257,6 +618,21 @@ export function parseBlockedWordsDraft(text: string): string[] {
 }
 
 /**
+ * يحوّل مسودة نصية بسطر لكل عنصر (مثل نصائح شاشة التحميل) إلى مصفوفة منظّفة.
+ */
+export function parseLinesDraft(text: string, maxItems: number, maxLen: number): string[] {
+  if (typeof text !== "string") return [];
+  const out: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    out.push(trimmed.slice(0, maxLen));
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+/**
  * يحوّل مسودة رقمية إلى عدد صحيح ضمن [min, max]، أو null إن كانت فارغة/غير رقمية/خارج النطاق.
  * لا يقص القيمة تلقائيًا حتى لا يفاجئ المشرف بحفظ رقم مختلف عمّا كتبه.
  */
@@ -267,6 +643,39 @@ export function parseDraftIntInRange(text: string, min: number, max: number): nu
   const value = Number.parseInt(trimmed, 10);
   if (!Number.isInteger(value) || value < min || value > max) return null;
   return value;
+}
+
+function pickWelcomeBenefits(
+  value: unknown,
+  fallback: GameAdminUiConfig["welcomeGate"]["benefits"],
+): GameAdminUiConfig["welcomeGate"]["benefits"] {
+  if (!Array.isArray(value)) return fallback.map((b) => ({ ...b }));
+  const items: GameAdminUiConfig["welcomeGate"]["benefits"] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    const text = typeof entry.text === "string" ? entry.text.trim().slice(0, 120) : "";
+    if (!text) continue;
+    const icon = pickEnum(entry.icon, ["check", "globe", "lock"] as const, "check");
+    items.push({ icon, text });
+    if (items.length >= 5) break;
+  }
+  return items.length > 0 ? items : fallback.map((b) => ({ ...b }));
+}
+
+function pickExtraRuleCards(value: unknown): GameAdminUiConfig["rules"]["extraCards"] {
+  if (!Array.isArray(value)) return [];
+  const items: GameAdminUiConfig["rules"]["extraCards"] = [];
+  for (let i = 0; i < value.length; i++) {
+    const entry = value[i];
+    if (!isRecord(entry)) continue;
+    const title = typeof entry.title === "string" ? entry.title.trim().slice(0, 80) : "";
+    const text = typeof entry.text === "string" ? entry.text.trim().slice(0, 500) : "";
+    if (!title || !text) continue;
+    const id = pickString(entry.id, `rule-extra-${i + 1}`, 48);
+    items.push({ id, title, text });
+    if (items.length >= 8) break;
+  }
+  return items;
 }
 
 /**
@@ -285,23 +694,43 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const ev = isRecord(raw.events) ? raw.events : {};
   const limits = isRecord(raw.limits) ? raw.limits : {};
   const moderation = isRecord(raw.moderation) ? raw.moderation : {};
+  const ui = isRecord(raw.ui) ? raw.ui : {};
+  const uiHome = isRecord(ui.home) ? ui.home : {};
+  const uiPromo = isRecord(uiHome.promoCard) ? uiHome.promoCard : {};
+  const uiBoot = isRecord(ui.bootSplash) ? ui.bootSplash : {};
+  const uiWelcome = isRecord(ui.welcomeGate) ? ui.welcomeGate : {};
+  const uiAuth = isRecord(ui.authPolicy) ? ui.authPolicy : {};
+  const uiRules = isRecord(ui.rules) ? ui.rules : {};
+  const uiTabs = isRecord(ui.tabs) ? ui.tabs : {};
+  const appVer = isRecord(raw.appVersion) ? raw.appVersion : {};
 
   const musicVolumeRaw = typeof d.musicVolume === "number" && Number.isFinite(d.musicVolume)
     ? Math.round(d.musicVolume)
     : defaults.defaults.musicVolume;
 
+  const fallbackIsoRaw = typeof uiAuth.fallbackCountryIso === "string"
+    ? uiAuth.fallbackCountryIso.trim().toUpperCase()
+    : defaults.ui.authPolicy.fallbackCountryIso;
+  const fallbackCountryIso = /^[A-Z]{2}$/.test(fallbackIsoRaw)
+    ? fallbackIsoRaw
+    : defaults.ui.authPolicy.fallbackCountryIso;
+
   return {
     maintenance: {
       enabled: pickBoolean(maintenance.enabled, defaults.maintenance.enabled),
       message: pickString(maintenance.message, defaults.maintenance.message, 300),
+      startsAt: pickIsoDatetime(maintenance.startsAt),
+      endsAt: pickIsoDatetime(maintenance.endsAt),
     },
     announcement: {
       enabled: pickBoolean(announcement.enabled, defaults.announcement.enabled),
       id: pickString(announcement.id, defaults.announcement.id, 48),
-      title: typeof announcement.title === "string" ? announcement.title.trim().slice(0, 80) : "",
-      message: typeof announcement.message === "string" ? announcement.message.trim().slice(0, 280) : "",
+      title: pickOptionalString(announcement.title, "", 80),
+      message: pickOptionalString(announcement.message, "", 280),
       tone: pickEnum(announcement.tone, ["gold", "emerald", "warning"] as const, "gold"),
       dismissible: pickBoolean(announcement.dismissible, defaults.announcement.dismissible),
+      startsAt: pickIsoDatetime(announcement.startsAt),
+      endsAt: pickIsoDatetime(announcement.endsAt),
     },
     features: {
       networkRoomsEnabled: pickBoolean(features.networkRoomsEnabled, true),
@@ -333,7 +762,7 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
     },
     events: {
       xpMultiplier: pickXpMultiplier(ev.xpMultiplier, defaults.events.xpMultiplier),
-      label: typeof ev.label === "string" ? ev.label.trim().slice(0, 80) : "",
+      label: pickOptionalString(ev.label, "", 80),
       startsAt: pickIsoDatetime(ev.startsAt),
       endsAt: pickIsoDatetime(ev.endsAt),
     },
@@ -366,5 +795,135 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
         defaults.moderation.friendChatMaxPerWindow,
       ),
     },
+    ui: {
+      home: {
+        eyebrow: pickString(uiHome.eyebrow, defaults.ui.home.eyebrow, 40),
+        welcomeTitle: pickString(uiHome.welcomeTitle, defaults.ui.home.welcomeTitle, 80),
+        subtitle: pickOptionalString(uiHome.subtitle, defaults.ui.home.subtitle, 160),
+        primaryCtaLabel: pickString(uiHome.primaryCtaLabel, defaults.ui.home.primaryCtaLabel, 48),
+        footnote: pickOptionalString(uiHome.footnote, defaults.ui.home.footnote, 160),
+        showProgressionCard: pickBoolean(uiHome.showProgressionCard, defaults.ui.home.showProgressionCard),
+        showDailyPuzzleBanner: pickBoolean(uiHome.showDailyPuzzleBanner, defaults.ui.home.showDailyPuzzleBanner),
+        showCampaignButton: pickBoolean(uiHome.showCampaignButton, defaults.ui.home.showCampaignButton),
+        showLocalRoomButton: pickBoolean(uiHome.showLocalRoomButton, defaults.ui.home.showLocalRoomButton),
+        showRankBadge: pickBoolean(uiHome.showRankBadge, defaults.ui.home.showRankBadge),
+        showPwaInstallBanner: pickBoolean(uiHome.showPwaInstallBanner, defaults.ui.home.showPwaInstallBanner),
+        showGuestAuthButton: pickBoolean(uiHome.showGuestAuthButton, defaults.ui.home.showGuestAuthButton),
+        enableIntroAnimation: pickBoolean(uiHome.enableIntroAnimation, defaults.ui.home.enableIntroAnimation),
+        enableAmbientMotes: pickBoolean(uiHome.enableAmbientMotes, defaults.ui.home.enableAmbientMotes),
+        customLogoUrl: pickNullableMediaUrl(uiHome.customLogoUrl),
+        customBackdropUrl: pickNullableMediaUrl(uiHome.customBackdropUrl),
+        promoCard: {
+          enabled: pickBoolean(uiPromo.enabled, defaults.ui.home.promoCard.enabled),
+          id: pickString(uiPromo.id, defaults.ui.home.promoCard.id, 48),
+          title: pickOptionalString(uiPromo.title, "", 80),
+          body: pickOptionalString(uiPromo.body, "", 240),
+          ctaLabel: pickOptionalString(uiPromo.ctaLabel, "", 40),
+          actionType: pickEnum(
+            uiPromo.actionType,
+            ["none", "url", "campaign", "puzzle", "account"] as const,
+            "none",
+          ),
+          actionUrl: pickOptionalHttpsUrl(uiPromo.actionUrl),
+          tone: pickEnum(uiPromo.tone, ["gold", "emerald", "warning"] as const, "gold"),
+        },
+      },
+      bootSplash: {
+        brandTitle: pickString(uiBoot.brandTitle, defaults.ui.bootSplash.brandTitle, 40),
+        tagline: pickOptionalString(uiBoot.tagline, defaults.ui.bootSplash.tagline, 80),
+        statusTitle: pickString(uiBoot.statusTitle, defaults.ui.bootSplash.statusTitle, 60),
+        statusSubtitle: pickOptionalString(uiBoot.statusSubtitle, defaults.ui.bootSplash.statusSubtitle, 80),
+        showTips: pickBoolean(uiBoot.showTips, defaults.ui.bootSplash.showTips),
+        loadingTips: pickStringList(uiBoot.loadingTips, 20, 140, defaults.ui.bootSplash.loadingTips),
+        accentColor: pickHexColorNullable(uiBoot.accentColor),
+        customLogoUrl: pickNullableMediaUrl(uiBoot.customLogoUrl),
+        inAppOverlayMinMs: pickIntInRange(
+          uiBoot.inAppOverlayMinMs,
+          0,
+          2500,
+          defaults.ui.bootSplash.inAppOverlayMinMs,
+        ),
+      },
+      welcomeGate: {
+        eyebrow: pickString(uiWelcome.eyebrow, defaults.ui.welcomeGate.eyebrow, 40),
+        title: pickString(uiWelcome.title, defaults.ui.welcomeGate.title, 80),
+        subtitle: pickOptionalString(uiWelcome.subtitle, defaults.ui.welcomeGate.subtitle, 220),
+        benefits: pickWelcomeBenefits(uiWelcome.benefits, defaults.ui.welcomeGate.benefits),
+        registerBtnLabel: pickString(uiWelcome.registerBtnLabel, defaults.ui.welcomeGate.registerBtnLabel, 48),
+        loginBtnLabel: pickString(uiWelcome.loginBtnLabel, defaults.ui.welcomeGate.loginBtnLabel, 48),
+        guestBtnLabel: pickString(uiWelcome.guestBtnLabel, defaults.ui.welcomeGate.guestBtnLabel, 48),
+        guestBtnHint: pickOptionalString(uiWelcome.guestBtnHint, defaults.ui.welcomeGate.guestBtnHint, 100),
+        registrationPausedMessage: pickOptionalString(
+          uiWelcome.registrationPausedMessage,
+          defaults.ui.welcomeGate.registrationPausedMessage,
+          200,
+        ),
+      },
+      authPolicy: {
+        emailRequirement: pickEnum(
+          uiAuth.emailRequirement,
+          ["required", "optional", "hidden"] as const,
+          defaults.ui.authPolicy.emailRequirement,
+        ),
+        phoneRequirement: pickEnum(
+          uiAuth.phoneRequirement,
+          ["required", "optional", "hidden"] as const,
+          defaults.ui.authPolicy.phoneRequirement,
+        ),
+        fallbackCountryIso,
+        minPasswordLength: pickIntInRange(
+          uiAuth.minPasswordLength,
+          6,
+          12,
+          defaults.ui.authPolicy.minPasswordLength,
+        ),
+        postRegisterWelcomeNote: pickOptionalString(
+          uiAuth.postRegisterWelcomeNote,
+          defaults.ui.authPolicy.postRegisterWelcomeNote,
+          200,
+        ),
+      },
+      rules: {
+        extraCards: pickExtraRuleCards(uiRules.extraCards),
+      },
+      tabs: {
+        showStatsTab: pickBoolean(uiTabs.showStatsTab, defaults.ui.tabs.showStatsTab),
+        showRulesTab: pickBoolean(uiTabs.showRulesTab, defaults.ui.tabs.showRulesTab),
+      },
+    },
+    appVersion: {
+      minSupportedVersion: pickSemver(appVer.minSupportedVersion, defaults.appVersion.minSupportedVersion),
+      latestVersion: pickSemver(appVer.latestVersion, defaults.appVersion.latestVersion),
+      updateMode: pickEnum(appVer.updateMode, ["off", "optional", "force"] as const, "off"),
+      androidDownloadUrl: pickOptionalHttpsUrl(appVer.androidDownloadUrl),
+      releaseNotes: pickOptionalString(appVer.releaseNotes, "", 400),
+    },
   };
+}
+
+const SECTION_LABELS: Record<keyof GameAdminConfig, string> = {
+  maintenance: "وضع الصيانة",
+  announcement: "الإعلان العام",
+  features: "مفاتيح الأوضاع",
+  defaults: "الإعدادات الافتراضية",
+  events: "فعاليات الخبرة",
+  limits: "حدود الغرف",
+  moderation: "إشراف الدردشة",
+  ui: "الواجهات والهوية",
+  appVersion: "بوابة الإصدار",
+};
+
+/**
+ * يلخّص الأقسام المتغيّرة بين نسختَي إعدادات بالعربية لحفظها في سجل النسخ والتدقيق.
+ */
+export function summarizeConfigDiff(prev: GameAdminConfig, next: GameAdminConfig): string {
+  const changed: string[] = [];
+  const keys = Object.keys(SECTION_LABELS) as (keyof GameAdminConfig)[];
+  for (const key of keys) {
+    if (JSON.stringify(prev[key]) !== JSON.stringify(next[key])) {
+      changed.push(SECTION_LABELS[key]);
+    }
+  }
+  if (changed.length === 0) return "حفظ إعدادات اللعبة (بلا فروق جوهرية)";
+  return `تحديث: ${changed.join("، ")}`.slice(0, 240);
 }
