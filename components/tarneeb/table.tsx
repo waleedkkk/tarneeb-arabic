@@ -5,6 +5,7 @@ import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
 import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
+import { getCurrentTrickNumber, getHumanTurnHint, getPreviousTrickCaption, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
@@ -49,7 +50,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [contentHeight, setContentHeight] = useState(0);
   const [tableRect, setTableRect] = useState<BubbleTableRect | null>(null);
   const nativeLayout = getNativeTableLayout({ width, height: contentHeight || windowHeight, insets, safeFrame: contentHeight > 0 });
-  const humanTurn = state.phase === "playing" && (state.trick.plays.length === 0 ? state.trick.leaderId === 0 : (state.trick.plays.at(-1)?.playerId ?? 3) === 3);
+  // لافتة الدور ورقم اللمّة: تُحسب من دوال نقية (lib/tarneeb/table-display.ts)
+  // حتى يبقى الدور ظاهراً في دور المتابعة أيضاً، لا عند قيادة اللمّة فقط.
+  const humanTurn = isHumanTurn(state);
+  const turnHint = getHumanTurnHint(state);
+  const trickNumber = getCurrentTrickNumber(state);
+  const prevTrickCaption = getPreviousTrickCaption(state);
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
   const cardBySeat = Object.fromEntries(state.trick.plays.map((play) => [play.playerId, play.card]));
   const trump = state.bidding.trumpSuit;
@@ -715,7 +721,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} contractDecisiveTone={contractDecisiveTone} />}
                 {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
                 <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
-                {state.trick.plays.length === 0 && humanTurn && <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>}
+                {/* لافتة الدور: تظهر في كل دور بشري (قيادة أو متابعة)، لا عند الطاولة الفارغة فقط.
+                    عند غياب الدور والطاولة فارغة يُعرض سطر اللمّة السابقة من سجل اللطوش
+                    حتى لا تُنسب أوراق اللمّة التالية إلى السابقة بعد التقدّم التلقائي. */}
+                {turnHint ? (
+                  <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>{turnHint}</Text>
+                ) : prevTrickCaption ? (
+                  <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>{prevTrickCaption}</Text>
+                ) : null}
                 {bottomNoticeText ? <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text> : null}
               </Animated.View>
             </View>
@@ -860,10 +873,20 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <View style={[styles.cardCountPill, styles.humanTricksPill, isHumanTrickWinner && styles.humanTricksPillWin]}>
               <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>لطوشك {tricksBySeat[0]}</Text>
             </View>
+            {trickNumber !== null && (
+              <View style={[styles.cardCountPill, styles.trickNumberPill]} accessibilityRole="text" accessibilityLabel={`اللطشة ${trickNumber} من 13`}>
+                <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>اللطشة {trickNumber} من 13</Text>
+              </View>
+            )}
+            {humanTurn && (
+              <View style={[styles.cardCountPill, styles.humanTurnPill]} accessibilityRole="text" accessibilityLabel="دورك في اللعب">
+                <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>دورك</Text>
+              </View>
+            )}
             <TurnTimerBadge />
           </View>
         </View>
-        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} />
+        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} highlightedCardIds={playable} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} />
       </View>
       <View pointerEvents="none" style={styles.bubbleOverlayLayer}>
         {!isChatMuted && activeReaction && (
@@ -2192,6 +2215,10 @@ const styles = StyleSheet.create({
   cardCountTextLarge: { fontSize: 13.5 },
   humanTricksPill: { paddingHorizontal: 8, borderWidth: 1, borderColor: "rgba(23, 60, 47, 0.25)" },
   humanTricksPillWin: { backgroundColor: APP_COLORS.goldBright, borderColor: APP_COLORS.cream, shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 10, elevation: 8 },
+  // شارة «دورك» بجانب اليد: مؤشر الدور الوحيد للاعب البشري (بلا مقعد على الطاولة).
+  humanTurnPill: { backgroundColor: APP_COLORS.goldBright, borderColor: APP_COLORS.cream, borderWidth: 1.5 },
+  // رقم اللمّة الجارية بجانب اليد: يمنع نسبة أوراق اللمّة التالية إلى السابقة.
+  trickNumberPill: { backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: APP_COLORS.gold },
   trickArea: { position: "absolute", width: TRICK_AREA_WIDTH, height: 230, alignSelf: "center", top: "27%", left: "50%", transform: [{ translateX: -TRICK_AREA_WIDTH / 2 }], alignItems: "center", justifyContent: "center", zIndex: 25 },
   trickAreaMotion: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
   dropTarget: { position: "absolute", top: 60, left: TRICK_SIDE_OFFSET, right: TRICK_SIDE_OFFSET, height: 72, borderRadius: 16, borderWidth: 1.5, borderStyle: "dashed", borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.15)" },
