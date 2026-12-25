@@ -1,0 +1,798 @@
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+
+import {
+  formatAdminHandle,
+  getAdminTabMeta,
+  getAdminTabScopes,
+  getVisibleAdminGroups,
+  getVisibleAdminTabs,
+  type AdminDataScope,
+  type AdminTabId,
+} from "../../components/admin/admin-format";
+import { ROLE_LABELS, isStaffRole, isSuperAdminRole, type UserRole } from "../../shared/admin-rbac";
+import type { GameAdminConfig, PublicMusicTrack } from "../../shared/game-admin-config";
+import { AdminIcon } from "./components/Icons";
+import { LoginGate } from "./components/LoginGate";
+import { SectionsDrawer } from "./components/SectionsDrawer";
+import { StickySaveBar } from "./components/StickySaveBar";
+import { DesktopSidebar, MobileTabStrip } from "./components/TabStrip";
+import { TopBar } from "./components/TopBar";
+import { logoutAdmin } from "./lib/auth-api";
+import { errorMessage } from "./lib/format";
+import { parseTabFromPathname, syncBrowserPath } from "./lib/routing";
+import {
+  adminApi,
+  type ActiveRoomsData,
+  type AdminAnalyticsData,
+  type AdminDiagnosticsData,
+  type AdminMediaAssetItem,
+  type AdminUser,
+  type AuditLogs,
+  type ConfigHistoryEntry,
+  type GameConfigWithMeta,
+  type OverviewData,
+  type SeasonList,
+} from "./lib/trpc";
+import { UsersTab, type RoleFilter, type StatusFilter } from "./tabs/UsersTab";
+
+const AnalyticsTab = lazy(() => import("./tabs/AnalyticsTab"));
+const RoomsTab = lazy(() => import("./tabs/RoomsTab"));
+const AuditTab = lazy(() => import("./tabs/AuditTab"));
+const PlayerDetailDrawer = lazy(() => import("./components/PlayerDetailDrawer"));
+
+type ScreenState = "loading" | "login" | "denied" | "ready" | "error";
+
+interface CurrentAdmin {
+  id: number;
+  username: string | null;
+  name: string | null;
+  role: UserRole;
+}
+
+function TabSuspenseFallback() {
+  return (
+    <div className="adm-banner adm-banner-loading" role="status">
+      <div className="adm-spinner" />
+      <span>جارٍ تحميل القسم…</span>
+    </div>
+  );
+}
+
+export function App() {
+  const [screenState, setScreenState] = useState<ScreenState>("loading");
+  const [activeTab, setActiveTab] = useState<AdminTabId>(() =>
+    typeof window !== "undefined" ? parseTabFromPathname(window.location.pathname) : "users",
+  );
+  const activeTabRef = useRef<AdminTabId>(activeTab);
+  activeTabRef.current = activeTab;
+
+  const bootstrappedRef = useRef(false);
+  const loadedScopesRef = useRef<Set<AdminDataScope>>(new Set());
+  const inFlightScopesRef = useRef<Set<AdminDataScope>>(new Set());
+  const customNoticeRef = useRef(false);
+
+  const [tabLoading, setTabLoading] = useState(false);
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [currentAdmin, setCurrentAdmin] = useState<CurrentAdmin | null>(null);
+  const [deniedUser, setDeniedUser] = useState<{ name: string | null; username: string | null } | null>(null);
+
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
+  const [diagnostics, setDiagnostics] = useState<AdminDiagnosticsData | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [nextCursor, setNextCursor] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+  const searchRef = useRef("");
+  const statusRef = useRef<StatusFilter>("all");
+  const roleRef = useRef<RoleFilter>("all");
+
+  const [detailUserId, setDetailUserId] = useState<number | null>(null);
+  const [activeRooms, setActiveRooms] = useState<ActiveRoomsData | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogs>([]);
+
+  // Shared LiveOps config state prepared for Batch 3 tabs (schema loaded lazily to keep zod out of initial bundle).
+  const [config, setConfig] = useState<GameAdminConfig | null>(null);
+  const [savedConfigSnapshot, setSavedConfigSnapshot] = useState<GameAdminConfig | null>(null);
+  const [configVersion, setConfigVersion] = useState(1);
+  const [, setConfigUpdatedAt] = useState<Date | string | null>(null);
+  const [, setConfigHistory] = useState<ConfigHistoryEntry[]>([]);
+  const [, setSeasons] = useState<SeasonList>([]);
+  const [, setMusicTracks] = useState<PublicMusicTrack[]>([]);
+  const [, setMediaAssets] = useState<AdminMediaAssetItem[]>([]);
+  const [, setMediaTotalBytes] = useState(0);
+
+  const [blockedWordsDraft, setBlockedWordsDraft] = useState("");
+  const [maxRoomsDraft, setMaxRoomsDraft] = useState("");
+  const [shortCodeTtlDraft, setShortCodeTtlDraft] = useState("");
+  const [chatMinIntervalDraft, setChatMinIntervalDraft] = useState("");
+  const [chatMaxWindowDraft, setChatMaxWindowDraft] = useState("");
+  const [bootTipsDraft, setBootTipsDraft] = useState("");
+  const [bootOverlayMsDraft, setBootOverlayMsDraft] = useState("");
+
+  const isSuperAdmin = isSuperAdminRole(currentAdmin?.role);
+
+  const pushNotice = useCallback((message: string) => {
+    customNoticeRef.current = true;
+    setError(null);
+    setNotice(message);
+  }, []);
+
+  const pushError = useCallback((message: string) => {
+    setNotice(null);
+    setError(message);
+  }, []);
+
+  const applySavedConfig = useCallback((savedConfig: GameConfigWithMeta) => {
+    const { version: savedVersion, updatedAt: savedUpdatedAt, ...savedConfigFields } = savedConfig;
+    setConfig(savedConfigFields);
+    setSavedConfigSnapshot(savedConfigFields);
+    setBlockedWordsDraft(savedConfigFields.moderation.blockedWords.join("\n"));
+    setMaxRoomsDraft(String(savedConfigFields.limits.maxConcurrentRooms));
+    setShortCodeTtlDraft(String(savedConfigFields.limits.shortCodeTtlMinutes));
+    setChatMinIntervalDraft(String(savedConfigFields.moderation.friendChatMinIntervalMs));
+    setChatMaxWindowDraft(String(savedConfigFields.moderation.friendChatMaxPerWindow));
+    setBootTipsDraft(savedConfigFields.ui.bootSplash.loadingTips.join("\n"));
+    setBootOverlayMsDraft(String(savedConfigFields.ui.bootSplash.inAppOverlayMinMs));
+    setConfigVersion(savedVersion);
+    setConfigUpdatedAt(savedUpdatedAt ?? null);
+  }, []);
+
+  const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
+    const page = await adminApi.admin.listUsers.query({
+      search: searchRef.current.trim() || undefined,
+      status: statusRef.current,
+      role: roleRef.current,
+      cursor: append ? cursor ?? undefined : undefined,
+      limit: 25,
+    });
+    setUsers((current) => (append ? [...current, ...page.items] : page.items));
+    setNextCursor(page.nextCursor);
+  }, []);
+
+  const loadScopes = useCallback(
+    async (
+      requestedScopes: readonly AdminDataScope[],
+      options?: { force?: boolean; showInlineLoader?: boolean },
+    ) => {
+      const unique = Array.from(new Set(requestedScopes));
+      const toFetch = unique.filter((scope) => {
+        if (inFlightScopesRef.current.has(scope)) return false;
+        if (options?.force) return true;
+        return !loadedScopesRef.current.has(scope);
+      });
+      if (toFetch.length === 0) return;
+
+      for (const scope of toFetch) inFlightScopesRef.current.add(scope);
+      const useInlineLoader = Boolean(options?.showInlineLoader);
+      if (useInlineLoader) {
+        setTabLoading(true);
+      } else {
+        setBusy(true);
+      }
+      setError(null);
+
+      try {
+        const tasks: Promise<void>[] = [];
+        for (const scope of toFetch) {
+          if (scope === "users") {
+            tasks.push(
+              Promise.all([
+                adminApi.admin.overview.query(),
+                adminApi.admin.listUsers.query({
+                  search: searchRef.current.trim() || undefined,
+                  status: statusRef.current,
+                  role: roleRef.current,
+                  limit: 25,
+                }),
+              ]).then(([ov, page]) => {
+                setOverview(ov);
+                setUsers(page.items);
+                setNextCursor(page.nextCursor);
+                loadedScopesRef.current.add("users");
+              }),
+            );
+          } else if (scope === "analytics") {
+            tasks.push(
+              Promise.all([
+                adminApi.admin.getAnalytics.query().catch(() => null),
+                adminApi.admin.getDiagnosticsSummary.query().catch(() => null),
+              ]).then(([analyticsData, diagnosticsData]) => {
+                setAnalytics(analyticsData);
+                setDiagnostics(diagnosticsData);
+                loadedScopesRef.current.add("analytics");
+              }),
+            );
+          } else if (scope === "config") {
+            tasks.push(
+              adminApi.admin.getGameConfig.query().then((savedConfig) => {
+                applySavedConfig(savedConfig);
+                loadedScopesRef.current.add("config");
+              }),
+            );
+          } else if (scope === "seasons") {
+            tasks.push(
+              adminApi.admin.listLeaderboardSeasons.query({ limit: 20 }).then((seasonList) => {
+                setSeasons(seasonList);
+                loadedScopesRef.current.add("seasons");
+              }),
+            );
+          } else if (scope === "rooms") {
+            tasks.push(
+              adminApi.admin.listActiveRooms.query().then((roomsData) => {
+                setActiveRooms(roomsData);
+                loadedScopesRef.current.add("rooms");
+              }),
+            );
+          } else if (scope === "history") {
+            tasks.push(
+              adminApi.admin.listConfigHistory.query({ limit: 25 }).then((historyData) => {
+                setConfigHistory(historyData);
+                loadedScopesRef.current.add("history");
+              }),
+            );
+          } else if (scope === "music") {
+            tasks.push(
+              adminApi.admin.listMusicTracks.query().then((tracksData) => {
+                setMusicTracks(tracksData);
+                loadedScopesRef.current.add("music");
+              }),
+            );
+          } else if (scope === "media") {
+            tasks.push(
+              adminApi.admin.listMediaAssets.query().then((mediaData) => {
+                setMediaAssets(mediaData.items);
+                setMediaTotalBytes(mediaData.totalBytes);
+                loadedScopesRef.current.add("media");
+              }),
+            );
+          } else if (scope === "audit") {
+            tasks.push(
+              adminApi.admin.listAuditLogs.query({ limit: 50 }).then((logs) => {
+                setAuditLogs(logs);
+                loadedScopesRef.current.add("audit");
+              }),
+            );
+          }
+        }
+        await Promise.all(tasks);
+      } catch (cause) {
+        setError(errorMessage(cause));
+      } finally {
+        for (const scope of toFetch) inFlightScopesRef.current.delete(scope);
+        if (useInlineLoader) {
+          if (inFlightScopesRef.current.size === 0) setTabLoading(false);
+        } else {
+          setBusy(false);
+        }
+      }
+    },
+    [applySavedConfig],
+  );
+
+  const bootstrapAdmin = useCallback(async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const [currentUser, ov, page] = await Promise.all([
+        adminApi.auth.me.query(),
+        adminApi.admin.overview.query().catch(() => null),
+        adminApi.admin.listUsers
+          .query({
+            search: searchRef.current.trim() || undefined,
+            status: statusRef.current,
+            role: roleRef.current,
+            limit: 25,
+          })
+          .catch(() => null),
+      ]);
+
+      if (!currentUser) {
+        setCurrentAdmin(null);
+        setDeniedUser(null);
+        setScreenState("login");
+        return;
+      }
+
+      if (!isStaffRole(currentUser.role)) {
+        setCurrentAdmin(null);
+        setDeniedUser({ name: currentUser.name ?? null, username: currentUser.username ?? null });
+        setScreenState("denied");
+        return;
+      }
+
+      const role = currentUser.role as UserRole;
+      setCurrentAdmin({
+        id: currentUser.id,
+        username: currentUser.username ?? null,
+        name: currentUser.name ?? null,
+        role,
+      });
+      setDeniedUser(null);
+
+      const [finalOv, finalPage] =
+        ov && page
+          ? [ov, page]
+          : await Promise.all([
+              adminApi.admin.overview.query(),
+              adminApi.admin.listUsers.query({
+                search: searchRef.current.trim() || undefined,
+                status: statusRef.current,
+                role: roleRef.current,
+                limit: 25,
+              }),
+            ]);
+
+      setOverview(finalOv);
+      setUsers(finalPage.items);
+      setNextCursor(finalPage.nextCursor);
+      loadedScopesRef.current.add("users");
+      bootstrappedRef.current = true;
+
+      let initialTab = activeTabRef.current;
+      if (!isSuperAdminRole(role) && getAdminTabMeta(initialTab).superAdminOnly) {
+        initialTab = "users";
+        activeTabRef.current = "users";
+        setActiveTab("users");
+        syncBrowserPath("users", true);
+      }
+
+      setScreenState("ready");
+
+      if (initialTab !== "users") {
+        void loadScopes(getAdminTabScopes(initialTab), { showInlineLoader: true });
+      }
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setScreenState("error");
+    } finally {
+      setBusy(false);
+    }
+  }, [loadScopes]);
+
+  useEffect(() => {
+    void bootstrapAdmin();
+  }, [bootstrapAdmin]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const nextTab = parseTabFromPathname(window.location.pathname);
+      if (!isSuperAdminRole(currentAdmin?.role) && getAdminTabMeta(nextTab).superAdminOnly) {
+        syncBrowserPath("users", true);
+        activeTabRef.current = "users";
+        setActiveTab("users");
+        return;
+      }
+      activeTabRef.current = nextTab;
+      setActiveTab(nextTab);
+      if (bootstrappedRef.current) {
+        void loadScopes(getAdminTabScopes(nextTab), { force: false, showInlineLoader: true });
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [currentAdmin?.role, loadScopes]);
+
+  const handleSelectTab = (nextTab: AdminTabId) => {
+    activeTabRef.current = nextTab;
+    setActiveTab(nextTab);
+    setSectionsOpen(false);
+    syncBrowserPath(nextTab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    void loadScopes(getAdminTabScopes(nextTab), { force: false, showInlineLoader: true });
+  };
+
+  const refreshActiveTab = async () => {
+    if (!bootstrappedRef.current) {
+      await bootstrapAdmin();
+      return;
+    }
+    await loadScopes(getAdminTabScopes(activeTabRef.current), { force: true });
+  };
+
+  const handleLogout = async () => {
+    setBusy(true);
+    try {
+      await logoutAdmin();
+    } catch {
+      // ignore cookie-clear failure and return to login gate
+    } finally {
+      bootstrappedRef.current = false;
+      loadedScopesRef.current.clear();
+      inFlightScopesRef.current.clear();
+      setCurrentAdmin(null);
+      setDeniedUser(null);
+      setDetailUserId(null);
+      setOverview(null);
+      setUsers([]);
+      setNotice(null);
+      setError(null);
+      setScreenState("login");
+      setBusy(false);
+    }
+  };
+
+  const runAction = async (
+    successText: string,
+    action: () => Promise<unknown>,
+    opts?: { reload?: readonly AdminDataScope[]; invalidate?: readonly AdminDataScope[] },
+  ) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    customNoticeRef.current = false;
+    try {
+      await action();
+      if (!customNoticeRef.current) {
+        setNotice(successText);
+      }
+      const reloadScopes = opts?.reload ?? getAdminTabScopes(activeTabRef.current);
+      const invalidateScopes = opts?.invalidate ?? ["audit"];
+      for (const scope of invalidateScopes) {
+        if (!reloadScopes.includes(scope)) {
+          loadedScopesRef.current.delete(scope);
+        }
+      }
+      await loadScopes(reloadScopes, { force: true });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const applySearchAndFilters = async (
+    nextSearch: string,
+    nextStatus: StatusFilter,
+    nextRole: RoleFilter,
+  ) => {
+    searchRef.current = nextSearch;
+    statusRef.current = nextStatus;
+    roleRef.current = nextRole;
+    setBusy(true);
+    setError(null);
+    try {
+      await loadUsers(false, null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLoadMoreUsers = async (cursor: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await loadUsers(true, cursor);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveConfig = async () => {
+    if (!config) return;
+    const cfgMod = await import("../../shared/game-admin-config");
+    const maxConcurrentRooms = cfgMod.parseDraftIntInRange(maxRoomsDraft, 1, 1000);
+    if (maxConcurrentRooms === null) {
+      setError("الحد الأقصى للغرف النشطة يجب أن يكون رقمًا صحيحًا بين 1 و1000.");
+      return;
+    }
+    const shortCodeTtlMinutes = cfgMod.parseDraftIntInRange(shortCodeTtlDraft, 5, 180);
+    if (shortCodeTtlMinutes === null) {
+      setError("عمر رمز الدعوة القصير يجب أن يكون رقمًا صحيحًا بين 5 و180 دقيقة.");
+      return;
+    }
+    const friendChatMinIntervalMs = cfgMod.parseDraftIntInRange(chatMinIntervalDraft, 500, 15_000);
+    if (friendChatMinIntervalMs === null) {
+      setError("أدنى فاصل بين رسالتين يجب أن يكون رقمًا صحيحًا بين 500 و15000 مللي ثانية.");
+      return;
+    }
+    const friendChatMaxPerWindow = cfgMod.parseDraftIntInRange(chatMaxWindowDraft, 1, 20);
+    if (friendChatMaxPerWindow === null) {
+      setError("أقصى رسائل في النافذة يجب أن يكون رقمًا صحيحًا بين 1 و20.");
+      return;
+    }
+    const inAppOverlayMinMs = cfgMod.parseDraftIntInRange(bootOverlayMsDraft, 0, 2500);
+    if (inAppOverlayMinMs === null) {
+      setError("مدة طبقة التحميل داخل التطبيق يجب أن تكون رقمًا صحيحًا بين 0 و2500 مللي ثانية.");
+      return;
+    }
+    const nextConfig: GameAdminConfig = {
+      ...config,
+      limits: { maxConcurrentRooms, shortCodeTtlMinutes },
+      moderation: {
+        blockedWords: cfgMod.parseBlockedWordsDraft(blockedWordsDraft),
+        friendChatMinIntervalMs,
+        friendChatMaxPerWindow,
+      },
+      ui: {
+        ...config.ui,
+        bootSplash: {
+          ...config.ui.bootSplash,
+          loadingTips: cfgMod.parseLinesDraft(bootTipsDraft, 20, 140),
+          inAppOverlayMinMs,
+        },
+      },
+    };
+    const parsed = cfgMod.gameAdminConfigSchema.safeParse(nextConfig);
+    if (!parsed.success) {
+      setError("صيغة بعض حقول الإعدادات غير صالحة — تحقق من التواريخ (ISO)، الروابط (https://)، أرقام الإصدار (X.Y.Z)، أو لون Hex (#RRGGBB).");
+      return;
+    }
+    setConfig(parsed.data);
+    await runAction(
+      "تم حفظ إعدادات اللعبة العامة بنجاح.",
+      () => adminApi.admin.updateGameConfig.mutate(parsed.data),
+      { reload: ["config", "history"], invalidate: ["audit"] },
+    );
+  };
+
+  const discardUnsavedChanges = () => {
+    if (!savedConfigSnapshot) return;
+    setConfig(savedConfigSnapshot);
+    setBlockedWordsDraft(savedConfigSnapshot.moderation.blockedWords.join("\n"));
+    setMaxRoomsDraft(String(savedConfigSnapshot.limits.maxConcurrentRooms));
+    setShortCodeTtlDraft(String(savedConfigSnapshot.limits.shortCodeTtlMinutes));
+    setChatMinIntervalDraft(String(savedConfigSnapshot.moderation.friendChatMinIntervalMs));
+    setChatMaxWindowDraft(String(savedConfigSnapshot.moderation.friendChatMaxPerWindow));
+    setBootTipsDraft(savedConfigSnapshot.ui.bootSplash.loadingTips.join("\n"));
+    setBootOverlayMsDraft(String(savedConfigSnapshot.ui.bootSplash.inAppOverlayMinMs));
+    setError(null);
+    setNotice("تم التراجع عن التعديلات غير المحفوظة.");
+  };
+
+  const isConfigDirty =
+    config !== null &&
+    savedConfigSnapshot !== null &&
+    (JSON.stringify(config) !== JSON.stringify(savedConfigSnapshot) ||
+      blockedWordsDraft !== savedConfigSnapshot.moderation.blockedWords.join("\n") ||
+      maxRoomsDraft !== String(savedConfigSnapshot.limits.maxConcurrentRooms) ||
+      shortCodeTtlDraft !== String(savedConfigSnapshot.limits.shortCodeTtlMinutes) ||
+      chatMinIntervalDraft !== String(savedConfigSnapshot.moderation.friendChatMinIntervalMs) ||
+      chatMaxWindowDraft !== String(savedConfigSnapshot.moderation.friendChatMaxPerWindow) ||
+      bootTipsDraft !== savedConfigSnapshot.ui.bootSplash.loadingTips.join("\n") ||
+      bootOverlayMsDraft !== String(savedConfigSnapshot.ui.bootSplash.inAppOverlayMinMs));
+
+  // Reserved rollback handler for Batch 3 SystemHistoryTab.
+  const handleRollbackConfig = async (historyId: number, reason: string) => {
+    await runAction(
+      "تمت استعادة النسخة السابقة وحفظ نسخة احتياطية قبل الاسترجاع.",
+      () => adminApi.admin.rollbackConfig.mutate({ historyId, reason }),
+      { reload: ["config", "history"], invalidate: ["audit"] },
+    );
+  };
+  void configVersion;
+  void handleRollbackConfig;
+
+  if (screenState === "loading") {
+    return (
+      <div className="adm-auth-wrap" role="status" aria-live="polite">
+        <div className="adm-spinner adm-spinner-lg" />
+        <p className="adm-auth-sub" style={{ marginTop: 12 }}>
+          جارٍ التحقق من صلاحيات الإدارة…
+        </p>
+      </div>
+    );
+  }
+
+  if (screenState === "login" || screenState === "denied") {
+    return (
+      <LoginGate
+        mode={screenState}
+        currentUserLabel={deniedUser?.name}
+        currentUsername={deniedUser?.username}
+        onAuthenticated={() => {
+          setScreenState("loading");
+          void bootstrapAdmin();
+        }}
+        onSwitchToLogin={() => {
+          setDeniedUser(null);
+          setScreenState("login");
+        }}
+      />
+    );
+  }
+
+  if (screenState === "error") {
+    return (
+      <div className="adm-auth-wrap">
+        <div className="adm-auth-card">
+          <div className="adm-auth-badge">
+            <AdminIcon name="lock" size={24} />
+          </div>
+          <h1 className="adm-auth-title">تعذر تحميل لوحة الإدارة</h1>
+          <p className="adm-auth-sub">{error ?? "تحقق من الاتصال بالخادم ثم أعد المحاولة."}</p>
+          <button
+            type="button"
+            className="adm-btn adm-btn-primary"
+            onClick={() => {
+              setScreenState("loading");
+              void bootstrapAdmin();
+            }}
+          >
+            إعادة المحاولة
+          </button>
+          <a href="/" className="adm-btn adm-btn-secondary">
+            العودة إلى اللعبة
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const visibleTabs = getVisibleAdminTabs(isSuperAdmin);
+  const visibleGroups = getVisibleAdminGroups(isSuperAdmin);
+  const activeTabMeta = getAdminTabMeta(activeTab);
+  const adminHandleText = currentAdmin?.username
+    ? formatAdminHandle(currentAdmin.username)
+    : currentAdmin?.name ?? "المدير";
+
+  const isBatch3Tab =
+    activeTab === "config" ||
+    activeTab === "ui" ||
+    activeTab === "audio" ||
+    activeTab === "progression" ||
+    activeTab === "content" ||
+    activeTab === "system";
+
+  return (
+    <div className="adm-app">
+      <TopBar
+        roleLabel={currentAdmin ? ROLE_LABELS[currentAdmin.role] : "مشرف"}
+        adminHandle={adminHandleText}
+        activeTabLabel={activeTabMeta.label}
+        busy={busy || tabLoading}
+        isConfigDirty={isSuperAdmin && isConfigDirty}
+        onOpenSections={() => setSectionsOpen(true)}
+        onRefresh={() => void refreshActiveTab()}
+        onLogout={() => void handleLogout()}
+      />
+
+      <MobileTabStrip tabs={visibleTabs} activeTab={activeTab} onSelectTab={handleSelectTab} />
+
+      <div className="adm-body">
+        <DesktopSidebar groups={visibleGroups} activeTab={activeTab} onSelectTab={handleSelectTab} />
+
+        <main className={`adm-main${isSuperAdmin && isConfigDirty ? " adm-has-savebar" : ""}`}>
+          {error ? (
+            <div className="adm-banner adm-banner-error" role="alert">
+              <span>{error}</span>
+              <button
+                type="button"
+                className="adm-icon-btn"
+                aria-label="إخفاء رسالة الخطأ"
+                onClick={() => setError(null)}
+              >
+                <AdminIcon name="close" size={14} />
+              </button>
+            </div>
+          ) : null}
+
+          {notice ? (
+            <div className="adm-banner adm-banner-notice" role="status">
+              <span>{notice}</span>
+              <button
+                type="button"
+                className="adm-icon-btn"
+                aria-label="إخفاء التنبيه"
+                onClick={() => setNotice(null)}
+              >
+                <AdminIcon name="close" size={14} />
+              </button>
+            </div>
+          ) : null}
+
+          {tabLoading ? (
+            <div className="adm-banner adm-banner-loading" role="status">
+              <div className="adm-spinner" />
+              <span>جارٍ تحميل بيانات القسم…</span>
+            </div>
+          ) : null}
+
+          {activeTab === "users" ? (
+            <UsersTab
+              overview={overview}
+              users={users}
+              nextCursor={nextCursor}
+              search={search}
+              statusFilter={statusFilter}
+              roleFilter={roleFilter}
+              currentAdminId={currentAdmin?.id ?? null}
+              isSuperAdmin={isSuperAdmin}
+              busy={busy}
+              onChangeSearch={setSearch}
+              onChangeStatusFilter={setStatusFilter}
+              onChangeRoleFilter={setRoleFilter}
+              onApplyFilters={applySearchAndFilters}
+              onLoadMore={handleLoadMoreUsers}
+              onOpenDetail={(id) => setDetailUserId(id)}
+              onRunAction={runAction}
+              onNotify={pushNotice}
+              onError={pushError}
+              onSetBusy={setBusy}
+            />
+          ) : null}
+
+          {activeTab === "analytics" ? (
+            <Suspense fallback={<TabSuspenseFallback />}>
+              <AnalyticsTab
+                analytics={analytics}
+                diagnostics={diagnostics}
+                busy={busy || tabLoading}
+                onRefresh={() => void loadScopes(["analytics"], { force: true })}
+              />
+            </Suspense>
+          ) : null}
+
+          {activeTab === "rooms" ? (
+            <Suspense fallback={<TabSuspenseFallback />}>
+              <RoomsTab
+                activeRooms={activeRooms}
+                busy={busy || tabLoading}
+                onRefresh={() => void loadScopes(["rooms"], { force: true })}
+                onRunAction={runAction}
+              />
+            </Suspense>
+          ) : null}
+
+          {activeTab === "audit" ? (
+            <Suspense fallback={<TabSuspenseFallback />}>
+              <AuditTab
+                auditLogs={auditLogs}
+                busy={busy || tabLoading}
+                onRefresh={() => void loadScopes(["audit"], { force: true })}
+              />
+            </Suspense>
+          ) : null}
+
+          {isBatch3Tab ? (
+            <section className="adm-card">
+              <h2 className="adm-card-title">{activeTabMeta.label}</h2>
+              <p className="adm-hint">هذا القسم جاهز للربط في الدفعة الثالثة.</p>
+            </section>
+          ) : null}
+        </main>
+      </div>
+
+      {isSuperAdmin && isConfigDirty ? (
+        <StickySaveBar
+          busy={busy}
+          onDiscard={discardUnsavedChanges}
+          onSave={() => void saveConfig()}
+        />
+      ) : null}
+
+      <SectionsDrawer
+        open={sectionsOpen}
+        groups={visibleGroups}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onClose={() => setSectionsOpen(false)}
+      />
+
+      {detailUserId !== null ? (
+        <Suspense fallback={<div className="adm-modal-backdrop"><div className="adm-spinner adm-spinner-lg" /></div>}>
+          <PlayerDetailDrawer
+            userId={detailUserId}
+            isSuperAdmin={isSuperAdmin}
+            currentAdminId={currentAdmin?.id ?? null}
+            onClose={() => setDetailUserId(null)}
+            onChanged={() => {
+              loadedScopesRef.current.delete("audit");
+              loadedScopesRef.current.delete("analytics");
+              void loadScopes(["users"], { force: true });
+            }}
+          />
+        </Suspense>
+      ) : null}
+    </div>
+  );
+}

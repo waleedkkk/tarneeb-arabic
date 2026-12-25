@@ -31,7 +31,7 @@ async function exportAdminAtomic() {
     await ensureWorldReadable(stagingDir);
     await atomicSwapDirectory({ stagingDir, targetDir, backupDir });
     console.log(
-      `Atomically exported standalone admin bundle to admin-dist (${(manifest.entryJsGzipBytes / 1024).toFixed(1)} KB gzip)`,
+      `Atomically exported standalone admin bundle to admin-dist (${(manifest.initialJsGzipBytes / 1024).toFixed(1)} KB initial gzip)`,
     );
   } catch (error) {
     await rm(stagingDir, { recursive: true, force: true });

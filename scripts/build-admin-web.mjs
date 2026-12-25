@@ -11,10 +11,13 @@ function escapeHtmlAttr(value) {
   return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 }
 
-function renderAdminHtml({ entryJs, entryCss }) {
+function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
   const cssLink = entryCss
     ? `\n    <link rel="stylesheet" href="/admin/${escapeHtmlAttr(entryCss)}" />`
     : "";
+  const preloadLinks = (preloadJs ?? [])
+    .map((file) => `\n    <link rel="modulepreload" href="/admin/${escapeHtmlAttr(file)}" />`)
+    .join("");
   return `<!doctype html>
 <html lang="ar" dir="rtl">
   <head>
@@ -36,7 +39,7 @@ function renderAdminHtml({ entryJs, entryCss }) {
         rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap"
       />
-    </noscript>${cssLink}
+    </noscript>${cssLink}${preloadLinks}
     <style>
       html,body{margin:0;background:#09221B;color:#FFF8E7;font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,sans-serif;direction:rtl}
       .adm-boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#09221B}
@@ -59,12 +62,13 @@ function renderAdminHtml({ entryJs, entryCss }) {
 
 export async function buildAdminWeb(outputDir = "admin-dist") {
   const targetDir = path.resolve(projectRoot, outputDir);
+  const expectedEntryAbs = path.resolve(projectRoot, "admin-web", "src", "main.tsx");
   await rm(targetDir, { recursive: true, force: true });
   await mkdir(targetDir, { recursive: true });
 
   const result = await esbuild.build({
     entryPoints: {
-      admin: path.join(projectRoot, "admin-web", "src", "main.tsx"),
+      admin: expectedEntryAbs,
     },
     outdir: targetDir,
     bundle: true,
@@ -86,13 +90,20 @@ export async function buildAdminWeb(outputDir = "admin-dist") {
   });
 
   const outputs = Object.entries(result.metafile.outputs);
+  const outputByRawKey = new Map(outputs);
+  let entryRawKey = "";
   let entryJs = "";
   let entryCss = "";
   const chunks = [];
 
   for (const [rawPath, meta] of outputs) {
     const rel = path.relative(targetDir, path.resolve(projectRoot, rawPath)).replace(/\\/g, "/");
-    if (meta.entryPoint && rel.endsWith(".js")) {
+    const isMainEntry =
+      Boolean(meta.entryPoint) &&
+      path.resolve(projectRoot, meta.entryPoint) === expectedEntryAbs &&
+      rel.endsWith(".js");
+    if (isMainEntry) {
+      entryRawKey = rawPath;
       entryJs = rel;
       if (meta.cssBundle) {
         entryCss = path
@@ -110,28 +121,69 @@ export async function buildAdminWeb(outputDir = "admin-dist") {
     }
   }
 
-  if (!entryJs) {
-    throw new Error("Standalone admin build did not emit an entry JS bundle.");
+  if (!entryJs || !entryRawKey) {
+    throw new Error("Standalone admin build did not emit an entry JS bundle for admin-web/src/main.tsx.");
   }
 
-  const entryJsBuf = await readFile(path.join(targetDir, entryJs));
-  const entryJsGzipBytes = gzipSync(entryJsBuf, { level: 6 }).byteLength;
+  // Walk transitive static imports (import-statement) to measure true initial load budget.
+  const visitedKeys = new Set();
+  const initialJsSet = new Set();
+  const queue = [entryRawKey];
+  while (queue.length > 0) {
+    const currentKey = queue.shift();
+    if (!currentKey || visitedKeys.has(currentKey)) continue;
+    visitedKeys.add(currentKey);
+    const meta = outputByRawKey.get(currentKey);
+    if (!meta) continue;
+    const rel = path.relative(targetDir, path.resolve(projectRoot, currentKey)).replace(/\\/g, "/");
+    if (rel.endsWith(".js")) {
+      initialJsSet.add(rel);
+    }
+    for (const imp of meta.imports ?? []) {
+      if (imp.kind === "import-statement" && !imp.external && imp.path.endsWith(".js")) {
+        queue.push(imp.path);
+      }
+    }
+  }
+
+  const initialJsFiles = Array.from(initialJsSet).sort();
+  const preloadJs = initialJsFiles.filter((file) => file !== entryJs);
+
+  let initialJsBytes = 0;
+  let initialJsGzipBytes = 0;
+  let entryJsBytes = 0;
+  let entryJsGzipBytes = 0;
+
+  for (const rel of initialJsFiles) {
+    const buf = await readFile(path.join(targetDir, rel));
+    const gz = gzipSync(buf, { level: 6 }).byteLength;
+    initialJsBytes += buf.byteLength;
+    initialJsGzipBytes += gz;
+    if (rel === entryJs) {
+      entryJsBytes = buf.byteLength;
+      entryJsGzipBytes = gz;
+    }
+  }
+
   const entryCssBytes = entryCss ? (await readFile(path.join(targetDir, entryCss))).byteLength : 0;
 
-  if (entryJsGzipBytes > MAX_ADMIN_ENTRY_GZIP_BYTES) {
+  if (initialJsGzipBytes > MAX_ADMIN_ENTRY_GZIP_BYTES) {
     throw new Error(
-      `Standalone admin entry exceeds gzip budget (${entryJsGzipBytes} > ${MAX_ADMIN_ENTRY_GZIP_BYTES} bytes).`,
+      `Standalone admin initial JS closure exceeds gzip budget (${initialJsGzipBytes} > ${MAX_ADMIN_ENTRY_GZIP_BYTES} bytes). Files: ${initialJsFiles.join(", ")}`,
     );
   }
 
-  const html = renderAdminHtml({ entryJs, entryCss });
+  const html = renderAdminHtml({ entryJs, entryCss, preloadJs });
   await writeFile(path.join(targetDir, "index.html"), html, "utf8");
 
   const manifest = {
     entryJs,
     entryCss: entryCss || null,
-    entryJsBytes: entryJsBuf.byteLength,
+    entryJsBytes,
     entryJsGzipBytes,
+    initialJsFiles,
+    initialJsBytes,
+    initialJsGzipBytes,
     entryCssBytes,
     chunks: chunks.sort(),
   };
