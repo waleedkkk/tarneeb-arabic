@@ -21,8 +21,10 @@ import { RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import {
   formatAdminHandle,
   getAdminTabMeta,
+  getAdminTabScopes,
   getVisibleAdminGroups,
   getVisibleAdminTabs,
+  type AdminDataScope,
   type AdminTabId,
 } from "@/components/admin/admin-format";
 import {
@@ -264,6 +266,12 @@ export default function AdminDashboardScreen() {
   const contentScrollRef = useRef<ScrollView | null>(null);
   const [screenState, setScreenState] = useState<AdminScreenState>("loading");
   const [activeTab, setActiveTab] = useState<AdminTabId>("users");
+  const activeTabRef = useRef<AdminTabId>("users");
+  activeTabRef.current = activeTab;
+  const bootstrappedRef = useRef(false);
+  const loadedScopesRef = useRef<Set<AdminDataScope>>(new Set());
+  const inFlightScopesRef = useRef<Set<AdminDataScope>>(new Set());
+  const [tabLoading, setTabLoading] = useState(false);
   const [sectionsModalOpen, setSectionsModalOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -387,11 +395,157 @@ export default function AdminDashboardScreen() {
     setNextCursor(page.nextCursor);
   }, []);
 
-  const refresh = useCallback(async () => {
+  const applySavedConfig = useCallback((savedConfig: Awaited<ReturnType<typeof api.admin.getGameConfig.query>>) => {
+    const { version: savedVersion, updatedAt: savedUpdatedAt, ...savedConfigFields } = savedConfig;
+    setConfig(savedConfigFields);
+    setSavedConfigSnapshot(savedConfigFields);
+    setBlockedWordsDraft(savedConfigFields.moderation.blockedWords.join("\n"));
+    setMaxRoomsDraft(String(savedConfigFields.limits.maxConcurrentRooms));
+    setShortCodeTtlDraft(String(savedConfigFields.limits.shortCodeTtlMinutes));
+    setChatMinIntervalDraft(String(savedConfigFields.moderation.friendChatMinIntervalMs));
+    setChatMaxWindowDraft(String(savedConfigFields.moderation.friendChatMaxPerWindow));
+    setBootTipsDraft(savedConfigFields.ui.bootSplash.loadingTips.join("\n"));
+    setBootOverlayMsDraft(String(savedConfigFields.ui.bootSplash.inAppOverlayMinMs));
+    setConfigVersion(savedVersion);
+    setConfigUpdatedAt(savedUpdatedAt ?? null);
+  }, []);
+
+  const loadScopes = useCallback(
+    async (
+      requestedScopes: readonly AdminDataScope[],
+      options?: { force?: boolean; showInlineLoader?: boolean },
+    ) => {
+      const unique = Array.from(new Set(requestedScopes));
+      const toFetch = unique.filter((scope) => {
+        if (inFlightScopesRef.current.has(scope)) return false;
+        if (options?.force) return true;
+        return !loadedScopesRef.current.has(scope);
+      });
+      if (toFetch.length === 0) return;
+
+      for (const scope of toFetch) inFlightScopesRef.current.add(scope);
+      const useInlineLoader = Boolean(options?.showInlineLoader);
+      if (useInlineLoader) {
+        setTabLoading(true);
+      } else {
+        setBusy(true);
+      }
+      setError(null);
+
+      try {
+        const tasks: Promise<void>[] = [];
+        for (const scope of toFetch) {
+          if (scope === "users") {
+            tasks.push(
+              Promise.all([
+                api.admin.overview.query(),
+                api.admin.listUsers.query({
+                  search: searchRef.current.trim() || undefined,
+                  status: statusRef.current,
+                  role: roleRef.current,
+                  limit: 25,
+                }),
+              ]).then(([ov, page]) => {
+                setOverview(ov);
+                setUsers(page.items);
+                setNextCursor(page.nextCursor);
+                loadedScopesRef.current.add("users");
+              }),
+            );
+          } else if (scope === "analytics") {
+            tasks.push(
+              Promise.all([
+                api.admin.getAnalytics.query().catch(() => null),
+                api.admin.getDiagnosticsSummary.query().catch(() => null),
+              ]).then(([analyticsData, diagnosticsData]) => {
+                setAnalytics(analyticsData);
+                setDiagnostics(diagnosticsData);
+                loadedScopesRef.current.add("analytics");
+              }),
+            );
+          } else if (scope === "config") {
+            tasks.push(
+              api.admin.getGameConfig.query().then((savedConfig) => {
+                applySavedConfig(savedConfig);
+                loadedScopesRef.current.add("config");
+              }),
+            );
+          } else if (scope === "seasons") {
+            tasks.push(
+              api.admin.listLeaderboardSeasons.query({ limit: 20 }).then((seasonList) => {
+                setSeasons(seasonList);
+                loadedScopesRef.current.add("seasons");
+              }),
+            );
+          } else if (scope === "rooms") {
+            tasks.push(
+              api.admin.listActiveRooms.query().then((roomsData) => {
+                setActiveRooms(roomsData);
+                loadedScopesRef.current.add("rooms");
+              }),
+            );
+          } else if (scope === "history") {
+            tasks.push(
+              api.admin.listConfigHistory.query({ limit: 25 }).then((historyData) => {
+                setConfigHistory(historyData);
+                loadedScopesRef.current.add("history");
+              }),
+            );
+          } else if (scope === "music") {
+            tasks.push(
+              api.admin.listMusicTracks.query().then((tracksData) => {
+                setMusicTracks(tracksData);
+                loadedScopesRef.current.add("music");
+              }),
+            );
+          } else if (scope === "media") {
+            tasks.push(
+              api.admin.listMediaAssets.query().then((mediaData) => {
+                setMediaAssets(mediaData.items);
+                setMediaTotalBytes(mediaData.totalBytes);
+                loadedScopesRef.current.add("media");
+              }),
+            );
+          } else if (scope === "audit") {
+            tasks.push(
+              api.admin.listAuditLogs.query({ limit: 50 }).then((logs) => {
+                setAuditLogs(logs);
+                loadedScopesRef.current.add("audit");
+              }),
+            );
+          }
+        }
+        await Promise.all(tasks);
+      } catch (cause) {
+        setError(errorMessage(cause));
+      } finally {
+        for (const scope of toFetch) inFlightScopesRef.current.delete(scope);
+        if (useInlineLoader) {
+          if (inFlightScopesRef.current.size === 0) setTabLoading(false);
+        } else {
+          setBusy(false);
+        }
+      }
+    },
+    [applySavedConfig],
+  );
+
+  const bootstrapAdmin = useCallback(async () => {
     setError(null);
     setBusy(true);
     try {
-      const currentUser = await api.auth.me.query();
+      const [currentUser, ov, page] = await Promise.all([
+        api.auth.me.query(),
+        api.admin.overview.query().catch(() => null),
+        api.admin.listUsers
+          .query({
+            search: searchRef.current.trim() || undefined,
+            status: statusRef.current,
+            role: roleRef.current,
+            limit: 25,
+          })
+          .catch(() => null),
+      ]);
       if (!currentUser || !isStaffRole(currentUser.role)) {
         setCurrentAdmin(null);
         setScreenState("denied");
@@ -403,83 +557,71 @@ export default function AdminDashboardScreen() {
         name: currentUser.name ?? null,
         role: currentUser.role,
       });
-      const [
-        ov,
-        page,
-        savedConfig,
-        logs,
-        seasonList,
-        roomsData,
-        historyData,
-        tracksData,
-        mediaData,
-        analyticsData,
-        diagnosticsData,
-      ] = await Promise.all([
-        api.admin.overview.query(),
-        api.admin.listUsers.query({
-          search: searchRef.current.trim() || undefined,
-          status: statusRef.current,
-          role: roleRef.current,
-          limit: 25,
-        }),
-        api.admin.getGameConfig.query(),
-        api.admin.listAuditLogs.query({ limit: 50 }),
-        api.admin.listLeaderboardSeasons.query({ limit: 20 }),
-        api.admin.listActiveRooms.query(),
-        api.admin.listConfigHistory.query({ limit: 25 }),
-        api.admin.listMusicTracks.query(),
-        api.admin.listMediaAssets.query(),
-        api.admin.getAnalytics.query().catch(() => null),
-        api.admin.getDiagnosticsSummary.query().catch(() => null),
-      ]);
-      setOverview(ov);
-      setUsers(page.items);
-      setNextCursor(page.nextCursor);
-      const { version: savedVersion, updatedAt: savedUpdatedAt, ...savedConfigFields } = savedConfig;
-      setConfig(savedConfigFields);
-      setSavedConfigSnapshot(savedConfigFields);
-      setBlockedWordsDraft(savedConfigFields.moderation.blockedWords.join("\n"));
-      setMaxRoomsDraft(String(savedConfigFields.limits.maxConcurrentRooms));
-      setShortCodeTtlDraft(String(savedConfigFields.limits.shortCodeTtlMinutes));
-      setChatMinIntervalDraft(String(savedConfigFields.moderation.friendChatMinIntervalMs));
-      setChatMaxWindowDraft(String(savedConfigFields.moderation.friendChatMaxPerWindow));
-      setBootTipsDraft(savedConfigFields.ui.bootSplash.loadingTips.join("\n"));
-      setBootOverlayMsDraft(String(savedConfigFields.ui.bootSplash.inAppOverlayMinMs));
-      setConfigVersion(savedVersion);
-      setConfigUpdatedAt(savedUpdatedAt ?? null);
-      setAuditLogs(logs);
-      setSeasons(seasonList);
-      setActiveRooms(roomsData);
-      setConfigHistory(historyData);
-      setMusicTracks(tracksData);
-      setMediaAssets(mediaData.items);
-      setMediaTotalBytes(mediaData.totalBytes);
-      setAnalytics(analyticsData);
-      setDiagnostics(diagnosticsData);
+
+      const [finalOv, finalPage] =
+        ov && page
+          ? [ov, page]
+          : await Promise.all([
+              api.admin.overview.query(),
+              api.admin.listUsers.query({
+                search: searchRef.current.trim() || undefined,
+                status: statusRef.current,
+                role: roleRef.current,
+                limit: 25,
+              }),
+            ]);
+
+      setOverview(finalOv);
+      setUsers(finalPage.items);
+      setNextCursor(finalPage.nextCursor);
+      loadedScopesRef.current.add("users");
+      bootstrappedRef.current = true;
       setScreenState("ready");
+
+      if (activeTabRef.current !== "users") {
+        void loadScopes(getAdminTabScopes(activeTabRef.current), { showInlineLoader: true });
+      }
     } catch (cause) {
       setError(errorMessage(cause));
       setScreenState("error");
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [loadScopes]);
+
+  const refreshActiveTab = useCallback(async () => {
+    if (!bootstrappedRef.current) {
+      await bootstrapAdmin();
+      return;
+    }
+    await loadScopes(getAdminTabScopes(activeTabRef.current), { force: true });
+  }, [bootstrapAdmin, loadScopes]);
 
   useFocusEffect(
     useCallback(() => {
-      void refresh();
-    }, [refresh]),
+      void (bootstrappedRef.current ? refreshActiveTab() : bootstrapAdmin());
+    }, [bootstrapAdmin, refreshActiveTab]),
   );
 
-  const runAction = async (successText: string, action: () => Promise<unknown>) => {
+  const runAction = async (
+    successText: string,
+    action: () => Promise<unknown>,
+    opts?: { reload?: readonly AdminDataScope[]; invalidate?: readonly AdminDataScope[] },
+  ) => {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       await action();
       setNotice(successText);
-      await refresh();
+      const reloadScopes = opts?.reload ?? getAdminTabScopes(activeTabRef.current);
+      const invalidateScopes = opts?.invalidate ?? ["audit"];
+      for (const scope of invalidateScopes) {
+        if (!reloadScopes.includes(scope)) {
+          loadedScopesRef.current.delete(scope);
+        }
+      }
+      await loadScopes(reloadScopes, { force: true });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -612,14 +754,18 @@ export default function AdminDashboardScreen() {
       return;
     }
     setConfig(parsed.data);
-    await runAction("تم حفظ إعدادات اللعبة العامة بنجاح.", () =>
-      api.admin.updateGameConfig.mutate(parsed.data),
+    await runAction(
+      "تم حفظ إعدادات اللعبة العامة بنجاح.",
+      () => api.admin.updateGameConfig.mutate(parsed.data),
+      { reload: ["config", "history"], invalidate: ["audit"] },
     );
   };
 
   const handleRollbackConfig = async (historyId: number, reason: string) => {
-    await runAction("تمت استعادة النسخة السابقة وحفظ نسخة احتياطية قبل الاسترجاع.", () =>
-      api.admin.rollbackConfig.mutate({ historyId, reason }),
+    await runAction(
+      "تمت استعادة النسخة السابقة وحفظ نسخة احتياطية قبل الاسترجاع.",
+      () => api.admin.rollbackConfig.mutate({ historyId, reason }),
+      { reload: ["config", "history"], invalidate: ["audit"] },
     );
   };
 
@@ -651,9 +797,11 @@ export default function AdminDashboardScreen() {
   };
 
   const handleSelectTab = (nextTab: AdminTabId) => {
+    activeTabRef.current = nextTab;
     setActiveTab(nextTab);
     setSectionsModalOpen(false);
     contentScrollRef.current?.scrollTo({ y: 0, animated: true });
+    void loadScopes(getAdminTabScopes(nextTab), { force: false, showInlineLoader: true });
   };
 
   const visibleTabs = getVisibleAdminTabs(isSuperAdmin);
@@ -720,7 +868,7 @@ export default function AdminDashboardScreen() {
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="إعادة المحاولة"
-                onPress={() => void refresh()}
+                onPress={() => void bootstrapAdmin()}
                 style={styles.primaryBtn}
               >
                 <Text style={styles.primaryBtnText}>إعادة المحاولة</Text>
@@ -746,10 +894,10 @@ export default function AdminDashboardScreen() {
         roleLabel={currentAdmin ? ROLE_LABELS[currentAdmin.role] : "مشرف"}
         adminHandle={adminHandleText}
         activeTabLabel={activeTabMeta.label}
-        busy={busy}
+        busy={busy || tabLoading}
         isConfigDirty={isSuperAdmin && isConfigDirty}
         onOpenSections={() => setSectionsModalOpen(true)}
-        onRefresh={() => void refresh()}
+        onRefresh={() => void refreshActiveTab()}
         onGoHome={goHome}
       />
 
@@ -794,6 +942,13 @@ export default function AdminDashboardScreen() {
             >
               <AdminGlyph name="close" size={14} color={APP_COLORS.goldPale} />
             </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {tabLoading ? (
+          <View style={styles.tabLoadingBanner}>
+            <ActivityIndicator size="small" color={APP_COLORS.gold} />
+            <Text style={styles.tabLoadingText}>جارٍ تحميل بيانات القسم…</Text>
           </View>
         ) : null}
 
@@ -1127,8 +1282,10 @@ export default function AdminDashboardScreen() {
                           disabled={busy || isSelf || modBlockedOnStaff || (user.isProtectedOwner && !isSuspended)}
                           onPress={() => {
                             if (isSuspended) {
-                              void runAction("تمت إعادة تفعيل الحساب.", () =>
-                                api.admin.setUserSuspended.mutate({ userId: user.id, suspended: false }),
+                              void runAction(
+                                "تمت إعادة تفعيل الحساب.",
+                                () => api.admin.setUserSuspended.mutate({ userId: user.id, suspended: false }),
+                                { reload: ["users"], invalidate: ["audit", "analytics"] },
                               );
                             } else {
                               setSuspendReason("");
@@ -1155,6 +1312,7 @@ export default function AdminDashboardScreen() {
                             void runAction(
                               hidden ? "تم إخفاء الحساب من لوحة المتصدرين." : "تمت إعادة إظهار الحساب في لوحة المتصدرين.",
                               () => api.admin.setUserLeaderboardHidden.mutate({ userId: user.id, hidden }),
+                              { reload: ["users"], invalidate: ["audit", "analytics"] },
                             );
                           }}
                           style={styles.actionBtn}
@@ -1230,8 +1388,8 @@ export default function AdminDashboardScreen() {
           <AnalyticsDiagnosticsTab
             analytics={analytics}
             diagnostics={diagnostics}
-            busy={busy}
-            onRefresh={() => void refresh()}
+            busy={busy || tabLoading}
+            onRefresh={() => void loadScopes(["analytics"], { force: true })}
           />
         ) : null}
 
@@ -1975,11 +2133,11 @@ export default function AdminDashboardScreen() {
             />
             <TouchableOpacity
               accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void refresh()}
-              style={[styles.primaryBtn, busy && styles.actionBtnDisabled]}
+              disabled={busy || tabLoading}
+              onPress={() => void loadScopes(["rooms"], { force: true })}
+              style={[styles.primaryBtn, (busy || tabLoading) && styles.actionBtnDisabled]}
             >
-              <Text style={styles.primaryBtnText}>{busy ? "جارٍ التحديث…" : "تحديث القائمة"}</Text>
+              <Text style={styles.primaryBtnText}>{busy || tabLoading ? "جارٍ التحديث…" : "تحديث القائمة"}</Text>
             </TouchableOpacity>
             {!activeRooms || activeRooms.rooms.length === 0 ? (
               <Text style={styles.emptyText}>لا توجد غرف نشطة حالياً.</Text>
@@ -2068,25 +2226,36 @@ export default function AdminDashboardScreen() {
               setNotice("تم ربط الصورة بالواجهة — اضغط «حفظ» من شريط الحفظ بالأسفل لتطبيق التغيير.");
             }}
             onSaveConfig={() => void saveConfig()}
-            onRefreshData={refresh}
+            onRefreshData={async () => {
+              loadedScopesRef.current.delete("audit");
+              await loadScopes(["media"], { force: true });
+            }}
             onCreateMusicTrack={async (input) => {
-              await runAction("تمت إضافة المقطوعة الموسيقية للمكتبة.", () =>
-                api.admin.createMusicTrack.mutate(input),
+              await runAction(
+                "تمت إضافة المقطوعة الموسيقية للمكتبة.",
+                () => api.admin.createMusicTrack.mutate(input),
+                { reload: ["music"], invalidate: ["audit"] },
               );
             }}
             onUpdateMusicTrack={async (input) => {
-              await runAction("تم تحديث المقطوعة الموسيقية.", () =>
-                api.admin.updateMusicTrack.mutate(input),
+              await runAction(
+                "تم تحديث المقطوعة الموسيقية.",
+                () => api.admin.updateMusicTrack.mutate(input),
+                { reload: ["music"], invalidate: ["audit"] },
               );
             }}
             onDeleteMusicTrack={async (id) => {
-              await runAction("تم حذف المقطوعة الموسيقية.", () =>
-                api.admin.deleteMusicTrack.mutate({ id }),
+              await runAction(
+                "تم حذف المقطوعة الموسيقية.",
+                () => api.admin.deleteMusicTrack.mutate({ id }),
+                { reload: ["music"], invalidate: ["audit"] },
               );
             }}
             onDeleteMediaAsset={async (id) => {
-              await runAction("تم حذف ملف الوسائط.", () =>
-                api.admin.deleteMediaAsset.mutate({ id }),
+              await runAction(
+                "تم حذف ملف الوسائط.",
+                () => api.admin.deleteMediaAsset.mutate({ id }),
+                { reload: ["media"], invalidate: ["audit"] },
               );
             }}
             onNotify={(message) => {
@@ -2134,7 +2303,7 @@ export default function AdminDashboardScreen() {
               setConfig((current) => ({ ...current, appVersion: nextAppVersion }))
             }
             onSave={() => void saveConfig()}
-            onRefreshHistory={() => void refresh()}
+            onRefreshHistory={() => void loadScopes(["history"], { force: true })}
             onRollback={handleRollbackConfig}
             formatDate={formatDate}
           />
@@ -2218,13 +2387,16 @@ export default function AdminDashboardScreen() {
                   const durationHours = suspendDurationHours;
                   setSuspendTarget(null);
                   if (!target) return;
-                  void runAction("تم إيقاف الحساب وحظر دخوله.", () =>
-                    api.admin.setUserSuspended.mutate({
-                      userId: target.id,
-                      suspended: true,
-                      reason: suspendReason.trim() || undefined,
-                      durationHours,
-                    }),
+                  void runAction(
+                    "تم إيقاف الحساب وحظر دخوله.",
+                    () =>
+                      api.admin.setUserSuspended.mutate({
+                        userId: target.id,
+                        suspended: true,
+                        reason: suspendReason.trim() || undefined,
+                        durationHours,
+                      }),
+                    { reload: ["users"], invalidate: ["audit", "analytics"] },
                   );
                 }}
                 style={[styles.primaryBtn, styles.dangerSolidBtn]}
@@ -2270,8 +2442,10 @@ export default function AdminDashboardScreen() {
                   const pwd = newPassword;
                   setPasswordTarget(null);
                   if (!target) return;
-                  void runAction("تم تحديث كلمة المرور بنجاح.", () =>
-                    api.admin.resetUserPassword.mutate({ userId: target.id, newPassword: pwd }),
+                  void runAction(
+                    "تم تحديث كلمة المرور بنجاح.",
+                    () => api.admin.resetUserPassword.mutate({ userId: target.id, newPassword: pwd }),
+                    { reload: ["users"], invalidate: ["audit", "analytics"] },
                   );
                 }}
                 style={[styles.primaryBtn, newPassword.length < 6 && styles.actionBtnDisabled]}
@@ -2303,8 +2477,10 @@ export default function AdminDashboardScreen() {
                   const target = deleteTarget;
                   setDeleteTarget(null);
                   if (!target) return;
-                  void runAction("تم حذف الحساب وبياناته نهائيًا.", () =>
-                    api.admin.deleteUser.mutate({ userId: target.id }),
+                  void runAction(
+                    "تم حذف الحساب وبياناته نهائيًا.",
+                    () => api.admin.deleteUser.mutate({ userId: target.id }),
+                    { reload: ["users"], invalidate: ["audit", "analytics"] },
                   );
                 }}
                 style={[styles.primaryBtn, styles.dangerSolidBtn]}
@@ -2376,13 +2552,16 @@ export default function AdminDashboardScreen() {
                   const reason = progressionReason;
                   setProgressionTarget(null);
                   if (!target) return;
-                  void runAction("تم تعديل تقدم اللاعب بنجاح.", () =>
-                    api.admin.adjustUserProgression.mutate({
-                      userId: target.id,
-                      mode,
-                      amount: mode === "reset" ? undefined : Number(amountText),
-                      reason: reason.trim(),
-                    }),
+                  void runAction(
+                    "تم تعديل تقدم اللاعب بنجاح.",
+                    () =>
+                      api.admin.adjustUserProgression.mutate({
+                        userId: target.id,
+                        mode,
+                        amount: mode === "reset" ? undefined : Number(amountText),
+                        reason: reason.trim(),
+                      }),
+                    { reload: ["users"], invalidate: ["audit", "analytics"] },
                   );
                 }}
                 style={[styles.primaryBtn, (busy || progressionReason.trim().length === 0) && styles.actionBtnDisabled]}
@@ -2426,12 +2605,15 @@ export default function AdminDashboardScreen() {
                   setCloseRoomTarget(null);
                   setCloseRoomReason("");
                   if (!target || !reason) return;
-                  void runAction("تم إغلاق الغرفة وإشعار اللاعبين.", () =>
-                    api.admin.closeActiveRoom.mutate({
-                      kind: target.kind,
-                      roomId: target.id,
-                      reason,
-                    }),
+                  void runAction(
+                    "تم إغلاق الغرفة وإشعار اللاعبين.",
+                    () =>
+                      api.admin.closeActiveRoom.mutate({
+                        kind: target.kind,
+                        roomId: target.id,
+                        reason,
+                      }),
+                    { reload: ["rooms"], invalidate: ["audit"] },
                   );
                 }}
                 style={[styles.primaryBtn, styles.dangerSolidBtn, closeRoomReason.trim().length === 0 && styles.actionBtnDisabled]}
@@ -2463,8 +2645,10 @@ export default function AdminDashboardScreen() {
                   setSeasonConfirmOpen(false);
                   if (!name) return;
                   setSeasonName("");
-                  void runAction("تم بدء الموسم الجديد وأرشفة المتصدرين.", () =>
-                    api.admin.startNewLeaderboardSeason.mutate({ name }),
+                  void runAction(
+                    "تم بدء الموسم الجديد وأرشفة المتصدرين.",
+                    () => api.admin.startNewLeaderboardSeason.mutate({ name }),
+                    { reload: ["seasons"], invalidate: ["audit"] },
                   );
                 }}
                 style={styles.primaryBtn}
@@ -2493,8 +2677,10 @@ export default function AdminDashboardScreen() {
                     const target = roleTarget;
                     setRoleTarget(null);
                     if (!target || target.role === opt.value) return;
-                    void runAction(`تم تحديث صلاحية الحساب إلى ${opt.label}.`, () =>
-                      api.admin.changeUserRole.mutate({ userId: target.id, role: opt.value }),
+                    void runAction(
+                      `تم تحديث صلاحية الحساب إلى ${opt.label}.`,
+                      () => api.admin.changeUserRole.mutate({ userId: target.id, role: opt.value }),
+                      { reload: ["users"], invalidate: ["audit", "analytics"] },
                     );
                   }}
                 />
@@ -2580,21 +2766,25 @@ export default function AdminDashboardScreen() {
                   const ids = [...selectedUserIds];
                   setBulkActionTarget(null);
                   if (!action || ids.length === 0) return;
-                  void runAction("تم تنفيذ الإجراء الجماعي.", async () => {
-                    const res = await api.admin.bulkUserAction.mutate({
-                      userIds: ids,
-                      action,
-                      reason: bulkReason.trim() || undefined,
-                      durationHours:
-                        action === "suspend" || action === "mute_chat"
-                          ? bulkDurationHours
-                          : undefined,
-                      title: action === "send_notice" ? (bulkTitle.trim() || "تنبيه إداري") : undefined,
-                      body: action === "send_notice" ? bulkBody.trim() : undefined,
-                    });
-                    setSelectedUserIds([]);
-                    setNotice(`نجح: ${res.succeeded} · فشل: ${res.failed}`);
-                  });
+                  void runAction(
+                    "تم تنفيذ الإجراء الجماعي.",
+                    async () => {
+                      const res = await api.admin.bulkUserAction.mutate({
+                        userIds: ids,
+                        action,
+                        reason: bulkReason.trim() || undefined,
+                        durationHours:
+                          action === "suspend" || action === "mute_chat"
+                            ? bulkDurationHours
+                            : undefined,
+                        title: action === "send_notice" ? (bulkTitle.trim() || "تنبيه إداري") : undefined,
+                        body: action === "send_notice" ? bulkBody.trim() : undefined,
+                      });
+                      setSelectedUserIds([]);
+                      setNotice(`نجح: ${res.succeeded} · فشل: ${res.failed}`);
+                    },
+                    { reload: ["users"], invalidate: ["audit", "analytics"] },
+                  );
                 }}
                 style={styles.primaryBtn}
               >
@@ -2610,7 +2800,11 @@ export default function AdminDashboardScreen() {
         isSuperAdmin={isSuperAdmin}
         currentAdminId={currentAdmin?.id ?? null}
         onClose={() => setDetailUserId(null)}
-        onChanged={() => void refresh()}
+        onChanged={() => {
+          loadedScopesRef.current.delete("audit");
+          loadedScopesRef.current.delete("analytics");
+          void loadScopes(["users"], { force: true });
+        }}
         formatDate={formatDate}
       />
     </SafeAreaView>
@@ -2722,6 +2916,25 @@ const styles = StyleSheet.create({
   noticeBannerText: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   bannerTextFlex: { flex: 1 },
   bannerCloseBtn: { padding: 4, alignItems: "center", justifyContent: "center" },
+  tabLoadingBanner: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: APP_COLORS.ink,
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.34)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  tabLoadingText: {
+    color: APP_COLORS.goldPale,
+    fontSize: 12.5,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    writingDirection: "rtl",
+  },
   sectionCard: { backgroundColor: APP_COLORS.ink, borderRadius: 18, borderWidth: 1, borderColor: "rgba(227,179,65,0.24)", padding: 13, gap: 10 },
   sectionHeaderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
   sectionTitleGroup: { flexDirection: arabicRow(), alignItems: "center", gap: 7, flexShrink: 1 },

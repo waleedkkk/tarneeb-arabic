@@ -335,14 +335,30 @@ export class SDKServer {
     }
 
     const shouldBeAdmin = isConfiguredOwnerOrAdmin(user) && user.role !== "admin";
-    await db.upsertUser({
-      openId: user.openId,
-      lastSignedIn: signedInAt,
-      ...(shouldBeAdmin ? { role: "admin" as const } : {}),
-    });
+    if (shouldTouchLastSignedIn(user.lastSignedIn, signedInAt, shouldBeAdmin)) {
+      await db.upsertUser({
+        openId: user.openId,
+        lastSignedIn: signedInAt,
+        ...(shouldBeAdmin ? { role: "admin" as const } : {}),
+      });
+    }
 
     return shouldBeAdmin ? { ...user, role: "admin" as const } : user;
   }
+}
+
+export const LAST_SIGNED_IN_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
+
+export function shouldTouchLastSignedIn(
+  lastSignedIn: Date | string | null | undefined,
+  now: Date,
+  forceUpdate = false,
+): boolean {
+  if (forceUpdate || !lastSignedIn) return true;
+  const prevMs =
+    lastSignedIn instanceof Date ? lastSignedIn.getTime() : new Date(lastSignedIn).getTime();
+  if (Number.isNaN(prevMs)) return true;
+  return now.getTime() - prevMs >= LAST_SIGNED_IN_TOUCH_INTERVAL_MS;
 }
 
 const CRON_OPEN_ID_PREFIX = "cron_";

@@ -1,3 +1,4 @@
+import { usePathname } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
@@ -35,6 +36,8 @@ import { loadStoredStats, saveStoredStats } from "@/lib/tarneeb/storage";
  * - يلغي أي رفع معلّق عند مسح البيانات المحلية حتى لا تُمسح السحابة.
  */
 export function ProgressionSyncBridge() {
+  const pathname = usePathname();
+  const isAdminRoute = pathname === "/admin";
   const { settings, updateSettings } = useGame();
   const progression = useProgression();
   const campaign = useCampaign();
@@ -152,7 +155,7 @@ export function ProgressionSyncBridge() {
   }, [subscribePuzzlesPush, transport]);
 
   useEffect(() => {
-    if (!hydrated || !campaignHydrated || !puzzlesHydrated || didBootPullRef.current) return;
+    if (isAdminRoute || !hydrated || !campaignHydrated || !puzzlesHydrated || didBootPullRef.current) return;
     didBootPullRef.current = true;
     let active = true;
     void (async () => {
@@ -218,6 +221,7 @@ export function ProgressionSyncBridge() {
   }, [
     campaignHydrated,
     hydrated,
+    isAdminRoute,
     mergeRemote,
     mergeRemoteCampaign,
     mergeRemotePuzzles,
