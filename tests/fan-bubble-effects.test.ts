@@ -26,6 +26,6 @@ describe("إصلاحات المروحة والفقاعة ومؤثر ما بعد 
     expect(content).not.toContain("departure");
     expect(content).not.toContain("departing");
     expect(content).not.toContain("withSequence");
-    expect(content).toContain("onPlay?.();");
+    expect(content).toContain("onPlayRef.current?.(cardIdRef.current);");
   });
 });
