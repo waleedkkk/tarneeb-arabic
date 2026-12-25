@@ -32,8 +32,6 @@ interface CurvedCardHandProps {
   dragEnabled?: boolean;
   dragProgress?: SharedValue<number>;
   trumpSuit?: Suit | null;
-  /** أوراق قانونية في دور اللاعب: تُظلَّل بإطار ذهبي حتى تُقرأ كقابلة للعب. */
-  highlightedCardIds?: string[];
   onSelectedCardChange?: (card: Card | null) => void;
   onCardDragStateChange?: (dragging: boolean) => void;
   onCardPress?: (cardId: string) => void;
@@ -47,7 +45,6 @@ interface CurvedCardHandProps {
 
 /** مرجع ثابت مشترك كي لا يكسر المصفوفة الافتراضية مقارنة memo. */
 const NO_DISABLED_CARDS: string[] = [];
-const NO_HIGHLIGHTED_CARDS: string[] = [];
 
 /** A shared, balanced card fan used anywhere the player reviews their hand. */
 export const CurvedCardHand = memo(function CurvedCardHand({
@@ -67,7 +64,6 @@ export const CurvedCardHand = memo(function CurvedCardHand({
   dragEnabled = false,
   dragProgress,
   trumpSuit = null,
-  highlightedCardIds = NO_HIGHLIGHTED_CARDS,
   onSelectedCardChange,
   onCardDragStateChange,
   onCardPress,
@@ -133,7 +129,6 @@ export const CurvedCardHand = memo(function CurvedCardHand({
               animationSpeed={animationSpeed}
               dealFlip={dealFlip}
               disabled={disabledCardIds.includes(card.id)}
-              highlighted={highlightedCardIds.includes(card.id)}
               isTrump={Boolean(trumpSuit && card.suit === trumpSuit)}
               edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)}
             />
@@ -150,17 +145,16 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     >
       {cards.map((card, index) => {
         const disabled = disabledCardIds.includes(card.id);
-        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} highlighted={highlightedCardIds.includes(card.id)} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? () => handleConfirmedPlay(card.id) : undefined} onDisabledTap={onIllegalCardPress ? () => onIllegalCardPress(card.id) : undefined} />;
+        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? () => handleConfirmedPlay(card.id) : undefined} onDisabledTap={onIllegalCardPress ? () => onIllegalCardPress(card.id) : undefined} />;
       })}
     </View>
   );
 });
 
-const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, highlighted = false, selected, isTrump, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, pipSize, emblemSize, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onTapCard, onPlay, onDisabledTap }: {
+const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selected, isTrump, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, pipSize, emblemSize, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onTapCard, onPlay, onDisabledTap }: {
   card: Card;
   compact: boolean;
   disabled: boolean;
-  highlighted?: boolean;
   selected: boolean;
   isTrump: boolean;
   dragEnabled: boolean;
@@ -279,7 +273,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, highlig
     <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, dragStyle]}>
       <GestureDetector gesture={composedGesture}>
         <View collapsable={false}>
-          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} highlighted={highlighted} edgeFeedback={edgeFeedback} pressSignal={pressTick} selected={selected} isTrump={isTrump} />
+          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} selected={selected} isTrump={isTrump} />
         </View>
       </GestureDetector>
     </Animated.View>
