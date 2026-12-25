@@ -213,7 +213,6 @@ export default function SettingsScreen() {
         {/* تبويب 1: اللعب */}
         {activeTab === "game" && (
           <>
-            <SettingsSnapshot targetScore={settings.targetScore} aiLevel={settings.aiLevel} timer={settings.turnTimerSeconds} />
             <Section title="هدف المباراة">
               <View style={styles.choiceRow}>
                 {([31, 41, 61] as const).map((score) => (
@@ -781,25 +780,6 @@ export default function SettingsScreen() {
   );
 }
 
-function SettingsSnapshot({ targetScore, aiLevel, timer }: { targetScore: number; aiLevel: AiLevel; timer: TurnTimerSeconds }) {
-  return (
-    <View style={styles.snapshotGrid}>
-      <View style={styles.snapshotItem}>
-        <Text style={styles.snapshotValue}>{targetScore}</Text>
-        <Text style={styles.snapshotLabel}>هدف المباراة</Text>
-      </View>
-      <View style={styles.snapshotItem}>
-        <Text style={styles.snapshotValue}>{aiLevel}</Text>
-        <Text style={styles.snapshotLabel}>مستوى الخصوم</Text>
-      </View>
-      <View style={styles.snapshotItem}>
-        <Text style={styles.snapshotValue}>{timer === 0 ? "معطّل" : `${timer} ث`}</Text>
-        <Text style={styles.snapshotLabel}>المؤقت</Text>
-      </View>
-    </View>
-  );
-}
-
 function restartForFontChange() {
   if (Platform.OS === "web") {
     if (typeof window !== "undefined") window.location.reload();
@@ -1192,10 +1172,6 @@ const styles = StyleSheet.create({
   modeActiveLine: { position: "absolute", bottom: 0, right: 10, left: 10, height: 2.5, borderRadius: 2, backgroundColor: APP_COLORS.gold },
   title: { color: APP_COLORS.cream, fontSize: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40 },
-  snapshotGrid: { flexDirection: arabicRow(), gap: 8, marginBottom: 4 },
-  snapshotItem: { flex: 1, minHeight: 58, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "rgba(227,179,65,0.1)", borderWidth: 1, borderColor: "rgba(227,179,65,0.26)" },
-  snapshotValue: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
-  snapshotLabel: { color: APP_COLORS.mint, fontSize: 10, writingDirection: "rtl", marginTop: 2 },
   pinnedPreviewWrap: {
     paddingHorizontal: 16,
     paddingTop: 8,
