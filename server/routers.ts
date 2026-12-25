@@ -22,6 +22,9 @@ import {
   adjustUserProgression,
   changeAdminUserRole,
   closeActiveRoom,
+  createAdminMusicTrack,
+  deleteAdminMediaAsset,
+  deleteAdminMusicTrack,
   deleteAdminUser,
   getAdminOverview,
   getGameAdminConfig,
@@ -29,18 +32,22 @@ import {
   getManagedGameAdminConfigWithVersion,
   listActiveRooms,
   listAdminAuditLogs,
+  listAdminMediaAssets,
+  listAdminMusicTracks,
   listAdminUsers,
   listConfigHistory,
   listLeaderboardSeasons,
+  listPublicMusicCatalog,
   resetAdminUserPassword,
   rollbackGameAdminConfig,
   setAdminUserSuspended,
   setUserLeaderboardHidden,
   startNewLeaderboardSeason,
+  updateAdminMusicTrack,
   updateGameAdminConfig,
 } from "./admin-db";
 import * as db from "./db";
-import { gameAdminConfigSchema } from "../shared/game-admin-config";
+import { gameAdminConfigSchema, isSafeHttpsUrl } from "../shared/game-admin-config";
 import { z } from "zod";
 
 export const MAX_PARTNER_GENOME_BYTES = 4096;
@@ -352,8 +359,11 @@ export const appRouter = router({
         return db.getGlobalLeaderboard(input?.limit ?? 25, ctx.user?.id ?? null);
       }),
     getPublicConfig: publicProcedure.query(async () => {
-      const { config, version } = await getGameAdminConfigWithVersion();
-      return { ...config, version };
+      const [{ config, version }, musicCatalog] = await Promise.all([
+        getGameAdminConfigWithVersion(),
+        listPublicMusicCatalog(),
+      ]);
+      return { ...config, version, musicCatalog };
     }),
     listCustomPartners: protectedProcedure.query(({ ctx }) => db.getCustomPartners(ctx.user.id)),
     deleteCustomPartner: protectedProcedure
@@ -634,6 +644,125 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         try {
           return await closeActiveRoom(ctx.user.id, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    listMusicTracks: adminProcedure.query(async () => {
+      try {
+        return await listAdminMusicTracks();
+      } catch (error) {
+        mapAdminError(error);
+      }
+    }),
+    createMusicTrack: adminProcedure
+      .input(
+        z
+          .object({
+            title: z.string().trim().min(1).max(80),
+            maqam: z.string().trim().max(80).default("موسيقى مضافة"),
+            subtitle: z.string().trim().max(160).default(""),
+            sourceType: z.enum(["uploaded", "url"]),
+            mediaAssetId: z.string().trim().min(1).max(36).nullable().optional(),
+            externalUrl: z.string().trim().max(500).nullable().optional(),
+            enabled: z.boolean().default(true),
+            isDefault: z.boolean().default(false),
+            unlockLevel: z.number().int().min(1).max(100).default(1),
+            sortOrder: z.number().int().min(0).max(9999).default(10),
+            stageTag: z.enum(["any", "home", "match", "tension"]).default("any"),
+          })
+          .strict()
+          .superRefine((input, ctx) => {
+            if (input.sourceType === "uploaded" && !input.mediaAssetId) {
+              ctx.addIssue({
+                code: "custom",
+                path: ["mediaAssetId"],
+                message: "معرّف الملف المرفوع مطلوب.",
+              });
+            }
+            if (input.sourceType === "url" && (!input.externalUrl || !isSafeHttpsUrl(input.externalUrl))) {
+              ctx.addIssue({
+                code: "custom",
+                path: ["externalUrl"],
+                message: "رابط HTTPS آمن مطلوب للمقطوعة الخارجية.",
+              });
+            }
+          }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await createAdminMusicTrack(ctx.user.id, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    updateMusicTrack: adminProcedure
+      .input(
+        z
+          .object({
+            id: z.string().trim().min(1).max(64),
+            title: z.string().trim().min(1).max(80).optional(),
+            maqam: z.string().trim().max(80).optional(),
+            subtitle: z.string().trim().max(160).optional(),
+            enabled: z.boolean().optional(),
+            isDefault: z.boolean().optional(),
+            unlockLevel: z.number().int().min(1).max(100).optional(),
+            sortOrder: z.number().int().min(0).max(9999).optional(),
+            stageTag: z.enum(["any", "home", "match", "tension"]).optional(),
+            mediaAssetId: z.string().trim().min(1).max(36).nullable().optional(),
+            externalUrl: z.string().trim().max(500).nullable().optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await updateAdminMusicTrack(ctx.user.id, input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    deleteMusicTrack: adminProcedure
+      .input(
+        z
+          .object({
+            id: z.string().trim().min(1).max(64),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await deleteAdminMusicTrack(ctx.user.id, input.id);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    listMediaAssets: adminProcedure
+      .input(
+        z
+          .object({
+            category: z.enum(["music", "sfx", "image"]).optional(),
+          })
+          .strict()
+          .optional(),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await listAdminMediaAssets(input?.category);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    deleteMediaAsset: adminProcedure
+      .input(
+        z
+          .object({
+            id: z.string().trim().min(1).max(36),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await deleteAdminMediaAsset(ctx.user.id, input.id);
         } catch (error) {
           mapAdminError(error);
         }

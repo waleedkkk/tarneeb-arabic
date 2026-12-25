@@ -61,10 +61,26 @@ function settingsStillAtDefaults(settings: GameSettings): boolean {
     settings.cardFaceColor === d.cardFaceColor &&
     settings.animationSpeed === d.animationSpeed &&
     settings.reduceMotion === d.reduceMotion &&
+    settings.soundEnabled === d.soundEnabled &&
+    settings.soundProfile === d.soundProfile &&
+    settings.ambientAudioEnabled === d.ambientAudioEnabled &&
+    settings.hapticsEnabled === d.hapticsEnabled &&
+    settings.contractHapticsEnabled === d.contractHapticsEnabled &&
+    settings.contractHapticsStrength === d.contractHapticsStrength &&
     settings.musicEnabled === d.musicEnabled &&
     settings.musicTrack === d.musicTrack &&
     settings.musicVolume === d.musicVolume &&
     settings.musicPlacement === d.musicPlacement &&
+    settings.musicAutoDuck === d.musicAutoDuck &&
+    settings.fontTheme === d.fontTheme &&
+    settings.cardPipSize === d.cardPipSize &&
+    settings.cardEmblemSize === d.cardEmblemSize &&
+    settings.cardFanCurve === d.cardFanCurve &&
+    settings.tableTextSize === d.tableTextSize &&
+    settings.opponentCardDensity === d.opponentCardDensity &&
+    settings.showStrengthIndicator === d.showStrengthIndicator &&
+    settings.showOpponentProfileCards === d.showOpponentProfileCards &&
+    settings.showTrickAdvanceNotice === d.showTrickAdvanceNotice &&
     settings.chatDensity === d.chatDensity &&
     settings.dynamicBubblePlacement === d.dynamicBubblePlacement
   );

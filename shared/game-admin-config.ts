@@ -84,6 +84,57 @@ export const gameAdminFeaturesSchema = z
   })
   .strict();
 
+export const BUILTIN_MUSIC_TRACK_IDS = ["cafe-nights", "tarab-evening", "oud-taqasim"] as const;
+export type BuiltinMusicTrackId = (typeof BUILTIN_MUSIC_TRACK_IDS)[number];
+export const CUSTOM_MUSIC_TRACK_ID_RE = /^custom-[a-z0-9_-]{3,48}$/;
+
+export function isValidMusicTrackId(value: string): boolean {
+  if (typeof value !== "string") return false;
+  return (BUILTIN_MUSIC_TRACK_IDS as readonly string[]).includes(value) || CUSTOM_MUSIC_TRACK_ID_RE.test(value);
+}
+
+export const SFX_CUE_IDS = [
+  "cardShuffle",
+  "cardPlay",
+  "cardSlam",
+  "trumpCut",
+  "bidRaise",
+  "bidPass",
+  "trumpReveal",
+  "trickWin",
+  "trickLoss",
+  "timerAlert",
+  "contractSuccess",
+  "contractFailure",
+  "bubblePop",
+  "matchVictory",
+  "matchDefeat",
+  "levelUp",
+  "majlisAmbience",
+] as const;
+
+export type SfxCueId = (typeof SFX_CUE_IDS)[number];
+
+export const SFX_CUE_LABELS: Record<SfxCueId, string> = {
+  cardShuffle: "توزيع وخلط الورق",
+  cardPlay: "رمي ورقة عادية",
+  cardSlam: "رمي ورقة قوية",
+  trumpCut: "قطع بالطرنيب",
+  bidRaise: "رفع المزايدة",
+  bidPass: "تمرير المزايدة",
+  trumpReveal: "كشف الطرنيب",
+  trickWin: "ربح اللطشة",
+  trickLoss: "خسارة اللطشة",
+  timerAlert: "تنبيه المؤقت",
+  contractSuccess: "نجاح العقد",
+  contractFailure: "فشل العقد",
+  bubblePop: "فقاعة الدردشة",
+  matchVictory: "الفوز بالمباراة",
+  matchDefeat: "الخسارة في المباراة",
+  levelUp: "الترقية لمستوى جديد",
+  majlisAmbience: "أجواء المجلس الخلفية",
+};
+
 export const gameAdminDefaultsSchema = z
   .object({
     targetScore: z.union([z.literal(31), z.literal(41), z.literal(61)]),
@@ -94,10 +145,26 @@ export const gameAdminDefaultsSchema = z
     cardFaceColor: z.enum(["ivory", "white"]),
     animationSpeed: z.enum(["هادئة", "متوازنة", "سريعة"]),
     reduceMotion: z.boolean(),
+    soundEnabled: z.boolean(),
+    soundProfile: z.enum(["هادئة", "متوازنة", "بارزة"]),
+    ambientAudioEnabled: z.boolean(),
+    hapticsEnabled: z.boolean(),
+    contractHapticsEnabled: z.boolean(),
+    contractHapticsStrength: z.enum(["هادئة", "متوازنة", "بارزة"]),
     musicEnabled: z.boolean(),
-    musicTrack: z.enum(["cafe-nights", "tarab-evening", "oud-taqasim"]),
+    musicTrack: z.string().trim().refine(isValidMusicTrackId, { message: "معرّف المقطوعة غير صالح." }),
     musicVolume: z.number().int().min(0).max(100),
     musicPlacement: z.enum(["always", "homeOnly", "matchOnly"]),
+    musicAutoDuck: z.boolean(),
+    fontTheme: z.enum(["plex", "noto", "plex-cairo"]),
+    cardPipSize: z.enum(["small", "medium", "large"]),
+    cardEmblemSize: z.enum(["small", "medium", "large"]),
+    cardFanCurve: z.enum(["gentle", "balanced", "deep"]),
+    tableTextSize: z.enum(["normal", "large"]),
+    opponentCardDensity: z.enum(["compact", "balanced", "spacious"]),
+    showStrengthIndicator: z.boolean(),
+    showOpponentProfileCards: z.boolean(),
+    showTrickAdvanceNotice: z.boolean(),
     chatDensity: z.enum(["هادئ", "متوازن", "حيوي"]),
     dynamicBubblePlacement: z.boolean(),
   })
@@ -344,6 +411,107 @@ export function resolveAppUpdateStatus(
   return "none";
 }
 
+export const publicMusicTrackSchema = z
+  .object({
+    id: z.string().trim().min(1).max(64).refine(isValidMusicTrackId),
+    title: z.string().trim().min(1).max(80),
+    maqam: z.string().trim().max(80),
+    subtitle: z.string().trim().max(160),
+    sourceType: z.enum(["builtin", "uploaded", "url"]),
+    audioUrl: nullableSafeMediaUrlSchema,
+    mediaAssetId: z.string().trim().min(1).max(36).nullable(),
+    enabled: z.boolean(),
+    isDefault: z.boolean(),
+    unlockLevel: z.number().int().min(1).max(100),
+    sortOrder: z.number().int().min(0).max(9999),
+    stageTag: z.enum(["any", "home", "match", "tension"]),
+  })
+  .strict();
+
+export type PublicMusicTrack = z.infer<typeof publicMusicTrackSchema>;
+
+export const DEFAULT_PUBLIC_MUSIC_CATALOG: PublicMusicTrack[] = [
+  {
+    id: "cafe-nights",
+    title: "ليالي المقهى",
+    maqam: "مقام البياتي · راست",
+    subtitle: "تخت شرقي دافئ بروح المقاهي العربية",
+    sourceType: "builtin",
+    audioUrl: null,
+    mediaAssetId: null,
+    enabled: true,
+    isDefault: true,
+    unlockLevel: 1,
+    sortOrder: 0,
+    stageTag: "any",
+  },
+  {
+    id: "tarab-evening",
+    title: "سهرة طرب كلاسيكي",
+    maqam: "مقام النهاوند",
+    subtitle: "كمانجات وعود حالم مع رِقّ هادئ",
+    sourceType: "builtin",
+    audioUrl: null,
+    mediaAssetId: null,
+    enabled: true,
+    isDefault: false,
+    unlockLevel: 1,
+    sortOrder: 1,
+    stageTag: "any",
+  },
+  {
+    id: "oud-taqasim",
+    title: "تقاسيم عود وقانون",
+    maqam: "مقام الحجاز",
+    subtitle: "هادئة بلا إيقاع للتركيز والمزايدة",
+    sourceType: "builtin",
+    audioUrl: null,
+    mediaAssetId: null,
+    enabled: true,
+    isDefault: false,
+    unlockLevel: 1,
+    sortOrder: 2,
+    stageTag: "any",
+  },
+];
+
+export const sfxCueOverrideSchema = z
+  .object({
+    enabled: z.boolean(),
+    volumeScale: z.number().finite().min(0.2).max(1.5),
+    customUrl: nullableSafeMediaUrlSchema,
+    mediaAssetId: z.string().trim().min(1).max(36).nullable(),
+  })
+  .strict();
+
+export type SfxCueOverride = z.infer<typeof sfxCueOverrideSchema>;
+
+const nullableValidTrackIdSchema = z
+  .string()
+  .trim()
+  .refine(isValidMusicTrackId, { message: "معرّف المقطوعة غير صالح." })
+  .nullable();
+
+export const gameAdminAudioConfigSchema = z
+  .object({
+    musicGlobalMute: z.boolean(),
+    musicMaxVolumeCap: z.number().int().min(0).max(100),
+    musicAutoDuckIntensity: z.enum(["soft", "balanced", "strong"]),
+    stageMusicRouting: z
+      .object({
+        enabled: z.boolean(),
+        homeTrackId: nullableValidTrackIdSchema,
+        matchTrackId: nullableValidTrackIdSchema,
+        tensionTrackId: nullableValidTrackIdSchema,
+      })
+      .strict(),
+    sfxGlobalEnabled: z.boolean(),
+    sfxOverrides: z.partialRecord(z.enum(SFX_CUE_IDS), sfxCueOverrideSchema),
+  })
+  .strict();
+
+export type GameAdminAudioConfig = z.infer<typeof gameAdminAudioConfigSchema>;
+
 export const gameAdminConfigSchema = z
   .object({
     maintenance: maintenanceConfigSchema,
@@ -355,6 +523,7 @@ export const gameAdminConfigSchema = z
     moderation: gameAdminModerationSchema,
     ui: gameAdminUiConfigSchema,
     appVersion: appVersionConfigSchema,
+    audio: gameAdminAudioConfigSchema,
   })
   .strict();
 
@@ -398,10 +567,26 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     cardFaceColor: "ivory",
     animationSpeed: "متوازنة",
     reduceMotion: false,
+    soundEnabled: true,
+    soundProfile: "متوازنة",
+    ambientAudioEnabled: false,
+    hapticsEnabled: true,
+    contractHapticsEnabled: true,
+    contractHapticsStrength: "متوازنة",
     musicEnabled: true,
     musicTrack: "cafe-nights",
     musicVolume: 45,
     musicPlacement: "always",
+    musicAutoDuck: true,
+    fontTheme: "plex-cairo",
+    cardPipSize: "medium",
+    cardEmblemSize: "medium",
+    cardFanCurve: "balanced",
+    tableTextSize: "normal",
+    opponentCardDensity: "balanced",
+    showStrengthIndicator: false,
+    showOpponentProfileCards: true,
+    showTrickAdvanceNotice: false,
     chatDensity: "متوازن",
     dynamicBubblePlacement: false,
   },
@@ -419,6 +604,19 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     blockedWords: [],
     friendChatMinIntervalMs: 1500,
     friendChatMaxPerWindow: 5,
+  },
+  audio: {
+    musicGlobalMute: false,
+    musicMaxVolumeCap: 100,
+    musicAutoDuckIntensity: "balanced",
+    stageMusicRouting: {
+      enabled: false,
+      homeTrackId: null,
+      matchTrackId: null,
+      tensionTrackId: null,
+    },
+    sfxGlobalEnabled: true,
+    sfxOverrides: {},
   },
   ui: {
     home: {
@@ -678,6 +876,42 @@ function pickExtraRuleCards(value: unknown): GameAdminUiConfig["rules"]["extraCa
   return items;
 }
 
+function pickValidMusicTrackId(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return isValidMusicTrackId(trimmed) ? trimmed : fallback;
+}
+
+function pickNullableValidTrackId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  return isValidMusicTrackId(trimmed) ? trimmed : null;
+}
+
+function pickSfxOverrides(value: unknown): GameAdminAudioConfig["sfxOverrides"] {
+  if (!isRecord(value)) return {};
+  const out: GameAdminAudioConfig["sfxOverrides"] = {};
+  for (const cueId of SFX_CUE_IDS) {
+    const entry = value[cueId];
+    if (!isRecord(entry)) continue;
+    const rawScale = typeof entry.volumeScale === "number" && Number.isFinite(entry.volumeScale)
+      ? entry.volumeScale
+      : 1;
+    const volumeScale = Math.round(Math.min(1.5, Math.max(0.2, rawScale)) * 100) / 100;
+    const rawAssetId = typeof entry.mediaAssetId === "string" ? entry.mediaAssetId.trim() : "";
+    const mediaAssetId = rawAssetId.length > 0 && rawAssetId.length <= 36 ? rawAssetId : null;
+    const customUrl = pickNullableMediaUrl(entry.customUrl);
+    out[cueId] = {
+      enabled: pickBoolean(entry.enabled, true),
+      volumeScale,
+      customUrl,
+      mediaAssetId: customUrl ? mediaAssetId : null,
+    };
+  }
+  return out;
+}
+
 /**
  * دمج آمن ونقي لأي كائن جزئي/قديم/تالف مع الإعدادات الافتراضية.
  * لا يرمي استثناءات أبداً: كل حقل غير صالح يعود لقيمته الافتراضية.
@@ -694,6 +928,8 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const ev = isRecord(raw.events) ? raw.events : {};
   const limits = isRecord(raw.limits) ? raw.limits : {};
   const moderation = isRecord(raw.moderation) ? raw.moderation : {};
+  const audio = isRecord(raw.audio) ? raw.audio : {};
+  const stageRouting = isRecord(audio.stageMusicRouting) ? audio.stageMusicRouting : {};
   const ui = isRecord(raw.ui) ? raw.ui : {};
   const uiHome = isRecord(ui.home) ? ui.home : {};
   const uiPromo = isRecord(uiHome.promoCard) ? uiHome.promoCard : {};
@@ -707,6 +943,10 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const musicVolumeRaw = typeof d.musicVolume === "number" && Number.isFinite(d.musicVolume)
     ? Math.round(d.musicVolume)
     : defaults.defaults.musicVolume;
+
+  const musicMaxCapRaw = typeof audio.musicMaxVolumeCap === "number" && Number.isFinite(audio.musicMaxVolumeCap)
+    ? Math.round(audio.musicMaxVolumeCap)
+    : defaults.audio.musicMaxVolumeCap;
 
   const fallbackIsoRaw = typeof uiAuth.fallbackCountryIso === "string"
     ? uiAuth.fallbackCountryIso.trim().toUpperCase()
@@ -753,10 +993,38 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       cardFaceColor: pickEnum(d.cardFaceColor, ["ivory", "white"] as const, "ivory"),
       animationSpeed: pickEnum(d.animationSpeed, ["هادئة", "متوازنة", "سريعة"] as const, "متوازنة"),
       reduceMotion: pickBoolean(d.reduceMotion, false),
+      soundEnabled: pickBoolean(d.soundEnabled, defaults.defaults.soundEnabled),
+      soundProfile: pickEnum(d.soundProfile, ["هادئة", "متوازنة", "بارزة"] as const, defaults.defaults.soundProfile),
+      ambientAudioEnabled: pickBoolean(d.ambientAudioEnabled, defaults.defaults.ambientAudioEnabled),
+      hapticsEnabled: pickBoolean(d.hapticsEnabled, defaults.defaults.hapticsEnabled),
+      contractHapticsEnabled: pickBoolean(d.contractHapticsEnabled, defaults.defaults.contractHapticsEnabled),
+      contractHapticsStrength: pickEnum(
+        d.contractHapticsStrength,
+        ["هادئة", "متوازنة", "بارزة"] as const,
+        defaults.defaults.contractHapticsStrength,
+      ),
       musicEnabled: pickBoolean(d.musicEnabled, true),
-      musicTrack: pickEnum(d.musicTrack, ["cafe-nights", "tarab-evening", "oud-taqasim"] as const, "cafe-nights"),
+      musicTrack: pickValidMusicTrackId(d.musicTrack, defaults.defaults.musicTrack),
       musicVolume: Math.min(100, Math.max(0, musicVolumeRaw)),
       musicPlacement: pickEnum(d.musicPlacement, ["always", "homeOnly", "matchOnly"] as const, "always"),
+      musicAutoDuck: pickBoolean(d.musicAutoDuck, defaults.defaults.musicAutoDuck),
+      fontTheme: pickEnum(d.fontTheme, ["plex", "noto", "plex-cairo"] as const, defaults.defaults.fontTheme),
+      cardPipSize: pickEnum(d.cardPipSize, ["small", "medium", "large"] as const, defaults.defaults.cardPipSize),
+      cardEmblemSize: pickEnum(
+        d.cardEmblemSize,
+        ["small", "medium", "large"] as const,
+        defaults.defaults.cardEmblemSize,
+      ),
+      cardFanCurve: pickEnum(d.cardFanCurve, ["gentle", "balanced", "deep"] as const, defaults.defaults.cardFanCurve),
+      tableTextSize: pickEnum(d.tableTextSize, ["normal", "large"] as const, defaults.defaults.tableTextSize),
+      opponentCardDensity: pickEnum(
+        d.opponentCardDensity,
+        ["compact", "balanced", "spacious"] as const,
+        defaults.defaults.opponentCardDensity,
+      ),
+      showStrengthIndicator: pickBoolean(d.showStrengthIndicator, defaults.defaults.showStrengthIndicator),
+      showOpponentProfileCards: pickBoolean(d.showOpponentProfileCards, defaults.defaults.showOpponentProfileCards),
+      showTrickAdvanceNotice: pickBoolean(d.showTrickAdvanceNotice, defaults.defaults.showTrickAdvanceNotice),
       chatDensity: pickEnum(d.chatDensity, ["هادئ", "متوازن", "حيوي"] as const, "متوازن"),
       dynamicBubblePlacement: pickBoolean(d.dynamicBubblePlacement, false),
     },
@@ -794,6 +1062,23 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
         20,
         defaults.moderation.friendChatMaxPerWindow,
       ),
+    },
+    audio: {
+      musicGlobalMute: pickBoolean(audio.musicGlobalMute, defaults.audio.musicGlobalMute),
+      musicMaxVolumeCap: Math.min(100, Math.max(0, musicMaxCapRaw)),
+      musicAutoDuckIntensity: pickEnum(
+        audio.musicAutoDuckIntensity,
+        ["soft", "balanced", "strong"] as const,
+        defaults.audio.musicAutoDuckIntensity,
+      ),
+      stageMusicRouting: {
+        enabled: pickBoolean(stageRouting.enabled, defaults.audio.stageMusicRouting.enabled),
+        homeTrackId: pickNullableValidTrackId(stageRouting.homeTrackId),
+        matchTrackId: pickNullableValidTrackId(stageRouting.matchTrackId),
+        tensionTrackId: pickNullableValidTrackId(stageRouting.tensionTrackId),
+      },
+      sfxGlobalEnabled: pickBoolean(audio.sfxGlobalEnabled, defaults.audio.sfxGlobalEnabled),
+      sfxOverrides: pickSfxOverrides(audio.sfxOverrides),
     },
     ui: {
       home: {
@@ -909,6 +1194,7 @@ const SECTION_LABELS: Record<keyof GameAdminConfig, string> = {
   events: "فعاليات الخبرة",
   limits: "حدود الغرف",
   moderation: "إشراف الدردشة",
+  audio: "الصوتيات والموسيقى",
   ui: "الواجهات والهوية",
   appVersion: "بوابة الإصدار",
 };

@@ -5,8 +5,11 @@ import { AppState } from "react-native";
 import { getAppApi } from "@/lib/admin-client";
 import {
   DEFAULT_GAME_ADMIN_CONFIG,
+  DEFAULT_PUBLIC_MUSIC_CATALOG,
   normalizeGameAdminConfig,
+  publicMusicTrackSchema,
   type GameAdminConfig,
+  type PublicMusicTrack,
 } from "@/shared/game-admin-config";
 import {
   REMOTE_CONFIG_REFRESH_MS,
@@ -16,6 +19,7 @@ import {
 
 export interface RemoteGameConfigValue {
   config: GameAdminConfig;
+  musicCatalog: PublicMusicTrack[];
   version: number;
   /** اكتملت أول محاولة جلب (ناجحة أو فاشلة) أو قُرئ الكاش. */
   loaded: boolean;
@@ -27,6 +31,7 @@ export interface RemoteGameConfigValue {
 
 const FALLBACK_VALUE: RemoteGameConfigValue = {
   config: DEFAULT_GAME_ADMIN_CONFIG,
+  musicCatalog: DEFAULT_PUBLIC_MUSIC_CATALOG,
   version: 1,
   loaded: false,
   loadedFromRemote: false,
@@ -47,7 +52,18 @@ export function useRemoteGameConfig(): RemoteGameConfigValue {
 interface StoredRemoteConfig {
   version: number;
   config: GameAdminConfig;
+  musicCatalog: PublicMusicTrack[];
   fetchedAt: number;
+}
+
+function normalizeMusicCatalog(raw: unknown): PublicMusicTrack[] {
+  if (!Array.isArray(raw)) return DEFAULT_PUBLIC_MUSIC_CATALOG;
+  const out: PublicMusicTrack[] = [];
+  for (const item of raw) {
+    const parsed = publicMusicTrackSchema.safeParse(item);
+    if (parsed.success) out.push(parsed.data);
+  }
+  return out.length > 0 ? out : DEFAULT_PUBLIC_MUSIC_CATALOG;
 }
 
 function parseStoredRemoteConfig(raw: string | null): StoredRemoteConfig | null {
@@ -58,6 +74,7 @@ function parseStoredRemoteConfig(raw: string | null): StoredRemoteConfig | null 
     return {
       version: typeof parsed.version === "number" && parsed.version >= 1 ? parsed.version : 1,
       config: normalizeGameAdminConfig(parsed.config),
+      musicCatalog: normalizeMusicCatalog(parsed.musicCatalog),
       fetchedAt: typeof parsed.fetchedAt === "number" ? parsed.fetchedAt : 0,
     };
   } catch {
@@ -83,6 +100,7 @@ function persistBootSplashWebCache(bootSplash: GameAdminConfig["ui"]["bootSplash
  */
 export function RemoteGameConfigProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<GameAdminConfig>(DEFAULT_GAME_ADMIN_CONFIG);
+  const [musicCatalog, setMusicCatalog] = useState<PublicMusicTrack[]>(DEFAULT_PUBLIC_MUSIC_CATALOG);
   const [version, setVersion] = useState(1);
   const [loaded, setLoaded] = useState(false);
   const [loadedFromRemote, setLoadedFromRemote] = useState(false);
@@ -100,8 +118,10 @@ export function RemoteGameConfigProvider({ children }: { children: ReactNode }) 
       const res = await getAppApi().tarneeb.getPublicConfig.query();
       if (!mountedRef.current) return;
       const nextConfig = normalizeGameAdminConfig(res);
+      const nextCatalog = normalizeMusicCatalog((res as { musicCatalog?: unknown }).musicCatalog);
       const nextVersion = typeof res.version === "number" && res.version >= 1 ? res.version : 1;
       setConfig(nextConfig);
+      setMusicCatalog(nextCatalog);
       setVersion(nextVersion);
       setLoadedFromRemote(true);
       setLastFetchedAt(now);
@@ -109,7 +129,7 @@ export function RemoteGameConfigProvider({ children }: { children: ReactNode }) 
       persistBootSplashWebCache(nextConfig.ui.bootSplash);
       await AsyncStorage.setItem(
         REMOTE_CONFIG_STORAGE_KEY,
-        JSON.stringify({ version: nextVersion, config: nextConfig, fetchedAt: now }),
+        JSON.stringify({ version: nextVersion, config: nextConfig, musicCatalog: nextCatalog, fetchedAt: now }),
       ).catch(() => undefined);
     } catch {
       if (mountedRef.current) setLoaded(true);
@@ -125,6 +145,7 @@ export function RemoteGameConfigProvider({ children }: { children: ReactNode }) 
       if (!mountedRef.current) return;
       if (stored) {
         setConfig(stored.config);
+        setMusicCatalog(stored.musicCatalog);
         setVersion(stored.version);
         persistBootSplashWebCache(stored.config.ui.bootSplash);
         if (stored.fetchedAt > 0) setLastFetchedAt(stored.fetchedAt);
@@ -148,7 +169,7 @@ export function RemoteGameConfigProvider({ children }: { children: ReactNode }) 
 
   return (
     <RemoteGameConfigContext.Provider
-      value={{ config, version, loaded, loadedFromRemote, lastFetchedAt, refreshRemoteConfig }}
+      value={{ config, musicCatalog, version, loaded, loadedFromRemote, lastFetchedAt, refreshRemoteConfig }}
     >
       {children}
     </RemoteGameConfigContext.Provider>

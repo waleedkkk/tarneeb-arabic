@@ -1,16 +1,25 @@
 import type { GamePhase, MatchState } from "./types";
+import {
+  DEFAULT_PUBLIC_MUSIC_CATALOG,
+  isSafeHttpsUrl,
+  isValidMusicTrackId,
+  type BuiltinMusicTrackId,
+  type GameAdminConfig,
+  type PublicMusicTrack,
+} from "../../shared/game-admin-config";
 
 /**
  * منطق موسيقى الخلفية العربية (نقي وقابل للاختبار — بلا React).
  *
  * يفصل الموسيقى تمامًا عن المؤثرات الصوتية ويوفر:
- * - ثلاث مقطوعات تخت شرقي أصلية مدمجة محليًا.
- * - تحكمًا دقيقًا بمستوى الصوت وموضع التشغيل.
- * - خفضًا ذكيًا تلقائيًا أثناء المزايدة واللعب والمؤثرات الكبرى.
+ * - ثلاث مقطوعات تخت شرقي أصلية مدمجة محليًا + دعم مقطوعات مضافة من لوحة الإدارة.
+ * - تحكمًا دقيقًا بمستوى الصوت وموضع التشغيل وسقف الصوت والكتم العام.
+ * - خفضًا ذكيًا تلقائيًا أثناء المزايدة واللعب والمؤثرات الكبرى وتوجيه المراحل.
  */
 
-export type MusicTrackId = "cafe-nights" | "tarab-evening" | "oud-taqasim";
+export type MusicTrackId = BuiltinMusicTrackId | `custom-${string}`;
 export type MusicPlacement = "always" | "homeOnly" | "matchOnly";
+export type MusicDuckIntensity = "soft" | "balanced" | "strong";
 
 export interface MusicTrackMeta {
   id: MusicTrackId;
@@ -59,10 +68,21 @@ export const MUSIC_VOLUME_PRESETS: readonly { label: string; value: number }[] =
   { label: "بارز", value: 100 },
 ] as const;
 
-const TRACK_IDS = new Set<string>(MUSIC_TRACKS.map((track) => track.id));
 const PLACEMENT_IDS = new Set<string>(MUSIC_PLACEMENTS.map((entry) => entry.value));
 
-export function getMusicTrackMeta(id: MusicTrackId): MusicTrackMeta {
+export function getMusicTrackMeta(
+  id: MusicTrackId,
+  catalog?: readonly PublicMusicTrack[],
+): MusicTrackMeta {
+  const fromCatalog = catalog?.find((track) => track.id === id);
+  if (fromCatalog) {
+    return {
+      id: normalizeMusicTrack(fromCatalog.id),
+      title: fromCatalog.title,
+      maqam: fromCatalog.maqam,
+      subtitle: fromCatalog.subtitle,
+    };
+  }
   return MUSIC_TRACKS.find((track) => track.id === id) ?? MUSIC_TRACKS[0];
 }
 
@@ -74,7 +94,7 @@ export function normalizeMusicVolume(value: unknown): number {
 }
 
 export function normalizeMusicTrack(value: unknown): MusicTrackId {
-  return typeof value === "string" && TRACK_IDS.has(value)
+  return typeof value === "string" && isValidMusicTrackId(value)
     ? (value as MusicTrackId)
     : DEFAULT_MUSIC_TRACK;
 }
@@ -109,13 +129,29 @@ export interface EffectiveMusicVolumeInput {
   isDuckingForSfx: boolean;
   isHighTension: boolean;
   isForeground: boolean;
+  globalMute?: boolean;
+  maxVolumeCap?: number;
+  autoDuckIntensity?: MusicDuckIntensity;
 }
+
+const DUCK_PROFILES: Record<
+  MusicDuckIntensity,
+  { roundResult: number; highTension: number; other: number; sfxDuck: number }
+> = {
+  soft: { roundResult: 0.82, highTension: 0.84, other: 0.74, sfxDuck: 0.45 },
+  balanced: { roundResult: 0.68, highTension: 0.72, other: 0.58, sfxDuck: 0.28 },
+  strong: { roundResult: 0.52, highTension: 0.55, other: 0.42, sfxDuck: 0.16 },
+};
 
 export function computeEffectiveMusicVolume(
   input: EffectiveMusicVolumeInput,
 ): { shouldPlay: boolean; volume: number } {
-  const clampedPercent = normalizeMusicVolume(input.volumePercent);
+  const maxCap = typeof input.maxVolumeCap === "number" && Number.isFinite(input.maxVolumeCap)
+    ? Math.max(0, Math.min(100, Math.round(input.maxVolumeCap)))
+    : 100;
+  const clampedPercent = Math.min(maxCap, normalizeMusicVolume(input.volumePercent));
   if (
+    input.globalMute ||
     !input.enabled ||
     !input.isForeground ||
     clampedPercent <= 0 ||
@@ -125,28 +161,89 @@ export function computeEffectiveMusicVolume(
   }
 
   const baseGain = Math.pow(clampedPercent / 100, 1.35) * 0.52;
+  const duckProfile = DUCK_PROFILES[input.autoDuckIntensity ?? "balanced"];
 
   let phaseMultiplier = 1.0;
   if (input.autoDuck) {
     if (input.phase === "home") {
       phaseMultiplier = 1.0;
     } else if (input.phase === "roundResult") {
-      phaseMultiplier = 0.68;
+      phaseMultiplier = duckProfile.roundResult;
     } else if (
       (input.phase === "playing" || input.phase === "trickResult") &&
       input.isHighTension
     ) {
-      phaseMultiplier = 0.72;
+      phaseMultiplier = duckProfile.highTension;
     } else {
-      phaseMultiplier = 0.58;
+      phaseMultiplier = duckProfile.other;
     }
   }
 
-  const sfxDuckMultiplier = input.autoDuck && input.isDuckingForSfx ? 0.28 : 1.0;
+  const sfxDuckMultiplier = input.autoDuck && input.isDuckingForSfx ? duckProfile.sfxDuck : 1.0;
   const finalVolume = Math.max(0, Math.min(0.65, baseGain * phaseMultiplier * sfxDuckMultiplier));
 
   return {
     shouldPlay: true,
     volume: Math.round(finalVolume * 10000) / 10000,
   };
+}
+
+export interface ResolveEffectiveMusicTrackInput {
+  selectedTrack: MusicTrackId;
+  phase: GamePhase;
+  isHighTension: boolean;
+  catalog?: readonly PublicMusicTrack[];
+  stageMusicRouting?: GameAdminConfig["audio"]["stageMusicRouting"];
+  playerLevel?: number;
+}
+
+export function resolveEffectiveMusicTrack(
+  input: ResolveEffectiveMusicTrackInput,
+): MusicTrackId {
+  const catalog = input.catalog && input.catalog.length > 0 ? input.catalog : DEFAULT_PUBLIC_MUSIC_CATALOG;
+  const level = typeof input.playerLevel === "number" && Number.isFinite(input.playerLevel)
+    ? input.playerLevel
+    : Number.MAX_SAFE_INTEGER;
+
+  const enabled = catalog.filter((t) => t.enabled);
+  const unlocked = enabled.filter((t) => (t.unlockLevel ?? 1) <= level);
+  const pool = unlocked.length > 0 ? unlocked : enabled;
+  if (pool.length === 0) return DEFAULT_MUSIC_TRACK;
+
+  const poolIds = new Set(pool.map((t) => t.id));
+  const routing = input.stageMusicRouting;
+  if (routing?.enabled) {
+    if (input.phase === "home" && routing.homeTrackId && poolIds.has(routing.homeTrackId)) {
+      return normalizeMusicTrack(routing.homeTrackId);
+    }
+    if (input.isHighTension && routing.tensionTrackId && poolIds.has(routing.tensionTrackId)) {
+      return normalizeMusicTrack(routing.tensionTrackId);
+    }
+    if (input.phase !== "home" && routing.matchTrackId && poolIds.has(routing.matchTrackId)) {
+      return normalizeMusicTrack(routing.matchTrackId);
+    }
+  }
+
+  if (poolIds.has(input.selectedTrack)) {
+    return input.selectedTrack;
+  }
+
+  const defaultEntry = pool.find((t) => t.isDefault);
+  return normalizeMusicTrack((defaultEntry ?? pool[0]).id);
+}
+
+/** يحوّل مسار `/api/media/:id` إلى رابط قابل للتشغيل على الويب والأجهزة الأصلية. */
+export function resolveMediaAssetUri(
+  urlOrPath: string | null | undefined,
+  apiBaseUrl: string,
+): string | null {
+  if (typeof urlOrPath !== "string") return null;
+  const trimmed = urlOrPath.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/api/media/") && !trimmed.includes("..") && !trimmed.includes("\\") && !trimmed.includes("%")) {
+    const cleanBase = apiBaseUrl.trim().replace(/\/$/, "");
+    return cleanBase ? `${cleanBase}${trimmed}` : trimmed;
+  }
+  if (isSafeHttpsUrl(trimmed)) return trimmed;
+  return null;
 }

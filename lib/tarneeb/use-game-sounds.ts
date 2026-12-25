@@ -1,6 +1,9 @@
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
+import { getApiBaseUrl } from "@/constants/oauth";
+import type { GameAdminConfig, SfxCueId } from "@/shared/game-admin-config";
+import { resolveMediaAssetUri } from "./music";
 import { deferWebAudioPreload, replayPlayerSound, syncLoopingPlayer } from "./sound-playback";
 import type { SoundProfile } from "./types";
 
@@ -25,15 +28,36 @@ const majlisAmbienceSource = require("../../assets/sounds/majlis-ambience.mp3");
 const SOUND_VOLUME: Record<SoundProfile, number> = { "هادئة": 0.42, "متوازنة": 0.7, "بارزة": 0.95 };
 const BUBBLE_POP_VOLUME_SCALE = 0.55;
 
-function replay(
-  player: ReturnType<typeof useAudioPlayer>,
+function resolveCueSource(
+  cueId: SfxCueId,
+  builtinSource: number,
+  audioConfig?: GameAdminConfig["audio"],
+): number | { uri: string } {
+  const customUrl = audioConfig?.sfxOverrides?.[cueId]?.customUrl;
+  if (!customUrl) return builtinSource;
+  const resolved = resolveMediaAssetUri(customUrl, getApiBaseUrl());
+  return resolved ? { uri: resolved } : builtinSource;
+}
+
+function resolveCueVolumeScale(
+  cueId: SfxCueId,
+  baseScale: number,
+  audioConfig?: GameAdminConfig["audio"],
+): number {
+  const raw = audioConfig?.sfxOverrides?.[cueId]?.volumeScale;
+  const overrideScale = typeof raw === "number" && Number.isFinite(raw) ? raw : 1;
+  return baseScale * overrideScale;
+}
+
+function isCueEnabled(
+  cueId: SfxCueId,
   enabled: boolean,
-  profile: SoundProfile,
-  scale = 1,
-  playbackRate?: number,
-) {
-  if (!enabled) return;
-  replayPlayerSound(player, Math.min(1, SOUND_VOLUME[profile] * scale), playbackRate);
+  audioConfig?: GameAdminConfig["audio"],
+): boolean {
+  if (!enabled) return false;
+  if (audioConfig?.sfxGlobalEnabled === false) return false;
+  if (audioConfig?.sfxOverrides?.[cueId]?.enabled === false) return false;
+  return true;
 }
 
 interface UnlockablePlayer {
@@ -88,24 +112,95 @@ function useWebAudioUnlock(players: UnlockablePlayer[], enabled: boolean, onUnlo
   }, [enabled]);
 }
 
-export function useGameSounds(enabled: boolean, profile: SoundProfile, ambientEnabled = false) {
-  const shufflePlayer = useAudioPlayer(shuffleSource);
-  const cardPlayer = useAudioPlayer(cardSource);
-  const cardSlamPlayer = useAudioPlayer(cardSlamSource);
-  const trumpCutPlayer = useAudioPlayer(trumpCutSource);
-  const bidRaisePlayer = useAudioPlayer(bidRaiseSource);
-  const bidPassPlayer = useAudioPlayer(bidPassSource);
-  const trumpRevealPlayer = useAudioPlayer(trumpRevealSource);
-  const trickPlayer = useAudioPlayer(trickSource);
-  const trickLossPlayer = useAudioPlayer(trickLossSource);
-  const timerAlertPlayer = useAudioPlayer(timerAlertSource);
-  const contractSuccessPlayer = useAudioPlayer(contractSuccessSource);
-  const contractFailurePlayer = useAudioPlayer(contractFailureSource);
-  const bubblePopPlayer = useAudioPlayer(bubblePopSource);
-  const matchVictoryPlayer = useAudioPlayer(matchVictorySource);
-  const matchDefeatPlayer = useAudioPlayer(matchDefeatSource);
-  const levelUpPlayer = useAudioPlayer(levelUpSource);
-  const ambientPlayer = useAudioPlayer(ambientEnabled ? majlisAmbienceSource : null);
+export function useGameSounds(
+  enabled: boolean,
+  profile: SoundProfile,
+  ambientEnabled = false,
+  audioConfig?: GameAdminConfig["audio"],
+) {
+  const shufflePlayer = useAudioPlayer(resolveCueSource("cardShuffle", shuffleSource, audioConfig));
+  const cardPlayer = useAudioPlayer(resolveCueSource("cardPlay", cardSource, audioConfig));
+  const cardSlamPlayer = useAudioPlayer(resolveCueSource("cardSlam", cardSlamSource, audioConfig));
+  const trumpCutPlayer = useAudioPlayer(resolveCueSource("trumpCut", trumpCutSource, audioConfig));
+  const bidRaisePlayer = useAudioPlayer(resolveCueSource("bidRaise", bidRaiseSource, audioConfig));
+  const bidPassPlayer = useAudioPlayer(resolveCueSource("bidPass", bidPassSource, audioConfig));
+  const trumpRevealPlayer = useAudioPlayer(resolveCueSource("trumpReveal", trumpRevealSource, audioConfig));
+  const trickPlayer = useAudioPlayer(resolveCueSource("trickWin", trickSource, audioConfig));
+  const trickLossPlayer = useAudioPlayer(resolveCueSource("trickLoss", trickLossSource, audioConfig));
+  const timerAlertPlayer = useAudioPlayer(resolveCueSource("timerAlert", timerAlertSource, audioConfig));
+  const contractSuccessPlayer = useAudioPlayer(resolveCueSource("contractSuccess", contractSuccessSource, audioConfig));
+  const contractFailurePlayer = useAudioPlayer(resolveCueSource("contractFailure", contractFailureSource, audioConfig));
+  const bubblePopPlayer = useAudioPlayer(resolveCueSource("bubblePop", bubblePopSource, audioConfig));
+  const matchVictoryPlayer = useAudioPlayer(resolveCueSource("matchVictory", matchVictorySource, audioConfig));
+  const matchDefeatPlayer = useAudioPlayer(resolveCueSource("matchDefeat", matchDefeatSource, audioConfig));
+  const levelUpPlayer = useAudioPlayer(resolveCueSource("levelUp", levelUpSource, audioConfig));
+  const ambientCueAllowed = isCueEnabled("majlisAmbience", true, audioConfig);
+  const ambientPlayer = useAudioPlayer(
+    ambientEnabled && ambientCueAllowed
+      ? resolveCueSource("majlisAmbience", majlisAmbienceSource, audioConfig)
+      : null,
+  );
+
+  const playerCueMap = useMemo(
+    () =>
+      new Map<unknown, SfxCueId>([
+        [shufflePlayer, "cardShuffle"],
+        [cardPlayer, "cardPlay"],
+        [cardSlamPlayer, "cardSlam"],
+        [trumpCutPlayer, "trumpCut"],
+        [bidRaisePlayer, "bidRaise"],
+        [bidPassPlayer, "bidPass"],
+        [trumpRevealPlayer, "trumpReveal"],
+        [trickPlayer, "trickWin"],
+        [trickLossPlayer, "trickLoss"],
+        [timerAlertPlayer, "timerAlert"],
+        [contractSuccessPlayer, "contractSuccess"],
+        [contractFailurePlayer, "contractFailure"],
+        [bubblePopPlayer, "bubblePop"],
+        [matchVictoryPlayer, "matchVictory"],
+        [matchDefeatPlayer, "matchDefeat"],
+        [levelUpPlayer, "levelUp"],
+      ]),
+    [
+      bidPassPlayer,
+      bidRaisePlayer,
+      bubblePopPlayer,
+      cardPlayer,
+      cardSlamPlayer,
+      contractFailurePlayer,
+      contractSuccessPlayer,
+      levelUpPlayer,
+      matchDefeatPlayer,
+      matchVictoryPlayer,
+      shufflePlayer,
+      timerAlertPlayer,
+      trickLossPlayer,
+      trickPlayer,
+      trumpCutPlayer,
+      trumpRevealPlayer,
+    ],
+  );
+
+  const replay = useCallback(
+    (
+      player: ReturnType<typeof useAudioPlayer>,
+      isEnabled: boolean,
+      currentProfile: SoundProfile,
+      scale = 1,
+      playbackRate?: number,
+    ) => {
+      const cueId = playerCueMap.get(player);
+      if (cueId) {
+        if (!isCueEnabled(cueId, isEnabled, audioConfig)) return;
+        const effectiveScale = resolveCueVolumeScale(cueId, scale, audioConfig);
+        replayPlayerSound(player, Math.min(1, SOUND_VOLUME[currentProfile] * effectiveScale), playbackRate);
+        return;
+      }
+      if (!isEnabled) return;
+      replayPlayerSound(player, Math.min(1, SOUND_VOLUME[currentProfile] * scale), playbackRate);
+    },
+    [audioConfig, playerCueMap],
+  );
 
   if (typeof window !== "undefined") {
     deferWebAudioPreload([
@@ -156,11 +251,16 @@ export function useGameSounds(enabled: boolean, profile: SoundProfile, ambientEn
     };
   }, []);
 
-  const ambientVolume = SOUND_VOLUME[profile] * 0.28;
+  const baseAmbientVolume = SOUND_VOLUME[profile] * 0.28;
+  const ambientVolume = Math.min(1, resolveCueVolumeScale("majlisAmbience", baseAmbientVolume, audioConfig));
 
   useEffect(() => {
+    if (!ambientCueAllowed) {
+      syncLoopingPlayer(ambientPlayer, false, 0);
+      return;
+    }
     syncLoopingPlayer(ambientPlayer, enabled && ambientEnabled && isForeground, ambientVolume);
-  }, [ambientEnabled, ambientPlayer, ambientVolume, enabled, isForeground]);
+  }, [ambientCueAllowed, ambientEnabled, ambientPlayer, ambientVolume, enabled, isForeground]);
 
   useEffect(() => {
     return () => {
@@ -169,10 +269,10 @@ export function useGameSounds(enabled: boolean, profile: SoundProfile, ambientEn
   }, [ambientPlayer]);
 
   const handleWebAudioUnlocked = useCallback(() => {
-    if (enabled && ambientEnabled && isForeground) {
+    if (enabled && ambientEnabled && ambientCueAllowed && isForeground) {
       syncLoopingPlayer(ambientPlayer, true, ambientVolume);
     }
-  }, [ambientEnabled, ambientPlayer, ambientVolume, enabled, isForeground]);
+  }, [ambientCueAllowed, ambientEnabled, ambientPlayer, ambientVolume, enabled, isForeground]);
 
   useWebAudioUnlock(
     [
@@ -194,32 +294,32 @@ export function useGameSounds(enabled: boolean, profile: SoundProfile, ambientEn
       levelUpPlayer,
       ...(ambientEnabled ? [ambientPlayer] : []),
     ],
-    enabled,
+    enabled && (audioConfig?.sfxGlobalEnabled ?? true),
     handleWebAudioUnlocked,
   );
 
-  const playShuffle = useCallback(() => replay(shufflePlayer, enabled, profile), [enabled, profile, shufflePlayer]);
-  const playCard = useCallback(() => replay(cardPlayer, enabled, profile), [cardPlayer, enabled, profile]);
-  const playCardSlam = useCallback(() => replay(cardSlamPlayer, enabled, profile), [cardSlamPlayer, enabled, profile]);
-  const playTrumpCut = useCallback(() => replay(trumpCutPlayer, enabled, profile), [enabled, profile, trumpCutPlayer]);
+  const playShuffle = useCallback(() => replay(shufflePlayer, enabled, profile), [enabled, profile, replay, shufflePlayer]);
+  const playCard = useCallback(() => replay(cardPlayer, enabled, profile), [cardPlayer, enabled, profile, replay]);
+  const playCardSlam = useCallback(() => replay(cardSlamPlayer, enabled, profile), [cardSlamPlayer, enabled, profile, replay]);
+  const playTrumpCut = useCallback(() => replay(trumpCutPlayer, enabled, profile), [enabled, profile, replay, trumpCutPlayer]);
   const playBidRaise = useCallback(
     (bid?: number) => {
       const rate = bid ? Math.min(1.24, Math.max(0.94, 0.94 + (bid - 7) * 0.05)) : 1;
       replay(bidRaisePlayer, enabled, profile, 1, rate);
     },
-    [bidRaisePlayer, enabled, profile],
+    [bidRaisePlayer, enabled, profile, replay],
   );
-  const playBidPass = useCallback(() => replay(bidPassPlayer, enabled, profile), [bidPassPlayer, enabled, profile]);
-  const playTrumpReveal = useCallback(() => replay(trumpRevealPlayer, enabled, profile), [enabled, profile, trumpRevealPlayer]);
-  const playTrick = useCallback(() => replay(trickPlayer, enabled, profile), [enabled, profile, trickPlayer]);
-  const playTrickLoss = useCallback(() => replay(trickLossPlayer, enabled, profile), [enabled, profile, trickLossPlayer]);
-  const playTimerAlert = useCallback(() => replay(timerAlertPlayer, enabled, profile), [enabled, profile, timerAlertPlayer]);
-  const playContractSuccess = useCallback(() => replay(contractSuccessPlayer, enabled, profile), [contractSuccessPlayer, enabled, profile]);
-  const playContractFailure = useCallback(() => replay(contractFailurePlayer, enabled, profile), [contractFailurePlayer, enabled, profile]);
-  const playBubblePop = useCallback(() => replay(bubblePopPlayer, enabled, profile, BUBBLE_POP_VOLUME_SCALE), [bubblePopPlayer, enabled, profile]);
-  const playMatchVictory = useCallback(() => replay(matchVictoryPlayer, enabled, profile), [enabled, matchVictoryPlayer, profile]);
-  const playMatchDefeat = useCallback(() => replay(matchDefeatPlayer, enabled, profile), [enabled, matchDefeatPlayer, profile]);
-  const playLevelUp = useCallback(() => replay(levelUpPlayer, enabled, profile), [enabled, levelUpPlayer, profile]);
+  const playBidPass = useCallback(() => replay(bidPassPlayer, enabled, profile), [bidPassPlayer, enabled, profile, replay]);
+  const playTrumpReveal = useCallback(() => replay(trumpRevealPlayer, enabled, profile), [enabled, profile, replay, trumpRevealPlayer]);
+  const playTrick = useCallback(() => replay(trickPlayer, enabled, profile), [enabled, profile, replay, trickPlayer]);
+  const playTrickLoss = useCallback(() => replay(trickLossPlayer, enabled, profile), [enabled, profile, replay, trickLossPlayer]);
+  const playTimerAlert = useCallback(() => replay(timerAlertPlayer, enabled, profile), [enabled, profile, replay, timerAlertPlayer]);
+  const playContractSuccess = useCallback(() => replay(contractSuccessPlayer, enabled, profile), [contractSuccessPlayer, enabled, profile, replay]);
+  const playContractFailure = useCallback(() => replay(contractFailurePlayer, enabled, profile), [contractFailurePlayer, enabled, profile, replay]);
+  const playBubblePop = useCallback(() => replay(bubblePopPlayer, enabled, profile, BUBBLE_POP_VOLUME_SCALE), [bubblePopPlayer, enabled, profile, replay]);
+  const playMatchVictory = useCallback(() => replay(matchVictoryPlayer, enabled, profile), [enabled, matchVictoryPlayer, profile, replay]);
+  const playMatchDefeat = useCallback(() => replay(matchDefeatPlayer, enabled, profile), [enabled, matchDefeatPlayer, profile, replay]);
+  const playLevelUp = useCallback(() => replay(levelUpPlayer, enabled, profile), [enabled, levelUpPlayer, profile, replay]);
 
   return useMemo(
     () => ({

@@ -52,11 +52,14 @@ services:
       # node_modules من مجلد المشروع نفسه (مثبتة وجاهزة) — لا حاجة لتثبيت داخل الحاوية
       # مجلد كاش داخلي لا يُربط (يتولد داخل الحاوية)
       - /app/.expo
+      # مخزن الوسائط الدائم (خارج /app حتى لا يمسّه rsync --delete-delay)
+      - tarneeb-media-data:/var/lib/tarneeb-media
     environment:
       NODE_ENV: development
       PORT: 3000
       EXPO_OFFLINE: 1
       DATABASE_URL: ${DATABASE_URL:-mysql://tarneeb:tarneeb_local_dev@tarneeb-db:3306/tarneeb}
+      MEDIA_STORAGE_DIR: ${MEDIA_STORAGE_DIR:-/var/lib/tarneeb-media}
       JWT_SECRET: ${JWT_SECRET:-}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
       PUBLIC_SERVER_URL: ${PUBLIC_SERVER_URL:-}
@@ -75,3 +78,4 @@ services:
 
 volumes:
   tarneeb-mysql-data:
+  tarneeb-media-data:
