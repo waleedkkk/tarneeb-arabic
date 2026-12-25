@@ -258,7 +258,7 @@ export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math
     bidderTeam: teamOf(input.bidderId) as 0 | 1,
     broken: false,
   };
-  const line = selectDialogueLine({ personaId, category: "contract", mood, importance, recentTexts: memory.recentTexts, rng, speakerName, callbackActive: isCallbackActive(input.state, importance), stanceCtx: { stance, speaker: partnerSeat, target: input.bidderId } });
+  const line = selectDialogueLine({ personaId, category: "contract", mood, importance, recentTexts: memory.recentTexts, rng, speakerName, callbackActive: isCallbackActive(input.state, importance), stanceCtx: { stance, speaker: partnerSeat, target: input.bidderId }, round: input.state.round, minRoundsSinceRepeat: 3 });
   if (!line) return silentWith(importance);
   return {
     shouldSpeak: true,
@@ -288,7 +288,11 @@ export interface RoundMomentInput {
   campaignStageId?: CampaignStageId | null;
 }
 
-export function evaluateRoundMoment(input: RoundMomentInput, rng: DirectorRng = Math.random): DirectorResult {
+export function evaluateRoundMoment(
+  input: RoundMomentInput,
+  rng: DirectorRng = Math.random,
+  options?: { ignoreGlobalCooldown?: boolean },
+): DirectorResult {
   syncLifecycle(input.state);
   memory.clock += 1;
   const silent = (importance: number, level: ChatLevel): DirectorResult => ({
@@ -342,7 +346,10 @@ export function evaluateRoundMoment(input: RoundMomentInput, rng: DirectorRng = 
 
   const tuning = effectiveChatTuning();
   const isEpic = level === "EPIC";
-  if (!isEpic && memory.clock - memory.lastGlobalBubble < tuning.globalCooldownEvents) {
+  // فقاعة نهاية الجولة تعيش على شاشة أخرى (RoundResult) بعد فقاعة اللمّة 13
+  // بحدث واحد — تبريد الفقاعات داخل اللعب لا يصلح لإسكات ختام الجولة،
+  // فمسار شاشة النتيجة وحده يتجاوزه (تبريدا المتكلم والفئة يبقيان).
+  if (!isEpic && !options?.ignoreGlobalCooldown && memory.clock - memory.lastGlobalBubble < tuning.globalCooldownEvents) {
     return silent(importance, level);
   }
 
@@ -450,6 +457,9 @@ export function commitSpokenLine(
   memory.lastSpeakerEvent[speaker] = memory.clock;
   memory.lastCategoryEvent[category] = memory.clock;
   memory.recentTexts.push(text);
+  if (round !== undefined && round !== null) {
+    memory.lastSpokenRound[text] = round;
+  }
   if (memory.recentTexts.length > CHAT_TUNING.historySize) {
     memory.recentTexts.splice(0, memory.recentTexts.length - CHAT_TUNING.historySize);
   }

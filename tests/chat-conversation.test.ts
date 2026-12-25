@@ -373,10 +373,10 @@ describe("انعدام المسارات الجانبية", () => {
 });
 
 describe("المكتبة محفوظة", () => {
-  it("إجمالي الأسطر = 427 سياقية جديدة فقط (بلا قديم)", () => {
+  it("إجمالي الأسطر = 429 سياقية جديدة فقط (بلا قديم)", () => {
     const personas = ["walid", "jihad", "layaan", "hassan", "rania", "abdulsalam", "humam"];
     const total = personas.reduce((sum, p) => sum + getPersonaLibrary(p).length, 0);
-    expect(total).toBe(427);
+    expect(total).toBe(429);
   });
 
   it("خطوط الرد لا تتسرب لفقاعات اللعب المباشرة", () => {

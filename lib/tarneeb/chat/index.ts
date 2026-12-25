@@ -69,6 +69,11 @@ export {
   type TrickMomentInput,
 } from "./moments";
 export {
+  emitRoundMomentBubble,
+  type RoundBubble,
+  type RoundBubbleInput,
+} from "./round-bubble";
+export {
   buildEmojiContext,
   calculateEmojiImportance,
   candidateSpeakersForEmoji,
