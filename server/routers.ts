@@ -161,15 +161,27 @@ export const appRouter = router({
         }
         let safeState = validated.data;
         const existing = await db.getPlayerProgress(ctx.user.id);
+        let hasValidExisting = false;
         if (existing && typeof existing.data === "string") {
           try {
             const existingParsed = ProgressionStateSchema.safeParse(JSON.parse(existing.data));
             if (existingParsed.success) {
-              safeState = mergeProgression(validated.data, existingParsed.data);
+              hasValidExisting = true;
+              const serverRev = existingParsed.data.adminRevision ?? 0;
+              const rawClientRev = validated.data.adminRevision ?? 0;
+              // مراجعة أعلى من الخادم مستحيلة شرعًا (تُرفع إداريًا فقط) — تُعامَل كـ 0 لتغلب نسخة الخادم.
+              const clientRev = rawClientRev <= serverRev ? rawClientRev : 0;
+              const { adminRevision: _ignoredRev, ...clientBase } = validated.data;
+              const cappedClient = clientRev > 0 ? { ...clientBase, adminRevision: clientRev } : clientBase;
+              safeState = mergeProgression(cappedClient, existingParsed.data);
             }
           } catch {
             // تجاهل صف تالف سابق واستبدله بالحالة الصالحة الواردة.
           }
+        }
+        if (!hasValidExisting) {
+          const { adminRevision: _ignoredRev, ...clientBase } = safeState;
+          safeState = clientBase;
         }
         const totalXp = safeState.totalXp;
         const data = JSON.stringify(safeState);

@@ -86,5 +86,6 @@ export const ProgressionStateSchema = z
       })
       .strict(),
     avatarFrame: z.enum(AVATAR_FRAME_IDS).nullable().optional().transform((v) => v ?? null),
+    adminRevision: z.number().int().min(0).max(1_000_000).optional(),
   })
   .strict();

@@ -205,6 +205,8 @@ export interface CreateRtcRoomRegistrationOptions {
   secret?: string;
   /** دليل رموز اختياري: عند تمريره يُصدر رمز دعوة للواصف (null عند الامتلاء). */
   directory?: ShortCodeDirectory;
+  /** عمر رمز الدعوة بالمللي ثانية (يتجاوز الافتراضي حيًا من لوحة الإدارة). */
+  shortCodeTtlMs?: number;
 }
 
 export interface RtcRoomRegistration {
@@ -254,7 +256,7 @@ export function createRtcRoomRegistration(options: CreateRtcRoomRegistrationOpti
     hostPeerId,
     secret,
     descriptor,
-    joinCode: options.directory ? options.directory.issue(descriptor) : null,
+    joinCode: options.directory ? options.directory.issue(descriptor, options.shortCodeTtlMs) : null,
   };
 }
 

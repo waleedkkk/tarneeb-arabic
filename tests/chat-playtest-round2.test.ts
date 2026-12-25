@@ -152,16 +152,20 @@ describe("الخلل 5 — تكرار سطور نهاية الجولة عبر ا
 });
 
 describe("الخلل 3 — نافذة الترقية لا تحجب شاشة النتيجة", () => {
-  it("LevelUpModal تُركَّب في فرع المزايدة (بعد إغلاق النتيجة) لا داخل RoundResult", () => {
+  it("LevelUpModal تُركَّب في فرعي الرئيسية والمزايدة (لا داخل RoundResult)", () => {
     // كانت النافذة تُركَّب داخل RoundResult فتغطي النتيجة فور الفوز.
-    // الآن تعيش في طور المزايدة — الوقفة الطبيعية بعد إغلاق النتيجة
-    // وقبل اللعب — فلا تحجب النتيجة ولا تقاطع اللعب.
+    // الآن تعيش في الرئيسية (لترقية اللغز اليومي والعودة بعد المباراة)
+    // وفي طور المزايدة — فلا تحجب النتيجة ولا تقاطع اللعب.
     const source = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
-    expect(source.match(/<LevelUpModal \/>/g)?.length).toBe(1);
+    expect(source.match(/<LevelUpModal \/>/g)?.length).toBe(2);
+    const homeAt = source.indexOf('state.phase === "home"');
     const biddingAt = source.indexOf('state.phase === "bidding"');
-    const modalAt = source.indexOf("<LevelUpModal />");
-    expect(biddingAt).toBeGreaterThan(-1);
-    expect(modalAt).toBeGreaterThan(biddingAt);
+    const trumpAt = source.indexOf('state.phase === "trump"');
+    expect(homeAt).toBeGreaterThan(-1);
+    expect(biddingAt).toBeGreaterThan(homeAt);
+    expect(trumpAt).toBeGreaterThan(biddingAt);
+    expect(source.slice(homeAt, biddingAt)).toContain("<LevelUpModal />");
+    expect(source.slice(biddingAt, trumpAt)).toContain("<LevelUpModal />");
     const roundResultAt = source.indexOf("function RoundResult");
     const roundResultEnd = source.indexOf("\n}\n", roundResultAt);
     const roundResultBody = source.slice(roundResultAt, roundResultEnd);

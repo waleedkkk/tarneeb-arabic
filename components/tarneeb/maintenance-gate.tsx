@@ -1,38 +1,89 @@
-import { usePathname } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { router, usePathname } from "expo-router";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+import { MembershipAuthSheet } from "@/components/account/membership-auth-sheet";
+import { useAccountController } from "@/hooks/useAccountController";
 import { getUserInfo } from "@/lib/_core/auth";
 import { rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
 /**
+ * نافذة دخول المشرف أثناء الصيانة — مُركَّبة فقط عند طلبها حتى لا نُشغّل
+ * useAccountController() أثناء التصفّح العادي للتطبيق.
+ */
+function AdminMaintenanceAuthModal({
+  visible,
+  onClose,
+  onResult,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onResult: (isAdmin: boolean) => void;
+}) {
+  const controller = useAccountController();
+
+  const handleSuccess = async () => {
+    const user = await getUserInfo().catch(() => null);
+    onResult(user?.role === "admin");
+  };
+
+  return (
+    <MembershipAuthSheet
+      visible={visible}
+      initialMode="login"
+      registrationEnabled={false}
+      controller={controller}
+      onClose={onClose}
+      onSuccess={() => void handleSuccess()}
+    />
+  );
+}
+
+/**
  * بوابة الصيانة (LiveOps): عند تفعيل الصيانة من لوحة الإدارة يُحجب التطبيق
- * عن غير المشرفين بشاشة صيانة ملكية، بينما يمرّ المشرف (أو مسار /admin)
+ * عن غير المشرفين بشاشة صيانة ملكية مع زر «دخول المشرف» (مهم لنسخة APK
+ * حيث لا يوجد شريط عنوان لكتابة /admin)، بينما يمرّ المشرف (أو مسار /admin)
  * مع شريط رفيع يذكّره بأن وضع الصيانة مفعّل للمشتركين.
  */
 export function MaintenanceGate({ children }: { children: ReactNode }) {
   const { config, refreshRemoteConfig } = useRemoteGameConfig();
   const pathname = usePathname();
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const recheckAdmin = useCallback(async () => {
+    const user = await getUserInfo().catch(() => null);
+    setIsAdmin(user?.role === "admin");
+  }, []);
 
   useEffect(() => {
-    let mounted = true;
+    let active = true;
     void getUserInfo()
       .catch(() => null)
       .then((user) => {
-        if (mounted) setIsAdmin(user?.role === "admin");
+        if (active) setIsAdmin(user?.role === "admin");
       });
     return () => {
-      mounted = false;
+      active = false;
     };
-  }, []);
+  }, [pathname, config.maintenance.enabled, recheckAdmin]);
 
   if (!config.maintenance.enabled) return <>{children}</>;
 
+  // داخل /admin نمرّر فورًا؛ خارج /admin ننتظر حسم الصلاحية لتفادي وميض التطبيق.
+  if (pathname !== "/admin" && isAdmin === null) {
+    return (
+      <View style={styles.safe}>
+        <ActivityIndicator color={APP_COLORS.gold} size="large" />
+      </View>
+    );
+  }
+
   // داخل /admin أو بحساب مشرف: مرور مع شريط تنبيه رفيع.
-  if (pathname === "/admin" || isAdmin !== false) {
+  if (pathname === "/admin" || isAdmin === true) {
     return (
       <View style={styles.passThrough}>
         {isAdmin ? (
@@ -50,15 +101,50 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
       <View style={styles.card}>
         <Text style={styles.title}>اللعبة في وضع الصيانة</Text>
         <Text style={styles.message}>{config.maintenance.message}</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="إعادة المحاولة"
-          onPress={() => void refreshRemoteConfig(true)}
-          style={styles.retryBtn}
-        >
-          <Text style={styles.retryBtnText}>إعادة المحاولة</Text>
-        </TouchableOpacity>
+        {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
+        <View style={styles.actions}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="إعادة المحاولة"
+            onPress={() => {
+              setAuthError(null);
+              void refreshRemoteConfig(true);
+              void recheckAdmin();
+            }}
+            style={styles.retryBtn}
+          >
+            <Text style={styles.retryBtnText}>إعادة المحاولة</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="دخول المشرف"
+            onPress={() => {
+              setAuthError(null);
+              setAuthOpen(true);
+            }}
+            style={styles.adminBtn}
+          >
+            <Text style={styles.adminBtnText}>دخول المشرف</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+      {authOpen ? (
+        <AdminMaintenanceAuthModal
+          visible={authOpen}
+          onClose={() => setAuthOpen(false)}
+          onResult={(admin) => {
+            setAuthOpen(false);
+            if (admin) {
+              setAuthError(null);
+              setIsAdmin(true);
+              router.push("/admin");
+            } else {
+              setIsAdmin(false);
+              setAuthError("هذا الحساب لا يملك صلاحية المشرف.");
+            }
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -113,12 +199,26 @@ const styles = StyleSheet.create({
     textAlign: "center",
     writingDirection: "rtl",
   },
+  errorText: {
+    color: APP_COLORS.danger,
+    fontSize: 12.5,
+    lineHeight: 19,
+    fontFamily: APP_FONTS.bold,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  actions: {
+    width: "100%",
+    gap: SPACING.sm,
+    alignItems: "center",
+  },
   retryBtn: {
     backgroundColor: APP_COLORS.gold,
     borderRadius: 14,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm,
     minHeight: 44,
+    minWidth: 180,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -127,6 +227,26 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
     fontFamily: APP_FONTS.extraBold,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  adminBtn: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: APP_COLORS.gold,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    minHeight: 44,
+    minWidth: 180,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: APP_COLORS.pine,
+  },
+  adminBtnText: {
+    color: APP_COLORS.goldPale,
+    fontSize: 13.5,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
     textAlign: "center",
     writingDirection: "rtl",
   },

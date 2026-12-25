@@ -241,6 +241,35 @@ function pickBlockedWords(value: unknown): string[] {
 }
 
 /**
+ * يحوّل مسودة الكلمات المحظورة (أسطر، فاصلة إنجليزية `,` أو عربية `،`) إلى مصفوفة نظيفة.
+ * لا يُستدعى أثناء كل ضغطة مفتاح — يُحفظ النص كما يكتبه المشرف حتى يضغط «حفظ».
+ */
+export function parseBlockedWordsDraft(text: string): string[] {
+  if (typeof text !== "string") return [];
+  const words: string[] = [];
+  for (const entry of text.split(/[\n,،]+/)) {
+    const word = entry.trim();
+    if (word.length === 0 || word.length > 40) continue;
+    words.push(word);
+    if (words.length >= 200) break;
+  }
+  return words;
+}
+
+/**
+ * يحوّل مسودة رقمية إلى عدد صحيح ضمن [min, max]، أو null إن كانت فارغة/غير رقمية/خارج النطاق.
+ * لا يقص القيمة تلقائيًا حتى لا يفاجئ المشرف بحفظ رقم مختلف عمّا كتبه.
+ */
+export function parseDraftIntInRange(text: string, min: number, max: number): number | null {
+  if (typeof text !== "string") return null;
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number.parseInt(trimmed, 10);
+  if (!Number.isInteger(value) || value < min || value > max) return null;
+  return value;
+}
+
+/**
  * دمج آمن ونقي لأي كائن جزئي/قديم/تالف مع الإعدادات الافتراضية.
  * لا يرمي استثناءات أبداً: كل حقل غير صالح يعود لقيمته الافتراضية.
  */

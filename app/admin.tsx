@@ -22,7 +22,14 @@ import { getAppApi } from "@/lib/admin-client";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { DEFAULT_GAME_ADMIN_CONFIG, gameAdminConfigSchema, resolveActiveXpMultiplier, type GameAdminConfig } from "@/shared/game-admin-config";
+import {
+  DEFAULT_GAME_ADMIN_CONFIG,
+  gameAdminConfigSchema,
+  parseBlockedWordsDraft,
+  parseDraftIntInRange,
+  resolveActiveXpMultiplier,
+  type GameAdminConfig,
+} from "@/shared/game-admin-config";
 
 const api = getAppApi();
 
@@ -182,6 +189,11 @@ export default function AdminDashboardScreen() {
   const [activeRooms, setActiveRooms] = useState<ActiveRoomsData | null>(null);
   const [closeRoomTarget, setCloseRoomTarget] = useState<ActiveRoomItem | null>(null);
   const [closeRoomReason, setCloseRoomReason] = useState("");
+  const [blockedWordsDraft, setBlockedWordsDraft] = useState("");
+  const [maxRoomsDraft, setMaxRoomsDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.limits.maxConcurrentRooms));
+  const [shortCodeTtlDraft, setShortCodeTtlDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.limits.shortCodeTtlMinutes));
+  const [chatMinIntervalDraft, setChatMinIntervalDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.moderation.friendChatMinIntervalMs));
+  const [chatMaxWindowDraft, setChatMaxWindowDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.moderation.friendChatMaxPerWindow));
 
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await api.admin.listUsers.query({
@@ -228,6 +240,11 @@ export default function AdminDashboardScreen() {
       setNextCursor(page.nextCursor);
       const { version: savedVersion, updatedAt: savedUpdatedAt, ...savedConfigFields } = savedConfig;
       setConfig(savedConfigFields);
+      setBlockedWordsDraft(savedConfigFields.moderation.blockedWords.join("\n"));
+      setMaxRoomsDraft(String(savedConfigFields.limits.maxConcurrentRooms));
+      setShortCodeTtlDraft(String(savedConfigFields.limits.shortCodeTtlMinutes));
+      setChatMinIntervalDraft(String(savedConfigFields.moderation.friendChatMinIntervalMs));
+      setChatMaxWindowDraft(String(savedConfigFields.moderation.friendChatMaxPerWindow));
       setConfigVersion(savedVersion);
       setConfigUpdatedAt(savedUpdatedAt ?? null);
       setAuditLogs(logs);
@@ -330,70 +347,52 @@ export default function AdminDashboardScreen() {
     setConfig((current) => ({ ...current, defaults: { ...current.defaults, [key]: value } }));
   };
 
-  const updateLimits = <K extends keyof GameAdminConfig["limits"]>(
-    key: K,
-    value: GameAdminConfig["limits"][K],
-  ) => {
-    setConfig((current) => ({ ...current, limits: { ...current.limits, [key]: value } }));
-  };
-
-  const updateModeration = <K extends keyof GameAdminConfig["moderation"]>(
-    key: K,
-    value: GameAdminConfig["moderation"][K],
-  ) => {
-    setConfig((current) => ({ ...current, moderation: { ...current.moderation, [key]: value } }));
-  };
-
-  /** يحوّل نصًا عدديًا إلى عدد صحيح ضمن نطاق، أو null إن لم يكن رقمًا صالحًا. */
-  const parseBoundedInt = (text: string, min: number, max: number): number | null => {
-    const trimmed = text.trim();
-    if (!/^\d+$/.test(trimmed)) return null;
-    const value = Number.parseInt(trimmed, 10);
-    if (!Number.isFinite(value)) return null;
-    return Math.min(max, Math.max(min, value));
-  };
-
-  /** يحدّث حقل حد عددي من إدخال نصي؛ يُتجاهل النص غير الرقمي دون مسح الحقل. */
-  const updateLimitNumber = (key: keyof GameAdminConfig["limits"], text: string, min: number, max: number) => {
-    const value = parseBoundedInt(text, min, max);
-    if (value !== null) updateLimits(key, value);
-  };
-
-  const updateModerationNumber = (
-    key: "friendChatMinIntervalMs" | "friendChatMaxPerWindow",
-    text: string,
-    min: number,
-    max: number,
-  ) => {
-    const value = parseBoundedInt(text, min, max);
-    if (value !== null) updateModeration(key, value);
-  };
-
-  /** الكلمات المحظورة: سطر أو فاصلة لكل كلمة، بحد 200 كلمة (يطابق المخطط). */
-  const updateBlockedWordsText = (text: string) => {
-    const words = text
-      .split(/[\n,]+/)
-      .map((word) => word.trim())
-      .filter((word) => word.length > 0)
-      .slice(0, 200);
-    updateModeration("blockedWords", words);
-  };
-
   const regenerateAnnouncementId = () => {
     updateAnnouncement("id", `ann-${Date.now().toString(36)}`);
   };
 
   const saveConfig = async () => {
-    // تحقق محلي مبكر: يلتقط خصوصاً تواريخ فعالية بصيغة ISO غير صالحة
-    // وقيم حدود الغرف والإشراف خارج النطاق قبل إرسالها، برسالة واضحة
-    // بدل خطأ خادم عام.
-    const parsed = gameAdminConfigSchema.safeParse(config);
+    const maxConcurrentRooms = parseDraftIntInRange(maxRoomsDraft, 1, 1000);
+    if (maxConcurrentRooms === null) {
+      setError("الحد الأقصى للغرف النشطة يجب أن يكون رقمًا صحيحًا بين 1 و1000.");
+      return;
+    }
+    const shortCodeTtlMinutes = parseDraftIntInRange(shortCodeTtlDraft, 5, 180);
+    if (shortCodeTtlMinutes === null) {
+      setError("عمر رمز الدعوة القصير يجب أن يكون رقمًا صحيحًا بين 5 و180 دقيقة.");
+      return;
+    }
+    const friendChatMinIntervalMs = parseDraftIntInRange(chatMinIntervalDraft, 500, 15_000);
+    if (friendChatMinIntervalMs === null) {
+      setError("أدنى فاصل بين رسالتين يجب أن يكون رقمًا صحيحًا بين 500 و15000 مللي ثانية.");
+      return;
+    }
+    const friendChatMaxPerWindow = parseDraftIntInRange(chatMaxWindowDraft, 1, 20);
+    if (friendChatMaxPerWindow === null) {
+      setError("أقصى رسائل في النافذة يجب أن يكون رقمًا صحيحًا بين 1 و20.");
+      return;
+    }
+    const blockedWords = parseBlockedWordsDraft(blockedWordsDraft);
+    const nextConfig: GameAdminConfig = {
+      ...config,
+      limits: {
+        maxConcurrentRooms,
+        shortCodeTtlMinutes,
+      },
+      moderation: {
+        blockedWords,
+        friendChatMinIntervalMs,
+        friendChatMaxPerWindow,
+      },
+    };
+    const parsed = gameAdminConfigSchema.safeParse(nextConfig);
     if (!parsed.success) {
       setError("صيغة بعض حقول الإعدادات غير صالحة — تحقق من تواريخ الفعالية (صيغة ISO مثل 2026-12-25T18:00:00Z) وقيم حدود الغرف والإشراف.");
       return;
     }
+    setConfig(parsed.data);
     await runAction("تم حفظ إعدادات اللعبة العامة بنجاح.", () =>
-      api.admin.updateGameConfig.mutate(config),
+      api.admin.updateGameConfig.mutate(parsed.data),
     );
   };
 
@@ -1221,8 +1220,8 @@ export default function AdminDashboardScreen() {
               </Text>
               <Text style={styles.subLabel}>الحد الأقصى للغرف النشطة (1–1000)</Text>
               <TextInput
-                value={String(config.limits.maxConcurrentRooms)}
-                onChangeText={(text) => updateLimitNumber("maxConcurrentRooms", text, 1, 1000)}
+                value={maxRoomsDraft}
+                onChangeText={setMaxRoomsDraft}
                 keyboardType="number-pad"
                 maxLength={4}
                 placeholder="1000"
@@ -1231,15 +1230,15 @@ export default function AdminDashboardScreen() {
               />
               <Text style={styles.subLabel}>عمر رمز الدعوة القصير بالدقائق (5–180)</Text>
               <TextInput
-                value={String(config.limits.shortCodeTtlMinutes)}
-                onChangeText={(text) => updateLimitNumber("shortCodeTtlMinutes", text, 5, 180)}
+                value={shortCodeTtlDraft}
+                onChangeText={setShortCodeTtlDraft}
                 keyboardType="number-pad"
                 maxLength={3}
                 placeholder="30"
                 placeholderTextColor="rgba(180,214,199,0.55)"
                 style={[styles.searchInput, styles.ltrInput]}
               />
-              <Text style={styles.auditMeta}>يُطبَّق عمر الرمز الجديد على الأدلة عند إعادة تشغيل السيرفر.</Text>
+              <Text style={styles.auditMeta}>يُطبَّق عمر الرمز الجديد فورًا على كل غرفة جديدة تُنشأ.</Text>
             </View>
 
             <View style={styles.sectionCard}>
@@ -1247,10 +1246,10 @@ export default function AdminDashboardScreen() {
               <Text style={styles.auditMeta}>
                 كلمات محظورة تُرفض رسائل الأصدقاء التي تحويها — مع مراعاة التشكيل والتطويل وتبديل أ/إ/آ وة/ه وى/ي. المرسِل يبقى في الغرفة.
               </Text>
-              <Text style={styles.subLabel}>الكلمات المحظورة ({config.moderation.blockedWords.length} / 200)</Text>
+              <Text style={styles.subLabel}>الكلمات المحظورة ({parseBlockedWordsDraft(blockedWordsDraft).length} / 200)</Text>
               <TextInput
-                value={config.moderation.blockedWords.join("\n")}
-                onChangeText={updateBlockedWordsText}
+                value={blockedWordsDraft}
+                onChangeText={setBlockedWordsDraft}
                 multiline
                 numberOfLines={4}
                 placeholder={"كلمة في كل سطر أو مفصولة بفاصلة"}
@@ -1259,8 +1258,8 @@ export default function AdminDashboardScreen() {
               />
               <Text style={styles.subLabel}>أدنى فاصل بين رسالتين بالمللي ثانية (500–15000)</Text>
               <TextInput
-                value={String(config.moderation.friendChatMinIntervalMs)}
-                onChangeText={(text) => updateModerationNumber("friendChatMinIntervalMs", text, 500, 15_000)}
+                value={chatMinIntervalDraft}
+                onChangeText={setChatMinIntervalDraft}
                 keyboardType="number-pad"
                 maxLength={5}
                 placeholder="1500"
@@ -1269,8 +1268,8 @@ export default function AdminDashboardScreen() {
               />
               <Text style={styles.subLabel}>أقصى رسائل في النافذة (1–20)</Text>
               <TextInput
-                value={String(config.moderation.friendChatMaxPerWindow)}
-                onChangeText={(text) => updateModerationNumber("friendChatMaxPerWindow", text, 1, 20)}
+                value={chatMaxWindowDraft}
+                onChangeText={setChatMaxWindowDraft}
                 keyboardType="number-pad"
                 maxLength={2}
                 placeholder="5"
