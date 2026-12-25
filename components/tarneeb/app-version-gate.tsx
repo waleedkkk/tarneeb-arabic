@@ -7,6 +7,7 @@ import { Linking, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } fr
 import { getUserInfo } from "@/lib/_core/auth";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
+import { isStaffRole } from "@/shared/admin-rbac";
 import { isSafeHttpsUrl, resolveAppUpdateStatus } from "@/shared/game-admin-config";
 
 const DISMISSED_VERSION_KEY = "tarneeb.dismissed_update_version.v1";
@@ -31,7 +32,7 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
       AsyncStorage.getItem(DISMISSED_VERSION_KEY).catch(() => null),
     ]).then(([user, dismissed]) => {
       if (!active) return;
-      setIsAdmin(user?.role === "admin");
+      setIsAdmin(isStaffRole(user?.role));
       setDismissedVersion(dismissed);
       setLoadedDismiss(true);
     });

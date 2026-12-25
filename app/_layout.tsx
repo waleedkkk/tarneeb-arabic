@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Platform, StyleSheet, View } from "react-native";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { ProgressionProvider } from "@/lib/tarneeb/progression/progression-context";
+import { PlayerAccountLiveProvider } from "@/lib/tarneeb/player-account-live";
 import { PuzzleProvider } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { CampaignProvider } from "@/lib/tarneeb/campaign/campaign-context";
 import { GameProvider, useGame } from "@/lib/tarneeb/game-context";
@@ -160,6 +161,7 @@ export default function RootLayout() {
               <RemoteGameConfigProvider>
               <ThemeProvider>
                  <ProgressionProvider>
+                 <PlayerAccountLiveProvider>
                  <PuzzleProvider>
                  <CampaignProvider>
                  <GameProvider>
@@ -184,6 +186,7 @@ export default function RootLayout() {
                  </GameProvider>
                  </CampaignProvider>
                  </PuzzleProvider>
+                 </PlayerAccountLiveProvider>
                  </ProgressionProvider>
 
               </ThemeProvider>

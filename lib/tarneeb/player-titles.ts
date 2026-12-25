@@ -1,6 +1,6 @@
 import type { RewardUnlockOverrides } from "../../shared/game-admin-config";
 import type { CareerSummary } from "./career-stats";
-import { getEffectiveReward, isRewardUnlocked } from "./progression/rewards";
+import { getEffectiveReward, isRewardGranted, isRewardUnlocked } from "./progression/rewards";
 
 export interface PlayerTitleDef {
   key: string;
@@ -37,6 +37,7 @@ export function getUnlockedTitles(
   career: CareerSummary,
   progressionLevel = 1,
   rewardOverrides?: RewardUnlockOverrides,
+  grantedRewardIds?: readonly string[],
 ): PlayerTitleState[] {
   const unlockedOf: Record<string, boolean> = {
     rookie: true,
@@ -44,16 +45,20 @@ export function getUnlockedTitles(
     accountant: career.ownContractAttempts >= 10 && career.ownContractRate >= 60,
     sniper: career.opponentBreaks >= 5,
     legend: career.totalRounds >= 50,
-    rising: isRewardUnlocked("title-rising", progressionLevel, rewardOverrides),
-    "table-owner": isRewardUnlocked("title-table-owner", progressionLevel, rewardOverrides),
-    master: isRewardUnlocked("title-master", progressionLevel, rewardOverrides),
-    sheikh: isRewardUnlocked("title-sheikh", progressionLevel, rewardOverrides),
-    "council-champion": false,
+    rising: isRewardUnlocked("title-rising", progressionLevel, rewardOverrides, grantedRewardIds),
+    "table-owner": isRewardUnlocked("title-table-owner", progressionLevel, rewardOverrides, grantedRewardIds),
+    master: isRewardUnlocked("title-master", progressionLevel, rewardOverrides, grantedRewardIds),
+    sheikh: isRewardUnlocked("title-sheikh", progressionLevel, rewardOverrides, grantedRewardIds),
+    "council-champion": isRewardGranted("campaign-champion", grantedRewardIds),
   };
   return PLAYER_TITLE_DEFS.map((def) => {
     const rewardId = TITLE_REWARD_MAP[def.key];
     let description = def.description;
-    if (rewardId && rewardOverrides) {
+    if (rewardId && isRewardGranted(rewardId, grantedRewardIds)) {
+      description = "ممنوح من الإدارة";
+    } else if (def.key === "council-champion" && isRewardGranted("campaign-champion", grantedRewardIds)) {
+      description = "ممنوح من الإدارة";
+    } else if (rewardId && rewardOverrides) {
       const effective = getEffectiveReward(rewardId, rewardOverrides);
       if (effective) {
         description = effective.disabled
@@ -67,16 +72,29 @@ export function getUnlockedTitles(
   });
 }
 
-/** يطبّق تجاوزات مستوى/حالة الألقاب الإدارية على قائمة ألقاب محسوبة مسبقًا. */
+/** يطبّق تجاوزات مستوى/حالة الألقاب الإدارية والمنح المباشرة على قائمة ألقاب محسوبة مسبقًا. */
 export function applyTitleRewardOverrides(
   titles: PlayerTitleState[],
   progressionLevel: number,
   rewardOverrides?: RewardUnlockOverrides,
+  grantedRewardIds?: readonly string[],
 ): PlayerTitleState[] {
-  if (!rewardOverrides || Object.keys(rewardOverrides).length === 0) return titles;
+  const hasOverrides = !!rewardOverrides && Object.keys(rewardOverrides).length > 0;
+  const hasGrants = !!grantedRewardIds && grantedRewardIds.length > 0;
+  if (!hasOverrides && !hasGrants) return titles;
   return titles.map((title) => {
+    if (title.key === "council-champion") {
+      if (isRewardGranted("campaign-champion", grantedRewardIds)) {
+        return { ...title, unlocked: true, description: title.unlocked ? title.description : "ممنوح من الإدارة" };
+      }
+      return title;
+    }
     const rewardId = TITLE_REWARD_MAP[title.key];
     if (!rewardId) return title;
+    if (isRewardGranted(rewardId, grantedRewardIds)) {
+      return { ...title, unlocked: true, description: "ممنوح من الإدارة" };
+    }
+    if (!hasOverrides) return title;
     const effective = getEffectiveReward(rewardId, rewardOverrides);
     if (!effective) return title;
     const description = effective.disabled
@@ -87,7 +105,7 @@ export function applyTitleRewardOverrides(
     return {
       ...title,
       description,
-      unlocked: isRewardUnlocked(rewardId, progressionLevel, rewardOverrides),
+      unlocked: isRewardUnlocked(rewardId, progressionLevel, rewardOverrides, grantedRewardIds),
     };
   });
 }

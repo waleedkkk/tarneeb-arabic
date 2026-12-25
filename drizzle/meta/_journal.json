@@ -78,6 +78,13 @@
       "when": 1798209077827,
       "tag": "0010_admin_v4_media_and_audio",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1798215984252,
+      "tag": "0011_admin_v4_crm_rbac_inbox",
+      "breakpoints": true
     }
   ]
 }

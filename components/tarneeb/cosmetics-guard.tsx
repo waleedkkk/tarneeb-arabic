@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useGame } from "@/lib/tarneeb/game-context";
+import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { lockedCosmeticsPatch } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
@@ -12,6 +13,7 @@ export function CosmeticsGuard() {
   const { settings, updateSettings } = useGame();
   const { hydrated, level } = useProgression();
   const remoteConfig = useRemoteGameConfig();
+  const { grantedRewardIds } = usePlayerAccountLive();
   const rewardOverrides = remoteConfig.config.progression.unlockMatrix.rewardOverrides;
   const { themePack, cardBackOverride, avatarFrame } = settings;
   useEffect(() => {
@@ -20,8 +22,9 @@ export function CosmeticsGuard() {
       { themePack, cardBackOverride, avatarFrame },
       level.level,
       rewardOverrides,
+      grantedRewardIds,
     );
     if (Object.keys(patch).length > 0) updateSettings(patch);
-  }, [hydrated, level.level, themePack, cardBackOverride, avatarFrame, rewardOverrides, updateSettings]);
+  }, [hydrated, level.level, themePack, cardBackOverride, avatarFrame, rewardOverrides, grantedRewardIds, updateSettings]);
   return null;
 }

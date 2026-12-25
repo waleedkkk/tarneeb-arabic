@@ -17,7 +17,9 @@ import type { CampaignState } from "@/lib/tarneeb/campaign/state";
 import { loadCampaignState } from "@/lib/tarneeb/campaign/storage";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { isAvatarFrameUnlocked } from "@/lib/tarneeb/progression/cosmetics";
+import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { loadProgression } from "@/lib/tarneeb/progression/storage";
 import { createDebouncedProgressPusher, createDebouncedPusher } from "@/lib/tarneeb/progression/sync";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
@@ -37,6 +39,8 @@ export function ProgressionSyncBridge() {
   const progression = useProgression();
   const campaign = useCampaign();
   const puzzles = usePuzzles();
+  const remoteConfig = useRemoteGameConfig();
+  const { grantedRewardIds } = usePlayerAccountLive();
   const { hydrated, mergeRemote, setAvatarFrame, subscribePush, state } = progression;
   const { hydrated: campaignHydrated, mergeRemote: mergeRemoteCampaign, subscribePush: subscribeCampaignPush } = campaign;
   const { hydrated: puzzlesHydrated, mergeRemote: mergeRemotePuzzles, subscribePush: subscribePuzzlesPush } = puzzles;
@@ -45,6 +49,10 @@ export function ProgressionSyncBridge() {
   const lastSyncedFrameRef = useRef(settings.avatarFrame);
   const settingsFrameRef = useRef(settings.avatarFrame);
   settingsFrameRef.current = settings.avatarFrame;
+  const rewardOverridesRef = useRef(remoteConfig.config.progression.unlockMatrix.rewardOverrides);
+  rewardOverridesRef.current = remoteConfig.config.progression.unlockMatrix.rewardOverrides;
+  const grantedRewardIdsRef = useRef(grantedRewardIds);
+  grantedRewardIdsRef.current = grantedRewardIds;
   const [pullSettled, setPullSettled] = useState(false);
 
   const transport = useMemo(() => createSyncTransport({
@@ -186,7 +194,14 @@ export function ProgressionSyncBridge() {
         if (!active || !result.pulled || !result.state) return;
         const mergedFrame = result.state.avatarFrame;
         const mergedLevel = levelFromXp(result.state.totalXp).level;
-        const allowed = mergedFrame === null || isAvatarFrameUnlocked(mergedFrame, mergedLevel);
+        const allowed =
+          mergedFrame === null ||
+          isAvatarFrameUnlocked(
+            mergedFrame,
+            mergedLevel,
+            rewardOverridesRef.current,
+            grantedRewardIdsRef.current,
+          );
         if (allowed && mergedFrame !== settingsFrameRef.current) {
           lastSyncedFrameRef.current = mergedFrame;
           updateSettings({ avatarFrame: mergedFrame });

@@ -72,27 +72,30 @@ export function isCardBackUnlocked(
   key: CardBackKey,
   level: number,
   overrides?: RewardUnlockOverrides,
+  grantedRewardIds?: readonly string[],
 ): boolean {
   const rewardId = COSMETIC_CARD_BACK_REWARDS[key];
-  return rewardId ? isRewardUnlocked(rewardId, level, overrides) : true;
+  return rewardId ? isRewardUnlocked(rewardId, level, overrides, grantedRewardIds) : true;
 }
 
 export function isThemePackUnlocked(
   id: string,
   level: number,
   overrides?: RewardUnlockOverrides,
+  grantedRewardIds?: readonly string[],
 ): boolean {
   if (!Object.hasOwn(THEME_PACKS, id)) return false;
   const rewardId = THEME_PACKS[id as ThemePackId].rewardId;
-  return rewardId ? isRewardUnlocked(rewardId, level, overrides) : true;
+  return rewardId ? isRewardUnlocked(rewardId, level, overrides, grantedRewardIds) : true;
 }
 
 export function isAvatarFrameUnlocked(
   id: AvatarFrameId,
   level: number,
   overrides?: RewardUnlockOverrides,
+  grantedRewardIds?: readonly string[],
 ): boolean {
-  return isRewardUnlocked(AVATAR_FRAMES[id].rewardId, level, overrides);
+  return isRewardUnlocked(AVATAR_FRAMES[id].rewardId, level, overrides, grantedRewardIds);
 }
 
 export interface CosmeticSelection {
@@ -106,10 +109,11 @@ export function lockedCosmeticsPatch(
   selection: CosmeticSelection,
   level: number,
   overrides?: RewardUnlockOverrides,
+  grantedRewardIds?: readonly string[],
 ): Partial<CosmeticSelection> {
   const patch: Partial<CosmeticSelection> = {};
-  if (!isThemePackUnlocked(selection.themePack, level, overrides)) patch.themePack = "classic";
-  if (selection.cardBackOverride && !isCardBackUnlocked(selection.cardBackOverride, level, overrides)) patch.cardBackOverride = null;
-  if (selection.avatarFrame && !isAvatarFrameUnlocked(selection.avatarFrame, level, overrides)) patch.avatarFrame = null;
+  if (!isThemePackUnlocked(selection.themePack, level, overrides, grantedRewardIds)) patch.themePack = "classic";
+  if (selection.cardBackOverride && !isCardBackUnlocked(selection.cardBackOverride, level, overrides, grantedRewardIds)) patch.cardBackOverride = null;
+  if (selection.avatarFrame && !isAvatarFrameUnlocked(selection.avatarFrame, level, overrides, grantedRewardIds)) patch.avatarFrame = null;
   return patch;
 }

@@ -1,7 +1,8 @@
 import { SectionCard } from "@/components/ui/section-card";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
-import { getEffectiveRewards, isRewardUnlocked } from "@/lib/tarneeb/progression/rewards";
+import { getEffectiveRewards, isRewardGranted, isRewardUnlocked } from "@/lib/tarneeb/progression/rewards";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
@@ -12,11 +13,14 @@ import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 export function ProgressionSection() {
   const { state, daily, weekly } = useProgression();
   const remoteConfig = useRemoteGameConfig();
+  const { grantedRewardIds } = usePlayerAccountLive();
   const rewardOverrides = remoteConfig.config.progression.unlockMatrix.rewardOverrides;
   const xpEconomy = remoteConfig.config.progression.xpEconomy;
   const level = levelFromXp(state.totalXp, xpEconomy);
   const ratio = level.xpForNext > 0 ? Math.min(1, Math.max(0, level.xpIntoLevel / level.xpForNext)) : 0;
-  const visibleRewards = getEffectiveRewards(rewardOverrides).filter((reward) => !reward.disabled);
+  const visibleRewards = getEffectiveRewards(rewardOverrides).filter(
+    (reward) => !reward.disabled || isRewardGranted(reward.id, grantedRewardIds),
+  );
 
   return (
     <View style={styles.container}>
@@ -76,7 +80,8 @@ export function ProgressionSection() {
       <Text style={styles.sectionTitle}>المكافآت</Text>
       <View style={styles.rewardsList}>
         {visibleRewards.map((reward) => {
-          const unlocked = isRewardUnlocked(reward.id, level.level, rewardOverrides);
+          const granted = isRewardGranted(reward.id, grantedRewardIds);
+          const unlocked = isRewardUnlocked(reward.id, level.level, rewardOverrides, grantedRewardIds);
           return (
             <View key={reward.id} style={[styles.rewardRow, unlocked ? styles.rewardUnlocked : styles.rewardLocked]}>
               <View style={styles.rewardIconWrap}>
@@ -88,7 +93,7 @@ export function ProgressionSection() {
               </View>
               <Text style={[styles.rewardLabel, !unlocked && styles.rewardLabelLocked]}>{reward.label}</Text>
               <Text style={[styles.rewardStatus, unlocked ? styles.rewardStatusOpen : styles.rewardStatusLocked]}>
-                {unlocked ? "مفتوح" : `يُفتح بالمستوى ${reward.level}`}
+                {granted ? "ممنوح VIP" : unlocked ? "مفتوح" : `يُفتح بالمستوى ${reward.level}`}
               </Text>
             </View>
           );

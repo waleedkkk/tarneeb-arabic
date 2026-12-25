@@ -27,10 +27,12 @@ import {
 } from "@/hooks/useAccountController";
 import { applyTitleRewardOverrides, getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
 import { useGame } from "@/lib/tarneeb/game-context";
+import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { AvatarFrameRing } from "@/components/tarneeb/avatar-frame-ring";
+import { PlayerInboxSheet } from "@/components/tarneeb/player-inbox-sheet";
 import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievements";
@@ -49,13 +51,16 @@ const sectionTextAlign = { textAlign: rtlTextAlign() };
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const controller = useAccountController();
+  const playerLive = usePlayerAccountLive();
   const [profileEditorVisible, setProfileEditorVisible] = useState(false);
   const [authSheetMode, setAuthSheetMode] = useState<MembershipAuthMode | null>(null);
+  const [inboxVisible, setInboxVisible] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       void controller.refresh();
-    }, [controller.refresh]),
+      void playerLive.refresh();
+    }, [controller.refresh, playerLive.refresh]),
   );
 
   const { snapshot, loadState } = controller;
@@ -72,10 +77,11 @@ export default function AccountScreen() {
           getUnlockedTitles(career, progressionLevel),
           progressionLevel,
           rewardOverrides,
+          playerLive.grantedRewardIds,
         ),
         campaignCompleted,
       ),
-    [career, progressionLevel, rewardOverrides, campaignCompleted],
+    [career, progressionLevel, rewardOverrides, playerLive.grantedRewardIds, campaignCompleted],
   );
   const displayTitle = resolveDisplayTitle(titles, snapshot.profile?.titleKey ?? null);
   const badges = useMemo(
@@ -145,6 +151,9 @@ export default function AccountScreen() {
         <MembershipCard
           controller={controller}
           registrationEnabled={registrationEnabled}
+          unreadCount={playerLive.unreadCount}
+          unclaimedGiftsCount={playerLive.unclaimedGiftsCount}
+          onOpenInbox={() => setInboxVisible(true)}
           onOpenRegister={() => setAuthSheetMode("register")}
           onOpenLogin={() => setAuthSheetMode("login")}
           onOpenChangePassword={() => setAuthSheetMode("change-password")}
@@ -173,6 +182,10 @@ export default function AccountScreen() {
           registrationEnabled={registrationEnabled}
           controller={controller}
           onClose={() => setAuthSheetMode(null)}
+        />
+        <PlayerInboxSheet
+          visible={inboxVisible}
+          onClose={() => setInboxVisible(false)}
         />
       </ScrollView>
     </SafeAreaView>
@@ -216,12 +229,18 @@ function SyncStatus({ state, pendingAction }: { state: AccountSyncState; pending
 function MembershipCard({
   controller,
   registrationEnabled = true,
+  unreadCount = 0,
+  unclaimedGiftsCount = 0,
+  onOpenInbox,
   onOpenRegister,
   onOpenLogin,
   onOpenChangePassword,
 }: {
   controller: AccountController;
   registrationEnabled?: boolean;
+  unreadCount?: number;
+  unclaimedGiftsCount?: number;
+  onOpenInbox: () => void;
   onOpenRegister: () => void;
   onOpenLogin: () => void;
   onOpenChangePassword: () => void;
@@ -278,6 +297,22 @@ function MembershipCard({
           {user.phone ? <Text style={styles.memberMetaItem}>{user.phone}</Text> : null}
         </View>
       </View>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="صندوق الرسائل والهدايا"
+        activeOpacity={0.85}
+        onPress={onOpenInbox}
+        style={styles.memberSecondaryBtn}
+      >
+        <Text style={styles.memberSecondaryBtnText}>
+          صندوق الرسائل والهدايا
+          {unclaimedGiftsCount > 0
+            ? ` (${unclaimedGiftsCount} هدية)`
+            : unreadCount > 0
+              ? ` (${unreadCount} جديد)`
+              : ""}
+        </Text>
+      </TouchableOpacity>
       <View style={styles.membershipButtons}>
         {user.loginMethod === "local" && (
           <TouchableOpacity
@@ -304,7 +339,7 @@ function MembershipCard({
           </Text>
         </TouchableOpacity>
       </View>
-      {user.role === "admin" && (
+      {(user.role === "admin" || user.role === "moderator") && (
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="فتح لوحة التحكم الإدارية"

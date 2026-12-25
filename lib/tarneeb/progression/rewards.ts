@@ -71,11 +71,21 @@ export function rewardsUnlockedBetween(
   );
 }
 
+export function isRewardGranted(
+  id: string,
+  grantedRewardIds?: readonly string[],
+): boolean {
+  if (!grantedRewardIds || grantedRewardIds.length === 0) return false;
+  return grantedRewardIds.includes("vip-all") || grantedRewardIds.includes(id);
+}
+
 export function isRewardUnlocked(
   id: string,
   level: number,
   overrides?: RewardUnlockOverrides,
+  grantedRewardIds?: readonly string[],
 ): boolean {
+  if (isRewardGranted(id, grantedRewardIds)) return true;
   const def = getEffectiveReward(id, overrides);
   if (!def || def.disabled) return false;
   return level >= def.level;

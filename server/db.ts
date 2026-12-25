@@ -134,6 +134,20 @@ export async function getUserByPhone(phone: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function clearExpiredUserSuspension(userId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(users)
+    .set({
+      status: "active",
+      suspendedAt: null,
+      suspendedUntil: null,
+      suspensionReason: null,
+    })
+    .where(eq(users.id, userId));
+}
+
 export async function createLocalUser(input: {
   openId: string;
   username: string;

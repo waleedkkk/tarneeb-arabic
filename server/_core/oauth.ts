@@ -52,11 +52,24 @@ export function buildUserResponse(
         phone?: string | null;
         phoneCountryCode?: string | null;
         loginMethod?: string | null;
-        role?: "user" | "admin" | null;
+        role?: "user" | "moderator" | "admin" | null;
         status?: "active" | "suspended" | null;
+        tokenVersion?: number | null;
+        chatMutedUntil?: Date | string | null;
+        chatMuteReason?: string | null;
         lastSignedIn?: Date | null;
       },
 ) {
+  const rawRole = (user as any)?.role;
+  const role: "user" | "moderator" | "admin" =
+    rawRole === "admin" ? "admin" : rawRole === "moderator" ? "moderator" : "user";
+  const rawMuted = (user as any)?.chatMutedUntil;
+  const chatMutedUntil =
+    rawMuted instanceof Date
+      ? rawMuted.toISOString()
+      : typeof rawMuted === "string" && rawMuted
+        ? rawMuted
+        : null;
   return {
     id: (user as any)?.id ?? null,
     openId: user?.openId ?? null,
@@ -66,8 +79,11 @@ export function buildUserResponse(
     phone: (user as any)?.phone ?? null,
     phoneCountryCode: (user as any)?.phoneCountryCode ?? null,
     loginMethod: user?.loginMethod ?? null,
-    role: (user as any)?.role === "admin" ? ("admin" as const) : ("user" as const),
+    role,
     status: (user as any)?.status === "suspended" ? ("suspended" as const) : ("active" as const),
+    chatMutedUntil,
+    chatMuteReason:
+      typeof (user as any)?.chatMuteReason === "string" ? (user as any).chatMuteReason : null,
     lastSignedIn: (user?.lastSignedIn ?? new Date()).toISOString(),
   };
 }
@@ -85,10 +101,11 @@ export function registerOAuthRoutes(app: Express) {
     try {
       const tokenResponse = await sdk.exchangeCodeForToken(code, state);
       const userInfo = await sdk.getUserInfo(tokenResponse.accessToken);
-      await syncUser(userInfo);
+      const user = await syncUser(userInfo);
       const sessionToken = await sdk.createSessionToken(userInfo.openId!, {
         name: userInfo.name || "",
         expiresInMs: ONE_YEAR_MS,
+        tokenVersion: (user as any)?.tokenVersion ?? 1,
       });
 
       const cookieOptions = getSessionCookieOptions(req);
@@ -124,6 +141,7 @@ export function registerOAuthRoutes(app: Express) {
       const sessionToken = await sdk.createSessionToken(userInfo.openId!, {
         name: userInfo.name || "",
         expiresInMs: ONE_YEAR_MS,
+        tokenVersion: (user as any)?.tokenVersion ?? 1,
       });
 
       const cookieOptions = getSessionCookieOptions(req);

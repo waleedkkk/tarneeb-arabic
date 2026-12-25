@@ -43,7 +43,12 @@ function makeContext(role: "user" | "admin" | null): TrpcContext {
           status: "active",
           leaderboardHidden: 0,
           suspendedAt: null,
+          tokenVersion: 1,
+          suspendedUntil: null,
           suspensionReason: null,
+          chatMutedUntil: null,
+          chatMuteReason: null,
+          adminNotes: null,
           createdAt: new Date(),
           updatedAt: new Date(),
           lastSignedIn: new Date(),
@@ -100,11 +105,16 @@ interface FakeUser {
   phoneCountryCode: string | null;
   passwordHash: string | null;
   loginMethod: string | null;
-  role: "user" | "admin";
+  role: "user" | "moderator" | "admin";
   status: "active" | "suspended";
+  tokenVersion: number;
   leaderboardHidden: number;
   suspendedAt: Date | null;
+  suspendedUntil: Date | null;
   suspensionReason: string | null;
+  chatMutedUntil: Date | null;
+  chatMuteReason: string | null;
+  adminNotes: string | null;
   createdAt: Date;
   updatedAt: Date;
   lastSignedIn: Date;
@@ -153,9 +163,14 @@ const USER_COLUMNS = [
   "loginMethod",
   "role",
   "status",
+  "tokenVersion",
   "leaderboardHidden",
   "suspendedAt",
+  "suspendedUntil",
   "suspensionReason",
+  "chatMutedUntil",
+  "chatMuteReason",
+  "adminNotes",
   "createdAt",
   "updatedAt",
   "lastSignedIn",
@@ -189,7 +204,12 @@ function createFakeLiveOpsDb() {
     status: "active",
     leaderboardHidden: 0,
     suspendedAt: null,
+    tokenVersion: 1,
+    suspendedUntil: null,
     suspensionReason: null,
+    chatMutedUntil: null,
+    chatMuteReason: null,
+    adminNotes: null,
     createdAt: new Date("2026-01-01T00:00:00Z"),
     updatedAt: new Date("2026-01-01T00:00:00Z"),
     lastSignedIn: new Date("2026-01-01T00:00:00Z"),

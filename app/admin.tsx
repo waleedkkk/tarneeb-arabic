@@ -5,6 +5,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -28,11 +29,23 @@ import {
 } from "@/components/admin/tabs/AudioMediaTab";
 import { ProgressionCosmeticsTab } from "@/components/admin/tabs/ProgressionCosmeticsTab";
 import { ContentPersonasTab } from "@/components/admin/tabs/ContentPersonasTab";
+import { PlayerDetailModal } from "@/components/admin/tabs/PlayerDetailModal";
+import {
+  AnalyticsDiagnosticsTab,
+  type AdminAnalyticsData,
+  type AdminDiagnosticsData,
+} from "@/components/admin/tabs/AnalyticsDiagnosticsTab";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getAppApi } from "@/lib/admin-client";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import {
+  ROLE_LABELS,
+  isStaffRole,
+  isSuperAdminRole,
+  type UserRole,
+} from "@/shared/admin-rbac";
 import {
   DEFAULT_GAME_ADMIN_CONFIG,
   gameAdminConfigSchema,
@@ -54,9 +67,10 @@ type ActiveRoomsData = Awaited<ReturnType<typeof api.admin.listActiveRooms.query
 type ActiveRoomItem = ActiveRoomsData["rooms"][number];
 type AdminUser = UserPage["items"][number];
 type AdminScreenState = "loading" | "ready" | "denied" | "error";
-type AdminTab = "users" | "config" | "ui" | "audio" | "progression" | "content" | "rooms" | "system" | "audit";
+type AdminTab = "users" | "analytics" | "config" | "ui" | "audio" | "progression" | "content" | "rooms" | "system" | "audit";
 type StatusFilter = "all" | "active" | "suspended";
-type RoleFilter = "all" | "admin" | "user";
+type RoleFilter = "all" | "admin" | "moderator" | "user";
+type BulkActionId = "suspend" | "unsuspend" | "mute_chat" | "unmute_chat" | "revoke_sessions" | "send_notice";
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "الكل" },
@@ -66,8 +80,31 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
 
 const ROLE_OPTIONS: { value: RoleFilter; label: string }[] = [
   { value: "all", label: "الكل" },
-  { value: "admin", label: "مشرف" },
+  { value: "admin", label: "مشرف عام" },
+  { value: "moderator", label: "مراقب" },
   { value: "user", label: "لاعب" },
+];
+
+const ASSIGNABLE_ROLES: { value: UserRole; label: string }[] = [
+  { value: "user", label: "لاعب" },
+  { value: "moderator", label: "مراقب" },
+  { value: "admin", label: "مشرف عام" },
+];
+
+const SUSPEND_DURATIONS: { label: string; hours: number | null }[] = [
+  { label: "24 ساعة", hours: 24 },
+  { label: "7 أيام", hours: 168 },
+  { label: "30 يومًا", hours: 720 },
+  { label: "دائم", hours: null },
+];
+
+const BULK_ACTIONS: { value: BulkActionId; label: string }[] = [
+  { value: "suspend", label: "إيقاف" },
+  { value: "unsuspend", label: "تفعيل" },
+  { value: "mute_chat", label: "كتم دردشة" },
+  { value: "unmute_chat", label: "فك كتم" },
+  { value: "revoke_sessions", label: "إنهاء الجلسات" },
+  { value: "send_notice", label: "إرسال تنبيه" },
 ];
 
 const AUDIT_LABELS: Record<string, string> = {
@@ -78,6 +115,15 @@ const AUDIT_LABELS: Record<string, string> = {
   "user.deleted": "حذف حساب",
   "user.leaderboard_visibility_changed": "تغيير ظهور بالمتصدرين",
   "user.progression_adjusted": "تعديل تقدم لاعب",
+  "user.profile_updated": "تحديث ملف لاعب",
+  "user.notes_updated": "تحديث ملاحظات إدارية",
+  "user.chat_muted": "كتم الدردشة",
+  "user.chat_unmuted": "فك كتم الدردشة",
+  "user.sessions_revoked": "إنهاء جلسات اللاعب",
+  "user.reward_granted": "منح امتياز VIP/مكافأة",
+  "user.reward_revoked": "إلغاء منحة",
+  "user.inbox_sent": "إرسال رسالة/هدية",
+  "user.gift_claimed": "استلام هدية",
   "leaderboard.season_started": "بدء موسم متصدرين جديد",
   "room.closed": "إغلاق غرفة نشطة",
   "game.config_updated": "تحديث إعدادات اللعبة",
@@ -193,15 +239,28 @@ function generateTempPassword(): string {
   return out;
 }
 
+function isFutureDate(value: Date | string | null | undefined): boolean {
+  if (!value) return false;
+  const d = value instanceof Date ? value : new Date(value);
+  return !Number.isNaN(d.getTime()) && d.getTime() > Date.now();
+}
+
 export default function AdminDashboardScreen() {
   const [screenState, setScreenState] = useState<AdminScreenState>("loading");
   const [activeTab, setActiveTab] = useState<AdminTab>("users");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [currentAdmin, setCurrentAdmin] = useState<{ id: number; username: string | null; name: string | null } | null>(null);
+  const [currentAdmin, setCurrentAdmin] = useState<{
+    id: number;
+    username: string | null;
+    name: string | null;
+    role: UserRole;
+  } | null>(null);
 
   const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
+  const [diagnostics, setDiagnostics] = useState<AdminDiagnosticsData | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
   const [search, setSearch] = useState("");
@@ -218,11 +277,21 @@ export default function AdminDashboardScreen() {
   const [configHistory, setConfigHistory] = useState<ConfigHistoryEntry[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogs>([]);
 
+  const [detailUserId, setDetailUserId] = useState<number | null>(null);
+  const [roleTarget, setRoleTarget] = useState<AdminUser | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<AdminUser | null>(null);
   const [suspendReason, setSuspendReason] = useState("");
+  const [suspendDurationHours, setSuspendDurationHours] = useState<number | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<AdminUser | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
+
+  const [selectedUserIds, setSelectedUserIds] = useState<number[]>([]);
+  const [bulkActionTarget, setBulkActionTarget] = useState<BulkActionId | null>(null);
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkTitle, setBulkTitle] = useState("");
+  const [bulkBody, setBulkBody] = useState("");
+  const [bulkDurationHours, setBulkDurationHours] = useState<number | null>(24);
 
   const [seasons, setSeasons] = useState<SeasonList>([]);
   const [seasonName, setSeasonName] = useState("");
@@ -246,6 +315,48 @@ export default function AdminDashboardScreen() {
   const [mediaAssets, setMediaAssets] = useState<AdminMediaAssetItem[]>([]);
   const [mediaTotalBytes, setMediaTotalBytes] = useState(0);
 
+  const isSuperAdmin = isSuperAdminRole(currentAdmin?.role);
+
+  const toggleSelectUser = (userId: number) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    );
+  };
+
+  const handleExportCsv = async () => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await api.admin.exportUsersCsv.query({
+        search: searchRef.current.trim() || undefined,
+        status: statusRef.current,
+        role: roleRef.current,
+      });
+      if (Platform.OS === "web" && typeof document !== "undefined" && typeof Blob !== "undefined") {
+        const blob = new Blob([res.csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = res.filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+      } else {
+        await Share.share({
+          title: res.filename,
+          message: res.csv,
+        });
+      }
+      setNotice(`تم تصدير ${res.rowCount} حساب إلى ملف CSV.`);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await api.admin.listUsers.query({
       search: searchRef.current.trim() || undefined,
@@ -263,7 +374,7 @@ export default function AdminDashboardScreen() {
     setBusy(true);
     try {
       const currentUser = await api.auth.me.query();
-      if (!currentUser || currentUser.role !== "admin") {
+      if (!currentUser || !isStaffRole(currentUser.role)) {
         setCurrentAdmin(null);
         setScreenState("denied");
         return;
@@ -272,8 +383,21 @@ export default function AdminDashboardScreen() {
         id: currentUser.id,
         username: currentUser.username ?? null,
         name: currentUser.name ?? null,
+        role: currentUser.role,
       });
-      const [ov, page, savedConfig, logs, seasonList, roomsData, historyData, tracksData, mediaData] = await Promise.all([
+      const [
+        ov,
+        page,
+        savedConfig,
+        logs,
+        seasonList,
+        roomsData,
+        historyData,
+        tracksData,
+        mediaData,
+        analyticsData,
+        diagnosticsData,
+      ] = await Promise.all([
         api.admin.overview.query(),
         api.admin.listUsers.query({
           search: searchRef.current.trim() || undefined,
@@ -288,6 +412,8 @@ export default function AdminDashboardScreen() {
         api.admin.listConfigHistory.query({ limit: 25 }),
         api.admin.listMusicTracks.query(),
         api.admin.listMediaAssets.query(),
+        api.admin.getAnalytics.query().catch(() => null),
+        api.admin.getDiagnosticsSummary.query().catch(() => null),
       ]);
       setOverview(ov);
       setUsers(page.items);
@@ -311,6 +437,8 @@ export default function AdminDashboardScreen() {
       setMusicTracks(tracksData);
       setMediaAssets(mediaData.items);
       setMediaTotalBytes(mediaData.totalBytes);
+      setAnalytics(analyticsData);
+      setDiagnostics(diagnosticsData);
       setScreenState("ready");
     } catch (cause) {
       setError(errorMessage(cause));
@@ -586,7 +714,9 @@ export default function AdminDashboardScreen() {
           <View style={styles.headerTextCol}>
             <Text style={styles.pageTitle}>لوحة التحكم الإدارية</Text>
             <Text style={styles.headerSub}>
-              {currentAdmin?.username ? `مشرف نشط: @${currentAdmin.username}` : `مشرف نشط: ${currentAdmin?.name ?? "المدير"}`}
+              {currentAdmin
+                ? `${ROLE_LABELS[currentAdmin.role]} نشط: ${currentAdmin.username ? `@${currentAdmin.username}` : currentAdmin.name ?? "المدير"}`
+                : "إدارة طرنيب"}
             </Text>
           </View>
           <View style={styles.headerActions}>
@@ -641,7 +771,7 @@ export default function AdminDashboardScreen() {
           </View>
         ) : null}
 
-        {isConfigDirty ? (
+        {isSuperAdmin && isConfigDirty ? (
           <View style={styles.noticeBanner}>
             <View style={styles.saveBarRow}>
               <Text style={styles.noticeBannerText}>توجد تغييرات غير محفوظة في الإعدادات</Text>
@@ -669,19 +799,39 @@ export default function AdminDashboardScreen() {
 
         <View accessibilityRole="tablist" style={styles.tabRow}>
           <TabPill label="المشتركون" active={activeTab === "users"} onPress={() => setActiveTab("users")} />
-          <TabPill label="إعدادات اللعبة" active={activeTab === "config"} onPress={() => setActiveTab("config")} />
-          <TabPill label="الواجهات والهوية" active={activeTab === "ui"} onPress={() => setActiveTab("ui")} />
-          <TabPill label="الصوت والوسائط" active={activeTab === "audio"} onPress={() => setActiveTab("audio")} />
-          <TabPill label="التقدّم والمظاهر" active={activeTab === "progression"} onPress={() => setActiveTab("progression")} />
-          <TabPill label="المحتوى والشخصيات" active={activeTab === "content"} onPress={() => setActiveTab("content")} />
+          <TabPill label="التحليلات والتشخيص" active={activeTab === "analytics"} onPress={() => setActiveTab("analytics")} />
+          {isSuperAdmin ? (
+            <>
+              <TabPill label="إعدادات اللعبة" active={activeTab === "config"} onPress={() => setActiveTab("config")} />
+              <TabPill label="الواجهات والهوية" active={activeTab === "ui"} onPress={() => setActiveTab("ui")} />
+              <TabPill label="الصوت والوسائط" active={activeTab === "audio"} onPress={() => setActiveTab("audio")} />
+              <TabPill label="التقدّم والمظاهر" active={activeTab === "progression"} onPress={() => setActiveTab("progression")} />
+              <TabPill label="المحتوى والشخصيات" active={activeTab === "content"} onPress={() => setActiveTab("content")} />
+            </>
+          ) : null}
           <TabPill label="الغرف المباشرة" active={activeTab === "rooms"} onPress={() => setActiveTab("rooms")} />
-          <TabPill label="الإصدار والسجل" active={activeTab === "system"} onPress={() => setActiveTab("system")} />
+          {isSuperAdmin ? (
+            <TabPill label="الإصدار والسجل" active={activeTab === "system"} onPress={() => setActiveTab("system")} />
+          ) : null}
           <TabPill label="سجل التدقيق" active={activeTab === "audit"} onPress={() => setActiveTab("audit")} />
         </View>
 
         {activeTab === "users" ? (
           <View style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>إدارة حسابات المشتركين</Text>
+            <View style={styles.saveBarRow}>
+              <Text style={styles.sectionTitle}>إدارة حسابات المشتركين</Text>
+              {isSuperAdmin ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="تصدير CSV"
+                  disabled={busy}
+                  onPress={() => void handleExportCsv()}
+                  style={styles.secondaryBtnCompact}
+                >
+                  <Text style={styles.secondaryBtnText}>تصدير CSV</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
             <View style={styles.searchRow}>
               <TextInput
                 value={search}
@@ -737,6 +887,38 @@ export default function AdminDashboardScreen() {
               </View>
             </View>
 
+            {isSuperAdmin && selectedUserIds.length > 0 ? (
+              <View style={styles.bulkBar}>
+                <Text style={styles.saveBarText}>محدد: {selectedUserIds.length} حساب</Text>
+                <View style={styles.filterRow}>
+                  {BULK_ACTIONS.map((ba) => (
+                    <TouchableOpacity
+                      key={ba.value}
+                      accessibilityRole="button"
+                      disabled={busy}
+                      onPress={() => {
+                        setBulkReason("");
+                        setBulkTitle("");
+                        setBulkBody("");
+                        setBulkDurationHours(24);
+                        setBulkActionTarget(ba.value);
+                      }}
+                      style={styles.actionBtn}
+                    >
+                      <Text style={styles.actionBtnText}>{ba.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={() => setSelectedUserIds([])}
+                    style={styles.secondaryBtnCompact}
+                  >
+                    <Text style={styles.secondaryBtnText}>إلغاء التحديد</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+
             {users.length === 0 ? (
               <Text style={styles.emptyText}>لا توجد حسابات مطابقة للبحث الحالي.</Text>
             ) : (
@@ -745,17 +927,53 @@ export default function AdminDashboardScreen() {
                   const isSelf = currentAdmin?.id === user.id;
                   const levelInfo = levelFromXp(user.totalXp);
                   const isSuspended = user.status === "suspended";
+                  const isChatMuted = isFutureDate((user as { chatMutedUntil?: Date | string | null }).chatMutedUntil);
+                  const activeGrantsCount = Number((user as { activeGrantsCount?: number }).activeGrantsCount ?? 0);
+                  const suspendedUntil = (user as { suspendedUntil?: Date | string | null }).suspendedUntil ?? null;
+                  const isSelected = selectedUserIds.includes(user.id);
+                  const modBlockedOnStaff =
+                    !isSuperAdmin && (user.role === "admin" || user.role === "moderator");
                   return (
-                    <View key={user.id} style={[styles.userCard, isSuspended && styles.userCardSuspended]}>
+                    <View
+                      key={user.id}
+                      style={[
+                        styles.userCard,
+                        isSuspended && styles.userCardSuspended,
+                        isSelected && styles.userCardSelected,
+                      ]}
+                    >
                       <View style={styles.userHeaderRow}>
+                        {isSuperAdmin ? (
+                          <TouchableOpacity
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: isSelected }}
+                            accessibilityLabel={`تحديد ${user.name}`}
+                            onPress={() => toggleSelectUser(user.id)}
+                            style={[styles.selectBox, isSelected && styles.selectBoxActive]}
+                          >
+                            <Text style={styles.selectBoxText}>{isSelected ? "✓" : ""}</Text>
+                          </TouchableOpacity>
+                        ) : null}
                         <View style={styles.userIdentity}>
                           <Text style={styles.userName}>{user.name}</Text>
                           {user.username ? <Text style={styles.userHandle}>@{user.username}</Text> : null}
                         </View>
                         <View style={styles.badgeRow}>
-                          <View style={[styles.badge, user.role === "admin" ? styles.badgeGold : styles.badgeNeutral]}>
-                            <Text style={[styles.badgeText, user.role === "admin" && styles.badgeTextGold]}>
-                              {user.role === "admin" ? "مشرف" : "لاعب"}
+                          <View
+                            style={[
+                              styles.badge,
+                              user.role === "admin" || user.role === "moderator"
+                                ? styles.badgeGold
+                                : styles.badgeNeutral,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.badgeText,
+                                (user.role === "admin" || user.role === "moderator") && styles.badgeTextGold,
+                              ]}
+                            >
+                              {ROLE_LABELS[user.role as UserRole] ?? user.role}
                             </Text>
                           </View>
                           <View style={[styles.badge, isSuspended ? styles.badgeDanger : styles.badgeActive]}>
@@ -763,6 +981,16 @@ export default function AdminDashboardScreen() {
                               {isSuspended ? "موقوف" : "نشط"}
                             </Text>
                           </View>
+                          {isChatMuted ? (
+                            <View style={[styles.badge, styles.badgeDanger]}>
+                              <Text style={[styles.badgeText, styles.badgeTextDanger]}>مكتوم دردشة</Text>
+                            </View>
+                          ) : null}
+                          {activeGrantsCount > 0 ? (
+                            <View style={[styles.badge, styles.badgeGold]}>
+                              <Text style={[styles.badgeText, styles.badgeTextGold]}>VIP · {activeGrantsCount}</Text>
+                            </View>
+                          ) : null}
                           {user.leaderboardHidden === 1 ? (
                             <View style={[styles.badge, styles.badgeGold]}>
                               <Text style={[styles.badgeText, styles.badgeTextGold]}>مخفي من الترتيب</Text>
@@ -785,34 +1013,39 @@ export default function AdminDashboardScreen() {
                         <MiniStat label="الجولات" value={`${user.totalRounds}`} />
                       </View>
 
-                      {isSuspended && user.suspensionReason ? (
-                        <Text style={styles.suspensionReasonText}>سبب الإيقاف: {user.suspensionReason}</Text>
+                      {isSuspended && (user.suspensionReason || suspendedUntil) ? (
+                        <Text style={styles.suspensionReasonText}>
+                          {user.suspensionReason ? `سبب الإيقاف: ${user.suspensionReason}` : "حساب موقوف"}
+                          {suspendedUntil ? ` · ينتهي: ${formatDate(suspendedUntil)}` : " · دائم"}
+                        </Text>
                       ) : null}
 
                       <View style={styles.userActionRow}>
                         <TouchableOpacity
                           accessibilityRole="button"
-                          disabled={busy || isSelf || (user.isProtectedOwner && user.role === "admin")}
-                          onPress={() => {
-                            const nextRole = user.role === "admin" ? "user" : "admin";
-                            void runAction(
-                              nextRole === "admin" ? "تمت ترقية الحساب إلى مشرف." : "تم خفض الحساب إلى لاعب.",
-                              () => api.admin.changeUserRole.mutate({ userId: user.id, role: nextRole }),
-                            );
-                          }}
-                          style={[
-                            styles.actionBtn,
-                            (isSelf || (user.isProtectedOwner && user.role === "admin")) && styles.actionBtnDisabled,
-                          ]}
+                          onPress={() => setDetailUserId(user.id)}
+                          style={styles.actionBtn}
                         >
-                          <Text style={styles.actionBtnText}>
-                            {user.role === "admin" ? "خفض للاعب" : "ترقية لمشرف"}
-                          </Text>
+                          <Text style={styles.actionBtnText}>ملف اللاعب</Text>
                         </TouchableOpacity>
+
+                        {isSuperAdmin ? (
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            disabled={busy || isSelf || (user.isProtectedOwner && user.role === "admin")}
+                            onPress={() => setRoleTarget(user)}
+                            style={[
+                              styles.actionBtn,
+                              (isSelf || (user.isProtectedOwner && user.role === "admin")) && styles.actionBtnDisabled,
+                            ]}
+                          >
+                            <Text style={styles.actionBtnText}>تغيير الصلاحية</Text>
+                          </TouchableOpacity>
+                        ) : null}
 
                         <TouchableOpacity
                           accessibilityRole="button"
-                          disabled={busy || isSelf || (user.isProtectedOwner && !isSuspended)}
+                          disabled={busy || isSelf || modBlockedOnStaff || (user.isProtectedOwner && !isSuspended)}
                           onPress={() => {
                             if (isSuspended) {
                               void runAction("تمت إعادة تفعيل الحساب.", () =>
@@ -820,13 +1053,14 @@ export default function AdminDashboardScreen() {
                               );
                             } else {
                               setSuspendReason("");
+                              setSuspendDurationHours(null);
                               setSuspendTarget(user);
                             }
                           }}
                           style={[
                             styles.actionBtn,
                             isSuspended ? styles.actionBtnSuccess : styles.actionBtnWarn,
-                            (isSelf || (user.isProtectedOwner && !isSuspended)) && styles.actionBtnDisabled,
+                            (isSelf || modBlockedOnStaff || (user.isProtectedOwner && !isSuspended)) && styles.actionBtnDisabled,
                           ]}
                         >
                           <Text style={[styles.actionBtnText, isSuspended && styles.actionBtnTextSuccess]}>
@@ -851,44 +1085,48 @@ export default function AdminDashboardScreen() {
                           </Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          disabled={busy}
-                          onPress={() => {
-                            setProgressionMode("grant_xp");
-                            setProgressionAmount("");
-                            setProgressionReason("");
-                            setProgressionTarget(user);
-                          }}
-                          style={styles.actionBtn}
-                        >
-                          <Text style={styles.actionBtnText}>تعديل التقدم</Text>
-                        </TouchableOpacity>
+                        {isSuperAdmin ? (
+                          <>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              disabled={busy}
+                              onPress={() => {
+                                setProgressionMode("grant_xp");
+                                setProgressionAmount("");
+                                setProgressionReason("");
+                                setProgressionTarget(user);
+                              }}
+                              style={styles.actionBtn}
+                            >
+                              <Text style={styles.actionBtnText}>تعديل التقدم</Text>
+                            </TouchableOpacity>
 
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          disabled={busy || (user.isProtectedOwner && !isSelf)}
-                          onPress={() => {
-                            setNewPassword(generateTempPassword());
-                            setPasswordTarget(user);
-                          }}
-                          style={[styles.actionBtn, user.isProtectedOwner && !isSelf && styles.actionBtnDisabled]}
-                        >
-                          <Text style={styles.actionBtnText}>كلمة المرور</Text>
-                        </TouchableOpacity>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              disabled={busy || (user.isProtectedOwner && !isSelf)}
+                              onPress={() => {
+                                setNewPassword(generateTempPassword());
+                                setPasswordTarget(user);
+                              }}
+                              style={[styles.actionBtn, user.isProtectedOwner && !isSelf && styles.actionBtnDisabled]}
+                            >
+                              <Text style={styles.actionBtnText}>كلمة المرور</Text>
+                            </TouchableOpacity>
 
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          disabled={busy || isSelf || user.isProtectedOwner}
-                          onPress={() => setDeleteTarget(user)}
-                          style={[
-                            styles.actionBtn,
-                            styles.actionBtnDanger,
-                            (isSelf || user.isProtectedOwner) && styles.actionBtnDisabled,
-                          ]}
-                        >
-                          <Text style={[styles.actionBtnText, styles.actionBtnTextDanger]}>حذف</Text>
-                        </TouchableOpacity>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              disabled={busy || isSelf || user.isProtectedOwner}
+                              onPress={() => setDeleteTarget(user)}
+                              style={[
+                                styles.actionBtn,
+                                styles.actionBtnDanger,
+                                (isSelf || user.isProtectedOwner) && styles.actionBtnDisabled,
+                              ]}
+                            >
+                              <Text style={[styles.actionBtnText, styles.actionBtnTextDanger]}>حذف</Text>
+                            </TouchableOpacity>
+                          </>
+                        ) : null}
                       </View>
                     </View>
                   );
@@ -909,7 +1147,16 @@ export default function AdminDashboardScreen() {
           </View>
         ) : null}
 
-        {activeTab === "config" ? (
+        {activeTab === "analytics" ? (
+          <AnalyticsDiagnosticsTab
+            analytics={analytics}
+            diagnostics={diagnostics}
+            busy={busy}
+            onRefresh={() => void refresh()}
+          />
+        ) : null}
+
+        {isSuperAdmin && activeTab === "config" ? (
           <View style={styles.configTabWrap}>
             <Text style={styles.sectionTitle}>إعدادات اللعبة العامة</Text>
             <View style={styles.sectionCard}>
@@ -1699,7 +1946,7 @@ export default function AdminDashboardScreen() {
           </View>
         ) : null}
 
-        {activeTab === "ui" ? (
+        {isSuperAdmin && activeTab === "ui" ? (
           <UiBrandingTab
             ui={config.ui}
             bootTipsDraft={bootTipsDraft}
@@ -1717,7 +1964,7 @@ export default function AdminDashboardScreen() {
           />
         ) : null}
 
-        {activeTab === "audio" ? (
+        {isSuperAdmin && activeTab === "audio" ? (
           <AudioMediaTab
             audio={config.audio}
             musicTracks={musicTracks}
@@ -1772,7 +2019,7 @@ export default function AdminDashboardScreen() {
           />
         ) : null}
 
-        {activeTab === "progression" ? (
+        {isSuperAdmin && activeTab === "progression" ? (
           <ProgressionCosmeticsTab
             progression={config.progression}
             mediaAssets={mediaAssets}
@@ -1784,7 +2031,7 @@ export default function AdminDashboardScreen() {
           />
         ) : null}
 
-        {activeTab === "content" ? (
+        {isSuperAdmin && activeTab === "content" ? (
           <ContentPersonasTab
             content={config.content}
             mediaAssets={mediaAssets}
@@ -1796,7 +2043,7 @@ export default function AdminDashboardScreen() {
           />
         ) : null}
 
-        {activeTab === "system" ? (
+        {isSuperAdmin && activeTab === "system" ? (
           <SystemVersionHistoryTab
             appVersion={config.appVersion}
             currentConfigVersion={configVersion}
@@ -1844,7 +2091,18 @@ export default function AdminDashboardScreen() {
           <Pressable style={styles.modalBackdrop} onPress={() => setSuspendTarget(null)} />
           <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
             <Text style={styles.modalTitle}>إيقاف حساب {suspendTarget?.name}</Text>
-            <Text style={styles.modalBody}>سيُمنع هذا الحساب من تسجيل الدخول واستخدام الجلسات النشطة فورًا.</Text>
+            <Text style={styles.modalBody}>سيُمنع هذا الحساب من تسجيل الدخول وتُبطَل جلساته النشطة فورًا.</Text>
+            <Text style={styles.subLabel}>مدة الإيقاف</Text>
+            <View style={styles.filterRow}>
+              {SUSPEND_DURATIONS.map((opt) => (
+                <FilterChip
+                  key={opt.label}
+                  label={opt.label}
+                  active={suspendDurationHours === opt.hours}
+                  onPress={() => setSuspendDurationHours(opt.hours)}
+                />
+              ))}
+            </View>
             <TextInput
               value={suspendReason}
               onChangeText={setSuspendReason}
@@ -1860,6 +2118,7 @@ export default function AdminDashboardScreen() {
                 disabled={busy}
                 onPress={() => {
                   const target = suspendTarget;
+                  const durationHours = suspendDurationHours;
                   setSuspendTarget(null);
                   if (!target) return;
                   void runAction("تم إيقاف الحساب وحظر دخوله.", () =>
@@ -1867,6 +2126,7 @@ export default function AdminDashboardScreen() {
                       userId: target.id,
                       suspended: true,
                       reason: suspendReason.trim() || undefined,
+                      durationHours,
                     }),
                   );
                 }}
@@ -2118,6 +2378,144 @@ export default function AdminDashboardScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Role picker modal */}
+      <Modal transparent visible={roleTarget !== null} animationType="fade" onRequestClose={() => setRoleTarget(null)}>
+        <View style={styles.modalWrap}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setRoleTarget(null)} />
+          <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
+            <Text style={styles.modalTitle}>تغيير صلاحية {roleTarget?.name}</Text>
+            <Text style={styles.modalBody}>اختر الصلاحية الجديدة للحساب:</Text>
+            <View style={styles.filterRow}>
+              {ASSIGNABLE_ROLES.map((opt) => (
+                <FilterChip
+                  key={opt.value}
+                  label={opt.label}
+                  active={roleTarget?.role === opt.value}
+                  onPress={() => {
+                    const target = roleTarget;
+                    setRoleTarget(null);
+                    if (!target || target.role === opt.value) return;
+                    void runAction(`تم تحديث صلاحية الحساب إلى ${opt.label}.`, () =>
+                      api.admin.changeUserRole.mutate({ userId: target.id, role: opt.value }),
+                    );
+                  }}
+                />
+              ))}
+            </View>
+            <View style={styles.modalButtons}>
+              <TouchableOpacity onPress={() => setRoleTarget(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>إلغاء</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Bulk action modal */}
+      <Modal transparent visible={bulkActionTarget !== null} animationType="fade" onRequestClose={() => setBulkActionTarget(null)}>
+        <View style={styles.modalWrap}>
+          <Pressable style={styles.modalBackdrop} onPress={() => setBulkActionTarget(null)} />
+          <View style={[styles.modalSheet, WEB_MODAL_SHEET_FRAME]}>
+            <Text style={styles.modalTitle}>
+              تنفيذ إجراء جماعي ({selectedUserIds.length} حساب)
+            </Text>
+            <Text style={styles.modalBody}>
+              الإجراء:{" "}
+              {BULK_ACTIONS.find((b) => b.value === bulkActionTarget)?.label ?? bulkActionTarget}
+            </Text>
+            {bulkActionTarget === "suspend" || bulkActionTarget === "mute_chat" ? (
+              <>
+                <Text style={styles.subLabel}>المدة</Text>
+                <View style={styles.filterRow}>
+                  {SUSPEND_DURATIONS.map((opt) => (
+                    <FilterChip
+                      key={opt.label}
+                      label={opt.label}
+                      active={bulkDurationHours === opt.hours}
+                      onPress={() => setBulkDurationHours(opt.hours)}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : null}
+            {bulkActionTarget === "send_notice" ? (
+              <>
+                <TextInput
+                  value={bulkTitle}
+                  onChangeText={setBulkTitle}
+                  maxLength={100}
+                  placeholder="عنوان التنبيه"
+                  placeholderTextColor="rgba(180,214,199,0.55)"
+                  style={styles.searchInput}
+                />
+                <TextInput
+                  value={bulkBody}
+                  onChangeText={setBulkBody}
+                  maxLength={2000}
+                  multiline
+                  placeholder="نص التنبيه…"
+                  placeholderTextColor="rgba(180,214,199,0.55)"
+                  style={styles.searchInput}
+                />
+              </>
+            ) : (
+              <TextInput
+                value={bulkReason}
+                onChangeText={setBulkReason}
+                maxLength={300}
+                placeholder="السبب (اختياري)"
+                placeholderTextColor="rgba(180,214,199,0.55)"
+                style={styles.searchInput}
+              />
+            )}
+            <View style={styles.modalButtons}>
+              <TouchableOpacity onPress={() => setBulkActionTarget(null)} style={styles.secondaryBtn}>
+                <Text style={styles.secondaryBtnText}>إلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={
+                  busy ||
+                  (bulkActionTarget === "send_notice" && bulkBody.trim().length === 0)
+                }
+                onPress={() => {
+                  const action = bulkActionTarget;
+                  const ids = [...selectedUserIds];
+                  setBulkActionTarget(null);
+                  if (!action || ids.length === 0) return;
+                  void runAction("تم تنفيذ الإجراء الجماعي.", async () => {
+                    const res = await api.admin.bulkUserAction.mutate({
+                      userIds: ids,
+                      action,
+                      reason: bulkReason.trim() || undefined,
+                      durationHours:
+                        action === "suspend" || action === "mute_chat"
+                          ? bulkDurationHours
+                          : undefined,
+                      title: action === "send_notice" ? (bulkTitle.trim() || "تنبيه إداري") : undefined,
+                      body: action === "send_notice" ? bulkBody.trim() : undefined,
+                    });
+                    setSelectedUserIds([]);
+                    setNotice(`نجح: ${res.succeeded} · فشل: ${res.failed}`);
+                  });
+                }}
+                style={styles.primaryBtn}
+              >
+                <Text style={styles.primaryBtnText}>تأكيد التنفيذ</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <PlayerDetailModal
+        userId={detailUserId}
+        isSuperAdmin={isSuperAdmin}
+        currentAdminId={currentAdmin?.id ?? null}
+        onClose={() => setDetailUserId(null)}
+        onChanged={() => void refresh()}
+        formatDate={formatDate}
+      />
     </SafeAreaView>
   );
 }
@@ -2263,17 +2661,18 @@ const styles = StyleSheet.create({
   kpiValueGold: { color: APP_COLORS.goldPale },
   kpiValueDanger: { color: APP_COLORS.dangerSoft },
   kpiCaption: { color: APP_COLORS.mintPale, fontSize: 10.5, marginTop: 2, writingDirection: "rtl" },
-  tabRow: { flexDirection: arabicRow(), gap: 8 },
+  tabRow: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
   tabPill: {
-    flex: 1,
-    minHeight: 42,
+    flexGrow: 1,
+    minWidth: 108,
+    minHeight: 40,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: "rgba(255,248,231,0.16)",
     backgroundColor: APP_COLORS.ink,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
   },
   tabPillActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
   tabPillText: { color: APP_COLORS.mintPale, fontSize: 12.5, fontWeight: "800", writingDirection: "rtl" },
@@ -2282,6 +2681,33 @@ const styles = StyleSheet.create({
   configTabWrap: { gap: 14 },
   saveBarRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
   saveBarText: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  bulkBar: {
+    backgroundColor: "rgba(227,179,65,0.12)",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.45)",
+    padding: 10,
+    gap: 8,
+  },
+  selectBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: "rgba(227,179,65,0.5)",
+    backgroundColor: APP_COLORS.ink,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectBoxActive: {
+    backgroundColor: APP_COLORS.gold,
+    borderColor: APP_COLORS.gold,
+  },
+  selectBoxText: {
+    color: APP_COLORS.night,
+    fontSize: 13,
+    fontWeight: "900",
+  },
   volumeRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10 },
   volumeValue: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", minWidth: 48, textAlign: "center" },
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.bold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
@@ -2320,6 +2746,7 @@ const styles = StyleSheet.create({
   userList: { gap: 10 },
   userCard: { backgroundColor: APP_COLORS.deepGreen, borderRadius: 16, borderWidth: 1, borderColor: "rgba(180,214,199,0.2)", padding: 12, gap: 8 },
   userCardSuspended: { borderColor: "rgba(245,152,146,0.5)" },
+  userCardSelected: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.08)" },
   userHeaderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
   userIdentity: { flex: 1, alignItems: "flex-end" },
   userName: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },

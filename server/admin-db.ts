@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, asc, count, desc, eq, gte, isNull, like, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 
 import {
   adminAuditLogs,
@@ -11,12 +11,20 @@ import {
   customPartners,
   evolvedPersonas,
   playerCampaign,
+  playerGrants,
+  playerInboxMessages,
   playerProfiles,
   playerProgress,
   playerPuzzles,
   playerRoundStats,
   users,
 } from "../drizzle/schema";
+import {
+  GRANTABLE_REWARD_IDS,
+  escapeCsvCell,
+  type GrantableRewardId,
+  type UserRole,
+} from "../shared/admin-rbac";
 import {
   CARD_BACK_IDS,
   CORE_PERSONA_IDS,
@@ -59,13 +67,15 @@ import {
   createInitialProgression,
   type ProgressionState,
 } from "../lib/tarneeb/progression/state";
+import { levelFromXp } from "../lib/tarneeb/progression/xp";
 
-export type AdminUserRole = "user" | "admin";
+export type AdminUserRole = UserRole;
 export type AdminUserStatus = "active" | "suspended";
 
 export type AdminActionErrorCode =
   | "DATABASE_UNAVAILABLE"
   | "NOT_FOUND"
+  | "FORBIDDEN"
   | "SELF_CHANGE"
   | "LAST_ADMIN"
   | "PROTECTED_OWNER"
@@ -85,6 +95,7 @@ export class AdminActionError extends Error {
 
 export function assertCanChangeAdminRole(input: {
   actorUserId: number;
+  actorRole?: AdminUserRole;
   targetUserId: number;
   currentRole: AdminUserRole;
   currentStatus: AdminUserStatus;
@@ -92,6 +103,9 @@ export function assertCanChangeAdminRole(input: {
   activeAdminCount: number;
   isOwner?: boolean;
 }): void {
+  if (input.actorRole && input.actorRole !== "admin") {
+    throw new AdminActionError("FORBIDDEN", "تغيير الصلاحيات متاح للمشرف العام فقط.");
+  }
   if (input.actorUserId === input.targetUserId) {
     throw new AdminActionError("SELF_CHANGE", "لا يمكنك تعديل صلاحية حسابك الحالي.");
   }
@@ -110,6 +124,7 @@ export function assertCanChangeAdminRole(input: {
 
 export function assertCanChangeAdminSuspension(input: {
   actorUserId: number;
+  actorRole?: AdminUserRole;
   targetUserId: number;
   currentRole: AdminUserRole;
   currentStatus: AdminUserStatus;
@@ -117,6 +132,12 @@ export function assertCanChangeAdminSuspension(input: {
   activeAdminCount: number;
   isOwner?: boolean;
 }): void {
+  if (
+    input.actorRole === "moderator" &&
+    (input.currentRole === "admin" || input.currentRole === "moderator")
+  ) {
+    throw new AdminActionError("FORBIDDEN", "لا يملك المراقب صلاحية إيقاف أو تفعيل المشرفين أو المراقبين.");
+  }
   if (input.actorUserId === input.targetUserId && input.suspend) {
     throw new AdminActionError("SELF_CHANGE", "لا يمكنك إيقاف حسابك الحالي.");
   }
@@ -135,12 +156,16 @@ export function assertCanChangeAdminSuspension(input: {
 
 export function assertCanDeleteAdminUser(input: {
   actorUserId: number;
+  actorRole?: AdminUserRole;
   targetUserId: number;
   currentRole: AdminUserRole;
   currentStatus: AdminUserStatus;
   activeAdminCount: number;
   isOwner?: boolean;
 }): void {
+  if (input.actorRole && input.actorRole !== "admin") {
+    throw new AdminActionError("FORBIDDEN", "حذف الحسابات متاح للمشرف العام فقط.");
+  }
   if (input.actorUserId === input.targetUserId) {
     throw new AdminActionError("SELF_CHANGE", "لا يمكنك حذف حسابك الحالي.");
   }
@@ -385,9 +410,14 @@ export async function listAdminUsers(input: AdminUserListInput) {
       loginMethod: users.loginMethod,
       role: users.role,
       status: users.status,
+      tokenVersion: users.tokenVersion,
       leaderboardHidden: users.leaderboardHidden,
       suspensionReason: users.suspensionReason,
       suspendedAt: users.suspendedAt,
+      suspendedUntil: users.suspendedUntil,
+      chatMutedUntil: users.chatMutedUntil,
+      chatMuteReason: users.chatMuteReason,
+      adminNotes: users.adminNotes,
       createdAt: users.createdAt,
       lastSignedIn: users.lastSignedIn,
       totalXp: sql<number>`coalesce(${playerProgress.totalXp}, 0)`,
@@ -407,6 +437,34 @@ export async function listAdminUsers(input: AdminUserListInput) {
 
   const hasMore = result.length > input.limit;
   const sliced = hasMore ? result.slice(0, input.limit) : result;
+
+  const grantCounts = new Map<number, number>();
+  if (sliced.length > 0) {
+    const pageIds = sliced.map((row) => row.id);
+    const now = new Date();
+    try {
+      const activeGrantRows = await db
+        .select({
+          userId: playerGrants.userId,
+          total: count(),
+        })
+        .from(playerGrants)
+        .where(
+          and(
+            inArray(playerGrants.userId, pageIds),
+            isNull(playerGrants.revokedAt),
+            or(isNull(playerGrants.expiresAt), gt(playerGrants.expiresAt, now)),
+          ),
+        )
+        .groupBy(playerGrants.userId);
+      for (const row of activeGrantRows) {
+        grantCounts.set(row.userId, Number(row.total ?? 0));
+      }
+    } catch {
+      // تخطي عدّاد المنح إذا كان جدول الترحيل قيد التطبيق.
+    }
+  }
+
   const items = sliced.map((row) => ({
     id: row.id,
     username: row.username ?? null,
@@ -416,9 +474,15 @@ export async function listAdminUsers(input: AdminUserListInput) {
     loginMethod: row.loginMethod ?? null,
     role: row.role,
     status: row.status,
+    tokenVersion: Number(row.tokenVersion ?? 1),
     leaderboardHidden: Number(row.leaderboardHidden ?? 0),
     suspensionReason: row.suspensionReason ?? null,
     suspendedAt: row.suspendedAt ?? null,
+    suspendedUntil: row.suspendedUntil ?? null,
+    chatMutedUntil: row.chatMutedUntil ?? null,
+    chatMuteReason: row.chatMuteReason ?? null,
+    adminNotes: row.adminNotes ?? null,
+    activeGrantsCount: grantCounts.get(row.id) ?? 0,
     createdAt: row.createdAt,
     lastSignedIn: row.lastSignedIn,
     totalXp: Number(row.totalXp ?? 0),
@@ -504,21 +568,29 @@ export async function setAdminUserSuspended(
   targetUserId: number,
   suspended: boolean,
   reason?: string,
+  options?: { durationHours?: number | null; actorRole?: AdminUserRole },
 ) {
   const db = await getDb();
   if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  const durationHours = options?.durationHours;
+  if (
+    suspended &&
+    durationHours !== undefined &&
+    durationHours !== null &&
+    (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 8760)
+  ) {
+    throw new AdminActionError("INVALID_INPUT", "مدة الإيقاف يجب أن تكون بين ساعة واحدة و8760 ساعة.");
+  }
 
   return db.transaction(async (tx) => {
     await lockAdminConfigRow(tx);
     const rows = await tx.select().from(users).where(eq(users.id, targetUserId)).limit(1).for("update");
     const target = rows[0];
     if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
-    const nextStatus: AdminUserStatus = suspended ? "suspended" : "active";
-    if (target.status === nextStatus) {
-      return { id: target.id, role: target.role, status: target.status, suspendedAt: target.suspendedAt };
-    }
     assertCanChangeAdminSuspension({
       actorUserId,
+      actorRole: options?.actorRole,
       targetUserId,
       currentRole: target.role,
       currentStatus: target.status,
@@ -526,17 +598,49 @@ export async function setAdminUserSuspended(
       activeAdminCount: await countActiveAdmins(tx),
       isOwner: isConfiguredOwnerOrAdmin(target, ENV),
     });
-    const suspendedAt = suspended ? new Date() : null;
+    const nextStatus: AdminUserStatus = suspended ? "suspended" : "active";
+    if (target.status === nextStatus && !suspended) {
+      return {
+        id: target.id,
+        role: target.role,
+        status: target.status,
+        suspendedAt: target.suspendedAt,
+        suspendedUntil: target.suspendedUntil,
+      };
+    }
+    if (target.status === nextStatus && suspended && durationHours === undefined && !reason?.trim()) {
+      return {
+        id: target.id,
+        role: target.role,
+        status: target.status,
+        suspendedAt: target.suspendedAt,
+        suspendedUntil: target.suspendedUntil,
+      };
+    }
+    const now = new Date();
+    const suspendedAt = suspended ? now : null;
+    const suspendedUntil =
+      suspended && typeof durationHours === "number"
+        ? new Date(now.getTime() + durationHours * 3600_000)
+        : null;
     const suspensionReason = suspended ? (reason?.trim().slice(0, 300) || null) : null;
     await tx
       .update(users)
-      .set({ status: nextStatus, suspendedAt, suspensionReason })
+      .set({
+        status: nextStatus,
+        suspendedAt,
+        suspendedUntil,
+        suspensionReason,
+        ...(suspended ? { tokenVersion: sql`${users.tokenVersion} + 1` } : {}),
+      })
       .where(eq(users.id, targetUserId));
     await writeAudit(tx, actorUserId, targetUserId, suspended ? "user.suspended" : "user.reactivated", {
       username: target.username ?? null,
       reason: suspensionReason,
+      durationHours: suspended ? (durationHours ?? null) : null,
+      suspendedUntil: suspendedUntil ? suspendedUntil.toISOString() : null,
     });
-    return { id: target.id, role: target.role, status: nextStatus, suspendedAt };
+    return { id: target.id, role: target.role, status: nextStatus, suspendedAt, suspendedUntil };
   });
 }
 
@@ -560,10 +664,17 @@ export async function resetAdminUserPassword(
       newPassword,
       isOwner: isConfiguredOwnerOrAdmin(target, ENV),
     });
-    await tx.update(users).set({ passwordHash: nextHash }).where(eq(users.id, targetUserId));
+    await tx
+      .update(users)
+      .set({
+        passwordHash: nextHash,
+        tokenVersion: sql`${users.tokenVersion} + 1`,
+      })
+      .where(eq(users.id, targetUserId));
     await writeAudit(tx, actorUserId, targetUserId, "user.password_reset", {
       username: target.username ?? null,
       method: "admin_reset",
+      sessionsRevoked: true,
     });
     return { ok: true, id: target.id } as const;
   });
@@ -594,6 +705,8 @@ export async function deleteAdminUser(actorUserId: number, targetUserId: number)
     await tx.delete(playerCampaign).where(eq(playerCampaign.userId, targetUserId));
     await tx.delete(playerPuzzles).where(eq(playerPuzzles.userId, targetUserId));
     await tx.delete(playerRoundStats).where(eq(playerRoundStats.userId, targetUserId));
+    await tx.delete(playerGrants).where(eq(playerGrants.userId, targetUserId));
+    await tx.delete(playerInboxMessages).where(eq(playerInboxMessages.userId, targetUserId));
     await tx.delete(users).where(eq(users.id, targetUserId));
 
     await writeAudit(tx, actorUserId, targetUserId, "user.deleted", {
@@ -1709,3 +1822,1101 @@ export async function deleteAdminMediaAsset(actorUserId: number, assetId: string
   if (configPatched) invalidateGameAdminConfigCache();
   return { ok: true, id: assetId } as const;
 }
+
+// ---------------------------------------------------------------------------
+// LiveOps V4 الدفعة 4 — ملف اللاعب الشامل (CRM)، المنح، الصندوق، التحليلات، RBAC
+// ---------------------------------------------------------------------------
+
+/** MySQL TIMESTAMP ceiling is 2038-01-19 UTC; keep a safe upper bound. */
+const MYSQL_TIMESTAMP_MAX_MS = Date.UTC(2037, 11, 31, 23, 59, 59);
+export const PERMANENT_MUTE_UNTIL = new Date(MYSQL_TIMESTAMP_MAX_MS);
+
+function parseSafeJson<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw || typeof raw !== "string") return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function parseOptionalExpiryDate(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new AdminActionError("INVALID_INPUT", "تاريخ الانتهاء غير صالح.");
+  }
+  if (parsed.getTime() <= Date.now()) {
+    throw new AdminActionError("INVALID_INPUT", "يجب أن يكون تاريخ الانتهاء في المستقبل.");
+  }
+  if (parsed.getTime() > MYSQL_TIMESTAMP_MAX_MS) {
+    return new Date(MYSQL_TIMESTAMP_MAX_MS);
+  }
+  return parsed;
+}
+
+function isMysqlDuplicateError(error: unknown): boolean {
+  const msg = String((error as { cause?: { message?: string }; message?: string })?.cause?.message ?? (error as { message?: string })?.message ?? "");
+  return msg.includes("Duplicate entry") || (error as { code?: string })?.code === "ER_DUP_ENTRY";
+}
+
+export async function getAdminPlayerDetail(targetUserId: number) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  const userRows = await db
+    .select({
+      id: users.id,
+      openId: users.openId,
+      username: users.username,
+      name: users.name,
+      email: users.email,
+      phone: users.phone,
+      phoneCountryCode: users.phoneCountryCode,
+      loginMethod: users.loginMethod,
+      role: users.role,
+      status: users.status,
+      tokenVersion: users.tokenVersion,
+      leaderboardHidden: users.leaderboardHidden,
+      suspendedAt: users.suspendedAt,
+      suspendedUntil: users.suspendedUntil,
+      suspensionReason: users.suspensionReason,
+      chatMutedUntil: users.chatMutedUntil,
+      chatMuteReason: users.chatMuteReason,
+      adminNotes: users.adminNotes,
+      createdAt: users.createdAt,
+      updatedAt: users.updatedAt,
+      lastSignedIn: users.lastSignedIn,
+    })
+    .from(users)
+    .where(eq(users.id, targetUserId))
+    .limit(1);
+
+  const user = userRows[0];
+  if (!user) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+
+  const [
+    profileRows,
+    progressRows,
+    campaignRows,
+    puzzleRows,
+    roundRows,
+    evolvedRows,
+    partnerRows,
+    grantRows,
+    inboxRows,
+    auditRows,
+  ] = await Promise.all([
+    db.select().from(playerProfiles).where(eq(playerProfiles.userId, targetUserId)).limit(1),
+    db.select().from(playerProgress).where(eq(playerProgress.userId, targetUserId)).limit(1),
+    db.select().from(playerCampaign).where(eq(playerCampaign.userId, targetUserId)).limit(1),
+    db.select().from(playerPuzzles).where(eq(playerPuzzles.userId, targetUserId)).limit(1),
+    db.select().from(playerRoundStats).where(eq(playerRoundStats.userId, targetUserId)).limit(1),
+    db.select().from(evolvedPersonas).where(eq(evolvedPersonas.userId, targetUserId)).limit(1),
+    db
+      .select({
+        id: customPartners.id,
+        name: customPartners.name,
+        avatarKey: customPartners.avatarKey,
+        generation: customPartners.generation,
+        stagnantGenerations: customPartners.stagnantGenerations,
+        updatedAt: customPartners.updatedAt,
+      })
+      .from(customPartners)
+      .where(eq(customPartners.userId, targetUserId))
+      .orderBy(desc(customPartners.updatedAt)),
+    db
+      .select()
+      .from(playerGrants)
+      .where(eq(playerGrants.userId, targetUserId))
+      .orderBy(desc(playerGrants.createdAt))
+      .limit(50),
+    db
+      .select()
+      .from(playerInboxMessages)
+      .where(eq(playerInboxMessages.userId, targetUserId))
+      .orderBy(desc(playerInboxMessages.createdAt))
+      .limit(50),
+    db
+      .select({
+        id: adminAuditLogs.id,
+        actorUserId: adminAuditLogs.actorUserId,
+        actorName: users.name,
+        actorUsername: users.username,
+        action: adminAuditLogs.action,
+        details: adminAuditLogs.details,
+        createdAt: adminAuditLogs.createdAt,
+      })
+      .from(adminAuditLogs)
+      .leftJoin(users, eq(adminAuditLogs.actorUserId, users.id))
+      .where(eq(adminAuditLogs.targetUserId, targetUserId))
+      .orderBy(desc(adminAuditLogs.id))
+      .limit(20),
+  ]);
+
+  const progressRow = progressRows[0];
+  const progressState = parseSafeJson<Record<string, unknown> | null>(progressRow?.data, null);
+  const totalXp = Number(progressRow?.totalXp ?? 0);
+  const level = levelFromXp(totalXp).level;
+
+  const campaignRow = campaignRows[0];
+  const campaignData = parseSafeJson<{ stages?: Record<string, { stars?: number }> } | null>(
+    campaignRow?.data,
+    null,
+  );
+  const completedStages = campaignData?.stages
+    ? Object.values(campaignData.stages).filter((st) => Number(st?.stars ?? 0) > 0).length
+    : 0;
+  const puzzleRow = puzzleRows[0];
+  const puzzleData = parseSafeJson<{ solvedIds?: string[] } | null>(puzzleRow?.data, null);
+
+  const roundRow = roundRows[0];
+  const roundRecords = parseSafeJson<
+    Array<{ bidderTeam?: number; madeContract?: boolean; scoreChange0?: number; scoreChange1?: number; timestamp?: number }>
+  >(roundRow?.data, []);
+  const safeRounds = Array.isArray(roundRecords) ? roundRecords : [];
+  let team0Contracts = 0;
+  let team0Made = 0;
+  let team0PositiveRounds = 0;
+  for (const r of safeRounds) {
+    if (r?.bidderTeam === 0) {
+      team0Contracts++;
+      if (r.madeContract) team0Made++;
+    }
+    if ((r?.scoreChange0 ?? 0) > (r?.scoreChange1 ?? 0)) {
+      team0PositiveRounds++;
+    }
+  }
+
+  const evolvedRow = evolvedRows[0];
+  const evolvedMap = parseSafeJson<Record<string, { generation?: number; lastFitness?: number; updatedAt?: number }>>(
+    evolvedRow?.data,
+    {},
+  );
+  const evolvedSummary = Object.entries(evolvedMap && typeof evolvedMap === "object" ? evolvedMap : {}).map(
+    ([personaId, entry]) => ({
+      personaId,
+      generation: Number(entry?.generation ?? 0),
+      lastFitness: Number(entry?.lastFitness ?? 0),
+      updatedAt: Number(entry?.updatedAt ?? 0),
+    }),
+  );
+
+  const profileRow = profileRows[0] ?? null;
+
+  return {
+    user: {
+      ...user,
+      isProtectedOwner: isConfiguredOwnerOrAdmin(user, ENV),
+    },
+    profile: profileRow
+      ? {
+          name: profileRow.name,
+          avatarKey: profileRow.avatarKey,
+          titleKey: profileRow.titleKey ?? null,
+          updatedAt: profileRow.updatedAt,
+        }
+      : null,
+    progression: {
+      totalXp,
+      level,
+      streak:
+        progressState && typeof progressState.streak === "number"
+          ? progressState.streak
+          : 0,
+      bestStreak:
+        progressState && typeof progressState.bestStreak === "number"
+          ? progressState.bestStreak
+          : 0,
+      adminRevision:
+        progressState && typeof progressState.adminRevision === "number"
+          ? progressState.adminRevision
+          : 0,
+      updatedAt: progressRow?.updatedAt ?? null,
+    },
+    campaign: {
+      totalStars: Number(campaignRow?.totalStars ?? 0),
+      completedStages,
+      updatedAt: campaignRow?.updatedAt ?? null,
+    },
+    puzzles: {
+      solvedCount: Number(puzzleRow?.solvedCount ?? (Array.isArray(puzzleData?.solvedIds) ? puzzleData.solvedIds.length : 0)),
+      updatedAt: puzzleRow?.updatedAt ?? null,
+    },
+    roundStats: {
+      totalRounds: Number(roundRow?.totalRounds ?? safeRounds.length),
+      team0Contracts,
+      team0Made,
+      team0PositiveRounds,
+      recentRounds: safeRounds.slice(-5).reverse(),
+      updatedAt: roundRow?.updatedAt ?? null,
+    },
+    evolvedPersonas: evolvedSummary,
+    customPartners: partnerRows,
+    grants: grantRows,
+    inbox: inboxRows,
+    auditLogs: auditRows,
+  };
+}
+
+export async function updateAdminUserProfile(
+  actorUserId: number,
+  input: {
+    userId: number;
+    name?: string;
+    email?: string | null;
+    phone?: string | null;
+    phoneCountryCode?: string | null;
+  },
+) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  try {
+    return await db.transaction(async (tx) => {
+      await lockAdminConfigRow(tx);
+      const rows = await tx.select().from(users).where(eq(users.id, input.userId)).limit(1).for("update");
+      const target = rows[0];
+      if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+
+      const patch: Partial<typeof users.$inferInsert> = {};
+      const changed: Record<string, { from: unknown; to: unknown }> = {};
+
+      if (input.name !== undefined) {
+        const cleanName = input.name.trim().slice(0, 30);
+        if (!cleanName) throw new AdminActionError("INVALID_INPUT", "الاسم المعروض لا يمكن أن يكون فارغًا.");
+        patch.name = cleanName;
+        changed.name = { from: target.name ?? null, to: cleanName };
+      }
+
+      if (input.email !== undefined) {
+        const cleanEmail = input.email ? input.email.trim().toLowerCase().slice(0, 254) : null;
+        if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+          throw new AdminActionError("INVALID_INPUT", "صيغة البريد الإلكتروني غير صحيحة.");
+        }
+        if (isConfiguredOwnerOrAdmin(target, ENV) && actorUserId !== target.id && cleanEmail !== target.email) {
+          throw new AdminActionError("PROTECTED_OWNER", "لا يمكن تعديل بريد مالك التطبيق من حساب آخر.");
+        }
+        patch.email = cleanEmail;
+        changed.email = { from: target.email ?? null, to: cleanEmail };
+      }
+
+      if (input.phone !== undefined) {
+        const cleanPhone = input.phone ? input.phone.trim().slice(0, 32) : null;
+        if (cleanPhone && !/^\+?\d{7,18}$/.test(cleanPhone.replace(/[\s-]/g, ""))) {
+          throw new AdminActionError("INVALID_INPUT", "صيغة رقم الهاتف غير صحيحة.");
+        }
+        patch.phone = cleanPhone ? cleanPhone.replace(/[\s-]/g, "") : null;
+        changed.phone = { from: target.phone ?? null, to: patch.phone };
+      }
+
+      if (input.phoneCountryCode !== undefined) {
+        patch.phoneCountryCode = input.phoneCountryCode ? input.phoneCountryCode.trim().toUpperCase().slice(0, 8) : null;
+      }
+
+      if (Object.keys(patch).length > 0) {
+        await tx.update(users).set(patch).where(eq(users.id, input.userId));
+        if (typeof patch.name === "string") {
+          const existingProfile = await tx
+            .select({ userId: playerProfiles.userId })
+            .from(playerProfiles)
+            .where(eq(playerProfiles.userId, input.userId))
+            .limit(1);
+          if (existingProfile[0]) {
+            await tx
+              .update(playerProfiles)
+              .set({ name: patch.name })
+              .where(eq(playerProfiles.userId, input.userId));
+          }
+        }
+        await writeAudit(tx, actorUserId, input.userId, "user.profile_updated", {
+          username: target.username ?? null,
+          changed,
+        });
+      }
+
+      return { ok: true, id: input.userId } as const;
+    });
+  } catch (error) {
+    if (error instanceof AdminActionError) throw error;
+    if (isMysqlDuplicateError(error)) {
+      throw new AdminActionError("CONFLICT", "البريد الإلكتروني أو رقم الهاتف مستخدم بالفعل لحساب آخر.");
+    }
+    throw error;
+  }
+}
+
+export async function updateAdminUserNotes(
+  actorUserId: number,
+  targetUserId: number,
+  notes: string,
+) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const cleanNotes = notes.trim().slice(0, 4000) || null;
+
+  return db.transaction(async (tx) => {
+    const rows = await tx.select({ id: users.id, username: users.username }).from(users).where(eq(users.id, targetUserId)).limit(1);
+    const target = rows[0];
+    if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+    await tx.update(users).set({ adminNotes: cleanNotes }).where(eq(users.id, targetUserId));
+    await writeAudit(tx, actorUserId, targetUserId, "user.notes_updated", {
+      username: target.username ?? null,
+      length: cleanNotes?.length ?? 0,
+    });
+    return { ok: true, id: targetUserId, adminNotes: cleanNotes } as const;
+  });
+}
+
+export async function setAdminUserChatMuted(
+  actorUserId: number,
+  targetUserId: number,
+  muted: boolean,
+  options?: { durationHours?: number | null; reason?: string; actorRole?: AdminUserRole },
+) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  const durationHours = options?.durationHours;
+  if (
+    muted &&
+    durationHours !== undefined &&
+    durationHours !== null &&
+    (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 8760)
+  ) {
+    throw new AdminActionError("INVALID_INPUT", "مدة كتم الدردشة يجب أن تكون بين ساعة واحدة و8760 ساعة.");
+  }
+
+  return db.transaction(async (tx) => {
+    await lockAdminConfigRow(tx);
+    const rows = await tx.select().from(users).where(eq(users.id, targetUserId)).limit(1).for("update");
+    const target = rows[0];
+    if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+    if (muted && actorUserId === targetUserId) {
+      throw new AdminActionError("SELF_CHANGE", "لا يمكنك كتم الدردشة لحسابك الحالي.");
+    }
+    if (options?.actorRole === "moderator" && (target.role === "admin" || target.role === "moderator")) {
+      throw new AdminActionError("FORBIDDEN", "لا يملك المراقب صلاحية كتم دردشة المشرفين أو المراقبين.");
+    }
+    if (muted && isConfiguredOwnerOrAdmin(target, ENV)) {
+      throw new AdminActionError("PROTECTED_OWNER", "لا يمكن كتم دردشة مالك التطبيق.");
+    }
+    const chatMutedUntil = muted
+      ? typeof durationHours === "number"
+        ? new Date(Date.now() + durationHours * 3600_000)
+        : new Date(MYSQL_TIMESTAMP_MAX_MS)
+      : null;
+    const chatMuteReason = muted ? (options?.reason?.trim().slice(0, 300) || null) : null;
+    await tx
+      .update(users)
+      .set({ chatMutedUntil, chatMuteReason })
+      .where(eq(users.id, targetUserId));
+    await writeAudit(tx, actorUserId, targetUserId, muted ? "user.chat_muted" : "user.chat_unmuted", {
+      username: target.username ?? null,
+      durationHours: muted ? (durationHours ?? null) : null,
+      chatMutedUntil: chatMutedUntil ? chatMutedUntil.toISOString() : null,
+      reason: chatMuteReason,
+    });
+    return { id: target.id, chatMutedUntil, chatMuteReason };
+  });
+}
+
+export async function revokeAdminUserSessions(
+  actorUserId: number,
+  targetUserId: number,
+  reason: string,
+  actorRole?: AdminUserRole,
+) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const cleanReason = reason.trim().slice(0, 300) || "إبطال إداري للجلسات";
+
+  return db.transaction(async (tx) => {
+    await lockAdminConfigRow(tx);
+    const rows = await tx.select().from(users).where(eq(users.id, targetUserId)).limit(1).for("update");
+    const target = rows[0];
+    if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+    if (actorRole === "moderator" && (target.role === "admin" || target.role === "moderator")) {
+      throw new AdminActionError("FORBIDDEN", "لا يملك المراقب صلاحية إنهاء جلسات المشرفين أو المراقبين.");
+    }
+    const nextTokenVersion = Number(target.tokenVersion ?? 1) + 1;
+    await tx
+      .update(users)
+      .set({ tokenVersion: nextTokenVersion })
+      .where(eq(users.id, targetUserId));
+    await writeAudit(tx, actorUserId, targetUserId, "user.sessions_revoked", {
+      username: target.username ?? null,
+      tokenVersion: nextTokenVersion,
+      reason: cleanReason,
+    });
+    return { ok: true, id: targetUserId, tokenVersion: nextTokenVersion } as const;
+  });
+}
+
+export async function listUserGrants(targetUserId: number) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  return db
+    .select()
+    .from(playerGrants)
+    .where(eq(playerGrants.userId, targetUserId))
+    .orderBy(desc(playerGrants.createdAt))
+    .limit(100);
+}
+
+export async function getActivePlayerRewardIds(userId: number, dbOverride?: DbClient): Promise<string[]> {
+  const db = dbOverride ?? (await getDb());
+  if (!db) return [];
+  const now = new Date();
+  try {
+    const rows = await db
+      .select({ rewardId: playerGrants.rewardId })
+      .from(playerGrants)
+      .where(
+        and(
+          eq(playerGrants.userId, userId),
+          isNull(playerGrants.revokedAt),
+          or(isNull(playerGrants.expiresAt), gt(playerGrants.expiresAt, now)),
+        ),
+      );
+    return Array.from(new Set(rows.map((r) => r.rewardId)));
+  } catch {
+    return [];
+  }
+}
+
+export async function grantPlayerReward(
+  actorUserId: number,
+  input: {
+    userId: number;
+    rewardId: GrantableRewardId;
+    reason?: string;
+    expiresAt?: string | null;
+  },
+) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  if (!(GRANTABLE_REWARD_IDS as readonly string[]).includes(input.rewardId)) {
+    throw new AdminActionError("INVALID_INPUT", "معرّف المكافأة غير صالح.");
+  }
+  const expiresAt = parseOptionalExpiryDate(input.expiresAt);
+  const reason = input.reason?.trim().slice(0, 240) || null;
+  const grantId = crypto.randomUUID();
+
+  return db.transaction(async (tx) => {
+    const userRows = await tx.select({ id: users.id, username: users.username }).from(users).where(eq(users.id, input.userId)).limit(1);
+    const target = userRows[0];
+    if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+
+    await tx.insert(playerGrants).values({
+      id: grantId,
+      userId: input.userId,
+      rewardId: input.rewardId,
+      reason,
+      grantedBy: actorUserId,
+      expiresAt,
+      revokedAt: null,
+    });
+    await writeAudit(tx, actorUserId, input.userId, "user.reward_granted", {
+      username: target.username ?? null,
+      grantId,
+      rewardId: input.rewardId,
+      expiresAt: expiresAt ? expiresAt.toISOString() : null,
+      reason,
+    });
+    return {
+      id: grantId,
+      userId: input.userId,
+      rewardId: input.rewardId,
+      reason,
+      expiresAt,
+    };
+  });
+}
+
+export async function revokePlayerGrant(
+  actorUserId: number,
+  grantId: string,
+  reason?: string,
+) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const cleanReason = reason?.trim().slice(0, 240) || null;
+
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(playerGrants).where(eq(playerGrants.id, grantId)).limit(1).for("update");
+    const grant = rows[0];
+    if (!grant) throw new AdminActionError("NOT_FOUND", "المنحة غير موجودة.");
+    if (grant.revokedAt) return { ok: true, id: grantId, alreadyRevoked: true } as const;
+    const now = new Date();
+    await tx.update(playerGrants).set({ revokedAt: now }).where(eq(playerGrants.id, grantId));
+    await writeAudit(tx, actorUserId, grant.userId, "user.reward_revoked", {
+      grantId,
+      rewardId: grant.rewardId,
+      reason: cleanReason,
+    });
+    return { ok: true, id: grantId, alreadyRevoked: false } as const;
+  });
+}
+
+export async function listPlayerInboxAdmin(targetUserId: number) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  return db
+    .select()
+    .from(playerInboxMessages)
+    .where(eq(playerInboxMessages.userId, targetUserId))
+    .orderBy(desc(playerInboxMessages.createdAt))
+    .limit(100);
+}
+
+export async function sendPlayerInboxMessage(
+  actorUserId: number,
+  actorRole: AdminUserRole,
+  input: {
+    userId: number;
+    kind: "notice" | "warning" | "gift";
+    title: string;
+    body: string;
+    giftXp?: number;
+    giftRewardId?: GrantableRewardId | null;
+    expiresAt?: string | null;
+  },
+) {
+  const title = input.title.trim().slice(0, 100);
+  const body = input.body.trim().slice(0, 2000);
+  if (!title || !body) {
+    throw new AdminActionError("INVALID_INPUT", "العنوان ونص الرسالة مطلوبان.");
+  }
+  const giftXp = Math.min(100_000, Math.max(0, Math.floor(input.giftXp ?? 0)));
+  const giftRewardId = input.giftRewardId ?? null;
+  if (giftRewardId && !(GRANTABLE_REWARD_IDS as readonly string[]).includes(giftRewardId)) {
+    throw new AdminActionError("INVALID_INPUT", "معرّف هدية المكافأة غير صالح.");
+  }
+  if (actorRole !== "admin" && (input.kind === "gift" || giftXp > 0 || !!giftRewardId)) {
+    throw new AdminActionError(
+      "FORBIDDEN",
+      "المراقب لا يملك صلاحية إرسال هدايا أو منح XP؛ يمكنه إرسال التنبيهات والتحذيرات فقط.",
+    );
+  }
+  if (input.kind === "gift" && giftXp === 0 && !giftRewardId) {
+    throw new AdminActionError("INVALID_INPUT", "الهدية يجب أن تحتوي على XP أو مكافأة واحدة على الأقل.");
+  }
+  const expiresAt = parseOptionalExpiryDate(input.expiresAt);
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const messageId = crypto.randomUUID();
+
+  return db.transaction(async (tx) => {
+    const userRows = await tx.select({ id: users.id, username: users.username }).from(users).where(eq(users.id, input.userId)).limit(1);
+    const target = userRows[0];
+    if (!target) throw new AdminActionError("NOT_FOUND", "الحساب غير موجود.");
+
+    await tx.insert(playerInboxMessages).values({
+      id: messageId,
+      userId: input.userId,
+      kind: input.kind,
+      title,
+      body,
+      giftXp: input.kind === "gift" ? giftXp : 0,
+      giftRewardId: input.kind === "gift" ? giftRewardId : null,
+      sentBy: actorUserId,
+      readAt: null,
+      claimedAt: null,
+      expiresAt,
+    });
+    await writeAudit(tx, actorUserId, input.userId, "user.inbox_sent", {
+      username: target.username ?? null,
+      messageId,
+      kind: input.kind,
+      title,
+      giftXp: input.kind === "gift" ? giftXp : 0,
+      giftRewardId: input.kind === "gift" ? giftRewardId : null,
+    });
+    return { id: messageId, userId: input.userId, kind: input.kind, title };
+  });
+}
+
+export async function listPlayerOwnInbox(userId: number, dbOverride?: DbClient) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) return [];
+  try {
+    return await db
+      .select({
+        id: playerInboxMessages.id,
+        kind: playerInboxMessages.kind,
+        title: playerInboxMessages.title,
+        body: playerInboxMessages.body,
+        giftXp: playerInboxMessages.giftXp,
+        giftRewardId: playerInboxMessages.giftRewardId,
+        readAt: playerInboxMessages.readAt,
+        claimedAt: playerInboxMessages.claimedAt,
+        expiresAt: playerInboxMessages.expiresAt,
+        createdAt: playerInboxMessages.createdAt,
+      })
+      .from(playerInboxMessages)
+      .where(eq(playerInboxMessages.userId, userId))
+      .orderBy(desc(playerInboxMessages.createdAt))
+      .limit(50);
+  } catch {
+    return [];
+  }
+}
+
+export async function markPlayerInboxRead(userId: number, messageId: string, dbOverride?: DbClient) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const rows = await db
+    .select({ id: playerInboxMessages.id, readAt: playerInboxMessages.readAt })
+    .from(playerInboxMessages)
+    .where(and(eq(playerInboxMessages.id, messageId), eq(playerInboxMessages.userId, userId)))
+    .limit(1);
+  const msg = rows[0];
+  if (!msg) throw new AdminActionError("NOT_FOUND", "الرسالة غير موجودة.");
+  if (!msg.readAt) {
+    await db
+      .update(playerInboxMessages)
+      .set({ readAt: new Date() })
+      .where(and(eq(playerInboxMessages.id, messageId), eq(playerInboxMessages.userId, userId)));
+  }
+  return { ok: true, id: messageId } as const;
+}
+
+export async function claimPlayerInboxGift(
+  userId: number,
+  messageId: string,
+  dbOverride?: DbClient,
+) {
+  const db = dbOverride ?? (await getDb());
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select()
+      .from(playerInboxMessages)
+      .where(and(eq(playerInboxMessages.id, messageId), eq(playerInboxMessages.userId, userId)))
+      .limit(1)
+      .for("update");
+    const msg = rows[0];
+    if (!msg) throw new AdminActionError("NOT_FOUND", "الرسالة غير موجودة.");
+    if (msg.kind !== "gift") {
+      throw new AdminActionError("INVALID_INPUT", "هذه الرسالة ليست هدية قابلة للاستلام.");
+    }
+    if (msg.claimedAt) {
+      throw new AdminActionError("CONFLICT", "تم استلام هذه الهدية مسبقًا.");
+    }
+    const now = new Date();
+    if (msg.expiresAt && new Date(msg.expiresAt).getTime() <= now.getTime()) {
+      throw new AdminActionError("CONFLICT", "انتهت صلاحية هذه الهدية.");
+    }
+
+    await tx
+      .update(playerInboxMessages)
+      .set({
+        claimedAt: now,
+        readAt: msg.readAt ?? now,
+      })
+      .where(eq(playerInboxMessages.id, messageId));
+
+    let nextTotalXp: number | null = null;
+    if ((msg.giftXp ?? 0) > 0) {
+      const progressRows = await tx
+        .select()
+        .from(playerProgress)
+        .where(eq(playerProgress.userId, userId))
+        .limit(1)
+        .for("update");
+      let current: ProgressionState = createInitialProgression();
+      const existing = progressRows[0];
+      if (existing && typeof existing.data === "string") {
+        try {
+          const parsed = ProgressionStateSchema.safeParse(JSON.parse(existing.data));
+          if (parsed.success) current = parsed.data;
+        } catch {
+          // تجاهل صف تالف
+        }
+      }
+      const adjusted = adjustProgressionState(current, "grant_xp", msg.giftXp);
+      nextTotalXp = adjusted.afterXp;
+      await tx
+        .insert(playerProgress)
+        .values({ userId, data: JSON.stringify(adjusted.state), totalXp: adjusted.afterXp })
+        .onDuplicateKeyUpdate({ set: { data: JSON.stringify(adjusted.state), totalXp: adjusted.afterXp } });
+    }
+
+    let grantId: string | null = null;
+    if (msg.giftRewardId) {
+      grantId = crypto.randomUUID();
+      await tx.insert(playerGrants).values({
+        id: grantId,
+        userId,
+        rewardId: msg.giftRewardId,
+        reason: `هدية من الإدارة: ${msg.title}`.slice(0, 240),
+        grantedBy: msg.sentBy,
+        expiresAt: null,
+        revokedAt: null,
+      });
+    }
+
+    await writeAudit(tx, userId, userId, "user.gift_claimed", {
+      messageId,
+      giftXp: msg.giftXp ?? 0,
+      giftRewardId: msg.giftRewardId ?? null,
+      grantId,
+    });
+
+    return {
+      ok: true,
+      messageId,
+      claimedXp: msg.giftXp ?? 0,
+      claimedRewardId: msg.giftRewardId ?? null,
+      grantId,
+      totalXp: nextTotalXp,
+    } as const;
+  });
+}
+
+export type BulkUserActionType =
+  | "suspend"
+  | "unsuspend"
+  | "mute_chat"
+  | "unmute_chat"
+  | "hide_leaderboard"
+  | "show_leaderboard"
+  | "revoke_sessions"
+  | "send_notice";
+
+export async function runBulkUserAction(
+  actorUserId: number,
+  actorRole: AdminUserRole,
+  input: {
+    userIds: number[];
+    action: BulkUserActionType;
+    reason?: string;
+    durationHours?: number | null;
+    title?: string;
+    body?: string;
+  },
+) {
+  const uniqueIds = Array.from(new Set(input.userIds)).slice(0, 50);
+  const results: Array<{ userId: number; ok: boolean; error?: string }> = [];
+
+  for (const userId of uniqueIds) {
+    try {
+      switch (input.action) {
+        case "suspend":
+          await setAdminUserSuspended(actorUserId, userId, true, input.reason, {
+            durationHours: input.durationHours ?? null,
+            actorRole,
+          });
+          break;
+        case "unsuspend":
+          await setAdminUserSuspended(actorUserId, userId, false, undefined, { actorRole });
+          break;
+        case "mute_chat":
+          await setAdminUserChatMuted(actorUserId, userId, true, {
+            durationHours: input.durationHours ?? null,
+            reason: input.reason,
+            actorRole,
+          });
+          break;
+        case "unmute_chat":
+          await setAdminUserChatMuted(actorUserId, userId, false, { actorRole });
+          break;
+        case "hide_leaderboard":
+          await setUserLeaderboardHidden(actorUserId, userId, true);
+          break;
+        case "show_leaderboard":
+          await setUserLeaderboardHidden(actorUserId, userId, false);
+          break;
+        case "revoke_sessions":
+          await revokeAdminUserSessions(actorUserId, userId, input.reason ?? "إبطال جماعي للجلسات", actorRole);
+          break;
+        case "send_notice":
+          await sendPlayerInboxMessage(actorUserId, actorRole, {
+            userId,
+            kind: "notice",
+            title: input.title ?? "تنبيه إداري",
+            body: input.body ?? input.reason ?? "",
+          });
+          break;
+      }
+      results.push({ userId, ok: true });
+    } catch (error) {
+      results.push({
+        userId,
+        ok: false,
+        error: error instanceof Error ? error.message : "فشل تنفيذ الإجراء.",
+      });
+    }
+  }
+
+  return {
+    results,
+    succeeded: results.filter((r) => r.ok).length,
+    failed: results.filter((r) => !r.ok).length,
+  };
+}
+
+export async function exportAdminUsersCsv(input: {
+  search?: string;
+  status?: "all" | AdminUserStatus;
+  role?: "all" | AdminUserRole;
+}) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  const search = input.search?.trim().slice(0, 120);
+  const clauses = [];
+  if (search) {
+    const escaped = search.replace(/[\\%_]/g, "\\$&");
+    const pattern = `%${escaped}%`;
+    const searchClause = or(
+      like(users.username, pattern),
+      like(users.name, pattern),
+      like(users.email, pattern),
+      like(users.phone, pattern),
+    );
+    if (searchClause) clauses.push(searchClause);
+  }
+  if (input.status && input.status !== "all") clauses.push(eq(users.status, input.status));
+  if (input.role && input.role !== "all") clauses.push(eq(users.role, input.role));
+  const where = clauses.length ? and(...clauses) : undefined;
+
+  const rows = await db
+    .select({
+      id: users.id,
+      username: users.username,
+      name: users.name,
+      profileName: playerProfiles.name,
+      email: users.email,
+      phone: users.phone,
+      role: users.role,
+      status: users.status,
+      suspendedUntil: users.suspendedUntil,
+      chatMutedUntil: users.chatMutedUntil,
+      leaderboardHidden: users.leaderboardHidden,
+      createdAt: users.createdAt,
+      lastSignedIn: users.lastSignedIn,
+      totalXp: sql<number>`coalesce(${playerProgress.totalXp}, 0)`,
+      totalStars: sql<number>`coalesce(${playerCampaign.totalStars}, 0)`,
+      solvedPuzzles: sql<number>`coalesce(${playerPuzzles.solvedCount}, 0)`,
+      totalRounds: sql<number>`coalesce(${playerRoundStats.totalRounds}, 0)`,
+    })
+    .from(users)
+    .leftJoin(playerProfiles, eq(playerProfiles.userId, users.id))
+    .leftJoin(playerProgress, eq(playerProgress.userId, users.id))
+    .leftJoin(playerCampaign, eq(playerCampaign.userId, users.id))
+    .leftJoin(playerPuzzles, eq(playerPuzzles.userId, users.id))
+    .leftJoin(playerRoundStats, eq(playerRoundStats.userId, users.id))
+    .where(where)
+    .orderBy(desc(users.id))
+    .limit(2000);
+
+  const header = [
+    "id",
+    "username",
+    "name",
+    "email",
+    "phone",
+    "role",
+    "status",
+    "suspendedUntil",
+    "chatMutedUntil",
+    "leaderboardHidden",
+    "totalXp",
+    "level",
+    "totalStars",
+    "solvedPuzzles",
+    "totalRounds",
+    "createdAt",
+    "lastSignedIn",
+  ].map(escapeCsvCell).join(",");
+
+  const lines = rows.map((row) =>
+    [
+      row.id,
+      row.username ?? "",
+      row.profileName || row.name || "",
+      row.email ?? "",
+      row.phone ?? "",
+      row.role,
+      row.status,
+      row.suspendedUntil ?? "",
+      row.chatMutedUntil ?? "",
+      Number(row.leaderboardHidden ?? 0),
+      Number(row.totalXp ?? 0),
+      levelFromXp(Number(row.totalXp ?? 0)).level,
+      Number(row.totalStars ?? 0),
+      Number(row.solvedPuzzles ?? 0),
+      Number(row.totalRounds ?? 0),
+      row.createdAt,
+      row.lastSignedIn,
+    ]
+      .map(escapeCsvCell)
+      .join(","),
+  );
+
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  return {
+    filename: `tarneeb-players-${dateStamp}.csv`,
+    csv: `\uFEFF${[header, ...lines].join("\r\n")}`,
+    rowCount: rows.length,
+  };
+}
+
+export async function getAdminAnalytics() {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  const nowMs = Date.now();
+  const now = new Date(nowMs);
+  const oneDayAgo = new Date(nowMs - 24 * 3600_000);
+  const sevenDaysAgo = new Date(nowMs - 7 * 24 * 3600_000);
+  const thirtyDaysAgo = new Date(nowMs - 30 * 24 * 3600_000);
+  const fourteenDaysAgo = new Date(nowMs - 14 * 24 * 3600_000);
+
+  const [
+    dauRows,
+    wauRows,
+    mauRows,
+    roleRows,
+    mutedRows,
+    recentUsers,
+    progressXpRows,
+    activeGrantsRows,
+    inboxStatsRows,
+  ] = await Promise.all([
+    db.select({ total: count() }).from(users).where(gte(users.lastSignedIn, oneDayAgo)),
+    db.select({ total: count() }).from(users).where(gte(users.lastSignedIn, sevenDaysAgo)),
+    db.select({ total: count() }).from(users).where(gte(users.lastSignedIn, thirtyDaysAgo)),
+    db.select({ role: users.role, total: count() }).from(users).groupBy(users.role),
+    db.select({ total: count() }).from(users).where(gt(users.chatMutedUntil, now)),
+    db.select({ createdAt: users.createdAt }).from(users).where(gte(users.createdAt, fourteenDaysAgo)),
+    db.select({ totalXp: playerProgress.totalXp }).from(playerProgress),
+    db
+      .select({ total: count() })
+      .from(playerGrants)
+      .where(and(isNull(playerGrants.revokedAt), or(isNull(playerGrants.expiresAt), gt(playerGrants.expiresAt, now)))),
+    db
+      .select({
+        kind: playerInboxMessages.kind,
+        claimed: sql<number>`sum(case when ${playerInboxMessages.claimedAt} is not null then 1 else 0 end)`,
+        pending: sql<number>`sum(case when ${playerInboxMessages.kind} = 'gift' and ${playerInboxMessages.claimedAt} is null then 1 else 0 end)`,
+        total: count(),
+      })
+      .from(playerInboxMessages)
+      .groupBy(playerInboxMessages.kind),
+  ]);
+
+  const signupMap = new Map<string, number>();
+  for (let i = 13; i >= 0; i--) {
+    const day = new Date(nowMs - i * 24 * 3600_000).toISOString().slice(0, 10);
+    signupMap.set(day, 0);
+  }
+  for (const row of recentUsers) {
+    if (!row.createdAt) continue;
+    const key = new Date(row.createdAt).toISOString().slice(0, 10);
+    if (signupMap.has(key)) signupMap.set(key, (signupMap.get(key) ?? 0) + 1);
+  }
+  const signupsLast14Days = Array.from(signupMap.entries()).map(([date, total]) => ({ date, count: total }));
+
+  const bucketCounts = new Map<string, number>([
+    ["1-5", 0],
+    ["6-10", 0],
+    ["11-20", 0],
+    ["21-35", 0],
+    ["36+", 0],
+  ]);
+  for (const row of progressXpRows) {
+    const lvl = levelFromXp(Number(row.totalXp ?? 0)).level;
+    const bucket =
+      lvl <= 5 ? "1-5" : lvl <= 10 ? "6-10" : lvl <= 20 ? "11-20" : lvl <= 35 ? "21-35" : "36+";
+    bucketCounts.set(bucket, (bucketCounts.get(bucket) ?? 0) + 1);
+  }
+  const levelBuckets = Array.from(bucketCounts.entries()).map(([range, total]) => ({ range, count: total }));
+
+  const roleBreakdown = { user: 0, moderator: 0, admin: 0 };
+  for (const row of roleRows) {
+    if (row.role === "admin" || row.role === "moderator" || row.role === "user") {
+      roleBreakdown[row.role] = Number(row.total ?? 0);
+    }
+  }
+
+  let totalMessagesSent = 0;
+  let claimedGiftsCount = 0;
+  let pendingGiftsCount = 0;
+  for (const row of inboxStatsRows) {
+    totalMessagesSent += Number(row.total ?? 0);
+    claimedGiftsCount += Number(row.claimed ?? 0);
+    pendingGiftsCount += Number(row.pending ?? 0);
+  }
+
+  return {
+    dau: Number(dauRows[0]?.total ?? 0),
+    wau: Number(wauRows[0]?.total ?? 0),
+    mau: Number(mauRows[0]?.total ?? 0),
+    mutedUsersCount: Number(mutedRows[0]?.total ?? 0),
+    roleBreakdown,
+    signupsLast14Days,
+    levelBuckets,
+    activeGrantsCount: Number(activeGrantsRows[0]?.total ?? 0),
+    totalMessagesSent,
+    claimedGiftsCount,
+    pendingGiftsCount,
+  };
+}
+
+export async function getAdminDiagnosticsSummary() {
+  const mem = process.memoryUsage();
+  let dbOk = false;
+  let dbLatencyMs: number | null = null;
+  let mediaAssetCount = 0;
+  let mediaTotalBytes = 0;
+  let configVersion = 1;
+
+  const db = await getDb();
+  if (db) {
+    const t0 = Date.now();
+    try {
+      await db.execute(sql`SELECT 1`);
+      dbLatencyMs = Date.now() - t0;
+      dbOk = true;
+      const [mediaRows, cfgRows] = await Promise.all([
+        db
+          .select({
+            total: count(),
+            bytes: sql<number>`coalesce(sum(${adminMediaAssets.sizeBytes}), 0)`,
+          })
+          .from(adminMediaAssets),
+        db
+          .select({ version: adminGameConfig.configVersion })
+          .from(adminGameConfig)
+          .where(eq(adminGameConfig.id, 1))
+          .limit(1),
+      ]);
+      mediaAssetCount = Number(mediaRows[0]?.total ?? 0);
+      mediaTotalBytes = Number(mediaRows[0]?.bytes ?? 0);
+      configVersion = Number(cfgRows[0]?.version ?? 1);
+    } catch {
+      dbOk = false;
+    }
+  }
+
+  const rooms = listActiveRooms();
+
+  return {
+    uptimeSeconds: Math.floor(process.uptime()),
+    nodeVersion: process.version,
+    memoryRssMb: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
+    memoryHeapUsedMb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
+    memoryHeapTotalMb: Math.round((mem.heapTotal / (1024 * 1024)) * 10) / 10,
+    dbOk,
+    dbLatencyMs,
+    activeRooms: rooms.totals,
+    mediaAssetCount,
+    mediaTotalBytes,
+    configVersion,
+  };
+}
+

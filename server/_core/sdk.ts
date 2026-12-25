@@ -22,6 +22,7 @@ export type SessionPayload = {
   openId: string;
   appId: string;
   name: string;
+  tv?: number;
 };
 
 const EXCHANGE_TOKEN_PATH = `/webdev.v1.WebDevAuthPublicService/ExchangeToken`;
@@ -155,13 +156,17 @@ export class SDKServer {
    */
   async createSessionToken(
     openId: string,
-    options: { expiresInMs?: number; name?: string } = {},
+    options: { expiresInMs?: number; name?: string; tokenVersion?: number } = {},
   ): Promise<string> {
     return this.signSession(
       {
         openId,
         appId: ENV.appId || "tarneeb-arabic",
         name: options.name?.trim() || openId,
+        tv:
+          typeof options.tokenVersion === "number" && Number.isInteger(options.tokenVersion) && options.tokenVersion >= 1
+            ? options.tokenVersion
+            : 1,
       },
       options,
     );
@@ -175,11 +180,16 @@ export class SDKServer {
     const expiresInMs = options.expiresInMs ?? ONE_YEAR_MS;
     const expirationSeconds = Math.floor((issuedAt + expiresInMs) / 1000);
     const secretKey = this.getSessionSecret();
+    const tv =
+      typeof payload.tv === "number" && Number.isInteger(payload.tv) && payload.tv >= 1
+        ? payload.tv
+        : 1;
 
     return new SignJWT({
       openId: payload.openId,
       appId: payload.appId,
       name: payload.name,
+      tv,
     })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
       .setExpirationTime(expirationSeconds)
@@ -188,7 +198,7 @@ export class SDKServer {
 
   async verifySession(
     cookieValue: string | undefined | null,
-  ): Promise<{ openId: string; appId: string; name: string } | null> {
+  ): Promise<{ openId: string; appId: string; name: string; tv: number } | null> {
     if (!cookieValue) {
       console.warn("[Auth] Missing session cookie");
       return null;
@@ -204,17 +214,22 @@ export class SDKServer {
       const { payload } = await jwtVerify(cookieValue, secretValidation.key, {
         algorithms: ["HS256"],
       });
-      const { openId, appId, name } = payload as Record<string, unknown>;
+      const { openId, appId, name, tv } = payload as Record<string, unknown>;
 
       if (!isNonEmptyString(openId) || !isNonEmptyString(appId) || !isNonEmptyString(name)) {
         console.warn("[Auth] Session payload missing required fields");
         return null;
       }
 
+      // Legacy JWTs issued before tokenVersion existed are treated as tv = 1.
+      const normalizedTv =
+        typeof tv === "number" && Number.isInteger(tv) && tv >= 1 ? tv : 1;
+
       return {
         openId,
         appId,
         name,
+        tv: normalizedTv,
       };
     } catch (error) {
       console.warn("[Auth] Session verification failed", String(error));
@@ -296,7 +311,27 @@ export class SDKServer {
     }
 
     if (user.status === "suspended") {
-      throw ForbiddenError("Account suspended");
+      const suspendedUntil = user.suspendedUntil ? new Date(user.suspendedUntil) : null;
+      if (suspendedUntil && !Number.isNaN(suspendedUntil.getTime()) && suspendedUntil.getTime() <= Date.now()) {
+        await db.clearExpiredUserSuspension(user.id);
+        user = {
+          ...user,
+          status: "active",
+          suspendedAt: null,
+          suspendedUntil: null,
+          suspensionReason: null,
+        };
+      } else {
+        throw ForbiddenError("Account suspended");
+      }
+    }
+
+    const userTokenVersion =
+      typeof user.tokenVersion === "number" && Number.isInteger(user.tokenVersion) && user.tokenVersion >= 1
+        ? user.tokenVersion
+        : 1;
+    if (session.tv !== userTokenVersion) {
+      throw ForbiddenError("Session revoked");
     }
 
     const shouldBeAdmin = isConfiguredOwnerOrAdmin(user) && user.role !== "admin";
@@ -328,8 +363,14 @@ function buildCronUser(userInfo: GetUserInfoWithJwtResponse): AuthenticatedUser 
     loginMethod: null,
     role: "user",
     status: "active",
+    tokenVersion: 1,
+    leaderboardHidden: 0,
     suspendedAt: null,
+    suspendedUntil: null,
     suspensionReason: null,
+    chatMutedUntil: null,
+    chatMuteReason: null,
+    adminNotes: null,
     createdAt: now,
     updatedAt: now,
     lastSignedIn: now,
