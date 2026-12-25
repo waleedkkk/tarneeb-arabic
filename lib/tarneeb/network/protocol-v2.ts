@@ -56,6 +56,11 @@ const RoomIntentMessageSchema = z.object({
 
 const RoomChatMessageSchema = RoomChatPayloadSchema;
 
+const RoomKickedMessageSchema = z.object({
+  type: z.literal("kicked"),
+  reason: z.string().trim().min(1).max(120),
+}).strict();
+
 const RoomGameStateMessageSchema = z.object({
   type: z.literal("game_state"),
   sequence: z.number().int().nonnegative(),
@@ -101,6 +106,7 @@ export const RoomMessageSchema = z.discriminatedUnion("type", [
   RoomStateMessageSchema,
   RoomIntentMessageSchema,
   RoomChatMessageSchema,
+  RoomKickedMessageSchema,
   RoomGameStateMessageSchema,
   RoomReadyMessageSchema,
   RoomPeerJoinedMessageSchema,

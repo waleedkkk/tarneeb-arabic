@@ -9,7 +9,7 @@ import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/con
 import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
-import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
+import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateRoundMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
 import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
@@ -185,6 +185,21 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const isChatMuted = chatMuted ?? localChatMuted;
   const isChatMutedRef = useRef(isChatMuted);
   isChatMutedRef.current = isChatMuted;
+  /**
+   * كتم لاعب محلي (في الغرف الشبكية): يخفي فقاعاته ورسائله عن الكاتم
+   * فقط — بلا أثر على بقية اللاعبين. يُصفَّر مع كل مباراة جديدة.
+   */
+  const [mutedSeats, setMutedSeats] = useState<ReadonlySet<number>>(new Set());
+  const mutedSeatsRef = useRef(mutedSeats);
+  mutedSeatsRef.current = mutedSeats;
+  const toggleMuteSeat = useCallback((seat: number) => {
+    setMutedSeats((prev) => {
+      const next = new Set(prev);
+      if (next.has(seat)) next.delete(seat);
+      else next.add(seat);
+      return next;
+    });
+  }, []);
   const dynamicBubblePlacementRef = useRef(dynamicBubblePlacement);
   dynamicBubblePlacementRef.current = dynamicBubblePlacement;
   const lastBubbleSpotBySeatRef = useRef<Record<number, number | null>>({ 0: null, 1: null, 2: null, 3: null });
@@ -235,6 +250,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     setLocalChatHistory([]);
     setLocalUnreadChatCount(0);
     setShowChatDrawer(false);
+    setMutedSeats(new Set());
   }, [state.matchId]);
   const [showTrickHistory, setShowTrickHistory] = useState(false);
   // دالة إغلاق ثابتة: توليد دالة جديدة كل رسم كان يُعيد تشغيل مؤقت الفقاعة
@@ -351,6 +367,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
   useEffect(() => {
     if (!remoteReaction || isChatMutedRef.current) return;
+    // كتم لاعب محلي: رسائله لا تُعرض ولا تُسجَّل في السجل إطلاقًا.
+    if (mutedSeatsRef.current.has(remoteReaction.speakerSeat)) return;
     // فلتر الإشراف قبل عرض أي رسالة واردة (الدفعة 3).
     const filtered = filterBlockedChatWords(remoteReaction.text, chatModeration.blockedWords);
     if (!filtered.allowed) return;
@@ -391,6 +409,27 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       // safe fallback
     }
   }, [state.lastTrick, isChatMuted, profileName, campaignStageId, emitBotBubble]);
+
+  // حوار نهاية الجولة/المباراة: مرة واحدة لكل جولة (مفتاح matchId-round)،
+  // وصامت خارج طور roundResult — القرار كله داخل evaluateRoundMoment.
+  const lastEvaluatedRoundKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    const current = stateRef.current;
+    if (isChatMuted || !current.players || current.players.length < 4) return;
+    if (current.phase !== "roundResult") return;
+    const roundKey = `${current.matchId}-${current.round}`;
+    if (roundKey === lastEvaluatedRoundKey.current) return;
+    lastEvaluatedRoundKey.current = roundKey;
+    try {
+      const decision = evaluateRoundMoment({ state: current, humanName: profileName ?? undefined, campaignStageId });
+      if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
+        emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
+      }
+    } catch {
+      // safe fallback
+    }
+  }, [state.phase, state.round, state.matchId, isChatMuted, profileName, campaignStageId, emitBotBubble]);
 
   // مفتاح آخر عقد عالٍ قيّمناه (تُركَّب GameTable بعد المزايدة والحكم، لذا نقرأ
   // الطلب الفائز عند افتتاح اللعب بدل الاعتماد على آخر إدخال يكون غالبًا تمريرًا).
@@ -510,6 +549,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       : null;
 
   const triggerHumanEmote = (text: string, emoji: string, options?: { bypassCooldown?: boolean }) => {
+    // الكتم يمنع الإرسال لا العرض فقط: لا فقاعة ولا شبكة ولا رد شريك —
+    // المستخدم المكتوم لا يرسل رسائل للآخرين دون أن يراها هو.
+    if (isChatMutedRef.current) return;
+    // في الغرف الشبكية، إيقاف الدردشة إداريًا يمنع الإرسال كاملًا حتى
+    // من الـchips الجاهزة (كانت تتجاوز البوابة سابقًا). في اللعب المحلي
+    // تبقى تفاعلات البوتات كما هي.
+    if (isNetworkMatch && !roomChatEnabled) return;
     if (!options?.bypassCooldown) {
       const now = Date.now();
       if (now < emoteCooldownUntilRef.current) return;
@@ -553,6 +599,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
   const handleSendFriendText = () => {
     if (!isNetworkMatch || !roomChatEnabled) return;
+    if (isChatMuted) {
+      setFriendChatNotice("المحادثة مكتومة حاليًا.");
+      return;
+    }
     // فلتر الإشراف قبل أي إرسال (الدفعة 3): رسالة مرفوضة تُبلَّغ لصاحبها
     // برسالة مهذبة ولا تغادر الجهاز.
     const filtered = filterBlockedChatWords(friendDraft, chatModeration.blockedWords);
@@ -737,6 +787,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             </View>
             {lockedPackHint ? (
               <Text style={styles.emoteLockedHint}>{lockedPackHint}</Text>
+            ) : isChatMuted ? (
+              <Text style={styles.emoteLockedHint}>المحادثة مكتومة حاليًا.</Text>
+            ) : isNetworkMatch && !roomChatEnabled ? (
+              <Text style={styles.emoteLockedHint}>دردشة الأصدقاء موقوفة مؤقتًا من الإدارة.</Text>
             ) : emoteCoolingDown ? (
               <Text style={styles.emoteLockedHint}>انتظر لحظة…</Text>
             ) : null}
@@ -745,11 +799,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 <TouchableOpacity
                   key={`${activePackDef.id}-${chip.label}`}
                   activeOpacity={0.8}
-                  disabled={emoteCoolingDown}
+                  disabled={emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)}
                   accessibilityRole="button"
-                  accessibilityState={{ disabled: emoteCoolingDown }}
+                  accessibilityState={{ disabled: emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled) }}
                   onPress={() => triggerHumanEmote(chip.text, chip.emoji)}
-                  style={[styles.emoteChip, emoteCoolingDown && styles.emoteChipDisabled]}
+                  style={[styles.emoteChip, (emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)) && styles.emoteChipDisabled]}
                 >
                   <Text style={styles.emoteChipText}>{chip.emoji} {chip.label}</Text>
                 </TouchableOpacity>
@@ -856,6 +910,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         entries={effectiveChatHistory}
         currentRound={state.round}
         chatMuted={isChatMuted}
+        mutedSeats={mutedSeats}
+        onTogglePlayerMute={toggleMuteSeat}
         onToggleMute={() => {
           if (!isChatMuted) {
             clearPendingChatTimers();

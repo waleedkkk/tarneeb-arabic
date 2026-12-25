@@ -2,7 +2,7 @@
  * لحظات اللعب: تقييم اللمّة والمزايدة عبر البوابة المركزية الكاملة.
  */
 import { teamOf } from "../engine";
-import { getPersonalityProfile, speechThresholdFor } from "../persona-dialogue";
+import { getPersonalityProfile, getRoundTeamStatus, speechThresholdFor } from "../persona-dialogue";
 import type { CampaignStageId } from "../campaign/stages";
 import type { ChatLevel, DialogueCategory } from "../chat-types";
 import type { MatchState, ResolvedTrick, Seat } from "../types";
@@ -269,6 +269,168 @@ export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math
     speaker: partnerSeat,
     target: input.bidderId,
     intent: openerIntentFor("contract"),
+    text: line.text,
+    emoji: line.emoji,
+  };
+}
+
+/**
+ * تقييم لحظة نهاية جولة/مباراة: فئة `round` عند نهاية الجولة، و`match`
+ * عند نهاية المباراة — بنفس هندسة الضبط (بوابات وقائع/منظور، تبريد،
+ * صمت افتراضي). لا حوار بلا واقعة: صامت خارج طور `roundResult`،
+ * وصامت إن لم يُحسم فائز بالجولة من الوقائع الظاهرة (لا أوراق مخفية).
+ */
+export interface RoundMomentInput {
+  state: MatchState;
+  /** اسم حساب البشري (اختياري) — أسطر الجولة/المباراة بلا {name}، فيُتجاهل عمليًا. */
+  humanName?: string;
+  /** مرحلة «رحلة المجلس» النشطة إن وُجدت (لتعزيز حضور الزعيم). */
+  campaignStageId?: CampaignStageId | null;
+}
+
+export function evaluateRoundMoment(input: RoundMomentInput, rng: DirectorRng = Math.random): DirectorResult {
+  syncLifecycle(input.state);
+  memory.clock += 1;
+  const silent = (importance: number, level: ChatLevel): DirectorResult => ({
+    shouldSpeak: false,
+    importance,
+    level,
+    category: null,
+    mood: null,
+    speaker: null,
+    target: null,
+    intent: null,
+    text: null,
+  });
+
+  if (input.state.phase !== "roundResult") {
+    memory.lastGameEvent = { clock: memory.clock, importance: 0 };
+    return silent(0, "LOW");
+  }
+
+  // فريق الفائز بالجولة من وقائع ظاهرة فقط: الطالب حقق طلبه، أو
+  // المدافعون كسروا العقد — بلا فائز محسم يبقى الصمت.
+  const bidderSeat = input.state.bidding.highestBidder;
+  const bidderTeam = bidderSeat !== null ? teamOf(bidderSeat) : null;
+  if (bidderTeam === null) {
+    memory.lastGameEvent = { clock: memory.clock, importance: 0 };
+    return silent(0, "LOW");
+  }
+  const roundStatus = getRoundTeamStatus(input.state, bidderTeam);
+  const winnerTeam: 0 | 1 | null = roundStatus.isContractFulfilled
+    ? bidderTeam
+    : roundStatus.isContractBroken
+      ? (bidderTeam === 0 ? 1 : 0)
+      : null;
+  if (winnerTeam === null) {
+    memory.lastGameEvent = { clock: memory.clock, importance: 0 };
+    return silent(0, "LOW");
+  }
+
+  // نهاية المباراة: الحالة completed أو بلوغ الهدف — لا ادعاء بلا واقعة.
+  const isMatchEnd =
+    input.state.status === "completed" ||
+    input.state.scores[0] >= input.state.targetScore ||
+    input.state.scores[1] >= input.state.targetScore;
+  const category: DialogueCategory = isMatchEnd ? "match" : "round";
+  // كسر العقد حدث درامي (70)؛ نهاية جولة عادية (55)؛ نهاية المباراة
+  // ملحمية (92) — تتجاوز التبريد، مرة واحدة بالمباراة.
+  const importance = isMatchEnd ? 92 : roundStatus.isContractBroken ? 70 : 55;
+  const level = levelForImportance(importance);
+  memory.lastGameEvent = { clock: memory.clock, importance };
+  closeThreadOnBigEvent(level);
+
+  const tuning = effectiveChatTuning();
+  const isEpic = level === "EPIC";
+  if (!isEpic && memory.clock - memory.lastGlobalBubble < tuning.globalCooldownEvents) {
+    return silent(importance, level);
+  }
+
+  // المتكلم: بوت من فريق الفائز أولًا (احتفال)؛ فإن لم يوجد بوت فائز
+  // فبوت خاسر بأسطر الخسارة. الأعلى ترددًا أولًا، والأقل حداثة يكسر التعادل.
+  const botSeats = ([0, 1, 2, 3] as Seat[]).filter((seat) => {
+    const player = input.state.players[seat];
+    return player && !player.isHuman && player.personaId;
+  });
+  const scored = botSeats
+    .map((seat) => {
+      const personaId = playerPersonaOf(input.state, seat);
+      const profile = getPersonalityProfile(personaId);
+      const speakerWon = teamOf(seat) === winnerTeam;
+      const threshold = Math.max(15, speechThresholdFor(profile) + tuning.thresholdDelta);
+      const speakerCool = memory.clock - (memory.lastSpeakerEvent[seat] ?? -1000);
+      const categoryCool = memory.clock - (memory.lastCategoryEvent[category] ?? -1000);
+      const passes =
+        importance >= threshold &&
+        (isEpic || speakerCool >= tuning.speakerCooldownEvents) &&
+        (isEpic || categoryCool >= tuning.categoryCooldownEvents);
+      return {
+        seat,
+        profile,
+        speakerWon,
+        passes,
+        score:
+          profile.chatFrequency +
+          (speakerWon ? 3 : 0) -
+          recencyPenaltyFor(speakerCool),
+        rest: speakerCool,
+      };
+    })
+    .filter((entry) => entry.passes)
+    .sort((a, b) => b.score - a.score || b.rest - a.rest || a.seat - b.seat);
+  let chosen = scored[0];
+  if (!chosen && isEpic) {
+    // الملحمي يختار الأقل حداثة ممن يجتاز العتبة (لا يكسر تناوب المتكلمين).
+    const fallback = botSeats
+      .map((seat) => {
+        const profile = getPersonalityProfile(playerPersonaOf(input.state, seat));
+        return {
+          seat,
+          profile,
+          speakerWon: teamOf(seat) === winnerTeam,
+          rest: memory.clock - (memory.lastSpeakerEvent[seat] ?? -1000),
+        };
+      })
+      .filter((entry) => importance >= Math.max(15, speechThresholdFor(entry.profile) + tuning.thresholdDelta))
+      .sort((a, b) => b.rest - a.rest || a.seat - b.seat)[0];
+    if (fallback) chosen = { ...fallback, passes: true, score: fallback.profile.chatFrequency };
+  }
+  if (!chosen) return silent(importance, level);
+
+  const personaId = playerPersonaOf(input.state, chosen.seat);
+  const mood = pickMoodFor(chosen.profile, category, importance);
+  // أسطر الجولة/المباراة بلا {name}: لا مخاطبة بالاسم ولا استهداف بشري.
+  const line = selectDialogueLine({
+    personaId,
+    category,
+    mood,
+    importance,
+    recentTexts: memory.recentTexts,
+    rng,
+    speakerName: null,
+    allowedNameTargets: [],
+    callbackActive: isCallbackActive(input.state, importance),
+    trickFacts: {
+      wasTrumpCut: false,
+      speakerWon: chosen.speakerWon,
+      notablePlay: false,
+      trumpSuit: input.state.bidding.trumpSuit,
+    },
+    roundFacts: { contractLive: false, tricksRemaining: 0 },
+  });
+  if (!line) return silent(importance, level);
+
+  // توجيه المخاطَب من السطر نفسه (طاولة/ذاتي هنا — بلا فائز لمّة).
+  const routedTarget = resolveTargetSeat(line.target, chosen.seat, input.state);
+  return {
+    shouldSpeak: true,
+    importance,
+    level,
+    category,
+    mood,
+    speaker: chosen.seat,
+    target: routedTarget,
+    intent: openerIntentFor(category),
     text: line.text,
     emoji: line.emoji,
   };

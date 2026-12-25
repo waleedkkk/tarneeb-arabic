@@ -203,6 +203,29 @@ describe("LAN room gateway relay", () => {
     expect(await hostMessage).toMatchObject({ senderId: "host-1" });
   });
 
+  it("relays chat messages between host and guests without closing the socket", async () => {
+    const { port } = await createHarness();
+    const host = await authenticate(port, "host-1", "host");
+    const guestOne = await authenticate(port, "guest-1");
+    const guestTwo = await authenticate(port, "guest-2");
+
+    // دردشة الضيف تصل للمضيف (ولا تُغلق المقبس كما كان يحدث قبل الإصلاح).
+    const hostChat = waitMessage(host, (message) => (message.message as Record<string, unknown> | undefined)?.type === "chat");
+    guestOne.send(JSON.stringify(makeRoomEnvelope("room-1", "guest-1", 1, { type: "chat", text: "هلا بالجميع", emoji: "💬" })));
+    const relayedToHost = await hostChat;
+    expect(relayedToHost).toMatchObject({ senderId: "guest-1", roomId: "room-1" });
+    expect((relayedToHost.message as Record<string, unknown>).text).toBe("هلا بالجميع");
+    expect(guestOne.readyState).toBe(WebSocket.OPEN);
+
+    // دردشة المضيف تصل للضيوف.
+    const guestChat = waitMessage(guestTwo, (message) => (message.message as Record<string, unknown> | undefined)?.type === "chat");
+    host.send(JSON.stringify(makeRoomEnvelope("room-1", "host-1", 1, { type: "chat", text: "أهلاً بكم", emoji: "👏" })));
+    const relayedToGuest = await guestChat;
+    expect(relayedToGuest).toMatchObject({ senderId: "host-1" });
+    expect(host.readyState).toBe(WebSocket.OPEN);
+    host.close();
+  });
+
   it("applies payload and rate limits", async () => {
     const { port } = await createHarness({ maxMessageBytes: 512, rateLimit: 2 });
     const client = await connect(port);

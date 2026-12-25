@@ -61,9 +61,11 @@ export {
 export {
   commitSpokenLine,
   evaluateBidMoment,
+  evaluateRoundMoment,
   evaluateTrickMoment,
   isCallbackActive,
   type BidMomentInput,
+  type RoundMomentInput,
   type TrickMomentInput,
 } from "./moments";
 export {
