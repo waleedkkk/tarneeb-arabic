@@ -55,6 +55,71 @@ export function mergeRemoteDefaultsIntoSettings(
   };
 }
 
+/**
+ * الإعدادات الـ15 التصميمية والتقنية المحجوبة عن اللاعبين العاديين والمفروضة حيًا من /admin.
+ * (تُضاف إليها `showTranscriptButton: false` دائمًا لغير المشرف العام.)
+ */
+export const ADMIN_LOCKED_SETTING_KEYS = [
+  "aiStyle",
+  "fontTheme",
+  "cardFaceColor",
+  "cardFanCurve",
+  "cardPipSize",
+  "cardEmblemSize",
+  "opponentCardDensity",
+  "musicPlacement",
+  "musicAutoDuck",
+  "contractHapticsEnabled",
+  "contractHapticsStrength",
+  "showStrengthIndicator",
+  "showOpponentProfileCards",
+  "showTrickAdvanceNotice",
+  "dynamicBubblePlacement",
+] as const;
+
+export type AdminLockedSettingKey = (typeof ADMIN_LOCKED_SETTING_KEYS)[number];
+
+/**
+ * يفرض القيم الإدارية على غير المشرف العام دون إنشاء كائن جديد إن لم يتغيّر أي حقل
+ * (لمنع حلقات التحديث أو الكتابات غير الضرورية في AsyncStorage).
+ */
+export function applyAdminLockedSettings(
+  base: GameSettings,
+  defaults: GameAdminConfig["defaults"],
+  isSuperAdmin: boolean,
+): GameSettings {
+  if (isSuperAdmin) return base;
+  let changed = base.showTranscriptButton !== false;
+  if (!changed) {
+    for (const key of ADMIN_LOCKED_SETTING_KEYS) {
+      if (base[key] !== defaults[key]) {
+        changed = true;
+        break;
+      }
+    }
+  }
+  if (!changed) return base;
+  return {
+    ...base,
+    aiStyle: defaults.aiStyle,
+    fontTheme: defaults.fontTheme,
+    cardFaceColor: defaults.cardFaceColor,
+    cardFanCurve: defaults.cardFanCurve,
+    cardPipSize: defaults.cardPipSize,
+    cardEmblemSize: defaults.cardEmblemSize,
+    opponentCardDensity: defaults.opponentCardDensity,
+    musicPlacement: defaults.musicPlacement,
+    musicAutoDuck: defaults.musicAutoDuck,
+    contractHapticsEnabled: defaults.contractHapticsEnabled,
+    contractHapticsStrength: defaults.contractHapticsStrength,
+    showStrengthIndicator: defaults.showStrengthIndicator,
+    showOpponentProfileCards: defaults.showOpponentProfileCards,
+    showTrickAdvanceNotice: defaults.showTrickAdvanceNotice,
+    dynamicBubblePlacement: defaults.dynamicBubblePlacement,
+    showTranscriptButton: false,
+  };
+}
+
 /** هل حان وقت تحديث الإعدادات البعيدة؟ (أول جلب دائماً نعم). */
 export function shouldRefreshRemoteConfig(lastFetchedAt: number, now: number): boolean {
   if (!Number.isFinite(lastFetchedAt) || lastFetchedAt <= 0) return true;

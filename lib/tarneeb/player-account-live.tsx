@@ -14,6 +14,7 @@ import { AppState, Platform } from "react-native";
 import { getAppApi } from "@/lib/admin-client";
 import * as Api from "@/lib/_core/api";
 import { getUserInfo, setUserInfo } from "@/lib/_core/auth";
+import { isSuperAdminRole, type UserRole } from "@/shared/admin-rbac";
 import { useProgression } from "./progression/progression-context";
 import { ProgressionStateSchema } from "./progression/schema";
 
@@ -31,6 +32,9 @@ export interface PlayerInboxItem {
 }
 
 export interface PlayerAccountLiveValue {
+  userRole: UserRole | null;
+  isSuperAdmin: boolean;
+  roleResolved: boolean;
   grantedRewardIds: readonly string[];
   inbox: PlayerInboxItem[];
   unreadCount: number;
@@ -50,6 +54,9 @@ export interface PlayerAccountLiveValue {
 }
 
 const FALLBACK_VALUE: PlayerAccountLiveValue = {
+  userRole: null,
+  isSuperAdmin: false,
+  roleResolved: true,
   grantedRewardIds: [],
   inbox: [],
   unreadCount: 0,
@@ -85,6 +92,8 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
   const pathname = usePathname();
   const isAdminRoute = pathname === "/admin";
   const { mergeRemote: mergeRemoteProgression } = useProgression();
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [roleResolved, setRoleResolved] = useState(false);
   const [grantedRewardIds, setGrantedRewardIds] = useState<string[]>([]);
   const [inbox, setInbox] = useState<PlayerInboxItem[]>([]);
   const [chatMutedUntil, setChatMutedUntil] = useState<string | null>(null);
@@ -130,6 +139,7 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
 
       if (!mountedRef.current) return;
       if (!user) {
+        setUserRole(null);
         setGrantedRewardIds([]);
         setInbox([]);
         setChatMutedUntil(null);
@@ -137,6 +147,13 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
         return;
       }
 
+      setUserRole(
+        user.role === "admin"
+          ? "admin"
+          : user.role === "moderator"
+            ? "moderator"
+            : "user",
+      );
       setChatMutedUntil(user.chatMutedUntil ?? null);
       setChatMuteReason(user.chatMuteReason ?? null);
 
@@ -154,7 +171,10 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
       }
     } finally {
       inFlightRef.current = false;
-      if (mountedRef.current) setLoading(false);
+      if (mountedRef.current) {
+        setRoleResolved(true);
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -245,9 +265,13 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
     [inbox],
   );
   const isChatMutedByAdmin = useMemo(() => isFutureIso(chatMutedUntil), [chatMutedUntil]);
+  const isSuperAdmin = useMemo(() => isSuperAdminRole(userRole), [userRole]);
 
   const value = useMemo<PlayerAccountLiveValue>(
     () => ({
+      userRole,
+      isSuperAdmin,
+      roleResolved,
       grantedRewardIds,
       inbox,
       unreadCount,
@@ -261,6 +285,9 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
       claimGift,
     }),
     [
+      userRole,
+      isSuperAdmin,
+      roleResolved,
       grantedRewardIds,
       inbox,
       unreadCount,

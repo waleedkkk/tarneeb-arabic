@@ -158,6 +158,7 @@ export default function AccountScreen() {
           onOpenRegister={() => setAuthSheetMode("register")}
           onOpenLogin={() => setAuthSheetMode("login")}
           onOpenChangePassword={() => setAuthSheetMode("change-password")}
+          onLogout={() => void controller.logout().finally(() => void playerLive.refresh())}
         />
 
         <AccountManagementSection controller={controller} />
@@ -182,7 +183,10 @@ export default function AccountScreen() {
           initialMode={authSheetMode ?? "register"}
           registrationEnabled={registrationEnabled}
           controller={controller}
-          onClose={() => setAuthSheetMode(null)}
+          onClose={() => {
+            setAuthSheetMode(null);
+            void playerLive.refresh();
+          }}
         />
         <PlayerInboxSheet
           visible={inboxVisible}
@@ -236,6 +240,7 @@ function MembershipCard({
   onOpenRegister,
   onOpenLogin,
   onOpenChangePassword,
+  onLogout,
 }: {
   controller: AccountController;
   registrationEnabled?: boolean;
@@ -245,6 +250,7 @@ function MembershipCard({
   onOpenRegister: () => void;
   onOpenLogin: () => void;
   onOpenChangePassword: () => void;
+  onLogout: () => void;
 }) {
   const { snapshot, pendingAction } = controller;
   const user = snapshot.user;
@@ -332,7 +338,7 @@ function MembershipCard({
           accessibilityState={{ busy: pendingAction === "logout" }}
           disabled={pendingAction === "logout"}
           activeOpacity={0.85}
-          onPress={() => void controller.logout()}
+          onPress={onLogout}
           style={styles.memberLogoutBtn}
         >
           <Text style={styles.memberLogoutBtnText}>

@@ -1,6 +1,6 @@
 import { router, usePathname } from "expo-router";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { MembershipAuthSheet } from "@/components/account/membership-auth-sheet";
 import { useAccountController } from "@/hooks/useAccountController";
@@ -124,17 +124,19 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
           >
             <Text style={styles.retryBtnText}>إعادة المحاولة</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="دخول المشرف"
-            onPress={() => {
-              setAuthError(null);
-              setAuthOpen(true);
-            }}
-            style={styles.adminBtn}
-          >
-            <Text style={styles.adminBtnText}>دخول المشرف</Text>
-          </TouchableOpacity>
+          {Platform.OS !== "web" ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="دخول المشرف"
+              onPress={() => {
+                setAuthError(null);
+                setAuthOpen(true);
+              }}
+              style={styles.adminBtn}
+            >
+              <Text style={styles.adminBtnText}>دخول المشرف</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
       {authOpen ? (

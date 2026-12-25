@@ -2,18 +2,25 @@ import { useEffect, useRef } from "react";
 
 import { DEFAULT_SETTINGS } from "./engine";
 import { useGame } from "./game-context";
+import { usePlayerAccountLive } from "./player-account-live";
 import { useRemoteGameConfig } from "./remote-config";
-import { mergeRemoteDefaultsIntoSettings } from "./remote-config-store";
+import {
+  ADMIN_LOCKED_SETTING_KEYS,
+  applyAdminLockedSettings,
+  mergeRemoteDefaultsIntoSettings,
+} from "./remote-config-store";
 import { loadStoredSettings } from "./storage";
 import type { GameSettings } from "./types";
 
 /**
  * يطبّق الإعدادات الافتراضية البعيدة مرة واحدة فقط عند أول فتح بلا إعدادات
- * مخزّنة. يبقى داخل GameProvider في app/_layout.tsx.
+ * مخزّنة، ويفرض حيًا الإعدادات الـ15 المقفلة على غير المشرف العام.
+ * يبقى داخل GameProvider في app/_layout.tsx.
  */
 export function RemoteDefaultsBridge() {
   const game = useGame();
   const remote = useRemoteGameConfig();
+  const playerLive = usePlayerAccountLive();
   const appliedRef = useRef(false);
   const settingsRef = useRef(game.settings);
   settingsRef.current = game.settings;
@@ -26,7 +33,7 @@ export function RemoteDefaultsBridge() {
     void (async () => {
       const stored = await loadStoredSettings().catch(() => null);
       if (cancelled || appliedRef.current) return;
-      // إعدادات محفوظة سابقاً: لا نمسّها أبداً.
+      // إعدادات محفوظة سابقاً: لا نمسّ تفضيلات اللاعب بها هنا.
       if (stored) {
         appliedRef.current = true;
         return;
@@ -45,6 +52,27 @@ export function RemoteDefaultsBridge() {
       cancelled = true;
     };
   }, [remote.loaded, remote.config.defaults]);
+
+  useEffect(() => {
+    if (!game.hydrated || !remote.loaded || !playerLive.roleResolved || playerLive.isSuperAdmin) {
+      return;
+    }
+    const current = settingsRef.current;
+    const enforced = applyAdminLockedSettings(current, remote.config.defaults, false);
+    if (enforced === current) return;
+    const patch: Partial<GameSettings> = {};
+    for (const key of ADMIN_LOCKED_SETTING_KEYS) {
+      if (current[key] !== enforced[key]) {
+        (patch as Record<string, unknown>)[key] = enforced[key];
+      }
+    }
+    if (current.showTranscriptButton !== false) {
+      patch.showTranscriptButton = false;
+    }
+    if (Object.keys(patch).length > 0) {
+      updateSettingsRef.current(patch);
+    }
+  }, [game.hydrated, remote.loaded, remote.config.defaults, playerLive.roleResolved, playerLive.isSuperAdmin]);
 
   return null;
 }

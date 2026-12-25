@@ -109,6 +109,7 @@ export interface QuickTrainResult {
 interface GameContextValue {
   state: MatchState;
   settings: GameSettings;
+  hydrated: boolean;
   activeCampaignStageId: CampaignStageId | null;
   lastCampaignOutcome: CampaignMatchOutcome | null;
   quickTrainingState: QuickTrainingState | null;
@@ -958,6 +959,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     () => ({
       state,
       settings,
+      hydrated,
       activeCampaignStageId,
       lastCampaignOutcome,
       quickTrainingState,
