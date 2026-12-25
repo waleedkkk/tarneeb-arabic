@@ -1,8 +1,3 @@
-import { Platform } from "react-native";
-
-import { getApiBaseUrl } from "@/constants/oauth";
-import * as Auth from "@/lib/_core/auth";
-
 export type AdminMediaCategory = "music" | "sfx" | "image";
 
 export interface UploadedMediaAsset {
@@ -29,12 +24,7 @@ const ACCEPT_BY_CATEGORY: Record<AdminMediaCategory, string> = {
 export function resolveMediaPreviewUrl(urlOrPath: string | null | undefined): string | null {
   if (!urlOrPath) return null;
   const trimmed = urlOrPath.trim();
-  if (!trimmed) return null;
-  if (trimmed.startsWith("/api/media/")) {
-    const base = getApiBaseUrl().replace(/\/$/, "");
-    return base ? `${base}${trimmed}` : trimmed;
-  }
-  return trimmed;
+  return trimmed ? trimmed : null;
 }
 
 export function formatBytesArabic(bytes: number): string {
@@ -45,16 +35,11 @@ export function formatBytesArabic(bytes: number): string {
   return `${(kb / 1024).toFixed(2)} م.ب`;
 }
 
-/**
- * يفتح منتقي الملفات المحلي على الويب (لوحة التحكم). على الأجهزة الأصلية
- * يُرجع `null` لتوجيه المشرف لاستخدام رابط HTTPS أو لوحة الويب.
- */
 export async function pickLocalMediaFile(
   category: AdminMediaCategory,
 ): Promise<PickedLocalMediaFile | null> {
-  if (Platform.OS !== "web" || typeof document === "undefined") {
-    return null;
-  }
+  if (typeof document === "undefined") return null;
+
   return new Promise<PickedLocalMediaFile | null>((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -98,23 +83,18 @@ export async function uploadAdminMedia(input: {
   fileName: string;
   bytes: Uint8Array;
 }): Promise<UploadedMediaAsset> {
-  const baseUrl = getApiBaseUrl().replace(/\/$/, "");
-  const token = await Auth.getSessionToken().catch(() => null);
   const headers: Record<string, string> = {
     "Content-Type": "application/octet-stream",
     "x-media-category": input.category,
     "x-media-filename": encodeURIComponent(input.fileName || "media-file"),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
 
   const bodyBytes = input.bytes.slice();
-  const response = await fetch(`${baseUrl}/api/admin/media/upload`, {
+  const response = await fetch("/api/admin/media/upload", {
     method: "POST",
     headers,
     body: bodyBytes.buffer,
-    credentials: Platform.OS === "web" ? "include" : "omit",
+    credentials: "include",
   });
 
   const payload = (await response.json().catch(() => ({}))) as Partial<UploadedMediaAsset> & {
@@ -123,6 +103,7 @@ export async function uploadAdminMedia(input: {
   if (!response.ok || !payload.id || !payload.url) {
     throw new Error(payload.error || "تعذر رفع الملف إلى الخادم.");
   }
+
   return {
     id: payload.id,
     category: (payload.category ?? input.category) as AdminMediaCategory,

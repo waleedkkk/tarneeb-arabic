@@ -1,4 +1,4 @@
-import { cardLabel, suitName, suitSymbol } from "../engine";
+import { cardLabel, suitName, suitSymbol } from "../card-labels";
 import type { Card, Rank, Suit } from "../types";
 import type { PuzzleOption, TarneebPuzzle } from "./types";
 

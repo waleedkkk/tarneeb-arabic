@@ -1,4 +1,4 @@
-import { REWARD_IDS } from "./game-admin-config";
+import { REWARD_IDS } from "./reward-ids";
 
 export type UserRole = "user" | "moderator" | "admin";
 

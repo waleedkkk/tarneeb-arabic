@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Linking, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { getUserInfo } from "@/lib/_core/auth";
+import { openAdminRoute } from "@/lib/admin-navigation";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { isStaffRole } from "@/shared/admin-rbac";
@@ -77,7 +78,7 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="الانتقال لإدارة التطبيق"
-            onPress={() => router.push("/admin")}
+            onPress={() => openAdminRoute(router)}
             style={styles.secondaryBtn}
           >
             <Text style={styles.secondaryBtnText}>دخول المشرف</Text>

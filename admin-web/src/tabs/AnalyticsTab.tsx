@@ -1,0 +1,171 @@
+import { formatUptime } from "../lib/format";
+import type { AdminAnalyticsData, AdminDiagnosticsData } from "../lib/trpc";
+
+export interface AnalyticsTabProps {
+  analytics: AdminAnalyticsData | null;
+  diagnostics: AdminDiagnosticsData | null;
+  busy: boolean;
+  onRefresh: () => void;
+}
+
+export function AnalyticsTab({ analytics, diagnostics, busy, onRefresh }: AnalyticsTabProps) {
+  const maxSignup = Math.max(1, ...(analytics?.signupsLast14Days.map((item) => item.count) ?? [0]));
+  const maxBucket = Math.max(1, ...(analytics?.levelBuckets.map((item) => item.count) ?? [0]));
+
+  return (
+    <div className="adm-stack">
+      <section className="adm-card">
+        <div className="adm-card-header">
+          <h2 className="adm-card-title">التحليلات الحية ومؤشرات التفاعل</h2>
+          <button type="button" className="adm-btn adm-btn-secondary adm-btn-sm" disabled={busy} onClick={onRefresh}>
+            {busy ? "جارٍ التحديث…" : "تحديث"}
+          </button>
+        </div>
+
+        {!analytics ? (
+          <p className="adm-empty">لا توجد بيانات تحليلات متاحة حاليًا.</p>
+        ) : (
+          <>
+            <div className="adm-kpi-grid">
+              <StatTile label="نشط يوميًا (DAU)" value={`${analytics.dau}`} tone="gold" />
+              <StatTile label="نشط أسبوعيًا (WAU)" value={`${analytics.wau}`} />
+              <StatTile label="نشط شهريًا (MAU)" value={`${analytics.mau}`} />
+              <StatTile
+                label="مكتومو الدردشة"
+                value={`${analytics.mutedUsersCount}`}
+                tone={analytics.mutedUsersCount > 0 ? "danger" : "default"}
+              />
+              <StatTile label="المنح النشطة (VIP)" value={`${analytics.activeGrantsCount}`} tone="gold" />
+              <StatTile label="رسائل مرسلة" value={`${analytics.totalMessagesSent}`} />
+              <StatTile label="هدايا مستلمة" value={`${analytics.claimedGiftsCount}`} />
+              <StatTile label="هدايا معلّقة" value={`${analytics.pendingGiftsCount}`} />
+            </div>
+
+            <div className="adm-item-box">
+              <h3 className="adm-sub-label">توزيع الصلاحيات</h3>
+              <div className="adm-badge-row">
+                <span className="adm-badge adm-badge-neutral">لاعبون: {analytics.roleBreakdown.user}</span>
+                <span className="adm-badge adm-badge-neutral">مراقبون: {analytics.roleBreakdown.moderator}</span>
+                <span className="adm-badge adm-badge-gold">مشرفون عامون: {analytics.roleBreakdown.admin}</span>
+              </div>
+            </div>
+
+            <div className="adm-item-box">
+              <h3 className="adm-sub-label">التسجيلات الجديدة (آخر 14 يومًا)</h3>
+              <div className="adm-bars-list">
+                {analytics.signupsLast14Days.map((item) => {
+                  const pct = Math.max(item.count > 0 ? 6 : 0, Math.round((item.count / maxSignup) * 100));
+                  return (
+                    <div key={item.date} className="adm-bar-row">
+                      <span className="adm-bar-label adm-ltr">{item.date.slice(5)}</span>
+                      <div className="adm-bar-track">
+                        <div className="adm-bar-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="adm-bar-value">{item.count}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="adm-item-box">
+              <h3 className="adm-sub-label">توزيع مستويات اللاعبين</h3>
+              <div className="adm-bars-list">
+                {analytics.levelBuckets.map((bucket) => {
+                  const pct = Math.max(bucket.count > 0 ? 6 : 0, Math.round((bucket.count / maxBucket) * 100));
+                  return (
+                    <div key={bucket.range} className="adm-bar-row">
+                      <span className="adm-bar-label">مستوى {bucket.range}</span>
+                      <div className="adm-bar-track">
+                        <div className="adm-bar-fill-mint" style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="adm-bar-value">{bucket.count}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="adm-card">
+        <h2 className="adm-card-title">تشخيص الخادم وصحة النظام</h2>
+        {!diagnostics ? (
+          <p className="adm-empty">تعذر قراءة مؤشرات تشخيص الخادم حاليًا.</p>
+        ) : (
+          <div className="adm-diag-list">
+            <DiagRow
+              label="قاعدة البيانات (MySQL)"
+              value={
+                diagnostics.dbOk
+                  ? `متصل${diagnostics.dbLatencyMs !== null ? ` · ${diagnostics.dbLatencyMs} ms` : ""}`
+                  : "غير متصل"
+              }
+              tone={diagnostics.dbOk ? "ok" : "danger"}
+            />
+            <DiagRow label="نسخة Node.js" value={diagnostics.nodeVersion} ltr />
+            <DiagRow label="مدة التشغيل (Uptime)" value={formatUptime(diagnostics.uptimeSeconds)} />
+            <DiagRow
+              label="استهلاك الذاكرة (RSS / Heap)"
+              value={`${diagnostics.memoryRssMb} MB / ${diagnostics.memoryHeapUsedMb}–${diagnostics.memoryHeapTotalMb} MB`}
+              ltr
+            />
+            <DiagRow
+              label="الغرف النشطة"
+              value={`${diagnostics.activeRooms.total} (WS ${diagnostics.activeRooms.ws} · LAN ${diagnostics.activeRooms.lan} · RTC ${diagnostics.activeRooms.rtc})`}
+            />
+            <DiagRow
+              label="مكتبة الوسائط المرفوعة"
+              value={`${diagnostics.mediaAssetCount} ملف · ${(diagnostics.mediaTotalBytes / (1024 * 1024)).toFixed(2)} MB`}
+            />
+            <DiagRow label="نسخة إعدادات LiveOps" value={`v${diagnostics.configVersion}`} ltr />
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function StatTile({
+  label,
+  value,
+  tone = "default",
+}: {
+  label: string;
+  value: string;
+  tone?: "default" | "gold" | "danger";
+}) {
+  return (
+    <div
+      className={`adm-kpi-tile${
+        tone === "gold" ? " adm-kpi-tile-gold" : tone === "danger" ? " adm-kpi-tile-danger" : ""
+      }`}
+    >
+      <span className="adm-kpi-label">{label}</span>
+      <span className="adm-kpi-value">{value}</span>
+    </div>
+  );
+}
+
+function DiagRow({
+  label,
+  value,
+  tone = "default",
+  ltr = false,
+}: {
+  label: string;
+  value: string;
+  tone?: "default" | "ok" | "danger";
+  ltr?: boolean;
+}) {
+  const toneClass = tone === "ok" ? " adm-diag-ok" : tone === "danger" ? " adm-diag-danger" : "";
+  return (
+    <div className="adm-diag-row">
+      <span className="adm-diag-label">{label}</span>
+      <span className={`adm-diag-value${toneClass}${ltr ? " adm-ltr" : ""}`}>{value}</span>
+    </div>
+  );
+}
+
+export default AnalyticsTab;

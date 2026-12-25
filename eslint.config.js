@@ -5,6 +5,6 @@ import expoConfig from "eslint-config-expo/flat.js";
 export default defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*", "web-dist/*"],
+    ignores: ["dist/*", "web-dist/*", "admin-dist/*", "admin-dist.next/*", "admin-dist.prev/*"],
   },
 ]);

@@ -14,6 +14,8 @@ import type {
   Trick,
 } from "./types";
 import { SUITS } from "./types";
+import { cardLabel, rankLabel, suitName, suitSymbol } from "./card-labels";
+export { cardLabel, rankLabel, suitName, suitSymbol };
 import { DEFAULT_OPPONENT_PERSONAS, getAiPersona } from "./personas";
 import {
   DEFAULT_MUSIC_AUTO_DUCK,
@@ -82,22 +84,6 @@ export function teamOf(seat: Seat): Team {
 
 export function nextSeat(seat: Seat): Seat {
   return ((seat + 1) % 4) as Seat;
-}
-
-export function suitSymbol(suit: Suit): string {
-  return { clubs: "♣", diamonds: "♦", hearts: "♥", spades: "♠" }[suit];
-}
-
-export function suitName(suit: Suit): string {
-  return { clubs: "سباتي", diamonds: "ديناري", hearts: "كبة", spades: "بستوني" }[suit];
-}
-
-export function rankLabel(rank: Rank): string {
-  return ({ 11: "J", 12: "Q", 13: "K", 14: "A" } as Record<number, string>)[rank] ?? String(rank);
-}
-
-export function cardLabel(card: Card): string {
-  return `${rankLabel(card.rank)}${suitSymbol(card.suit)}`;
 }
 
 export function sortHand(hand: Card[]): Card[] {

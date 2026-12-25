@@ -158,7 +158,7 @@ describe("Review fixes — admin draft parsing helpers", () => {
   });
 
   it("binds admin numeric and blocked-words inputs to draft states", () => {
-    const src = readRepoFile("app/admin.tsx");
+    const src = readRepoFile("admin-web/src/tabs/GameConfigTab.tsx");
     expect(src).toContain("value={blockedWordsDraft}");
     expect(src).toContain("value={maxRoomsDraft}");
     expect(src).toContain("value={shortCodeTtlDraft}");

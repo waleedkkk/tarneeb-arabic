@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { REWARD_IDS } from "./reward-ids";
+export { REWARD_IDS };
+
 export const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 export const SEMVER_RE = /^\d+\.\d+\.\d+$/;
 const CONTROL_OR_SPACE_RE = /[\x00-\x1f\x7f\s]/;
@@ -516,21 +519,7 @@ export type GameAdminAudioConfig = z.infer<typeof gameAdminAudioConfigSchema>;
 // LiveOps V4 الدفعة 3 — التقدّم والمظاهر والمحتوى والشخصيات
 // ---------------------------------------------------------------------------
 
-export const REWARD_IDS = [
-  "title-rising",
-  "frame-bronze",
-  "back-arabesque",
-  "title-table-owner",
-  "frame-silver",
-  "theme-desert",
-  "back-second",
-  "frame-gold",
-  "title-master",
-  "theme-second",
-  "back-third",
-  "frame-diamond",
-  "title-sheikh",
-] as const;
+// REWARD_IDS يُستورد ويُعاد تصديره من ./reward-ids لتجنب سحب zod إلى حزم الواجهة.
 
 export const THEME_PACK_IDS = ["classic", "cafe", "midnight", "majesty", "desert", "andalus"] as const;
 

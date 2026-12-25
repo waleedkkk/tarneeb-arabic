@@ -4,7 +4,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const STATIC_ASSET_PATTERN = /\.(?:aac|css|flac|gif|ico|jpe?g|js|json|m4a|map|mp3|mp4|ogg|png|svg|ttf|wasm|wav|webm|webmanifest|webp|woff2?|xml)$/i;
-const NETWORK_ONLY_PREFIXES = ["/api", "/trpc", "/ws", "/rtc"];
+const NETWORK_ONLY_PREFIXES = ["/api", "/trpc", "/ws", "/rtc", "/admin"];
 const CACHE_VERSION_PATTERN = /const CACHE_VERSION = (?:"__TAR_NEEB_CACHE_VERSION__"|"[a-f0-9]{64}");/;
 const CACHE_VERSION_PLACEHOLDER = 'const CACHE_VERSION = "__TAR_NEEB_CACHE_VERSION__";';
 

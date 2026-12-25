@@ -9,6 +9,9 @@ dist/
 web-dist/
 web-dist.next/
 web-dist.prev/
+admin-dist/
+admin-dist.next/
+admin-dist.prev/
 web-build/
 expo-env.d.ts
 

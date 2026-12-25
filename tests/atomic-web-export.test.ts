@@ -140,8 +140,11 @@ describe("atomic web export and deploy contracts", () => {
     const atomicCallsInCi = ciWorkflow.match(/docker compose run -T --rm --no-deps tarneeb-app pnpm export:web:atomic <\/dev\/null/g) ?? [];
     expect(atomicCallsInCi).toHaveLength(2);
     expect(ciWorkflow).not.toMatch(/tarneeb-app pnpm export:web <\/dev\/null/);
-    expect(ciWorkflow.match(/--exclude='web-dist\.next\/'/g) ?? []).toHaveLength(2);
-    expect(ciWorkflow.match(/--exclude='web-dist\.prev\/'/g) ?? []).toHaveLength(2);
+    expect(ciWorkflow.match(/--exclude='web-dist\.next\/'/g) ?? []).toHaveLength(3);
+    expect(ciWorkflow.match(/--exclude='web-dist\.prev\/'/g) ?? []).toHaveLength(3);
+    expect(ciWorkflow.match(/docker compose run -T --rm --no-deps tarneeb-app pnpm export:admin:atomic <\/dev\/null/g) ?? []).toHaveLength(3);
+    expect(ciWorkflow.match(/--exclude='admin-dist\.next\/'/g) ?? []).toHaveLength(3);
+    expect(ciWorkflow.match(/--exclude='admin-dist\.prev\/'/g) ?? []).toHaveLength(3);
 
     expect(fastDeployWorkflow).toContain("tarneeb-app pnpm export:web:atomic </dev/null");
     expect(fastDeployWorkflow).toContain("--exclude='web-dist.next/'");
