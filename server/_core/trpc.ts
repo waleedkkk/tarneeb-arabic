@@ -5,6 +5,14 @@ import type { TrpcContext } from "./context";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  errorFormatter({ shape }) {
+    if (process.env.EXPOSE_TRPC_STACK === "1") return shape;
+    const { stack: _omittedStack, ...safeData } = shape.data;
+    return {
+      ...shape,
+      data: safeData,
+    };
+  },
 });
 
 export const router = t.router;

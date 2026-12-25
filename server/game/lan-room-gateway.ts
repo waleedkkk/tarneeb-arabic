@@ -297,6 +297,8 @@ export interface CreateLanRoomRegistrationOptions {
   randomBytes?: (size: number) => Buffer;
   /** دليل رموز اختياري: عند تمريره يُصدر رمز دعوة للواصف (null عند الامتلاء). */
   shortCodes?: ShortCodeDirectory;
+  /** عمر رمز الدعوة بالمللي ثانية (يتجاوز الافتراضي حيًا من لوحة الإدارة). */
+  shortCodeTtlMs?: number;
 }
 
 export interface LanRoomRegistration {
@@ -349,7 +351,7 @@ export function createLanRoomRegistration(
     secret,
     expiresAt: result.expiresAt,
     descriptor,
-    joinCode: options.shortCodes ? options.shortCodes.issue(descriptor) : null,
+    joinCode: options.shortCodes ? options.shortCodes.issue(descriptor, options.shortCodeTtlMs) : null,
   };
 }
 

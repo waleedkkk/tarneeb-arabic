@@ -34,6 +34,8 @@ export interface ProgressionState extends StreakState {
   countedMatchIds: string[];
   bests: PersonalBests;
   avatarFrame: AvatarFrameId | null;
+  /** رقم مراجعة إدارية يُرفع عند التصفير/التخفيض حتى لا تعيد المزامنة الـ XP القديم. */
+  adminRevision?: number;
 }
 
 export type GainKind = "round" | "match" | "challenge" | "streak" | "campaign";
@@ -422,6 +424,31 @@ function mergeWeek(primary: ProgressionState, secondary: ProgressionState): Prog
 }
 
 export function mergeProgression(local: ProgressionState, remote: ProgressionState): ProgressionState {
+  const localRev = local.adminRevision ?? 0;
+  const remoteRev = remote.adminRevision ?? 0;
+  if (localRev !== remoteRev) {
+    const authoritative = remoteRev > localRev ? remote : local;
+    return {
+      ...authoritative,
+      day: authoritative.day
+        ? {
+            ...authoritative.day,
+            challenges: authoritative.day.challenges.map((c) => ({ ...c })),
+          }
+        : null,
+      week: authoritative.week
+        ? {
+            ...authoritative.week,
+            challenge: { ...authoritative.week.challenge },
+          }
+        : null,
+      countedRoundKeys: [...authoritative.countedRoundKeys],
+      countedMatchIds: [...authoritative.countedMatchIds],
+      bests: { ...authoritative.bests },
+      adminRevision: Math.max(localRev, remoteRev),
+    };
+  }
+
   const { primary, secondary, sameActiveDay } = pickPrimarySide(local, remote);
   const totalXp = Math.max(local.totalXp, remote.totalXp);
   const mergedLevel = levelFromXp(totalXp).level;
@@ -456,5 +483,6 @@ export function mergeProgression(local: ProgressionState, remote: ProgressionSta
       mostXpInDay: Math.max(local.bests.mostXpInDay, remote.bests.mostXpInDay),
     },
     avatarFrame,
+    ...(localRev > 0 ? { adminRevision: localRev } : {}),
   };
 }

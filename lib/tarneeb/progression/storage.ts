@@ -79,6 +79,7 @@ export function normalizeProgression(raw: unknown): ProgressionState | null {
   }
 
   const rawBests = isRecord(raw.bests) ? raw.bests : {};
+  const adminRevision = nonNegativeInt(raw.adminRevision);
 
   return {
     ...base,
@@ -99,6 +100,7 @@ export function normalizeProgression(raw: unknown): ProgressionState | null {
       mostXpInDay: nonNegativeInt(rawBests.mostXpInDay),
     },
     avatarFrame: isAvatarFrameId(raw.avatarFrame) ? raw.avatarFrame : null,
+    ...(adminRevision > 0 ? { adminRevision } : {}),
   };
 }
 

@@ -29,6 +29,7 @@ import { getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerT
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { AvatarFrameRing } from "@/components/tarneeb/avatar-frame-ring";
 import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -61,6 +62,7 @@ export default function AccountScreen() {
   const career = useMemo(() => summarizeCareer(snapshot.records), [snapshot.records]);
   const progressionLevel = useProgression().level.level;
   const campaignCompleted = useCampaign().isCompleted;
+  const registrationEnabled = useRemoteGameConfig().config.features.registrationEnabled;
   const titles = useMemo(
     () => withCampaignTitle(getUnlockedTitles(career, progressionLevel), campaignCompleted),
     [career, progressionLevel, campaignCompleted],
@@ -132,6 +134,7 @@ export default function AccountScreen() {
 
         <MembershipCard
           controller={controller}
+          registrationEnabled={registrationEnabled}
           onOpenRegister={() => setAuthSheetMode("register")}
           onOpenLogin={() => setAuthSheetMode("login")}
           onOpenChangePassword={() => setAuthSheetMode("change-password")}
@@ -157,6 +160,7 @@ export default function AccountScreen() {
         <MembershipAuthSheet
           visible={authSheetMode !== null}
           initialMode={authSheetMode ?? "register"}
+          registrationEnabled={registrationEnabled}
           controller={controller}
           onClose={() => setAuthSheetMode(null)}
         />
@@ -201,11 +205,13 @@ function SyncStatus({ state, pendingAction }: { state: AccountSyncState; pending
 
 function MembershipCard({
   controller,
+  registrationEnabled = true,
   onOpenRegister,
   onOpenLogin,
   onOpenChangePassword,
 }: {
   controller: AccountController;
+  registrationEnabled?: boolean;
   onOpenRegister: () => void;
   onOpenLogin: () => void;
   onOpenChangePassword: () => void;
@@ -219,19 +225,23 @@ function MembershipCard({
         <View style={styles.membershipHeader}>
           <Text style={styles.membershipTitle}>عضوية طرنيب</Text>
           <Text style={styles.membershipSubtitle}>
-            أنشئ حسابًا مجانيًا لحفظ تقدّمك وشركائك المخصصين، والمزامنة بين أجهزتك، والمنافسة في قائمة المتصدرين.
+            {registrationEnabled
+              ? "أنشئ حسابًا مجانيًا لحفظ تقدّمك وشركائك المخصصين، والمزامنة بين أجهزتك، والمنافسة في قائمة المتصدرين."
+              : "التسجيل موقوف مؤقتًا من الإدارة — يمكنك تسجيل الدخول بحسابك الحالي."}
           </Text>
         </View>
         <View style={styles.membershipButtons}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="إنشاء حساب جديد"
-            activeOpacity={0.85}
-            onPress={onOpenRegister}
-            style={styles.memberPrimaryBtn}
-          >
-            <Text style={styles.memberPrimaryBtnText}>إنشاء حساب</Text>
-          </TouchableOpacity>
+          {registrationEnabled ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="إنشاء حساب جديد"
+              activeOpacity={0.85}
+              onPress={onOpenRegister}
+              style={styles.memberPrimaryBtn}
+            >
+              <Text style={styles.memberPrimaryBtnText}>إنشاء حساب</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="تسجيل الدخول"

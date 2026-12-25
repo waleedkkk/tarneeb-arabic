@@ -45,7 +45,7 @@ export function AnnouncementBanner() {
   if (!dismissedLoaded) return null;
   if (!announcement.enabled) return null;
   if (!announcement.title.trim() && !announcement.message.trim()) return null;
-  if (dismissedId === announcement.id) return null;
+  if (announcement.dismissible && dismissedId === announcement.id) return null;
 
   const tone = TONE_STYLES[announcement.tone];
   const handleDismiss = () => {

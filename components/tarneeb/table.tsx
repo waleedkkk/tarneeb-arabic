@@ -733,13 +733,19 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                     أوراق اللمّة التالية إلى السابقة بعد التقدّم التلقائي — قيد
                     «الطاولة الفارغة» السابق جعله يومض لحظة واحدة قبل ورقة
                     القائد فلم يُرَ حياً أبداً. */}
-                {turnHint ? (
-                  <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>{turnHint}</Text>
+                {(prevTrickCaption || turnHint || bottomNoticeText) ? (
+                  <View pointerEvents="none" style={styles.tableBottomBannerStack}>
+                    {prevTrickCaption ? (
+                      <Text style={[styles.prevTrickCaption, largeText && styles.tableHintLarge]}>{prevTrickCaption}</Text>
+                    ) : null}
+                    {turnHint ? (
+                      <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>{turnHint}</Text>
+                    ) : null}
+                    {bottomNoticeText ? (
+                      <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text>
+                    ) : null}
+                  </View>
                 ) : null}
-                {prevTrickCaption ? (
-                  <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>{prevTrickCaption}</Text>
-                ) : null}
-                {bottomNoticeText ? <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text> : null}
               </Animated.View>
             </View>
             <TrumpRevealBurst suit={trump} mode={trumpRevealMode} revealKey={trumpRevealKey} enabled={completedTricksCount === 0} animationSpeed={animationSpeed} />
@@ -2284,8 +2290,10 @@ const styles = StyleSheet.create({
   crestSuitGold: { color: APP_COLORS.goldPale },
   tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
   tableHintLarge: { fontSize: 16 },
-  turnHintFar: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
-  trickAdvanceNotice: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
+  tableBottomBannerStack: { position: "absolute", bottom: 4, left: 0, right: 0, alignItems: "center", gap: 4 },
+  prevTrickCaption: { color: APP_COLORS.mintPale, fontSize: 11.5, fontWeight: "700", fontFamily: APP_FONTS.bold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.78)", paddingHorizontal: 10, paddingVertical: 2, borderRadius: 8, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.28)" },
+  turnHintFar: { color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
+  trickAdvanceNotice: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
   playHintPill: { position: "absolute", bottom: "100%", marginBottom: 4, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(9, 34, 27, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 16, zIndex: 220 },
   playHintText: { color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },

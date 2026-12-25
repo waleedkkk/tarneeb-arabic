@@ -5,7 +5,7 @@ on:
       version:
         description: "Version label for the APK filename"
         required: false
-        default: "1.0.46"
+        default: "1.0.47"
       api_base_url:
         description: "Public HTTPS API base URL baked into the APK"
         required: false

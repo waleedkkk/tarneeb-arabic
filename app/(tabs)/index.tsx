@@ -273,6 +273,7 @@ export default function GameScreen() {
           onClose={() => setAuthSheetMode(null)}
           registrationEnabled={features.registrationEnabled}
         />
+        <LevelUpModal />
       </>
     );
   }

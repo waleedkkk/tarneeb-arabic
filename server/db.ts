@@ -441,7 +441,7 @@ export async function getGlobalLeaderboard(
         .from(playerProgress)
         .leftJoin(playerProfiles, eq(playerProgress.userId, playerProfiles.userId))
         .leftJoin(users, eq(playerProgress.userId, users.id))
-        .where(eq(playerProgress.userId, currentUserId))
+        .where(and(eq(playerProgress.userId, currentUserId), leaderboardVisibilityCondition()))
         .limit(1);
 
       if (mine.length > 0) {

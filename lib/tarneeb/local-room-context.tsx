@@ -137,8 +137,22 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   /**
    * محدد سرعة الدردشة لمسار LAN القديم (TCP المباشر): المضيف وحده من
    * يكبح المرسلين هنا — مسار الجلسة الآمنة (WSS/RTC) له محدده الخاص.
+   * يُعاد بناؤه حيًا عند تغيّر إعداد الإشراف البعيد (نفس منطق RoomSession).
    */
   const legacyChatLimiterRef = useRef(new FriendChatRateLimiter());
+  const legacyChatLimiterKeyRef = useRef("");
+  const getLegacyChatLimiter = useCallback((): FriendChatRateLimiter => {
+    const moderation = chatModerationRef.current;
+    const key = `${moderation.friendChatMinIntervalMs}:${moderation.friendChatMaxPerWindow}`;
+    if (legacyChatLimiterKeyRef.current !== key) {
+      legacyChatLimiterRef.current = new FriendChatRateLimiter({
+        minIntervalMs: moderation.friendChatMinIntervalMs,
+        maxPerWindow: moderation.friendChatMaxPerWindow,
+      });
+      legacyChatLimiterKeyRef.current = key;
+    }
+    return legacyChatLimiterRef.current;
+  }, []);
   const [status, setStatus] = useState<LocalRoomStatus>("idle");
   const [role, setRole] = useState<LocalRoomRole>(null);
   const [members, setMembers] = useState<RoomMember[]>([]);
@@ -528,7 +542,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
             // الإدارة ومحدد السرعة (إصلاح الدردشة): عميل معدَّل لا يكبحه
             // محدد الواجهة، فالكبح هنا إلزامي على المضيف.
             if (!roomChatEnabledRef.current) return;
-            if (!legacyChatLimiterRef.current.allow(`seat-${seat}`).ok) return;
+            if (!getLegacyChatLimiter().allow(`seat-${seat}`).ok) return;
             const filtered = filterBlockedChatWords(chat.text, chatModerationRef.current.blockedWords);
             if (!filtered.allowed) return;
             publishChatMessage(seat, filtered.sanitized, chat.emoji);
@@ -814,7 +828,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     if (secureSession) return secureSession.sendChat(chat.text, chat.emoji);
     // مسار LAN القديم: محدد السرعة هنا على المرسِل المحلي (المضيف
     // يكبح الضيوف عند الاستقبال؛ والجلسة الآمنة لها محددها الخاص).
-    if (!legacyChatLimiterRef.current.allow("local").ok) return false;
+    if (!getLegacyChatLimiter().allow("local").ok) return false;
     if (role === "host") {
       const host = hostRef.current;
       if (!host) return false;
@@ -832,7 +846,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       void recordDiagnostic({ kind: "network", message: error, stack: cause instanceof Error ? cause.stack : undefined });
       return false;
     }
-  }, [role]);
+  }, [getLegacyChatLimiter, role]);
 
   /**
    * طرد لاعب بشري من الغرفة (المضيف فقط): في الجلسة الآمنة (WSS) يُفوَّض

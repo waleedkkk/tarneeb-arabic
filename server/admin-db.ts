@@ -819,12 +819,14 @@ export function adjustProgressionState(
 ): ProgressionAdjustment {
   const beforeXp = Math.max(0, Math.floor(current.totalXp) || 0);
   let next: ProgressionState;
+  const currentRev = current.adminRevision ?? 0;
   if (mode === "reset") {
     next = {
       ...current,
       totalXp: 0,
       day: current.day ? { ...current.day, xp: 0 } : current.day,
       bests: { ...current.bests, mostXpInDay: 0 },
+      adminRevision: currentRev + 1,
     };
   } else {
     if (amount === undefined) {
@@ -832,7 +834,12 @@ export function adjustProgressionState(
     }
     const safeAmount = Math.min(100_000, Math.max(0, Math.floor(amount)));
     const afterXp = mode === "grant_xp" ? Math.min(MAX_TOTAL_XP, beforeXp + safeAmount) : safeAmount;
-    next = { ...current, totalXp: afterXp };
+    const shouldBumpRevision = mode === "set_xp" && afterXp < beforeXp;
+    next = {
+      ...current,
+      totalXp: afterXp,
+      ...(shouldBumpRevision ? { adminRevision: currentRev + 1 } : {}),
+    };
   }
   const validated = ProgressionStateSchema.parse(next);
   return { state: validated, beforeXp, afterXp: validated.totalXp };
@@ -1019,8 +1026,10 @@ export async function closeActiveRoom(
     closed = infra.roomManager?.forceCloseRoom(roomId, ROOM_CLOSED_MESSAGE) ?? false;
   } else if (input.kind === "lan") {
     closed = infra.lanRoomStore?.forceCloseRoom(roomId, ROOM_CLOSED_MESSAGE) ?? false;
+    infra.lanShortCodes?.revokeByRoomId(roomId);
   } else {
     closed = infra.rtcServer?.forceCloseRoom(roomId, ROOM_CLOSED_MESSAGE) ?? false;
+    infra.rtcShortCodes?.revokeByRoomId(roomId);
   }
   return { kind: input.kind, roomId, closed };
 }

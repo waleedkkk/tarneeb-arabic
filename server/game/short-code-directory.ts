@@ -40,7 +40,7 @@ export class ShortCodeDirectory {
   }
 
   /** يصدر رمزًا فريدًا للواصف، أو null عند امتلاء الدليل. */
-  issue(descriptor: RoomDescriptor): string | null {
+  issue(descriptor: RoomDescriptor, ttlMsOverride?: number): string | null {
     this.cleanup();
     if (this.records.size >= this.maxEntries) return null;
     let code = generateShortCode(6);
@@ -50,10 +50,13 @@ export class ShortCodeDirectory {
       if (guard > 100) return null;
       code = generateShortCode(6);
     }
+    const ttl = typeof ttlMsOverride === "number" && Number.isFinite(ttlMsOverride) && ttlMsOverride > 0
+      ? ttlMsOverride
+      : this.ttlMs;
     this.records.set(code, {
       descriptor,
       roomId: descriptor.roomId,
-      expiresAt: this.now() + this.ttlMs,
+      expiresAt: this.now() + ttl,
     });
     return code;
   }

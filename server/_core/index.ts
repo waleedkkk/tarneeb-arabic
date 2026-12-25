@@ -119,7 +119,11 @@ async function startServer() {
       return;
     }
     try {
-      res.json(createLanRoomRegistration(lanRoomStore, { gatewayUrl, shortCodes: lanShortCodes }));
+      res.json(createLanRoomRegistration(lanRoomStore, {
+        gatewayUrl,
+        shortCodes: lanShortCodes,
+        shortCodeTtlMs: adminConfig.limits.shortCodeTtlMinutes * 60_000,
+      }));
     } catch {
       res.status(503).json({ error: "LAN room gateway is unavailable" });
     }
@@ -158,7 +162,11 @@ async function startServer() {
       return;
     }
     try {
-      res.json(createRtcRoomRegistration({ signalingUrl, directory: rtcShortCodes }));
+      res.json(createRtcRoomRegistration({
+        signalingUrl,
+        directory: rtcShortCodes,
+        shortCodeTtlMs: adminConfig.limits.shortCodeTtlMinutes * 60_000,
+      }));
     } catch {
       res.status(503).json({ error: "RTC signaling is unavailable" });
     }
