@@ -12,6 +12,8 @@
     "check": "tsc --noEmit",
     "export:web": "expo export --platform web --output-dir web-dist && node scripts/build-training-worker.mjs && node scripts/generate-precache-manifest.mjs web-dist",
     "export:web:atomic": "node scripts/export-web-atomic.mjs",
+    "build:admin": "node scripts/build-admin-web.mjs",
+    "export:admin:atomic": "node scripts/export-admin-atomic.mjs",
     "test:haptics:performance": "node scripts/test-haptics-performance.mjs",
     "web:serve": "node scripts/serve-web.mjs",
     "lint": "expo lint",

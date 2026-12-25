@@ -4,6 +4,7 @@ import { extname, resolve, sep } from "node:path";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 const root = resolve(process.env.WEB_DIST_DIR ?? "web-dist");
+const adminRoot = resolve(process.env.ADMIN_DIST_DIR ?? "admin-dist");
 const port = Number(process.env.WEB_PORT ?? 8081);
 const host = process.env.WEB_HOST ?? "0.0.0.0";
 const apiHost = process.env.API_HOST ?? "127.0.0.1";
@@ -95,8 +96,28 @@ function safePath(pathname) {
   return candidate === root || candidate.startsWith(`${root}${sep}`) ? candidate : null;
 }
 
+function isAdminPath(pathname) {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
+function safeAdminPath(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  const sub = decoded === "/admin" || decoded === "/admin/"
+    ? "index.html"
+    : decoded.slice("/admin".length).replace(/^\/+/, "");
+  const candidate = resolve(adminRoot, sub);
+  return candidate === adminRoot || candidate.startsWith(`${adminRoot}${sep}`) ? candidate : null;
+}
+
 function cacheControl(pathname) {
-  return pathname.startsWith("/_expo/static/") || pathname.startsWith("/assets/")
+  return pathname.startsWith("/_expo/static/") ||
+    pathname.startsWith("/assets/") ||
+    pathname.startsWith("/admin/assets/")
     ? "public, max-age=31536000, immutable"
     : "no-cache";
 }
@@ -221,6 +242,44 @@ const server = createServer(async (request, response) => {
     response.writeHead(405, { Allow: "GET, HEAD" });
     response.end();
     return;
+  }
+  if (isAdminPath(pathname)) {
+    const adminIndexPath = resolve(adminRoot, "index.html");
+    let hasAdminBuild = false;
+    try {
+      const idxInfo = await stat(adminIndexPath);
+      hasAdminBuild = idxInfo.isFile();
+    } catch {
+      hasAdminBuild = false;
+    }
+    if (hasAdminBuild) {
+      if (pathname === "/admin" || pathname === "/admin/") {
+        await sendFile(request, response, 200, adminIndexPath, pathname, request.method);
+        return;
+      }
+      const adminFilePath = safeAdminPath(pathname);
+      if (!adminFilePath) {
+        response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+        response.end("Bad request");
+        return;
+      }
+      let targetPath = adminFilePath;
+      try {
+        const info = await stat(targetPath);
+        if (info.isDirectory()) targetPath = resolve(targetPath, "index.html");
+        else if (!info.isFile()) throw new Error("not-file");
+      } catch {
+        if (!extname(targetPath) && (request.headers.accept ?? "").includes("text/html")) {
+          targetPath = adminIndexPath;
+        } else {
+          response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+          response.end("Not found");
+          return;
+        }
+      }
+      await sendFile(request, response, 200, targetPath, pathname, request.method);
+      return;
+    }
   }
   let filePath = safePath(pathname);
   if (!filePath) {

@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "rea
 import { MembershipAuthSheet } from "@/components/account/membership-auth-sheet";
 import { useAccountController } from "@/hooks/useAccountController";
 import { getUserInfo } from "@/lib/_core/auth";
+import { openAdminRoute } from "@/lib/admin-navigation";
 import { rtlTextAlign } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
@@ -145,7 +146,7 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
             if (admin) {
               setAuthError(null);
               setIsAdmin(true);
-              router.push("/admin");
+              openAdminRoute(router);
             } else {
               setIsAdmin(false);
               setAuthError("هذا الحساب لا يملك صلاحية المشرف.");

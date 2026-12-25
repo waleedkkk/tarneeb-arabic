@@ -18,6 +18,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { AccountManagementSection } from "@/components/account/account-management-section";
 import { MembershipAuthSheet, type MembershipAuthMode } from "@/components/account/membership-auth-sheet";
 import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
+import { openAdminRoute } from "@/lib/admin-navigation";
 import { SectionCard, useReduceMotion } from "@/components/ui/section-card";
 import {
   useAccountController,
@@ -344,7 +345,7 @@ function MembershipCard({
           accessibilityRole="button"
           accessibilityLabel="فتح لوحة التحكم الإدارية"
           activeOpacity={0.85}
-          onPress={() => router.push("/admin")}
+          onPress={() => openAdminRoute(router)}
           style={styles.memberPrimaryBtn}
         >
           <Text style={styles.memberPrimaryBtnText}>لوحة التحكم الإدارية</Text>

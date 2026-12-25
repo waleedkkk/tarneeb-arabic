@@ -4,7 +4,7 @@ const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION.startsWith("__TAR_NEEB_") ? "
 const PRECACHE_MANIFEST_URL = "/precache-manifest.json";
 const SHELL_URL = "/index.html";
 const STATIC_ASSET_PATTERN = /\.(?:aac|css|flac|gif|ico|jpe?g|js|json|m4a|map|mp3|mp4|ogg|png|svg|ttf|wasm|wav|webm|webmanifest|webp|woff2?|xml)$/i;
-const NETWORK_ONLY_PREFIXES = ["/api", "/trpc", "/ws", "/rtc"];
+const NETWORK_ONLY_PREFIXES = ["/api", "/trpc", "/ws", "/rtc", "/admin"];
 let precacheAssetUrls = new Set();
 let backgroundPrecache;
 

@@ -25,6 +25,9 @@
   "exclude": [
     "node_modules",
     "dist",
-    "web-dist"
+    "web-dist",
+    "admin-dist",
+    "admin-dist.next",
+    "admin-dist.prev"
   ]
 }
