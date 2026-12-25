@@ -11,12 +11,13 @@ describe("تلميع شاشة الإعدادات", () => {
     expect(source).not.toMatch(/settingsAccent[\s\S]{0,260}left: -/);
   });
 
-  it("بطاقات الملخص تعرض هدف المباراة ومستوى الخصوم والمؤقت بلا تكرار", () => {
-    expect(source).toContain('snapshotValue: { color: APP_COLORS.goldPale, fontSize: 18');
-    expect(source).toContain("هدف المباراة");
-    expect(source).toContain("مستوى الخصوم");
-    expect(source).toContain("المؤقت");
+  it("يزيل بطاقات الملخص المكررة ويعرض أقسام هدف المباراة ومستوى الخصوم والمؤقت مباشرة", () => {
+    expect(source).not.toContain("SettingsSnapshot");
+    expect(source).not.toContain("snapshotGrid");
     expect(source).not.toContain('title="ملخص الإعدادات"');
+    expect(source).toContain('title="هدف المباراة"');
+    expect(source).toContain('title="مستوى الخصوم"');
+    expect(source).toContain('title="مؤقّت الدور"');
   });
 
   it("التبويبات الأربعة مرئية معًا بعرض متساوٍ بلا قص أفقي وبلا شريط مساحة التحكم المكرر", () => {
