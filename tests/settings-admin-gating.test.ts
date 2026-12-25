@@ -60,11 +60,12 @@ describe("Admin-only settings gating and live enforcement", () => {
     showTranscriptButton: true,
   };
 
-  it("defines exactly 15 admin-locked keys", () => {
-    expect(ADMIN_LOCKED_SETTING_KEYS).toHaveLength(15);
+  it("defines exactly 14 admin-locked keys", () => {
+    expect(ADMIN_LOCKED_SETTING_KEYS).toHaveLength(14);
+    expect(ADMIN_LOCKED_SETTING_KEYS).not.toContain("cardFaceColor");
   });
 
-  it("enforces all 15 locked fields and showTranscriptButton=false for non-super-admins while preserving player choices", () => {
+  it("enforces all 14 locked fields and showTranscriptButton=false for non-super-admins while preserving player choices", () => {
     const enforced = applyAdminLockedSettings(playerStored, remoteDefaults, false);
     expect(enforced).not.toBe(playerStored);
 
@@ -77,6 +78,7 @@ describe("Admin-only settings gating and live enforcement", () => {
     expect(enforced.targetScore).toBe(41);
     expect(enforced.themePack).toBe("midnight");
     expect(enforced.musicVolume).toBe(65);
+    expect(enforced.cardFaceColor).toBe("ivory");
   });
 
   it("returns exact same reference for super admins or when locked values already match", () => {
@@ -86,7 +88,7 @@ describe("Admin-only settings gating and live enforcement", () => {
     expect(applyAdminLockedSettings(alreadyEnforced, remoteDefaults, false)).toBe(alreadyEnforced);
   });
 
-  it("gates all admin-only controls, removes clutter, hides haptics on web, and provides admin preview actions in settings.tsx", () => {
+  it("gates all admin-only controls, restores cardFaceColor for players, removes clutter, hides haptics on web, and provides admin preview actions in settings.tsx", () => {
     const src = read("app/(tabs)/settings.tsx");
     expect(src).toContain("isSuperAdmin");
     expect(src).toContain("AdminBadge");
@@ -105,9 +107,18 @@ describe("Admin-only settings gating and live enforcement", () => {
     // Haptics section hidden on web
     expect(src).toMatch(/Platform\.OS !== "web" && \(\s*<Section title="الاهتزاز واللمس">/);
 
+    // Card face color is restored for regular players/guests without adminOnly badge
+    expect(src).toContain('<Section title="لون وجه الورق">');
+    expect(src).not.toContain('<Section title="لون وجه الورق" adminOnly>');
+    const appearanceStart = src.indexOf("/* تبويب 2: المظهر");
+    const appearanceSlice = src.slice(appearanceStart);
+    expect(appearanceStart).toBeGreaterThan(-1);
+    expect(appearanceSlice.indexOf('<Section title="لون وجه الورق">')).toBeLessThan(
+      appearanceSlice.indexOf("{isSuperAdmin && ("),
+    );
+
     // Every gated section carries adminOnly or sits under isSuperAdmin
     expect(src).toContain('<Section title="أسلوب الخصوم" adminOnly>');
-    expect(src).toContain('<Section title="لون وجه الورق" adminOnly>');
     expect(src).toContain('<Section title="مظهر الأوراق" adminOnly>');
     expect(src).toContain('<Section title="الرمز الصغير" adminOnly>');
     expect(src).toContain('<Section title="الرمز الكبير" adminOnly>');
@@ -144,6 +155,6 @@ describe("Admin-only settings gating and live enforcement", () => {
     expect(bridgeSrc).toContain("playerLive.isSuperAdmin");
 
     const gameConfigTabSrc = read("admin-web/src/tabs/GameConfigTab.tsx");
-    expect(gameConfigTabSrc).toContain("الخيارات الـ15 المخفية عن اللاعبين العاديين");
+    expect(gameConfigTabSrc).toContain("الخيارات الـ14 المخفية عن اللاعبين العاديين");
   });
 });
