@@ -1,10 +1,13 @@
-import { and, count, desc, eq, gte, isNull, like, lt, or, sql } from "drizzle-orm";
+import crypto from "crypto";
+import { and, asc, count, desc, eq, gte, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 
 import {
   adminAuditLogs,
   adminConfigHistory,
   adminGameConfig,
   adminLeaderboardSeasons,
+  adminMediaAssets,
+  adminMusicTracks,
   customPartners,
   evolvedPersonas,
   playerCampaign,
@@ -16,14 +19,24 @@ import {
 } from "../drizzle/schema";
 import {
   DEFAULT_GAME_ADMIN_CONFIG,
+  DEFAULT_PUBLIC_MUSIC_CATALOG,
+  SFX_CUE_IDS,
   gameAdminConfigSchema,
+  isSafeHttpsUrl,
   normalizeGameAdminConfig,
   summarizeConfigDiff,
   type GameAdminConfig,
+  type PublicMusicTrack,
 } from "../shared/game-admin-config";
 import { ENV, isConfiguredOwnerOrAdmin } from "./_core/env";
 import { hashPassword } from "./_core/local-auth";
 import { getDb, getGlobalLeaderboard, type DbClient } from "./db";
+import {
+  deleteMediaFile,
+  invalidateMediaAssetCache,
+  resolveMediaStorageRoot,
+  type MediaAssetCategory,
+} from "./media-storage";
 import {
   ROOM_CLOSED_MESSAGE,
   isRoomLimitReached,
@@ -55,7 +68,8 @@ export type AdminActionErrorCode =
   | "LAST_ADMIN"
   | "PROTECTED_OWNER"
   | "INVALID_PASSWORD"
-  | "INVALID_INPUT";
+  | "INVALID_INPUT"
+  | "CONFLICT";
 
 export class AdminActionError extends Error {
   constructor(
@@ -1168,4 +1182,508 @@ export async function closeActiveRoom(
     infra.rtcShortCodes?.revokeByRoomId(roomId);
   }
   return { kind: input.kind, roomId, closed };
+}
+
+// ---------------------------------------------------------------------------
+// LiveOps V4 الدفعة 2 — مكتبة الموسيقى الهجينة ومخزن الوسائط
+// ---------------------------------------------------------------------------
+
+const MUSIC_CATALOG_CACHE_TTL_MS = 5_000;
+let musicCatalogCache: { tracks: PublicMusicTrack[]; fetchedAt: number } | null = null;
+
+export function invalidateMusicCatalogCache(): void {
+  musicCatalogCache = null;
+}
+
+export function rowToPublicMusicTrack(
+  row: typeof adminMusicTracks.$inferSelect,
+): PublicMusicTrack {
+  const audioUrl =
+    row.sourceType === "uploaded" && row.mediaAssetId
+      ? `/api/media/${row.mediaAssetId}`
+      : row.sourceType === "url" && row.externalUrl && isSafeHttpsUrl(row.externalUrl)
+        ? row.externalUrl
+        : null;
+  return {
+    id: row.id,
+    title: row.title,
+    maqam: row.maqam,
+    subtitle: row.subtitle,
+    sourceType: row.sourceType,
+    audioUrl,
+    mediaAssetId: row.mediaAssetId ?? null,
+    enabled: row.enabled === 1,
+    isDefault: row.isDefault === 1,
+    unlockLevel: Math.min(100, Math.max(1, Number(row.unlockLevel) || 1)),
+    sortOrder: Math.max(0, Number(row.sortOrder) || 0),
+    stageTag: row.stageTag,
+  };
+}
+
+export async function ensureBuiltinMusicTracksSeeded(db: any): Promise<void> {
+  for (const track of DEFAULT_PUBLIC_MUSIC_CATALOG) {
+    await db
+      .insert(adminMusicTracks)
+      .values({
+        id: track.id,
+        title: track.title,
+        maqam: track.maqam,
+        subtitle: track.subtitle,
+        sourceType: "builtin",
+        mediaAssetId: null,
+        externalUrl: null,
+        enabled: track.enabled ? 1 : 0,
+        isDefault: track.isDefault ? 1 : 0,
+        unlockLevel: track.unlockLevel,
+        sortOrder: track.sortOrder,
+        stageTag: track.stageTag,
+        updatedBy: null,
+      })
+      .onDuplicateKeyUpdate({ set: { id: sql`${adminMusicTracks.id}` } });
+  }
+}
+
+export async function listPublicMusicCatalog(): Promise<PublicMusicTrack[]> {
+  const now = Date.now();
+  if (musicCatalogCache && now - musicCatalogCache.fetchedAt < MUSIC_CATALOG_CACHE_TTL_MS) {
+    return musicCatalogCache.tracks;
+  }
+  const db = await getDb();
+  if (!db) {
+    return DEFAULT_PUBLIC_MUSIC_CATALOG.map((t) => ({ ...t }));
+  }
+  try {
+    await ensureBuiltinMusicTracksSeeded(db);
+    const rows = await db
+      .select()
+      .from(adminMusicTracks)
+      .orderBy(asc(adminMusicTracks.sortOrder), asc(adminMusicTracks.id));
+    const enabledTracks = rows
+      .map(rowToPublicMusicTrack)
+      .filter((t) => t.enabled);
+    const tracks = enabledTracks.length > 0
+      ? enabledTracks
+      : [{ ...DEFAULT_PUBLIC_MUSIC_CATALOG[0] }];
+    musicCatalogCache = { tracks, fetchedAt: now };
+    return tracks;
+  } catch {
+    return DEFAULT_PUBLIC_MUSIC_CATALOG.map((t) => ({ ...t }));
+  }
+}
+
+export async function listAdminMusicTracks(): Promise<PublicMusicTrack[]> {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  await ensureBuiltinMusicTracksSeeded(db);
+  const rows = await db
+    .select()
+    .from(adminMusicTracks)
+    .orderBy(asc(adminMusicTracks.sortOrder), asc(adminMusicTracks.id));
+  return rows.map(rowToPublicMusicTrack);
+}
+
+export interface CreateAdminMusicTrackInput {
+  title: string;
+  maqam: string;
+  subtitle: string;
+  sourceType: "uploaded" | "url";
+  mediaAssetId?: string | null;
+  externalUrl?: string | null;
+  enabled: boolean;
+  isDefault: boolean;
+  unlockLevel: number;
+  sortOrder: number;
+  stageTag: "any" | "home" | "match" | "tension";
+}
+
+export async function createAdminMusicTrack(
+  actorUserId: number,
+  input: CreateAdminMusicTrackInput,
+): Promise<PublicMusicTrack> {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const title = input.title.trim().slice(0, 80);
+  if (!title) throw new AdminActionError("INVALID_INPUT", "عنوان المقطوعة مطلوب.");
+  const maqam = input.maqam.trim().slice(0, 80) || "موسيقى مضافة";
+  const subtitle = input.subtitle.trim().slice(0, 160);
+  const unlockLevel = Math.min(100, Math.max(1, Math.floor(input.unlockLevel)));
+  const sortOrder = Math.min(9999, Math.max(0, Math.floor(input.sortOrder)));
+
+  let mediaAssetId: string | null = null;
+  let externalUrl: string | null = null;
+  if (input.sourceType === "uploaded") {
+    const candidateId = input.mediaAssetId?.trim() ?? "";
+    if (!candidateId) {
+      throw new AdminActionError("INVALID_INPUT", "يجب اختيار ملف صوتي مرفوع للمقطوعة.");
+    }
+    const assetRows = await db
+      .select()
+      .from(adminMediaAssets)
+      .where(and(eq(adminMediaAssets.id, candidateId), eq(adminMediaAssets.category, "music")))
+      .limit(1);
+    if (!assetRows[0]) {
+      throw new AdminActionError("NOT_FOUND", "الملف الصوتي المرفوع غير موجود في مخزن الموسيقى.");
+    }
+    mediaAssetId = candidateId;
+  } else {
+    const candidateUrl = input.externalUrl?.trim() ?? "";
+    if (!isSafeHttpsUrl(candidateUrl)) {
+      throw new AdminActionError("INVALID_INPUT", "رابط المقطوعة الخارجية يجب أن يبدأ بـ https:// ويكون آمنًا.");
+    }
+    externalUrl = candidateUrl;
+  }
+
+  const trackId = `custom-${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
+  const effectiveDefault = input.isDefault && input.enabled;
+
+  await db.transaction(async (tx: any) => {
+    await lockAdminConfigRow(tx);
+    await ensureBuiltinMusicTracksSeeded(tx);
+    if (effectiveDefault) {
+      await tx.update(adminMusicTracks).set({ isDefault: 0 });
+    }
+    await tx.insert(adminMusicTracks).values({
+      id: trackId,
+      title,
+      maqam,
+      subtitle,
+      sourceType: input.sourceType,
+      mediaAssetId,
+      externalUrl,
+      enabled: input.enabled ? 1 : 0,
+      isDefault: effectiveDefault ? 1 : 0,
+      unlockLevel,
+      sortOrder,
+      stageTag: input.stageTag,
+      updatedBy: actorUserId,
+    });
+    await writeAudit(tx, actorUserId, null, "music.created", {
+      trackId,
+      title,
+      sourceType: input.sourceType,
+      mediaAssetId,
+      stageTag: input.stageTag,
+    });
+  });
+
+  invalidateMusicCatalogCache();
+  const rows = await db.select().from(adminMusicTracks).where(eq(adminMusicTracks.id, trackId)).limit(1);
+  return rowToPublicMusicTrack(rows[0]!);
+}
+
+export interface UpdateAdminMusicTrackInput {
+  id: string;
+  title?: string;
+  maqam?: string;
+  subtitle?: string;
+  enabled?: boolean;
+  isDefault?: boolean;
+  unlockLevel?: number;
+  sortOrder?: number;
+  stageTag?: "any" | "home" | "match" | "tension";
+  mediaAssetId?: string | null;
+  externalUrl?: string | null;
+}
+
+export async function updateAdminMusicTrack(
+  actorUserId: number,
+  input: UpdateAdminMusicTrackInput,
+): Promise<PublicMusicTrack> {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  await db.transaction(async (tx: any) => {
+    await lockAdminConfigRow(tx);
+    await ensureBuiltinMusicTracksSeeded(tx);
+    const existingRows = await tx
+      .select()
+      .from(adminMusicTracks)
+      .where(eq(adminMusicTracks.id, input.id))
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) throw new AdminActionError("NOT_FOUND", "المقطوعة غير موجودة.");
+
+    const nextEnabled = input.enabled !== undefined ? input.enabled : existing.enabled === 1;
+    if (!nextEnabled) {
+      const otherEnabledRows = await tx
+        .select({ total: count() })
+        .from(adminMusicTracks)
+        .where(and(eq(adminMusicTracks.enabled, 1), ne(adminMusicTracks.id, input.id)));
+      if (Number(otherEnabledRows[0]?.total ?? 0) === 0) {
+        throw new AdminActionError("INVALID_INPUT", "يجب إبقاء مقطوعة موسيقية واحدة مفعّلة على الأقل.");
+      }
+    }
+
+    const patch: Partial<typeof adminMusicTracks.$inferInsert> = {
+      updatedBy: actorUserId,
+    };
+    if (input.title !== undefined) {
+      const t = input.title.trim().slice(0, 80);
+      if (!t) throw new AdminActionError("INVALID_INPUT", "عنوان المقطوعة لا يمكن أن يكون فارغًا.");
+      patch.title = t;
+    }
+    if (input.maqam !== undefined) patch.maqam = input.maqam.trim().slice(0, 80);
+    if (input.subtitle !== undefined) patch.subtitle = input.subtitle.trim().slice(0, 160);
+    if (input.unlockLevel !== undefined) patch.unlockLevel = Math.min(100, Math.max(1, Math.floor(input.unlockLevel)));
+    if (input.sortOrder !== undefined) patch.sortOrder = Math.min(9999, Math.max(0, Math.floor(input.sortOrder)));
+    if (input.stageTag !== undefined) patch.stageTag = input.stageTag;
+    patch.enabled = nextEnabled ? 1 : 0;
+
+    if (existing.sourceType === "uploaded" && input.mediaAssetId) {
+      const assetRows = await tx
+        .select()
+        .from(adminMediaAssets)
+        .where(and(eq(adminMediaAssets.id, input.mediaAssetId), eq(adminMediaAssets.category, "music")))
+        .limit(1);
+      if (!assetRows[0]) {
+        throw new AdminActionError("NOT_FOUND", "الملف الصوتي البديل غير موجود.");
+      }
+      patch.mediaAssetId = input.mediaAssetId;
+    }
+    if (existing.sourceType === "url" && input.externalUrl !== undefined) {
+      const urlVal = input.externalUrl?.trim() ?? "";
+      if (!isSafeHttpsUrl(urlVal)) {
+        throw new AdminActionError("INVALID_INPUT", "رابط المقطوعة الخارجية يجب أن يبدأ بـ https://.");
+      }
+      patch.externalUrl = urlVal;
+    }
+
+    const wantsDefault = input.isDefault !== undefined ? input.isDefault : existing.isDefault === 1;
+    if (wantsDefault && nextEnabled) {
+      await tx.update(adminMusicTracks).set({ isDefault: 0 }).where(ne(adminMusicTracks.id, input.id));
+      patch.isDefault = 1;
+    } else if (!nextEnabled && existing.isDefault === 1) {
+      patch.isDefault = 0;
+      const replacements = await tx
+        .select({ id: adminMusicTracks.id })
+        .from(adminMusicTracks)
+        .where(and(eq(adminMusicTracks.enabled, 1), ne(adminMusicTracks.id, input.id)))
+        .orderBy(asc(adminMusicTracks.sortOrder), asc(adminMusicTracks.id))
+        .limit(1);
+      if (replacements[0]) {
+        await tx
+          .update(adminMusicTracks)
+          .set({ isDefault: 1 })
+          .where(eq(adminMusicTracks.id, replacements[0].id));
+      }
+    } else if (input.isDefault === false) {
+      patch.isDefault = 0;
+    }
+
+    await tx.update(adminMusicTracks).set(patch).where(eq(adminMusicTracks.id, input.id));
+    await writeAudit(tx, actorUserId, null, "music.updated", {
+      trackId: input.id,
+      title: patch.title ?? existing.title,
+      enabled: nextEnabled,
+      isDefault: patch.isDefault === 1,
+      stageTag: patch.stageTag ?? existing.stageTag,
+    });
+  });
+
+  invalidateMusicCatalogCache();
+  const rows = await db.select().from(adminMusicTracks).where(eq(adminMusicTracks.id, input.id)).limit(1);
+  return rowToPublicMusicTrack(rows[0]!);
+}
+
+export async function deleteAdminMusicTrack(actorUserId: number, trackId: string) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  let configPatched = false;
+
+  await db.transaction(async (tx: any) => {
+    await lockAdminConfigRow(tx);
+    await ensureBuiltinMusicTracksSeeded(tx);
+    const existingRows = await tx
+      .select()
+      .from(adminMusicTracks)
+      .where(eq(adminMusicTracks.id, trackId))
+      .limit(1);
+    const existing = existingRows[0];
+    if (!existing) throw new AdminActionError("NOT_FOUND", "المقطوعة غير موجودة.");
+    if (existing.sourceType === "builtin") {
+      throw new AdminActionError("INVALID_INPUT", "لا يمكن حذف المقطوعات المدمجة؛ يمكنك تعطيلها بدلًا من ذلك.");
+    }
+    if (existing.enabled === 1) {
+      const otherEnabledRows = await tx
+        .select({ total: count() })
+        .from(adminMusicTracks)
+        .where(and(eq(adminMusicTracks.enabled, 1), ne(adminMusicTracks.id, trackId)));
+      if (Number(otherEnabledRows[0]?.total ?? 0) === 0) {
+        throw new AdminActionError("INVALID_INPUT", "لا يمكن حذف آخر مقطوعة مفعّلة.");
+      }
+    }
+
+    await tx.delete(adminMusicTracks).where(eq(adminMusicTracks.id, trackId));
+
+    if (existing.isDefault === 1) {
+      const replacements = await tx
+        .select({ id: adminMusicTracks.id })
+        .from(adminMusicTracks)
+        .where(eq(adminMusicTracks.enabled, 1))
+        .orderBy(asc(adminMusicTracks.sortOrder), asc(adminMusicTracks.id))
+        .limit(1);
+      if (replacements[0]) {
+        await tx
+          .update(adminMusicTracks)
+          .set({ isDefault: 1 })
+          .where(eq(adminMusicTracks.id, replacements[0].id));
+      }
+    }
+
+    // تنظيف أي إشارة للمقطوعة المحذوفة في إعدادات اللعبة (الافتراضية أو توجيه المراحل)
+    const cfgRows = await tx.select().from(adminGameConfig).where(eq(adminGameConfig.id, 1)).limit(1);
+    const cfg = configFromRow(cfgRows[0]);
+    let dirty = false;
+    if (cfg.defaults.musicTrack === trackId) {
+      cfg.defaults.musicTrack = "cafe-nights";
+      dirty = true;
+    }
+    if (cfg.audio.stageMusicRouting.homeTrackId === trackId) {
+      cfg.audio.stageMusicRouting.homeTrackId = null;
+      dirty = true;
+    }
+    if (cfg.audio.stageMusicRouting.matchTrackId === trackId) {
+      cfg.audio.stageMusicRouting.matchTrackId = null;
+      dirty = true;
+    }
+    if (cfg.audio.stageMusicRouting.tensionTrackId === trackId) {
+      cfg.audio.stageMusicRouting.tensionTrackId = null;
+      dirty = true;
+    }
+    if (dirty) {
+      configPatched = true;
+      await tx
+        .update(adminGameConfig)
+        .set({
+          configJson: JSON.stringify(cfg),
+          configVersion: sql`${adminGameConfig.configVersion} + 1`,
+          updatedBy: actorUserId,
+        })
+        .where(eq(adminGameConfig.id, 1));
+    }
+
+    await writeAudit(tx, actorUserId, null, "music.deleted", {
+      trackId,
+      title: existing.title,
+      sourceType: existing.sourceType,
+    });
+  });
+
+  invalidateMusicCatalogCache();
+  if (configPatched) invalidateGameAdminConfigCache();
+  return { ok: true, id: trackId } as const;
+}
+
+export async function listAdminMediaAssets(category?: MediaAssetCategory) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const rows = category
+    ? await db
+        .select()
+        .from(adminMediaAssets)
+        .where(eq(adminMediaAssets.category, category))
+        .orderBy(desc(adminMediaAssets.createdAt))
+    : await db.select().from(adminMediaAssets).orderBy(desc(adminMediaAssets.createdAt));
+
+  let totalBytes = 0;
+  const items = rows.map((row) => {
+    totalBytes += Number(row.sizeBytes) || 0;
+    return {
+      id: row.id,
+      category: row.category,
+      originalName: row.originalName,
+      mimeType: row.mimeType,
+      sizeBytes: row.sizeBytes,
+      uploadedBy: row.uploadedBy,
+      createdAt: row.createdAt,
+      url: `/api/media/${row.id}`,
+    };
+  });
+  return { items, totalBytes };
+}
+
+export async function deleteAdminMediaAsset(actorUserId: number, assetId: string) {
+  const db = await getDb();
+  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+
+  let storagePath = "";
+  let configPatched = false;
+
+  await db.transaction(async (tx: any) => {
+    await lockAdminConfigRow(tx);
+    const assetRows = await tx
+      .select()
+      .from(adminMediaAssets)
+      .where(eq(adminMediaAssets.id, assetId))
+      .limit(1);
+    const asset = assetRows[0];
+    if (!asset) throw new AdminActionError("NOT_FOUND", "الملف غير موجود في مكتبة الوسائط.");
+    storagePath = asset.storagePath;
+
+    const referencingTracks = await tx
+      .select({ id: adminMusicTracks.id, title: adminMusicTracks.title })
+      .from(adminMusicTracks)
+      .where(eq(adminMusicTracks.mediaAssetId, assetId))
+      .limit(1);
+    if (referencingTracks[0]) {
+      throw new AdminActionError(
+        "CONFLICT",
+        `هذا الملف مستخدم في المقطوعة «${referencingTracks[0].title}» — احذف المقطوعة أو غيّر ملفها أولًا.`,
+      );
+    }
+
+    const mediaUrl = `/api/media/${assetId}`;
+    const cfgRows = await tx.select().from(adminGameConfig).where(eq(adminGameConfig.id, 1)).limit(1);
+    const cfg = configFromRow(cfgRows[0]);
+    let dirty = false;
+
+    for (const cueId of SFX_CUE_IDS) {
+      const ov = cfg.audio.sfxOverrides[cueId];
+      if (ov && (ov.mediaAssetId === assetId || ov.customUrl === mediaUrl)) {
+        cfg.audio.sfxOverrides[cueId] = {
+          ...ov,
+          customUrl: null,
+          mediaAssetId: null,
+        };
+        dirty = true;
+      }
+    }
+    if (cfg.ui.home.customLogoUrl === mediaUrl) {
+      cfg.ui.home.customLogoUrl = null;
+      dirty = true;
+    }
+    if (cfg.ui.home.customBackdropUrl === mediaUrl) {
+      cfg.ui.home.customBackdropUrl = null;
+      dirty = true;
+    }
+    if (cfg.ui.bootSplash.customLogoUrl === mediaUrl) {
+      cfg.ui.bootSplash.customLogoUrl = null;
+      dirty = true;
+    }
+    if (dirty) {
+      configPatched = true;
+      await tx
+        .update(adminGameConfig)
+        .set({
+          configJson: JSON.stringify(cfg),
+          configVersion: sql`${adminGameConfig.configVersion} + 1`,
+          updatedBy: actorUserId,
+        })
+        .where(eq(adminGameConfig.id, 1));
+    }
+
+    await tx.delete(adminMediaAssets).where(eq(adminMediaAssets.id, assetId));
+    await writeAudit(tx, actorUserId, null, "media.deleted", {
+      assetId,
+      category: asset.category,
+      originalName: asset.originalName,
+    });
+  });
+
+  if (storagePath) {
+    await deleteMediaFile(resolveMediaStorageRoot(), storagePath).catch(() => undefined);
+  }
+  invalidateMediaAssetCache(assetId);
+  if (configPatched) invalidateGameAdminConfigCache();
+  return { ok: true, id: assetId } as const;
 }

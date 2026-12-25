@@ -175,9 +175,12 @@ function isEvolutionIdlePhase(state: MatchState): boolean {
 }
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
-  const { recordRound, recordMatch, reset: resetProgression } = useProgression();
+  const { recordRound, recordMatch, reset: resetProgression, level: progressionLevel } = useProgression();
   const { reset: resetPuzzles } = usePuzzles();
   const { recordStageMatch, reset: resetCampaign } = useCampaign();
+  const remoteConfig = useRemoteGameConfig();
+  const remoteConfigRef = useRef(remoteConfig);
+  remoteConfigRef.current = remoteConfig;
   const [state, dispatch] = useReducer(reducer, undefined, createHomeState);
   const [settings, setSettings] = useReducer(
     (current: GameSettings, patch: Partial<GameSettings>) => ({ ...current, ...patch }),
@@ -200,6 +203,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     settings.soundEnabled,
     settings.soundProfile,
     settings.ambientAudioEnabled && !settings.musicEnabled,
+    remoteConfig.config.audio,
   );
   const soundsRef = useRef(sounds);
   soundsRef.current = sounds;
@@ -211,6 +215,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     autoDuck: settings.musicAutoDuck,
     phase: state.phase,
     isHighTension: isHighTensionMatchState(state),
+    catalog: remoteConfig.musicCatalog,
+    audioConfig: remoteConfig.config.audio,
+    playerLevel: progressionLevel.level,
   });
   const musicRef = useRef(music);
   musicRef.current = music;
@@ -228,9 +235,6 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const readyToRecordStats = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
-  const remoteConfig = useRemoteGameConfig();
-  const remoteConfigRef = useRef(remoteConfig);
-  remoteConfigRef.current = remoteConfig;
   const evoQueueRef = useRef<EvolutionQueueItem[]>([]);
   const evoQueueRoundRef = useRef<string | null>(null);
   const evoShadowRef = useRef<{ key: string; shadow: PersonaGenome | null } | null>(null);

@@ -71,6 +71,13 @@
       "when": 1798207529799,
       "tag": "0009_admin_v4_history_and_mediumtext",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1798209077827,
+      "tag": "0010_admin_v4_media_and_audio",
+      "breakpoints": true
     }
   ]
 }

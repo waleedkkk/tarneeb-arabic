@@ -15,7 +15,8 @@ import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
-import { MUSIC_PLACEMENTS, MUSIC_TRACKS, MUSIC_VOLUME_PRESETS } from "@/lib/tarneeb/music";
+import { MUSIC_PLACEMENTS, MUSIC_TRACKS, MUSIC_VOLUME_PRESETS, normalizeMusicTrack } from "@/lib/tarneeb/music";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ChatDensity, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { CARD_BACK_KEYS, THEME_PACKS, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
 import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
@@ -99,6 +100,7 @@ const CHAT_DENSITIES: { value: ChatDensity; label: string }[] = [
 export default function SettingsScreen() {
   const { settings, updateSettings, state } = useGame();
   const progressionLevel = useProgression().level.level;
+  const remoteConfig = useRemoteGameConfig();
   const insets = useSafeAreaInsets();
   const activePartner = getCustomPersona(settings.activePartnerId);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
@@ -398,6 +400,11 @@ export default function SettingsScreen() {
                   تبدأ موسيقى المقاهي العربية تلقائيًا فور أول لمسة داخل الصفحة التزامًا بقيود المتصفح، وتتوقف مؤقتًا عند تبديل التبويب.
                 </Text>
               )}
+              {remoteConfig.config.audio.musicGlobalMute ? (
+                <Text style={styles.webInfoBanner}>
+                  أُوقفت موسيقى الخلفية مؤقتًا من قِبل الإدارة — تبقى اختياراتك محفوظة وتعود فور رفع الكتم.
+                </Text>
+              ) : null}
               <ToggleRow
                 label="موسيقى الخلفية"
                 description="تخت شرقي أصيل مستوحى من أجواء المقاهي العربية؛ مفعّلة تلقائيًا ومستقلة عن المؤثرات."
@@ -451,30 +458,51 @@ export default function SettingsScreen() {
 
                 <Text style={styles.subGroupLabel}>المقطوعة الموسيقية</Text>
                 <View style={styles.musicTrackList}>
-                  {MUSIC_TRACKS.map((track) => {
-                    const selected = settings.musicTrack === track.id;
+                  {(remoteConfig.musicCatalog.length > 0
+                    ? remoteConfig.musicCatalog.filter((entry) => entry.enabled)
+                    : MUSIC_TRACKS
+                  ).map((track) => {
+                    const trackId = normalizeMusicTrack(track.id);
+                    const unlockLevel = "unlockLevel" in track ? track.unlockLevel : 1;
+                    const locked = unlockLevel > progressionLevel;
+                    const selected = settings.musicTrack === trackId;
                     return (
                       <TouchableOpacity
                         key={track.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`اختيار مقطوعة ${track.title}`}
-                        accessibilityState={{ selected }}
+                        accessibilityLabel={
+                          locked
+                            ? `مقطوعة ${track.title} مقفلة حتى المستوى ${unlockLevel}`
+                            : `اختيار مقطوعة ${track.title}`
+                        }
+                        accessibilityState={{ selected, disabled: locked }}
+                        disabled={locked}
                         activeOpacity={0.84}
-                        onPress={() => updateSettings({ musicTrack: track.id })}
-                        style={[styles.musicTrackCard, selected && styles.musicTrackCardActive]}
+                        onPress={() => updateSettings({ musicTrack: trackId })}
+                        style={[
+                          styles.musicTrackCard,
+                          selected && styles.musicTrackCardActive,
+                          locked && styles.subControlDisabled,
+                        ]}
                       >
                         <View style={styles.musicTrackMeta}>
                           <Text style={[styles.musicTrackTitle, selected && styles.musicTrackTitleActive]}>
                             {track.title}
                           </Text>
                           <Text style={styles.musicTrackSubtitle}>
-                            {track.maqam} · {track.subtitle}
+                            {track.maqam}{track.subtitle ? ` · ${track.subtitle}` : ""}
                           </Text>
                         </View>
-                        {selected ? (
+                        {locked ? (
                           <View style={styles.musicPlayingPill}>
                             <Text style={styles.musicPlayingPillText}>
-                              {settings.musicEnabled ? "قيد التشغيل" : "مختارة"}
+                              مستوى {unlockLevel}
+                            </Text>
+                          </View>
+                        ) : selected ? (
+                          <View style={styles.musicPlayingPill}>
+                            <Text style={styles.musicPlayingPillText}>
+                              {settings.musicEnabled && !remoteConfig.config.audio.musicGlobalMute ? "قيد التشغيل" : "مختارة"}
                             </Text>
                           </View>
                         ) : null}

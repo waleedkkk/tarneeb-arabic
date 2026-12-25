@@ -22,6 +22,10 @@ import {
   SystemVersionHistoryTab,
   type ConfigHistoryEntry,
 } from "@/components/admin/tabs/SystemVersionHistoryTab";
+import {
+  AudioMediaTab,
+  type AdminMediaAssetItem,
+} from "@/components/admin/tabs/AudioMediaTab";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getAppApi } from "@/lib/admin-client";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
@@ -35,6 +39,7 @@ import {
   parseLinesDraft,
   resolveActiveXpMultiplier,
   type GameAdminConfig,
+  type PublicMusicTrack,
 } from "@/shared/game-admin-config";
 
 const api = getAppApi();
@@ -47,7 +52,7 @@ type ActiveRoomsData = Awaited<ReturnType<typeof api.admin.listActiveRooms.query
 type ActiveRoomItem = ActiveRoomsData["rooms"][number];
 type AdminUser = UserPage["items"][number];
 type AdminScreenState = "loading" | "ready" | "denied" | "error";
-type AdminTab = "users" | "config" | "ui" | "rooms" | "system" | "audit";
+type AdminTab = "users" | "config" | "ui" | "audio" | "rooms" | "system" | "audit";
 type StatusFilter = "all" | "active" | "suspended";
 type RoleFilter = "all" | "admin" | "user";
 
@@ -75,6 +80,11 @@ const AUDIT_LABELS: Record<string, string> = {
   "room.closed": "إغلاق غرفة نشطة",
   "game.config_updated": "تحديث إعدادات اللعبة",
   "game.config_rolled_back": "استعادة نسخة إعدادات",
+  "music.created": "إضافة مقطوعة موسيقية",
+  "music.updated": "تحديث مقطوعة موسيقية",
+  "music.deleted": "حذف مقطوعة موسيقية",
+  "media.uploaded": "رفع ملف وسائط",
+  "media.deleted": "حذف ملف وسائط",
 };
 
 const XP_MULTIPLIERS: { value: GameAdminConfig["events"]["xpMultiplier"]; label: string }[] = [
@@ -121,6 +131,31 @@ const ANNOUNCEMENT_TONES: { value: GameAdminConfig["announcement"]["tone"]; labe
   { value: "gold", label: "ذهبي" },
   { value: "emerald", label: "زمردي" },
   { value: "warning", label: "تحذيري" },
+];
+const SOUND_PROFILES: GameAdminConfig["defaults"]["soundProfile"][] = ["هادئة", "متوازنة", "بارزة"];
+const FONT_THEMES_OPTS: { value: GameAdminConfig["defaults"]["fontTheme"]; label: string }[] = [
+  { value: "plex-cairo", label: "Plex + Cairo" },
+  { value: "plex", label: "IBM Plex" },
+  { value: "noto", label: "Noto Kufi" },
+];
+const CARD_SYMBOL_SIZES: { value: GameAdminConfig["defaults"]["cardPipSize"]; label: string }[] = [
+  { value: "small", label: "صغير" },
+  { value: "medium", label: "متوسط" },
+  { value: "large", label: "كبير" },
+];
+const CARD_FAN_CURVES: { value: GameAdminConfig["defaults"]["cardFanCurve"]; label: string }[] = [
+  { value: "gentle", label: "خفيف" },
+  { value: "balanced", label: "متوازن" },
+  { value: "deep", label: "عميق" },
+];
+const TABLE_TEXT_SIZES: { value: GameAdminConfig["defaults"]["tableTextSize"]; label: string }[] = [
+  { value: "normal", label: "عادي" },
+  { value: "large", label: "كبير" },
+];
+const OPPONENT_CARD_DENSITIES: { value: GameAdminConfig["defaults"]["opponentCardDensity"]; label: string }[] = [
+  { value: "compact", label: "متقارب" },
+  { value: "balanced", label: "متوازن" },
+  { value: "spacious", label: "متباعد" },
 ];
 
 function errorMessage(cause: unknown): string {
@@ -205,6 +240,9 @@ export default function AdminDashboardScreen() {
   const [chatMaxWindowDraft, setChatMaxWindowDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.moderation.friendChatMaxPerWindow));
   const [bootTipsDraft, setBootTipsDraft] = useState(DEFAULT_GAME_ADMIN_CONFIG.ui.bootSplash.loadingTips.join("\n"));
   const [bootOverlayMsDraft, setBootOverlayMsDraft] = useState(String(DEFAULT_GAME_ADMIN_CONFIG.ui.bootSplash.inAppOverlayMinMs));
+  const [musicTracks, setMusicTracks] = useState<PublicMusicTrack[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<AdminMediaAssetItem[]>([]);
+  const [mediaTotalBytes, setMediaTotalBytes] = useState(0);
 
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await api.admin.listUsers.query({
@@ -233,7 +271,7 @@ export default function AdminDashboardScreen() {
         username: currentUser.username ?? null,
         name: currentUser.name ?? null,
       });
-      const [ov, page, savedConfig, logs, seasonList, roomsData, historyData] = await Promise.all([
+      const [ov, page, savedConfig, logs, seasonList, roomsData, historyData, tracksData, mediaData] = await Promise.all([
         api.admin.overview.query(),
         api.admin.listUsers.query({
           search: searchRef.current.trim() || undefined,
@@ -246,6 +284,8 @@ export default function AdminDashboardScreen() {
         api.admin.listLeaderboardSeasons.query({ limit: 20 }),
         api.admin.listActiveRooms.query(),
         api.admin.listConfigHistory.query({ limit: 25 }),
+        api.admin.listMusicTracks.query(),
+        api.admin.listMediaAssets.query(),
       ]);
       setOverview(ov);
       setUsers(page.items);
@@ -266,6 +306,9 @@ export default function AdminDashboardScreen() {
       setSeasons(seasonList);
       setActiveRooms(roomsData);
       setConfigHistory(historyData);
+      setMusicTracks(tracksData);
+      setMediaAssets(mediaData.items);
+      setMediaTotalBytes(mediaData.totalBytes);
       setScreenState("ready");
     } catch (cause) {
       setError(errorMessage(cause));
@@ -626,6 +669,7 @@ export default function AdminDashboardScreen() {
           <TabPill label="المشتركون" active={activeTab === "users"} onPress={() => setActiveTab("users")} />
           <TabPill label="إعدادات اللعبة" active={activeTab === "config"} onPress={() => setActiveTab("config")} />
           <TabPill label="الواجهات والهوية" active={activeTab === "ui"} onPress={() => setActiveTab("ui")} />
+          <TabPill label="الصوت والوسائط" active={activeTab === "audio"} onPress={() => setActiveTab("audio")} />
           <TabPill label="الغرف المباشرة" active={activeTab === "rooms"} onPress={() => setActiveTab("rooms")} />
           <TabPill label="الإصدار والسجل" active={activeTab === "system"} onPress={() => setActiveTab("system")} />
           <TabPill label="سجل التدقيق" active={activeTab === "audit"} onPress={() => setActiveTab("audit")} />
@@ -1167,7 +1211,10 @@ export default function AdminDashboardScreen() {
 
               <Text style={styles.subLabel}>المقطوعة الموسيقية الافتراضية</Text>
               <View style={styles.filterRow}>
-                {MUSIC_TRACKS.map((track) => (
+                {(musicTracks.filter((t) => t.enabled).length > 0
+                  ? musicTracks.filter((t) => t.enabled).map((t) => ({ value: t.id, label: t.title }))
+                  : MUSIC_TRACKS
+                ).map((track) => (
                   <FilterChip
                     key={track.value}
                     label={track.label}
@@ -1209,6 +1256,145 @@ export default function AdminDashboardScreen() {
                   />
                 ))}
               </View>
+
+              <ConfigToggle
+                label="خفض الموسيقى الذكي افتراضيًا"
+                description="يخفض الموسيقى تلقائيًا أثناء اللعب والمؤثرات الكبرى للاعبين الجدد."
+                value={config.defaults.musicAutoDuck}
+                onChange={(val) => updateDefault("musicAutoDuck", val)}
+              />
+              <ConfigToggle
+                label="تفعيل المؤثرات الصوتية افتراضيًا"
+                description="أصوات توزيع الورق ولعبه وحسم اللطشة للاعبين الجدد."
+                value={config.defaults.soundEnabled}
+                onChange={(val) => updateDefault("soundEnabled", val)}
+              />
+              <Text style={styles.subLabel}>شدة المؤثرات الصوتية الافتراضية</Text>
+              <View style={styles.filterRow}>
+                {SOUND_PROFILES.map((profile) => (
+                  <FilterChip
+                    key={profile}
+                    label={profile}
+                    active={config.defaults.soundProfile === profile}
+                    onPress={() => updateDefault("soundProfile", profile)}
+                  />
+                ))}
+              </View>
+              <ConfigToggle
+                label="أجواء المجلس الخلفية افتراضيًا"
+                description="صوت المجلس الهادئ عند إيقاف الموسيقى للاعبين الجدد."
+                value={config.defaults.ambientAudioEnabled}
+                onChange={(val) => updateDefault("ambientAudioEnabled", val)}
+              />
+              <ConfigToggle
+                label="تفعيل الاهتزازات افتراضيًا"
+                description="اهتزازات اللمس العامة على الأجهزة الداعمة."
+                value={config.defaults.hapticsEnabled}
+                onChange={(val) => updateDefault("hapticsEnabled", val)}
+              />
+              <ConfigToggle
+                label="اهتزاز حسم العقد افتراضيًا"
+                description="اهتزاز مستقل عند نجاح أو كسر العقد."
+                value={config.defaults.contractHapticsEnabled}
+                onChange={(val) => updateDefault("contractHapticsEnabled", val)}
+              />
+              <Text style={styles.subLabel}>شدة اهتزاز العقد الافتراضية</Text>
+              <View style={styles.filterRow}>
+                {SOUND_PROFILES.map((strength) => (
+                  <FilterChip
+                    key={strength}
+                    label={strength}
+                    active={config.defaults.contractHapticsStrength === strength}
+                    onPress={() => updateDefault("contractHapticsStrength", strength)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>حزمة الخطوط الافتراضية</Text>
+              <View style={styles.filterRow}>
+                {FONT_THEMES_OPTS.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={config.defaults.fontTheme === opt.value}
+                    onPress={() => updateDefault("fontTheme", opt.value)}
+                  />
+                ))}
+              </View>
+              <Text style={styles.subLabel}>حجم الرمز الصغير (الزاوية) الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {CARD_SYMBOL_SIZES.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={config.defaults.cardPipSize === opt.value}
+                    onPress={() => updateDefault("cardPipSize", opt.value)}
+                  />
+                ))}
+              </View>
+              <Text style={styles.subLabel}>حجم الشعار الأوسط للبطاقة الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {CARD_SYMBOL_SIZES.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={config.defaults.cardEmblemSize === opt.value}
+                    onPress={() => updateDefault("cardEmblemSize", opt.value)}
+                  />
+                ))}
+              </View>
+              <Text style={styles.subLabel}>انحناء مروحة الأوراق الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {CARD_FAN_CURVES.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={config.defaults.cardFanCurve === opt.value}
+                    onPress={() => updateDefault("cardFanCurve", opt.value)}
+                  />
+                ))}
+              </View>
+              <Text style={styles.subLabel}>حجم نص الطاولة الافتراضي</Text>
+              <View style={styles.filterRow}>
+                {TABLE_TEXT_SIZES.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={config.defaults.tableTextSize === opt.value}
+                    onPress={() => updateDefault("tableTextSize", opt.value)}
+                  />
+                ))}
+              </View>
+              <Text style={styles.subLabel}>كثافة عرض أوراق الخصوم الافتراضية</Text>
+              <View style={styles.filterRow}>
+                {OPPONENT_CARD_DENSITIES.map((opt) => (
+                  <FilterChip
+                    key={opt.value}
+                    label={opt.label}
+                    active={config.defaults.opponentCardDensity === opt.value}
+                    onPress={() => updateDefault("opponentCardDensity", opt.value)}
+                  />
+                ))}
+              </View>
+
+              <ConfigToggle
+                label="إظهار مؤشر قوة اليد افتراضيًا"
+                description="يعرض تلميح قوة اليد أثناء المزايدة للاعبين الجدد."
+                value={config.defaults.showStrengthIndicator}
+                onChange={(val) => updateDefault("showStrengthIndicator", val)}
+              />
+              <ConfigToggle
+                label="إظهار بطاقات ملفات الخصوم افتراضيًا"
+                description="يعرض اسم وشخصية كل خصم على الطاولة."
+                value={config.defaults.showOpponentProfileCards}
+                onChange={(val) => updateDefault("showOpponentProfileCards", val)}
+              />
+              <ConfigToggle
+                label="إشعار انتقال اللطشة التلقائي افتراضيًا"
+                description="يعرض تنبيه الانتقال التلقائي بعد حسم اللمّة."
+                value={config.defaults.showTrickAdvanceNotice}
+                onChange={(val) => updateDefault("showTrickAdvanceNotice", val)}
+              />
 
               <Text style={styles.subLabel}>كثافة حوار الشخصيات الافتراضية</Text>
               <View style={styles.filterRow}>
@@ -1524,6 +1710,61 @@ export default function AdminDashboardScreen() {
               setConfig((current) => ({ ...current, ui: DEFAULT_GAME_ADMIN_CONFIG.ui }))
             }
             onSave={() => void saveConfig()}
+          />
+        ) : null}
+
+        {activeTab === "audio" ? (
+          <AudioMediaTab
+            audio={config.audio}
+            musicTracks={musicTracks}
+            mediaAssets={mediaAssets}
+            mediaTotalBytes={mediaTotalBytes}
+            busy={busy}
+            onChangeAudio={(updater) =>
+              setConfig((current) => ({ ...current, audio: updater(current.audio) }))
+            }
+            onAssignImageTarget={(target, url) => {
+              setConfig((current) => {
+                if (target === "homeLogo") {
+                  return { ...current, ui: { ...current.ui, home: { ...current.ui.home, customLogoUrl: url } } };
+                }
+                if (target === "homeBackdrop") {
+                  return { ...current, ui: { ...current.ui, home: { ...current.ui.home, customBackdropUrl: url } } };
+                }
+                return { ...current, ui: { ...current.ui, bootSplash: { ...current.ui.bootSplash, customLogoUrl: url } } };
+              });
+              setNotice("تم ربط الصورة بالواجهة — اضغط «حفظ» من الشريط العلوي لتطبيق التغيير.");
+            }}
+            onSaveConfig={() => void saveConfig()}
+            onRefreshData={refresh}
+            onCreateMusicTrack={async (input) => {
+              await runAction("تمت إضافة المقطوعة الموسيقية للمكتبة.", () =>
+                api.admin.createMusicTrack.mutate(input),
+              );
+            }}
+            onUpdateMusicTrack={async (input) => {
+              await runAction("تم تحديث المقطوعة الموسيقية.", () =>
+                api.admin.updateMusicTrack.mutate(input),
+              );
+            }}
+            onDeleteMusicTrack={async (id) => {
+              await runAction("تم حذف المقطوعة الموسيقية.", () =>
+                api.admin.deleteMusicTrack.mutate({ id }),
+              );
+            }}
+            onDeleteMediaAsset={async (id) => {
+              await runAction("تم حذف ملف الوسائط.", () =>
+                api.admin.deleteMediaAsset.mutate({ id }),
+              );
+            }}
+            onNotify={(message) => {
+              setError(null);
+              setNotice(message);
+            }}
+            onError={(message) => {
+              setNotice(null);
+              setError(message);
+            }}
           />
         ) : null}
 

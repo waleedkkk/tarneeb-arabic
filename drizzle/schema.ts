@@ -170,6 +170,49 @@ export type AdminConfigHistoryRow = typeof adminConfigHistory.$inferSelect;
 export type InsertAdminConfigHistoryRow = typeof adminConfigHistory.$inferInsert;
 
 /**
+ * مخزن الوسائط المرفوعة من لوحة الإدارة (LiveOps V4 الدفعة 2):
+ * الملفات الفعليّة تُحفظ خارج مجلد التطبيق في Docker Volume دائم (`MEDIA_STORAGE_DIR`).
+ */
+export const adminMediaAssets = mysqlTable("admin_media_assets", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  category: mysqlEnum("category", ["music", "sfx", "image"]).notNull(),
+  originalName: varchar("originalName", { length: 160 }).notNull(),
+  storagePath: varchar("storagePath", { length: 200 }).notNull(),
+  mimeType: varchar("mimeType", { length: 64 }).notNull(),
+  sizeBytes: int("sizeBytes").notNull(),
+  sha256: varchar("sha256", { length: 64 }).notNull(),
+  uploadedBy: int("uploadedBy").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type AdminMediaAssetRow = typeof adminMediaAssets.$inferSelect;
+export type InsertAdminMediaAssetRow = typeof adminMediaAssets.$inferInsert;
+
+/**
+ * مكتبة المقطوعات الموسيقية الهجينة (LiveOps V4 الدفعة 2):
+ * تشمل المقطوعات الثلاث المدمجة (قابلة للتعطيل وإعادة التسمية دون حذف) والمقطوعات المضافة/المرفوعة.
+ */
+export const adminMusicTracks = mysqlTable("admin_music_tracks", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  title: varchar("title", { length: 80 }).notNull(),
+  maqam: varchar("maqam", { length: 80 }).notNull(),
+  subtitle: varchar("subtitle", { length: 160 }).notNull(),
+  sourceType: mysqlEnum("sourceType", ["builtin", "uploaded", "url"]).notNull(),
+  mediaAssetId: varchar("mediaAssetId", { length: 36 }),
+  externalUrl: varchar("externalUrl", { length: 500 }),
+  enabled: int("enabled").default(1).notNull(),
+  isDefault: int("isDefault").default(0).notNull(),
+  unlockLevel: int("unlockLevel").default(1).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  stageTag: mysqlEnum("stageTag", ["any", "home", "match", "tension"]).default("any").notNull(),
+  updatedBy: int("updatedBy"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type AdminMusicTrackRow = typeof adminMusicTracks.$inferSelect;
+export type InsertAdminMusicTrackRow = typeof adminMusicTracks.$inferInsert;
+
+/**
  * مواسم لوحة المتصدرين (الدفعة 2 LiveOps): كل موسم يؤرشف لقطة أعلى 25
  * متصدراً (أسماء عامة فقط) عند بدئه. لا يُحذف تقدّم أي لاعب أبداً عند
  * بدء موسم جديد — `player_progress` يبقى كما هو.

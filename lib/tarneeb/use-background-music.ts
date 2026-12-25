@@ -2,8 +2,12 @@ import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 
+import { getApiBaseUrl } from "@/constants/oauth";
+import type { GameAdminConfig, PublicMusicTrack } from "@/shared/game-admin-config";
 import {
   computeEffectiveMusicVolume,
+  resolveEffectiveMusicTrack,
+  resolveMediaAssetUri,
   shouldPlayMusicForPhase,
   type MusicPlacement,
   type MusicTrackId,
@@ -11,7 +15,7 @@ import {
 import { deferWebAudioPreload, syncLoopingPlayer } from "./sound-playback";
 import type { GamePhase } from "./types";
 
-const MUSIC_SOURCES: Record<MusicTrackId, number> = {
+const MUSIC_SOURCES: Record<string, number> = {
   "cafe-nights": require("../../assets/sounds/music-cafe-nights.mp3"),
   "tarab-evening": require("../../assets/sounds/music-tarab-evening.mp3"),
   "oud-taqasim": require("../../assets/sounds/music-oud-taqasim.mp3"),
@@ -41,6 +45,9 @@ export interface UseBackgroundMusicInput {
   autoDuck: boolean;
   phase: GamePhase;
   isHighTension: boolean;
+  catalog?: readonly PublicMusicTrack[];
+  audioConfig?: GameAdminConfig["audio"];
+  playerLevel?: number;
 }
 
 export function useBackgroundMusic({
@@ -51,10 +58,37 @@ export function useBackgroundMusic({
   autoDuck,
   phase,
   isHighTension,
+  catalog,
+  audioConfig,
+  playerLevel,
 }: UseBackgroundMusicInput): { duckForSfx: (durationMs?: number) => void } {
+  const globalMute = audioConfig?.musicGlobalMute ?? false;
+  const effectiveTrackId = useMemo(
+    () =>
+      resolveEffectiveMusicTrack({
+        selectedTrack: track,
+        phase,
+        isHighTension,
+        catalog,
+        stageMusicRouting: audioConfig?.stageMusicRouting,
+        playerLevel,
+      }),
+    [audioConfig?.stageMusicRouting, catalog, isHighTension, phase, playerLevel, track],
+  );
+
   const shouldLoadTrack =
-    enabled && volumePercent > 0 && shouldPlayMusicForPhase(phase, placement);
-  const activeSource = shouldLoadTrack ? MUSIC_SOURCES[track] : null;
+    !globalMute && enabled && volumePercent > 0 && shouldPlayMusicForPhase(phase, placement);
+
+  const activeSource = useMemo(() => {
+    if (!shouldLoadTrack) return null;
+    const entry = catalog?.find((t) => t.id === effectiveTrackId);
+    if (entry && entry.sourceType !== "builtin" && entry.audioUrl) {
+      const uri = resolveMediaAssetUri(entry.audioUrl, getApiBaseUrl());
+      if (uri) return { uri };
+    }
+    return MUSIC_SOURCES[effectiveTrackId] ?? MUSIC_SOURCES[track] ?? MUSIC_SOURCES["cafe-nights"];
+  }, [catalog, effectiveTrackId, shouldLoadTrack, track]);
+
   const musicPlayer = useAudioPlayer(activeSource);
 
   if (typeof window !== "undefined") {
@@ -123,8 +157,23 @@ export function useBackgroundMusic({
         isDuckingForSfx,
         isHighTension,
         isForeground,
+        globalMute,
+        maxVolumeCap: audioConfig?.musicMaxVolumeCap,
+        autoDuckIntensity: audioConfig?.musicAutoDuckIntensity,
       }),
-    [autoDuck, enabled, isDuckingForSfx, isForeground, isHighTension, phase, placement, volumePercent],
+    [
+      audioConfig?.musicAutoDuckIntensity,
+      audioConfig?.musicMaxVolumeCap,
+      autoDuck,
+      enabled,
+      globalMute,
+      isDuckingForSfx,
+      isForeground,
+      isHighTension,
+      phase,
+      placement,
+      volumePercent,
+    ],
   );
 
   const musicPlayerRef = useRef(musicPlayer);
