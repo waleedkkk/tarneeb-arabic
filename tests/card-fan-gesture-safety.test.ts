@@ -45,4 +45,29 @@ describe("card-fan.tsx: لا تعارض بين Pressable وGestureDetector", () 
     expect(src).toContain("setSelectedCardId(null)");
     expect(playingCardCalls.some((call) => /selected=/.test(call))).toBe(true);
   });
+
+  it("يثبّت touchAction: none على هدف الإيماءة في الويب فلا تُلغيه disabledTap عند تبدّل الدور", () => {
+    expect(src).toContain("WEB_CARD_GESTURE_STYLE");
+    expect(src).toContain('touchAction: "none"');
+    expect(src).toMatch(/<View collapsable=\{false\} style=\{WEB_CARD_GESTURE_STYLE\}>/);
+  });
+
+  it("يميز السحب القطري والسريع عن النقر ويعيد الورقة لمكانها عند الإلغاء بلا إعادة تصيير وسط الإيماءة", () => {
+    expect(src).toMatch(/const composedGesture = useMemo\(/);
+    expect(src).toMatch(/\.minDistance\(6\)/);
+    expect(src).toMatch(/\.hitSlop\(hitSlop\)/);
+    expect(src).toMatch(/\.maxDistance\(12\)/);
+    expect(src).toContain("event.velocityY <= -350");
+    expect(src).toMatch(/\.onFinalize\(\(\) => \{\s*if \(!playedInGesture\.value\)/);
+    // لا نُطلق setPressTick داخل tap.onBegin حتى لا يُعاد تصيير البطاقة أثناء السحب.
+    expect(src).not.toMatch(/onBegin\(\(\) => \{\s*runOnJS\(bumpPressSignal\)\(\)/);
+    // دوال مستقرة للمروحة بدل closures جديدة لكل ورقة في كل تصيير.
+    expect(src).toContain("onPlay={onCardPress ? handleConfirmedPlay : undefined}");
+    expect(src).toContain("onDisabledTap={onIllegalCardPress}");
+  });
+
+  it("يمنع ارتداد وتحديث متصفح الجوال (pull-to-refresh) أثناء سحب الورقة في app/+html.tsx", () => {
+    const htmlSrc = readFileSync(join(process.cwd(), "app/+html.tsx"), "utf8");
+    expect(htmlSrc).toContain("overscroll-behavior:none");
+  });
 });

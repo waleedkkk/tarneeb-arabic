@@ -44,7 +44,7 @@ export default function Root({ children }: PropsWithChildren) {
 @property --arc-start{syntax:"<angle>";inherits:false;initial-value:0deg}
 @property --arc-end{syntax:"<angle>";inherits:false;initial-value:0deg}
 @property --boot-dash-anim{syntax:"*";inherits:false;initial-value:, boot-dash 2.6s ease-in-out infinite}
-html,body{background:${APP_COLORS.deepGreen};margin:0}
+html,body{background:${APP_COLORS.deepGreen};margin:0;overscroll-behavior:none}
 #boot-loader{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 20px max(24px,env(safe-area-inset-bottom));background:radial-gradient(ellipse 84% 60% at 50% 38%,#165943 0%,${APP_COLORS.ink} 54%,${APP_COLORS.deepGreen} 100%);color:${APP_COLORS.cream};font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;overflow:hidden;box-sizing:border-box}
 #boot-loader::before{content:"";position:absolute;inset:14px;border-radius:26px;border:1px solid rgba(227,179,65,.22);box-shadow:inset 0 0 42px rgba(4,16,12,.52);pointer-events:none}
 #boot-loader.is-leaving{opacity:0;pointer-events:none}

@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
@@ -9,6 +9,18 @@ import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import type { AnimationSpeed, Card, CardBackPattern, CardFanCurve, Suit } from "@/lib/tarneeb/types";
 import type { CardFacePalette, CardSymbolSize } from "@/lib/tarneeb/themes";
+
+/**
+ * يمنع متصفح الجوال (Chrome Android) من خطف سحب الورقة للتمرير/التحديث:
+ * لأن GestureHandlerWebDelegate يحفظ `view.style.touchAction` الابتدائي
+ * كـ `defaultViewStyles.touchAction` ويعيده عند تعطيل `disabledTap` لحظة
+ * تحوّل الدور للاعب، تثبيت `touchAction: "none"` على العنصر نفسه يضمن بقاءها
+ * `"none"` في كل الأدوار دون استثناء.
+ */
+const WEB_CARD_GESTURE_STYLE: ViewStyle | undefined =
+  Platform.OS === "web"
+    ? ({ touchAction: "none", userSelect: "none" } as unknown as ViewStyle)
+    : undefined;
 
 interface CurvedCardHandProps {
   cards: Card[];
@@ -145,7 +157,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     >
       {cards.map((card, index) => {
         const disabled = disabledCardIds.includes(card.id);
-        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? () => handleConfirmedPlay(card.id) : undefined} onDisabledTap={onIllegalCardPress ? () => onIllegalCardPress(card.id) : undefined} />;
+        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? handleConfirmedPlay : undefined} onDisabledTap={onIllegalCardPress} />;
       })}
     </View>
   );
@@ -171,28 +183,53 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
   position: ReturnType<typeof getBalancedFanCardPosition>;
   onDragStateChange?: (dragging: boolean) => void;
   onTapCard?: (cardId: string) => void;
-  onPlay?: () => void;
+  onPlay?: (cardId: string) => void;
   /** نقرة على ورقة معطلة — للتغذية الراجعة فقط، لا للعب. */
-  onDisabledTap?: () => void;
+  onDisabledTap?: (cardId: string) => void;
 }) {
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
   const dragLift = useSharedValue(0);
+  const playedInGesture = useSharedValue(false);
   const [pressTick, setPressTick] = useState(0);
   const dropThreshold = getCardDragDropThreshold(compact);
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
 
+  const cardIdRef = useRef(card.id);
+  cardIdRef.current = card.id;
+  const onPlayRef = useRef(onPlay);
+  onPlayRef.current = onPlay;
+  const onTapCardRef = useRef(onTapCard);
+  onTapCardRef.current = onTapCard;
+  const onDisabledTapRef = useRef(onDisabledTap);
+  onDisabledTapRef.current = onDisabledTap;
+  const onDragStateChangeRef = useRef(onDragStateChange);
+  onDragStateChangeRef.current = onDragStateChange;
+
+  const hasPlay = Boolean(onPlay);
+  const hasTap = Boolean(onTapCard ?? onPlay);
+  const hasDragStateChange = Boolean(onDragStateChange);
+
   // اللعب فوري بلا مؤثر مغادرة: الورقة تختفي من اليد وتظهر على الطاولة مباشرة.
-  const playCard = () => {
-    onPlay?.();
-  };
+  const playCard = useCallback(() => {
+    onPlayRef.current?.(cardIdRef.current);
+  }, []);
   // النقر لا يرمي مباشرة: يُبرز أو يرمي حسب الإبراز الحالي (يقررها الأب).
-  const handleTap = () => {
-    if (onTapCard) onTapCard(card.id);
+  const handleTap = useCallback(() => {
+    if (onTapCardRef.current) onTapCardRef.current(cardIdRef.current);
     else playCard();
-  };
-  const notifyDragState = (dragging: boolean) => onDragStateChange?.(dragging);
-  const bumpPressSignal = () => setPressTick((tick) => tick + 1);
+  }, [playCard]);
+  const notifyDragState = useCallback((dragging: boolean) => {
+    onDragStateChangeRef.current?.(dragging);
+  }, []);
+  const bumpPressSignal = useCallback(() => {
+    setPressTick((tick) => tick + 1);
+  }, []);
+  const handleDisabledTap = useCallback(() => {
+    if (edgeFeedback) bumpPressSignal();
+    onDisabledTapRef.current?.(cardIdRef.current);
+  }, [bumpPressSignal, edgeFeedback]);
+
   const dragStyle = useAnimatedStyle(() => ({
     opacity: 1,
     transform: [
@@ -204,75 +241,106 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
     zIndex: dragLift.value > 0.01 ? 9999 : (disabled ? position.zIndex : position.zIndex + 100),
     elevation: dragLift.value > 0.01 ? 60 : (disabled ? 2 : 8),
   }));
-  const drag = Gesture.Pan()
-    .enabled(Boolean(onPlay) && dragEnabled && !disabled)
-    .activeOffsetY([-8, 8])
-    .onBegin(() => {
-      dragLift.value = withTiming(1, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
-      if (dragProgress) dragProgress.value = withTiming(1, { duration: 75, easing: Easing.out(Easing.cubic) });
-      if (onDragStateChange) runOnJS(notifyDragState)(true);
-    })
-    .onUpdate((event) => {
-      dragX.value = event.translationX;
-      dragY.value = Math.min(event.translationY, 16);
-    })
-    .onEnd((event) => {
-      // onEnd runs as a native Reanimated Worklet. Keep the drop comparison
-      // self-contained here: importing and invoking a plain JS helper causes
-      // "Object is not a function" on Android when the gesture completes.
-      const reachesTable = event.translationY <= -dropThreshold;
-      if (reachesTable) {
-        // عند إفلات البطاقة في الطاولة، تستمر بحركتها الطبيعية للأمام من مكان إفلاتها دون أي ارتداد للوراء
-        const forwardGlide = Math.min(24, Math.abs(event.translationY) * 0.1);
-        dragX.value = withTiming(event.translationX * 0.85, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
-        dragY.value = withTiming(event.translationY - forwardGlide, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
-        dragLift.value = withTiming(0, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
-        runOnJS(playCard)();
-      } else {
-        dragX.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
-        dragY.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
-        dragLift.value = withTiming(0, { duration: 70, easing: Easing.out(Easing.cubic) });
-      }
-      if (dragProgress) dragProgress.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) });
-      if (onDragStateChange) runOnJS(notifyDragState)(false);
-    })
-    .onFinalize(() => {
-      if (dragProgress) dragProgress.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) });
-      if (onDragStateChange) runOnJS(notifyDragState)(false);
-    });
-  // يُدار النقر والسحب عبر GestureDetector واحد. لا نمرر onPress إلى
-  // PlayingCard كي لا تختلط Pressable الداخلية مع RNGH على Android الحقيقي.
-  const tap = Gesture.Tap()
-    .enabled(Boolean(onTapCard ?? onPlay) && !disabled)
-    .maxDuration(400)
-    .hitSlop(hitSlop)
-    .onBegin(() => {
-      runOnJS(bumpPressSignal)();
-    })
-    .onEnd((_event, success) => {
-      if (success) runOnJS(handleTap)();
-    });
-  // نقرة الورقة المعطلة: الإيماءة العادية معطلة عند disabled فيُبتلع
-  // النقر بصمت — هذه الإيماءة البديلة تُبقي إشارة الضغط البصرية
-  // (pressSignal) وتُبلّغ الأب ليعرض سبب الرفض. الحصريتان متعاكستان
-  // (إحداهما مفعّلة فقط) فيتعايشان في نفس السباق بأمان.
-  const handleDisabledTap = () => {
-    bumpPressSignal();
-    onDisabledTap?.();
-  };
-  const disabledTap = Gesture.Tap()
-    .enabled(disabled && Boolean(onDisabledTap))
-    .maxDuration(400)
-    .hitSlop(hitSlop)
-    .onEnd((_event, success) => {
-      if (success) runOnJS(handleDisabledTap)();
-    });
-  const composedGesture = Gesture.Race(drag, tap, disabledTap);
+
+  const composedGesture = useMemo(() => {
+    const drag = Gesture.Pan()
+      .enabled(hasPlay && dragEnabled && !disabled)
+      .minDistance(6)
+      .hitSlop(hitSlop)
+      .onStart(() => {
+        playedInGesture.value = false;
+        dragLift.value = withTiming(1, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
+        if (dragProgress) dragProgress.value = withTiming(1, { duration: 75, easing: Easing.out(Easing.cubic) });
+        if (hasDragStateChange) runOnJS(notifyDragState)(true);
+      })
+      .onUpdate((event) => {
+        dragX.value = event.translationX;
+        dragY.value = Math.min(event.translationY, 16);
+      })
+      .onEnd((event, success) => {
+        // onEnd runs as a native Reanimated Worklet. Keep the drop comparison
+        // self-contained here: importing and invoking a plain JS helper causes
+        // "Object is not a function" on Android when the gesture completes.
+        const isUpwardFlick = event.translationY <= -4 && event.velocityY <= -350;
+        const reachesTable = success && (event.translationY <= -dropThreshold || isUpwardFlick);
+        if (reachesTable) {
+          playedInGesture.value = true;
+          // عند إفلات البطاقة في الطاولة، تستمر بحركتها الطبيعية للأمام من مكان إفلاتها دون أي ارتداد للوراء
+          const forwardGlide = Math.min(24, Math.abs(event.translationY) * 0.1);
+          dragX.value = withTiming(event.translationX * 0.85, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
+          dragY.value = withTiming(event.translationY - forwardGlide, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
+          dragLift.value = withTiming(0, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
+          runOnJS(playCard)();
+        } else {
+          dragX.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
+          dragY.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
+          dragLift.value = withTiming(0, { duration: 70, easing: Easing.out(Easing.cubic) });
+        }
+        if (dragProgress) dragProgress.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) });
+        if (hasDragStateChange) runOnJS(notifyDragState)(false);
+      })
+      .onFinalize(() => {
+        if (!playedInGesture.value) {
+          dragX.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
+          dragY.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
+          dragLift.value = withTiming(0, { duration: 70, easing: Easing.out(Easing.cubic) });
+        }
+        if (dragProgress) dragProgress.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) });
+        if (hasDragStateChange) runOnJS(notifyDragState)(false);
+      });
+    // يُدار النقر والسحب عبر GestureDetector واحد. لا نمرر onPress إلى
+    // PlayingCard كي لا تختلط Pressable الداخلية مع RNGH على Android الحقيقي.
+    const tap = Gesture.Tap()
+      .enabled(hasTap && !disabled)
+      .maxDuration(400)
+      .maxDistance(12)
+      .hitSlop(hitSlop)
+      .onEnd((_event, success) => {
+        if (success) {
+          if (edgeFeedback) runOnJS(bumpPressSignal)();
+          runOnJS(handleTap)();
+        }
+      });
+    // نقرة الورقة المعطلة: الإيماءة العادية معطلة عند disabled فيُبتلع
+    // النقر بصمت — هذه الإيماءة البديلة تُبقي إشارة الضغط البصرية
+    // (pressSignal) وتُبلّغ الأب ليعرض سبب الرفض. الحصريتان متعاكستان
+    // (إحداهما مفعّلة فقط) فيتعايشان في نفس السباق بأمان.
+    const disabledTap = Gesture.Tap()
+      .enabled(disabled && Boolean(onDisabledTap))
+      .maxDuration(400)
+      .maxDistance(12)
+      .hitSlop(hitSlop)
+      .onEnd((_event, success) => {
+        if (success) runOnJS(handleDisabledTap)();
+      });
+    return Gesture.Race(drag, tap, disabledTap);
+  }, [
+    bumpPressSignal,
+    disabled,
+    dragEnabled,
+    dragLift,
+    dragProgress,
+    dragX,
+    dragY,
+    dropThreshold,
+    edgeFeedback,
+    handleDisabledTap,
+    handleTap,
+    hasDragStateChange,
+    hasPlay,
+    hasTap,
+    hitSlop,
+    motion,
+    notifyDragState,
+    onDisabledTap,
+    playCard,
+    playedInGesture,
+  ]);
 
   return (
     <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, dragStyle]}>
       <GestureDetector gesture={composedGesture}>
-        <View collapsable={false}>
+        <View collapsable={false} style={WEB_CARD_GESTURE_STYLE}>
           <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} selected={selected} isTrump={isTrump} />
         </View>
       </GestureDetector>
