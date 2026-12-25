@@ -324,10 +324,18 @@ describe("admin dashboard V2 authorization & security", () => {
     expect(account).toContain('user.role === "admin"');
     expect(account).toContain("لوحة التحكم الإدارية");
 
-    const adminScreen = readFileSync(join(process.cwd(), "app/admin.tsx"), "utf8");
-    expect(adminScreen).toContain("صلاحية المشرفين فقط");
-    expect(adminScreen).toContain("إدارة حسابات المشتركين");
-    expect(adminScreen).toContain("إعدادات اللعبة العامة");
-    expect(adminScreen).toContain("سجل التدقيق الإداري");
+    const loginGate = readFileSync(join(process.cwd(), "admin-web/src/components/LoginGate.tsx"), "utf8");
+    const usersTab = readFileSync(join(process.cwd(), "admin-web/src/tabs/UsersTab.tsx"), "utf8");
+    const configTab = readFileSync(join(process.cwd(), "admin-web/src/tabs/GameConfigTab.tsx"), "utf8");
+    const auditTab = readFileSync(join(process.cwd(), "admin-web/src/tabs/AuditTab.tsx"), "utf8");
+    const adminLauncher = readFileSync(join(process.cwd(), "app/admin.tsx"), "utf8");
+
+    expect(loginGate).toContain("صلاحية المشرفين فقط");
+    expect(usersTab).toContain("إدارة حسابات المشتركين");
+    expect(configTab).toContain("الصيانة والإعلان العام");
+    expect(configTab).toContain("حفظ إعدادات اللعبة");
+    expect(auditTab).toContain("سجل التدقيق الإداري");
+    expect(adminLauncher).toContain("resolveStandaloneAdminUrl");
+    expect(adminLauncher).toContain("Linking.openURL");
   });
 });

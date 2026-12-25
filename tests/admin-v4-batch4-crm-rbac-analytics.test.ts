@@ -461,16 +461,17 @@ describe("LiveOps V4 Batch 4 — Migration 0011 and UI wiring contracts", () => 
     const layout = readFileSync(join(process.cwd(), "app/_layout.tsx"), "utf8");
     const account = readFileSync(join(process.cwd(), "app/(tabs)/account.tsx"), "utf8");
     const index = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
-    const admin = readFileSync(join(process.cwd(), "app/admin.tsx"), "utf8");
+    const adminApp = readFileSync(join(process.cwd(), "admin-web/src/App.tsx"), "utf8");
+    const usersTab = readFileSync(join(process.cwd(), "admin-web/src/tabs/UsersTab.tsx"), "utf8");
 
     expect(layout).toContain("PlayerAccountLiveProvider");
     expect(account).toContain("PlayerInboxSheet");
     expect(account).toContain('user.role === "admin" || user.role === "moderator"');
     expect(index).toContain("roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin}");
-    expect(admin).toContain("PlayerDetailModal");
-    expect(admin).toContain("AnalyticsDiagnosticsTab");
-    expect(admin).toContain("تصدير CSV");
-    expect(admin).toContain("ملف اللاعب");
-    expect(admin).toContain("isStaffRole");
+    expect(adminApp).toContain("PlayerDetailDrawer");
+    expect(adminApp).toContain("AnalyticsTab");
+    expect(adminApp).toContain("isStaffRole");
+    expect(usersTab).toContain("تصدير CSV");
+    expect(usersTab).toContain("ملف اللاعب");
   });
 });

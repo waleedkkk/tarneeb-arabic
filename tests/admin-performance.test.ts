@@ -44,16 +44,16 @@ describe("تحسين أداء لوحة الإدارة والمصادقة", () =>
   });
 
   it("bootstrapAdmin يفتح اللوحة بدفعة واحدة تضم auth.me و overview و listUsers فقط", () => {
-    const admin = readRepo("app/admin.tsx");
+    const admin = readRepo("admin-web/src/App.tsx");
     const startIdx = admin.indexOf("const bootstrapAdmin = useCallback");
-    const endIdx = admin.indexOf("const refreshActiveTab = useCallback");
+    const endIdx = admin.indexOf("useEffect(() => {", startIdx);
     expect(startIdx).toBeGreaterThan(-1);
     expect(endIdx).toBeGreaterThan(startIdx);
 
     const bootstrapBody = admin.slice(startIdx, endIdx);
-    expect(bootstrapBody).toContain("api.auth.me.query()");
-    expect(bootstrapBody).toContain("api.admin.overview.query()");
-    expect(bootstrapBody).toContain("api.admin.listUsers");
+    expect(bootstrapBody).toContain("adminApi.auth.me.query()");
+    expect(bootstrapBody).toContain("adminApi.admin.overview.query()");
+    expect(bootstrapBody).toContain("adminApi.admin.listUsers");
     expect(bootstrapBody).not.toContain("getAnalytics");
     expect(bootstrapBody).not.toContain("listAuditLogs");
     expect(bootstrapBody).not.toContain("listMediaAssets");
