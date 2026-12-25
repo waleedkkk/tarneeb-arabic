@@ -103,22 +103,26 @@ afterEach(() => {
   delete process.env.EXPOSE_TRPC_STACK;
 });
 
-describe("Review fixes — table bottom banner stack", () => {
-  it("stacks prevTrickCaption, turnHint, and bottomNoticeText without overlapping absolute styles", () => {
+describe("Review fixes — clean non-cluttered table and round result", () => {
+  it("keeps turnHint only on empty table and removes cluttered banners, pills, card borders, and round bubble card", () => {
     const src = readRepoFile("components/tarneeb/table.tsx");
-    expect(src).toContain("styles.tableBottomBannerStack");
-    expect(src).toContain("styles.prevTrickCaption");
+    expect(src).toContain("state.trick.plays.length === 0 && humanTurn");
+    expect(src).not.toContain("styles.tableBottomBannerStack");
+    expect(src).not.toContain("prevTrickCaption");
+    expect(src).not.toContain("trickNumberPill");
+    expect(src).not.toContain("humanTurnPill");
+    expect(src).not.toContain("highlightedCardIds");
 
-    const stackStyle = src.match(/tableBottomBannerStack:\s*\{[^}]+\}/)?.[0] ?? "";
-    expect(stackStyle).toContain('position: "absolute"');
-
-    const prevStyle = src.match(/prevTrickCaption:\s*\{[^}]+\}/)?.[0] ?? "";
     const turnStyle = src.match(/turnHintFar:\s*\{[^}]+\}/)?.[0] ?? "";
     const noticeStyle = src.match(/trickAdvanceNotice:\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(turnStyle).toContain('position: "absolute"');
+    expect(noticeStyle).toContain('position: "absolute"');
 
-    expect(prevStyle).not.toContain('position: "absolute"');
-    expect(turnStyle).not.toContain('position: "absolute"');
-    expect(noticeStyle).not.toContain('position: "absolute"');
+    const cardSrc = readRepoFile("components/tarneeb/card.tsx");
+    expect(cardSrc).not.toContain("highlightedCard");
+
+    const indexSrc = readRepoFile("app/(tabs)/index.tsx");
+    expect(indexSrc).not.toContain("roundBubbleCard");
   });
 });
 

@@ -15,8 +15,6 @@ interface CardProps {
   pressSignal?: number;
   disabled?: boolean;
   selected?: boolean;
-  /** ورقة قانونية في دور اللاعب: إطار ذهبي يميزها عن غير القانونية المعتّمة. */
-  highlighted?: boolean;
   isTrump?: boolean;
   compact?: boolean;
   hitSlop?: Insets;
@@ -32,7 +30,7 @@ interface CardProps {
   animationSpeed?: AnimationSpeed;
 }
 
-export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, highlighted = false, isTrump = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, pipSize = "medium", emblemSize = "medium", animationSpeed = "متوازنة" }: CardProps) {
+export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, isTrump = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, pipSize = "medium", emblemSize = "medium", animationSpeed = "متوازنة" }: CardProps) {
   const red = card.suit === "hearts" || card.suit === "diamonds";
   const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
   const faceInk = red ? { color: facePalette.red } : { color: facePalette.black };
@@ -107,7 +105,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
 
   const content = (
     <Animated.View style={[styles.cardStage, compact && styles.compactCardStage, revealStyle]}>
-      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: facePalette.bg, borderColor: facePalette.rim ?? styles.card.borderColor }, facePalette.rim ? styles.cardFaceRim : null, compact && styles.compactCard, highlighted && styles.highlightedCard, selected && styles.selectedCard, faceFlipStyle]}>
+      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: facePalette.bg, borderColor: facePalette.rim ?? styles.card.borderColor }, facePalette.rim ? styles.cardFaceRim : null, compact && styles.compactCard, selected && styles.selectedCard, faceFlipStyle]}>
         {courtArt && (
           <View pointerEvents="none" style={[styles.courtArtClip, compact && styles.compactCourtArtClip]}>
             <View style={[styles.courtArtLayer, { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]}>
@@ -299,8 +297,6 @@ const styles = StyleSheet.create({
   trumpBadge: { position: "absolute", left: 4, bottom: 5, width: 13, height: 13, borderRadius: 6.5, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
   trumpBadgeText: { color: APP_COLORS.deepGreen, fontSize: 8, fontWeight: "900", lineHeight: 10 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
-  // إطار ذهبي للأوراق القانونية أثناء دور اللاعب (قبل الإبراز بالنقر).
-  highlightedCard: { borderWidth: 2, borderColor: APP_COLORS.goldBright },
   disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(180,214,199,0.52)", zIndex: 10 },
   rank: { fontSize: 20, fontWeight: "900", lineHeight: 22 },
   compactRank: { fontSize: 16, fontWeight: "900", lineHeight: 18 },

@@ -193,12 +193,20 @@ describe("الخلل 2 — تغذية راجعة عند النقر على ورق
 });
 
 describe("انحدار عرض لافتة الدور في table.tsx", () => {
-  it("اللافتة لا تُربط بعد اليوم بالطاولة الفارغة", () => {
+  it("التصميم النظيف: لافتة الدور عند الطاولة الفارغة فقط وبلا إضافات ازدحام", () => {
     const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
-    expect(source).not.toContain("state.trick.plays.length === 0 && humanTurn");
-    expect(source).toContain("getHumanTurnHint(state)");
-    expect(source).toContain("getPreviousTrickCaption(state)");
-    expect(source).toContain("highlightedCardIds={playable}");
+    expect(source).toContain("state.trick.plays.length === 0 && humanTurn");
+    expect(source).not.toContain("prevTrickCaption");
+    expect(source).not.toContain("trickNumberPill");
+    expect(source).not.toContain("humanTurnPill");
+    expect(source).not.toContain("highlightedCardIds");
+
+    const cardSource = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
+    expect(cardSource).not.toContain("highlightedCard");
+
+    const indexSource = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
+    expect(indexSource).not.toContain("roundBubbleCard");
+    expect(indexSource).toContain("emitRoundMomentBubble");
   });
 
   it("الخلل 8 — تلميح «اضغط مجددًا لرمي …» بمسافة مضمونة قبل اسم الورقة", () => {

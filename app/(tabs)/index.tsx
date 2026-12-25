@@ -29,7 +29,7 @@ import { TabIcon } from "@/components/ui/tab-icons";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import * as Clipboard from "expo-clipboard";
 import { exportTranscript, isTranscriptEnabled, recordTranscriptBubble, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
-import { emitRoundMomentBubble, type RoundBubble } from "@/lib/tarneeb/chat";
+import { emitRoundMomentBubble } from "@/lib/tarneeb/chat";
 import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 import { getRoyalTabBarStyle, getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 import { getMusicTrackMeta } from "@/lib/tarneeb/music";
@@ -1019,7 +1019,6 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   // فقاعة نهاية الجولة/المباراة: مرة واحدة لكل جولة (مفتاح matchId-round).
   // تعيش هنا لا في GameTable — GameTable يُفكّ عند الانتقال إلى طور
   // roundResult فلا يعمل تأثيره أبداً (انظر lib/tarneeb/chat/round-bubble.ts).
-  const [roundBubble, setRoundBubble] = useState<RoundBubble | null>(null);
   const lastRoundBubbleKey = useRef<string | null>(null);
   useEffect(() => {
     const roundKey = `${state.matchId}-${state.round}`;
@@ -1032,7 +1031,6 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
         campaignStageId: game.activeCampaignStageId,
       });
       if (!bubble) return;
-      setRoundBubble(bubble);
       const speakerPlayer = state.players[bubble.speaker];
       const speakerName = speakerPlayer?.name ?? `اللاعب ${bubble.speaker + 1}`;
       recordTranscriptBubble({
@@ -1153,18 +1151,6 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             )}
           </Animated.View>
         </View>
-
-        {roundBubble ? (
-          <View style={styles.roundBubbleCard} accessible accessibilityRole="text" accessibilityLabel={`${state.players[roundBubble.speaker]?.name ?? ""}: ${roundBubble.text}`}>
-            <View style={styles.roundBubbleRow}>
-              <Text style={styles.roundBubbleName}>{state.players[roundBubble.speaker]?.name ?? `اللاعب ${roundBubble.speaker + 1}`}</Text>
-              {roundBubble.emoji ? (
-                <Text style={styles.roundBubbleEmoji} importantForAccessibility="no" accessibilityElementsHidden>{roundBubble.emoji}</Text>
-              ) : null}
-            </View>
-            <Text style={styles.roundBubbleText}>{roundBubble.text}</Text>
-          </View>
-        ) : null}
 
         <Text style={styles.pageTitle}>{outcome.title}</Text>
         <Text style={styles.pageSubtitle}>{outcome.subtitle}</Text>
@@ -1515,11 +1501,6 @@ const styles = StyleSheet.create({
   resultContent: { flexGrow: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, paddingTop: 14 },
   victoryCrest: { width: 70, height: 70, marginBottom: 6, alignSelf: "center" },
   resultTopRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 10 },
-  roundBubbleCard: { marginTop: 12, width: "100%", maxWidth: 340, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(227,179,65,0.34)" },
-  roundBubbleRow: { flexDirection: arabicRow(), alignItems: "center", gap: 6 },
-  roundBubbleName: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
-  roundBubbleEmoji: { fontSize: 15 },
-  roundBubbleText: { color: APP_COLORS.cream, fontSize: 15, lineHeight: 22, marginTop: 2, textAlign: "center", writingDirection: "rtl" },
   kicker: { color: APP_COLORS.gold, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   trumpBidKicker: { color: APP_COLORS.gold, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   pageTitle: { color: APP_COLORS.cream, fontSize: 23, lineHeight: 31, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 10, textAlign: "center", writingDirection: "rtl" },
