@@ -10,8 +10,28 @@
  * هذه الدوال نقية وقابلة للاختبار، وتقرأ من `state` فقط — بلا أي اعتماد
  * على حالة واجهة محلية — حتى تبقى صحيحة بعد إعادة التحميل.
  */
-import { cardLabel, legalCards, nextSeat } from "./engine";
+import { cardLabel, legalCards, nextSeat, suitName } from "./engine";
 import type { MatchState } from "./types";
+
+/** سبب رفض ورقة: لماذا لا يجوز لعب هذه الورقة الآن (للتغذية الراجعة
+ * الفورية عند النقر على ورقة معطلة). null = الورقة قانونية أو لا
+ * تغذية راجعة خارج طور اللعب (حسم لمّة مثلاً — النقر هناك ضجيج). */
+export function getIllegalCardReason(
+  state: Pick<MatchState, "phase" | "trick" | "players">,
+  cardId: string,
+): string | null {
+  if (state.phase !== "playing") return null;
+  const hand = state.players[0]?.hand ?? [];
+  const card = hand.find((item) => item.id === cardId);
+  if (!card) return null;
+  if (!isHumanTurn(state)) return "انتظر دورك";
+  if (legalCards(hand, state.trick).some((item) => item.id === cardId)) return null;
+  const leadSuit = state.trick.leadSuit;
+  if (leadSuit && hand.some((item) => item.suit === leadSuit)) {
+    return `يجب متابعة لون ${suitName(leadSuit)}`;
+  }
+  return "لا يمكنك لعب هذه الورقة الآن";
+}
 
 export const TOTAL_TRICKS_PER_ROUND = 13;
 
@@ -45,13 +65,16 @@ export function getCurrentTrickNumber(state: Pick<MatchState, "phase" | "matchLo
 }
 
 /**
- * سطر اللمّة السابقة — يُعرض في منطقة الطاولة الفارغة بعد التقدّم
- * التلقائي وقبل أول ورقة في اللمّة التالية، من سجل اللطوش التراكمي
- * (المرجع الدقيق نفسه الذي يقرأ منه سجل اللطوش)، لا من `lastTrick`
- * الذي يمسحه `advanceTrick`.
+ * سطر اللمّة السابقة — يبقى ظاهراً طوال اللمّة الجارية (لا في الطاولة
+ * الفارغة فقط)، من سجل اللطوش التراكمي (المرجع الدقيق نفسه الذي يقرأ
+ * منه سجل اللطوش)، لا من `lastTrick` الذي يمسحه `advanceTrick`.
+ * القيد السابق (طاولة فارغة) جعل السطر يومض لحظة واحدة قبل أن يلعب
+ * البوت القائد ورقته، فلم يره فاحص اللعب الحي أبداً — رغم أن الكود
+ * كان «يعمل» بالمعنى الحرفي. أثناء `trickResult` لا سطر: اللمّة
+ * المكتملة معروضة نفسها على الطاولة.
  */
 export function getPreviousTrickCaption(state: Pick<MatchState, "phase" | "trick" | "matchLog">): string | null {
-  if (state.phase !== "playing" || state.trick.plays.length > 0) return null;
+  if (state.phase !== "playing") return null;
   const prev = state.matchLog?.tricks?.at(-1);
   if (!prev) return null;
   const winningPlay = prev.plays.find((play) => play.playerId === prev.winnerId);

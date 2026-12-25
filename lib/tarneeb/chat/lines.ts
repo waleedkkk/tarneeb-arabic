@@ -59,9 +59,9 @@ export interface LineSelection {
     tricksRemaining: number;
   } | null;
   /**
-   * الجولة الحالية + نافذة منع تكرار سطر `contract` (بالجولات):
-   * سطر قيل في جولة قريبة يُستبعد حتى لو انزلق خارج `recentTexts`.
-   * تُمرَّر من لحظات المزايدة فقط — غيابها = بلا قيد (توافق خلفي).
+   * الجولة الحالية + نافذة منع تكرار سطر (بالجولات): سطر قيل في جولة
+   * قريبة يُستبعد حتى لو انزلق خارج `recentTexts`. تُمرَّر من لحظات
+   * المزايدة ونهاية الجولة/المباراة — غيابها = بلا قيد (توافق خلفي).
    */
   round?: number | null;
   minRoundsSinceRepeat?: number | null;
@@ -191,10 +191,12 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
   const isRecent = (line: DialogueLine): boolean =>
     recentTexts.includes(line.text) ||
     (effectiveName !== null && recentTexts.includes(line.text.replace("{name}", effectiveName)));
-  // تكرار عبر الجولات (فئة contract فقط): سطر قيل في جولة قريبة يُستبعد
-  // حتى بعد انزلاقه خارج recentTexts — نافذة 12 نصاً لا تغطي مباراة.
+  // تكرار عبر الجولات (فئات contract/round/match): سطر قيل في جولة قريبة
+  // يُستبعد حتى بعد انزلاقه خارج recentTexts — نافذة 12 نصاً لا تغطي
+  // مباراة. سطور نهاية الجولة كانت خارج القيد فتكررت حرفياً بين جولتين
+  // (مباراة التحقق الثانية: «راحت الجولة من إيدينا.» في الجولتين 1 و4).
   const isRoundRepeat = (line: DialogueLine): boolean => {
-    if (category !== "contract") return false;
+    if (category !== "contract" && category !== "round" && category !== "match") return false;
     if (selection.round === undefined || selection.round === null) return false;
     if (selection.minRoundsSinceRepeat === undefined || selection.minRoundsSinceRepeat === null) return false;
     const lastRound = memory.lastSpokenRound[line.text];

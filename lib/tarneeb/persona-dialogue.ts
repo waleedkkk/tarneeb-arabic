@@ -294,7 +294,7 @@ const CONTEXTUAL_DIALOGUE_LINES: Record<string, DialogueLine[]> = {
     { text: "هههه، قوية 😂", category: "humor", mood: "playful", minImportance: 15, maxImportance: 60, emoji: "😂", target: "table", intent: "LAUGH", replyTo: ["humor", "surprise", "social", "success", "contract"] },
     { text: "كفو، كمّل هيك 😂", category: "partner", mood: "playful", minImportance: 25, maxImportance: 70, emoji: "😂", target: "partner", intent: "PRAISE", replyTo: ["success", "partner", "contract"] },
     { text: "مش قلتلك استنى؟ 😏", category: "humor", mood: "playful", minImportance: 40, maxImportance: 70, emoji: "😏", target: "table", isCallback: true },
-    { text: "انخطفت 😏", category: "trick", mood: "playful", minImportance: 20, maxImportance: 55, emoji: "😏", target: "table", requires: { winnerTeam: true } },
+    { text: "انخطفت منهم 😏", category: "trick", mood: "playful", minImportance: 20, maxImportance: 55, emoji: "😏", target: "table", requires: { winnerTeam: true } },
     { text: "عجبتني 😂", category: "partner", mood: "playful", minImportance: 25, maxImportance: 60, emoji: "😂", target: "partner" },
     { text: "قلتلكو 😏", category: "success", mood: "playful", minImportance: 45, maxImportance: 80, emoji: "😏", target: "table", requires: { winnerTeam: true } },
     { text: "وقعت بالفخ أنا 😂", category: "mistake", mood: "playful", minImportance: 20, maxImportance: 65, emoji: "😂", target: "self" },

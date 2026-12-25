@@ -276,7 +276,18 @@ export default function GameScreen() {
       </>
     );
   }
-  if (state.phase === "bidding") return <Bidding />;
+  if (state.phase === "bidding") {
+    // نافذة الترقية/الإنجاز تعيش هنا لا على شاشة النتيجة: كانت تغطي
+    // نتيجة الجولة/المباراة فور ظهورها فلا تُرى النتيجة إلا بعد
+    // «متابعة». بعد إغلاق النتيجة يأتي طور المزايدة — وقفة طبيعية قبل
+    // اللعب — فيظهر الاحتفال المؤجل هناك، ولا يظهر أثناء اللعب أبداً.
+    return (
+      <>
+        <Bidding />
+        <LevelUpModal />
+      </>
+    );
+  }
   if (state.phase === "trump") return <TrumpSelection />;
   if (state.phase === "roundResult") {
     return (
@@ -1327,7 +1338,6 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
         animationSpeed={game.settings.animationSpeed}
         triggerKey={resultAnimKey}
       />
-      <LevelUpModal />
     </SafeAreaView>
   );
 }

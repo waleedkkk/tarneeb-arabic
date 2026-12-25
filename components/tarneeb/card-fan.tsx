@@ -37,6 +37,12 @@ interface CurvedCardHandProps {
   onSelectedCardChange?: (card: Card | null) => void;
   onCardDragStateChange?: (dragging: boolean) => void;
   onCardPress?: (cardId: string) => void;
+  /**
+   * نقرة على ورقة معطلة (غير قانونية أو خارج الدور): كانت الإيماءة
+   * معطلة تماماً فيُبتلع النقر بصمت فيظن اللاعب أن اللعبة تجمدت.
+   * يُستدعى بدل لعب الورقة — الأب يعرض سبب الرفض.
+   */
+  onIllegalCardPress?: (cardId: string) => void;
 }
 
 /** مرجع ثابت مشترك كي لا يكسر المصفوفة الافتراضية مقارنة memo. */
@@ -65,6 +71,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
   onSelectedCardChange,
   onCardDragStateChange,
   onCardPress,
+  onIllegalCardPress,
 }: CurvedCardHandProps) {
   const { width } = useEffectiveViewportWidth();
   const metrics = getResponsiveFanMetrics(width, compactLayout);
@@ -143,13 +150,13 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     >
       {cards.map((card, index) => {
         const disabled = disabledCardIds.includes(card.id);
-        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} highlighted={highlightedCardIds.includes(card.id)} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? () => handleConfirmedPlay(card.id) : undefined} />;
+        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} highlighted={highlightedCardIds.includes(card.id)} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? () => handleConfirmedPlay(card.id) : undefined} onDisabledTap={onIllegalCardPress ? () => onIllegalCardPress(card.id) : undefined} />;
       })}
     </View>
   );
 });
 
-const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, highlighted = false, selected, isTrump, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, pipSize, emblemSize, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onTapCard, onPlay }: {
+const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, highlighted = false, selected, isTrump, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, pipSize, emblemSize, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onTapCard, onPlay, onDisabledTap }: {
   card: Card;
   compact: boolean;
   disabled: boolean;
@@ -171,6 +178,8 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, highlig
   onDragStateChange?: (dragging: boolean) => void;
   onTapCard?: (cardId: string) => void;
   onPlay?: () => void;
+  /** نقرة على ورقة معطلة — للتغذية الراجعة فقط، لا للعب. */
+  onDisabledTap?: () => void;
 }) {
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
@@ -249,7 +258,22 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, highlig
     .onEnd((_event, success) => {
       if (success) runOnJS(handleTap)();
     });
-  const composedGesture = Gesture.Race(drag, tap);
+  // نقرة الورقة المعطلة: الإيماءة العادية معطلة عند disabled فيُبتلع
+  // النقر بصمت — هذه الإيماءة البديلة تُبقي إشارة الضغط البصرية
+  // (pressSignal) وتُبلّغ الأب ليعرض سبب الرفض. الحصريتان متعاكستان
+  // (إحداهما مفعّلة فقط) فيتعايشان في نفس السباق بأمان.
+  const handleDisabledTap = () => {
+    bumpPressSignal();
+    onDisabledTap?.();
+  };
+  const disabledTap = Gesture.Tap()
+    .enabled(disabled && Boolean(onDisabledTap))
+    .maxDuration(400)
+    .hitSlop(hitSlop)
+    .onEnd((_event, success) => {
+      if (success) runOnJS(handleDisabledTap)();
+    });
+  const composedGesture = Gesture.Race(drag, tap, disabledTap);
 
   return (
     <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, dragStyle]}>

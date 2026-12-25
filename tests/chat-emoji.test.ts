@@ -194,12 +194,18 @@ describe("أولوية حدث اللعب على الاجتماعي", () => {
 });
 
 describe("تذاكر الرد المؤجل", () => {
-  it("تذكرة صالحة فور الجدولة وتبطلها لمّة أو طور جديدان", () => {
+  it("تذكرة صالحة فور الجدولة؛ تقدّم لمّة لا يُبطل الرد الاجتماعي، ويُبطله طور جديد أو جولة جديدة", () => {
+    // كان تقدّم أي لمّة يُبطل التذكرة، والتقدّم التلقائي 1250ms أقصر من
+    // مهلة الرد فألغى الردود كلها تقريباً في اللعب الحي (مباراة التحقق
+    // الثانية). الرد اجتماعي على رسالة اللاعب لا على لمّة بعينها، فبقاء
+    // الجولة وطور اللعب يكفيان؛ ما يُبطله: طور جديد أو جولة جديدة أو
+    // فقاعة تدخلت أو إيموجي أحدث.
     const state = speakingEmojiState();
     const ticket = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
     expect(ticket).not.toBeNull();
     expect(revalidateEmojiTicket(ticket!, state)).toBe(true);
-    // لمّة جديدة بنفس الحالة الشكلية لكن بأوراق مختلفة = مفتاح مختلف.
+    // لمّة جديدة بنفس الحالة الشكلية لكن بأوراق مختلفة = مفتاح مختلف —
+    // لم يعد يُبطل الرد الاجتماعي.
     const advanced: MatchState = {
       ...state,
       lastTrick: lastTrick(3 as Seat, [
@@ -207,8 +213,10 @@ describe("تذاكر الرد المؤجل", () => {
         { playerId: 1 as Seat, card: card("n2", "spades", 5) },
       ], "spades"),
     };
-    expect(revalidateEmojiTicket(ticket!, advanced)).toBe(false);
+    expect(revalidateEmojiTicket(ticket!, advanced)).toBe(true);
     expect(revalidateEmojiTicket(ticket!, { ...state, phase: "trump" })).toBe(false);
+    expect(revalidateEmojiTicket(ticket!, { ...state, phase: "roundResult" })).toBe(false);
+    expect(revalidateEmojiTicket(ticket!, { ...state, round: state.round + 1 })).toBe(false);
     // تذكرة برقم مجهول مرفوضة دائمًا.
     expect(revalidateEmojiTicket({ ...ticket!, id: 999999 }, state)).toBe(false);
   });

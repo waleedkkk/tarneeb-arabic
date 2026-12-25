@@ -15,8 +15,11 @@ describe("card-fan.tsx: لا تعارض بين Pressable وGestureDetector", () 
   });
 
   it("يركّب النقر والسحب عبر Gesture.Race في GestureDetector واحد", () => {
-    expect(src).toMatch(/Gesture\.Race\(drag,\s*tap\)/);
+    expect(src).toMatch(/Gesture\.Race\(drag,\s*tap,\s*disabledTap\)/);
     expect(src).toMatch(/<GestureDetector gesture=\{composedGesture\}>/);
+    // نقرة الورقة المعطلة إيماءة بديلة حصرية: مفعّلة فقط عند disabled،
+    // فالنقر على ورقة غير قانونية يصل للأب (تلميح السبب) بدل ابتلاعه.
+    expect(src).toMatch(/\.enabled\(disabled && Boolean\(onDisabledTap\)\)/);
   });
 
   it("يمرر pressSignal للوميض البصري بدل Pressable الداخلية", () => {

@@ -145,8 +145,11 @@ describe("الدفعة 3 — حزم الردود المفتوحة بالخبرة
     const tableSource = read("components/tarneeb/table.tsx");
     expect(tableSource).toContain("EMOTE_PACKS.map");
     expect(tableSource).toContain("isEmotePackUnlocked");
-    expect(tableSource).toContain("handleSendFriendText");
-    expect(tableSource).toContain("footer={isNetworkMatch ?");
+    expect(tableSource).toContain("handleSendChatText");
+    // حقل الرسالة الحرة لم يعد مشروطاً بالغرف الشبكية — التذييل دائم
+    // (لعب فردي أيضاً)، والإرسال المحلي يمر عبر triggerHumanEmote.
+    expect(tableSource).not.toContain("footer={isNetworkMatch ?");
+    expect(tableSource).toContain("اكتب رسالة قصيرة…");
     expect(tableSource).toContain("اكتب رسالة قصيرة للأصدقاء…");
     expect(tableSource).toContain("maxLength={FRIEND_CHAT_MAX_LENGTH}");
 
