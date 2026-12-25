@@ -93,6 +93,12 @@ interface DirectorMemory {
   lastSpeakerEvent: Record<number, number>;
   lastCategoryEvent: Record<string, number>;
   recentTexts: string[];
+  /**
+   * آخر جولة قيل فيها كل نص (مفتاحه النص نفسه) — لمنع إعادة سطر
+   * `contract` في جولات متقاربة بعد انزلاقه خارج `recentTexts`
+   * (نافذة 12 نصاً تغطي ~جولة واحدة لا مباراة كاملة).
+   */
+  lastSpokenRound: Record<string, number>;
   /** آخر حدث لعب قيّمناه (لمّة/مزايدة، تكلم أم صمت) — الاجتماعي لا يعلو عليه. */
   lastGameEvent: { clock: number; importance: number };
   /**
@@ -129,6 +135,7 @@ function freshMemory(): DirectorMemory {
     lastSpeakerEvent: {},
     lastCategoryEvent: {},
     recentTexts: [],
+    lastSpokenRound: {},
     lastGameEvent: { clock: -1000, importance: 0 },
     lastEmojiGameClock: -1,
     emojiTicketSeq: 0,

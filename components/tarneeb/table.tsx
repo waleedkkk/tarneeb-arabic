@@ -10,7 +10,7 @@ import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/con
 import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
-import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateRoundMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
+import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
 import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
@@ -416,26 +416,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     }
   }, [state.lastTrick, isChatMuted, profileName, campaignStageId, emitBotBubble]);
 
-  // حوار نهاية الجولة/المباراة: مرة واحدة لكل جولة (مفتاح matchId-round)،
-  // وصامت خارج طور roundResult — القرار كله داخل evaluateRoundMoment.
-  const lastEvaluatedRoundKey = useRef<string | null>(null);
-
-  useEffect(() => {
-    const current = stateRef.current;
-    if (isChatMuted || !current.players || current.players.length < 4) return;
-    if (current.phase !== "roundResult") return;
-    const roundKey = `${current.matchId}-${current.round}`;
-    if (roundKey === lastEvaluatedRoundKey.current) return;
-    lastEvaluatedRoundKey.current = roundKey;
-    try {
-      const decision = evaluateRoundMoment({ state: current, humanName: profileName ?? undefined, campaignStageId });
-      if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
-        emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
-      }
-    } catch {
-      // safe fallback
-    }
-  }, [state.phase, state.round, state.matchId, isChatMuted, profileName, campaignStageId, emitBotBubble]);
+  // حوار نهاية الجولة/المباراة لا يعيش هنا: GameTable يُفكّ من الشجرة عند
+  // الانتقال إلى طور roundResult، فتأثيره لا يعمل أبداً — انظر
+  // lib/tarneeb/chat/round-bubble.ts الذي يصدر الفقاعة من شاشة النتيجة.
 
   // مفتاح آخر عقد عالٍ قيّمناه (تُركَّب GameTable بعد المزايدة والحكم، لذا نقرأ
   // الطلب الفائز عند افتتاح اللعب بدل الاعتماد على آخر إدخال يكون غالبًا تمريرًا).

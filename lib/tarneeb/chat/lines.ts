@@ -59,6 +59,13 @@ export interface LineSelection {
     tricksRemaining: number;
   } | null;
   /**
+   * الجولة الحالية + نافذة منع تكرار سطر `contract` (بالجولات):
+   * سطر قيل في جولة قريبة يُستبعد حتى لو انزلق خارج `recentTexts`.
+   * تُمرَّر من لحظات المزايدة فقط — غيابها = بلا قيد (توافق خلفي).
+   */
+  round?: number | null;
+  minRoundsSinceRepeat?: number | null;
+  /**
    * أمزجة مسموحة حصرًا (مسار الإيموجي للحزين/الغاضب): سطر بمزاج خارجها
    * يُستبعد — لا ضحك ولا سخرية على 😭/😡 أبدًا (الصمت البديل المشروع).
    * غيابها = كل الأمزجة (توافق خلفي).
@@ -184,10 +191,21 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
   const isRecent = (line: DialogueLine): boolean =>
     recentTexts.includes(line.text) ||
     (effectiveName !== null && recentTexts.includes(line.text.replace("{name}", effectiveName)));
+  // تكرار عبر الجولات (فئة contract فقط): سطر قيل في جولة قريبة يُستبعد
+  // حتى بعد انزلاقه خارج recentTexts — نافذة 12 نصاً لا تغطي مباراة.
+  const isRoundRepeat = (line: DialogueLine): boolean => {
+    if (category !== "contract") return false;
+    if (selection.round === undefined || selection.round === null) return false;
+    if (selection.minRoundsSinceRepeat === undefined || selection.minRoundsSinceRepeat === null) return false;
+    const lastRound = memory.lastSpokenRound[line.text];
+    if (lastRound === undefined) return false;
+    return selection.round - lastRound <= selection.minRoundsSinceRepeat;
+  };
   const eligible = getPersonaLibrary(personaId).filter((line) => {
     if (line.category !== category) return false;
     if (importance < line.minImportance || importance > line.maxImportance) return false;
     if (isRecent(line)) return false;
+    if (isRoundRepeat(line)) return false;
     if (intent !== null) {
       // مسار الرد: نية مطابقة + سياق سابق معلن فقط — لا تخمين.
       if (line.intent !== intent) return false;
@@ -213,6 +231,7 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
       : getPersonaLibrary(personaId).filter((line) => {
           if (line.category !== category) return false;
           if (isRecent(line)) return false;
+          if (isRoundRepeat(line)) return false;
           // الاحتياطي لا يتجاوز الحد الأدنى للموسومة بمنظور أو العالية (≥65) —
           // دردشة الواطئ (min منخفض بلا stance) وحدها تتجاوزه عند الحاجة.
           if ((line.stance !== undefined || line.minImportance >= 65) && importance < line.minImportance) {
