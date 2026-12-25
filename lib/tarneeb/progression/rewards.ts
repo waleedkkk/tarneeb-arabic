@@ -1,3 +1,5 @@
+import type { RewardUnlockOverrides } from "../../../shared/game-admin-config";
+
 export type RewardKind = "title" | "avatarFrame" | "cardBack" | "themePack";
 
 export interface RewardDef {
@@ -5,6 +7,11 @@ export interface RewardDef {
   kind: RewardKind;
   id: string;
   label: string;
+}
+
+export interface EffectiveRewardDef extends RewardDef {
+  disabled?: boolean;
+  freeForAll?: boolean;
 }
 
 export const REWARDS: RewardDef[] = [
@@ -25,13 +32,51 @@ export const REWARDS: RewardDef[] = [
 
 const REWARD_MAP = new Map<string, RewardDef>(REWARDS.map((r) => [r.id, r]));
 
-export function rewardsUnlockedBetween(fromLevel: number, toLevel: number): RewardDef[] {
-  if (toLevel <= fromLevel) return [];
-  return REWARDS.filter((r) => r.level > fromLevel && r.level <= toLevel);
+export function getEffectiveRewards(overrides?: RewardUnlockOverrides): EffectiveRewardDef[] {
+  return REWARDS.map((def) => {
+    const ov = overrides?.[def.id as keyof RewardUnlockOverrides];
+    if (!ov) return { ...def };
+    return {
+      ...def,
+      level: ov.freeForAll ? 1 : ov.level,
+      label: ov.label && ov.label.trim().length > 0 ? ov.label.trim() : def.label,
+      disabled: ov.disabled === true,
+      freeForAll: ov.freeForAll === true,
+    };
+  });
 }
 
-export function isRewardUnlocked(id: string, level: number): boolean {
+export function getEffectiveReward(id: string, overrides?: RewardUnlockOverrides): EffectiveRewardDef | undefined {
   const def = REWARD_MAP.get(id);
-  if (!def) return false;
+  if (!def) return undefined;
+  const ov = overrides?.[id as keyof RewardUnlockOverrides];
+  if (!ov) return { ...def };
+  return {
+    ...def,
+    level: ov.freeForAll ? 1 : ov.level,
+    label: ov.label && ov.label.trim().length > 0 ? ov.label.trim() : def.label,
+    disabled: ov.disabled === true,
+    freeForAll: ov.freeForAll === true,
+  };
+}
+
+export function rewardsUnlockedBetween(
+  fromLevel: number,
+  toLevel: number,
+  overrides?: RewardUnlockOverrides,
+): RewardDef[] {
+  if (toLevel <= fromLevel) return [];
+  return getEffectiveRewards(overrides).filter(
+    (r) => !r.disabled && r.level > fromLevel && r.level <= toLevel,
+  );
+}
+
+export function isRewardUnlocked(
+  id: string,
+  level: number,
+  overrides?: RewardUnlockOverrides,
+): boolean {
+  const def = getEffectiveReward(id, overrides);
+  if (!def || def.disabled) return false;
   return level >= def.level;
 }

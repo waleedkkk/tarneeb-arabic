@@ -1,8 +1,9 @@
 import { SectionCard } from "@/components/ui/section-card";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
-import { REWARDS, isRewardUnlocked } from "@/lib/tarneeb/progression/rewards";
+import { getEffectiveRewards, isRewardUnlocked } from "@/lib/tarneeb/progression/rewards";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { StyleSheet, Text, View } from "react-native";
@@ -10,8 +11,12 @@ import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
 export function ProgressionSection() {
   const { state, daily, weekly } = useProgression();
-  const level = levelFromXp(state.totalXp);
+  const remoteConfig = useRemoteGameConfig();
+  const rewardOverrides = remoteConfig.config.progression.unlockMatrix.rewardOverrides;
+  const xpEconomy = remoteConfig.config.progression.xpEconomy;
+  const level = levelFromXp(state.totalXp, xpEconomy);
   const ratio = level.xpForNext > 0 ? Math.min(1, Math.max(0, level.xpIntoLevel / level.xpForNext)) : 0;
+  const visibleRewards = getEffectiveRewards(rewardOverrides).filter((reward) => !reward.disabled);
 
   return (
     <View style={styles.container}>
@@ -70,8 +75,8 @@ export function ProgressionSection() {
 
       <Text style={styles.sectionTitle}>المكافآت</Text>
       <View style={styles.rewardsList}>
-        {REWARDS.map((reward) => {
-          const unlocked = isRewardUnlocked(reward.id, level.level);
+        {visibleRewards.map((reward) => {
+          const unlocked = isRewardUnlocked(reward.id, level.level, rewardOverrides);
           return (
             <View key={reward.id} style={[styles.rewardRow, unlocked ? styles.rewardUnlocked : styles.rewardLocked]}>
               <View style={styles.rewardIconWrap}>

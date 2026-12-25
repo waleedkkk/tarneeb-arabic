@@ -2,7 +2,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 
+import { getApiBaseUrl } from "@/constants/oauth";
 import { getAppApi } from "@/lib/admin-client";
+import { resolveMediaAssetUri } from "./music";
+import { setRemotePersonaOverrides, type RemotePersonaOverride } from "./personas";
 import {
   DEFAULT_GAME_ADMIN_CONFIG,
   DEFAULT_PUBLIC_MUSIC_CATALOG,
@@ -166,6 +169,24 @@ export function RemoteGameConfigProvider({ children }: { children: ReactNode }) 
     });
     return () => subscription.remove();
   }, [refreshRemoteConfig]);
+
+  useEffect(() => {
+    const rawOverrides = config.content.personas.overrides;
+    const baseUrl = getApiBaseUrl();
+    const resolved: Partial<Record<string, RemotePersonaOverride>> = {};
+    for (const [id, ov] of Object.entries(rawOverrides)) {
+      if (!ov) continue;
+      resolved[id] = {
+        enabled: ov.enabled,
+        name: ov.name,
+        title: ov.title,
+        description: ov.description,
+        bidBias: ov.bidBias,
+        customAvatarUri: ov.customAvatarUrl ? resolveMediaAssetUri(ov.customAvatarUrl, baseUrl) : null,
+      };
+    }
+    setRemotePersonaOverrides(resolved);
+  }, [config.content.personas.overrides]);
 
   return (
     <RemoteGameConfigContext.Provider

@@ -919,8 +919,12 @@ function Bidding() {
   const game = useGame();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
+  const remoteGameConfig = useRemoteGameConfig();
   const { state } = game;
-  const activeThemePack = getThemePack(game.settings.themePack);
+  const activeThemePack = getThemePack(
+    game.settings.themePack,
+    remoteGameConfig.config.progression.cosmeticCustomization.themePackOverrides,
+  );
   const activeCardBack = effectiveCardBack(activeThemePack, game.settings.cardBackOverride);
   // يد اللاعب ثابتة المرجع طوال المزايدة (submitBid لا يمس الأوراق)،
   // فالقوة المحسوبة والمخطط يُعاد استخدامهما عبر كل re-render بدل إعادة الحساب.
@@ -971,8 +975,12 @@ function TrumpSelection() {
   const game = useGame();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
+  const remoteGameConfig = useRemoteGameConfig();
   const { state } = game;
-  const activeThemePack = getThemePack(game.settings.themePack);
+  const activeThemePack = getThemePack(
+    game.settings.themePack,
+    remoteGameConfig.config.progression.cosmeticCustomization.themePackOverrides,
+  );
   const activeCardBack = effectiveCardBack(activeThemePack, game.settings.cardBackOverride);
   const humanIsBidder = state.bidding.highestBidder === 0;
   const trumpHand = state.players[0].hand;

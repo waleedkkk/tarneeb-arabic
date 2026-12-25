@@ -280,19 +280,68 @@ export function clearPersonaGenomeOverrides(): void {
   genomeOverrides.clear();
 }
 
-/** الشخصية الفعالة: الوصف الثابت من المرجع + الجينوم المتطور إن وُجد. */
+export interface RemotePersonaOverride {
+  enabled?: boolean;
+  name?: string;
+  title?: string;
+  description?: string;
+  bidBias?: number;
+  customAvatarUri?: string | null;
+}
+
+let remotePersonaOverrides: Partial<Record<string, RemotePersonaOverride>> = {};
+
+export function setRemotePersonaOverrides(
+  overrides: Partial<Record<string, RemotePersonaOverride>> | null | undefined,
+): void {
+  if (!overrides) {
+    remotePersonaOverrides = {};
+    return;
+  }
+  const next: Partial<Record<string, RemotePersonaOverride>> = {};
+  for (const [id, entry] of Object.entries(overrides)) {
+    if (entry && typeof entry === "object") {
+      next[id] = { ...entry };
+    }
+  }
+  remotePersonaOverrides = next;
+}
+
+export function getRemotePersonaOverrides(): Partial<Record<string, RemotePersonaOverride>> {
+  return remotePersonaOverrides;
+}
+
+/** الشخصية الفعالة: الوصف الثابت من المرجع + الجينوم المتطور + تجاوز الإدارة إن وُجد. */
 export function getEffectivePersona(personaId: AiPersonaId | string | undefined): AiPersona {
   if (typeof personaId === "string") {
     const custom = customPersonaRegistry.get(personaId);
     if (custom) return buildCustomPersona(personaId, custom);
     if (!(personaId in AI_PERSONAS)) return getAiPersona("walid");
   }
-  const persona = AI_PERSONAS[(personaId as AiPersonaId | undefined) ?? "walid"];
+  const resolvedId = (personaId as AiPersonaId | undefined) ?? "walid";
+  const persona = AI_PERSONAS[resolvedId];
   const override = typeof personaId === "string" ? genomeOverrides.get(personaId as AiPersonaId) : undefined;
+  const adminOv = remotePersonaOverrides[resolvedId];
+  const name = adminOv?.name && adminOv.name.trim().length > 0 ? adminOv.name.trim() : persona.name;
+  const title = adminOv?.title && adminOv.title.trim().length > 0 ? adminOv.title.trim() : persona.title;
+  const description = adminOv?.description && adminOv.description.trim().length > 0
+    ? adminOv.description.trim()
+    : persona.description;
+  const baseBidBias = override ? override.bidBias : persona.bidBias;
+  const bidBias = typeof adminOv?.bidBias === "number" && Number.isFinite(adminOv.bidBias)
+    ? Math.min(1.5, Math.max(-1.5, adminOv.bidBias))
+    : baseBidBias;
+  const avatarSource = adminOv?.customAvatarUri
+    ? { uri: adminOv.customAvatarUri }
+    : getPersonaAvatarSource(persona.avatarUri);
   return {
     ...persona,
     ...(override ? { ...override } : null),
-    avatarSource: getPersonaAvatarSource(persona.avatarUri),
+    name,
+    title,
+    description,
+    bidBias,
+    avatarSource,
   };
 }
 
@@ -393,7 +442,8 @@ export function currentSoloPersonas(
 }
 
 export function randomizeOpponentPersonas(): OpponentPersonaAssignments {
-  const pool = [...AVAILABLE_AI_PERSONA_IDS];
+  const enabled = AVAILABLE_AI_PERSONA_IDS.filter((id) => remotePersonaOverrides[id]?.enabled !== false);
+  const pool = enabled.length >= 3 ? [...enabled] : [...AVAILABLE_AI_PERSONA_IDS];
   const pick = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
   return { 1: pick(), 2: pick(), 3: pick() };
 }

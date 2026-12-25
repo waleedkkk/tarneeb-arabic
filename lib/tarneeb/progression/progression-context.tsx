@@ -70,6 +70,7 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
   const [snap, setSnap] = useState<ProgressionSnapshot>(() => controller.getSnapshot());
 
   const remoteGameConfig = useRemoteGameConfig();
+  const progressionAdmin = remoteGameConfig.config.progression;
   const xpEvent = useMemo<XpEventInfo>(
     () => resolveActiveXpMultiplier(remoteGameConfig.config.events),
     [remoteGameConfig.config.events],
@@ -78,6 +79,14 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
   useEffect(() => {
     controller.setEventMultiplier(xpEvent.multiplier);
   }, [controller, xpEvent.multiplier]);
+
+  useEffect(() => {
+    controller.setProgressionConfig({
+      xpEconomy: progressionAdmin.xpEconomy,
+      rewardOverrides: progressionAdmin.unlockMatrix.rewardOverrides,
+      challenges: progressionAdmin.challenges,
+    });
+  }, [controller, progressionAdmin]);
 
   useEffect(() => {
     const unsubscribe = controller.subscribe(setSnap);
@@ -121,24 +130,27 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     await controller.reset();
   }, [controller]);
 
-  const level = useMemo(() => levelFromXp(snap.state.totalXp), [snap.state.totalXp]);
+  const level = useMemo(
+    () => levelFromXp(snap.state.totalXp, progressionAdmin.xpEconomy),
+    [snap.state.totalXp, progressionAdmin.xpEconomy],
+  );
 
   const daily = useMemo(() => {
     const list = snap.state.day?.challenges ?? [];
     return list
       .map((entry) => {
-        const def = getChallenge(entry.id);
+        const def = getChallenge(entry.id, progressionAdmin.challenges);
         return def ? { ...entry, def } : null;
       })
       .filter((item): item is ChallengeProgress & { def: ChallengeDef } => item !== null);
-  }, [snap.state.day]);
+  }, [snap.state.day, progressionAdmin.challenges]);
 
   const weekly = useMemo(() => {
     const entry = snap.state.week?.challenge;
     if (!entry) return null;
-    const def = getChallenge(entry.id);
+    const def = getChallenge(entry.id, progressionAdmin.challenges);
     return def ? { ...entry, def } : null;
-  }, [snap.state.week]);
+  }, [snap.state.week, progressionAdmin.challenges]);
 
   const value = useMemo<ProgressionContextValue>(() => ({
     hydrated: snap.hydrated,

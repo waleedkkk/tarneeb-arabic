@@ -1,8 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useProgression } from "../progression/progression-context";
+import { useRemoteGameConfig } from "../remote-config";
 import { dayKey } from "../progression/streak";
 import { getDailyPuzzle, getPuzzleById } from "./bank";
 import {
+  ARCHIVE_PUZZLE_XP,
+  DAILY_PUZZLE_XP_FIRST_TRY,
+  DAILY_PUZZLE_XP_RETRY,
   createInitialPuzzleState,
   getPuzzleSummary,
   isPuzzleSolved,
@@ -22,6 +26,7 @@ export interface PuzzleContextValue {
   state: PuzzleState;
   todayKey: string;
   dailyPuzzle: TarneebPuzzle;
+  xpRewards: { dailyFirstTry: number; dailyRetry: number; archive: number };
   summary: ReturnType<typeof getPuzzleSummary>;
   isSolved: (puzzleId: string) => boolean;
   submitAnswer: (puzzleId: string, optionId: string, isDailyMode: boolean) => PuzzleSubmissionResult;
@@ -34,6 +39,8 @@ const PuzzleContext = createContext<PuzzleContextValue | null>(null);
 
 export function PuzzleProvider({ children }: { children: React.ReactNode }) {
   const { grantBonusXp } = useProgression();
+  const remoteConfig = useRemoteGameConfig();
+  const puzzlesAdmin = remoteConfig.config.content.puzzles;
   const [state, setState] = useState<PuzzleState>(createInitialPuzzleState);
   const [hydrated, setHydrated] = useState(false);
   const stateRef = useRef(state);
@@ -65,17 +72,29 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const todayKey = dayKey(new Date());
-  const dailyPuzzle = useMemo(() => getDailyPuzzle(todayKey), [todayKey]);
+  const dailyPuzzle = useMemo(() => getDailyPuzzle(todayKey, puzzlesAdmin), [todayKey, puzzlesAdmin]);
+  const xpRewards = useMemo(
+    () => ({
+      dailyFirstTry: puzzlesAdmin.dailyXpFirstTry ?? DAILY_PUZZLE_XP_FIRST_TRY,
+      dailyRetry: puzzlesAdmin.dailyXpRetry ?? DAILY_PUZZLE_XP_RETRY,
+      archive: puzzlesAdmin.archiveXp ?? ARCHIVE_PUZZLE_XP,
+    }),
+    [puzzlesAdmin.dailyXpFirstTry, puzzlesAdmin.dailyXpRetry, puzzlesAdmin.archiveXp],
+  );
 
   const submitAnswer = useCallback(
     (puzzleId: string, optionId: string, isDailyMode: boolean): PuzzleSubmissionResult => {
       const currentDayKey = dayKey(new Date());
-      const res = submitPuzzleAnswer(stateRef.current, {
-        puzzleId,
-        optionId,
-        isDailyMode,
-        dayKey: currentDayKey,
-      });
+      const res = submitPuzzleAnswer(
+        stateRef.current,
+        {
+          puzzleId,
+          optionId,
+          isDailyMode,
+          dayKey: currentDayKey,
+        },
+        puzzlesAdmin,
+      );
       if (res.state !== stateRef.current) {
         stateRef.current = res.state;
         setState(res.state);
@@ -89,7 +108,7 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
       }
       return res;
     },
-    [emitPush, grantBonusXp],
+    [emitPush, grantBonusXp, puzzlesAdmin],
   );
 
   const mergeRemote = useCallback(async (remote: PuzzleState): Promise<PuzzleState> => {
@@ -125,13 +144,14 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
     state,
     todayKey,
     dailyPuzzle,
+    xpRewards,
     summary,
     isSolved,
     submitAnswer,
     mergeRemote,
     subscribePush,
     reset,
-  }), [hydrated, state, todayKey, dailyPuzzle, summary, isSolved, submitAnswer, mergeRemote, subscribePush, reset]);
+  }), [hydrated, state, todayKey, dailyPuzzle, xpRewards, summary, isSolved, submitAnswer, mergeRemote, subscribePush, reset]);
 
   return <PuzzleContext.Provider value={value}>{children}</PuzzleContext.Provider>;
 }

@@ -31,14 +31,24 @@ export function daysBetween(fromKey: string, toKey: string): number {
   return Math.round((parseDayKeyUtc(toKey) - parseDayKeyUtc(fromKey)) / MS_PER_DAY);
 }
 
-export function streakBonus(streak: number): number {
+export interface StreakEconomy {
+  streakBaseXp?: number;
+  streakStepXp?: number;
+  streakMaxSteps?: number;
+}
+
+export function streakBonus(streak: number, economy?: StreakEconomy): number {
   const safe = Number.isFinite(streak) && streak >= 1 ? Math.floor(streak) : 1;
-  return 20 + 5 * Math.min(safe - 1, 6);
+  const base = economy?.streakBaseXp ?? 20;
+  const step = economy?.streakStepXp ?? 5;
+  const maxSteps = economy?.streakMaxSteps ?? 6;
+  return base + step * Math.min(safe - 1, maxSteps);
 }
 
 export function applyActiveDay(
   s: StreakState,
   now: Date,
+  economy?: StreakEconomy,
 ): { next: StreakState; bonusXp: number; usedFreeze: boolean } {
   const today = dayKey(now);
   if (s.lastActiveDay === null) {
@@ -50,7 +60,7 @@ export function applyActiveDay(
         bestStreak: Math.max(s.bestStreak, streak),
         freezeWeek: s.freezeWeek,
       },
-      bonusXp: streakBonus(streak),
+      bonusXp: streakBonus(streak, economy),
       usedFreeze: false,
     };
   }
@@ -69,7 +79,7 @@ export function applyActiveDay(
         bestStreak: Math.max(s.bestStreak, streak),
         freezeWeek: s.freezeWeek,
       },
-      bonusXp: streakBonus(streak),
+      bonusXp: streakBonus(streak, economy),
       usedFreeze: false,
     };
   }
@@ -84,7 +94,7 @@ export function applyActiveDay(
         bestStreak: Math.max(s.bestStreak, streak),
         freezeWeek: currentWeek,
       },
-      bonusXp: streakBonus(streak),
+      bonusXp: streakBonus(streak, economy),
       usedFreeze: true,
     };
   }
@@ -97,7 +107,7 @@ export function applyActiveDay(
       bestStreak: Math.max(s.bestStreak, streak),
       freezeWeek: s.freezeWeek,
     },
-    bonusXp: streakBonus(streak),
+    bonusXp: streakBonus(streak, economy),
     usedFreeze: false,
   };
 }

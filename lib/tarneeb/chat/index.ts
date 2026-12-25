@@ -108,6 +108,7 @@ export {
 } from "./campaign-lines";
 export {
   EMOTE_PACKS,
+  getEffectiveEmotePacks,
   getEmotePack,
   isEmotePackUnlocked,
   unlockedEmotePacks,

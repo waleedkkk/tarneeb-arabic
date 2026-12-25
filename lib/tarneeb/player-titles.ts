@@ -1,5 +1,6 @@
+import type { RewardUnlockOverrides } from "../../shared/game-admin-config";
 import type { CareerSummary } from "./career-stats";
-import { isRewardUnlocked } from "./progression/rewards";
+import { getEffectiveReward, isRewardUnlocked } from "./progression/rewards";
 
 export interface PlayerTitleDef {
   key: string;
@@ -24,21 +25,71 @@ export const PLAYER_TITLE_DEFS: PlayerTitleDef[] = [
   { key: "council-champion", label: "بطل المجلس", description: "أتمّ مراحل رحلة المجلس العشر" },
 ];
 
+const TITLE_REWARD_MAP: Record<string, string> = {
+  rising: "title-rising",
+  "table-owner": "title-table-owner",
+  master: "title-master",
+  sheikh: "title-sheikh",
+};
+
 /** الألقاب المفتوحة حسب المسيرة ومستوى التقدّم. خالص وحتمي. */
-export function getUnlockedTitles(career: CareerSummary, progressionLevel = 1): PlayerTitleState[] {
+export function getUnlockedTitles(
+  career: CareerSummary,
+  progressionLevel = 1,
+  rewardOverrides?: RewardUnlockOverrides,
+): PlayerTitleState[] {
   const unlockedOf: Record<string, boolean> = {
     rookie: true,
     "risk-taker": career.bestBidMade >= 11,
     accountant: career.ownContractAttempts >= 10 && career.ownContractRate >= 60,
     sniper: career.opponentBreaks >= 5,
     legend: career.totalRounds >= 50,
-    rising: isRewardUnlocked("title-rising", progressionLevel),
-    "table-owner": isRewardUnlocked("title-table-owner", progressionLevel),
-    master: isRewardUnlocked("title-master", progressionLevel),
-    sheikh: isRewardUnlocked("title-sheikh", progressionLevel),
+    rising: isRewardUnlocked("title-rising", progressionLevel, rewardOverrides),
+    "table-owner": isRewardUnlocked("title-table-owner", progressionLevel, rewardOverrides),
+    master: isRewardUnlocked("title-master", progressionLevel, rewardOverrides),
+    sheikh: isRewardUnlocked("title-sheikh", progressionLevel, rewardOverrides),
     "council-champion": false,
   };
-  return PLAYER_TITLE_DEFS.map((def) => ({ ...def, unlocked: unlockedOf[def.key] ?? false }));
+  return PLAYER_TITLE_DEFS.map((def) => {
+    const rewardId = TITLE_REWARD_MAP[def.key];
+    let description = def.description;
+    if (rewardId && rewardOverrides) {
+      const effective = getEffectiveReward(rewardId, rewardOverrides);
+      if (effective) {
+        description = effective.disabled
+          ? "موقوف مؤقتًا من الإدارة"
+          : effective.freeForAll
+            ? "متاح للجميع"
+            : `بلغ المستوى ${effective.level}`;
+      }
+    }
+    return { ...def, description, unlocked: unlockedOf[def.key] ?? false };
+  });
+}
+
+/** يطبّق تجاوزات مستوى/حالة الألقاب الإدارية على قائمة ألقاب محسوبة مسبقًا. */
+export function applyTitleRewardOverrides(
+  titles: PlayerTitleState[],
+  progressionLevel: number,
+  rewardOverrides?: RewardUnlockOverrides,
+): PlayerTitleState[] {
+  if (!rewardOverrides || Object.keys(rewardOverrides).length === 0) return titles;
+  return titles.map((title) => {
+    const rewardId = TITLE_REWARD_MAP[title.key];
+    if (!rewardId) return title;
+    const effective = getEffectiveReward(rewardId, rewardOverrides);
+    if (!effective) return title;
+    const description = effective.disabled
+      ? "موقوف مؤقتًا من الإدارة"
+      : effective.freeForAll
+        ? "متاح للجميع"
+        : `بلغ المستوى ${effective.level}`;
+    return {
+      ...title,
+      description,
+      unlocked: isRewardUnlocked(rewardId, progressionLevel, rewardOverrides),
+    };
+  });
 }
 
 /** يفعّل لقب «بطل المجلس» الحصري عند إتمام مراحل الحملة العشر. */

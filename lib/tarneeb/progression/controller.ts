@@ -9,6 +9,7 @@ import {
   mergeProgression,
   type Gain,
   type ProgressionResult,
+  type ProgressionRuntimeConfig,
   type ProgressionState,
 } from "./state";
 import type { MatchEvent, RoundEvent } from "./types";
@@ -73,6 +74,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
   const now = deps.now ?? (() => new Date());
   let epoch = 0;
   let disposed = false;
+  let progressionConfig: ProgressionRuntimeConfig | undefined;
   let snapshot: ProgressionSnapshot = {
     hydrated: false,
     state: ensureDay(createInitialProgression(), now()),
@@ -88,6 +90,11 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     eventMultiplier = typeof value === "number" && Number.isFinite(value)
       ? Math.min(2, Math.max(1, value))
       : 1;
+  };
+
+  /** يحدّث إعدادات التقدّم الحيّة (اقتصاد XP، تجاوزات المكافآت والتحديات). */
+  const setProgressionConfig = (next: ProgressionRuntimeConfig | undefined): void => {
+    progressionConfig = next;
   };
   const listeners = new Set<(next: ProgressionSnapshot) => void>();
   const pushListeners = new Set<(event: ProgressionPushEvent) => void>();
@@ -113,10 +120,10 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
         if (disposed || epoch !== capturedEpoch) return;
         const current = snapshot.state;
         const res = item.kind === "round"
-          ? applyRound(current, item.event, item.eventMultiplier)
+          ? applyRound(current, item.event, item.eventMultiplier, progressionConfig)
           : item.kind === "match"
-            ? applyMatch(current, item.event, item.eventMultiplier)
-            : applyBonusXp(current, { xp: item.xp, label: item.label, at: item.at });
+            ? applyMatch(current, item.event, item.eventMultiplier, progressionConfig)
+            : applyBonusXp(current, { xp: item.xp, label: item.label, at: item.at }, progressionConfig);
         if (res.state === current) return;
         snapshot = {
           ...snapshot,
@@ -146,7 +153,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
       loaded = await deps.seedLegacy(createInitialProgression(), currentNow.getTime());
       if (disposed || epoch !== capturedEpoch) return;
     }
-    const ready = ensureDay(loaded, currentNow);
+    const ready = ensureDay(loaded, currentNow, progressionConfig);
     snapshot = { ...snapshot, state: ready };
     emit();
     await deps.save(ready).catch(() => undefined);
@@ -193,7 +200,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     const task = queue
       .then(async () => {
         if (disposed || epoch !== capturedEpoch) return;
-        const merged = ensureDay(mergeProgression(snapshot.state, remote), now());
+        const merged = ensureDay(mergeProgression(snapshot.state, remote), now(), progressionConfig);
         mergedResult = merged;
         snapshot = {
           ...snapshot,
@@ -242,7 +249,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     snapshot = {
       hydrated: true,
       state: {
-        ...ensureDay(createInitialProgression(), currentNow),
+        ...ensureDay(createInitialProgression(), currentNow, progressionConfig),
         seededAt: currentNow.getTime(),
       },
       celebration: null,
@@ -283,6 +290,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     recordRound,
     recordMatch,
     setEventMultiplier,
+    setProgressionConfig,
     grantBonusXp,
     applyMerged,
     setAvatarFrame,

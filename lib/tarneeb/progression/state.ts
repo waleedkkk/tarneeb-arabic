@@ -1,3 +1,8 @@
+import type {
+  ChallengesAdminConfig,
+  RewardUnlockOverrides,
+  XpEconomyConfig,
+} from "../../../shared/game-admin-config";
 import {
   getChallenge,
   pickDaily,
@@ -16,6 +21,12 @@ import {
 } from "./streak";
 import type { MatchEvent, RoundEvent } from "./types";
 import { levelFromXp, matchXp, roundXp } from "./xp";
+
+export interface ProgressionRuntimeConfig {
+  xpEconomy?: Partial<XpEconomyConfig>;
+  rewardOverrides?: RewardUnlockOverrides;
+  challenges?: ChallengesAdminConfig;
+}
 
 export interface PersonalBests {
   bestBidMade: number;
@@ -94,7 +105,11 @@ function emptyResult(state: ProgressionState): ProgressionResult {
   };
 }
 
-export function ensureDay(s: ProgressionState, now: Date): ProgressionState {
+export function ensureDay(
+  s: ProgressionState,
+  now: Date,
+  runtimeConfig?: ProgressionRuntimeConfig,
+): ProgressionState {
   const today = dayKey(now);
   const currentWeek = weekKey(now);
 
@@ -103,7 +118,7 @@ export function ensureDay(s: ProgressionState, now: Date): ProgressionState {
     nextDay = {
       key: today,
       xp: 0,
-      challenges: pickDaily(today).map((id) => ({ id, progress: 0, completed: false })),
+      challenges: pickDaily(today, runtimeConfig?.challenges).map((id) => ({ id, progress: 0, completed: false })),
     };
   }
 
@@ -111,7 +126,7 @@ export function ensureDay(s: ProgressionState, now: Date): ProgressionState {
   if (nextWeek === null || daysBetween(nextWeek.key.slice(2), currentWeek.slice(2)) > 0) {
     nextWeek = {
       key: currentWeek,
-      challenge: { id: pickWeekly(currentWeek), progress: 0, completed: false },
+      challenge: { id: pickWeekly(currentWeek, runtimeConfig?.challenges), progress: 0, completed: false },
     };
   }
 
@@ -122,9 +137,10 @@ export function ensureDay(s: ProgressionState, now: Date): ProgressionState {
 function advanceChallenge(
   entry: ChallengeProgress,
   e: RoundEvent | MatchEvent,
+  challengesConfig?: ChallengesAdminConfig,
 ): { entry: ChallengeProgress; gain: Gain | null; completed: boolean } {
   if (entry.completed) return { entry, gain: null, completed: false };
-  const def = getChallenge(entry.id);
+  const def = getChallenge(entry.id, challengesConfig);
   if (!def) return { entry, gain: null, completed: false };
   const delta = progressDelta(def.metric, e);
   if (delta <= 0) return { entry, gain: null, completed: false };
@@ -142,11 +158,14 @@ function finalizeResult(
   nextState: ProgressionState,
   gains: Gain[],
   completedChallengeIds: string[],
+  runtimeConfig?: ProgressionRuntimeConfig,
 ): ProgressionResult {
-  const beforeLevel = levelFromXp(prevState.totalXp).level;
-  const afterLevel = levelFromXp(nextState.totalXp).level;
+  const beforeLevel = levelFromXp(prevState.totalXp, runtimeConfig?.xpEconomy).level;
+  const afterLevel = levelFromXp(nextState.totalXp, runtimeConfig?.xpEconomy).level;
   const leveledUpTo = afterLevel > beforeLevel ? afterLevel : null;
-  const unlockedRewards = leveledUpTo ? rewardsUnlockedBetween(beforeLevel, afterLevel) : [];
+  const unlockedRewards = leveledUpTo
+    ? rewardsUnlockedBetween(beforeLevel, afterLevel, runtimeConfig?.rewardOverrides)
+    : [];
   return {
     state: nextState,
     gains,
@@ -156,13 +175,18 @@ function finalizeResult(
   };
 }
 
-export function applyRound(s: ProgressionState, e: RoundEvent, eventMultiplier = 1): ProgressionResult {
+export function applyRound(
+  s: ProgressionState,
+  e: RoundEvent,
+  eventMultiplier = 1,
+  runtimeConfig?: ProgressionRuntimeConfig,
+): ProgressionResult {
   if (s.countedRoundKeys.includes(e.key)) return emptyResult(s);
 
   const now = new Date(e.at);
   const today = dayKey(now);
   const currentWeek = weekKey(now);
-  const ensured = ensureDay(s, now);
+  const ensured = ensureDay(s, now, runtimeConfig);
 
   const gains: Gain[] = [];
   const completedChallengeIds: string[] = [];
@@ -175,12 +199,13 @@ export function applyRound(s: ProgressionState, e: RoundEvent, eventMultiplier =
       freezeWeek: ensured.freezeWeek,
     },
     now,
+    runtimeConfig?.xpEconomy,
   );
   if (streakRes.bonusXp > 0) {
     gains.push({ kind: "streak", xp: streakRes.bonusXp, label: `سلسلة ${streakRes.next.streak} يوم` });
   }
 
-  const xpForRound = roundXp(e, eventMultiplier);
+  const xpForRound = roundXp(e, eventMultiplier, runtimeConfig?.xpEconomy);
   if (xpForRound > 0) {
     gains.push({ kind: "round", xp: xpForRound, label: "جولة" });
   }
@@ -188,7 +213,7 @@ export function applyRound(s: ProgressionState, e: RoundEvent, eventMultiplier =
   let nextDay = ensured.day;
   if (nextDay && daysBetween(nextDay.key, today) === 0) {
     const updatedChallenges = nextDay.challenges.map((entry) => {
-      const res = advanceChallenge(entry, e);
+      const res = advanceChallenge(entry, e, runtimeConfig?.challenges);
       if (res.gain) gains.push(res.gain);
       if (res.completed) completedChallengeIds.push(entry.id);
       return res.entry;
@@ -198,7 +223,7 @@ export function applyRound(s: ProgressionState, e: RoundEvent, eventMultiplier =
 
   let nextWeek = ensured.week;
   if (nextWeek && nextWeek.key === currentWeek) {
-    const res = advanceChallenge(nextWeek.challenge, e);
+    const res = advanceChallenge(nextWeek.challenge, e, runtimeConfig?.challenges);
     if (res.gain) gains.push(res.gain);
     if (res.completed) completedChallengeIds.push(nextWeek.challenge.id);
     nextWeek = { ...nextWeek, challenge: res.entry };
@@ -231,21 +256,26 @@ export function applyRound(s: ProgressionState, e: RoundEvent, eventMultiplier =
     },
   };
 
-  return finalizeResult(s, nextState, gains, completedChallengeIds);
+  return finalizeResult(s, nextState, gains, completedChallengeIds, runtimeConfig);
 }
 
-export function applyMatch(s: ProgressionState, e: MatchEvent, eventMultiplier = 1): ProgressionResult {
+export function applyMatch(
+  s: ProgressionState,
+  e: MatchEvent,
+  eventMultiplier = 1,
+  runtimeConfig?: ProgressionRuntimeConfig,
+): ProgressionResult {
   if (s.countedMatchIds.includes(e.matchId)) return emptyResult(s);
 
   const now = new Date(e.at);
   const today = dayKey(now);
   const currentWeek = weekKey(now);
-  const ensured = ensureDay(s, now);
+  const ensured = ensureDay(s, now, runtimeConfig);
 
   const gains: Gain[] = [];
   const completedChallengeIds: string[] = [];
 
-  const xpForMatch = matchXp(e, eventMultiplier);
+  const xpForMatch = matchXp(e, eventMultiplier, runtimeConfig?.xpEconomy);
   if (xpForMatch > 0) {
     gains.push({ kind: "match", xp: xpForMatch, label: "فوز بالمباراة" });
   }
@@ -253,7 +283,7 @@ export function applyMatch(s: ProgressionState, e: MatchEvent, eventMultiplier =
   let nextDay = ensured.day;
   if (nextDay && daysBetween(nextDay.key, today) === 0) {
     const updatedChallenges = nextDay.challenges.map((entry) => {
-      const res = advanceChallenge(entry, e);
+      const res = advanceChallenge(entry, e, runtimeConfig?.challenges);
       if (res.gain) gains.push(res.gain);
       if (res.completed) completedChallengeIds.push(entry.id);
       return res.entry;
@@ -263,7 +293,7 @@ export function applyMatch(s: ProgressionState, e: MatchEvent, eventMultiplier =
 
   let nextWeek = ensured.week;
   if (nextWeek && nextWeek.key === currentWeek) {
-    const res = advanceChallenge(nextWeek.challenge, e);
+    const res = advanceChallenge(nextWeek.challenge, e, runtimeConfig?.challenges);
     if (res.gain) gains.push(res.gain);
     if (res.completed) completedChallengeIds.push(nextWeek.challenge.id);
     nextWeek = { ...nextWeek, challenge: res.entry };
@@ -287,20 +317,21 @@ export function applyMatch(s: ProgressionState, e: MatchEvent, eventMultiplier =
     },
   };
 
-  return finalizeResult(s, nextState, gains, completedChallengeIds);
+  return finalizeResult(s, nextState, gains, completedChallengeIds, runtimeConfig);
 }
 
 /** يضيف مكافأة XP مباشرة (مثل مكافآت مراحل رحلة المجلس) ويحافظ على عدّاد اليوم والترقية. */
 export function applyBonusXp(
   s: ProgressionState,
   input: { xp: number; label: string; at: number },
+  runtimeConfig?: ProgressionRuntimeConfig,
 ): ProgressionResult {
   const safeXp = Number.isFinite(input.xp) && input.xp > 0 ? Math.floor(input.xp) : 0;
   if (safeXp <= 0) return emptyResult(s);
 
   const now = new Date(Number.isFinite(input.at) ? input.at : Date.now());
   const today = dayKey(now);
-  const ensured = ensureDay(s, now);
+  const ensured = ensureDay(s, now, runtimeConfig);
   let nextDay = ensured.day;
   const isSameDay = nextDay !== null && daysBetween(nextDay.key, today) === 0;
   if (isSameDay && nextDay) {
@@ -317,7 +348,7 @@ export function applyBonusXp(
     },
   };
 
-  return finalizeResult(s, nextState, [{ kind: "campaign", xp: safeXp, label: input.label }], []);
+  return finalizeResult(s, nextState, [{ kind: "campaign", xp: safeXp, label: input.label }], [], runtimeConfig);
 }
 
 export function seedFromLegacy(

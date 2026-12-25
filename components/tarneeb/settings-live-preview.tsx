@@ -2,8 +2,9 @@ import { StyleSheet, Text, View } from "react-native";
 import { CardBack, PlayingCard } from "@/components/tarneeb/card";
 import { TableFeltSurface } from "@/components/tarneeb/table-felt-surface";
 import { arabicRow } from "@/lib/rtl-style";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { effectiveCardBack, getThemePack, resolveCardFace, type ThemePackId } from "@/lib/tarneeb/themes";
+import { applyThemePackOverride, effectiveCardBack, getThemePack, resolveCardFace, type ThemePackId } from "@/lib/tarneeb/themes";
 import type { Card, CardBackPattern, CardFaceColor, CardFanCurve, CardSymbolSize, TableTextSize } from "@/lib/tarneeb/types";
 
 export interface SettingsLivePreviewProps {
@@ -43,7 +44,11 @@ export function SettingsLivePreview({
   cardFanCurve,
   tableTextSize,
 }: SettingsLivePreviewProps) {
-  const pack = getThemePack(themePack);
+  const remoteConfig = useRemoteGameConfig();
+  const pack = applyThemePackOverride(
+    getThemePack(themePack),
+    remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
+  );
   const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
   const cardFace = resolveCardFace(pack, cardFaceColor);
   const spreadDeg = FAN_SPREAD_DEG[cardFanCurve];

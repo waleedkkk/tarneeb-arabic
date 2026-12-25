@@ -2,6 +2,7 @@
  * حزم الردود السريعة المفتوحة بالمستوى (XP-Unlocked Emote Packs).
  * 4 حزم × 6 ردود فلسطينية أصيلة = 24 ردًا سريعًا متوافقًا مع بروتوكول الغرف.
  */
+import type { EmotePacksAdminConfig } from "../../../shared/game-admin-config";
 import type { RoomChatEmoji } from "../room-chat";
 
 export type EmotePackId = "council" | "cafe" | "challenge" | "royal";
@@ -81,15 +82,59 @@ export const EMOTE_PACKS: readonly EmotePackDef[] = [
   },
 ] as const;
 
-export function getEmotePack(packId: EmotePackId): EmotePackDef {
-  return EMOTE_PACKS.find((pack) => pack.id === packId) ?? EMOTE_PACKS[0];
+export function getEffectiveEmotePacks(
+  overrides?: EmotePacksAdminConfig["overrides"],
+): EmotePackDef[] {
+  const result: EmotePackDef[] = [];
+  for (const pack of EMOTE_PACKS) {
+    const ov = overrides?.[pack.id];
+    if (pack.id !== "council" && ov?.disabled) continue;
+    if (!ov) {
+      result.push(pack);
+      continue;
+    }
+    const title = typeof ov.title === "string" && ov.title.trim().length > 0 ? ov.title.trim() : pack.title;
+    const unlockLevel =
+      typeof ov.unlockLevel === "number" && Number.isInteger(ov.unlockLevel) && ov.unlockLevel >= 1
+        ? ov.unlockLevel
+        : pack.unlockLevel;
+    const chips =
+      Array.isArray(ov.customChips) && ov.customChips.length > 0
+        ? ov.customChips.map((chip) => ({
+            label: chip.label,
+            text: chip.text,
+            emoji: chip.emoji as RoomChatEmoji,
+          }))
+        : pack.chips;
+    result.push({ ...pack, title, unlockLevel, chips });
+  }
+  return result.length > 0 ? result : [...EMOTE_PACKS];
 }
 
-export function isEmotePackUnlocked(packId: EmotePackId, level: number): boolean {
+export function getEmotePack(
+  packId: EmotePackId,
+  overrides?: EmotePacksAdminConfig["overrides"],
+): EmotePackDef {
+  const packs = overrides ? getEffectiveEmotePacks(overrides) : EMOTE_PACKS;
+  return packs.find((pack) => pack.id === packId) ?? packs[0];
+}
+
+export function isEmotePackUnlocked(
+  packId: EmotePackId,
+  level: number,
+  overrides?: EmotePacksAdminConfig["overrides"],
+): boolean {
   const safeLevel = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1;
-  return safeLevel >= getEmotePack(packId).unlockLevel;
+  const packs = overrides ? getEffectiveEmotePacks(overrides) : EMOTE_PACKS;
+  const pack = packs.find((item) => item.id === packId);
+  if (!pack) return false;
+  return safeLevel >= pack.unlockLevel;
 }
 
-export function unlockedEmotePacks(level: number): EmotePackDef[] {
-  return EMOTE_PACKS.filter((pack) => isEmotePackUnlocked(pack.id, level));
+export function unlockedEmotePacks(
+  level: number,
+  overrides?: EmotePacksAdminConfig["overrides"],
+): EmotePackDef[] {
+  const packs = overrides ? getEffectiveEmotePacks(overrides) : EMOTE_PACKS;
+  return packs.filter((pack) => isEmotePackUnlocked(pack.id, level, overrides));
 }

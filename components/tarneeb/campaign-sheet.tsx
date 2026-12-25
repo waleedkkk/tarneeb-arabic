@@ -1,8 +1,8 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
-import { CAMPAIGN_STAGES, type CampaignStageDef, type CampaignStageId } from "@/lib/tarneeb/campaign/stages";
+import type { CampaignStageDef, CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import type { CampaignStars } from "@/lib/tarneeb/campaign/state";
-import { AI_PERSONAS, getPersonaAvatarSource } from "@/lib/tarneeb/personas";
+import { getEffectivePersona, getPersonaAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -20,7 +20,7 @@ function renderStarsText(stars: CampaignStars): string {
 }
 
 export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetProps) {
-  const { state, summary, isUnlocked } = useCampaign();
+  const { state, stages, summary, isUnlocked } = useCampaign();
 
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -72,7 +72,7 @@ export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetP
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.listContent}>
-            {CAMPAIGN_STAGES.map((stage) => {
+            {stages.map((stage) => {
               const record = state.stages[stage.id];
               const unlocked = isUnlocked(stage.id);
               const isCurrent = unlocked && record.stars === 0;
@@ -116,8 +116,8 @@ function StageCard({
   isCurrent: boolean;
   onPress: () => void;
 }) {
-  const persona = AI_PERSONAS[stage.featuredPersonaId];
-  const avatarSource = getPersonaAvatarSource(persona.avatarUri);
+  const persona = getEffectivePersona(stage.featuredPersonaId);
+  const avatarSource = persona.avatarSource ?? getPersonaAvatarSource(persona.avatarUri);
   const cleared = stars >= 1;
 
   return (

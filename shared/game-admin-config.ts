@@ -512,6 +512,256 @@ export const gameAdminAudioConfigSchema = z
 
 export type GameAdminAudioConfig = z.infer<typeof gameAdminAudioConfigSchema>;
 
+// ---------------------------------------------------------------------------
+// LiveOps V4 الدفعة 3 — التقدّم والمظاهر والمحتوى والشخصيات
+// ---------------------------------------------------------------------------
+
+export const REWARD_IDS = [
+  "title-rising",
+  "frame-bronze",
+  "back-arabesque",
+  "title-table-owner",
+  "frame-silver",
+  "theme-desert",
+  "back-second",
+  "frame-gold",
+  "title-master",
+  "theme-second",
+  "back-third",
+  "frame-diamond",
+  "title-sheikh",
+] as const;
+
+export const THEME_PACK_IDS = ["classic", "cafe", "midnight", "majesty", "desert", "andalus"] as const;
+
+export const CARD_BACK_IDS = [
+  "royal",
+  "navy",
+  "emerald",
+  "walnut",
+  "majesty",
+  "arabesque",
+  "sadu",
+  "palace",
+] as const;
+
+export const CAMPAIGN_STAGE_IDS_ADMIN = [
+  "stage-1",
+  "stage-2",
+  "stage-3",
+  "stage-4",
+  "stage-5",
+  "stage-6",
+  "stage-7",
+  "stage-8",
+  "stage-9",
+  "stage-10",
+] as const;
+
+export const CORE_PERSONA_IDS = [
+  "layaan",
+  "hassan",
+  "jihad",
+  "rania",
+  "abdulsalam",
+  "walid",
+  "humam",
+] as const;
+
+export const EMOTE_PACK_IDS = ["council", "cafe", "challenge", "royal"] as const;
+
+export const PUZZLE_ID_RE = /^p(0[1-9]|1[0-9]|2[01])$/;
+export const CHALLENGE_ID_RE = /^[a-z0-9-]{3,24}$/;
+
+export const xpEconomySchema = z
+  .object({
+    roundCompletionXp: z.number().int().min(0).max(100),
+    matchWinXp: z.number().int().min(0).max(300),
+    bidBaseBonusXp: z.number().int().min(0).max(100),
+    bidPerStepBonusXp: z.number().int().min(0).max(50),
+    difficultyMultiplier: z
+      .object({
+        beginner: z.number().finite().min(0.5).max(3),
+        balanced: z.number().finite().min(0.5).max(3),
+        expert: z.number().finite().min(0.5).max(3),
+      })
+      .strict(),
+    roomMultiplier: z.number().finite().min(0.5).max(3),
+    streakBaseXp: z.number().int().min(0).max(100),
+    streakStepXp: z.number().int().min(0).max(50),
+    streakMaxSteps: z.number().int().min(1).max(14),
+    levelBaseXp: z.number().int().min(50).max(500),
+    levelStepXp: z.number().int().min(10).max(200),
+  })
+  .strict();
+
+export type XpEconomyConfig = z.infer<typeof xpEconomySchema>;
+
+export const rewardUnlockOverrideSchema = z
+  .object({
+    level: z.number().int().min(1).max(100),
+    label: z.string().trim().max(60).optional(),
+    disabled: z.boolean().optional(),
+    freeForAll: z.boolean().optional(),
+  })
+  .strict();
+
+export const rewardUnlockOverridesSchema = z.partialRecord(z.enum(REWARD_IDS), rewardUnlockOverrideSchema);
+export type RewardUnlockOverrides = z.infer<typeof rewardUnlockOverridesSchema>;
+
+export const themePackOverrideSchema = z
+  .object({
+    label: z.string().trim().max(40).optional(),
+    screen: z.string().trim().regex(HEX_COLOR_RE).optional(),
+    table: z.string().trim().regex(HEX_COLOR_RE).optional(),
+    border: z.string().trim().regex(HEX_COLOR_RE).optional(),
+    accent: z.string().trim().regex(HEX_COLOR_RE).optional(),
+  })
+  .strict();
+
+export const themePackOverridesSchema = z.partialRecord(z.enum(THEME_PACK_IDS), themePackOverrideSchema);
+export type ThemePackOverrides = z.infer<typeof themePackOverridesSchema>;
+
+export const cardBackArtOverrideSchema = z
+  .object({
+    label: z.string().trim().max(40).optional(),
+    customImageUrl: nullableSafeMediaUrlSchema,
+  })
+  .strict();
+
+export const cardBackArtOverridesSchema = z.partialRecord(z.enum(CARD_BACK_IDS), cardBackArtOverrideSchema);
+export type CardBackArtOverrides = z.infer<typeof cardBackArtOverridesSchema>;
+
+export const challengeOverrideSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80).optional(),
+    target: z.number().int().min(1).max(50).optional(),
+    xp: z.number().int().min(5).max(1000).optional(),
+  })
+  .strict();
+
+export const challengesAdminConfigSchema = z
+  .object({
+    xpScale: z.number().finite().min(0.5).max(3),
+    pinnedDailyIds: z.array(z.string().trim().regex(CHALLENGE_ID_RE)).max(3),
+    pinnedWeeklyId: z.string().trim().regex(CHALLENGE_ID_RE).nullable(),
+    disabledIds: z.array(z.string().trim().regex(CHALLENGE_ID_RE)).max(20),
+    overrides: z.record(z.string().trim().regex(CHALLENGE_ID_RE), challengeOverrideSchema),
+  })
+  .strict();
+
+export type ChallengesAdminConfig = z.infer<typeof challengesAdminConfigSchema>;
+
+export const gameAdminProgressionSchema = z
+  .object({
+    xpEconomy: xpEconomySchema,
+    unlockMatrix: z
+      .object({
+        rewardOverrides: rewardUnlockOverridesSchema,
+      })
+      .strict(),
+    cosmeticCustomization: z
+      .object({
+        themePackOverrides: themePackOverridesSchema,
+        cardBackArtOverrides: cardBackArtOverridesSchema,
+      })
+      .strict(),
+    challenges: challengesAdminConfigSchema,
+  })
+  .strict();
+
+export type GameAdminProgressionConfig = z.infer<typeof gameAdminProgressionSchema>;
+
+export const campaignStageOverrideSchema = z
+  .object({
+    title: z.string().trim().min(1).max(60).optional(),
+    subtitle: z.string().trim().max(120).optional(),
+    tip: z.string().trim().max(200).optional(),
+    targetScore: z.union([z.literal(31), z.literal(41)]).optional(),
+    aiLevel: z.enum(["مبتدئ", "متوازن", "خبير"]).optional(),
+    aiStyle: z.enum(["حذر", "متوازن", "مبادر"]).optional(),
+    firstClearXp: z.number().int().min(0).max(1000).optional(),
+    starBonusXp: z.number().int().min(0).max(300).optional(),
+  })
+  .strict();
+
+export const campaignAdminConfigSchema = z
+  .object({
+    xpScale: z.number().finite().min(0.5).max(3),
+    unlockAllStages: z.boolean(),
+    stageOverrides: z.partialRecord(z.enum(CAMPAIGN_STAGE_IDS_ADMIN), campaignStageOverrideSchema),
+  })
+  .strict();
+
+export type CampaignAdminConfig = z.infer<typeof campaignAdminConfigSchema>;
+
+export const puzzlesAdminConfigSchema = z
+  .object({
+    dailyXpFirstTry: z.number().int().min(0).max(300),
+    dailyXpRetry: z.number().int().min(0).max(200),
+    archiveXp: z.number().int().min(0).max(200),
+    featuredPuzzleId: z.string().trim().regex(PUZZLE_ID_RE).nullable(),
+    disabledPuzzleIds: z.array(z.string().trim().regex(PUZZLE_ID_RE)).max(21),
+  })
+  .strict();
+
+export type PuzzlesAdminConfig = z.infer<typeof puzzlesAdminConfigSchema>;
+
+export const personaOverrideSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    name: z.string().trim().min(1).max(30).optional(),
+    title: z.string().trim().min(1).max(30).optional(),
+    description: z.string().trim().min(1).max(180).optional(),
+    bidBias: z.number().finite().min(-1.5).max(1.5).optional(),
+    customAvatarUrl: nullableSafeMediaUrlSchema.optional(),
+  })
+  .strict();
+
+export const personasAdminConfigSchema = z
+  .object({
+    overrides: z.partialRecord(z.enum(CORE_PERSONA_IDS), personaOverrideSchema),
+  })
+  .strict();
+
+export type PersonasAdminConfig = z.infer<typeof personasAdminConfigSchema>;
+
+export const emoteChipOverrideSchema = z
+  .object({
+    label: z.string().trim().min(1).max(20),
+    text: z.string().trim().min(1).max(60),
+    emoji: z.string().trim().min(1).max(8),
+  })
+  .strict();
+
+export const emotePackOverrideSchema = z
+  .object({
+    title: z.string().trim().min(1).max(24).optional(),
+    unlockLevel: z.number().int().min(1).max(100).optional(),
+    disabled: z.boolean().optional(),
+    customChips: z.array(emoteChipOverrideSchema).min(1).max(8).optional(),
+  })
+  .strict();
+
+export const emotePacksAdminConfigSchema = z
+  .object({
+    overrides: z.partialRecord(z.enum(EMOTE_PACK_IDS), emotePackOverrideSchema),
+  })
+  .strict();
+
+export type EmotePacksAdminConfig = z.infer<typeof emotePacksAdminConfigSchema>;
+
+export const gameAdminContentSchema = z
+  .object({
+    campaign: campaignAdminConfigSchema,
+    puzzles: puzzlesAdminConfigSchema,
+    personas: personasAdminConfigSchema,
+    emotePacks: emotePacksAdminConfigSchema,
+  })
+  .strict();
+
+export type GameAdminContentConfig = z.infer<typeof gameAdminContentSchema>;
+
 export const gameAdminConfigSchema = z
   .object({
     maintenance: maintenanceConfigSchema,
@@ -524,6 +774,8 @@ export const gameAdminConfigSchema = z
     ui: gameAdminUiConfigSchema,
     appVersion: appVersionConfigSchema,
     audio: gameAdminAudioConfigSchema,
+    progression: gameAdminProgressionSchema,
+    content: gameAdminContentSchema,
   })
   .strict();
 
@@ -617,6 +869,59 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     },
     sfxGlobalEnabled: true,
     sfxOverrides: {},
+  },
+  progression: {
+    xpEconomy: {
+      roundCompletionXp: 10,
+      matchWinXp: 50,
+      bidBaseBonusXp: 10,
+      bidPerStepBonusXp: 5,
+      difficultyMultiplier: {
+        beginner: 1,
+        balanced: 1.25,
+        expert: 1.5,
+      },
+      roomMultiplier: 1.25,
+      streakBaseXp: 20,
+      streakStepXp: 5,
+      streakMaxSteps: 6,
+      levelBaseXp: 100,
+      levelStepXp: 25,
+    },
+    unlockMatrix: {
+      rewardOverrides: {},
+    },
+    cosmeticCustomization: {
+      themePackOverrides: {},
+      cardBackArtOverrides: {},
+    },
+    challenges: {
+      xpScale: 1,
+      pinnedDailyIds: [],
+      pinnedWeeklyId: null,
+      disabledIds: [],
+      overrides: {},
+    },
+  },
+  content: {
+    campaign: {
+      xpScale: 1,
+      unlockAllStages: false,
+      stageOverrides: {},
+    },
+    puzzles: {
+      dailyXpFirstTry: 40,
+      dailyXpRetry: 20,
+      archiveXp: 15,
+      featuredPuzzleId: null,
+      disabledPuzzleIds: [],
+    },
+    personas: {
+      overrides: {},
+    },
+    emotePacks: {
+      overrides: {},
+    },
   },
   ui: {
     home: {
@@ -912,6 +1217,279 @@ function pickSfxOverrides(value: unknown): GameAdminAudioConfig["sfxOverrides"] 
   return out;
 }
 
+function pickFiniteInRange(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  const clamped = Math.min(max, Math.max(min, value));
+  return Math.round(clamped * 100) / 100;
+}
+
+function pickHexColorOptional(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : undefined;
+}
+
+function pickRewardOverrides(value: unknown): RewardUnlockOverrides {
+  if (!isRecord(value)) return {};
+  const out: RewardUnlockOverrides = {};
+  for (const id of REWARD_IDS) {
+    const entry = value[id];
+    if (!isRecord(entry)) continue;
+    const level = pickIntInRange(entry.level, 1, 100, -1);
+    if (level < 1) continue;
+    const label = typeof entry.label === "string" && entry.label.trim().length > 0
+      ? entry.label.trim().slice(0, 60)
+      : undefined;
+    const disabled = typeof entry.disabled === "boolean" ? entry.disabled : undefined;
+    const freeForAll = typeof entry.freeForAll === "boolean" ? entry.freeForAll : undefined;
+    out[id] = {
+      level,
+      ...(label !== undefined ? { label } : {}),
+      ...(disabled !== undefined ? { disabled } : {}),
+      ...(freeForAll !== undefined ? { freeForAll } : {}),
+    };
+  }
+  return out;
+}
+
+function pickThemePackOverrides(value: unknown): ThemePackOverrides {
+  if (!isRecord(value)) return {};
+  const out: ThemePackOverrides = {};
+  for (const id of THEME_PACK_IDS) {
+    const entry = value[id];
+    if (!isRecord(entry)) continue;
+    const label = typeof entry.label === "string" && entry.label.trim().length > 0
+      ? entry.label.trim().slice(0, 40)
+      : undefined;
+    const screen = pickHexColorOptional(entry.screen);
+    const table = pickHexColorOptional(entry.table);
+    const border = pickHexColorOptional(entry.border);
+    const accent = pickHexColorOptional(entry.accent);
+    if (
+      label === undefined &&
+      screen === undefined &&
+      table === undefined &&
+      border === undefined &&
+      accent === undefined
+    ) {
+      continue;
+    }
+    out[id] = {
+      ...(label !== undefined ? { label } : {}),
+      ...(screen !== undefined ? { screen } : {}),
+      ...(table !== undefined ? { table } : {}),
+      ...(border !== undefined ? { border } : {}),
+      ...(accent !== undefined ? { accent } : {}),
+    };
+  }
+  return out;
+}
+
+function pickCardBackArtOverrides(value: unknown): CardBackArtOverrides {
+  if (!isRecord(value)) return {};
+  const out: CardBackArtOverrides = {};
+  for (const id of CARD_BACK_IDS) {
+    const entry = value[id];
+    if (!isRecord(entry)) continue;
+    const label = typeof entry.label === "string" && entry.label.trim().length > 0
+      ? entry.label.trim().slice(0, 40)
+      : undefined;
+    const customImageUrl = pickNullableMediaUrl(entry.customImageUrl);
+    if (label === undefined && customImageUrl === null) continue;
+    out[id] = {
+      ...(label !== undefined ? { label } : {}),
+      customImageUrl,
+    };
+  }
+  return out;
+}
+
+function pickRegexIdList(value: unknown, regex: RegExp, maxItems: number): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const trimmed = entry.trim();
+    if (!regex.test(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function pickChallengeOverrides(value: unknown): ChallengesAdminConfig["overrides"] {
+  if (!isRecord(value)) return {};
+  const out: ChallengesAdminConfig["overrides"] = {};
+  for (const [rawId, entry] of Object.entries(value)) {
+    const id = rawId.trim();
+    if (!CHALLENGE_ID_RE.test(id) || !isRecord(entry)) continue;
+    const title = typeof entry.title === "string" && entry.title.trim().length > 0
+      ? entry.title.trim().slice(0, 80)
+      : undefined;
+    const target = typeof entry.target === "number" && Number.isInteger(entry.target)
+      ? Math.min(50, Math.max(1, entry.target))
+      : undefined;
+    const xp = typeof entry.xp === "number" && Number.isInteger(entry.xp)
+      ? Math.min(1000, Math.max(5, entry.xp))
+      : undefined;
+    if (title === undefined && target === undefined && xp === undefined) continue;
+    out[id] = {
+      ...(title !== undefined ? { title } : {}),
+      ...(target !== undefined ? { target } : {}),
+      ...(xp !== undefined ? { xp } : {}),
+    };
+  }
+  return out;
+}
+
+function pickCampaignStageOverrides(value: unknown): CampaignAdminConfig["stageOverrides"] {
+  if (!isRecord(value)) return {};
+  const out: CampaignAdminConfig["stageOverrides"] = {};
+  for (const id of CAMPAIGN_STAGE_IDS_ADMIN) {
+    const entry = value[id];
+    if (!isRecord(entry)) continue;
+    const title = typeof entry.title === "string" && entry.title.trim().length > 0
+      ? entry.title.trim().slice(0, 60)
+      : undefined;
+    const subtitle = typeof entry.subtitle === "string"
+      ? entry.subtitle.trim().slice(0, 120)
+      : undefined;
+    const tip = typeof entry.tip === "string"
+      ? entry.tip.trim().slice(0, 200)
+      : undefined;
+    const targetScore = entry.targetScore === 31 || entry.targetScore === 41 ? entry.targetScore : undefined;
+    const aiLevel = entry.aiLevel === "مبتدئ" || entry.aiLevel === "متوازن" || entry.aiLevel === "خبير"
+      ? entry.aiLevel
+      : undefined;
+    const aiStyle = entry.aiStyle === "حذر" || entry.aiStyle === "متوازن" || entry.aiStyle === "مبادر"
+      ? entry.aiStyle
+      : undefined;
+    const firstClearXp = typeof entry.firstClearXp === "number" && Number.isInteger(entry.firstClearXp)
+      ? Math.min(1000, Math.max(0, entry.firstClearXp))
+      : undefined;
+    const starBonusXp = typeof entry.starBonusXp === "number" && Number.isInteger(entry.starBonusXp)
+      ? Math.min(300, Math.max(0, entry.starBonusXp))
+      : undefined;
+    if (
+      title === undefined &&
+      subtitle === undefined &&
+      tip === undefined &&
+      targetScore === undefined &&
+      aiLevel === undefined &&
+      aiStyle === undefined &&
+      firstClearXp === undefined &&
+      starBonusXp === undefined
+    ) {
+      continue;
+    }
+    out[id] = {
+      ...(title !== undefined ? { title } : {}),
+      ...(subtitle !== undefined ? { subtitle } : {}),
+      ...(tip !== undefined ? { tip } : {}),
+      ...(targetScore !== undefined ? { targetScore } : {}),
+      ...(aiLevel !== undefined ? { aiLevel } : {}),
+      ...(aiStyle !== undefined ? { aiStyle } : {}),
+      ...(firstClearXp !== undefined ? { firstClearXp } : {}),
+      ...(starBonusXp !== undefined ? { starBonusXp } : {}),
+    };
+  }
+  return out;
+}
+
+function pickPersonaOverrides(value: unknown): PersonasAdminConfig["overrides"] {
+  if (!isRecord(value)) return {};
+  const out: PersonasAdminConfig["overrides"] = {};
+  for (const id of CORE_PERSONA_IDS) {
+    const entry = value[id];
+    if (!isRecord(entry)) continue;
+    const enabled = typeof entry.enabled === "boolean" ? entry.enabled : undefined;
+    const name = typeof entry.name === "string" && entry.name.trim().length > 0
+      ? entry.name.trim().slice(0, 30)
+      : undefined;
+    const title = typeof entry.title === "string" && entry.title.trim().length > 0
+      ? entry.title.trim().slice(0, 30)
+      : undefined;
+    const description = typeof entry.description === "string" && entry.description.trim().length > 0
+      ? entry.description.trim().slice(0, 180)
+      : undefined;
+    const bidBias = typeof entry.bidBias === "number" && Number.isFinite(entry.bidBias)
+      ? Math.round(Math.min(1.5, Math.max(-1.5, entry.bidBias)) * 100) / 100
+      : undefined;
+    const hasAvatarKey = Object.hasOwn(entry, "customAvatarUrl");
+    const customAvatarUrl = hasAvatarKey ? pickNullableMediaUrl(entry.customAvatarUrl) : undefined;
+    if (
+      enabled === undefined &&
+      name === undefined &&
+      title === undefined &&
+      description === undefined &&
+      bidBias === undefined &&
+      !hasAvatarKey
+    ) {
+      continue;
+    }
+    out[id] = {
+      ...(enabled !== undefined ? { enabled } : {}),
+      ...(name !== undefined ? { name } : {}),
+      ...(title !== undefined ? { title } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(bidBias !== undefined ? { bidBias } : {}),
+      ...(hasAvatarKey ? { customAvatarUrl } : {}),
+    };
+  }
+  return out;
+}
+
+function pickEmotePackOverrides(value: unknown): EmotePacksAdminConfig["overrides"] {
+  if (!isRecord(value)) return {};
+  const out: EmotePacksAdminConfig["overrides"] = {};
+  for (const id of EMOTE_PACK_IDS) {
+    const entry = value[id];
+    if (!isRecord(entry)) continue;
+    const title = typeof entry.title === "string" && entry.title.trim().length > 0
+      ? entry.title.trim().slice(0, 24)
+      : undefined;
+    const unlockLevel = typeof entry.unlockLevel === "number" && Number.isInteger(entry.unlockLevel)
+      ? Math.min(100, Math.max(1, entry.unlockLevel))
+      : undefined;
+    const disabled = id === "council"
+      ? false
+      : typeof entry.disabled === "boolean"
+        ? entry.disabled
+        : undefined;
+    let customChips: { label: string; text: string; emoji: string }[] | undefined;
+    if (Array.isArray(entry.customChips)) {
+      const chips: { label: string; text: string; emoji: string }[] = [];
+      for (const rawChip of entry.customChips) {
+        if (!isRecord(rawChip)) continue;
+        const label = typeof rawChip.label === "string" ? rawChip.label.trim().slice(0, 20) : "";
+        const text = typeof rawChip.text === "string" ? rawChip.text.trim().slice(0, 60) : "";
+        const emoji = typeof rawChip.emoji === "string" ? rawChip.emoji.trim().slice(0, 8) : "";
+        if (!label || !text || !emoji) continue;
+        chips.push({ label, text, emoji });
+        if (chips.length >= 8) break;
+      }
+      if (chips.length > 0) customChips = chips;
+    }
+    if (
+      title === undefined &&
+      unlockLevel === undefined &&
+      disabled === undefined &&
+      customChips === undefined
+    ) {
+      continue;
+    }
+    out[id] = {
+      ...(title !== undefined ? { title } : {}),
+      ...(unlockLevel !== undefined ? { unlockLevel } : {}),
+      ...(disabled !== undefined ? { disabled } : {}),
+      ...(customChips !== undefined ? { customChips } : {}),
+    };
+  }
+  return out;
+}
+
 /**
  * دمج آمن ونقي لأي كائن جزئي/قديم/تالف مع الإعدادات الافتراضية.
  * لا يرمي استثناءات أبداً: كل حقل غير صالح يعود لقيمته الافتراضية.
@@ -939,6 +1517,17 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const uiRules = isRecord(ui.rules) ? ui.rules : {};
   const uiTabs = isRecord(ui.tabs) ? ui.tabs : {};
   const appVer = isRecord(raw.appVersion) ? raw.appVersion : {};
+  const progression = isRecord(raw.progression) ? raw.progression : {};
+  const xpEcon = isRecord(progression.xpEconomy) ? progression.xpEconomy : {};
+  const xpDiff = isRecord(xpEcon.difficultyMultiplier) ? xpEcon.difficultyMultiplier : {};
+  const unlockMatrix = isRecord(progression.unlockMatrix) ? progression.unlockMatrix : {};
+  const cosmeticCust = isRecord(progression.cosmeticCustomization) ? progression.cosmeticCustomization : {};
+  const challenges = isRecord(progression.challenges) ? progression.challenges : {};
+  const content = isRecord(raw.content) ? raw.content : {};
+  const campaign = isRecord(content.campaign) ? content.campaign : {};
+  const puzzles = isRecord(content.puzzles) ? content.puzzles : {};
+  const personas = isRecord(content.personas) ? content.personas : {};
+  const emotePacks = isRecord(content.emotePacks) ? content.emotePacks : {};
 
   const musicVolumeRaw = typeof d.musicVolume === "number" && Number.isFinite(d.musicVolume)
     ? Math.round(d.musicVolume)
@@ -1183,6 +1772,90 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       androidDownloadUrl: pickOptionalHttpsUrl(appVer.androidDownloadUrl),
       releaseNotes: pickOptionalString(appVer.releaseNotes, "", 400),
     },
+    progression: {
+      xpEconomy: {
+        roundCompletionXp: pickIntInRange(
+          xpEcon.roundCompletionXp,
+          0,
+          100,
+          defaults.progression.xpEconomy.roundCompletionXp,
+        ),
+        matchWinXp: pickIntInRange(xpEcon.matchWinXp, 0, 300, defaults.progression.xpEconomy.matchWinXp),
+        bidBaseBonusXp: pickIntInRange(xpEcon.bidBaseBonusXp, 0, 100, defaults.progression.xpEconomy.bidBaseBonusXp),
+        bidPerStepBonusXp: pickIntInRange(
+          xpEcon.bidPerStepBonusXp,
+          0,
+          50,
+          defaults.progression.xpEconomy.bidPerStepBonusXp,
+        ),
+        difficultyMultiplier: {
+          beginner: pickFiniteInRange(
+            xpDiff.beginner,
+            0.5,
+            3,
+            defaults.progression.xpEconomy.difficultyMultiplier.beginner,
+          ),
+          balanced: pickFiniteInRange(
+            xpDiff.balanced,
+            0.5,
+            3,
+            defaults.progression.xpEconomy.difficultyMultiplier.balanced,
+          ),
+          expert: pickFiniteInRange(
+            xpDiff.expert,
+            0.5,
+            3,
+            defaults.progression.xpEconomy.difficultyMultiplier.expert,
+          ),
+        },
+        roomMultiplier: pickFiniteInRange(xpEcon.roomMultiplier, 0.5, 3, defaults.progression.xpEconomy.roomMultiplier),
+        streakBaseXp: pickIntInRange(xpEcon.streakBaseXp, 0, 100, defaults.progression.xpEconomy.streakBaseXp),
+        streakStepXp: pickIntInRange(xpEcon.streakStepXp, 0, 50, defaults.progression.xpEconomy.streakStepXp),
+        streakMaxSteps: pickIntInRange(xpEcon.streakMaxSteps, 1, 14, defaults.progression.xpEconomy.streakMaxSteps),
+        levelBaseXp: pickIntInRange(xpEcon.levelBaseXp, 50, 500, defaults.progression.xpEconomy.levelBaseXp),
+        levelStepXp: pickIntInRange(xpEcon.levelStepXp, 10, 200, defaults.progression.xpEconomy.levelStepXp),
+      },
+      unlockMatrix: {
+        rewardOverrides: pickRewardOverrides(unlockMatrix.rewardOverrides),
+      },
+      cosmeticCustomization: {
+        themePackOverrides: pickThemePackOverrides(cosmeticCust.themePackOverrides),
+        cardBackArtOverrides: pickCardBackArtOverrides(cosmeticCust.cardBackArtOverrides),
+      },
+      challenges: {
+        xpScale: pickFiniteInRange(challenges.xpScale, 0.5, 3, defaults.progression.challenges.xpScale),
+        pinnedDailyIds: pickRegexIdList(challenges.pinnedDailyIds, CHALLENGE_ID_RE, 3),
+        pinnedWeeklyId:
+          typeof challenges.pinnedWeeklyId === "string" && CHALLENGE_ID_RE.test(challenges.pinnedWeeklyId.trim())
+            ? challenges.pinnedWeeklyId.trim()
+            : null,
+        disabledIds: pickRegexIdList(challenges.disabledIds, CHALLENGE_ID_RE, 20),
+        overrides: pickChallengeOverrides(challenges.overrides),
+      },
+    },
+    content: {
+      campaign: {
+        xpScale: pickFiniteInRange(campaign.xpScale, 0.5, 3, defaults.content.campaign.xpScale),
+        unlockAllStages: pickBoolean(campaign.unlockAllStages, defaults.content.campaign.unlockAllStages),
+        stageOverrides: pickCampaignStageOverrides(campaign.stageOverrides),
+      },
+      puzzles: {
+        dailyXpFirstTry: pickIntInRange(puzzles.dailyXpFirstTry, 0, 300, defaults.content.puzzles.dailyXpFirstTry),
+        dailyXpRetry: pickIntInRange(puzzles.dailyXpRetry, 0, 200, defaults.content.puzzles.dailyXpRetry),
+        archiveXp: pickIntInRange(puzzles.archiveXp, 0, 200, defaults.content.puzzles.archiveXp),
+        featuredPuzzleId:
+          typeof puzzles.featuredPuzzleId === "string" && PUZZLE_ID_RE.test(puzzles.featuredPuzzleId.trim())
+            ? puzzles.featuredPuzzleId.trim()
+            : null,
+        disabledPuzzleIds: pickRegexIdList(puzzles.disabledPuzzleIds, PUZZLE_ID_RE, 21),
+      },
+      personas: {
+        overrides: pickPersonaOverrides(personas.overrides),
+      },
+      emotePacks: {
+        overrides: pickEmotePackOverrides(emotePacks.overrides),
+      },
+    },
   };
 }
 
@@ -1197,6 +1870,8 @@ const SECTION_LABELS: Record<keyof GameAdminConfig, string> = {
   audio: "الصوتيات والموسيقى",
   ui: "الواجهات والهوية",
   appVersion: "بوابة الإصدار",
+  progression: "التقدّم والمظاهر",
+  content: "المحتوى والشخصيات",
 };
 
 /**

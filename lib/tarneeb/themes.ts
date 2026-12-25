@@ -4,6 +4,7 @@
  * مرجع التصميم: docs/superpowers/specs/2026-09-26-theme-packs-design.md.
  */
 
+import { HEX_COLOR_RE, type ThemePackOverrides } from "../../shared/game-admin-config";
 import { APP_COLORS } from "./theme-tokens";
 
 export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty" | "desert" | "andalus";
@@ -117,9 +118,40 @@ export function effectiveCardBack(pack: ThemePack, override: CardBackKey | null 
   return override ?? pack.cardBack.key;
 }
 
+/**
+ * يطبّق تعديلات لوحة الإدارة على حزمة الثيم دون تعديل THEME_PACKS الأصلية.
+ * يتجاهل أي قيمة لون غير مطابقة لـ HEX_COLOR_RE بأمان.
+ */
+export function applyThemePackOverride(
+  pack: ThemePack,
+  overrides?: ThemePackOverrides | null,
+): ThemePack {
+  const ov = overrides?.[pack.id];
+  if (!ov) return pack;
+  const label = typeof ov.label === "string" && ov.label.trim().length > 0 ? ov.label.trim() : pack.label;
+  const screen = typeof ov.screen === "string" && HEX_COLOR_RE.test(ov.screen) ? ov.screen : pack.screen;
+  const table = typeof ov.table === "string" && HEX_COLOR_RE.test(ov.table) ? ov.table : pack.table;
+  const border = typeof ov.border === "string" && HEX_COLOR_RE.test(ov.border) ? ov.border : pack.border;
+  const accent = typeof ov.accent === "string" && HEX_COLOR_RE.test(ov.accent) ? ov.accent : pack.accent;
+  if (
+    label === pack.label &&
+    screen === pack.screen &&
+    table === pack.table &&
+    border === pack.border &&
+    accent === pack.accent
+  ) {
+    return pack;
+  }
+  return { ...pack, label, screen, table, border, accent };
+}
+
 /** يعيد الحزمة المطلوبة، وعند معرّف غائب أو مجهول يعتمد `classic` دون أي تحطم. */
-export function getThemePack(id: string | null | undefined): ThemePack {
-  return id && Object.hasOwn(THEME_PACKS, id) ? THEME_PACKS[id as ThemePackId] : THEME_PACKS.classic;
+export function getThemePack(
+  id: string | null | undefined,
+  overrides?: ThemePackOverrides | null,
+): ThemePack {
+  const base = id && Object.hasOwn(THEME_PACKS, id) ? THEME_PACKS[id as ThemePackId] : THEME_PACKS.classic;
+  return overrides ? applyThemePackOverride(base, overrides) : base;
 }
 
 /**
