@@ -10,7 +10,7 @@ export const adminSharedStyles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: "rgba(227,179,65,0.28)",
-    padding: SPACING.md,
+    padding: 13,
     gap: SPACING.xs,
   },
   cardTitle: {

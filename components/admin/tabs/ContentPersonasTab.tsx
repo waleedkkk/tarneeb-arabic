@@ -138,6 +138,10 @@ export function ContentPersonasTab({
       <View style={s.card}>
         <Text style={s.cardTitle}>رحلة المجلس (10 مراحل)</Text>
         <View style={s.toggleRow}>
+          <View style={s.toggleCopy}>
+            <Text style={s.toggleLabel}>فتح جميع المراحل للجميع</Text>
+            <Text style={s.toggleDesc}>يتيح للاعبين اختبار أي مرحلة دون اشتراط إتمام السابقة.</Text>
+          </View>
           <Switch
             value={campaign.unlockAllStages}
             onValueChange={(v) =>
@@ -149,10 +153,6 @@ export function ContentPersonasTab({
             thumbColor={SWITCH_THUMB_COLOR}
             trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.gold }}
           />
-          <View style={s.toggleCopy}>
-            <Text style={s.toggleLabel}>فتح جميع المراحل للجميع</Text>
-            <Text style={s.toggleDesc}>يتيح للاعبين اختبار أي مرحلة دون اشتراط إتمام السابقة.</Text>
-          </View>
         </View>
         <Text style={s.subLabel}>مضاعف XP للحملة: ×{campaign.xpScale}</Text>
         <View style={s.row}>
@@ -423,13 +423,13 @@ export function ContentPersonasTab({
               {open ? (
                 <View style={local.expandedBody}>
                   <View style={s.toggleRow}>
+                    <Text style={s.toggleLabel}>متاح في المباريات العشوائية</Text>
                     <Switch
                       value={isEnabled}
                       onValueChange={(v) => updatePersona(id, { enabled: v })}
                       thumbColor={SWITCH_THUMB_COLOR}
                       trackColor={{ false: APP_COLORS.danger, true: APP_COLORS.gold }}
                     />
-                    <Text style={s.toggleLabel}>متاح في المباريات العشوائية</Text>
                   </View>
                   <View style={local.gridRow}>
                     <View style={local.flexField}>
@@ -565,6 +565,9 @@ export function ContentPersonasTab({
                     />
                   </View>
                   <View style={s.toggleRow}>
+                    <Text style={s.toggleLabel}>
+                      {isCouncil ? "تعطيل (ممنوع لحزمة المجلس الأساسية)" : "تعطيل الحزمة"}
+                    </Text>
                     <Switch
                       disabled={isCouncil}
                       value={isDisabled}
@@ -572,9 +575,6 @@ export function ContentPersonasTab({
                       thumbColor={SWITCH_THUMB_COLOR}
                       trackColor={{ false: APP_COLORS.pine, true: APP_COLORS.danger }}
                     />
-                    <Text style={s.toggleLabel}>
-                      {isCouncil ? "تعطيل (ممنوع لحزمة المجلس الأساسية)" : "تعطيل الحزمة"}
-                    </Text>
                   </View>
                   <Text style={s.subLabel}>العبارات ({chips.length}/8)</Text>
                   {chips.map((chip, idx) => (

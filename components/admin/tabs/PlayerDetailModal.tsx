@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 
+import { formatAdminHandle } from "@/components/admin/admin-format";
 import { adminSharedStyles as s } from "@/components/admin/admin-styles";
 import { getAppApi } from "@/lib/admin-client";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
@@ -186,7 +187,7 @@ export function PlayerDetailModal({
               {target ? (
                 <Text style={styles.subtitle}>
                   #{target.id}
-                  {target.username ? ` · @${target.username}` : ""}
+                  {target.username ? ` · ${formatAdminHandle(target.username)}` : ""}
                   {` · ${ROLE_LABELS[target.role as UserRole] ?? target.role}`}
                   {` · TV v${target.tokenVersion}`}
                 </Text>
@@ -738,7 +739,7 @@ export function PlayerDetailModal({
                           <Text style={s.hint}>{formatDate(log.createdAt)}</Text>
                         </View>
                         <Text style={s.hint}>
-                          المنفّذ: {log.actorUsername ? `@${log.actorUsername}` : log.actorName ?? `#${log.actorUserId}`}
+                          المنفّذ: {log.actorUsername ? formatAdminHandle(log.actorUsername) : log.actorName ?? `#${log.actorUserId}`}
                         </Text>
                         {log.details ? <Text style={[s.hint, s.ltrInput]}>{log.details}</Text> : null}
                       </View>

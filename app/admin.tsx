@@ -18,6 +18,22 @@ import { router } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
+import {
+  formatAdminHandle,
+  getAdminTabMeta,
+  getVisibleAdminGroups,
+  getVisibleAdminTabs,
+  type AdminTabId,
+} from "@/components/admin/admin-format";
+import {
+  AdminCompactKpiStrip,
+  AdminGlyph,
+  AdminMiniMetricStrip,
+  AdminSectionsModal,
+  AdminStickySaveBar,
+  AdminTabStrip,
+  AdminTopBar,
+} from "@/components/admin/admin-mobile-chrome";
 import { UiBrandingTab } from "@/components/admin/tabs/UiBrandingTab";
 import {
   SystemVersionHistoryTab,
@@ -67,7 +83,6 @@ type ActiveRoomsData = Awaited<ReturnType<typeof api.admin.listActiveRooms.query
 type ActiveRoomItem = ActiveRoomsData["rooms"][number];
 type AdminUser = UserPage["items"][number];
 type AdminScreenState = "loading" | "ready" | "denied" | "error";
-type AdminTab = "users" | "analytics" | "config" | "ui" | "audio" | "progression" | "content" | "rooms" | "system" | "audit";
 type StatusFilter = "all" | "active" | "suspended";
 type RoleFilter = "all" | "admin" | "moderator" | "user";
 type BulkActionId = "suspend" | "unsuspend" | "mute_chat" | "unmute_chat" | "revoke_sessions" | "send_notice";
@@ -246,8 +261,11 @@ function isFutureDate(value: Date | string | null | undefined): boolean {
 }
 
 export default function AdminDashboardScreen() {
+  const contentScrollRef = useRef<ScrollView | null>(null);
   const [screenState, setScreenState] = useState<AdminScreenState>("loading");
-  const [activeTab, setActiveTab] = useState<AdminTab>("users");
+  const [activeTab, setActiveTab] = useState<AdminTabId>("users");
+  const [sectionsModalOpen, setSectionsModalOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -632,6 +650,25 @@ export default function AdminDashboardScreen() {
     router.replace("/");
   };
 
+  const handleSelectTab = (nextTab: AdminTabId) => {
+    setActiveTab(nextTab);
+    setSectionsModalOpen(false);
+    contentScrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
+  const visibleTabs = getVisibleAdminTabs(isSuperAdmin);
+  const visibleGroups = getVisibleAdminGroups(isSuperAdmin);
+  const activeTabMeta = getAdminTabMeta(activeTab);
+  const activeFilterCount =
+    (statusFilter !== "all" ? 1 : 0) + (roleFilter !== "all" ? 1 : 0);
+  const activeStatusLabel =
+    STATUS_OPTIONS.find((opt) => opt.value === statusFilter)?.label ?? "";
+  const activeRoleLabel =
+    ROLE_OPTIONS.find((opt) => opt.value === roleFilter)?.label ?? "";
+  const adminHandleText = currentAdmin?.username
+    ? formatAdminHandle(currentAdmin.username)
+    : currentAdmin?.name ?? "المدير";
+
   const eventPreview = resolveActiveXpMultiplier(config.events);
   const currentSeason = seasons.find((season) => !season.endedAt);
 
@@ -705,121 +742,88 @@ export default function AdminDashboardScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+      <AdminTopBar
+        roleLabel={currentAdmin ? ROLE_LABELS[currentAdmin.role] : "مشرف"}
+        adminHandle={adminHandleText}
+        activeTabLabel={activeTabMeta.label}
+        busy={busy}
+        isConfigDirty={isSuperAdmin && isConfigDirty}
+        onOpenSections={() => setSectionsModalOpen(true)}
+        onRefresh={() => void refresh()}
+        onGoHome={goHome}
+      />
+
+      <AdminTabStrip
+        tabs={visibleTabs}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+      />
+
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        ref={contentScrollRef}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isSuperAdmin && isConfigDirty && styles.scrollContentWithSaveBar,
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.headerRow}>
-          <View style={styles.headerTextCol}>
-            <Text style={styles.pageTitle}>لوحة التحكم الإدارية</Text>
-            <Text style={styles.headerSub}>
-              {currentAdmin
-                ? `${ROLE_LABELS[currentAdmin.role]} نشط: ${currentAdmin.username ? `@${currentAdmin.username}` : currentAdmin.name ?? "المدير"}`
-                : "إدارة طرنيب"}
-            </Text>
-          </View>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="تحديث البيانات"
-              hitSlop={TOUCH_SLOP}
-              disabled={busy}
-              onPress={() => void refresh()}
-              style={styles.secondaryBtnCompact}
-            >
-              <Text style={styles.secondaryBtnText}>تحديث</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="العودة إلى اللعبة"
-              hitSlop={TOUCH_SLOP}
-              onPress={goHome}
-              style={styles.secondaryBtnCompact}
-            >
-              <Text style={styles.secondaryBtnText}>اللعبة</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
         {error ? (
           <View style={styles.errorBanner}>
-            <Text style={styles.errorBannerText}>{error}</Text>
+            <Text style={[styles.errorBannerText, styles.bannerTextFlex]}>{error}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="إخفاء رسالة الخطأ"
+              hitSlop={TOUCH_SLOP}
+              onPress={() => setError(null)}
+              style={styles.bannerCloseBtn}
+            >
+              <AdminGlyph name="close" size={14} color={APP_COLORS.dangerSoft} />
+            </TouchableOpacity>
           </View>
         ) : null}
         {notice ? (
           <View style={styles.noticeBanner}>
-            <Text style={styles.noticeBannerText}>{notice}</Text>
+            <Text style={[styles.noticeBannerText, styles.bannerTextFlex]}>{notice}</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="إخفاء التنبيه"
+              hitSlop={TOUCH_SLOP}
+              onPress={() => setNotice(null)}
+              style={styles.bannerCloseBtn}
+            >
+              <AdminGlyph name="close" size={14} color={APP_COLORS.goldPale} />
+            </TouchableOpacity>
           </View>
         ) : null}
 
-        {overview ? (
-          <View style={styles.kpiGrid}>
-            <KpiCard label="المشتركون" value={overview.totalUsers} />
-            <KpiCard label="نشطون (7 أيام)" value={overview.activeLast7Days} />
-            <KpiCard label="موقوفون" value={overview.suspendedUsers} tone={overview.suspendedUsers > 0 ? "danger" : "default"} />
-            <KpiCard label="المشرفون" value={overview.adminCount} tone="gold" />
-            <KpiCard label="الجولات" value={overview.totalRoundsRecorded} />
-            <KpiCard label="الألغاز" value={overview.totalPuzzlesSolved} />
-            <KpiCard label="الشركاء" value={overview.totalPartners} />
-            <KpiCard
-              label="الأعلى خبرة"
-              value={overview.topXpPlayer ? `${overview.topXpPlayer.totalXp} XP` : "—"}
-              caption={overview.topXpPlayer?.username ? `@${overview.topXpPlayer.username}` : overview.topXpPlayer?.name}
-              tone="gold"
-            />
-          </View>
+        {overview && activeTab === "users" ? (
+          <AdminCompactKpiStrip
+            totalUsers={overview.totalUsers}
+            activeLast7Days={overview.activeLast7Days}
+            suspendedUsers={overview.suspendedUsers}
+            adminCount={overview.adminCount}
+            totalRoundsRecorded={overview.totalRoundsRecorded}
+            totalPuzzlesSolved={overview.totalPuzzlesSolved}
+            totalPartners={overview.totalPartners}
+            topXpValue={overview.topXpPlayer ? `${overview.topXpPlayer.totalXp} XP` : "—"}
+            topXpCaption={
+              overview.topXpPlayer?.username
+                ? formatAdminHandle(overview.topXpPlayer.username)
+                : overview.topXpPlayer?.name ?? undefined
+            }
+          />
         ) : null}
-
-        {isSuperAdmin && isConfigDirty ? (
-          <View style={styles.noticeBanner}>
-            <View style={styles.saveBarRow}>
-              <Text style={styles.noticeBannerText}>توجد تغييرات غير محفوظة في الإعدادات</Text>
-              <View style={styles.filterRow}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={discardUnsavedChanges}
-                  style={styles.secondaryBtnCompact}
-                >
-                  <Text style={styles.secondaryBtnText}>تراجع</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => void saveConfig()}
-                  style={styles.primaryBtnCompact}
-                >
-                  <Text style={styles.primaryBtnText}>حفظ</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        ) : null}
-
-        <View accessibilityRole="tablist" style={styles.tabRow}>
-          <TabPill label="المشتركون" active={activeTab === "users"} onPress={() => setActiveTab("users")} />
-          <TabPill label="التحليلات والتشخيص" active={activeTab === "analytics"} onPress={() => setActiveTab("analytics")} />
-          {isSuperAdmin ? (
-            <>
-              <TabPill label="إعدادات اللعبة" active={activeTab === "config"} onPress={() => setActiveTab("config")} />
-              <TabPill label="الواجهات والهوية" active={activeTab === "ui"} onPress={() => setActiveTab("ui")} />
-              <TabPill label="الصوت والوسائط" active={activeTab === "audio"} onPress={() => setActiveTab("audio")} />
-              <TabPill label="التقدّم والمظاهر" active={activeTab === "progression"} onPress={() => setActiveTab("progression")} />
-              <TabPill label="المحتوى والشخصيات" active={activeTab === "content"} onPress={() => setActiveTab("content")} />
-            </>
-          ) : null}
-          <TabPill label="الغرف المباشرة" active={activeTab === "rooms"} onPress={() => setActiveTab("rooms")} />
-          {isSuperAdmin ? (
-            <TabPill label="الإصدار والسجل" active={activeTab === "system"} onPress={() => setActiveTab("system")} />
-          ) : null}
-          <TabPill label="سجل التدقيق" active={activeTab === "audit"} onPress={() => setActiveTab("audit")} />
-        </View>
 
         {activeTab === "users" ? (
           <View style={styles.sectionCard}>
-            <View style={styles.saveBarRow}>
-              <Text style={styles.sectionTitle}>إدارة حسابات المشتركين</Text>
+            <View style={styles.sectionHeaderRow}>
+              <View style={styles.sectionTitleGroup}>
+                <Text style={styles.sectionTitle}>إدارة حسابات المشتركين</Text>
+                <View style={styles.countPill}>
+                  <Text style={styles.countPillText}>{users.length}</Text>
+                </View>
+              </View>
               {isSuperAdmin ? (
                 <TouchableOpacity
                   accessibilityRole="button"
@@ -837,7 +841,7 @@ export default function AdminDashboardScreen() {
                 value={search}
                 onChangeText={setSearch}
                 onSubmitEditing={() => void applySearchAndFilters(search, statusFilter, roleFilter)}
-                placeholder="ابحث بالاسم أو @username أو البريد أو الهاتف"
+                placeholder="ابحث بالاسم أو @username أو البريد"
                 placeholderTextColor="rgba(180,214,199,0.55)"
                 style={styles.searchInput}
                 returnKeyType="search"
@@ -851,41 +855,106 @@ export default function AdminDashboardScreen() {
               >
                 <Text style={styles.primaryBtnText}>بحث</Text>
               </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="تصفية الحسابات"
+                accessibilityState={{ expanded: filtersOpen }}
+                hitSlop={TOUCH_SLOP}
+                onPress={() => setFiltersOpen((prev) => !prev)}
+                style={[
+                  styles.filterToggleBtn,
+                  (filtersOpen || activeFilterCount > 0) && styles.filterToggleBtnActive,
+                ]}
+              >
+                <AdminGlyph
+                  name="filter"
+                  size={14}
+                  color={filtersOpen || activeFilterCount > 0 ? APP_COLORS.night : APP_COLORS.goldPale}
+                />
+                <Text
+                  style={[
+                    styles.filterToggleText,
+                    (filtersOpen || activeFilterCount > 0) && styles.filterToggleTextActive,
+                  ]}
+                >
+                  {activeFilterCount > 0 ? `تصفية (${activeFilterCount})` : "تصفية"}
+                </Text>
+              </TouchableOpacity>
             </View>
 
-            <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>الحالة:</Text>
-              <View style={styles.filterRow}>
-                {STATUS_OPTIONS.map((opt) => (
-                  <FilterChip
-                    key={opt.value}
-                    label={opt.label}
-                    active={statusFilter === opt.value}
-                    onPress={() => {
-                      setStatusFilter(opt.value);
-                      void applySearchAndFilters(search, opt.value, roleFilter);
-                    }}
-                  />
-                ))}
-              </View>
-            </View>
+            {filtersOpen ? (
+              <View style={styles.filterPanel}>
+                <View style={styles.filterGroup}>
+                  <Text style={styles.filterLabel}>الحالة:</Text>
+                  <View style={styles.filterRow}>
+                    {STATUS_OPTIONS.map((opt) => (
+                      <FilterChip
+                        key={opt.value}
+                        label={opt.label}
+                        active={statusFilter === opt.value}
+                        onPress={() => {
+                          setStatusFilter(opt.value);
+                          void applySearchAndFilters(search, opt.value, roleFilter);
+                        }}
+                      />
+                    ))}
+                  </View>
+                </View>
 
-            <View style={styles.filterGroup}>
-              <Text style={styles.filterLabel}>الصلاحية:</Text>
-              <View style={styles.filterRow}>
-                {ROLE_OPTIONS.map((opt) => (
-                  <FilterChip
-                    key={opt.value}
-                    label={opt.label}
-                    active={roleFilter === opt.value}
+                <View style={styles.filterGroup}>
+                  <Text style={styles.filterLabel}>الصلاحية:</Text>
+                  <View style={styles.filterRow}>
+                    {ROLE_OPTIONS.map((opt) => (
+                      <FilterChip
+                        key={opt.value}
+                        label={opt.label}
+                        active={roleFilter === opt.value}
+                        onPress={() => {
+                          setRoleFilter(opt.value);
+                          void applySearchAndFilters(search, statusFilter, opt.value);
+                        }}
+                      />
+                    ))}
+                  </View>
+                </View>
+
+                {activeFilterCount > 0 ? (
+                  <TouchableOpacity
+                    accessibilityRole="button"
                     onPress={() => {
-                      setRoleFilter(opt.value);
-                      void applySearchAndFilters(search, statusFilter, opt.value);
+                      setStatusFilter("all");
+                      setRoleFilter("all");
+                      void applySearchAndFilters(search, "all", "all");
                     }}
-                  />
-                ))}
+                    style={styles.resetFilterBtn}
+                  >
+                    <Text style={styles.resetFilterBtnText}>إعادة ضبط التصفية</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
-            </View>
+            ) : activeFilterCount > 0 ? (
+              <View style={styles.activeFilterSummary}>
+                <Text style={styles.activeFilterSummaryText} numberOfLines={1}>
+                  {`المُصفّى: ${[
+                    statusFilter !== "all" ? activeStatusLabel : null,
+                    roleFilter !== "all" ? activeRoleLabel : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}`}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setStatusFilter("all");
+                    setRoleFilter("all");
+                    void applySearchAndFilters(search, "all", "all");
+                  }}
+                  style={styles.clearFilterPill}
+                >
+                  <Text style={styles.clearFilterPillText}>مسح</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
 
             {isSuperAdmin && selectedUserIds.length > 0 ? (
               <View style={styles.bulkBar}>
@@ -933,6 +1002,7 @@ export default function AdminDashboardScreen() {
                   const isSelected = selectedUserIds.includes(user.id);
                   const modBlockedOnStaff =
                     !isSuperAdmin && (user.role === "admin" || user.role === "moderator");
+                  const hasExtraBadges = isChatMuted || activeGrantsCount > 0 || user.leaderboardHidden === 1;
                   return (
                     <View
                       key={user.id}
@@ -955,8 +1025,12 @@ export default function AdminDashboardScreen() {
                           </TouchableOpacity>
                         ) : null}
                         <View style={styles.userIdentity}>
-                          <Text style={styles.userName}>{user.name}</Text>
-                          {user.username ? <Text style={styles.userHandle}>@{user.username}</Text> : null}
+                          <Text style={styles.userName} numberOfLines={1}>{user.name}</Text>
+                          {user.username ? (
+                            <Text style={styles.userHandle} numberOfLines={1}>
+                              {formatAdminHandle(user.username)}
+                            </Text>
+                          ) : null}
                         </View>
                         <View style={styles.badgeRow}>
                           <View
@@ -981,6 +1055,11 @@ export default function AdminDashboardScreen() {
                               {isSuspended ? "موقوف" : "نشط"}
                             </Text>
                           </View>
+                        </View>
+                      </View>
+
+                      {hasExtraBadges ? (
+                        <View style={styles.extraBadgeRow}>
                           {isChatMuted ? (
                             <View style={[styles.badge, styles.badgeDanger]}>
                               <Text style={[styles.badgeText, styles.badgeTextDanger]}>مكتوم دردشة</Text>
@@ -997,11 +1076,11 @@ export default function AdminDashboardScreen() {
                             </View>
                           ) : null}
                         </View>
-                      </View>
+                      ) : null}
 
                       <View style={styles.userMetaWrap}>
-                        {user.email ? <Text style={styles.userMeta}>{user.email}</Text> : null}
-                        {user.phone ? <Text style={styles.userMeta}>{user.phone}</Text> : null}
+                        {user.email ? <Text style={styles.userMeta} numberOfLines={1}>{user.email}</Text> : null}
+                        {user.phone ? <Text style={styles.userMeta} numberOfLines={1}>{user.phone}</Text> : null}
                         <Text style={styles.userMeta}>آخر دخول: {formatDate(user.lastSignedIn)}</Text>
                       </View>
 
@@ -1024,9 +1103,9 @@ export default function AdminDashboardScreen() {
                         <TouchableOpacity
                           accessibilityRole="button"
                           onPress={() => setDetailUserId(user.id)}
-                          style={styles.actionBtn}
+                          style={[styles.actionBtn, styles.actionBtnPrimary]}
                         >
-                          <Text style={styles.actionBtnText}>ملف اللاعب</Text>
+                          <Text style={[styles.actionBtnText, styles.actionBtnTextPrimary]}>ملف اللاعب</Text>
                         </TouchableOpacity>
 
                         {isSuperAdmin ? (
@@ -1886,12 +1965,14 @@ export default function AdminDashboardScreen() {
             <Text style={styles.auditMeta}>
               مراقبة لحظية للغرف النشطة عبر الأنواع الثلاثة — بلا أي بيانات حساسة (لا رموز إعادة اتصال ولا عناوين IP ولا مفاتيح جلسة).
             </Text>
-            <View style={styles.kpiGrid}>
-              <KpiCard label="غرف WS" value={activeRooms?.totals.ws ?? 0} />
-              <KpiCard label="غرف LAN" value={activeRooms?.totals.lan ?? 0} />
-              <KpiCard label="غرف RTC" value={activeRooms?.totals.rtc ?? 0} />
-              <KpiCard label="الإجمالي" value={activeRooms?.totals.total ?? 0} tone="gold" />
-            </View>
+            <AdminMiniMetricStrip
+              items={[
+                { label: "غرف WS", value: activeRooms?.totals.ws ?? 0 },
+                { label: "غرف LAN", value: activeRooms?.totals.lan ?? 0 },
+                { label: "غرف RTC", value: activeRooms?.totals.rtc ?? 0 },
+                { label: "الإجمالي", value: activeRooms?.totals.total ?? 0, tone: "gold" },
+              ]}
+            />
             <TouchableOpacity
               accessibilityRole="button"
               disabled={busy}
@@ -1984,7 +2065,7 @@ export default function AdminDashboardScreen() {
                 }
                 return { ...current, ui: { ...current.ui, bootSplash: { ...current.ui.bootSplash, customLogoUrl: url } } };
               });
-              setNotice("تم ربط الصورة بالواجهة — اضغط «حفظ» من الشريط العلوي لتطبيق التغيير.");
+              setNotice("تم ربط الصورة بالواجهة — اضغط «حفظ» من شريط الحفظ بالأسفل لتطبيق التغيير.");
             }}
             onSaveConfig={() => void saveConfig()}
             onRefreshData={refresh}
@@ -2073,7 +2154,7 @@ export default function AdminDashboardScreen() {
                       <Text style={styles.auditTime}>{formatDate(entry.createdAt)}</Text>
                     </View>
                     <Text style={styles.auditMeta}>
-                      المنفّذ: {entry.actorUsername ? `@${entry.actorUsername}` : entry.actorName ?? `#${entry.actorUserId}`}
+                      المنفّذ: {entry.actorUsername ? formatAdminHandle(entry.actorUsername) : entry.actorName ?? `#${entry.actorUserId}`}
                       {entry.targetUserId ? ` · الهدف: #${entry.targetUserId}` : ""}
                     </Text>
                     {entry.details ? <Text style={styles.auditDetails}>{entry.details}</Text> : null}
@@ -2084,6 +2165,22 @@ export default function AdminDashboardScreen() {
           </View>
         ) : null}
       </ScrollView>
+
+      {isSuperAdmin && isConfigDirty ? (
+        <AdminStickySaveBar
+          busy={busy}
+          onDiscard={discardUnsavedChanges}
+          onSave={() => void saveConfig()}
+        />
+      ) : null}
+
+      <AdminSectionsModal
+        visible={sectionsModalOpen}
+        groups={visibleGroups}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onClose={() => setSectionsModalOpen(false)}
+      />
 
       {/* Suspend modal */}
       <Modal transparent visible={suspendTarget !== null} animationType="fade" onRequestClose={() => setSuspendTarget(null)}>
@@ -2194,7 +2291,7 @@ export default function AdminDashboardScreen() {
             <Text style={styles.modalTitle}>حذف الحساب نهائيًا</Text>
             <Text style={styles.modalBody}>
               سيتم حذف حساب {deleteTarget?.name}
-              {deleteTarget?.username ? ` (@${deleteTarget.username})` : ""} مع كامل بيانات تقدّمه وشركائه وإحصاءاته ولا يمكن التراجع.
+              {deleteTarget?.username ? ` (${formatAdminHandle(deleteTarget.username)})` : ""} مع كامل بيانات تقدّمه وشركائه وإحصاءاته ولا يمكن التراجع.
             </Text>
             <View style={styles.modalButtons}>
               <TouchableOpacity onPress={() => setDeleteTarget(null)} style={styles.secondaryBtn}>
@@ -2520,41 +2617,6 @@ export default function AdminDashboardScreen() {
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  caption,
-  tone = "default",
-}: {
-  label: string;
-  value: number | string;
-  caption?: string;
-  tone?: "default" | "gold" | "danger";
-}) {
-  return (
-    <View style={[styles.kpiCard, tone === "gold" && styles.kpiCardGold, tone === "danger" && styles.kpiCardDanger]}>
-      <Text style={styles.kpiLabel}>{label}</Text>
-      <Text style={[styles.kpiValue, tone === "gold" && styles.kpiValueGold, tone === "danger" && styles.kpiValueDanger]}>
-        {value}
-      </Text>
-      {caption ? <Text style={styles.kpiCaption} numberOfLines={1}>{caption}</Text> : null}
-    </View>
-  );
-}
-
-function TabPill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <TouchableOpacity
-      accessibilityRole="tab"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={[styles.tabPill, active && styles.tabPillActive]}
-    >
-      <Text style={[styles.tabPillText, active && styles.tabPillTextActive]}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
 function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
@@ -2606,7 +2668,8 @@ function ConfigToggle({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.deepGreen, direction: "ltr" },
-  scrollContent: { padding: 16, paddingBottom: 40, gap: 14 },
+  scrollContent: { padding: 12, paddingBottom: 32, gap: 11 },
+  scrollContentWithSaveBar: { paddingBottom: 20 },
   centerCardWrap: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20, gap: 12 },
   loadingText: { color: APP_COLORS.mintPale, fontSize: 14, fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
   guardCard: {
@@ -2633,51 +2696,47 @@ const styles = StyleSheet.create({
   guardTitle: { color: APP_COLORS.goldPale, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   guardBody: { color: APP_COLORS.mintPale, fontSize: 13.5, lineHeight: 21, textAlign: "center", writingDirection: "rtl" },
   guardButtons: { flexDirection: arabicRow(), gap: 10, marginTop: 6 },
-  headerRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
-  headerTextCol: { flex: 1, minWidth: 180, alignItems: "flex-end" },
-  pageTitle: { color: APP_COLORS.goldPale, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  headerSub: { color: APP_COLORS.mint, fontSize: 12, marginTop: 2, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  headerActions: { flexDirection: arabicRow(), gap: 8 },
-  errorBanner: { backgroundColor: "rgba(211,47,47,0.18)", borderWidth: 1, borderColor: APP_COLORS.dangerSoft, borderRadius: 14, padding: 11 },
-  errorBannerText: { color: APP_COLORS.dangerSoft, fontSize: 12.5, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  noticeBanner: { backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 14, padding: 11 },
-  noticeBannerText: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  kpiGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
-  kpiCard: {
-    width: Platform.OS === "web" ? "23.5%" : "48%",
-    minWidth: 138,
-    flexGrow: 1,
-    backgroundColor: APP_COLORS.ink,
-    borderRadius: 16,
+  errorBanner: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(211,47,47,0.18)",
     borderWidth: 1,
-    borderColor: "rgba(180,214,199,0.22)",
-    padding: 12,
-    alignItems: "flex-end",
-  },
-  kpiCardGold: { borderColor: "rgba(227,179,65,0.5)", backgroundColor: "rgba(227,179,65,0.1)" },
-  kpiCardDanger: { borderColor: "rgba(245,152,146,0.5)", backgroundColor: "rgba(211,47,47,0.12)" },
-  kpiLabel: { color: APP_COLORS.mint, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  kpiValue: { color: APP_COLORS.cream, fontSize: 20, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 4 },
-  kpiValueGold: { color: APP_COLORS.goldPale },
-  kpiValueDanger: { color: APP_COLORS.dangerSoft },
-  kpiCaption: { color: APP_COLORS.mintPale, fontSize: 10.5, marginTop: 2, writingDirection: "rtl" },
-  tabRow: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8 },
-  tabPill: {
-    flexGrow: 1,
-    minWidth: 108,
-    minHeight: 40,
+    borderColor: APP_COLORS.dangerSoft,
     borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  errorBannerText: { color: APP_COLORS.dangerSoft, fontSize: 12.5, textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  noticeBanner: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(227,179,65,0.16)",
     borderWidth: 1,
-    borderColor: "rgba(255,248,231,0.16)",
-    backgroundColor: APP_COLORS.ink,
+    borderColor: APP_COLORS.gold,
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  noticeBannerText: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  bannerTextFlex: { flex: 1 },
+  bannerCloseBtn: { padding: 4, alignItems: "center", justifyContent: "center" },
+  sectionCard: { backgroundColor: APP_COLORS.ink, borderRadius: 18, borderWidth: 1, borderColor: "rgba(227,179,65,0.24)", padding: 13, gap: 10 },
+  sectionHeaderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" },
+  sectionTitleGroup: { flexDirection: arabicRow(), alignItems: "center", gap: 7, flexShrink: 1 },
+  countPill: {
+    minWidth: 24,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.45)",
+    backgroundColor: "rgba(227,179,65,0.14)",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 10,
   },
-  tabPillActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
-  tabPillText: { color: APP_COLORS.mintPale, fontSize: 12.5, fontWeight: "800", writingDirection: "rtl" },
-  tabPillTextActive: { color: APP_COLORS.night, fontWeight: "900" },
-  sectionCard: { backgroundColor: APP_COLORS.ink, borderRadius: 20, borderWidth: 1, borderColor: "rgba(227,179,65,0.24)", padding: 14, gap: 10 },
+  countPillText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
   configTabWrap: { gap: 14 },
   saveBarRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
   saveBarText: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
@@ -2711,20 +2770,72 @@ const styles = StyleSheet.create({
   volumeRow: { flexDirection: arabicRow(), alignItems: "center", gap: 10 },
   volumeValue: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "900", minWidth: 48, textAlign: "center" },
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.bold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  searchRow: { flexDirection: arabicRow(), gap: 8, alignItems: "center" },
+  searchRow: { flexDirection: arabicRow(), gap: 6, alignItems: "center", flexWrap: "wrap" },
   searchInput: {
     flex: 1,
-    minHeight: 42,
+    minWidth: 140,
+    minHeight: 40,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: "rgba(180,214,199,0.3)",
     backgroundColor: APP_COLORS.deepGreen,
     color: APP_COLORS.cream,
-    paddingHorizontal: 12,
-    fontSize: 13,
+    paddingHorizontal: 11,
+    fontSize: 12.5,
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
   },
+  filterToggleBtn: {
+    minHeight: 40,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.42)",
+    backgroundColor: "rgba(227,179,65,0.12)",
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+  },
+  filterToggleBtnActive: {
+    backgroundColor: APP_COLORS.gold,
+    borderColor: APP_COLORS.gold,
+  },
+  filterToggleText: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
+  filterToggleTextActive: { color: APP_COLORS.night, fontWeight: "900" },
+  filterPanel: {
+    backgroundColor: APP_COLORS.deepGreen,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(180,214,199,0.2)",
+    padding: 10,
+    gap: 9,
+  },
+  resetFilterBtn: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(245,152,146,0.4)",
+    backgroundColor: "rgba(211,47,47,0.12)",
+  },
+  resetFilterBtnText: { color: APP_COLORS.dangerSoft, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl" },
+  activeFilterSummary: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    backgroundColor: "rgba(227,179,65,0.12)",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.34)",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  activeFilterSummaryText: { flex: 1, color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "700", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  clearFilterPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.12)" },
+  clearFilterPillText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   ltrInput: { textAlign: "right", writingDirection: "ltr" },
   filterGroup: { flexDirection: arabicRow(), alignItems: "center", gap: 8, flexWrap: "wrap" },
   filterLabel: { color: APP_COLORS.mint, fontSize: 12, fontWeight: "700", writingDirection: "rtl" },
@@ -2735,7 +2846,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: "rgba(255,248,231,0.2)",
-    backgroundColor: APP_COLORS.deepGreen,
+    backgroundColor: APP_COLORS.ink,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2747,11 +2858,12 @@ const styles = StyleSheet.create({
   userCard: { backgroundColor: APP_COLORS.deepGreen, borderRadius: 16, borderWidth: 1, borderColor: "rgba(180,214,199,0.2)", padding: 12, gap: 8 },
   userCardSuspended: { borderColor: "rgba(245,152,146,0.5)" },
   userCardSelected: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.08)" },
-  userHeaderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
-  userIdentity: { flex: 1, alignItems: "flex-end" },
-  userName: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
-  userHandle: { color: APP_COLORS.goldPale, fontSize: 11.5, writingDirection: "ltr" },
-  badgeRow: { flexDirection: arabicRow(), gap: 6 },
+  userHeaderRow: { flexDirection: arabicRow(), alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
+  userIdentity: { flex: 1, minWidth: 0, alignItems: "flex-end" },
+  userName: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl", maxWidth: "100%" },
+  userHandle: { color: APP_COLORS.goldPale, fontSize: 11.5, writingDirection: "ltr", maxWidth: "100%" },
+  badgeRow: { flexDirection: arabicRow(), flexWrap: "wrap", justifyContent: "flex-start", gap: 5 },
+  extraBadgeRow: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 5 },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
   badgeGold: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.18)" },
   badgeNeutral: { borderColor: "rgba(180,214,199,0.28)", backgroundColor: "rgba(180,214,199,0.08)" },
@@ -2761,19 +2873,21 @@ const styles = StyleSheet.create({
   badgeTextGold: { color: APP_COLORS.goldPale },
   badgeTextDanger: { color: APP_COLORS.dangerSoft },
   userMetaWrap: { gap: 2, alignItems: "flex-end" },
-  userMeta: { color: APP_COLORS.mint, fontSize: 11.5, textAlign: rtlTextAlign() },
-  userStatsRow: { flexDirection: arabicRow(), gap: 6, flexWrap: "wrap" },
-  miniStat: { flex: 1, minWidth: 52, backgroundColor: APP_COLORS.ink, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 6, alignItems: "center" },
-  miniStatValue: { color: APP_COLORS.cream, fontSize: 13, fontWeight: "900" },
-  miniStatLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 1, writingDirection: "rtl" },
+  userMeta: { color: APP_COLORS.mint, fontSize: 11.5, textAlign: rtlTextAlign(), maxWidth: "100%" },
+  userStatsRow: { flexDirection: arabicRow(), gap: 5, flexWrap: "nowrap" },
+  miniStat: { flex: 1, minWidth: 0, backgroundColor: APP_COLORS.ink, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 3, alignItems: "center" },
+  miniStatValue: { color: APP_COLORS.cream, fontSize: 12.5, fontWeight: "900" },
+  miniStatLabel: { color: APP_COLORS.mint, fontSize: 9.5, marginTop: 1, writingDirection: "rtl" },
   suspensionReasonText: { color: APP_COLORS.dangerSoft, fontSize: 11.5, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   userActionRow: { flexDirection: arabicRow(), gap: 6, flexWrap: "wrap", marginTop: 2 },
   actionBtn: { minHeight: 34, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227,179,65,0.42)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center" },
+  actionBtnPrimary: { borderColor: APP_COLORS.gold, backgroundColor: APP_COLORS.gold, paddingHorizontal: 12 },
   actionBtnWarn: { borderColor: "rgba(245,152,146,0.5)", backgroundColor: "rgba(211,47,47,0.12)" },
   actionBtnSuccess: { borderColor: "rgba(180,214,199,0.5)", backgroundColor: "rgba(22,98,74,0.45)" },
   actionBtnDanger: { borderColor: APP_COLORS.danger, backgroundColor: "rgba(211,47,47,0.22)" },
   actionBtnDisabled: { opacity: 0.35 },
   actionBtnText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  actionBtnTextPrimary: { color: APP_COLORS.night, fontWeight: "900" },
   actionBtnTextSuccess: { color: APP_COLORS.mintPale },
   actionBtnTextDanger: { color: APP_COLORS.dangerSoft },
   loadMoreBtn: { minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: "rgba(227,179,65,0.45)", alignItems: "center", justifyContent: "center", marginTop: 4 },
