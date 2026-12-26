@@ -145,13 +145,13 @@ export function getEmotePackArtAsset(packId: EmotePackId): ImageSourcePropType |
 const HOME_MAJLIS_BG_LOADERS: Record<AppThemeId, () => ImageSourcePropType | null> = {
   emerald: () => loadStaticAsset(() => require("../../assets/images/home-majlis-bg.jpg")),
   sapphire: () => loadStaticAsset(() => require("../../assets/images/home-majlis-bg-sapphire.jpg")),
-  ishraqa: () => null,
+  ishraqa: () => loadStaticAsset(() => require("../../assets/images/home-majlis-bg-ishraqa.jpg")),
 };
 
 const HOME_LOGO_LOADERS: Record<AppThemeId, () => ImageSourcePropType | null> = {
   emerald: () => loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo.png")),
   sapphire: () => loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo-sapphire.png")),
-  ishraqa: () => null,
+  ishraqa: () => loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo-ishraqa.png")),
 };
 
 export function getHomeMajlisBgAsset(appTheme: AppThemeId = "emerald"): ImageSourcePropType | null {

@@ -48,6 +48,8 @@ export function getCardBackArtAsset(pattern: CardBackKey): ImageSourcePropType |
       return loadStaticAsset(() => require("../../assets/images/cards/back-majesty.jpg"));
     case "royal":
       return loadStaticAsset(() => require("../../assets/images/cards/back-royal.jpg"));
+    case "ishraqa":
+      return loadStaticAsset(() => require("../../assets/images/cards/back-ishraqa.jpg"));
     default:
       return null;
   }

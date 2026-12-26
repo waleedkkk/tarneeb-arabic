@@ -40,11 +40,23 @@ function jpegDimensions(relative: string): { width: number; height: number } {
 }
 
 describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
-  it("شعار الرئيسية ≤440px (ضعف العرض المعروض 220) وحجمه ≤120KB", () => {
-    const file = "assets/images/tarneeb-home-logo.png";
-    const { width, height } = pngDimensions(file);
-    expect(width).toBeLessThanOrEqual(440);
-    expect(height).toBeLessThanOrEqual(440);
+  it("شعارات الرئيسية ≤440px (ضعف العرض المعروض 220) وكل منها ≤120KB", () => {
+    for (const file of [
+      "assets/images/tarneeb-home-logo.png",
+      "assets/images/tarneeb-home-logo-ishraqa.png",
+    ]) {
+      const { width, height } = pngDimensions(file);
+      expect(width, file).toBeLessThanOrEqual(440);
+      expect(height, file).toBeLessThanOrEqual(440);
+      expect(statSync(join(process.cwd(), file)).size, file).toBeLessThanOrEqual(120 * 1024);
+    }
+  });
+
+  it("خلفية إشراقة الرئيسية ≤720×1280px وحجمها ≤120KB", () => {
+    const file = "assets/images/home-majlis-bg-ishraqa.jpg";
+    const { width, height } = jpegDimensions(file);
+    expect(width).toBeLessThanOrEqual(720);
+    expect(height).toBeLessThanOrEqual(1280);
     expect(statSync(join(process.cwd(), file)).size).toBeLessThanOrEqual(120 * 1024);
   });
 
@@ -87,7 +99,7 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
     expect(total).toBeLessThanOrEqual(50 * 1024);
   });
 
-  it("ظهور البطاقات الفنية الثمانية ≤140×204px وكل منها ≤22KB والمجموع ≤160KB", () => {
+  it("ظهور البطاقات الفنية التسعة ≤140×204px وكل منها ≤22KB والمجموع ≤160KB", () => {
     const names = [
       "back-emerald.jpg",
       "back-arabesque.jpg",
@@ -97,6 +109,7 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
       "back-navy.jpg",
       "back-majesty.jpg",
       "back-royal.jpg",
+      "back-ishraqa.jpg",
     ];
     let total = 0;
     for (const name of names) {

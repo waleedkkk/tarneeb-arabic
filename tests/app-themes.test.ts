@@ -475,6 +475,24 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(read("scripts/build-admin-web.mjs")).toContain("tarneeb.admin_ui_theme_resolved.v1");
   });
 
+  it("يهيّئ شاشة التحميل الباردة ومحمّلات الصور لهوية إشراقة بلا وميض وبلا backticks في سكربت الإقلاع", () => {
+    const htmlSrc = read("app/+html.tsx");
+    expect(htmlSrc).toContain('ishraqa:"#FAF4E8"');
+    expect(htmlSrc).toContain('enabled=["emerald","sapphire","ishraqa"]');
+    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"]');
+    expect(htmlSrc).toContain('APP_COLORS.ink');
+
+    const headScriptMatch = htmlSrc.match(
+      /<script src="\/api\/boot-theme\.js" \/>\s*<script\s+dangerouslySetInnerHTML=\{\{\s*__html:\s*'([\s\S]*?)',\s*\}\}\s*\/>/,
+    );
+    expect(headScriptMatch, "head boot script must remain a single-quoted string").toBeTruthy();
+    expect(headScriptMatch?.[1]).not.toContain("`");
+
+    const uiArtSrc = read("lib/tarneeb/ui-art.ts");
+    expect(uiArtSrc).toContain('require("../../assets/images/home-majlis-bg-ishraqa.jpg")');
+    expect(uiArtSrc).toContain('require("../../assets/images/tarneeb-home-logo-ishraqa.png")');
+  });
+
   it("يتبع اللاعبون الذين لم يختاروا هوية يدويًا الافتراضي الإداري حيًا، ويُصلح متغيرات admin.css ووضوح الأزرار", async () => {
     store.set("tarneeb.settings.v1", JSON.stringify({ targetScore: 31, soundEnabled: true }));
     expect((await loadStoredSettings())?.appThemeCustomized).toBe(false);
