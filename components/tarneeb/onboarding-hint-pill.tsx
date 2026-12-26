@@ -1,0 +1,124 @@
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import type { OnboardingHintDef } from "@/lib/tarneeb/onboarding-hints";
+import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { RoyalSvgIcon } from "./royal-icons";
+
+/**
+ * تلميح تفاعلي صغير وغير معطِّل لأول جولة للمبتدئين فقط.
+ * يظهر أعلى منطقة اللعب ولا يحجب أوراق اليد أو مركز اللطشة.
+ */
+export function OnboardingHintPill({
+  hint,
+  onDismiss,
+}: {
+  hint: OnboardingHintDef | null;
+  onDismiss: (id: OnboardingHintDef["id"]) => void;
+}) {
+  if (!hint) return null;
+
+  return (
+    <View pointerEvents="box-none" style={styles.wrap}>
+      <View
+        accessibilityRole="text"
+        accessibilityLabel={`${hint.title}: ${hint.body}`}
+        style={styles.pill}
+      >
+        <View style={styles.iconWrap}>
+          <RoyalSvgIcon name="help" size={16} color={APP_COLORS.goldPale} />
+        </View>
+        <View style={styles.copy}>
+          <Text style={styles.title}>{hint.title}</Text>
+          <Text style={styles.body}>{hint.body}</Text>
+        </View>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`إغلاق تلميح ${hint.title}`}
+          hitSlop={TOUCH_SLOP}
+          activeOpacity={0.82}
+          onPress={() => onDismiss(hint.id)}
+          style={styles.dismissBtn}
+        >
+          <Text style={styles.dismissText}>فهمت</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    position: "absolute",
+    top: 62,
+    left: 12,
+    right: 12,
+    zIndex: 80,
+    alignItems: "center",
+    direction: "ltr",
+  },
+  pill: {
+    width: "100%",
+    maxWidth: 420,
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 15,
+    backgroundColor: "rgba(9,34,27,0.94)",
+    borderWidth: 1,
+    borderColor: APP_COLORS.gold,
+    shadowColor: APP_COLORS.night,
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
+  iconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(227,179,65,0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  copy: {
+    flex: 1,
+    gap: 2,
+    alignItems: "stretch",
+  },
+  title: {
+    color: APP_COLORS.goldPale,
+    fontSize: 12,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  body: {
+    color: APP_COLORS.cream,
+    fontSize: 11.5,
+    lineHeight: 16.5,
+    fontFamily: APP_FONTS.regular,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  dismissBtn: {
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: APP_COLORS.gold,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dismissText: {
+    color: APP_COLORS.night,
+    fontSize: 11,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    writingDirection: "rtl",
+  },
+});

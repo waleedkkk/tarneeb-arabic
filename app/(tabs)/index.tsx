@@ -64,6 +64,15 @@ import {
   HomeRoyalCtaButton,
   HomeRoyalLogoStage,
 } from "@/components/tarneeb/home-majlis-stage";
+import { OnboardingHintPill } from "@/components/tarneeb/onboarding-hint-pill";
+import {
+  loadSeenOnboardingHints,
+  resolveOnboardingHint,
+  saveSeenOnboardingHints,
+  type OnboardingHintId,
+} from "@/lib/tarneeb/onboarding-hints";
+import { formatRoundShareText, shareRoundResultText } from "@/lib/tarneeb/share-result";
+import { isHumanTurn } from "@/lib/tarneeb/table-display";
 
 function motionScaleOf(animationSpeed: AnimationSpeed): number {
   return animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
@@ -79,7 +88,7 @@ export default function GameScreen() {
   const accountController = useAccountController();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
-  const { level: progressionLevelInfo } = useProgression();
+  const { level: progressionLevelInfo, state: progressionState } = useProgression();
   const { state } = game;
   const statePhaseRef = useRef(state.phase);
   statePhaseRef.current = state.phase;
@@ -90,6 +99,7 @@ export default function GameScreen() {
   const [authSheetMode, setAuthSheetMode] = useState<Exclude<MembershipAuthMode, "change-password"> | null>(null);
   const [matchChatHistory, setMatchChatHistory] = useState<ChatDrawerEntry[]>([]);
   const [matchUnreadChatCount, setMatchUnreadChatCount] = useState(0);
+  const [seenHints, setSeenHints] = useState<OnboardingHintId[]>([]);
   const navigation = useNavigation();
   const router = useRouter();
   const screenInsets = useSafeAreaInsets();
@@ -183,16 +193,57 @@ export default function GameScreen() {
     ),
     [],
   );
+  useEffect(() => {
+    let mounted = true;
+    void loadSeenOnboardingHints().then((loaded) => {
+      if (mounted) setSeenHints(loaded);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+  const isBeginner = progressionState.countedRoundKeys.length < 3 && progressionState.totalXp < 150;
+  const dismissOnboardingHint = useCallback((id: OnboardingHintId) => {
+    setSeenHints((prev) => {
+      if (prev.includes(id)) return prev;
+      const next = [...prev, id];
+      void saveSeenOnboardingHints(next);
+      return next;
+    });
+  }, []);
+  const activeOnboardingHint = useMemo(() => {
+    const humanTurnForHint =
+      state.phase === "playing" ? isHumanTurn(state) : state.bidding.currentPlayer === 0;
+    return resolveOnboardingHint({
+      phase: state.phase,
+      isHumanTurn: humanTurnForHint,
+      state,
+      seenHints,
+      isBeginner,
+    });
+  }, [isBeginner, seenHints, state]);
+  useEffect(() => {
+    if (
+      isBeginner &&
+      !seenHints.includes("bidding") &&
+      state.bidding.bids.some((entry) => entry.playerId === 0)
+    ) {
+      dismissOnboardingHint("bidding");
+    }
+  }, [dismissOnboardingHint, isBeginner, seenHints, state.bidding.bids]);
   const handleCardPress = useCallback((cardId: string) => {
     const localPlayer = state.players[0];
     if (!localPlayer || !Array.isArray(localPlayer.hand)) return;
     const card = localPlayer.hand.find((item) => item.id === cardId);
     if (card && legalCards(localPlayer.hand, state.trick).some((item) => item.id === card.id)) {
+      if (activeOnboardingHint && (activeOnboardingHint.id === "follow-suit" || activeOnboardingHint.id === "trump-cut")) {
+        dismissOnboardingHint(activeOnboardingHint.id);
+      }
       if (rtcIsActive) rtc.requestCard(card.id);
       else if (isNetworkMatch) room.requestCard(card.id);
       else game.playHumanCard(card);
     }
-  }, [game, isNetworkMatch, rtc, rtcIsActive, room, state]);
+  }, [activeOnboardingHint, dismissOnboardingHint, game, isNetworkMatch, rtc, rtcIsActive, room, state]);
 
   const handleHumanEmote = useCallback((text: string, emoji: string) => {
     if (rtcIsActive) rtc.sendChat(text, emoji);
@@ -292,6 +343,7 @@ export default function GameScreen() {
     return (
       <>
         <Bidding />
+        <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
         <LevelUpModal />
       </>
     );
@@ -316,6 +368,7 @@ export default function GameScreen() {
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
       <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+      <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
     </SafeAreaView>
   );
 }
@@ -1094,6 +1147,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const { celebration } = useProgression();
+  const { lastGrant, daily, xpEvent } = useProgression();
   const { state } = game;
   const summary = state.roundSummary!;
   const activeStage = game.activeCampaignStageId ? getCampaignStage(game.activeCampaignStageId) : null;
@@ -1112,6 +1166,13 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   });
   const [exitConfirmationVisible, setExitConfirmationVisible] = useState(false);
   const [restartConfirmationVisible, setRestartConfirmationVisible] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const shareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+    };
+  }, []);
   const isRoomMatch = state.matchMode === "localRoom";
   const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
   const canRestart = !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
@@ -1125,6 +1186,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   const trumpSpoken = trumpSuit ? ` ${suitName(trumpSuit)}` : "";
   const motion = motionScaleOf(game.settings.animationSpeed);
   const isMatchVictory = matchWinner === "فريقك";
+  const isKabwaWin = summary.bid === 13 && summary.madeContract && summary.bidderTeam === 0;
   const outcomeArtKey = resolveRoundOutcomeArtKey({
     bidderTeam: summary.bidderTeam,
     madeContract: summary.madeContract,
@@ -1134,6 +1196,39 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   const showVictoryParticles =
     isMatchVictory ||
     (summary.bid === 13 && summary.madeContract && summary.bidderTeam === 0);
+  const completedChallengeThisGrant = lastGrant
+    ? daily.find((item) => lastGrant.completedChallengeIds.includes(item.id)) ?? null
+    : null;
+  const closestChallenge = useMemo(() => {
+    if (completedChallengeThisGrant) return completedChallengeThisGrant;
+    const active = daily.filter((item) => !item.completed && item.def.target > 0);
+    if (active.length === 0) return null;
+    return active.sort((a, b) => b.progress / b.def.target - a.progress / a.def.target)[0];
+  }, [completedChallengeThisGrant, daily]);
+  const handleShareResult = useCallback(() => {
+    const message = formatRoundShareText({
+      isMatchVictory,
+      isKabwaWin,
+      scores: [state.scores[0], state.scores[1]],
+      bidderName,
+      bid: summary.bid,
+      trumpSuit,
+      roundTricks: [summary.roundTricks[0], summary.roundTricks[1]],
+      madeContract: summary.madeContract,
+      bidderTeam: summary.bidderTeam,
+    });
+    void shareRoundResultText(message).then((result) => {
+      if (result === "copied") {
+        setShareFeedback("تم نسخ النتيجة للمشاركة ✓");
+        if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+        shareTimerRef.current = setTimeout(() => setShareFeedback(null), 2500);
+      } else if (result === "failed") {
+        setShareFeedback("تعذرت المشاركة على هذا الجهاز.");
+        if (shareTimerRef.current) clearTimeout(shareTimerRef.current);
+        shareTimerRef.current = setTimeout(() => setShareFeedback(null), 2500);
+      }
+    });
+  }, [bidderName, isKabwaWin, isMatchVictory, state.scores, summary.bid, summary.bidderTeam, summary.madeContract, summary.roundTricks, trumpSuit]);
   const resultAnimKey = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
   const badgeScale = useSharedValue(0.76);
   const badgeOpacity = useSharedValue(0);
@@ -1335,6 +1430,47 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
           />
         </View>
 
+        {lastGrant && lastGrant.totalXp > 0 && (
+          <View style={styles.roundXpCard}>
+            <View style={styles.roundXpTop}>
+              <View style={styles.roundXpBadgeRow}>
+                <View style={styles.roundXpPill}>
+                  <Text style={styles.roundXpPillText}>+{lastGrant.totalXp} XP</Text>
+                </View>
+                {xpEvent.active && xpEvent.multiplier > 1 ? (
+                  <View style={styles.roundXpEventPill}>
+                    <Text style={styles.roundXpEventText}>×{xpEvent.multiplier}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.roundXpLabel}>مكافأة الجولة</Text>
+            </View>
+            {closestChallenge ? (
+              <View style={styles.roundChallengeWrap}>
+                <View style={styles.roundChallengeTop}>
+                  <Text style={styles.roundChallengeTitle} numberOfLines={1}>
+                    {completedChallengeThisGrant ? "أنجزت تحديًا: " : ""}
+                    {closestChallenge.def.title}
+                  </Text>
+                  <Text style={styles.roundChallengeCount}>
+                    {closestChallenge.progress}/{closestChallenge.def.target}
+                  </Text>
+                </View>
+                <View style={styles.roundChallengeTrack}>
+                  <View
+                    style={[
+                      styles.roundChallengeFill,
+                      {
+                        width: `${Math.min(100, Math.max(0, Math.round((closestChallenge.progress / Math.max(1, closestChallenge.def.target)) * 100)))}%`,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </View>
+        )}
+
         <View style={styles.roundLogRow}><MatchLogButton /></View>
 
         {matchWinner && activeStage && campaignOutcome?.won && nextStage && (
@@ -1366,7 +1502,34 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
           <PrimaryButton label="الجولة التالية" onPress={rtcIsRoomMatch ? rtc.requestNextRound : isRoomMatch ? room.requestNextRound : game.nextRound} />
         )}
 
+        {(isMatchVictory || isKabwaWin) && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={isKabwaWin ? "مشاركة الكبوة" : "مشاركة الفوز"}
+            activeOpacity={0.84}
+            onPress={handleShareResult}
+            style={styles.roundShareHeroButton}
+          >
+            <RoyalSvgIcon name="share" size={16} color={APP_COLORS.goldPale} />
+            <Text style={styles.roundShareHeroText}>
+              {isKabwaWin ? "مشاركة الكبوة!" : "مشاركة الفوز"}
+            </Text>
+          </TouchableOpacity>
+        )}
+
         <View style={styles.roundShortcutRow}>
+          {!(isMatchVictory || isKabwaWin) && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="مشاركة النتيجة"
+              activeOpacity={0.82}
+              onPress={handleShareResult}
+              style={[styles.roundShortcut, styles.roundShortcutReplay]}
+            >
+              <RoyalSvgIcon name="share" size={15} color={APP_COLORS.goldPale} />
+              <Text style={styles.roundShortcutTitle} numberOfLines={1}>مشاركة</Text>
+            </TouchableOpacity>
+          )}
           {!matchWinner && (
             <TouchableOpacity
               accessibilityRole="button"
@@ -1393,6 +1556,11 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             <Text style={styles.roundShortcutTitle} numberOfLines={1}>خروج سريع</Text>
           </TouchableOpacity>
         </View>
+        {shareFeedback ? (
+          <Text accessibilityLiveRegion="polite" style={styles.shareFeedbackText}>
+            {shareFeedback}
+          </Text>
+        ) : null}
         <DevTranscriptGate />
       </ScrollView>
 
@@ -1770,4 +1938,21 @@ const styles = StyleSheet.create({
   promoBody: { color: APP_COLORS.cream, fontSize: 12, lineHeight: 18, fontFamily: APP_FONTS.regular, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   promoCta: { minHeight: 36, borderRadius: 11, backgroundColor: APP_COLORS.gold, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
   promoCtaText: { color: APP_COLORS.night, fontSize: 12, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  roundXpCard: { width: "100%", maxWidth: 340, borderRadius: 16, paddingHorizontal: 13, paddingVertical: 10, marginBottom: 10, backgroundColor: "rgba(9,34,27,0.68)", borderWidth: 1, borderColor: "rgba(227,179,65,0.42)", gap: 8 },
+  roundXpTop: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
+  roundXpBadgeRow: { flexDirection: arabicRow(), alignItems: "center", gap: 6 },
+  roundXpPill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: APP_COLORS.gold },
+  roundXpPillText: { color: APP_COLORS.night, fontSize: 12, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "ltr" },
+  roundXpEventPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "rgba(227,179,65,0.18)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)" },
+  roundXpEventText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", writingDirection: "ltr" },
+  roundXpLabel: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
+  roundChallengeWrap: { gap: 5 },
+  roundChallengeTop: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
+  roundChallengeTitle: { flex: 1, color: APP_COLORS.cream, fontSize: 11.5, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  roundChallengeCount: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "ltr" },
+  roundChallengeTrack: { width: "100%", height: 5, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", flexDirection: arabicRow() },
+  roundChallengeFill: { height: "100%", borderRadius: 999, backgroundColor: APP_COLORS.gold },
+  roundShareHeroButton: { width: "100%", maxWidth: 340, minHeight: 46, borderRadius: 15, marginTop: 10, paddingHorizontal: 16, flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1.5, borderColor: APP_COLORS.gold },
+  roundShareHeroText: { color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  shareFeedbackText: { color: APP_COLORS.mintPale, fontSize: 12, fontWeight: "800", textAlign: "center", marginTop: 8, writingDirection: "rtl" },
 });

@@ -8,6 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { SectionCard } from "@/components/ui/section-card";
 import { ProgressionSection } from "@/components/tarneeb/progression-section";
+import { StatsTrendChart } from "@/components/tarneeb/stats-trend-chart";
 import { LeaderboardCard } from "@/components/tarneeb/leaderboard-card";
 import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { loadStoredStats } from "@/lib/tarneeb/storage";
@@ -92,6 +93,7 @@ export default function StatsScreen() {
               <Metric label="لطوش فريقك" value={String(summary.tricksTeam0)} detail={`مقابل ${summary.tricksTeam1}`} />
               <Metric label="صافي النقاط" value={`${summary.netScoreTeam0 >= 0 ? "+" : ""}${summary.netScoreTeam0}`} positive={summary.netScoreTeam0 >= 0} />
             </View>
+            {records.length >= 2 && <StatsTrendChart records={records} />}
             <View style={styles.historyHeader}>
               <Text style={styles.historyTitle}>سجل الجولات</Text>
             </View>

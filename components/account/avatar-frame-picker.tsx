@@ -12,7 +12,7 @@ import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import type { RewardUnlockOverrides } from "@/shared/game-admin-config";
 
 function lockCopy(level: number) {
-  return `يُفتح بالمستوى ${level}`;
+  return !Number.isFinite(level) ? "موقوف من الإدارة" : `يُفتح بالمستوى ${level}`;
 }
 
 export function AvatarFramePicker({
@@ -87,7 +87,7 @@ function FrameOption({
     <TouchableOpacity
       accessibilityRole="radio"
       accessibilityState={{ selected: active, disabled: locked }}
-      accessibilityLabel={locked ? `${label}، يُفتح بالمستوى ${lockedLevel}` : label}
+      accessibilityLabel={locked ? `${label}، ${lockCopy(lockedLevel)}` : label}
       activeOpacity={0.82}
       disabled={locked}
       onPress={onPress}
