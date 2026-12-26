@@ -460,11 +460,17 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
 
     expect(resolveAdminTheme("sapphire")).toBe("sapphire");
     expect(resolveAdminTheme("emerald")).toBe("emerald");
+    expect(resolveAdminTheme("ishraqa")).toBe("ishraqa");
     expect(resolveAdminTheme("unknown")).toBe("emerald");
     expect(resolveAdminTheme(null)).toBe("emerald");
 
-    expect(read("admin-web/src/styles/admin.css")).toContain('[data-admin-theme="sapphire"]');
-    expect(read("admin-web/src/styles/admin.css")).toContain(".adm-theme-link-row");
+    const adminCss = read("admin-web/src/styles/admin.css");
+    expect(adminCss).toContain('[data-admin-theme="sapphire"]');
+    expect(adminCss).toContain('[data-admin-theme="ishraqa"]');
+    expect(adminCss).toContain(".adm-preview-box--ishraqa");
+    expect(adminCss).toContain('[data-admin-theme="ishraqa"] .adm-toast-error');
+    expect(adminCss).toContain('[data-admin-theme="ishraqa"] .adm-btn-danger-solid');
+    expect(adminCss).toContain(".adm-theme-link-row");
     expect(read("admin-web/src/components/TopBar.tsx")).not.toContain("adm-theme-btn");
     expect(read("admin-web/src/components/Icons.tsx")).not.toContain('case "palette"');
     expect(read("admin-web/src/App.tsx")).toContain("getPublicConfig");
@@ -472,7 +478,31 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("هوية التطبيق والتحكم بالثيم");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("هوية التطبيق الافتراضية");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("تخصيص صور مستقلة لكل هوية");
-    expect(read("scripts/build-admin-web.mjs")).toContain("tarneeb.admin_ui_theme_resolved.v1");
+    expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain('{ value: "ishraqa", label: "إشراقة" }');
+
+    const adminBuildSrc = read("scripts/build-admin-web.mjs");
+    expect(adminBuildSrc).toContain("tarneeb.admin_ui_theme_resolved.v1");
+    expect(adminBuildSrc).toContain('ishraqa:"#FAF4E8"');
+    expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"]');
+    expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"] .adm-boot-ring');
+
+    const gameConfigSrc = read("admin-web/src/tabs/GameConfigTab.tsx");
+    expect(gameConfigSrc).not.toMatch(/appTheme\s*===\s*"sapphire"\s*\?/);
+    expect(gameConfigSrc).toContain('{ value: "ishraqa", label: "إشراقة المشمسة" }');
+    expect(gameConfigSrc).toContain('{ value: "ishraqa", label: "إشراقة" }');
+    expect(gameConfigSrc).toContain('themePack !== "ishraqa"');
+  });
+
+  it("يدعم defaults.themePack: ishraqa في مخطط التحقق والتطبيع", () => {
+    const normalized = normalizeGameAdminConfig({ defaults: { themePack: "ishraqa" } });
+    expect(normalized.defaults.themePack).toBe("ishraqa");
+    expect(gameAdminConfigSchema.safeParse(normalized).success).toBe(true);
+    expect(
+      gameAdminConfigSchema.safeParse({
+        ...DEFAULT_GAME_ADMIN_CONFIG,
+        defaults: { ...DEFAULT_GAME_ADMIN_CONFIG.defaults, themePack: "ishraqa" },
+      }).success,
+    ).toBe(true);
   });
 
   it("يهيّئ شاشة التحميل الباردة ومحمّلات الصور لهوية إشراقة بلا وميض وبلا backticks في سكربت الإقلاع", () => {
@@ -480,6 +510,11 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(htmlSrc).toContain('ishraqa:"#FAF4E8"');
     expect(htmlSrc).toContain('enabled=["emerald","sapphire","ishraqa"]');
     expect(htmlSrc).toContain('html[data-app-theme="ishraqa"]');
+    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(odd) *{fill:#1F2421}');
+    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(even) *{fill:#B83E25}');
+    expect(htmlSrc).toMatch(
+      /@media \(forced-colors:active\)\{[\s\S]*html\[data-app-theme="ishraqa"\] #boot-loader progress\.boot-spinner:indeterminate\{[^}]*--spinner-color:CanvasText;--track-color:Canvas/,
+    );
     expect(htmlSrc).toContain('APP_COLORS.ink');
 
     const headScriptMatch = htmlSrc.match(

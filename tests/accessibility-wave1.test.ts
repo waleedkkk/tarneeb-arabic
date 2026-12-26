@@ -23,7 +23,9 @@ describe("Accessibility Batch 1: Core P0 & P1 fixes", () => {
     expect(profileEditor).toContain("color: APP_COLORS.dangerSoft");
 
     const accountMgmt = read("components/account/account-management-section.tsx");
-    expect(accountMgmt).toContain('placeholderTextColor="rgba(180,214,199,0.58)"');
+    expect(accountMgmt).toContain(
+      'placeholderTextColor={isLight ? "rgba(75,70,63,0.68)" : "rgba(180,214,199,0.58)"}',
+    );
 
     const maintenance = read("components/tarneeb/maintenance-gate.tsx");
     expect(maintenance).toContain("color: APP_COLORS.dangerSoft");

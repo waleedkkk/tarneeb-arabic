@@ -24,6 +24,7 @@ const PROMO_TONES: { value: GameAdminConfig["ui"]["home"]["promoCard"]["tone"]; 
   { value: "theme", label: "بلون الهوية (تلقائي)" },
   { value: "emerald", label: "زمردي" },
   { value: "sapphire", label: "كحلي ملكي" },
+  { value: "ishraqa", label: "إشراقة" },
   { value: "warning", label: "تحذيري" },
 ];
 

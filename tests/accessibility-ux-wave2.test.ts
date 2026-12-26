@@ -49,7 +49,7 @@ describe("Accessibility & UX Batch 2: Polish fixes", () => {
   it("harmonizes WelcomeAuthGate with RoyalScreenBackdrop, RoyalCardChrome, and APP_SURFACES", () => {
     const gate = read("components/account/welcome-auth-gate.tsx");
     expect(gate).toContain("<RoyalScreenBackdrop />");
-    expect(gate).toContain("<RoyalCardChrome borderRadius={20} />");
+    expect(gate).toContain("<RoyalCardChrome borderRadius={appTheme.style.cardRadius} />");
     expect(gate).toContain("APP_SURFACES.cardSurface");
     expect(gate).toContain("APP_SURFACES.cardBorderStrong");
     expect(gate).toContain("APP_SURFACES.accentSoft");

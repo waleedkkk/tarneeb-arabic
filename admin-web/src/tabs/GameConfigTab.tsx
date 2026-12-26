@@ -29,11 +29,17 @@ const TARGET_SCORES: (31 | 41 | 61)[] = [31, 41, 61];
 const TURN_TIMERS: (0 | 30 | 45 | 60)[] = [0, 30, 45, 60];
 const AI_LEVELS: GameAdminConfig["defaults"]["aiLevel"][] = ["مبتدئ", "متوازن", "خبير"];
 const AI_STYLES: GameAdminConfig["defaults"]["aiStyle"][] = ["حذر", "متوازن", "مبادر"];
+const APP_THEME_LABELS: Record<GameAdminConfig["defaults"]["appTheme"], string> = {
+  emerald: "الزمرّد الملكي",
+  sapphire: "الكحلي الملكي",
+  ishraqa: "إشراقة",
+};
 const THEME_PACKS: { value: GameAdminConfig["defaults"]["themePack"]; label: string }[] = [
   { value: "classic", label: "كلاسيكي" },
   { value: "cafe", label: "مقهى" },
   { value: "midnight", label: "منتصف الليل" },
   { value: "majesty", label: "ملكي" },
+  { value: "ishraqa", label: "إشراقة المشمسة" },
 ];
 const CARD_FACE_COLORS: { value: GameAdminConfig["defaults"]["cardFaceColor"]; label: string }[] = [
   { value: "ivory", label: "عاجي" },
@@ -56,6 +62,7 @@ const ANNOUNCEMENT_TONES: { value: GameAdminConfig["announcement"]["tone"]; labe
   { value: "theme", label: "بلون الهوية (تلقائي)" },
   { value: "emerald", label: "زمردي" },
   { value: "sapphire", label: "كحلي ملكي" },
+  { value: "ishraqa", label: "إشراقة" },
   { value: "warning", label: "تحذيري" },
 ];
 const SOUND_PROFILES: GameAdminConfig["defaults"]["soundProfile"][] = ["هادئة", "متوازنة", "بارزة"];
@@ -677,7 +684,7 @@ export function GameConfigTab({
           <div className="adm-theme-link-info">
             <span className="adm-sub-label">هوية التطبيق الافتراضية</span>
             <div className="adm-theme-link-value">
-              <span>{config.defaults.appTheme === "sapphire" ? "الكحلي الملكي" : "الزمرّد الملكي"}</span>
+              <span>{APP_THEME_LABELS[config.defaults.appTheme]}</span>
               <span className="adm-badge adm-badge-gold">
                 {!config.ui.appThemePolicy.allowPlayerSwitch
                   ? "مفروضة على جميع اللاعبين"
@@ -703,7 +710,9 @@ export function GameConfigTab({
           تتحكم بشكل طاولة اللعب والأوراق داخل المباراة فقط (لتغيير لون التطبيق كاملًا استخدم تبويب «الواجهات»).
           {config.defaults.appTheme === "sapphire" && config.defaults.themePack === "classic"
             ? " نصيحة: اختر «منتصف الليل» لتتناسق طاولة اللعب مع الكحلي الملكي."
-            : ""}
+            : config.defaults.appTheme === "ishraqa" && config.defaults.themePack !== "ishraqa"
+              ? " نصيحة: اختر «إشراقة المشمسة» لتتناسق طاولة اللعب مع هوية إشراقة."
+              : ""}
         </p>
         <ChipGroup
           label="لون وجه الورق الافتراضي"

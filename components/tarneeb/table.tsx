@@ -2104,7 +2104,7 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
             <Animated.View pointerEvents="none" style={[styles.trumpCutRing, cutRingStyle]} />
             <TrumpCutImpact cardId={card.id} animationSpeed={animationSpeed} />
             <Animated.View pointerEvents="none" style={[styles.trumpCutTag, cutTagStyle]}>
-              <Text style={[styles.trumpCutTagText, { color: "#F5D889" }]}>قطع!</Text>
+              <Text style={[styles.trumpCutTagText, { color: APP_COLORS.goldPale }]}>قطع!</Text>
             </Animated.View>
           </>
         )}

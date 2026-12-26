@@ -111,7 +111,10 @@ html[data-app-theme="ishraqa"] #boot-loader .boot-tagline::before,html[data-app-
 html[data-app-theme="ishraqa"] #boot-loader .boot-status-box{background:#FFFDF9;border:1.5px solid #332922;box-shadow:0 3px 0 #332922}
 html[data-app-theme="ishraqa"] #boot-loader .t{color:#1F2421}
 html[data-app-theme="ishraqa"] #boot-loader .s{color:#4B463F}
+html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(odd) *{fill:#1F2421}
+html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(even) *{fill:#B83E25}
 html[data-app-theme="ishraqa"] #boot-loader progress.boot-spinner:indeterminate{--spinner-color:#B83E25;--track-color:rgba(184,62,37,.18)}
+@media (forced-colors:active){html[data-app-theme="ishraqa"] #boot-loader progress.boot-spinner:indeterminate{forced-color-adjust:none;--spinner-color:CanvasText;--track-color:Canvas}}
         `}</style>
       </head>
       <body>

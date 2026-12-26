@@ -1,13 +1,15 @@
-export type ResolvedAdminTheme = "emerald" | "sapphire";
+export type ResolvedAdminTheme = "emerald" | "sapphire" | "ishraqa";
 
 export const ADMIN_RESOLVED_THEME_STORAGE_KEY = "tarneeb.admin_ui_theme_resolved.v1";
 
 const ADMIN_THEME_COLOR_META: Record<ResolvedAdminTheme, string> = {
   emerald: "#0E3B2E",
   sapphire: "#0B1B34",
+  ishraqa: "#FAF4E8",
 };
 
 export function resolveAdminTheme(gameDefaultTheme?: string | null): ResolvedAdminTheme {
+  if (gameDefaultTheme === "ishraqa") return "ishraqa";
   return gameDefaultTheme === "sapphire" ? "sapphire" : "emerald";
 }
 

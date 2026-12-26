@@ -188,8 +188,8 @@ describe("Task 6: عرض الشاشة الفعّال وإطار سطح المك�
     const indexSrc = read("app/(tabs)/index.tsx");
     const menuMatches = indexSrc.match(/\[styles\.gameMenuSheet,\s*WEB_MODAL_SHEET_FRAME\]/g) ?? [];
     expect(menuMatches.length).toBeGreaterThanOrEqual(3);
-    expect(indexSrc).toContain("[styles.logSheet, WEB_MODAL_SHEET_FRAME]");
-    expect(indexSrc).toContain("WEB_MODAL_SHEET_FRAME, styles.infoSheet");
+    expect(indexSrc).toMatch(/\[\s*styles\.logSheet,\s*WEB_MODAL_SHEET_FRAME\b/);
+    expect(indexSrc).toMatch(/WEB_MODAL_SHEET_FRAME,\s*styles\.infoSheet\b/);
   });
 });
 
