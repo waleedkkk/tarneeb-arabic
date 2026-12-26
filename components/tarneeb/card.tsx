@@ -50,8 +50,8 @@ const ClassicPipField = memo(function ClassicPipField({
   if (!coords) return null;
   const symbol = suitSymbol(suit);
   const pipSize = compact
-    ? (rank <= 3 ? 15 : rank <= 6 ? 13.5 : rank <= 8 ? 12.5 : 11)
-    : (rank <= 3 ? 18 : rank <= 6 ? 16.5 : rank <= 8 ? 15.5 : 13.5);
+    ? (rank <= 3 ? 17.5 : rank <= 6 ? 15 : rank <= 8 ? 14 : 12.5)
+    : (rank <= 3 ? 21 : rank <= 6 ? 19 : rank <= 8 ? 17.5 : 15.5);
   const half = pipSize * 0.52;
   return (
     <View
@@ -498,12 +498,12 @@ const styles = StyleSheet.create({
   tactileRankTen: { letterSpacing: -1 },
   suit: { fontSize: 18, fontWeight: "700", lineHeight: 20 },
   compactSuit: { fontSize: 14, fontWeight: "700", lineHeight: 16 },
-  tactileSuit: { fontSize: 14, fontWeight: "400", lineHeight: 14.5 },
-  compactTactileSuit: { fontSize: 11.5, fontWeight: "400", lineHeight: 12 },
+  tactileSuit: { fontSize: 16.5, fontWeight: "400", lineHeight: 17 },
+  compactTactileSuit: { fontSize: 13.5, fontWeight: "400", lineHeight: 14 },
   centerSuit: { alignSelf: "center", fontSize: 33, fontWeight: "800", lineHeight: 37 },
   compactCenterSuit: { fontSize: 26, lineHeight: 30 },
-  tactileAceSuit: { fontSize: 34, fontWeight: "400", lineHeight: 38 },
-  compactTactileAceSuit: { fontSize: 27, fontWeight: "400", lineHeight: 31 },
+  tactileAceSuit: { fontSize: 38, fontWeight: "400", lineHeight: 42 },
+  compactTactileAceSuit: { fontSize: 31, fontWeight: "400", lineHeight: 35 },
   back: { width: 35, height: 50, padding: 2, borderRadius: 7, backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: "#D8CDAF", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, elevation: 2 },
   ishraqaBackOuter: { backgroundColor: "#FFFDF9", borderColor: "#332922", borderWidth: 1.2, shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
   compactBack: { width: 27, height: 38, borderRadius: 6 },
