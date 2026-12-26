@@ -21,10 +21,18 @@ export interface Celebration {
   gains: Gain[];
 }
 
+export interface LastProgressionGrant {
+  totalXp: number;
+  gains: Gain[];
+  completedChallengeIds: string[];
+  at: number;
+}
+
 export interface ProgressionSnapshot {
   hydrated: boolean;
   state: ProgressionState;
   celebration: Celebration | null;
+  lastGrant: LastProgressionGrant | null;
 }
 
 export interface ProgressionPushEvent {
@@ -79,6 +87,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     hydrated: false,
     state: ensureDay(createInitialProgression(), now()),
     celebration: null,
+    lastGrant: null,
   };
   let pending: PendingEvent[] = [];
   let queue: Promise<void> = Promise.resolve();
@@ -125,10 +134,34 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
             ? applyMatch(current, item.event, item.eventMultiplier, progressionConfig)
             : applyBonusXp(current, { xp: item.xp, label: item.label, at: item.at }, progressionConfig);
         if (res.state === current) return;
+        const grantNowMs = now().getTime();
+        let nextLastGrant = snapshot.lastGrant;
+        if (item.kind === "round" || item.kind === "match") {
+          const addedXp = res.gains.reduce((sum, gain) => sum + gain.xp, 0);
+          const prevGrant = snapshot.lastGrant;
+          if (item.kind === "match" && prevGrant && grantNowMs - prevGrant.at <= 3000) {
+            nextLastGrant = {
+              totalXp: prevGrant.totalXp + addedXp,
+              gains: [...prevGrant.gains, ...res.gains],
+              completedChallengeIds: Array.from(
+                new Set([...prevGrant.completedChallengeIds, ...res.completedChallengeIds]),
+              ),
+              at: grantNowMs,
+            };
+          } else {
+            nextLastGrant = {
+              totalXp: addedXp,
+              gains: [...res.gains],
+              completedChallengeIds: [...res.completedChallengeIds],
+              at: grantNowMs,
+            };
+          }
+        }
         snapshot = {
           ...snapshot,
           state: res.state,
           celebration: mergeCelebration(snapshot.celebration, res),
+          lastGrant: nextLastGrant,
         };
         emit();
         if (item.kind === "match" || item.kind === "bonus") {
@@ -253,6 +286,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
         seededAt: currentNow.getTime(),
       },
       celebration: null,
+      lastGrant: null,
     };
     emit();
     emitPush({ reason: "reset", state: snapshot.state });

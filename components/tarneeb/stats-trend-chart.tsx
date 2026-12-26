@@ -1,0 +1,163 @@
+import { StyleSheet, Text, View } from "react-native";
+
+import { SectionCard } from "@/components/ui/section-card";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { buildRecentScoreTrend } from "@/lib/tarneeb/stats";
+import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import type { RoundRecord } from "@/lib/tarneeb/types";
+
+const MAX_BAR_HEIGHT = 44;
+
+export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }) {
+  const { points, wins, losses } = buildRecentScoreTrend(records, 10);
+  if (points.length < 2) return null;
+
+  return (
+    <SectionCard index={0}>
+      <View style={styles.header}>
+        <Text style={styles.title}>مسار آخر {points.length} جولات</Text>
+        <Text style={styles.summary}>
+          {wins} رابحة · {losses} خاسرة
+        </Text>
+      </View>
+
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`مسار نقاط آخر ${points.length} جولات: ${wins} رابحة و${losses} خاسرة`}
+        style={styles.chartWrap}
+      >
+        <View style={styles.baseline} pointerEvents="none" />
+        <View style={styles.barsRow}>
+          {points.map((point) => {
+            const barHeight = Math.max(6, Math.round(point.heightRatio * MAX_BAR_HEIGHT));
+            const label = `${point.delta > 0 ? "+" : ""}${point.delta}`;
+            return (
+              <View key={point.key} style={styles.column}>
+                <View style={styles.upperHalf}>
+                  {point.isPositive ? (
+                    <>
+                      <Text style={styles.deltaPos} numberOfLines={1}>
+                        {label}
+                      </Text>
+                      <View style={[styles.barPos, { height: barHeight }]} />
+                    </>
+                  ) : null}
+                </View>
+                <View style={styles.lowerHalf}>
+                  {!point.isPositive ? (
+                    <>
+                      <View style={[styles.barNeg, { height: barHeight }]} />
+                      <Text style={styles.deltaNeg} numberOfLines={1}>
+                        {label}
+                      </Text>
+                    </>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+      <Text style={styles.caption}>من الأقدم (يسارًا) إلى الأحدث (يمينًا)</Text>
+    </SectionCard>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 12,
+  },
+  title: {
+    color: APP_COLORS.cream,
+    fontSize: 15,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  summary: {
+    color: APP_COLORS.goldPale,
+    fontSize: 11.5,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    writingDirection: "rtl",
+  },
+  chartWrap: {
+    position: "relative",
+    height: (MAX_BAR_HEIGHT + 22) * 2,
+    justifyContent: "center",
+    direction: "ltr",
+  },
+  baseline: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: "50%",
+    height: 1,
+    backgroundColor: "rgba(227,179,65,0.42)",
+  },
+  barsRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    height: "100%",
+    gap: 4,
+  },
+  column: {
+    flex: 1,
+    alignItems: "center",
+  },
+  upperHalf: {
+    flex: 1,
+    width: "100%",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    paddingBottom: 2,
+  },
+  lowerHalf: {
+    flex: 1,
+    width: "100%",
+    justifyContent: "flex-start",
+    alignItems: "center",
+    paddingTop: 2,
+  },
+  barPos: {
+    width: "68%",
+    maxWidth: 18,
+    borderTopLeftRadius: 5,
+    borderTopRightRadius: 5,
+    backgroundColor: "rgba(74, 222, 128, 0.85)",
+  },
+  barNeg: {
+    width: "68%",
+    maxWidth: 18,
+    borderBottomLeftRadius: 5,
+    borderBottomRightRadius: 5,
+    backgroundColor: APP_COLORS.dangerSoft,
+  },
+  deltaPos: {
+    color: APP_COLORS.mintPale,
+    fontSize: 9.5,
+    fontWeight: "800",
+    marginBottom: 2,
+    writingDirection: "ltr",
+  },
+  deltaNeg: {
+    color: APP_COLORS.dangerSoft,
+    fontSize: 9.5,
+    fontWeight: "800",
+    marginTop: 2,
+    writingDirection: "ltr",
+  },
+  caption: {
+    color: APP_COLORS.mint,
+    fontSize: 10.5,
+    textAlign: "center",
+    marginTop: 6,
+    writingDirection: "rtl",
+  },
+});

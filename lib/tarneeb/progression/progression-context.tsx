@@ -6,6 +6,7 @@ import type { AvatarFrameId } from "./cosmetics";
 import {
   createProgressionController,
   type Celebration,
+  type LastProgressionGrant,
   type ProgressionPushEvent,
   type ProgressionSnapshot,
 } from "./controller";
@@ -16,7 +17,7 @@ import { levelFromXp } from "./xp";
 import { useRemoteGameConfig } from "../remote-config";
 import { resolveActiveXpMultiplier } from "@/shared/game-admin-config";
 
-export type { Celebration, ProgressionPushEvent };
+export type { Celebration, LastProgressionGrant, ProgressionPushEvent };
 
 export interface XpEventInfo {
   multiplier: number;
@@ -39,6 +40,7 @@ export interface ProgressionContextValue {
   setAvatarFrame: (frame: AvatarFrameId | null) => void;
   subscribePush: (listener: (event: ProgressionPushEvent) => void) => () => void;
   celebration: Celebration | null;
+  lastGrant: LastProgressionGrant | null;
   dismissCelebration: () => void;
   reset: () => Promise<void>;
 }
@@ -166,6 +168,7 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     setAvatarFrame,
     subscribePush,
     celebration: snap.celebration,
+    lastGrant: snap.lastGrant,
     dismissCelebration,
     reset,
   }), [snap, level, xpEvent, daily, weekly, recordRound, recordMatch, grantBonusXp, mergeRemote, setAvatarFrame, subscribePush, dismissCelebration, reset]);

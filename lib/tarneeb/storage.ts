@@ -4,6 +4,7 @@ import { CARD_BACK_KEYS, THEME_PACKS, type ThemePackId } from "./themes";
 import { isAvatarFrameId } from "./progression/cosmetics";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
+import { ONBOARDING_HINTS_KEY } from "./onboarding-hints";
 import type { WelcomeGateChoice } from "./welcome-gate";
 import {
   DEFAULT_MUSIC_AUTO_DUCK,
@@ -25,6 +26,7 @@ export const CAMPAIGN_KEY = "tarneeb.campaign.v1";
 export const PUZZLES_KEY = "tarneeb.puzzles.v1";
 export const PLAYER_LEARNING_KEY = "tarneeb.playerLearning.v1";
 export const WELCOME_GATE_KEY = "tarneeb.welcomeGate.v1";
+export { ONBOARDING_HINTS_KEY };
 export const LOCAL_GAME_DATA_KEYS = [
   MATCH_KEY,
   SETTINGS_KEY,
@@ -41,6 +43,7 @@ export const LOCAL_GAME_DATA_KEYS = [
   PUZZLES_KEY,
   PLAYER_LEARNING_KEY,
   WELCOME_GATE_KEY,
+  ONBOARDING_HINTS_KEY,
 ] as const;
 
 export async function loadStoredMatch(): Promise<MatchState | null> {

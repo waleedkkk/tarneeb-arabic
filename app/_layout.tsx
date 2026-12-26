@@ -17,6 +17,7 @@ import { RemoteDefaultsBridge } from "@/lib/tarneeb/remote-defaults-bridge";
 import { MaintenanceGate } from "@/components/tarneeb/maintenance-gate";
 import { AppVersionGate } from "@/components/tarneeb/app-version-gate";
 import { DynamicSplashOverlay } from "@/components/tarneeb/dynamic-splash-overlay";
+import { PwaStatusBanner } from "@/components/tarneeb/pwa-status-banner";
 import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
 import { ProgressionSyncBridge } from "@/components/tarneeb/progression-sync-bridge";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
@@ -178,6 +179,7 @@ export default function RootLayout() {
                       <Stack.Screen name="admin" />
                     </Stack>
                     <StatusBar style="light" />
+                    <PwaStatusBanner />
                     </MaintenanceGate>
                     </AppVersionGate>
                     <DynamicSplashOverlay />

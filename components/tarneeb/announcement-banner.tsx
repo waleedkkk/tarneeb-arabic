@@ -16,6 +16,8 @@ const TONE_STYLES: Record<AnnouncementTone, { background: string; text: string }
   warning: { background: APP_COLORS.danger, text: APP_COLORS.cream },
 };
 
+const announcementDismissListeners = new Set<(id: string) => void>();
+
 export function useAnnouncementBannerState() {
   const { config } = useRemoteGameConfig();
   const announcement = config.announcement;
@@ -24,6 +26,13 @@ export function useAnnouncementBannerState() {
 
   useEffect(() => {
     let mounted = true;
+    const onDismissed = (id: string) => {
+      if (mounted) {
+        setDismissedId(id);
+        setDismissedLoaded(true);
+      }
+    };
+    announcementDismissListeners.add(onDismissed);
     void AsyncStorage.getItem(REMOTE_ANNOUNCEMENT_DISMISSED_KEY)
       .catch(() => null)
       .then((value) => {
@@ -34,6 +43,7 @@ export function useAnnouncementBannerState() {
       });
     return () => {
       mounted = false;
+      announcementDismissListeners.delete(onDismissed);
     };
   }, []);
 
@@ -51,6 +61,13 @@ export function useAnnouncementBannerState() {
   const dismiss = () => {
     void AsyncStorage.setItem(REMOTE_ANNOUNCEMENT_DISMISSED_KEY, announcement.id).catch(() => undefined);
     setDismissedId(announcement.id);
+    for (const listener of Array.from(announcementDismissListeners)) {
+      try {
+        listener(announcement.id);
+      } catch {
+        // لا نُفشل الإغلاق بسبب مستمع واجهة.
+      }
+    }
   };
 
   return { visible, announcement, dismissedId, dismiss };

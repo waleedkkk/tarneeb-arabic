@@ -215,7 +215,7 @@ export function UiBrandingTab({
         <ToggleSwitch label="إظهار بطاقة التقدّم والمستوى" checked={ui.home.showProgressionCard} onChange={(v) => updateHome("showProgressionCard", v)} />
         <ToggleSwitch label="إظهار بطاقة لغز اليوم" checked={ui.home.showDailyPuzzleBanner} onChange={(v) => updateHome("showDailyPuzzleBanner", v)} />
         <ToggleSwitch label="إظهار زر رحلة المجلس" checked={ui.home.showCampaignButton} onChange={(v) => updateHome("showCampaignButton", v)} />
-        <ToggleSwitch label="إظهار زر اللعب المحلي" checked={ui.home.showLocalRoomButton} onChange={(v) => updateHome("showLocalRoomButton", v)} />
+        <ToggleSwitch label="إظهار زر «العب مع أصدقائك» (الغرف الخاصة)" checked={ui.home.showLocalRoomButton} onChange={(v) => updateHome("showLocalRoomButton", v)} />
         <ToggleSwitch label="إظهار شارة الترتيب العلوي (#rank)" checked={ui.home.showRankBadge} onChange={(v) => updateHome("showRankBadge", v)} />
         <ToggleSwitch label="إظهار شريط تثبيت PWA" checked={ui.home.showPwaInstallBanner} onChange={(v) => updateHome("showPwaInstallBanner", v)} />
         <ToggleSwitch label="إظهار زر تسجيل/دخول للضيف" checked={ui.home.showGuestAuthButton} onChange={(v) => updateHome("showGuestAuthButton", v)} />
@@ -224,6 +224,7 @@ export function UiBrandingTab({
 
         <div className="adm-divider" />
         <h3 className="adm-sub-label">البطاقة الترويجية الاختيارية (Promo Card)</h3>
+        <p className="adm-hint">تظهر بطاقة واحدة كحد أقصى فوق زر البدء حسب الأولوية: الإعلان الإداري ثم البطاقة الترويجية ثم شريط تثبيت PWA.</p>
         <ToggleSwitch label="تفعيل البطاقة الترويجية" checked={ui.home.promoCard.enabled} onChange={(v) => updatePromo("enabled", v)} />
         <input
           className="adm-input"
