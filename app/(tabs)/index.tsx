@@ -1632,7 +1632,19 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
         </View>
 
         {matchWinner && campaignOutcome && (
-          <View style={[styles.campaignOutcomeCard, campaignOutcome.won && styles.campaignOutcomeCardWin]}>
+          <View
+            style={[
+              styles.campaignOutcomeCard,
+              campaignOutcome.won && styles.campaignOutcomeCardWin,
+              appTheme.style.styleFamily === "tactile" && {
+                backgroundColor: campaignOutcome.won ? appTheme.style.dailyPuzzleBg : appTheme.surfaces.cardSurface,
+                borderColor: campaignOutcome.won ? appTheme.colors.gold : appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+                borderBottomColor: campaignOutcome.won ? appTheme.colors.goldDeep : appTheme.style.cardLedgeColor,
+              },
+            ]}
+          >
             <Text style={[styles.campaignStarsDisplay, { color: appTheme.colors.gold }]}>
               {"★".repeat(campaignOutcome.starsEarned)}{"☆".repeat(3 - campaignOutcome.starsEarned)}
             </Text>
@@ -1808,7 +1820,17 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             accessibilityLabel="خروج سريع من المباراة"
             activeOpacity={0.82}
             onPress={() => (matchWinner ? exit() : setExitConfirmationVisible(true))}
-            style={[styles.roundShortcut, styles.roundShortcutExit]}
+            style={[
+              styles.roundShortcut,
+              styles.roundShortcutExit,
+              appTheme.style.styleFamily === "tactile" && {
+                backgroundColor: appTheme.surfaces.cardSurface,
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: 3,
+                borderBottomColor: appTheme.style.cardLedgeColor,
+              },
+            ]}
           >
             <Text style={[styles.roundShortcutIcon, { color: appTheme.colors.goldPale }]}>⌂</Text>
             <Text style={[styles.roundShortcutTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>خروج سريع</Text>
@@ -2123,7 +2145,7 @@ const styles = StyleSheet.create({
   disabledAction: { opacity: 0.55 },
   secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 11 },
   secondaryActionOuter: { flex: 1 },
-  secondaryActionCard: { flex: 1, width: undefined, marginTop: 0, paddingHorizontal: 8 },
+  secondaryActionCard: { flexGrow: 1, width: "100%", marginTop: 0, paddingHorizontal: 8 },
   campaignButton: { backgroundColor: "rgba(18, 56, 40, 0.88)", borderColor: "rgba(246, 217, 134, 0.72)" },
   campaignButtonTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6 },
   campaignStagePill: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 8 },

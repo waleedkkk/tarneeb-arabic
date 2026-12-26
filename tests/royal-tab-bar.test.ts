@@ -153,5 +153,8 @@ describe("مسرح الرئيسية الملموس والمؤثرات الحرك
     expect(index).toContain("promoCardIshraqa");
     expect(index).toContain("appTheme.style.dailyPuzzleBg");
     expect(index).toContain("appTheme.style.showInnerRim");
+    expect(index).toContain('secondaryActionCard: { flexGrow: 1, width: "100%", marginTop: 0, paddingHorizontal: 8 }');
+    expect(index).toMatch(/styles\.campaignOutcomeCard[\s\S]{0,420}appTheme\.style\.styleFamily === "tactile"[\s\S]{0,420}appTheme\.surfaces\.cardSurface/);
+    expect(index).toMatch(/styles\.roundShortcutExit[\s\S]{0,360}appTheme\.style\.styleFamily === "tactile"[\s\S]{0,360}appTheme\.surfaces\.cardSurface/);
   });
 });
