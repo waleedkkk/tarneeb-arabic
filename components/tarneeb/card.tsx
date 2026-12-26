@@ -49,7 +49,9 @@ const ClassicPipField = memo(function ClassicPipField({
   const coords = CLASSIC_PIP_LAYOUTS[rank];
   if (!coords) return null;
   const symbol = suitSymbol(suit);
-  const pipSize = compact ? (rank >= 9 ? 10 : 11.5) : (rank >= 9 ? 12 : 14);
+  const pipSize = compact
+    ? (rank <= 3 ? 15 : rank <= 6 ? 13.5 : rank <= 8 ? 12.5 : 11)
+    : (rank <= 3 ? 18 : rank <= 6 ? 16.5 : rank <= 8 ? 15.5 : 13.5);
   const half = pipSize * 0.52;
   return (
     <View
@@ -102,6 +104,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const courtArt = getCourtEmblemAsset(card.rank);
   const ishraqaCourtArt = isTactile ? getIshraqaCourtArtAsset(card.rank) : null;
   const isClassicPipCard = isTactile && card.rank >= 2 && card.rank <= 10;
+  const isTen = card.rank === 10;
   const isAceCourt = card.rank === 14;
   const courtArtSize = courtArt
     ? Math.min(
@@ -209,8 +212,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>
-          <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, isTactile && (compact ? styles.compactTactileRank : styles.tactileRank), isTactile && styles.tactileCornerText, faceInk]}>{rankLabel(card.rank)}</Text>
-          <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, isTactile ? (compact ? styles.compactTactileSuit : styles.tactileSuit) : pipTextStyle, isTactile && styles.tactileCornerText, faceInk]}>{suitSymbol(card.suit)}</Text>
+          <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, isTactile && (compact ? styles.compactTactileRank : styles.tactileRank), isTactile && isTen && styles.tactileRankTen, isTactile && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{rankLabel(card.rank)}</Text>
+          <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, isTactile ? (compact ? styles.compactTactileSuit : styles.tactileSuit) : pipTextStyle, isTactile && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
 
         {/* Center field: classic illustrated court frame, symmetrical pip array, or large Ace/default emblem */}
@@ -224,9 +227,9 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
 
         {/* Inverted bottom-right corner index on classic tactile cards (clear of bottom-left trump star) */}
         {isTactile && (
-          <View pointerEvents="none" style={styles.cornerIndexBottomRight}>
-            <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, compact ? styles.compactTactileRank : styles.tactileRank, styles.tactileCornerText, faceInk]}>{rankLabel(card.rank)}</Text>
-            <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, compact ? styles.compactTactileSuit : styles.tactileSuit, styles.tactileCornerText, faceInk]}>{suitSymbol(card.suit)}</Text>
+          <View pointerEvents="none" style={[styles.cornerIndexBottomRight, compact && styles.compactCornerIndexBottomRight]}>
+            <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, compact ? styles.compactTactileRank : styles.tactileRank, isTen && styles.tactileRankTen, styles.tactileCornerBottomText, faceInk]}>{rankLabel(card.rank)}</Text>
+            <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, compact ? styles.compactTactileSuit : styles.tactileSuit, styles.tactileCornerBottomText, faceInk]}>{suitSymbol(card.suit)}</Text>
           </View>
         )}
       </Animated.View>
@@ -459,16 +462,19 @@ const styles = StyleSheet.create({
   card: { width: 68, height: 102, borderRadius: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D5CFBF", padding: 5, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 4, elevation: 3, position: "relative" },
   compactCard: { width: 54, height: 78, borderRadius: 8, padding: 4 },
   cornerIndex: { position: "absolute", top: 1, left: 3, alignItems: "flex-start", minWidth: 14 },
-  tactileCornerText: { minWidth: 16, textAlign: "center" },
-  cornerIndexBottomRight: { position: "absolute", bottom: 1, right: 3, alignItems: "center", minWidth: 16, transform: [{ rotate: "180deg" }] },
+  tactileCornerText: { minWidth: 16, marginLeft: -1, textAlign: "center" },
+  compactTactileCornerText: { minWidth: 12, marginLeft: -1, textAlign: "center" },
+  tactileCornerBottomText: { textAlign: "center" },
+  cornerIndexBottomRight: { position: "absolute", bottom: 1, right: 2, alignItems: "center", minWidth: 16, transform: [{ rotate: "180deg" }] },
+  compactCornerIndexBottomRight: { minWidth: 12 },
   fullSizeImage: { width: "100%", height: "100%" },
   courtArtClip: { ...StyleSheet.absoluteFillObject, borderRadius: 9, overflow: "hidden" },
   compactCourtArtClip: { borderRadius: 7 },
   courtArtLayer: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
-  ishraqaCourtFrame: { position: "absolute", top: 10, bottom: 10, left: 17, right: 17, borderRadius: 4, borderWidth: 1, borderColor: "#332922", overflow: "hidden", backgroundColor: "#FFFDF9" },
-  compactIshraqaCourtFrame: { top: 7, bottom: 7, left: 13, right: 13, borderRadius: 3 },
-  classicPipField: { position: "absolute", top: 10, bottom: 10, left: 17, right: 17 },
-  compactClassicPipField: { top: 7, bottom: 7, left: 13, right: 13 },
+  ishraqaCourtFrame: { position: "absolute", top: 9, bottom: 9, left: 18, right: 18, borderRadius: 4, borderWidth: 1, borderColor: "#332922", overflow: "hidden", backgroundColor: "#FFFDF9" },
+  compactIshraqaCourtFrame: { top: 7, bottom: 7, left: 14, right: 14, borderRadius: 3 },
+  classicPipField: { position: "absolute", top: 8, bottom: 8, left: 17, right: 17 },
+  compactClassicPipField: { top: 6, bottom: 6, left: 14, right: 14 },
   classicPip: { position: "absolute", textAlign: "center", fontWeight: "800" },
   centerEmblem: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", transform: [{ translateX: 3 }, { translateY: 4 }] },
   tactileAceCenter: { transform: [{ translateX: 0 }, { translateY: 0 }] },
@@ -487,12 +493,13 @@ const styles = StyleSheet.create({
   disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(11, 44, 34, 0.42)", zIndex: 10 },
   rank: { fontSize: 20, fontWeight: "900", lineHeight: 22 },
   compactRank: { fontSize: 16, fontWeight: "900", lineHeight: 18 },
-  tactileRank: { fontSize: 12.5, lineHeight: 13.5 },
-  compactTactileRank: { fontSize: 10.5, lineHeight: 11.5 },
+  tactileRank: { fontSize: 15.5, lineHeight: 16.5 },
+  compactTactileRank: { fontSize: 13, lineHeight: 14 },
+  tactileRankTen: { letterSpacing: -1 },
   suit: { fontSize: 18, fontWeight: "700", lineHeight: 20 },
   compactSuit: { fontSize: 14, fontWeight: "700", lineHeight: 16 },
-  tactileSuit: { fontSize: 11, lineHeight: 12 },
-  compactTactileSuit: { fontSize: 9.5, lineHeight: 10.5 },
+  tactileSuit: { fontSize: 14, lineHeight: 14.5 },
+  compactTactileSuit: { fontSize: 11.5, lineHeight: 12 },
   centerSuit: { alignSelf: "center", fontSize: 33, fontWeight: "800", lineHeight: 37 },
   compactCenterSuit: { fontSize: 26, lineHeight: 30 },
   tactileAceSuit: { fontSize: 34, lineHeight: 38 },
