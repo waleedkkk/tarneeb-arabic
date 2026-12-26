@@ -1134,7 +1134,7 @@ function AppThemeCard({
           ) : null}
         </View>
         <Text style={[styles.appThemeTitle, { color: theme.colors.cream }]}>{theme.label}</Text>
-        <Text style={[styles.appThemeDesc, { color: theme.colors.mint }]} numberOfLines={2}>
+        <Text style={[styles.appThemeDesc, { color: theme.colors.mint }]} numberOfLines={4}>
           {theme.description}
         </Text>
       </Animated.View>

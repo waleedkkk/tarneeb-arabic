@@ -2620,7 +2620,7 @@ const styles = StyleSheet.create({
   disabledAction: { opacity: 0.55 },
   secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 11 },
   secondaryActionOuter: { flex: 1 },
-  secondaryActionCard: { flexGrow: 1, width: "100%", marginTop: 0, paddingHorizontal: 8 },
+  secondaryActionCard: { flexGrow: 1, width: "100%", marginTop: 0, paddingHorizontal: 8, paddingVertical: 8 },
   campaignButton: { backgroundColor: "rgba(18, 56, 40, 0.88)", borderColor: "rgba(246, 217, 134, 0.72)" },
   campaignButtonTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6 },
   campaignStagePill: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 8 },
