@@ -75,7 +75,7 @@ export function RoyalScreenHeader({
               ]}
             >
               <View style={[styles.eyebrowDot, { backgroundColor: appTheme.colors.gold }]} />
-              <Text style={[styles.eyebrow, { color: appTheme.colors.gold }]} numberOfLines={1}>
+              <Text style={[styles.eyebrow, { color: appTheme.colors.goldDeep }]} numberOfLines={1}>
                 {eyebrow}
               </Text>
             </View>

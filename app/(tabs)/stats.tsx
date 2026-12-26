@@ -177,7 +177,7 @@ export default function StatsScreen() {
                     { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
                   ]}
                 >
-                  <Text style={[styles.historyCountText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>
+                  <Text style={[styles.historyCountText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
                     {records.length} جولة
                   </Text>
                 </View>

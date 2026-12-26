@@ -211,7 +211,7 @@ export default function SettingsScreen() {
                 ]}
               >
                 <View style={[styles.adminStatusDot, { backgroundColor: appTheme.colors.gold }]} />
-                <Text style={[styles.adminStatusText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>
+                <Text style={[styles.adminStatusText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
                   وضع المشرف · معاينة محلية
                 </Text>
               </View>

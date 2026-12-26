@@ -108,6 +108,7 @@ describe("ترقية الشاشات الداخلية لهوية «إشراقة»
     expect(shell).toContain('appTheme.style.headerOrnament === "tactile-pill"');
     expect(shell).toContain("appTheme.surfaces.accentSoft");
     expect(shell).toContain("appTheme.colors.gold");
+    expect(shell).toContain("color: appTheme.colors.goldDeep");
     expect(shell).toContain("color: appTheme.colors.cream");
     expect(shell).toContain("color: appTheme.colors.goldPale");
     expect(shell).toContain("!appTheme.style.showInnerRim && !appTheme.style.showTopSheen");
@@ -141,7 +142,7 @@ describe("ترقية الشاشات الداخلية لهوية «إشراقة»
     expect(cardSrc).toContain("#1F2421");
   });
 
-  it("الشاشات الداخلية الأربع والمكوّنات التابعة خالية من تفرع ishraqa المباشر وتستخدم ألوان appTheme الديناميكية", () => {
+  it("الشاشات الداخلية الأربع والمكوّنات التابعة خالية من تفرع ishraqa المباشر وتستخدم ألوان appTheme الديناميكية وتباين goldDeep على الشارات الشفافة", () => {
     const files = [
       "app/(tabs)/stats.tsx",
       "app/(tabs)/settings.tsx",
@@ -162,6 +163,10 @@ describe("ترقية الشاشات الداخلية لهوية «إشراقة»
     const statsSrc = read("app/(tabs)/stats.tsx");
     expect(statsSrc).toContain("appTheme.colors.slate");
     expect(statsSrc).toContain("appTheme.colors.dangerSoft");
+    expect(statsSrc).toContain("styles.historyCountText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }");
+    expect(read("app/(tabs)/rules.tsx")).toContain("styles.trumpPillText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }");
+    expect(read("app/(tabs)/account.tsx")).toContain("{ color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }");
+    expect(read("app/(tabs)/settings.tsx")).toContain("styles.adminStatusText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }");
     expect(read("components/account/account-management-section.tsx")).toContain("placeholderTextColor={");
   });
 });

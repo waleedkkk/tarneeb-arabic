@@ -115,7 +115,7 @@ function TrumpCutDiagram() {
             { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
           ]}
         >
-          <Text style={[styles.trumpPillText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>الطرنيب</Text>
+          <Text style={[styles.trumpPillText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>الطرنيب</Text>
           <Text style={[styles.ltrToken, styles.trumpPillSuit, { color: appTheme.colors.cream }]}>♠</Text>
         </View>
       </View>

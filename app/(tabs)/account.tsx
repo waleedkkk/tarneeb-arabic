@@ -190,7 +190,7 @@ export default function AccountScreen() {
                   !snapshot.user && { color: appTheme.colors.mint },
                   snapshot.user && [
                     styles.accountStateTextMember,
-                    { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale },
+                    { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale },
                   ],
                 ]}
               >
