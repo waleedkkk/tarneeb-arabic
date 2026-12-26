@@ -26,8 +26,8 @@ const KIND_META: Record<PlayerInboxItem["kind"], { label: string; bg: string; bo
   },
   warning: {
     label: "تحذير",
-    bg: "rgba(232, 108, 108, 0.16)",
-    border: "rgba(232, 108, 108, 0.55)",
+    bg: "#5F1D1D",
+    border: "rgba(245, 152, 146, 0.65)",
     text: APP_COLORS.dangerSoft,
   },
   gift: {
@@ -204,7 +204,7 @@ export function PlayerInboxSheet({
                       },
                       !item.readAt && [
                         styles.cardUnread,
-                        { backgroundColor: isTactile ? appTheme.chrome.homeCardSolvedBg : "rgba(22, 98, 74, 0.85)" },
+                        { backgroundColor: appTheme.chrome.homeCardSolvedBg },
                       ],
                     ]}
                   >

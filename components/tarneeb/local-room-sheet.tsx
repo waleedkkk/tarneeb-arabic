@@ -424,10 +424,10 @@ function CreateForm({ name, onNameChange, onBack, onCreate, onCreateManual, onCr
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const inputThemeStyle = {
-    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : APP_COLORS.cream,
-    color: isTactile ? appTheme.colors.cream : APP_COLORS.moss,
-    borderWidth: isTactile ? 1.5 : 0,
-    borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.07)",
+    color: appTheme.colors.cream,
+    borderWidth: isTactile ? 1.5 : 1,
+    borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.22)",
   };
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
@@ -636,10 +636,10 @@ function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onSc
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const inputThemeStyle = {
-    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : APP_COLORS.cream,
-    color: isTactile ? appTheme.colors.cream : APP_COLORS.moss,
-    borderWidth: isTactile ? 1.5 : 0,
-    borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.07)",
+    color: appTheme.colors.cream,
+    borderWidth: isTactile ? 1.5 : 1,
+    borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.22)",
   };
   const room = useLocalRoom();
   const rtc = useRtcRoom();
