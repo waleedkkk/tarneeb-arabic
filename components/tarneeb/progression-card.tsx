@@ -57,12 +57,12 @@ export function ProgressionCard({
         <View style={styles.levelGroup}>
           <AvatarFrameRing frame={settings.avatarFrame} style={styles.levelBadgeRing}>
             <View style={styles.levelBadge}>
-              <Text style={styles.levelBadgeText}>{level.level}</Text>
+              <Text maxFontSizeMultiplier={1.35} style={styles.levelBadgeText}>{level.level}</Text>
             </View>
           </AvatarFrameRing>
           <View style={styles.levelMeta}>
-            <Text style={styles.levelTitle}>المستوى {level.level}</Text>
-            <Text style={styles.xpText}>
+            <Text maxFontSizeMultiplier={1.35} style={styles.levelTitle}>المستوى {level.level}</Text>
+            <Text maxFontSizeMultiplier={1.35} style={styles.xpText}>
               {level.xpIntoLevel} / {level.xpForNext} XP
             </Text>
           </View>
@@ -71,7 +71,7 @@ export function ProgressionCard({
         <View style={styles.rightMeta}>
           <View style={styles.streakPill}>
             <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
-            <Text style={styles.streakText}>{state.streak} يوم</Text>
+            <Text maxFontSizeMultiplier={1.35} style={styles.streakText}>{state.streak} يوم</Text>
           </View>
           <View style={styles.dotsRow} accessible accessibilityLabel={`مكتمل ${completedCount} من ${daily.length} من تحديات اليوم`}>
             {daily.slice(0, 3).map((item) => (
@@ -94,12 +94,12 @@ export function ProgressionCard({
             accessible
             accessibilityLabel={`مضاعف خبرة ${xpEvent.multiplier}${xpEvent.label ? ` — ${xpEvent.label}` : ""}`}
           >
-            <Text style={styles.eventPillText} numberOfLines={1}>
+            <Text maxFontSizeMultiplier={1.35} style={styles.eventPillText} numberOfLines={1}>
               مضاعف خبرة ×{xpEvent.multiplier}{xpEvent.label ? ` — ${xpEvent.label}` : ""}
             </Text>
           </View>
         ) : null}
-        <Text style={styles.challengesLink}>تحديات اليوم</Text>
+        <Text maxFontSizeMultiplier={1.35} style={styles.challengesLink}>تحديات اليوم</Text>
       </View>
     </Pressable>
   );

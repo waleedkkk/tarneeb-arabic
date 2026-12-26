@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   },
   rankBadgeLabel: {
     color: APP_COLORS.mint,
-    fontSize: 9,
+    fontSize: 10.5,
     fontWeight: "800",
     writingDirection: "rtl",
   },

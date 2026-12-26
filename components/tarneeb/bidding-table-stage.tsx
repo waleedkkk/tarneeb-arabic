@@ -262,14 +262,15 @@ export function BiddingTableStage({
               {phase === "bidding" ? (
                 <View style={[styles.centerMedallion, { borderColor: pack.accent }]}>
                   <Text style={styles.medallionEyebrow}>العرض الأعلى</Text>
-                  <Text style={styles.medallionBidNumber}>{highest ?? "—"}</Text>
-                  <Text style={styles.medallionOwner} numberOfLines={1}>
+                  <Text maxFontSizeMultiplier={1.35} style={styles.medallionBidNumber}>{highest ?? "—"}</Text>
+                  <Text maxFontSizeMultiplier={1.35} style={styles.medallionOwner} numberOfLines={1}>
                     {highest === null || bidderSeat === null
                       ? "لا يوجد عرض"
                       : state.players[bidderSeat]?.name ?? ""}
                   </Text>
                   <View style={[styles.medallionTurnPill, isHumanTurn && styles.medallionTurnPillHuman]}>
                     <Text
+                      maxFontSizeMultiplier={1.35}
                       accessibilityLiveRegion="polite"
                       style={[styles.medallionTurnText, isHumanTurn && styles.medallionTurnTextHuman]}
                       numberOfLines={1}
@@ -380,7 +381,7 @@ export function BiddingTableStage({
                           !isHumanTurn && styles.buttonDisabled,
                         ]}
                       >
-                        <Text style={[styles.numberText, !isHumanTurn && styles.numberTextDisabled]}>
+                        <Text maxFontSizeMultiplier={1.35} style={[styles.numberText, !isHumanTurn && styles.numberTextDisabled]}>
                           {bid}
                         </Text>
                       </TouchableOpacity>
@@ -466,7 +467,7 @@ export function BiddingTableStage({
                     <Text style={[styles.suitSymbol, isRed && styles.suitRed]}>
                       {suitSymbol(suit)}
                     </Text>
-                    <Text style={styles.suitName} numberOfLines={1} adjustsFontSizeToFit>
+                    <Text maxFontSizeMultiplier={1.35} style={styles.suitName} numberOfLines={1} adjustsFontSizeToFit>
                       {suitName(suit)}
                     </Text>
                   </TouchableOpacity>

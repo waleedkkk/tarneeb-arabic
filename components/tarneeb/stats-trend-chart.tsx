@@ -157,14 +157,14 @@ const styles = StyleSheet.create({
   },
   deltaPos: {
     color: APP_COLORS.mintPale,
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: "800",
     marginBottom: 2,
     writingDirection: "ltr",
   },
   deltaNeg: {
     color: APP_COLORS.dangerSoft,
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: "800",
     marginTop: 2,
     writingDirection: "ltr",
