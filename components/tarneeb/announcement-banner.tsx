@@ -16,12 +16,7 @@ const TONE_STYLES: Record<AnnouncementTone, { background: string; text: string }
   warning: { background: APP_COLORS.danger, text: APP_COLORS.cream },
 };
 
-/**
- * شريط الإعلان العام (LiveOps): يظهر أسفل صف الأدوات العلوي في الرئيسية
- * عندما يفعّل المشرف إعلاناً. زر الإغلاق يحفظ معرّف الإعلان عند
- * `dismissible: true`؛ وتغيير المعرّف من لوحة الإدارة يُعيد إظهاره للجميع.
- */
-export function AnnouncementBanner() {
+export function useAnnouncementBannerState() {
   const { config } = useRemoteGameConfig();
   const announcement = config.announcement;
   const [dismissedId, setDismissedId] = useState<string | null>(null);
@@ -47,16 +42,31 @@ export function AnnouncementBanner() {
     announcement.startsAt,
     announcement.endsAt,
   );
-  if (!dismissedLoaded) return null;
-  if (!isWindowActive) return null;
-  if (!announcement.title.trim() && !announcement.message.trim()) return null;
-  if (announcement.dismissible && dismissedId === announcement.id) return null;
+  const visible =
+    dismissedLoaded &&
+    isWindowActive &&
+    Boolean(announcement.title.trim() || announcement.message.trim()) &&
+    !(announcement.dismissible && dismissedId === announcement.id);
 
-  const tone = TONE_STYLES[announcement.tone];
-  const handleDismiss = () => {
+  const dismiss = () => {
     void AsyncStorage.setItem(REMOTE_ANNOUNCEMENT_DISMISSED_KEY, announcement.id).catch(() => undefined);
     setDismissedId(announcement.id);
   };
+
+  return { visible, announcement, dismissedId, dismiss };
+}
+
+/**
+ * شريط الإعلان العام (LiveOps): يظهر أسفل صف الأدوات العلوي في الرئيسية
+ * عندما يفعّل المشرف إعلاناً. زر الإغلاق يحفظ معرّف الإعلان عند
+ * `dismissible: true`؛ وتغيير المعرّف من لوحة الإدارة يُعيد إظهاره للجميع.
+ */
+export function AnnouncementBanner() {
+  const { visible, announcement, dismissedId, dismiss: handleDismiss } = useAnnouncementBannerState();
+  if (!visible) return null;
+  if (announcement.dismissible && dismissedId === announcement.id) return null;
+
+  const tone = TONE_STYLES[announcement.tone];
 
   return (
     <View

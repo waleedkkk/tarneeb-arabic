@@ -170,8 +170,17 @@ export default function AccountScreen() {
               titles={titles}
               displayTitle={displayTitle}
               unlockedBadges={unlockedBadges}
+              unreadCount={playerLive.unreadCount}
+              unclaimedGiftsCount={playerLive.unclaimedGiftsCount}
+              onOpenInbox={() => setInboxVisible(true)}
               onEdit={() => setProfileEditorVisible(true)}
             />
+
+            <AccountManagementSection controller={controller} />
+
+            <CareerSection career={career} />
+            <AchievementsSection badges={badges} unlockedCount={unlockedBadges} />
+            <EvolutionSection controller={controller} />
 
             <MembershipCard
               controller={controller}
@@ -184,12 +193,6 @@ export default function AccountScreen() {
               onOpenChangePassword={() => setAuthSheetMode("change-password")}
               onLogout={() => void controller.logout().finally(() => void playerLive.refresh())}
             />
-
-            <AccountManagementSection controller={controller} />
-
-            <CareerSection career={career} />
-            <AchievementsSection badges={badges} unlockedCount={unlockedBadges} />
-            <EvolutionSection controller={controller} />
 
             <ProfileEditorSheet
               visible={profileEditorVisible}
@@ -448,22 +451,6 @@ function MembershipCard({
           {user.phone ? <Text style={styles.memberMetaItem}>{user.phone}</Text> : null}
         </View>
       </View>
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="صندوق الرسائل والهدايا"
-        activeOpacity={0.85}
-        onPress={onOpenInbox}
-        style={styles.memberSecondaryBtn}
-      >
-        <Text style={styles.memberSecondaryBtnText}>
-          صندوق الرسائل والهدايا
-          {unclaimedGiftsCount > 0
-            ? ` (${unclaimedGiftsCount} هدية)`
-            : unreadCount > 0
-              ? ` (${unreadCount} جديد)`
-              : ""}
-        </Text>
-      </TouchableOpacity>
       <View style={styles.membershipButtons}>
         {user.loginMethod === "local" && (
           <TouchableOpacity
@@ -511,6 +498,9 @@ function ProfileHero({
   titles,
   displayTitle,
   unlockedBadges,
+  unreadCount = 0,
+  unclaimedGiftsCount = 0,
+  onOpenInbox,
   onEdit,
 }: {
   controller: AccountController;
@@ -518,6 +508,9 @@ function ProfileHero({
   titles: PlayerTitleState[];
   displayTitle: PlayerTitleState;
   unlockedBadges: number;
+  unreadCount?: number;
+  unclaimedGiftsCount?: number;
+  onOpenInbox: () => void;
   onEdit: () => void;
 }) {
   const [titlePickerVisible, setTitlePickerVisible] = useState(false);
@@ -533,6 +526,12 @@ function ProfileHero({
   const avatarFrame = useGame().settings.avatarFrame;
   const nextTitle = titles.find((title) => !title.unlocked);
   const titleProgress = nextTitle ? getTitleProgress(nextTitle.key, career, level) : 100;
+  const inboxBadgeLabel =
+    unclaimedGiftsCount > 0
+      ? `الرسائل (${unclaimedGiftsCount} هدية)`
+      : unreadCount > 0
+        ? `الرسائل (${unreadCount})`
+        : "الرسائل والهدايا";
 
   return (
     <View style={styles.heroCard}>
@@ -568,7 +567,7 @@ function ProfileHero({
         </TouchableOpacity>
       </View>
 
-      {/* شارة اللقب في صف مستقل ومريح بلا أي تداخل */}
+      {/* شارة اللقب واختصار الرسائل/الهدايا في صف مريح بلا أي تداخل */}
       <View style={styles.titleRow}>
         <TouchableOpacity
           accessibilityRole="button"
@@ -579,7 +578,18 @@ function ProfileHero({
         >
           <Text style={styles.titlePillText}>✦ {displayTitle.label} ▾</Text>
         </TouchableOpacity>
-        <Text style={styles.levelText}>المستوى {level}</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="صندوق الرسائل والهدايا"
+          activeOpacity={0.82}
+          onPress={onOpenInbox}
+          style={[
+            styles.titlePill,
+            unclaimedGiftsCount === 0 && unreadCount === 0 && styles.editButton,
+          ]}
+        >
+          <Text style={styles.titlePillText}>{inboxBadgeLabel}</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.heroDivider} />

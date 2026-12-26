@@ -578,7 +578,7 @@ export function UiBrandingTab({
       <section className="adm-card">
         <h2 className="adm-card-title">شاشة القوانين وشريط التبويبات</h2>
         <ToggleSwitch label="إظهار تبويب الإحصاءات" checked={ui.tabs.showStatsTab} onChange={(v) => updateTabs("showStatsTab", v)} />
-        <ToggleSwitch label="إظهار تبويب القواعد" checked={ui.tabs.showRulesTab} onChange={(v) => updateTabs("showRulesTab", v)} />
+        <ToggleSwitch label="إظهار تبويب القواعد في الشريط السفلي (القواعد متاحة دائمًا من ? وقائمة المباراة)" checked={ui.tabs.showRulesTab} onChange={(v) => updateTabs("showRulesTab", v)} />
 
         <span className="adm-sub-label">بطاقات قوانين أو بطولات إضافية ({ui.rules.extraCards.length}/8)</span>
         <div className="adm-stack">

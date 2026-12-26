@@ -51,7 +51,9 @@ export type RoyalSvgIconName =
   | "lock"
   | "check"
   | "globe"
-  | "devices";
+  | "devices"
+  | "help"
+  | "share";
 
 export interface RoyalSvgIconProps {
   name: RoyalSvgIconName;
@@ -155,6 +157,22 @@ export function RoyalSvgIcon({
           <Line x1={8.5} y1={16} x2={8.5} y2={19} />
           <Rect x={17} y={9} width={5} height={10} rx={1.2} />
           <Line x1={19.5} y1={16.5} x2={19.51} y2={16.5} />
+        </>
+      )}
+      {name === "help" && (
+        <>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.2-2.5 3.6" />
+          <Line x1={12} y1={17.2} x2={12.01} y2={17.2} />
+        </>
+      )}
+      {name === "share" && (
+        <>
+          <Circle cx={18} cy={5} r={2.5} />
+          <Circle cx={6} cy={12} r={2.5} />
+          <Circle cx={18} cy={19} r={2.5} />
+          <Line x1={8.2} y1={13.2} x2={15.8} y2={17.8} />
+          <Line x1={15.8} y1={6.2} x2={8.2} y2={10.8} />
         </>
       )}
     </Svg>

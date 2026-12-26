@@ -2,7 +2,7 @@ import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { suitName, suitSymbol } from "@/lib/tarneeb/engine";
@@ -10,9 +10,11 @@ import { SectionCard } from "@/components/ui/section-card";
 import { ProgressionSection } from "@/components/tarneeb/progression-section";
 import { LeaderboardCard } from "@/components/tarneeb/leaderboard-card";
 import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
-import { clearStoredStats, loadStoredStats } from "@/lib/tarneeb/storage";
+import { loadStoredStats } from "@/lib/tarneeb/storage";
 import { summarizeRoundRecords } from "@/lib/tarneeb/stats";
 import type { RoundRecord } from "@/lib/tarneeb/types";
+
+type StatsTabId = "progress" | "history";
 
 function formatDate(timestamp: number) {
   return new Intl.DateTimeFormat("ar", { day: "numeric", month: "short" }).format(new Date(timestamp));
@@ -22,6 +24,7 @@ export default function StatsScreen() {
   const [records, setRecords] = useState<RoundRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [leaderboardVisible, setLeaderboardVisible] = useState(false);
+  const [activeTab, setActiveTab] = useState<StatsTabId>("progress");
   const loadStats = useCallback(async () => {
     setLoading(true);
     setRecords(await loadStoredStats());
@@ -34,36 +37,76 @@ export default function StatsScreen() {
     summary.ownContractAttempts === 0
       ? 0
       : Math.min(100, Math.max(0, Number.isFinite(summary.ownContractRate) ? summary.ownContractRate : 0));
-  const clearHistory = () => Alert.alert("مسح الإحصاءات؟", "سيُحذف سجل الجولات المحفوظ على هذا الجهاز فقط، ولا يمكن التراجع عن هذه الخطوة.", [
-    { text: "إلغاء", style: "cancel" },
-    { text: "مسح السجل", style: "destructive", onPress: () => { void clearStoredStats().then(loadStats); } },
-  ]);
+
+  const historyLabel = records.length > 0 ? `سجل الجولات (${records.length})` : "سجل الجولات";
 
   return <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}>
     <FlatList
-      data={records}
+      data={activeTab === "history" ? records : []}
       keyExtractor={(item) => `${item.timestamp}-${item.roundNumber}`}
       contentContainerStyle={styles.content}
       ListHeaderComponent={<>
         <Text style={styles.title}>إحصاءاتك</Text>
         <Text style={styles.subtitle}>تقدّمك وملخص جولاتك على هذا الجهاز.</Text>
-        <ProgressionSection />
-        <LeaderboardCard onOpen={() => setLeaderboardVisible(true)} />
-        <View style={styles.metricGrid}>
-          <Metric label="الجولات" value={String(summary.totalRounds)} />
-          <Metric
-            label="نجاح طلباتك"
-            value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`}
-            detail={summary.ownContractAttempts === 0 ? "لم تطلب بعد" : `${summary.ownContractsMade} من ${summary.ownContractAttempts}`}
-            progressPct={ratePct}
-          />
-          <Metric label="لطوش فريقك" value={String(summary.tricksTeam0)} detail={`مقابل ${summary.tricksTeam1}`} />
-          <Metric label="صافي النقاط" value={`${summary.netScoreTeam0 >= 0 ? "+" : ""}${summary.netScoreTeam0}`} positive={summary.netScoreTeam0 >= 0} />
+        <View style={styles.subTabBar} accessibilityRole="tablist">
+          <TouchableOpacity
+            accessibilityRole="tab"
+            accessibilityLabel="التقدّم والتحديات"
+            accessibilityState={{ selected: activeTab === "progress" }}
+            activeOpacity={0.82}
+            onPress={() => setActiveTab("progress")}
+            style={[styles.subTab, activeTab === "progress" && styles.subTabActive]}
+          >
+            <Text style={[styles.subTabText, activeTab === "progress" && styles.subTabTextActive]}>
+              التقدّم والتحديات
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="tab"
+            accessibilityLabel={historyLabel}
+            accessibilityState={{ selected: activeTab === "history" }}
+            activeOpacity={0.82}
+            onPress={() => setActiveTab("history")}
+            style={[styles.subTab, activeTab === "history" && styles.subTabActive]}
+          >
+            <Text style={[styles.subTabText, activeTab === "history" && styles.subTabTextActive]}>
+              {historyLabel}
+            </Text>
+          </TouchableOpacity>
         </View>
-        <View style={styles.historyHeader}><Text style={styles.historyTitle}>سجل الجولات</Text>{records.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="مسح سجل الإحصاءات" onPress={clearHistory} style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}><Text style={styles.clearText}>مسح السجل</Text></Pressable>}</View>
+        {activeTab === "progress" ? (
+          <>
+            <ProgressionSection />
+            <LeaderboardCard onOpen={() => setLeaderboardVisible(true)} />
+          </>
+        ) : (
+          <>
+            <View style={styles.metricGrid}>
+              <Metric label="الجولات" value={String(summary.totalRounds)} />
+              <Metric
+                label="نجاح طلباتك"
+                value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`}
+                detail={summary.ownContractAttempts === 0 ? "لم تطلب بعد" : `${summary.ownContractsMade} من ${summary.ownContractAttempts}`}
+                progressPct={ratePct}
+              />
+              <Metric label="لطوش فريقك" value={String(summary.tricksTeam0)} detail={`مقابل ${summary.tricksTeam1}`} />
+              <Metric label="صافي النقاط" value={`${summary.netScoreTeam0 >= 0 ? "+" : ""}${summary.netScoreTeam0}`} positive={summary.netScoreTeam0 >= 0} />
+            </View>
+            <View style={styles.historyHeader}>
+              <Text style={styles.historyTitle}>سجل الجولات</Text>
+            </View>
+          </>
+        )}
       </>}
       renderItem={({ item, index }) => <RoundHistoryCard record={item} index={index} />}
-      ListEmptyComponent={<View style={styles.empty}><Text style={styles.emptyTitle}>{loading ? "جارٍ تحميل الإحصاءات…" : "لا توجد جولات محفوظة بعد"}</Text><Text style={styles.emptyText}>{loading ? "" : "أكمل جولة لعب فردي لتظهر نتيجة الطلب واللطوش والنقاط هنا."}</Text></View>}
+      ListEmptyComponent={
+        activeTab === "history" ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>{loading ? "جارٍ تحميل الإحصاءات…" : "لا توجد جولات محفوظة بعد"}</Text>
+            <Text style={styles.emptyText}>{loading ? "" : "أكمل جولة لعب فردي لتظهر نتيجة الطلب واللطوش والنقاط هنا."}</Text>
+          </View>
+        ) : null
+      }
     />
     <LeaderboardSheet visible={leaderboardVisible} onClose={() => setLeaderboardVisible(false)} />
   </SafeAreaView>;
@@ -135,6 +178,11 @@ const styles = StyleSheet.create({
   content: { padding: 18, paddingBottom: 34 },
   title: { color: APP_COLORS.cream, fontSize: 30, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   subtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 20, textAlign: "right", marginTop: 4, writingDirection: "rtl" },
+  subTabBar: { flexDirection: arabicRow(), gap: 8, marginTop: 14, marginBottom: 4, padding: 4, borderRadius: 14, backgroundColor: "rgba(9,34,27,0.6)", borderWidth: 1, borderColor: "rgba(255,248,231,0.12)" },
+  subTab: { flex: 1, minHeight: 38, borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  subTabActive: { backgroundColor: APP_COLORS.gold },
+  subTabText: { color: APP_COLORS.mintPale, fontSize: 12.5, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
+  subTabTextActive: { color: APP_COLORS.night, fontWeight: "900" },
   metricGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 10, marginTop: 18 },
   metric: { width: "48%", minHeight: 101, borderRadius: 18, padding: 13, alignItems: "flex-end", backgroundColor: APP_COLORS.pine, borderWidth: 1, borderColor: "rgba(245,216,137,0.24)" },
   metricValue: { color: APP_COLORS.cream, fontSize: 25, lineHeight: 30, fontWeight: "900", writingDirection: "rtl" },
@@ -145,8 +193,6 @@ const styles = StyleSheet.create({
   positive: { color: "#9EE0C6" }, negative: { color: APP_COLORS.dangerSoft },
   historyHeader: { flexDirection: arabicRow(), justifyContent: "space-between", alignItems: "center", marginTop: 25, marginBottom: 10 },
   historyTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", writingDirection: "rtl" },
-  clearButton: { borderRadius: 10, borderWidth: 1, borderColor: "rgba(245,152,146,0.6)", paddingHorizontal: 10, paddingVertical: 6 },
-  clearText: { color: APP_COLORS.dangerSoft, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
   card: { backgroundColor: APP_COLORS.pine, borderRadius: 18, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: "rgba(255,248,231,0.13)" },
   cardTop: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between" },
   roundTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
@@ -163,5 +209,4 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", backgroundColor: APP_COLORS.pine, borderRadius: 20, borderWidth: 1, borderColor: "rgba(245,216,137,0.22)", padding: 24, marginTop: 4 },
   emptyTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   emptyText: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 7, writingDirection: "rtl" },
-  pressed: { opacity: 0.72, transform: [{ scale: 0.97 }] },
 });

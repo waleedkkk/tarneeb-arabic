@@ -1,7 +1,7 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,11 +18,12 @@ import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type Diagnos
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
 import { MUSIC_PLACEMENTS, MUSIC_TRACKS, MUSIC_VOLUME_PRESETS, normalizeMusicTrack } from "@/lib/tarneeb/music";
+import { isWebAudioUnlocked, subscribeWebAudioUnlock } from "@/lib/tarneeb/sound-playback";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { applyAdminLockedSettings, mergeRemoteDefaultsIntoSettings } from "@/lib/tarneeb/remote-config-store";
 import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, ChatDensity, ContractHapticsStrength, OpponentCardDensity, SoundProfile, TableTextSize, TurnTimerSeconds } from "@/lib/tarneeb/types";
 import { CARD_BACK_KEYS, THEME_PACKS, applyThemePackOverride, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
-import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, isAvatarFrameUnlocked, isCardBackUnlocked, isThemePackUnlocked, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
+import { CARD_BACK_LABELS, cosmeticUnlockLevel, isCardBackUnlocked, isThemePackUnlocked } from "@/lib/tarneeb/progression/cosmetics";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { resolveEffectiveActivePartnerId } from "@/lib/tarneeb/member-perks";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -152,6 +153,22 @@ export default function SettingsScreen() {
   };
 
   const [activeTab, setActiveTab] = useState<SettingsTabId>("game");
+  const visibleTabs = useMemo(
+    () => (isSuperAdmin ? SETTINGS_TABS : SETTINGS_TABS.filter((tab) => tab.id !== "advanced")),
+    [isSuperAdmin],
+  );
+  const [webAudioUnlocked, setWebAudioUnlocked] = useState<boolean>(() => isWebAudioUnlocked());
+
+  useEffect(() => {
+    if (!isSuperAdmin && activeTab === "advanced") {
+      setActiveTab("game");
+    }
+  }, [activeTab, isSuperAdmin]);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || webAudioUnlocked) return;
+    return subscribeWebAudioUnlock(() => setWebAudioUnlocked(true));
+  }, [webAudioUnlocked]);
 
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
@@ -167,7 +184,7 @@ export default function SettingsScreen() {
           ) : null}
         </View>
         <View style={styles.modeGrid} accessibilityRole="tablist">
-          {SETTINGS_TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <TouchableOpacity
@@ -288,6 +305,18 @@ export default function SettingsScreen() {
                 <Text style={styles.curveDescription}>{getAiPersona(activePartner.id).description}</Text>
                 <Text style={styles.curveDescription}>يجلس شريكك مقابلك على الطاولة ويمكنك تعديله من تبويب «حسابي».</Text>
               </Section>
+            )}
+
+            {!isSuperAdmin && (
+              <>
+                <Section title="استعادة الإعدادات">
+                  <Text style={styles.curveDescription}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
+                  <DiagnosticAction label="استعادة الإعدادات الافتراضية" onPress={resetSettings} />
+                  {resetNotice && <Text style={diagnosticStyles.notice}>{resetNotice}</Text>}
+                </Section>
+
+                <DataResetSection />
+              </>
             )}
           </>
         )}
@@ -441,14 +470,6 @@ export default function SettingsScreen() {
               </Section>
             )}
 
-            <AvatarFramePicker
-              selected={settings.avatarFrame}
-              level={progressionLevel}
-              rewardOverrides={remoteConfig.config.progression.unlockMatrix.rewardOverrides}
-              grantedRewardIds={grantedRewardIds}
-              onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
-            />
-
             {isSuperAdmin && <FontThemeSection adminOnly />}
           </>
         )}
@@ -457,7 +478,7 @@ export default function SettingsScreen() {
         {activeTab === "audio" && (
           <>
             <Section title="موسيقى الخلفية">
-              {Platform.OS === "web" && (
+              {Platform.OS === "web" && !webAudioUnlocked && (
                 <Text style={styles.webInfoBanner}>
                   تبدأ موسيقى المقاهي العربية تلقائيًا فور أول لمسة داخل الصفحة التزامًا بقيود المتصفح، وتتوقف مؤقتًا عند تبديل التبويب.
                 </Text>
@@ -975,41 +996,6 @@ function CardBackPicker({
   );
 }
 
-function AvatarFramePicker({
-  selected,
-  level,
-  rewardOverrides,
-  grantedRewardIds,
-  onSelect,
-}: {
-  selected: AvatarFrameId | null;
-  level: number;
-  rewardOverrides?: RewardUnlockOverrides;
-  grantedRewardIds?: readonly string[];
-  onSelect: (id: AvatarFrameId | null) => void;
-}) {
-  return (
-    <Section title="إطار الصورة">
-      <View style={styles.cosmeticGrid}>
-        <CosmeticOption label="بلا إطار" active={selected === null} lockedLevel={null} onPress={() => onSelect(null)}>
-          <View style={styles.framePreview} />
-        </CosmeticOption>
-        {AVATAR_FRAME_IDS.map((id) => {
-          const def = AVATAR_FRAMES[id];
-          const unlockLevel = cosmeticUnlockLevel("avatarFrame", id, rewardOverrides);
-          const unlocked = isAvatarFrameUnlocked(id, level, rewardOverrides, grantedRewardIds);
-          return (
-            <CosmeticOption key={id} label={def.label} active={selected === id} lockedLevel={!unlocked ? unlockLevel : null} onPress={() => onSelect(id)}>
-              <View style={[styles.framePreview, { borderColor: def.color, backgroundColor: def.glow, borderWidth: 3 }]} />
-            </CosmeticOption>
-          );
-        })}
-      </View>
-      <Text style={styles.curveDescription}>يظهر الإطار حول صورتك في صفحة الحساب وبطاقة التقدّم الرئيسية.</Text>
-    </Section>
-  );
-}
-
 function ToggleRow({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: (value: boolean) => void }) {
   const webSwitchProps = Platform.OS === "web" ? ({ activeThumbColor: SWITCH_THUMB_COLOR } as Record<string, unknown>) : {};
   return (
@@ -1233,7 +1219,6 @@ const styles = StyleSheet.create({
   cosmeticOption: { width: "30.5%", minHeight: 92, borderRadius: 12, padding: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", gap: 6 },
   cosmeticOptionActive: { borderColor: APP_COLORS.gold },
   cosmeticLabel: { color: APP_COLORS.mintPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
-  framePreview: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: "rgba(180,214,199,0.3)", backgroundColor: APP_COLORS.deepGreen },
 });
 
 const diagnosticStyles = StyleSheet.create({

@@ -50,6 +50,32 @@ export function replayPlayerSound(player: ReplayablePlayer, volume: number, play
   }
 }
 
+let webAudioUnlocked = false;
+const webAudioUnlockListeners = new Set<() => void>();
+
+export function isWebAudioUnlocked(): boolean {
+  return webAudioUnlocked;
+}
+
+export function markWebAudioUnlocked(): void {
+  if (webAudioUnlocked) return;
+  webAudioUnlocked = true;
+  for (const listener of Array.from(webAudioUnlockListeners)) {
+    try {
+      listener();
+    } catch {
+      // لا نُفشل التشغيل بسبب مستمع واجهة.
+    }
+  }
+}
+
+export function subscribeWebAudioUnlock(listener: () => void): () => void {
+  webAudioUnlockListeners.add(listener);
+  return () => {
+    webAudioUnlockListeners.delete(listener);
+  };
+}
+
 export function syncLoopingPlayer(player: LoopingPlayer, shouldPlay: boolean, volume: number): void {
   try {
     player.loop = true;
@@ -64,7 +90,15 @@ export function syncLoopingPlayer(player: LoopingPlayer, shouldPlay: boolean, vo
   if (shouldPlay) {
     try {
       const result = player.play();
-      if (result instanceof Promise) result.catch(() => undefined);
+      if (result instanceof Promise) {
+        result.then(() => markWebAudioUnlocked()).catch(() => undefined);
+      } else if (typeof window !== "undefined") {
+        const paused =
+          player && typeof player === "object" && "media" in player
+            ? Boolean(((player as { media?: { paused?: unknown } }).media)?.paused)
+            : false;
+        if (!paused) markWebAudioUnlocked();
+      }
     } catch {
       // يظل اللعب متاحًا إذا رفض الجهاز التشغيل أو قاطعه.
     }
@@ -92,4 +126,3 @@ export function deferWebAudioPreload(players: readonly unknown[]): void {
     }
   }
 }
-

@@ -18,6 +18,11 @@ import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import type { AccountController } from "@/hooks/useAccountController";
+import { useGame } from "@/lib/tarneeb/game-context";
+import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
+import { AvatarFramePicker } from "@/components/account/avatar-frame-picker";
 
 export function ProfileEditorSheet({
   visible,
@@ -28,6 +33,10 @@ export function ProfileEditorSheet({
   controller: AccountController;
   onClose: () => void;
 }) {
+  const { settings, updateSettings } = useGame();
+  const { level: progressionLevelInfo } = useProgression();
+  const remoteConfig = useRemoteGameConfig();
+  const { grantedRewardIds } = usePlayerAccountLive();
   const [name, setName] = useState("");
   const [avatarKey, setAvatarKey] = useState("male");
   const [avatarUri, setAvatarUri] = useState<string | undefined>();
@@ -101,6 +110,13 @@ export function ProfileEditorSheet({
               </TouchableOpacity>
             </View>
             <Text style={styles.localHint}>الصورة المخصصة تبقى على هذا الجهاز فقط.</Text>
+            <AvatarFramePicker
+              selected={settings.avatarFrame}
+              level={progressionLevelInfo.level}
+              rewardOverrides={remoteConfig.config.progression.unlockMatrix.rewardOverrides}
+              grantedRewardIds={grantedRewardIds}
+              onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
+            />
             {localError && <Text accessibilityLiveRegion="polite" style={styles.error}>{localError}</Text>}
           </ScrollView>
           <View style={styles.actions}>

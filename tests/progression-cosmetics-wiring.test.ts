@@ -90,13 +90,20 @@ describe("cosmetics wiring contract", () => {
     }
   });
 
-  it("settings shows lock copy and the two new pickers", () => {
-    const src = read("app/(tabs)/settings.tsx");
-    expect(src).toContain("يُفتح بالمستوى");
-    expect(src).toContain("ظهر الورق");
-    expect(src).toContain("إطار الصورة");
-    expect(src).toContain("حسب الثيم");
-    expect(src).toContain("بلا إطار");
+  it("settings shows card-back picker and account ProfileEditorSheet hosts AvatarFramePicker", () => {
+    const settingsSrc = read("app/(tabs)/settings.tsx");
+    expect(settingsSrc).toContain("يُفتح بالمستوى");
+    expect(settingsSrc).toContain("ظهر الورق");
+    expect(settingsSrc).toContain("حسب الثيم");
+    expect(settingsSrc).not.toContain("AvatarFramePicker");
+
+    const pickerSrc = read("components/account/avatar-frame-picker.tsx");
+    expect(pickerSrc).toContain("إطار الصورة");
+    expect(pickerSrc).toContain("بلا إطار");
+    expect(pickerSrc).toContain("يُفتح بالمستوى");
+
+    const editorSrc = read("components/account/profile-editor-sheet.tsx");
+    expect(editorSrc).toContain("<AvatarFramePicker");
   });
 
   it("account page renders the chosen avatar frame and level titles", () => {
