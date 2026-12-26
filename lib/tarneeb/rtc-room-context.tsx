@@ -12,6 +12,8 @@ import { decodeManualRtcPayload } from "./network/manual-rtc-signaling";
 import { parseRoomDescriptor, RoomDescriptorSchema, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
 import { createRoomSession, type RoomSession } from "./network/room-session";
 import { useRemoteGameConfig } from "./remote-config";
+import { usePlayerAccountLive } from "./player-account-live";
+import { resolveEffectiveActivePartnerId } from "./member-perks";
 import { parseRoomChatPayload } from "./room-chat";
 import type { RoomChatMessage } from "./local-room-context";
 import type { RoomRole } from "./network/protocol-v2";
@@ -197,8 +199,10 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const [members, setMembers] = useState<LocalRoomMember[]>([]);
   const [roomQrData, setRoomQrData] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { userRole } = usePlayerAccountLive();
+  const effectiveActivePartnerId = resolveEffectiveActivePartnerId(game.settings.activePartnerId, userRole);
   const [rtcPartnerChoice, setRtcPartnerChoiceState] = useState<"custom" | "random">("random");
-  const rtcCustomPartnerName = getCustomPersona(game.settings.activePartnerId)?.name ?? null;
+  const rtcCustomPartnerName = getCustomPersona(effectiveActivePartnerId)?.name ?? null;
   const [rtcJoinCode, setRtcJoinCode] = useState<string | null>(null);
   const connectionRef = useRef<RtcRoomConnection | null>(null);
   const manualTransportRef = useRef<ManualRtcRoomTransport | null>(null);
@@ -613,14 +617,14 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
   const setRtcPartnerChoice = useCallback((useCustom: boolean) => {
     const session = sessionRef.current;
     if (!session) return;
-    const partner = useCustom ? getCustomPersona(game.settings.activePartnerId) : undefined;
+    const partner = useCustom ? getCustomPersona(effectiveActivePartnerId) : undefined;
     const payload = partner
       ? { type: "partnerChoice" as const, useCustom: true, partnerId: partner.id, name: partner.name, genome: partner.genome }
       : { type: "partnerChoice" as const, useCustom: false };
     if (session.role === "host") session.setPartnerChoice(session.localPlayerSeat, payload);
     else session.sendIntent(randomToken(8), payload);
     setRtcPartnerChoiceState(partner ? "custom" : "random");
-  }, [game.settings.activePartnerId]);
+  }, [effectiveActivePartnerId]);
 
   const requestBid = useCallback((bid: number | null) => {
     appendPlayStyleDecision({ kind: "bid", bid, timestamp: Date.now() });

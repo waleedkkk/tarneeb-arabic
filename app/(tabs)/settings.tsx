@@ -24,6 +24,7 @@ import type { AiLevel, AiStyle, AnimationSpeed, CardFanCurve, CardSymbolSize, Ch
 import { CARD_BACK_KEYS, THEME_PACKS, applyThemePackOverride, effectiveCardBack, getThemePack, type CardBackKey, type ThemePack } from "@/lib/tarneeb/themes";
 import { AVATAR_FRAME_IDS, AVATAR_FRAMES, CARD_BACK_LABELS, cosmeticUnlockLevel, isAvatarFrameUnlocked, isCardBackUnlocked, isThemePackUnlocked, type AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
+import { resolveEffectiveActivePartnerId } from "@/lib/tarneeb/member-perks";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import type { CardBackArtOverrides, RewardUnlockOverrides } from "@/shared/game-admin-config";
 
@@ -105,10 +106,10 @@ const CHAT_DENSITIES: { value: ChatDensity; label: string }[] = [
 export default function SettingsScreen() {
   const { settings, updateSettings, state } = useGame();
   const progressionLevel = useProgression().level.level;
-  const { grantedRewardIds, isSuperAdmin, refresh: refreshPlayerLive } = usePlayerAccountLive();
+  const { grantedRewardIds, isSuperAdmin, userRole, refresh: refreshPlayerLive } = usePlayerAccountLive();
   const remoteConfig = useRemoteGameConfig();
   const insets = useSafeAreaInsets();
-  const activePartner = getCustomPersona(settings.activePartnerId);
+  const activePartner = getCustomPersona(resolveEffectiveActivePartnerId(settings.activePartnerId, userRole));
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [adminNotice, setAdminNotice] = useState<string | null>(null);
 

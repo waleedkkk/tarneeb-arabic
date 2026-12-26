@@ -42,7 +42,12 @@ import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { suitSymbol } from "@/lib/tarneeb/engine";
 import { resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { getAchievementBadgeAsset } from "@/lib/tarneeb/ui-art";
+import { getAchievementBadgeAsset, getHubIconAsset } from "@/lib/tarneeb/ui-art";
+import {
+  buildGuestAccountRiskSummary,
+  MEMBER_EXCLUSIVE_PERKS,
+  type GuestAccountRiskSummary,
+} from "@/lib/tarneeb/member-perks";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 
@@ -90,6 +95,16 @@ export default function AccountScreen() {
     [snapshot.records, snapshot.partners.length],
   );
   const unlockedBadges = badges.filter((badge) => badge.unlocked).length;
+  const guestRisk = useMemo(
+    () =>
+      buildGuestAccountRiskSummary({
+        level: progressionLevel,
+        totalRounds: career.totalRounds,
+        unlockedBadges,
+        savedPartnersCount: snapshot.partners.length,
+      }),
+    [progressionLevel, career.totalRounds, unlockedBadges, snapshot.partners.length],
+  );
 
   if (loadState === "loading") {
     return (
@@ -138,34 +153,55 @@ export default function AccountScreen() {
           </View>
         </View>
 
-        <SyncStatus state={controller.syncState} pendingAction={controller.pendingAction} />
+        {!snapshot.user ? (
+          <GuestAccountShowcase
+            risk={guestRisk}
+            registrationEnabled={registrationEnabled}
+            onOpenRegister={() => setAuthSheetMode("register")}
+            onOpenLogin={() => setAuthSheetMode("login")}
+          />
+        ) : (
+          <>
+            <SyncStatus state={controller.syncState} pendingAction={controller.pendingAction} />
 
-        <ProfileHero
-          controller={controller}
-          career={career}
-          titles={titles}
-          displayTitle={displayTitle}
-          unlockedBadges={unlockedBadges}
-          onEdit={() => setProfileEditorVisible(true)}
-        />
+            <ProfileHero
+              controller={controller}
+              career={career}
+              titles={titles}
+              displayTitle={displayTitle}
+              unlockedBadges={unlockedBadges}
+              onEdit={() => setProfileEditorVisible(true)}
+            />
 
-        <MembershipCard
-          controller={controller}
-          registrationEnabled={registrationEnabled}
-          unreadCount={playerLive.unreadCount}
-          unclaimedGiftsCount={playerLive.unclaimedGiftsCount}
-          onOpenInbox={() => setInboxVisible(true)}
-          onOpenRegister={() => setAuthSheetMode("register")}
-          onOpenLogin={() => setAuthSheetMode("login")}
-          onOpenChangePassword={() => setAuthSheetMode("change-password")}
-          onLogout={() => void controller.logout().finally(() => void playerLive.refresh())}
-        />
+            <MembershipCard
+              controller={controller}
+              registrationEnabled={registrationEnabled}
+              unreadCount={playerLive.unreadCount}
+              unclaimedGiftsCount={playerLive.unclaimedGiftsCount}
+              onOpenInbox={() => setInboxVisible(true)}
+              onOpenRegister={() => setAuthSheetMode("register")}
+              onOpenLogin={() => setAuthSheetMode("login")}
+              onOpenChangePassword={() => setAuthSheetMode("change-password")}
+              onLogout={() => void controller.logout().finally(() => void playerLive.refresh())}
+            />
 
-        <AccountManagementSection controller={controller} />
+            <AccountManagementSection controller={controller} />
 
-        <CareerSection career={career} />
-        <AchievementsSection badges={badges} unlockedCount={unlockedBadges} />
-        <EvolutionSection controller={controller} />
+            <CareerSection career={career} />
+            <AchievementsSection badges={badges} unlockedCount={unlockedBadges} />
+            <EvolutionSection controller={controller} />
+
+            <ProfileEditorSheet
+              visible={profileEditorVisible}
+              controller={controller}
+              onClose={() => setProfileEditorVisible(false)}
+            />
+            <PlayerInboxSheet
+              visible={inboxVisible}
+              onClose={() => setInboxVisible(false)}
+            />
+          </>
+        )}
 
         {controller.notice && (
           <View style={styles.noticeBox}>
@@ -173,27 +209,135 @@ export default function AccountScreen() {
           </View>
         )}
 
-        <ProfileEditorSheet
-          visible={profileEditorVisible}
-          controller={controller}
-          onClose={() => setProfileEditorVisible(false)}
-        />
         <MembershipAuthSheet
           visible={authSheetMode !== null}
-          initialMode={authSheetMode ?? "register"}
+          initialMode={authSheetMode ?? (registrationEnabled ? "register" : "login")}
           registrationEnabled={registrationEnabled}
           controller={controller}
+          onSuccess={() => {
+            setAuthSheetMode(null);
+            void playerLive.refresh();
+          }}
           onClose={() => {
             setAuthSheetMode(null);
             void playerLive.refresh();
           }}
         />
-        <PlayerInboxSheet
-          visible={inboxVisible}
-          onClose={() => setInboxVisible(false)}
-        />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function GuestAccountShowcase({
+  risk,
+  registrationEnabled,
+  onOpenRegister,
+  onOpenLogin,
+}: {
+  risk: GuestAccountRiskSummary;
+  registrationEnabled: boolean;
+  onOpenRegister: () => void;
+  onOpenLogin: () => void;
+}) {
+  const handlePerkPress = registrationEnabled ? onOpenRegister : onOpenLogin;
+  return (
+    <>
+      <View style={styles.guestHeroCard}>
+        <View style={styles.heroGlow} />
+        <View style={styles.guestHeroHeader}>
+          <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={52} />
+          <Text style={styles.guestHeroTitle}>عضوية مجلس طرنيب المجانية</Text>
+          <Text style={styles.guestHeroSubtitle}>
+            احفظ مسيرتك سحابيًا وافتح مزايا الأعضاء الحصرية فور التسجيل.
+          </Text>
+        </View>
+
+        <View style={styles.guestRiskCard}>
+          <Text style={styles.guestRiskLabel}>تقدّمك المحفوظ على هذا الجهاز فقط</Text>
+          <View style={styles.guestRiskPills}>
+            <View style={styles.guestRiskPill}>
+              <Text style={styles.guestRiskPillText}>المستوى {risk.level}</Text>
+            </View>
+            <View style={styles.guestRiskPill}>
+              <Text style={styles.guestRiskPillText}>{risk.totalRounds} جولة</Text>
+            </View>
+            <View style={styles.guestRiskPill}>
+              <Text style={styles.guestRiskPillText}>{risk.unlockedBadges} أوسمة</Text>
+            </View>
+            {risk.savedPartnersCount > 0 ? (
+              <View style={styles.guestRiskPill}>
+                <Text style={styles.guestRiskPillText}>{risk.savedPartnersCount} شريك محفوظ</Text>
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.guestRiskWarning}>
+            {risk.hasLocalProgress
+              ? "تنبيه: هذا التقدّم معرّض للضياع عند مسح بيانات المتصفح أو تغيير الهاتف — يُحفظ في حسابك تلقائيًا فور التسجيل."
+              : "تنبيه: أي تقدّم تحققه كضيف يبقى على هذا الجهاز فقط وقد يضيع عند مسح المتصفح أو تغيير الهاتف."}
+          </Text>
+        </View>
+
+        <View style={styles.guestCtaCol}>
+          {registrationEnabled ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="إنشاء حساب مجاني وحفظ تقدّمي"
+              activeOpacity={0.85}
+              onPress={onOpenRegister}
+              style={styles.guestPrimaryBtn}
+            >
+              <Text style={styles.guestPrimaryBtnText}>إنشاء حساب مجاني وحفظ تقدّمي</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.guestPauseNotice}>
+              <Text style={styles.guestPauseNoticeText}>
+                التسجيل موقوف مؤقتًا من الإدارة — يمكنك تسجيل الدخول بحسابك الحالي.
+              </Text>
+            </View>
+          )}
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="تسجيل الدخول"
+            activeOpacity={0.85}
+            onPress={onOpenLogin}
+            style={styles.guestSecondaryBtn}
+          >
+            <Text style={styles.guestSecondaryBtnText}>لدي حساب — تسجيل الدخول</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <SectionCard
+        title="مزايا تُفتح فور التسجيل"
+        hint="اضغط على أي ميزة لفتحها بحساب مجاني."
+        titleStyle={sectionTextAlign}
+        hintStyle={sectionTextAlign}
+      >
+        <View style={styles.guestPerksList}>
+          {MEMBER_EXCLUSIVE_PERKS.map((perk) => (
+            <TouchableOpacity
+              key={perk.id}
+              accessibilityRole="button"
+              accessibilityLabel={`فتح ميزة ${perk.title} بالتسجيل`}
+              activeOpacity={0.82}
+              onPress={handlePerkPress}
+              style={styles.guestPerkRow}
+            >
+              <View style={styles.guestPerkLockBadge}>
+                <RoyalSvgIcon name="lock" size={16} color={APP_COLORS.goldPale} />
+              </View>
+              <View style={styles.guestPerkCopy}>
+                <Text style={styles.guestPerkTitle}>{perk.title}</Text>
+                <Text style={styles.guestPerkDescription}>{perk.description}</Text>
+              </View>
+              <View style={styles.guestPerkTag}>
+                <Text style={styles.guestPerkTagText}>للأعضاء</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </SectionCard>
+    </>
   );
 }
 
@@ -1032,4 +1176,197 @@ const styles = StyleSheet.create({
   titleOptionDescription: { color: APP_COLORS.mint, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 2 },
   sheetClose: { minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
   sheetCloseText: { color: APP_COLORS.night, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+
+  guestHeroCard: {
+    overflow: "hidden",
+    padding: 18,
+    borderRadius: 22,
+    backgroundColor: APP_COLORS.pine,
+    borderWidth: 1.2,
+    borderColor: "rgba(227,179,65,0.62)",
+    shadowColor: APP_COLORS.gold,
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 5,
+    gap: 14,
+    marginBottom: 14,
+  },
+  guestHeroHeader: {
+    alignItems: "center",
+    gap: 8,
+  },
+  guestHeroTitle: {
+    color: APP_COLORS.goldPale,
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  guestHeroSubtitle: {
+    color: APP_COLORS.mintPale,
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  guestRiskCard: {
+    alignItems: "flex-end",
+    gap: 10,
+    padding: 13,
+    borderRadius: 16,
+    backgroundColor: "rgba(9,34,27,0.62)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.34)",
+  },
+  guestRiskLabel: {
+    color: APP_COLORS.goldPale,
+    fontSize: 12.5,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.bold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  guestRiskPills: {
+    flexDirection: arabicRow(),
+    flexWrap: "wrap",
+    gap: 8,
+    width: "100%",
+  },
+  guestRiskPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(227,179,65,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.42)",
+  },
+  guestRiskPillText: {
+    color: APP_COLORS.cream,
+    fontSize: 11.5,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    writingDirection: "rtl",
+  },
+  guestRiskWarning: {
+    color: APP_COLORS.dangerSoft,
+    fontSize: 11.5,
+    lineHeight: 18,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  guestCtaCol: {
+    gap: 10,
+  },
+  guestPrimaryBtn: {
+    minHeight: 48,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    backgroundColor: APP_COLORS.gold,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  guestPrimaryBtnText: {
+    color: APP_COLORS.night,
+    fontSize: 14,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  guestSecondaryBtn: {
+    minHeight: 44,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    backgroundColor: "rgba(255,248,231,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,248,231,0.28)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  guestSecondaryBtnText: {
+    color: APP_COLORS.cream,
+    fontSize: 13.5,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  guestPauseNotice: {
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "rgba(245,152,146,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(245,152,146,0.4)",
+  },
+  guestPauseNoticeText: {
+    color: APP_COLORS.dangerSoft,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  guestPerksList: {
+    gap: 9,
+  },
+  guestPerkRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: "rgba(9,34,27,0.46)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.24)",
+  },
+  guestPerkLockBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(227,179,65,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.38)",
+    flexShrink: 0,
+  },
+  guestPerkCopy: {
+    flex: 1,
+    alignItems: "flex-end",
+    gap: 2,
+  },
+  guestPerkTitle: {
+    color: APP_COLORS.cream,
+    fontSize: 13,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  guestPerkDescription: {
+    color: APP_COLORS.mint,
+    fontSize: 11.5,
+    lineHeight: 17,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  guestPerkTag: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: "rgba(227,179,65,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.4)",
+    flexShrink: 0,
+  },
+  guestPerkTagText: {
+    color: APP_COLORS.goldPale,
+    fontSize: 10.5,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.bold,
+    writingDirection: "rtl",
+  },
 });
