@@ -65,14 +65,21 @@ export default function RootLayout() {
   const [storedFontTheme, setStoredFontTheme] = useState<AppFontTheme | null>(null);
   const [themeFontsReady, setThemeFontsReady] = useState(false);
   const [reduceMotionSetting, setReduceMotionSetting] = useState(false);
-  const [appThemeSetting, setAppThemeSetting] = useState<AppThemeId>("emerald");
+  const [appThemeSetting, setAppThemeSetting] = useState<AppThemeId>(() => {
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      return document.documentElement.getAttribute("data-app-theme") === "sapphire" ? "sapphire" : "emerald";
+    }
+    return "emerald";
+  });
   useEffect(() => {
     let mounted = true;
     void loadStoredSettings()
       .then((stored) => {
         if (mounted) {
           setReduceMotionSetting(Boolean(stored?.reduceMotion));
-          setAppThemeSetting(resolveAppThemeId(stored?.appTheme));
+          if (stored?.appThemeCustomized) {
+            setAppThemeSetting(resolveAppThemeId(stored.appTheme));
+          }
         }
         return resolveAppFontTheme(stored?.fontTheme);
       })

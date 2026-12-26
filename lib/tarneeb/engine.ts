@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   opponentSelectionMode: "random",
   opponentPersonas: DEFAULT_OPPONENT_PERSONAS,
   appTheme: "emerald",
+  appThemeCustomized: false,
   themePack: "classic",
   cardFaceColor: "ivory",
   cardBackOverride: null,

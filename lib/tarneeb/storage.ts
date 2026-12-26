@@ -119,6 +119,10 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       ? parsed.aiStyle
       : legacyStyle ?? "متوازن";
     const appTheme = parsed.appTheme === "sapphire" ? "sapphire" : "emerald";
+    const appThemeCustomized =
+      typeof parsed.appThemeCustomized === "boolean"
+        ? parsed.appThemeCustomized
+        : parsed.appTheme === "sapphire";
     const rawThemePack = rest.themePack;
     const themePack: ThemePackId =
       typeof rawThemePack === "string" && Object.hasOwn(THEME_PACKS, rawThemePack)
@@ -169,6 +173,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     return {
       ...rest,
       appTheme,
+      appThemeCustomized,
       themePack,
       targetScore,
       aiLevel,

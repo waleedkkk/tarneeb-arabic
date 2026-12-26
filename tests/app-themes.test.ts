@@ -355,4 +355,38 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("تخصيص صور مستقلة لكل هوية");
     expect(read("scripts/build-admin-web.mjs")).toContain("tarneeb.admin_ui_theme_resolved.v1");
   });
+
+  it("يتبع اللاعبون الذين لم يختاروا هوية يدويًا الافتراضي الإداري حيًا، ويُصلح متغيرات admin.css ووضوح الأزرار", async () => {
+    store.set("tarneeb.settings.v1", JSON.stringify({ targetScore: 31, soundEnabled: true }));
+    expect((await loadStoredSettings())?.appThemeCustomized).toBe(false);
+
+    store.set("tarneeb.settings.v1", JSON.stringify({ targetScore: 31, appTheme: "emerald" }));
+    expect((await loadStoredSettings())?.appThemeCustomized).toBe(false);
+
+    store.set("tarneeb.settings.v1", JSON.stringify({ targetScore: 31, appTheme: "sapphire" }));
+    expect((await loadStoredSettings())?.appThemeCustomized).toBe(true);
+
+    store.set(
+      "tarneeb.settings.v1",
+      JSON.stringify({ targetScore: 31, appTheme: "emerald", appThemeCustomized: true }),
+    );
+    expect((await loadStoredSettings())?.appThemeCustomized).toBe(true);
+
+    const appThemesSrc = read("lib/tarneeb/app-themes.ts");
+    expect(appThemesSrc).toContain("game?.settings.appThemeCustomized ? game.settings.appTheme : null");
+
+    const gameCtxSrc = read("lib/tarneeb/game-context.tsx");
+    expect(gameCtxSrc).toContain("shouldPersistSettingsRef");
+
+    const adminCss = read("admin-web/src/styles/admin.css");
+    expect(adminCss).toContain("--bg-glow: #114435;");
+    expect(adminCss).toContain("--bg-deep: #061813;");
+    expect(adminCss).toContain("--drawer-top: #104233;");
+    expect(adminCss).not.toContain("--bg-glow: var(--bg-glow);");
+    expect(adminCss).not.toContain("--bg-deep: var(--bg-deep);");
+    expect(adminCss).not.toContain("--drawer-top: var(--drawer-top);");
+
+    expect(read("admin-web/src/tabs/GameConfigTab.tsx")).toContain("فرض هذه الهوية على جميع لاعبي اللعبة");
+    expect(read("admin-web/src/lib/admin-theme.ts")).toContain("مظهر لوحة الإدارة فقط");
+  });
 });

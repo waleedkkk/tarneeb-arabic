@@ -202,8 +202,9 @@ export function buildAppThemePatch(
 export function useAppTheme(): AppThemeDefinition {
   const game = useOptionalGame();
   const { config } = useRemoteGameConfig();
+  const requestedTheme = game?.settings.appThemeCustomized ? game.settings.appTheme : null;
   const effectiveId = resolveEffectiveAppThemeId(
-    game?.settings.appTheme,
+    requestedTheme,
     config.defaults.appTheme,
     config.ui.appThemePolicy,
   );

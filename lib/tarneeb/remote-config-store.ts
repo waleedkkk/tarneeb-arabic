@@ -27,6 +27,7 @@ export function mergeRemoteDefaultsIntoSettings(
     aiLevel: defaults.aiLevel,
     aiStyle: defaults.aiStyle,
     appTheme: defaults.appTheme,
+    appThemeCustomized: false,
     themePack: defaults.themePack,
     cardFaceColor: defaults.cardFaceColor,
     animationSpeed: defaults.animationSpeed,

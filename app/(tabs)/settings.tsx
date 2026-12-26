@@ -146,7 +146,11 @@ export default function SettingsScreen() {
   };
 
   const syncFromAdminDefaults = () => {
-    const synced = applyAdminLockedSettings(settings, remoteConfig.config.defaults, false);
+    const synced = {
+      ...applyAdminLockedSettings(settings, remoteConfig.config.defaults, false),
+      appTheme: remoteConfig.config.defaults.appTheme,
+      appThemeCustomized: false,
+    };
     const fontChanged = settings.fontTheme !== synced.fontTheme;
     updateSettings(synced);
     setAdminNotice("تمت مطابقة إعدادات المعاينة مع قيم لوحة الإدارة.");
@@ -348,7 +352,7 @@ export default function SettingsScreen() {
                       key={themeId}
                       theme={APP_THEMES[themeId]}
                       active={appTheme.id === themeId}
-                      onPress={() => updateSettings(buildAppThemePatch(themeId, settings.themePack))}
+                      onPress={() => updateSettings({ ...buildAppThemePatch(themeId, settings.themePack), appThemeCustomized: true })}
                     />
                   ))}
                 </View>
