@@ -4,7 +4,6 @@ import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens"
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { suitName, suitSymbol } from "@/lib/tarneeb/engine";
@@ -47,7 +46,7 @@ function StatsSubTab({
       onPressOut={press.onPressOut}
       style={styles.subTabOuter}
     >
-      <Animated.View
+      <View
         style={[
           styles.subTab,
           active && [
@@ -74,7 +73,7 @@ function StatsSubTab({
         >
           {label}
         </Text>
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }

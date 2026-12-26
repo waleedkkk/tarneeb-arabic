@@ -8,13 +8,9 @@ import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
-  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { useReduceMotion } from "@/components/ui/section-card";
@@ -41,8 +37,6 @@ export function ProgressionCard({
   const completedCount = daily.filter((c) => c.completed).length;
 
   const fillPct = useSharedValue(animateFill && !reduceMotion ? 0 : targetPct);
-  const pressProgress = useSharedValue(0);
-  const glintPulse = useSharedValue(0);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -54,38 +48,8 @@ export function ProgressionCard({
       : withTiming(targetPct, { duration: 320, easing: Easing.out(Easing.cubic) });
   }, [animateFill, fillPct, reduceMotion, targetPct]);
 
-  useEffect(() => {
-    if (!isTactile || reduceMotion || targetPct <= 0 || targetPct >= 100) {
-      cancelAnimation(glintPulse);
-      glintPulse.value = 0;
-      return;
-    }
-    glintPulse.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 1500, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 1500, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-    return () => {
-      cancelAnimation(glintPulse);
-    };
-  }, [glintPulse, isTactile, reduceMotion, targetPct]);
-
   const fillStyle = useAnimatedStyle(() => ({
     width: `${fillPct.value}%`,
-  }));
-
-  const pressStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: pressProgress.value * (isTactile ? 1.5 : 0) },
-      { scale: 1 - pressProgress.value * 0.015 },
-    ],
-  }));
-
-  const glintStyle = useAnimatedStyle(() => ({
-    opacity: 0.36 + glintPulse.value * 0.42,
   }));
 
   const barFillColor = isTactile ? appTheme.colors.slate : appTheme.colors.goldBright;
@@ -95,23 +59,10 @@ export function ProgressionCard({
       accessibilityRole="button"
       accessibilityLabel={`المستوى ${level.level}، ${level.xpIntoLevel} من ${level.xpForNext} نقطة خبرة، افتح تحديات اليوم`}
       onPress={onOpenChallenges}
-      onPressIn={() => {
-        if (reduceMotion) {
-          pressProgress.value = 1;
-          return;
-        }
-        pressProgress.value = withTiming(1, { duration: 95, easing: Easing.out(Easing.quad) });
-      }}
-      onPressOut={() => {
-        if (reduceMotion) {
-          pressProgress.value = 0;
-          return;
-        }
-        pressProgress.value = withSpring(0, { damping: 14, stiffness: 280, mass: 0.75 });
-      }}
       style={styles.cardOuter}
     >
-      <Animated.View
+      {({ pressed }) => (
+      <View
         style={[
           styles.card,
           {
@@ -124,7 +75,7 @@ export function ProgressionCard({
             borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : "rgba(227, 179, 65, 0.56)",
           },
           isTactile && styles.tactileShadow,
-          pressStyle,
+          pressed && !reduceMotion && (isTactile ? styles.cardPressedTactile : styles.cardPressedRoyal),
         ]}
       >
         {appTheme.style.showCardCrestFinial ? <HomeCardCrestFinial /> : null}
@@ -219,7 +170,7 @@ export function ProgressionCard({
           >
             <Animated.View style={[styles.barFill, { backgroundColor: barFillColor }, fillStyle]}>
               {isTactile && targetPct > 0 ? (
-                <Animated.View pointerEvents="none" style={[styles.barGlint, glintStyle]} />
+                <View pointerEvents="none" style={[styles.barGlint, styles.barGlintStatic]} />
               ) : null}
             </Animated.View>
           </View>
@@ -248,7 +199,8 @@ export function ProgressionCard({
             تحديات اليوم
           </Text>
         </View>
-      </Animated.View>
+      </View>
+      )}
     </Pressable>
   );
 }
@@ -274,10 +226,16 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   tactileShadow: {
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
+  cardPressedTactile: {
+    transform: [{ translateY: 1.5 }, { scale: 0.985 }],
+  },
+  cardPressedRoyal: {
+    opacity: 0.88,
+    transform: [{ scale: 0.985 }],
   },
   innerRim: {
     position: "absolute",
@@ -416,6 +374,9 @@ const styles = StyleSheet.create({
     width: 14,
     borderRadius: 999,
     backgroundColor: "rgba(255, 248, 230, 0.72)",
+  },
+  barGlintStatic: {
+    opacity: 0.55,
   },
   eventPill: {
     maxWidth: 132,

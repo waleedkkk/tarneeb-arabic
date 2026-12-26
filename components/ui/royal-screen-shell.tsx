@@ -2,7 +2,6 @@ import { type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { HomeEyebrowOrnament, HomeMajlisBackdrop } from "@/components/tarneeb/home-majlis-stage";
-import { useReduceMotion } from "@/components/ui/section-card";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
@@ -17,7 +16,6 @@ import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens"
 export function RoyalScreenBackdrop() {
   const appTheme = useAppTheme();
   const { config } = useRemoteGameConfig();
-  const reduceMotion = useReduceMotion();
   const customBackdropUrl = resolveMediaAssetUri(
     config.ui.home.customBackdropUrl,
     getApiBaseUrl(),
@@ -27,7 +25,7 @@ export function RoyalScreenBackdrop() {
     <>
       <HomeMajlisBackdrop
         shouldAnimate={false}
-        allowAmbientMotion={!reduceMotion && config.ui.home.enableAmbientMotes}
+        allowAmbientMotion={false}
         backdropDurationMs={0}
         customBackdropUrl={customBackdropUrl}
         appThemeId={appTheme.id}

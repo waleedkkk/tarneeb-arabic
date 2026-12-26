@@ -2,7 +2,6 @@ import { arabicRow } from "@/lib/rtl-style";
 import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, canPlayerSwitchAppTheme, useAppTheme, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated from "react-native-reanimated";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
@@ -1002,7 +1001,7 @@ function SettingsModeTab({
       onPressOut={press.onPressOut}
       style={styles.modeCardOuter}
     >
-      <Animated.View
+      <View
         style={[
           styles.modeCard,
           {
@@ -1042,7 +1041,7 @@ function SettingsModeTab({
           {tab.label}
         </Text>
         {isActive && !isTactile && <View style={[styles.modeActiveLine, { backgroundColor: appTheme.colors.gold }]} />}
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -1099,7 +1098,7 @@ function AppThemeCard({
       onPressOut={press.onPressOut}
       style={styles.appThemeCardOuter}
     >
-      <Animated.View
+      <View
         style={[
           styles.appThemeCard,
           {
@@ -1137,7 +1136,7 @@ function AppThemeCard({
         <Text style={[styles.appThemeDesc, { color: theme.colors.mint }]} numberOfLines={4}>
           {theme.description}
         </Text>
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -1157,7 +1156,7 @@ function Choice({ label, active, onPress, swatchColor }: { label: string; active
       onPressOut={press.onPressOut}
       style={styles.choiceOuter}
     >
-      <Animated.View
+      <View
         style={[
           styles.choice,
           {
@@ -1204,7 +1203,7 @@ function Choice({ label, active, onPress, swatchColor }: { label: string; active
             {label}
           </Text>
         </View>
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -1235,7 +1234,7 @@ function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack
       onPressOut={press.onPressOut}
       style={styles.themePackCardOuter}
     >
-      <Animated.View
+      <View
         style={[
           styles.themePackCard,
           {
@@ -1261,7 +1260,7 @@ function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack
         </View>
         <Text style={[styles.themePackLabel, { color: active ? activeLabelColor : labelColor }]}>{pack.label}</Text>
         {locked && <Text style={[styles.lockText, { color: lockTextColor }]}>{lockCopy(lockedLevel)}</Text>}
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -1282,7 +1281,7 @@ function CosmeticOption({ label, active, lockedLevel, onPress, children }: { lab
       onPressOut={press.onPressOut}
       style={styles.cosmeticOptionOuter}
     >
-      <Animated.View
+      <View
         style={[
           styles.cosmeticOption,
           {
@@ -1306,7 +1305,7 @@ function CosmeticOption({ label, active, lockedLevel, onPress, children }: { lab
           {label}
         </Text>
         {locked && <Text style={[styles.lockText, { color: appTheme.colors.mint }]}>{lockCopy(lockedLevel)}</Text>}
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -1510,7 +1509,7 @@ function DiagnosticAction({
         outerStyle,
       ]}
     >
-      <Animated.View
+      <View
         style={[
           diagnosticStyles.action,
           {
@@ -1541,7 +1540,7 @@ function DiagnosticAction({
         >
           {label}
         </Text>
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }

@@ -1,53 +1,46 @@
-import { type ReactNode } from "react";
-import { StyleSheet, Text, View, type TextStyle } from "react-native";
+import { useCallback, useState, type ReactNode } from "react";
+import { StyleSheet, Text, View, type TextStyle, type ViewStyle } from "react-native";
 import Animated, {
-  Easing,
   FadeIn,
   FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
 } from "react-native-reanimated";
 
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useOptionalGame } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, SPACING } from "@/lib/tarneeb/theme-tokens";
 
+const TACTILE_PRESSED_STYLE: ViewStyle = {
+  transform: [{ translateY: 2 }, { scale: 0.98 }],
+};
+
 /** يقرأ تفضيل تقليل الحركة من إعدادات اللعبة (مستقل عن تسريع النظام في أندرويد). */
 export function useReduceMotion() {
   return Boolean(useOptionalGame()?.settings.reduceMotion);
 }
 
-/** حركة ضغط ملموسة خفيفة على خيط الواجهة لثيمات اللمس مع احترام تقليل الحركة. */
+/** حركة ضغط ملموسة خفيفة بلا Reanimated أو طبقات GPU خاملة لثيمات اللمس مع احترام تقليل الحركة. */
 export function useTactilePress(enabled: boolean) {
   const reduceMotion = useReduceMotion();
-  const press = useSharedValue(0);
-  const animatedStyle = useAnimatedStyle(() => {
-    if (!enabled || reduceMotion) return {};
-    return {
-      transform: [
-        { translateY: press.value * 2 },
-        { scale: 1 - press.value * 0.02 },
-      ],
-    };
-  });
-  const onPressIn = () => {
-    if (!enabled || reduceMotion) return;
-    press.value = withTiming(1, { duration: 95, easing: Easing.out(Easing.quad) });
+  const [pressed, setPressed] = useState(false);
+  const active = enabled && !reduceMotion;
+  const onPressIn = useCallback(() => {
+    if (active) setPressed(true);
+  }, [active]);
+  const onPressOut = useCallback(() => {
+    setPressed(false);
+  }, []);
+  return {
+    animatedStyle: active && pressed ? TACTILE_PRESSED_STYLE : undefined,
+    onPressIn,
+    onPressOut,
   };
-  const onPressOut = () => {
-    if (!enabled || reduceMotion) return;
-    press.value = withSpring(0, { damping: 14, stiffness: 320, mass: 0.7 });
-  };
-  return { animatedStyle, onPressIn, onPressOut };
 }
 
 interface SectionCardProps {
   title?: string;
   hint?: string;
   action?: ReactNode;
-  /** ترتيب البطاقة للقائمة للدخول المتدرج (يتجاهل بعد 8). */
+  /** ترتيب البطاقة للقائمة للدخول المتدرج (يتجاهل بعد 3). */
   index?: number;
   /** إبراز البطاقة بحد ذهبي أقوى وظل أعمق. */
   featured?: boolean;
@@ -77,12 +70,13 @@ export function SectionCard({
   const reduceMotion = useReduceMotion();
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
-  const clampedIndex = Math.min(Math.max(index, 0), 8);
-  const entering = reduceMotion
-    ? undefined
-    : isTactile
-      ? FadeInDown.duration(260).delay(clampedIndex * 65)
-      : FadeIn.duration(250).delay(clampedIndex * 70);
+  const clampedIndex = Math.min(Math.max(index, 0), 3);
+  const entering =
+    reduceMotion || (isTactile && index > 3)
+      ? undefined
+      : isTactile
+        ? FadeInDown.duration(180).delay(clampedIndex * 35)
+        : FadeIn.duration(250).delay(Math.min(Math.max(index, 0), 8) * 70);
 
   return (
     <Animated.View
@@ -141,16 +135,14 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   cardTactile: {
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   cardTactileFeatured: {
-    shadowOpacity: 0.16,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   topSheen: {
     position: "absolute",

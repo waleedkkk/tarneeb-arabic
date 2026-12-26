@@ -3,7 +3,6 @@ import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
@@ -268,7 +267,7 @@ export default function RulesScreen() {
               onPressIn={backPress.onPressIn}
               onPressOut={backPress.onPressOut}
             >
-              <Animated.View
+              <View
                 style={[
                   styles.backButton,
                   {
@@ -282,7 +281,7 @@ export default function RulesScreen() {
                 ]}
               >
                 <Text style={[styles.backButtonText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>رجوع ›</Text>
-              </Animated.View>
+              </View>
             </Pressable>
           </View>
         ) : null}
