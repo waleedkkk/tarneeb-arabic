@@ -2,9 +2,10 @@ import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "rea
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
+import { RoyalCardChrome, RoyalScreenBackdrop } from "@/components/ui/royal-screen-shell";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 
 interface WelcomeAuthGateProps {
@@ -24,8 +25,7 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
-      <View pointerEvents="none" style={styles.ambientTop} />
-      <View pointerEvents="none" style={styles.ambientBottom} />
+      <RoyalScreenBackdrop />
       <ScrollView
         bounces={false}
         showsVerticalScrollIndicator={false}
@@ -49,6 +49,7 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
         </View>
 
         <View style={styles.benefitsCard}>
+          <RoyalCardChrome borderRadius={20} />
           {welcome.benefits.map((item, idx) => (
             <View key={`${idx}-${item.text}`} style={styles.benefitRow}>
               <View style={styles.benefitIconBadge}>
@@ -108,25 +109,8 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: APP_COLORS.ink,
+    overflow: "hidden",
     direction: "ltr",
-  },
-  ambientTop: {
-    position: "absolute",
-    top: -110,
-    right: -70,
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: "rgba(227, 179, 65, 0.11)",
-  },
-  ambientBottom: {
-    position: "absolute",
-    bottom: -120,
-    left: -80,
-    width: 300,
-    height: 300,
-    borderRadius: 150,
-    backgroundColor: "rgba(20, 92, 66, 0.28)",
   },
   scroll: {
     flex: 1,
@@ -147,9 +131,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: "rgba(227, 179, 65, 0.12)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227, 179, 65, 0.36)",
+    borderColor: APP_SURFACES.accentBorder,
     marginBottom: 14,
   },
   eyebrowText: {
@@ -183,10 +167,12 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
   benefitsCard: {
-    backgroundColor: "rgba(10, 42, 32, 0.78)",
+    position: "relative",
+    overflow: "hidden",
+    backgroundColor: APP_SURFACES.cardSurface,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(227, 179, 65, 0.28)",
+    borderColor: APP_SURFACES.cardBorderStrong,
     paddingHorizontal: 16,
     paddingVertical: 14,
     gap: 12,
@@ -200,9 +186,9 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "rgba(227, 179, 65, 0.14)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227, 179, 65, 0.35)",
+    borderColor: APP_SURFACES.accentBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -234,7 +220,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   primaryButtonText: {
-    color: APP_COLORS.ink,
+    color: APP_COLORS.night,
     fontSize: 16,
     fontWeight: "900",
     fontFamily: APP_FONTS.extraBold,
@@ -244,7 +230,7 @@ const styles = StyleSheet.create({
   secondaryButton: {
     minHeight: 50,
     borderRadius: 16,
-    backgroundColor: "rgba(15, 58, 44, 0.92)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1.4,
     borderColor: APP_COLORS.gold,
     alignItems: "center",
@@ -263,9 +249,9 @@ const styles = StyleSheet.create({
   guestButton: {
     minHeight: 52,
     borderRadius: 16,
-    backgroundColor: "rgba(255, 248, 231, 0.05)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(158, 224, 198, 0.28)",
+    borderColor: APP_SURFACES.pillBorder,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 16,

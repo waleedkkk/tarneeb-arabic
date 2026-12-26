@@ -32,6 +32,7 @@ import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFanCurve
 import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 
@@ -184,6 +185,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const onMarkChatReadRef = useRef(onMarkChatRead);
   onMarkChatReadRef.current = onMarkChatRead;
   const [showEmotePicker, setShowEmotePicker] = useState(false);
+  useWebModalEscape(showEmotePicker, () => setShowEmotePicker(false));
   const [emoteCoolingDown, setEmoteCoolingDown] = useState(false);
   const emoteCooldownUntilRef = useRef(0);
   const emoteCooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -766,6 +768,15 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         </View>
       </View>
 
+      {showEmotePicker && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="إغلاق قائمة الردود السريعة"
+          onPress={() => setShowEmotePicker(false)}
+          style={styles.emoteDismissBackdrop}
+        />
+      )}
+
       <View style={[styles.handArea, { height: nativeLayout.handAreaHeight, marginTop: nativeLayout.handTopMargin }]} collapsable={false}>
         {humanTurn && selectedHandCard && !showEmotePicker && (
           <Animated.View
@@ -793,6 +804,19 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         )}
         {showEmotePicker && (
           <View style={styles.emotePickerWrap}>
+            <View style={styles.emotePickerHeader}>
+              <Text style={styles.emotePickerTitle}>ردود سريعة</Text>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق الردود السريعة"
+                hitSlop={TOUCH_SLOP}
+                onPress={() => setShowEmotePicker(false)}
+                style={styles.emotePickerCloseBtn}
+              >
+                <Text style={styles.emotePickerCloseText}>×</Text>
+              </TouchableOpacity>
+            </View>
             <View style={styles.emotePackTabsRow}>
               {EMOTE_PACKS.map((basePack) => {
                 const packDef = effectivePackById.get(basePack.id);
@@ -919,7 +943,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               />
             </TouchableOpacity>
             <View style={[styles.cardCountPill, styles.humanTricksPill, isHumanTrickWinner && styles.humanTricksPillWin]}>
-              <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>لطوشك {tricksBySeat[0]}</Text>
+              <Text maxFontSizeMultiplier={1.35} style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>لطوشك {tricksBySeat[0]}</Text>
             </View>
             <TurnTimerBadge />
           </View>
@@ -1118,6 +1142,7 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
       <Animated.View style={[styles.crestBody, trump && styles.crestBodyActive, crestScaleStyle]}>
         <TrumpSuitCrestEmblem suit={trump} bid={bid} />
         <Text
+          maxFontSizeMultiplier={1.35}
           style={[styles.crestBidText, largeText && styles.crestBidTextLarge]}
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -1133,9 +1158,9 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
 function TeamScorePod({ label, score, largeText }: { label: string; score: number; largeText: boolean }) {
   return (
     <View style={styles.scorePod} accessible accessibilityLabel={`${label}: ${score}`}>
-      <Text style={[styles.scorePodLabel, largeText && styles.scorePodLabelLarge]}>{label}</Text>
+      <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodLabel, largeText && styles.scorePodLabelLarge]}>{label}</Text>
       <View style={styles.scorePodBox}>
-        <Text style={[styles.scorePodScore, largeText && styles.scorePodScoreLarge]}>{score}</Text>
+        <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodScore, largeText && styles.scorePodScoreLarge]}>{score}</Text>
       </View>
     </View>
   );
@@ -1207,13 +1232,13 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
       ]}
       accessibilityLabel={`${meter.label} ${meter.current} من ${meter.target}`}
     >
-      <Text style={[styles.contractMeterLabel, largeText && styles.contractMeterLabelLarge, { color: fillColor }]} numberOfLines={1}>
+      <Text maxFontSizeMultiplier={1.35} style={[styles.contractMeterLabel, largeText && styles.contractMeterLabelLarge, { color: fillColor }]} numberOfLines={1}>
         {meter.label}
       </Text>
       <View style={styles.contractMeterTrack}>
         <View style={[styles.contractMeterFill, { width: `${meter.progressPct}%`, backgroundColor: fillColor }]} />
       </View>
-      <Text style={[styles.contractMeterCount, largeText && styles.contractMeterCountLarge, { color: fillColor }]}>
+      <Text maxFontSizeMultiplier={1.35} style={[styles.contractMeterCount, largeText && styles.contractMeterCountLarge, { color: fillColor }]}>
         {meter.current} / {meter.target}{meter.badge ? ` ${meter.badge}` : ""}
       </Text>
     </Animated.View>
@@ -1226,7 +1251,7 @@ function TurnTimerBadge() {
   const isUrgent = timer.isExpired || timer.remainingSeconds <= 5;
   const isWarning = !isUrgent && timer.remainingSeconds <= 10;
   const progress = (timer.remainingSeconds / timer.durationSeconds) * 100;
-  return <View accessible accessibilityLiveRegion={isUrgent ? "assertive" : "none"} accessibilityLabel={timer.isExpired ? "انتهى وقت الدور" : `الوقت المتبقي للدور ${timer.remainingSeconds} ثانية`} style={[styles.timerBadge, isWarning && styles.timerBadgeWarning, isUrgent && styles.timerBadgeUrgent]}><Text style={styles.timerLabel}>{timer.isExpired ? "انتهى الوقت" : `وقت الدور ${timer.remainingSeconds} ث`}</Text><View style={styles.timerTrack}><View style={[styles.timerFill, isWarning && styles.timerFillWarning, isUrgent && styles.timerFillUrgent, { width: `${progress}%` }]} /></View></View>;
+  return <View accessible accessibilityLiveRegion={isUrgent ? "assertive" : "none"} accessibilityLabel={timer.isExpired ? "انتهى وقت الدور" : `الوقت المتبقي للدور ${timer.remainingSeconds} ثانية`} style={[styles.timerBadge, isWarning && styles.timerBadgeWarning, isUrgent && styles.timerBadgeUrgent]}><Text maxFontSizeMultiplier={1.35} style={styles.timerLabel}>{timer.isExpired ? "انتهى الوقت" : `وقت الدور ${timer.remainingSeconds} ث`}</Text><View style={styles.timerTrack}><View style={[styles.timerFill, isWarning && styles.timerFillWarning, isUrgent && styles.timerFillUrgent, { width: `${progress}%` }]} /></View></View>;
 }
 
 // DropTarget كان مخططًا له بصريًا فوق الطاولة. أبقيناه كـ no-op stub حتى
@@ -2319,13 +2344,18 @@ const styles = StyleSheet.create({
   muteButtonActive: { backgroundColor: "rgba(196, 68, 58, 0.35)", borderColor: APP_COLORS.dangerSoft },
   emoteButtonText: { fontSize: 13 },
   chatUnreadBadge: { position: "absolute", top: -5, right: -5, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: APP_COLORS.gold, borderWidth: 1, borderColor: APP_COLORS.ink, alignItems: "center", justifyContent: "center" },
-  chatUnreadBadgeText: { color: APP_COLORS.ink, fontSize: 8.5, fontWeight: "900", lineHeight: 10 },
+  chatUnreadBadgeText: { color: APP_COLORS.ink, fontSize: 9.5, fontWeight: "900", lineHeight: 11 },
+  emoteDismissBackdrop: { ...StyleSheet.absoluteFillObject, zIndex: 90, elevation: 25 },
   emotePickerWrap: { position: "absolute", bottom: "100%", left: 4, right: 4, marginBottom: 6, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 16, backgroundColor: "rgba(7, 29, 22, 0.96)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.48)", shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, alignItems: "center", gap: 6, zIndex: 250, elevation: 40 },
+  emotePickerHeader: { alignSelf: "stretch", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", paddingHorizontal: 4 },
+  emotePickerTitle: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
+  emotePickerCloseBtn: { minWidth: 32, minHeight: 32, borderRadius: 16, backgroundColor: "rgba(255, 248, 231, 0.12)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)", alignItems: "center", justifyContent: "center" },
+  emotePickerCloseText: { color: APP_COLORS.cream, fontSize: 18, lineHeight: 20, fontWeight: "700" },
   emotePackTabsRow: { flexDirection: arabicRow(), flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 4 },
   emotePackTab: { flexDirection: arabicRow(), alignItems: "center", gap: 4, minHeight: 34, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 10, backgroundColor: "rgba(10, 36, 28, 0.88)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   emotePackTabActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.goldBright },
   emotePackTabLocked: { opacity: 0.65 },
-  emotePackTabText: { color: APP_COLORS.cream, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
+  emotePackTabText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   emotePackTabTextActive: { color: APP_COLORS.ink },
   emoteLockedHint: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "700", textAlign: "center", writingDirection: "rtl" },
   emotePickerRow: { flexDirection: "row-reverse", flexWrap: "wrap", maxWidth: "100%", alignItems: "center", justifyContent: "center", gap: 6, zIndex: 120 },
@@ -2342,7 +2372,7 @@ const styles = StyleSheet.create({
   timerBadge: { minWidth: 74, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 9, backgroundColor: "rgba(217,238,228,0.14)", borderWidth: 1, borderColor: "rgba(217,238,228,0.32)" },
   timerBadgeWarning: { backgroundColor: "rgba(227,179,65,0.22)", borderColor: APP_COLORS.gold },
   timerBadgeUrgent: { backgroundColor: "rgba(196,68,58,0.28)", borderColor: APP_COLORS.dangerSoft },
-  timerLabel: { color: APP_COLORS.cream, fontSize: 9, lineHeight: 12, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
+  timerLabel: { color: APP_COLORS.cream, fontSize: 10.5, lineHeight: 13, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   timerTrack: { height: 3, borderRadius: 3, marginTop: 3, overflow: "hidden", backgroundColor: "rgba(255,248,231,0.2)" },
   timerFill: { height: "100%", borderRadius: 3, backgroundColor: "#9EE0C6" },
   timerFillWarning: { backgroundColor: APP_COLORS.gold },

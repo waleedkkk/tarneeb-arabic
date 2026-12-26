@@ -53,7 +53,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const motion = animationSpeed === "هادئة" ? 1.28 : animationSpeed === "سريعة" ? 0.72 : 1;
   const reveal = useSharedValue(0);
   const flip = useSharedValue(dealFlip ? 0 : 1);
-  const lift = useSharedValue(selected ? -8 : 0);
+  const liftTarget = selected ? -8 : disabled ? 4 : 0;
+  const lift = useSharedValue(liftTarget);
   const edgeGlow = useSharedValue(0);
 
   useEffect(() => {
@@ -67,8 +68,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   }, []);
 
   useEffect(() => {
-    lift.value = withTiming(selected ? -8 : 0, { duration: 150 * motion, easing: Easing.out(Easing.cubic) });
-  }, [lift, motion, selected]);
+    lift.value = withTiming(liftTarget, { duration: 150 * motion, easing: Easing.out(Easing.cubic) });
+  }, [lift, liftTarget, motion]);
 
   const revealStyle = useAnimatedStyle(() => ({
     opacity: reveal.value,
@@ -303,7 +304,7 @@ const styles = StyleSheet.create({
   trumpBadge: { position: "absolute", left: 4, bottom: 5, width: 13, height: 13, borderRadius: 6.5, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
   trumpBadgeText: { color: APP_COLORS.deepGreen, fontSize: 8, fontWeight: "900", lineHeight: 10 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
-  disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(180,214,199,0.52)", zIndex: 10 },
+  disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(11, 44, 34, 0.42)", zIndex: 10 },
   rank: { fontSize: 20, fontWeight: "900", lineHeight: 22 },
   compactRank: { fontSize: 16, fontWeight: "900", lineHeight: 18 },
   suit: { fontSize: 18, fontWeight: "700", lineHeight: 20 },

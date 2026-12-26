@@ -665,7 +665,6 @@ a {
   background: var(--ink);
   color: var(--cream);
   font-size: 13.5px;
-  outline: none;
 }
 
 .adm-input::placeholder,
@@ -683,6 +682,13 @@ a {
 .adm-textarea:focus,
 .adm-select:focus {
   border-color: var(--gold);
+}
+
+.adm-input:focus-visible,
+.adm-textarea:focus-visible,
+.adm-select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 
 .adm-input-row {
@@ -1808,5 +1814,19 @@ a {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-spin,
+  .adm-toast,
+  .adm-app *,
+  .adm-app *::before,
+  .adm-app *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 
 
