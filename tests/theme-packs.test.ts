@@ -222,6 +222,9 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(read("components/tarneeb/table.tsx")).toContain("tableWoodFrameLight");
     expect(read("components/tarneeb/table.tsx")).toContain("<OpponentSideFan");
     expect(read("components/tarneeb/bidding-table-stage.tsx")).toContain("tableWoodFrameLight");
+    expect(cardSource).toMatch(/classicPip:\s*\{[^}]*fontWeight:\s*"400"/);
+    expect(cardSource).toMatch(/tactileSuit:\s*\{[^}]*fontWeight:\s*"400"/);
+    expect(cardSource).toMatch(/compactTactileSuit:\s*\{[^}]*fontWeight:\s*"400"/);
   });
 });
 
