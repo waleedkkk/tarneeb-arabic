@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
+  APP_THEME_IDS,
   DEFAULT_GAME_ADMIN_CONFIG,
   HEX_COLOR_RE,
+  resolveHomeCustomAssetsForTheme,
+  type AppThemeId,
   type FieldRequirement,
   type GameAdminConfig,
 } from "../../../shared/game-admin-config";
@@ -10,9 +13,16 @@ import { AdminImageField } from "../components/AdminImageField";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import type { AdminMediaAssetItem } from "../lib/trpc";
 
+const APP_THEME_META: Record<AppThemeId, { label: string; shortLabel: string; swatch: string }> = {
+  emerald: { label: "الزمرّد الملكي", shortLabel: "زمردي", swatch: "#16624a" },
+  sapphire: { label: "الكحلي الملكي", shortLabel: "كحلي ملكي", swatch: "#163563" },
+};
+
 const PROMO_TONES: { value: GameAdminConfig["ui"]["home"]["promoCard"]["tone"]; label: string }[] = [
   { value: "gold", label: "ذهبي" },
+  { value: "theme", label: "بلون الهوية (تلقائي)" },
   { value: "emerald", label: "زمردي" },
+  { value: "sapphire", label: "كحلي ملكي" },
   { value: "warning", label: "تحذيري" },
 ];
 
@@ -40,11 +50,13 @@ const PASSWORD_MIN_OPTIONS = [6, 8, 10, 12] as const;
 
 export interface UiBrandingTabProps {
   ui: GameAdminConfig["ui"];
+  defaultAppTheme: AppThemeId;
   mediaAssets: AdminMediaAssetItem[];
   bootTipsDraft: string;
   bootOverlayMsDraft: string;
   busy: boolean;
   onChangeUi: (updater: (prev: GameAdminConfig["ui"]) => GameAdminConfig["ui"]) => void;
+  onChangeDefaultAppTheme: (next: AppThemeId) => void;
   onChangeBootTipsDraft: (text: string) => void;
   onChangeBootOverlayMsDraft: (text: string) => void;
   onResetUiDefaults: (defaultUi: GameAdminConfig["ui"]) => void;
@@ -56,11 +68,13 @@ export interface UiBrandingTabProps {
 
 export function UiBrandingTab({
   ui,
+  defaultAppTheme,
   mediaAssets,
   bootTipsDraft,
   bootOverlayMsDraft,
   busy,
   onChangeUi,
+  onChangeDefaultAppTheme,
   onChangeBootTipsDraft,
   onChangeBootOverlayMsDraft,
   onResetUiDefaults,
@@ -71,11 +85,65 @@ export function UiBrandingTab({
 }: UiBrandingTabProps) {
   const [newRuleTitle, setNewRuleTitle] = useState("");
   const [newRuleText, setNewRuleText] = useState("");
+  const [previewTheme, setPreviewTheme] = useState<AppThemeId>(defaultAppTheme);
+  const [assetThemeTab, setAssetThemeTab] = useState<AppThemeId>(defaultAppTheme);
+
+  useEffect(() => {
+    setPreviewTheme(defaultAppTheme);
+  }, [defaultAppTheme]);
 
   const updateHome = <K extends keyof GameAdminConfig["ui"]["home"]>(
     key: K,
     value: GameAdminConfig["ui"]["home"][K],
   ) => onChangeUi((prev) => ({ ...prev, home: { ...prev.home, [key]: value } }));
+
+  const updateHomeThemeAsset = (
+    themeId: AppThemeId,
+    key: "customLogoUrl" | "customBackdropUrl",
+    value: string | null,
+  ) =>
+    onChangeUi((prev) => ({
+      ...prev,
+      home: {
+        ...prev.home,
+        themeAssets: {
+          ...prev.home.themeAssets,
+          [themeId]: {
+            ...prev.home.themeAssets[themeId],
+            [key]: value,
+          },
+        },
+      },
+    }));
+
+  const updateAppThemePolicy = (
+    updater: (prev: GameAdminConfig["ui"]["appThemePolicy"]) => GameAdminConfig["ui"]["appThemePolicy"],
+  ) => onChangeUi((prev) => ({ ...prev, appThemePolicy: updater(prev.appThemePolicy) }));
+
+  const handleSelectDefaultTheme = (nextTheme: AppThemeId) => {
+    onChangeDefaultAppTheme(nextTheme);
+    updateAppThemePolicy((prev) =>
+      prev.enabledThemes.includes(nextTheme)
+        ? prev
+        : { ...prev, enabledThemes: [...prev.enabledThemes, nextTheme] },
+    );
+  };
+
+  const handleToggleEnabledTheme = (themeId: AppThemeId) => {
+    const current = ui.appThemePolicy.enabledThemes;
+    const isEnabled = current.includes(themeId);
+    if (isEnabled && current.length <= 1) {
+      onError("يجب إبقاء هوية واحدة على الأقل متاحة للتطبيق.");
+      return;
+    }
+    const nextEnabled = isEnabled
+      ? current.filter((id) => id !== themeId)
+      : APP_THEME_IDS.filter((id) => id === themeId || current.includes(id));
+    updateAppThemePolicy((prev) => ({ ...prev, enabledThemes: nextEnabled }));
+    if (isEnabled && defaultAppTheme === themeId) {
+      onChangeDefaultAppTheme(nextEnabled[0]);
+    }
+  };
 
   const updatePromo = <K extends keyof GameAdminConfig["ui"]["home"]["promoCard"]>(
     key: K,
@@ -133,21 +201,111 @@ export function UiBrandingTab({
 
   const validAccent =
     !ui.bootSplash.accentColor || HEX_COLOR_RE.test(ui.bootSplash.accentColor.trim());
+  const previewAssets = resolveHomeCustomAssetsForTheme(ui.home, previewTheme);
+  const policySummary = ui.appThemePolicy.allowPlayerSwitch && ui.appThemePolicy.enabledThemes.length > 1
+    ? "التبديل متاح للاعبين"
+    : `مفروضة: ${APP_THEME_META[defaultAppTheme].shortLabel}`;
 
   return (
     <div className="adm-stack">
       {/* معاينة مصغّرة حية */}
-      <div className="adm-preview-box">
+      <div className={`adm-preview-box adm-preview-box--${previewTheme}`}>
+        <div className="adm-preview-toolbar">
+          <span className="adm-badge adm-badge-gold">{policySummary}</span>
+          <div className="adm-chip-row">
+            {APP_THEME_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`adm-chip${previewTheme === id ? " adm-chip-active" : ""}`}
+                onClick={() => setPreviewTheme(id)}
+              >
+                {APP_THEME_META[id].label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {previewAssets.logoUrl ? (
+          <img
+            src={previewAssets.logoUrl}
+            alt={`معاينة شعار ${APP_THEME_META[previewTheme].label}`}
+            className="adm-preview-logo"
+          />
+        ) : null}
         <span className="adm-preview-eyebrow">{ui.home.eyebrow}</span>
         <h3 className="adm-preview-title">{ui.home.welcomeTitle}</h3>
         {ui.home.subtitle.trim().length > 0 ? (
           <p className="adm-preview-sub">{ui.home.subtitle}</p>
         ) : null}
         <span className="adm-preview-cta">{ui.home.primaryCtaLabel}</span>
-        <p className="adm-hint" style={{ marginTop: 6 }}>
+        <div className="adm-preview-badges">
+          <span className="adm-badge">
+            {ui.home.themeAssets[previewTheme].customLogoUrl
+              ? "شعار مخصّص للهوية"
+              : ui.home.customLogoUrl
+                ? "شعار عام"
+                : "شعار أصلي"}
+          </span>
+          <span className="adm-badge">
+            {ui.home.themeAssets[previewTheme].customBackdropUrl
+              ? "خلفية مخصّصة للهوية"
+              : ui.home.customBackdropUrl
+                ? "خلفية عامة"
+                : "خلفية أصلية"}
+          </span>
+        </div>
+        <p className="adm-hint" style={{ marginTop: 4 }}>
           شاشة التحميل: {ui.bootSplash.brandTitle} · {ui.bootSplash.statusTitle}
         </p>
       </div>
+
+      {/* هوية التطبيق وسياسة التبديل */}
+      <section className="adm-card">
+        <h2 className="adm-card-title">هوية التطبيق والتحكم بالثيم</h2>
+        <div className="adm-field">
+          <span className="adm-sub-label">الهوية الافتراضية</span>
+          <div className="adm-chip-row">
+            {APP_THEME_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`adm-chip${defaultAppTheme === id ? " adm-chip-active" : ""}`}
+                onClick={() => handleSelectDefaultTheme(id)}
+              >
+                {APP_THEME_META[id].label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <ToggleSwitch
+          label="السماح للاعبين بتبديل هوية التطبيق"
+          description="عند التعطيل، تُفرض الهوية الافتراضية على جميع اللاعبين ويُخفى مبدّل الهوية من إعداداتهم."
+          checked={ui.appThemePolicy.allowPlayerSwitch}
+          onChange={(v) => updateAppThemePolicy((prev) => ({ ...prev, allowPlayerSwitch: v }))}
+        />
+        <div className="adm-field">
+          <span className="adm-sub-label">الهويات المتاحة للاعبين</span>
+          <div className="adm-chip-row">
+            {APP_THEME_IDS.map((id) => {
+              const enabled = ui.appThemePolicy.enabledThemes.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={enabled}
+                  className={`adm-chip${enabled ? " adm-chip-active" : ""}`}
+                  onClick={() => handleToggleEnabledTheme(id)}
+                >
+                  {APP_THEME_META[id].label} {enabled ? "✓" : ""}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <p className="adm-hint">
+          ملاحظة: يمكن تقييد التطبيق بهوية واحدة في المواسم أو المناسبات الخاصة، وعندها تصبح هذه الهوية نشطة للجميع تلقائيًا دون مسح تفضيل اللاعب السابق.
+        </p>
+      </section>
 
       {/* الشاشة الأولى */}
       <section className="adm-card">
@@ -202,7 +360,7 @@ export function UiBrandingTab({
           </label>
         </div>
         <AdminImageField
-          label="شعار الشاشة الرئيسية (اختياري)"
+          label="شعار الشاشة الرئيسية العام (اختياري)"
           value={ui.home.customLogoUrl}
           placeholder="اتركه فارغًا للشعار الأصلي"
           mediaAssets={mediaAssets}
@@ -214,13 +372,57 @@ export function UiBrandingTab({
           onError={onError}
         />
         <AdminImageField
-          label="خلفية الشاشة الرئيسية (اختياري)"
+          label="خلفية الشاشة الرئيسية العامة (اختياري)"
           value={ui.home.customBackdropUrl}
           placeholder="اتركه فارغًا للخلفية الأصلية"
           mediaAssets={mediaAssets}
           busy={busy}
           clearLabel="استعادة الخلفية الأصلية"
           onChange={(url) => updateHome("customBackdropUrl", url)}
+          onRefreshMedia={onRefreshMedia}
+          onNotify={onNotify}
+          onError={onError}
+        />
+        <p className="adm-hint">
+          الأولوية: الصورة المخصّصة للهوية أولًا، ثم الصورة العامة أعلاه، ثم الصورة الأصلية المدمجة لكل هوية.
+        </p>
+
+        <div className="adm-divider" />
+        <div className="adm-field">
+          <span className="adm-sub-label">تخصيص صور مستقلة لكل هوية (اختياري)</span>
+          <div className="adm-chip-row">
+            {APP_THEME_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`adm-chip${assetThemeTab === id ? " adm-chip-active" : ""}`}
+                onClick={() => setAssetThemeTab(id)}
+              >
+                {APP_THEME_META[id].label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <AdminImageField
+          label={`شعار ${APP_THEME_META[assetThemeTab].label} (اختياري)`}
+          value={ui.home.themeAssets[assetThemeTab].customLogoUrl}
+          placeholder="اتركه فارغًا لاستخدام الشعار العام أو الأصلي"
+          mediaAssets={mediaAssets}
+          busy={busy}
+          clearLabel="استعادة الافتراضي"
+          onChange={(url) => updateHomeThemeAsset(assetThemeTab, "customLogoUrl", url)}
+          onRefreshMedia={onRefreshMedia}
+          onNotify={onNotify}
+          onError={onError}
+        />
+        <AdminImageField
+          label={`خلفية ${APP_THEME_META[assetThemeTab].label} (اختياري)`}
+          value={ui.home.themeAssets[assetThemeTab].customBackdropUrl}
+          placeholder="اتركه فارغًا لاستخدام الخلفية العامة أو الأصلية"
+          mediaAssets={mediaAssets}
+          busy={busy}
+          clearLabel="استعادة الافتراضي"
+          onChange={(url) => updateHomeThemeAsset(assetThemeTab, "customBackdropUrl", url)}
           onRefreshMedia={onRefreshMedia}
           onNotify={onNotify}
           onError={onError}

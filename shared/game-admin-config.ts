@@ -59,13 +59,19 @@ export const maintenanceConfigSchema = z
   })
   .strict();
 
+export const APP_THEME_IDS = ["emerald", "sapphire"] as const;
+export type AppThemeId = (typeof APP_THEME_IDS)[number];
+
+export const BANNER_TONE_IDS = ["gold", "theme", "emerald", "sapphire", "warning"] as const;
+export type BannerToneId = (typeof BANNER_TONE_IDS)[number];
+
 export const announcementConfigSchema = z
   .object({
     enabled: z.boolean(),
     id: z.string().trim().min(1).max(48),
     title: z.string().trim().max(80),
     message: z.string().trim().max(280),
-    tone: z.enum(["gold", "emerald", "warning"]),
+    tone: z.enum(BANNER_TONE_IDS),
     dismissible: z.boolean(),
     startsAt: z.string().datetime().nullable(),
     endsAt: z.string().datetime().nullable(),
@@ -251,6 +257,20 @@ const optionalSafeHttpsUrlSchema = z
     message: "يجب أن يكون الرابط فارغًا أو يبدأ بـ https://",
   });
 
+export const uiHomeThemeAssetOverrideSchema = z
+  .object({
+    customLogoUrl: nullableSafeMediaUrlSchema,
+    customBackdropUrl: nullableSafeMediaUrlSchema,
+  })
+  .strict();
+
+export const uiHomeThemeAssetsSchema = z
+  .object({
+    emerald: uiHomeThemeAssetOverrideSchema,
+    sapphire: uiHomeThemeAssetOverrideSchema,
+  })
+  .strict();
+
 export const uiHomePromoCardSchema = z
   .object({
     enabled: z.boolean(),
@@ -260,7 +280,7 @@ export const uiHomePromoCardSchema = z
     ctaLabel: z.string().trim().max(40),
     actionType: z.enum(["none", "url", "campaign", "puzzle", "account"]),
     actionUrl: optionalSafeHttpsUrlSchema,
-    tone: z.enum(["gold", "emerald", "warning"]),
+    tone: z.enum(BANNER_TONE_IDS),
   })
   .strict();
 
@@ -282,6 +302,7 @@ export const uiHomeConfigSchema = z
     enableAmbientMotes: z.boolean(),
     customLogoUrl: nullableSafeMediaUrlSchema,
     customBackdropUrl: nullableSafeMediaUrlSchema,
+    themeAssets: uiHomeThemeAssetsSchema,
     promoCard: uiHomePromoCardSchema,
   })
   .strict();
@@ -354,6 +375,63 @@ export const uiTabsConfigSchema = z
   })
   .strict();
 
+export const uiAppThemePolicySchema = z
+  .object({
+    allowPlayerSwitch: z.boolean(),
+    enabledThemes: z.array(z.enum(APP_THEME_IDS)).min(1).max(2),
+  })
+  .strict();
+
+export type UiAppThemePolicy = z.infer<typeof uiAppThemePolicySchema>;
+
+function normalizeEnabledThemesList(raw: unknown): AppThemeId[] {
+  if (!Array.isArray(raw)) return [...APP_THEME_IDS];
+  const unique: AppThemeId[] = [];
+  for (const item of raw) {
+    if ((item === "emerald" || item === "sapphire") && !unique.includes(item)) {
+      unique.push(item);
+    }
+  }
+  return unique.length > 0 ? unique : [...APP_THEME_IDS];
+}
+
+export function canPlayerSwitchAppTheme(policy?: UiAppThemePolicy | null): boolean {
+  if (policy && !policy.allowPlayerSwitch) return false;
+  return normalizeEnabledThemesList(policy?.enabledThemes).length > 1;
+}
+
+export function resolveEffectiveAppThemeId(
+  requestedTheme: unknown,
+  defaultTheme: AppThemeId,
+  policy?: UiAppThemePolicy | null,
+): AppThemeId {
+  const enabled = normalizeEnabledThemesList(policy?.enabledThemes);
+  const effectiveDefault = enabled.includes(defaultTheme) ? defaultTheme : enabled[0];
+  if (policy && !policy.allowPlayerSwitch) return effectiveDefault;
+  if ((requestedTheme === "emerald" || requestedTheme === "sapphire") && enabled.includes(requestedTheme)) {
+    return requestedTheme;
+  }
+  return effectiveDefault;
+}
+
+export function resolveHomeCustomAssetsForTheme(
+  home: {
+    customLogoUrl?: string | null;
+    customBackdropUrl?: string | null;
+    themeAssets?: {
+      emerald?: { customLogoUrl?: string | null; customBackdropUrl?: string | null };
+      sapphire?: { customLogoUrl?: string | null; customBackdropUrl?: string | null };
+    };
+  },
+  themeId: AppThemeId,
+): { logoUrl: string | null; backdropUrl: string | null } {
+  const themed = home.themeAssets?.[themeId];
+  return {
+    logoUrl: themed?.customLogoUrl ?? home.customLogoUrl ?? null,
+    backdropUrl: themed?.customBackdropUrl ?? home.customBackdropUrl ?? null,
+  };
+}
+
 export const gameAdminUiConfigSchema = z
   .object({
     home: uiHomeConfigSchema,
@@ -362,6 +440,7 @@ export const gameAdminUiConfigSchema = z
     authPolicy: uiAuthPolicyConfigSchema,
     rules: uiRulesConfigSchema,
     tabs: uiTabsConfigSchema,
+    appThemePolicy: uiAppThemePolicySchema,
   })
   .strict();
 
@@ -960,6 +1039,10 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
       enableAmbientMotes: true,
       customLogoUrl: null,
       customBackdropUrl: null,
+      themeAssets: {
+        emerald: { customLogoUrl: null, customBackdropUrl: null },
+        sapphire: { customLogoUrl: null, customBackdropUrl: null },
+      },
       promoCard: {
         enabled: false,
         id: "promo-default",
@@ -1014,6 +1097,10 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     tabs: {
       showStatsTab: true,
       showRulesTab: false,
+    },
+    appThemePolicy: {
+      allowPlayerSwitch: true,
+      enabledThemes: ["emerald", "sapphire"],
     },
   },
   appVersion: {
@@ -1529,12 +1616,16 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const stageRouting = isRecord(audio.stageMusicRouting) ? audio.stageMusicRouting : {};
   const ui = isRecord(raw.ui) ? raw.ui : {};
   const uiHome = isRecord(ui.home) ? ui.home : {};
+  const uiThemeAssets = isRecord(uiHome.themeAssets) ? uiHome.themeAssets : {};
+  const uiThemeEmerald = isRecord(uiThemeAssets.emerald) ? uiThemeAssets.emerald : {};
+  const uiThemeSapphire = isRecord(uiThemeAssets.sapphire) ? uiThemeAssets.sapphire : {};
   const uiPromo = isRecord(uiHome.promoCard) ? uiHome.promoCard : {};
   const uiBoot = isRecord(ui.bootSplash) ? ui.bootSplash : {};
   const uiWelcome = isRecord(ui.welcomeGate) ? ui.welcomeGate : {};
   const uiAuth = isRecord(ui.authPolicy) ? ui.authPolicy : {};
   const uiRules = isRecord(ui.rules) ? ui.rules : {};
   const uiTabs = isRecord(ui.tabs) ? ui.tabs : {};
+  const uiThemePolicy = isRecord(ui.appThemePolicy) ? ui.appThemePolicy : {};
   const appVer = isRecord(raw.appVersion) ? raw.appVersion : {};
   const progression = isRecord(raw.progression) ? raw.progression : {};
   const xpEcon = isRecord(progression.xpEconomy) ? progression.xpEconomy : {};
@@ -1575,7 +1666,7 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       id: pickString(announcement.id, defaults.announcement.id, 48),
       title: pickOptionalString(announcement.title, "", 80),
       message: pickOptionalString(announcement.message, "", 280),
-      tone: pickEnum(announcement.tone, ["gold", "emerald", "warning"] as const, "gold"),
+      tone: pickEnum(announcement.tone, BANNER_TONE_IDS, "gold"),
       dismissible: pickBoolean(announcement.dismissible, defaults.announcement.dismissible),
       startsAt: pickIsoDatetime(announcement.startsAt),
       endsAt: pickIsoDatetime(announcement.endsAt),
@@ -1707,6 +1798,16 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
         enableAmbientMotes: pickBoolean(uiHome.enableAmbientMotes, defaults.ui.home.enableAmbientMotes),
         customLogoUrl: pickNullableMediaUrl(uiHome.customLogoUrl),
         customBackdropUrl: pickNullableMediaUrl(uiHome.customBackdropUrl),
+        themeAssets: {
+          emerald: {
+            customLogoUrl: pickNullableMediaUrl(uiThemeEmerald.customLogoUrl),
+            customBackdropUrl: pickNullableMediaUrl(uiThemeEmerald.customBackdropUrl),
+          },
+          sapphire: {
+            customLogoUrl: pickNullableMediaUrl(uiThemeSapphire.customLogoUrl),
+            customBackdropUrl: pickNullableMediaUrl(uiThemeSapphire.customBackdropUrl),
+          },
+        },
         promoCard: {
           enabled: pickBoolean(uiPromo.enabled, defaults.ui.home.promoCard.enabled),
           id: pickString(uiPromo.id, defaults.ui.home.promoCard.id, 48),
@@ -1719,7 +1820,7 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
             "none",
           ),
           actionUrl: pickOptionalHttpsUrl(uiPromo.actionUrl),
-          tone: pickEnum(uiPromo.tone, ["gold", "emerald", "warning"] as const, "gold"),
+          tone: pickEnum(uiPromo.tone, BANNER_TONE_IDS, "gold"),
         },
       },
       bootSplash: {
@@ -1783,6 +1884,13 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       tabs: {
         showStatsTab: pickBoolean(uiTabs.showStatsTab, defaults.ui.tabs.showStatsTab),
         showRulesTab: pickBoolean(uiTabs.showRulesTab, defaults.ui.tabs.showRulesTab),
+      },
+      appThemePolicy: {
+        allowPlayerSwitch: pickBoolean(
+          uiThemePolicy.allowPlayerSwitch,
+          defaults.ui.appThemePolicy.allowPlayerSwitch,
+        ),
+        enabledThemes: normalizeEnabledThemesList(uiThemePolicy.enabledThemes),
       },
     },
     appVersion: {

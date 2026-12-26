@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { APP_THEMES, useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, SPACING, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { REMOTE_ANNOUNCEMENT_DISMISSED_KEY } from "@/lib/tarneeb/remote-config-store";
@@ -10,11 +11,24 @@ import { isScheduledWindowActive, type GameAdminConfig } from "@/shared/game-adm
 
 type AnnouncementTone = GameAdminConfig["announcement"]["tone"];
 
-const TONE_STYLES: Record<AnnouncementTone, { background: string; text: string }> = {
-  gold: { background: APP_COLORS.gold, text: APP_COLORS.night },
-  emerald: { background: APP_COLORS.pine, text: APP_COLORS.cream },
-  warning: { background: APP_COLORS.danger, text: APP_COLORS.cream },
-};
+function resolveToneStyle(
+  tone: AnnouncementTone,
+  appTheme: ReturnType<typeof useAppTheme>,
+): { background: string; text: string } {
+  switch (tone) {
+    case "theme":
+      return { background: appTheme.colors.pine, text: appTheme.colors.cream };
+    case "emerald":
+      return { background: APP_COLORS.pine, text: APP_COLORS.cream };
+    case "sapphire":
+      return { background: APP_THEMES.sapphire.colors.pine, text: APP_COLORS.cream };
+    case "warning":
+      return { background: APP_COLORS.danger, text: APP_COLORS.cream };
+    case "gold":
+    default:
+      return { background: APP_COLORS.gold, text: APP_COLORS.night };
+  }
+}
 
 const announcementDismissListeners = new Set<(id: string) => void>();
 
@@ -79,11 +93,12 @@ export function useAnnouncementBannerState() {
  * `dismissible: true`؛ وتغيير المعرّف من لوحة الإدارة يُعيد إظهاره للجميع.
  */
 export function AnnouncementBanner() {
+  const appTheme = useAppTheme();
   const { visible, announcement, dismissedId, dismiss: handleDismiss } = useAnnouncementBannerState();
   if (!visible) return null;
   if (announcement.dismissible && dismissedId === announcement.id) return null;
 
-  const tone = TONE_STYLES[announcement.tone];
+  const tone = resolveToneStyle(announcement.tone, appTheme);
 
   return (
     <View

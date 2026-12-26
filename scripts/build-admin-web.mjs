@@ -62,9 +62,11 @@ function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
         href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap"
       />
     </noscript>${cssLink}${preloadLinks}
+    <script>try{if(localStorage.getItem("tarneeb.admin_ui_theme_resolved.v1")==="sapphire"){document.documentElement.setAttribute("data-admin-theme","sapphire");var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute("content","#0B1B34")}}}catch(e){}</script>
     <style>
       html,body{margin:0;background:#09221B;color:#FFF8E7;font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,sans-serif;direction:rtl}
       .adm-boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#09221B}
+      html[data-admin-theme="sapphire"],html[data-admin-theme="sapphire"] body,html[data-admin-theme="sapphire"] .adm-boot{background:#0B1B34}
       .adm-boot-ring{width:34px;height:34px;border-radius:50%;border:3px solid rgba(227,179,65,.22);border-top-color:#E3B341;animation:adm-spin .8s linear infinite}
       @keyframes adm-spin{to{transform:rotate(360deg)}}
     </style>

@@ -17,6 +17,14 @@ import { SectionsDrawer } from "./components/SectionsDrawer";
 import { StickySaveBar } from "./components/StickySaveBar";
 import { DesktopSidebar, MobileTabStrip } from "./components/TabStrip";
 import { TopBar } from "./components/TopBar";
+import {
+  applyAdminThemeToDocument,
+  cycleAdminThemePreference,
+  readStoredAdminThemePreference,
+  persistAdminThemePreference,
+  resolveAdminTheme,
+  type AdminThemePreference,
+} from "./lib/admin-theme";
 import { logoutAdmin } from "./lib/auth-api";
 import { errorMessage } from "./lib/format";
 import { parseTabFromPathname, syncBrowserPath } from "./lib/routing";
@@ -105,6 +113,20 @@ export function App() {
 
   // Shared LiveOps config state (schema loaded lazily to keep zod out of initial bundle).
   const [config, setConfig] = useState<GameAdminConfig | null>(null);
+  const [adminThemePref, setAdminThemePref] = useState<AdminThemePreference>(() =>
+    readStoredAdminThemePreference(),
+  );
+  const resolvedAdminTheme = resolveAdminTheme(adminThemePref, config?.defaults.appTheme);
+  useEffect(() => {
+    applyAdminThemeToDocument(resolvedAdminTheme);
+  }, [resolvedAdminTheme]);
+  const handleCycleAdminTheme = useCallback(() => {
+    setAdminThemePref((prev) => {
+      const next = cycleAdminThemePreference(prev);
+      persistAdminThemePreference(next);
+      return next;
+    });
+  }, []);
   const [savedConfigSnapshot, setSavedConfigSnapshot] = useState<GameAdminConfig | null>(null);
   const [configVersion, setConfigVersion] = useState(1);
   const [configUpdatedAt, setConfigUpdatedAt] = useState<Date | string | null>(null);
@@ -664,6 +686,9 @@ export function App() {
         activeTabLabel={activeTabMeta.label}
         busy={busy || tabLoading}
         isConfigDirty={isSuperAdmin && isConfigDirty}
+        themePreference={adminThemePref}
+        resolvedTheme={resolvedAdminTheme}
+        onCycleTheme={handleCycleAdminTheme}
         onOpenSections={() => setSectionsOpen(true)}
         onRefresh={() => void refreshActiveTab()}
         onLogout={() => void handleLogout()}
@@ -813,12 +838,18 @@ export function App() {
               <Suspense fallback={<TabSuspenseFallback />}>
                 <UiBrandingTab
                   ui={config.ui}
+                  defaultAppTheme={config.defaults.appTheme}
                   mediaAssets={mediaAssets}
                   bootTipsDraft={bootTipsDraft}
                   bootOverlayMsDraft={bootOverlayMsDraft}
                   busy={busy || tabLoading}
                   onChangeUi={(updater) =>
                     setConfig((current) => (current ? { ...current, ui: updater(current.ui) } : current))
+                  }
+                  onChangeDefaultAppTheme={(nextTheme) =>
+                    setConfig((current) =>
+                      current ? { ...current, defaults: { ...current.defaults, appTheme: nextTheme } } : current,
+                    )
                   }
                   onChangeBootTipsDraft={setBootTipsDraft}
                   onChangeBootOverlayMsDraft={setBootOverlayMsDraft}

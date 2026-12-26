@@ -6,6 +6,15 @@ vi.mock("../lib/tarneeb/game-context", () => ({
   useOptionalGame: () => null,
 }));
 
+vi.mock("../lib/tarneeb/remote-config", () => ({
+  useRemoteGameConfig: () => ({ config: DEFAULT_GAME_ADMIN_CONFIG }),
+}));
+
+import {
+  cycleAdminThemePreference,
+  getAdminThemePreferenceLabel,
+  resolveAdminTheme,
+} from "../admin-web/src/lib/admin-theme";
 import {
   APP_THEME_IDS,
   APP_THEMES,
@@ -20,9 +29,13 @@ import {
 } from "../lib/tarneeb/remote-config-store";
 import { loadStoredSettings, saveStoredSettings } from "../lib/tarneeb/storage";
 import {
+  BANNER_TONE_IDS,
   DEFAULT_GAME_ADMIN_CONFIG,
+  canPlayerSwitchAppTheme,
   gameAdminConfigSchema,
   normalizeGameAdminConfig,
+  resolveEffectiveAppThemeId,
+  resolveHomeCustomAssetsForTheme,
 } from "../shared/game-admin-config";
 
 const store = new Map<string, string>();
@@ -192,5 +205,154 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(read("components/tarneeb/home-majlis-stage.tsx")).toContain("useAppTheme");
     expect(read("app/_layout.tsx")).toContain("AppThemeBridge");
     expect(read("admin-web/src/tabs/GameConfigTab.tsx")).toContain("هوية التطبيق الافتراضية");
+  });
+
+  it("يدعم سياسة فرض الهوية وتقييد الهويات المتاحة من لوحة الإدارة", () => {
+    expect(DEFAULT_GAME_ADMIN_CONFIG.ui.appThemePolicy).toEqual({
+      allowPlayerSwitch: true,
+      enabledThemes: ["emerald", "sapphire"],
+    });
+    expect(canPlayerSwitchAppTheme({ allowPlayerSwitch: true, enabledThemes: ["emerald", "sapphire"] })).toBe(true);
+    expect(canPlayerSwitchAppTheme({ allowPlayerSwitch: false, enabledThemes: ["emerald", "sapphire"] })).toBe(false);
+    expect(canPlayerSwitchAppTheme({ allowPlayerSwitch: true, enabledThemes: ["sapphire"] })).toBe(false);
+
+    expect(
+      resolveEffectiveAppThemeId("sapphire", "emerald", {
+        allowPlayerSwitch: false,
+        enabledThemes: ["emerald", "sapphire"],
+      }),
+    ).toBe("emerald");
+    expect(
+      resolveEffectiveAppThemeId("emerald", "emerald", {
+        allowPlayerSwitch: true,
+        enabledThemes: ["sapphire"],
+      }),
+    ).toBe("sapphire");
+    expect(
+      resolveEffectiveAppThemeId("sapphire", "emerald", {
+        allowPlayerSwitch: true,
+        enabledThemes: ["emerald", "sapphire"],
+      }),
+    ).toBe("sapphire");
+
+    const normalized = normalizeGameAdminConfig({
+      ui: {
+        appThemePolicy: {
+          allowPlayerSwitch: false,
+          enabledThemes: ["sapphire", "sapphire", "invalid"],
+        },
+      },
+    });
+    expect(normalized.ui.appThemePolicy).toEqual({
+      allowPlayerSwitch: false,
+      enabledThemes: ["sapphire"],
+    });
+    const fallbackEmpty = normalizeGameAdminConfig({
+      ui: { appThemePolicy: { allowPlayerSwitch: true, enabledThemes: [] } },
+    });
+    expect(fallbackEmpty.ui.appThemePolicy.enabledThemes).toEqual(["emerald", "sapphire"]);
+    expect(
+      gameAdminConfigSchema.safeParse({
+        ...DEFAULT_GAME_ADMIN_CONFIG,
+        ui: {
+          ...DEFAULT_GAME_ADMIN_CONFIG.ui,
+          appThemePolicy: { allowPlayerSwitch: true, enabledThemes: [] },
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("يدعم تخصيص الشعار والخلفية لكل هوية مستقلة مع أمان الروابط وتنظيف الحذف", () => {
+    const resolved = resolveHomeCustomAssetsForTheme(
+      {
+        customLogoUrl: "https://cdn.example/general-logo.png",
+        customBackdropUrl: "https://cdn.example/general-bg.jpg",
+        themeAssets: {
+          emerald: { customLogoUrl: null, customBackdropUrl: null },
+          sapphire: {
+            customLogoUrl: "/api/media/12",
+            customBackdropUrl: null,
+          },
+        },
+      },
+      "sapphire",
+    );
+    expect(resolved).toEqual({
+      logoUrl: "/api/media/12",
+      backdropUrl: "https://cdn.example/general-bg.jpg",
+    });
+
+    const emeraldResolved = resolveHomeCustomAssetsForTheme(
+      {
+        customLogoUrl: null,
+        customBackdropUrl: null,
+        themeAssets: {
+          emerald: { customLogoUrl: null, customBackdropUrl: null },
+          sapphire: { customLogoUrl: "/api/media/12", customBackdropUrl: "/api/media/13" },
+        },
+      },
+      "emerald",
+    );
+    expect(emeraldResolved).toEqual({ logoUrl: null, backdropUrl: null });
+
+    const unsafe = normalizeGameAdminConfig({
+      ui: {
+        home: {
+          themeAssets: {
+            sapphire: {
+              customLogoUrl: "javascript:alert(1)",
+              customBackdropUrl: "http://insecure.example/bg.jpg",
+            },
+          },
+        },
+      },
+    });
+    expect(unsafe.ui.home.themeAssets.sapphire).toEqual({
+      customLogoUrl: null,
+      customBackdropUrl: null,
+    });
+    expect(read("server/admin-db.ts")).toContain("cfg.ui.home.themeAssets[themeId]");
+    expect(read("app/(tabs)/index.tsx")).toContain("resolveHomeCustomAssetsForTheme");
+  });
+
+  it("يدعم نبرتي theme وsapphire في الإعلان العام والبطاقة الترويجية", () => {
+    expect(BANNER_TONE_IDS).toEqual(["gold", "theme", "emerald", "sapphire", "warning"]);
+    for (const tone of ["theme", "sapphire"] as const) {
+      const cfg = normalizeGameAdminConfig({
+        announcement: { tone },
+        ui: { home: { promoCard: { tone } } },
+      });
+      expect(cfg.announcement.tone).toBe(tone);
+      expect(cfg.ui.home.promoCard.tone).toBe(tone);
+      expect(gameAdminConfigSchema.safeParse(cfg).success).toBe(true);
+    }
+    expect(read("components/tarneeb/announcement-banner.tsx")).toContain('case "theme":');
+    expect(read("components/tarneeb/announcement-banner.tsx")).toContain('case "sapphire":');
+    expect(read("app/(tabs)/index.tsx")).toContain("styles.promoCardSapphire");
+    expect(read("admin-web/src/tabs/GameConfigTab.tsx")).toContain("بلون الهوية (تلقائي)");
+    expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("بلون الهوية (تلقائي)");
+  });
+
+  it("يهيّئ شاشة التحميل الباردة ومظهر لوحة الإدارة للكحلي الملكي دون وميض زمردي", () => {
+    const htmlSrc = read("app/+html.tsx");
+    expect(htmlSrc).toContain('html[data-app-theme="sapphire"]');
+    expect(htmlSrc).toContain("tarneeb.app_theme.v1");
+    expect(read("lib/tarneeb/remote-config.tsx")).toContain("defaultAppTheme: config.defaults.appTheme");
+
+    expect(resolveAdminTheme("auto", "sapphire")).toBe("sapphire");
+    expect(resolveAdminTheme("auto", "emerald")).toBe("emerald");
+    expect(resolveAdminTheme("emerald", "sapphire")).toBe("emerald");
+    expect(resolveAdminTheme("sapphire", "emerald")).toBe("sapphire");
+    expect(cycleAdminThemePreference("auto")).toBe("sapphire");
+    expect(cycleAdminThemePreference("sapphire")).toBe("emerald");
+    expect(cycleAdminThemePreference("emerald")).toBe("auto");
+    expect(getAdminThemePreferenceLabel("auto", "sapphire")).toContain("كحلي ملكي");
+
+    expect(read("admin-web/src/styles/admin.css")).toContain('[data-admin-theme="sapphire"]');
+    expect(read("admin-web/src/components/TopBar.tsx")).toContain("adm-theme-btn");
+    expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("adm-preview-box--");
+    expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("هوية التطبيق والتحكم بالثيم");
+    expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("تخصيص صور مستقلة لكل هوية");
+    expect(read("scripts/build-admin-web.mjs")).toContain("tarneeb.admin_ui_theme_resolved.v1");
   });
 });
