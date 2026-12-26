@@ -89,23 +89,6 @@ export function getPlayableCardIds(state: Pick<MatchState, "phase" | "trick" | "
 }
 
 /**
- * عدد اللطوش لشارة زر السجل — رقم اللمّة الجارية لا عدد المكتملات فقط.
- *
- * السياق: أُثبت باختبار استنساخ جولة كاملة أن المحرك سليم — `matchLog.tricks`
- * يُلحق اللمّة لحظة حسمها، فالعدد يساوي المكتملات في كل خطوة. «التأخر بلمّة»
- * الذي رآه فاحص اللعب الحي وهم قراءة: أثناء لعب اللمّة N يعرض العدّاد N−1
- * (المكتملات فقط) بينما اللاعب يعدّ اللمّة الجارية. هذه الدالة تعرض رقم
- * اللمّة الجارية أثناء اللعب؛ وأثناء `trickResult` اللمّة في السجل أصلاً.
- */
-export function getTrickHistoryBadgeCount(state: Pick<MatchState, "phase" | "matchLog">): number {
-  const completed = state.matchLog?.tricks?.length ?? 0;
-  // أثناء اللعب العدّاد رقم اللمّة الجارية (المكتملات + 1) لا المكتملات
-  // فقط؛ وأثناء `trickResult` اللمّة في السجل أصلاً فلا إضافة.
-  if (state.phase === "playing") return Math.min(completed + 1, TOTAL_TRICKS_PER_ROUND);
-  return completed;
-}
-
-/**
  * معامل شفافية سحب اللمّة عند الحسم — مرآة نقية للصيغة المضمّنة في
  * `TrickCard` (الـ worklet لا يستطيع استيراد دالة JS عادية).
  *

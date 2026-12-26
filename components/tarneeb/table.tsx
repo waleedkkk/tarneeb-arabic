@@ -5,7 +5,7 @@ import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
 import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
-import { getHumanTurnHint, getIllegalCardReason, getTrickHistoryBadgeCount, isHumanTurn } from "@/lib/tarneeb/table-display";
+import { getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
@@ -52,13 +52,6 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const [tableRect, setTableRect] = useState<BubbleTableRect | null>(null);
   const nativeLayout = getNativeTableLayout({ width, height: contentHeight || windowHeight, insets, safeFrame: contentHeight > 0 });
   const humanTurn = isHumanTurn(state);
-  // لافتة الدور: نص نقي يُحسب من الحالة في كل دور بشري (قيادة أو متابعة)،
-  // لا عند الطاولة الفارغة فقط — القيد السابق جعلها تغيب ~20 ثانية في
-  // دور متابعة (ج1 لمّة 8 في المباراة 4) رغم أن الدور كان دور اللاعب.
-  const turnHint = getHumanTurnHint(state);
-  // عدّاد زر السجل: رقم اللمّة الجارية (المكتملات + الجارية إن بدأت)،
-  // لا المكتملات فقط — حتى لا يبدو متأخراً بلمّة أثناء اللعب.
-  const trickHistoryCount = getTrickHistoryBadgeCount(state);
   // تقليل الحركة: يُمرَّر لورقة اللمّة لتخطّي سحب الحسم وتلاشيه.
   const reduceMotion = useOptionalGame()?.settings.reduceMotion ?? false;
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
@@ -675,12 +668,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               hitSlop={TOUCH_SLOP}
               style={styles.trickHistoryBtn}
               accessibilityRole="button"
-              accessibilityLabel={`فتح سجل اللطوش المكتملة، الجولة ${state.round}، عدد اللطوش ${trickHistoryCount}`}
+              accessibilityLabel={`فتح سجل اللطوش المكتملة، الجولة ${state.round}، عدد اللطوش ${state.matchLog?.tricks?.length ?? 0}`}
             >
               <Text style={styles.trickHistoryBtnIcon}>🃏</Text>
-              {trickHistoryCount > 0 && (
+              {(state.matchLog?.tricks?.length ?? 0) > 0 && (
                 <View style={styles.trickHistoryCountBadge}>
-                  <Text style={styles.trickHistoryCountText}>{trickHistoryCount}</Text>
+                  <Text style={styles.trickHistoryCountText}>{state.matchLog.tricks.length}</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -746,19 +739,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} contractDecisiveTone={contractDecisiveTone} />}
                 {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
                 <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
-                {/* لافتة الدور: تظهر في كل دور بشري (قيادة أو متابعة) طوال
-                    الدور، لا عند الطاولة الفارغة فقط — مع إشعار التقدّم
-                    في رزمة واحدة أسفل منطقة اللعب. بلا سطر لمّة سابقة
-                    وبلا حبوب بجانب اليد (أزالها PR #66 ولا تعود). */}
-                {(turnHint || bottomNoticeText) ? (
-                  <View pointerEvents="none" style={styles.tableBottomBannerStack}>
-                    {turnHint ? (
-                      <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>{turnHint}</Text>
-                    ) : null}
-                    {bottomNoticeText ? (
-                      <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text>
-                    ) : null}
-                  </View>
+                {state.trick.plays.length === 0 && humanTurn && (
+                  <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>
+                )}
+                {bottomNoticeText ? (
+                  <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text>
                 ) : null}
               </Animated.View>
             </View>
@@ -1843,13 +1828,12 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
       </View>
 
       {isSideSeat ? (
-        // حرف «ط» على ظهر كل ورقة مقلوبة هو شعار الطرنيب، وعدد الأوراق
-        // هو أوراق اليد المتبقية — لا لمّات. الشارة العددية والتسمية
-        // توضحان ذلك حتى لا تُقرأ الرزمة عدّاد لمّات.
-        <OpponentDeckStack count={cards} pattern={cardBackPattern} density={density} showCountBadge accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
+        // حرف «ط» على ظهر كل ورقة مقلوبة هو شعار الطرنيب، وتسمية الوصول
+        // توضّح عدد الأوراق المتبقية دون شارات عددية بصرية مزدحمة.
+        <OpponentDeckStack count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
       ) : (
         <Animated.View style={position === "top" && partnerHandLossStyle}>
-          <OpponentTopFan count={cards} pattern={cardBackPattern} density={density} showCountBadge accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
+          <OpponentTopFan count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
         </Animated.View>
       )}
     </View>
@@ -2302,9 +2286,8 @@ const styles = StyleSheet.create({
   crestSuitGold: { color: APP_COLORS.goldPale },
   tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
   tableHintLarge: { fontSize: 16 },
-  tableBottomBannerStack: { position: "absolute", bottom: 4, left: 0, right: 0, alignItems: "center", gap: 4 },
-  turnHintFar: { color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
-  trickAdvanceNotice: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
+  turnHintFar: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
+  trickAdvanceNotice: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
   playHintPill: { position: "absolute", bottom: "100%", marginBottom: 4, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(9, 34, 27, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 16, zIndex: 220 },
   playHintText: { color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
