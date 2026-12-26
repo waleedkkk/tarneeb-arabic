@@ -56,7 +56,7 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
     expect(statSync(join(process.cwd(), file)).size).toBeLessThanOrEqual(1.1 * 1024 * 1024);
   });
 
-  it("الأفاتار ≤160px (ضعف أكبر عرض 76) ومجموعها ≤200KB", () => {
+  it("الأفاتار ≤160px (ضعف أكبر عرض 76) وكل ملف ≤12KB والمجموع ≤360KB (49 صورة)", () => {
     const dir = join(process.cwd(), "assets/images/avatars");
     const files = readdirSync(dir).filter((name) => name.endsWith(".jpg"));
     expect(files.length).toBeGreaterThan(0);
@@ -65,9 +65,11 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
       const file = join("assets/images/avatars", name);
       const { width, height } = jpegDimensions(file);
       expect(Math.max(width, height), name).toBeLessThanOrEqual(160);
-      total += statSync(join(process.cwd(), file)).size;
+      const size = statSync(join(process.cwd(), file)).size;
+      expect(size, name).toBeLessThanOrEqual(12 * 1024);
+      total += size;
     }
-    expect(total).toBeLessThanOrEqual(200 * 1024);
+    expect(total).toBeLessThanOrEqual(360 * 1024);
   });
 
   it("شعارات أوراق الصورة (A/K/Q/J) ≤128×128px وكل منها ≤12KB والمجموع ≤50KB", () => {

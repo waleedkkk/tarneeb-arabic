@@ -40,6 +40,8 @@ import { recordDiagnostic } from "@/lib/tarneeb/diagnostics";
 import {
   AI_PERSONAS,
   genomeFromPersona,
+  inferGenderFromAvatarKey,
+  isValidAvatarKey,
   loadCustomPersonasIntoRegistry,
   registerCustomPersona,
   unregisterCustomPersona,
@@ -90,6 +92,13 @@ export interface AccountProfileInput {
 
 export interface AccountPartnerInput extends AccountProfileInput {
   templateId: CustomPartnerData["templateId"];
+  gender?: "male" | "female";
+}
+
+export interface AccountPartnerUpdateInput {
+  avatarKey?: string;
+  avatarUri?: string;
+  gender?: "male" | "female";
 }
 
 export type AuthActionResult = { ok: true } | { ok: false; error: string };
@@ -106,7 +115,11 @@ export interface AccountController {
   selectTitle: (titleKey: string) => Promise<boolean>;
   saveProfile: (input: AccountProfileInput) => Promise<boolean>;
   createPartner: (input: AccountPartnerInput) => Promise<boolean>;
-  renamePartner: (partnerId: string, name: string) => Promise<boolean>;
+  renamePartner: (
+    partnerId: string,
+    name: string,
+    updates?: AccountPartnerUpdateInput,
+  ) => Promise<boolean>;
   deletePartner: (partnerId: string) => Promise<boolean>;
   register: (input: Api.RegisterAccountPayload) => Promise<AuthActionResult>;
   loginWithCredentials: (input: Api.LoginAccountPayload) => Promise<AuthActionResult>;
@@ -357,7 +370,7 @@ export function useAccountController(): AccountController {
       const profile: PlayerProfileData = {
         ...(snapshot.profile ?? {}),
         name,
-        avatarKey: input.avatarKey === "female" ? "female" : "male",
+        avatarKey: isValidAvatarKey(input.avatarKey) ? input.avatarKey : "male",
         avatarUri: input.avatarUri,
         updatedAt: Date.now(),
       };
@@ -407,11 +420,19 @@ export function useAccountController(): AccountController {
       }
       const evolved = snapshot.evolvedPersonas[templateId];
       const now = Date.now();
+      const safeAvatarKey = isValidAvatarKey(input.avatarKey) ? input.avatarKey : "male";
+      const resolvedGender: "male" | "female" =
+        input.gender === "male" || input.gender === "female"
+          ? input.gender
+          : inferGenderFromAvatarKey(safeAvatarKey) === "female"
+            ? "female"
+            : "male";
       const partner: CustomPartnerData = {
         id: `${now.toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`,
         name,
-        avatarKey: input.avatarKey === "female" ? "female" : "male",
+        avatarKey: safeAvatarKey,
         avatarUri: input.avatarUri,
+        gender: resolvedGender,
         templateId,
         genome: evolved ? { ...evolved.genome } : genomeFromPersona(AI_PERSONAS[templateId]),
         generation: evolved?.generation ?? 0,
@@ -450,7 +471,11 @@ export function useAccountController(): AccountController {
     }
   }, [snapshot.evolvedPersonas, snapshot.partners, snapshot.user, transport]);
 
-  const renamePartner = useCallback(async (partnerId: string, name: string) => {
+  const renamePartner = useCallback(async (
+    partnerId: string,
+    name: string,
+    updates?: AccountPartnerUpdateInput,
+  ) => {
     setPendingAction("partner-rename");
     let localSaved = false;
     try {
@@ -459,9 +484,23 @@ export function useAccountController(): AccountController {
         setNotice("أدخل اسمًا أولًا.");
         return false;
       }
-      const partners = snapshot.partners.map((partner) => partner.id === partnerId
-        ? { ...partner, name: clean, updatedAt: Date.now() }
-        : partner);
+      const partners = snapshot.partners.map((partner) => {
+        if (partner.id !== partnerId) return partner;
+        const nextAvatarKey = updates?.avatarKey && isValidAvatarKey(updates.avatarKey)
+          ? updates.avatarKey
+          : partner.avatarKey;
+        const nextGender = updates?.gender === "male" || updates?.gender === "female"
+          ? updates.gender
+          : partner.gender;
+        return {
+          ...partner,
+          name: clean,
+          avatarKey: nextAvatarKey,
+          avatarUri: updates && "avatarUri" in updates ? updates.avatarUri : partner.avatarUri,
+          ...(nextGender ? { gender: nextGender } : {}),
+          updatedAt: Date.now(),
+        };
+      });
       const updated = partners.find((partner) => partner.id === partnerId) ?? null;
       if (!updated) return false;
       await saveCustomPartners(partners);
@@ -480,7 +519,7 @@ export function useAccountController(): AccountController {
         }, updated);
         setSyncState(result.uploaded ? "synced" : "pending");
       }
-      setNotice("تمت إعادة التسمية.");
+      setNotice("تم تحديث بيانات الشريك.");
       return true;
     } catch {
       setSyncState(localSaved ? "pending" : "error");

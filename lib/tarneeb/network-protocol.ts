@@ -54,6 +54,7 @@ export const PersonaGenomeSchema = z.object({
   contractSuccessBias: z.number().finite().optional(),
   trickDiffBias: z.number().finite().optional(),
   trumpWasteBias: z.number().finite().optional(),
+  gender: z.enum(["male", "female"]).optional(),
 });
 export type ProtocolPersonaGenome = z.infer<typeof PersonaGenomeSchema>;
 

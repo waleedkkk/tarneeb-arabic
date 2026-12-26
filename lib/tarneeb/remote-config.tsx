@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { getAppApi } from "@/lib/admin-client";
 import { resolveMediaAssetUri } from "./music";
-import { setRemotePersonaOverrides, type RemotePersonaOverride } from "./personas";
+import { setRemoteCustomAvatars, setRemotePersonaOverrides, type RemotePersonaOverride } from "./personas";
 import {
   DEFAULT_GAME_ADMIN_CONFIG,
   DEFAULT_PUBLIC_MUSIC_CATALOG,
@@ -187,6 +187,26 @@ export function RemoteGameConfigProvider({ children }: { children: ReactNode }) 
     }
     setRemotePersonaOverrides(resolved);
   }, [config.content.personas.overrides]);
+
+  useEffect(() => {
+    const baseUrl = getApiBaseUrl();
+    const list = Array.isArray(config.content.customAvatars) ? config.content.customAvatars : [];
+    const resolved = list
+      .map((entry) => {
+        const imageUri = resolveMediaAssetUri(entry.imageUrl, baseUrl);
+        if (!imageUri) return null;
+        return {
+          id: entry.id,
+          label: entry.label,
+          imageUri,
+          category: entry.category,
+          audience: entry.audience,
+          enabled: entry.enabled,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+    setRemoteCustomAvatars(resolved);
+  }, [config.content.customAvatars]);
 
   return (
     <RemoteGameConfigContext.Provider

@@ -53,10 +53,16 @@ export function ContentPersonasTab({
   const [expandedPackId, setExpandedPackId] = useState<string | null>(null);
   const [showAllPuzzles, setShowAllPuzzles] = useState(false);
 
+  const [newAvatarLabel, setNewAvatarLabel] = useState("");
+  const [newAvatarUrl, setNewAvatarUrl] = useState<string | null>(null);
+  const [newAvatarCategory, setNewAvatarCategory] = useState<"male" | "female" | "symbolic" | "funny">("symbolic");
+  const [newAvatarAudience, setNewAvatarAudience] = useState<"both" | "member" | "partner">("both");
+
   const campaign = content.campaign;
   const puzzles = content.puzzles;
   const personas = content.personas;
   const emotePacks = content.emotePacks;
+  const customAvatars = Array.isArray(content.customAvatars) ? content.customAvatars : [];
 
   const enabledCoreCount = CORE_PERSONA_IDS.filter(
     (id) => personas.overrides[id]?.enabled !== false,
@@ -596,6 +602,190 @@ export function ContentPersonasTab({
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* مكتبة صور الأفتار للأعضاء والشريك المخصص */}
+      <section className="adm-card">
+        <h2 className="adm-card-title">مكتبة صور الأفتار الإضافية ({customAvatars.length})</h2>
+        <p className="adm-hint">
+          أضف صور أفتار جديدة للأعضاء أو للشريك المخصص. تظهر الصور المفعّلة تلقائيًا داخل منتقي الصور في اللعبة.
+        </p>
+
+        {customAvatars.length > 0 ? (
+          <div className="adm-stack">
+            {customAvatars.map((avatar) => (
+              <div key={avatar.id} className="adm-item-box">
+                <div className="adm-row-between">
+                  <div className="adm-media-row" style={{ flex: 1 }}>
+                    <img src={avatar.imageUrl} alt={avatar.label} className="adm-media-thumb" />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <strong>{avatar.label}</strong>
+                      <div className="adm-badge-row" style={{ marginTop: 4 }}>
+                        <span className="adm-badge adm-badge-neutral">
+                          {avatar.category === "male"
+                            ? "ذكر"
+                            : avatar.category === "female"
+                              ? "أنثى"
+                              : avatar.category === "funny"
+                                ? "كوميدي"
+                                : "رمزي"}
+                        </span>
+                        <span className="adm-badge adm-badge-gold">
+                          {avatar.audience === "both"
+                            ? "الأعضاء والشريك"
+                            : avatar.audience === "member"
+                              ? "الأعضاء فقط"
+                              : "الشريك فقط"}
+                        </span>
+                        {!avatar.enabled ? (
+                          <span className="adm-badge adm-badge-danger">معطّلة</span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={avatar.enabled}
+                    aria-label={`تفعيل أفتار ${avatar.label}`}
+                    className="adm-switch"
+                    onClick={() =>
+                      onChangeContent((cur) => ({
+                        ...cur,
+                        customAvatars: (cur.customAvatars ?? []).map((item) =>
+                          item.id === avatar.id ? { ...item, enabled: !item.enabled } : item,
+                        ),
+                      }))
+                    }
+                  >
+                    <span className="adm-switch-thumb" />
+                  </button>
+                </div>
+                <div className="adm-actions-wrap">
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn-danger adm-btn-sm"
+                    disabled={busy}
+                    onClick={() =>
+                      onChangeContent((cur) => ({
+                        ...cur,
+                        customAvatars: (cur.customAvatars ?? []).filter((item) => item.id !== avatar.id),
+                      }))
+                    }
+                  >
+                    حذف الأفتار
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="adm-empty">لا توجد صور أفتار مضافة من الإدارة بعد (المكتبة المدمجة تضم 42 صورة متنوعة).</p>
+        )}
+
+        <div className="adm-item-box">
+          <h3 className="adm-sub-label">إضافة صورة أفتار جديدة</h3>
+          <input
+            className="adm-input"
+            maxLength={32}
+            placeholder="اسم الصورة (مثال: الصقر الذهبي)"
+            value={newAvatarLabel}
+            onChange={(e) => setNewAvatarLabel(e.target.value)}
+          />
+          <AdminImageField
+            label="ملف أو رابط صورة الأفتار"
+            value={newAvatarUrl}
+            placeholder="ارفع صورة أو الصق رابط https://"
+            mediaAssets={mediaAssets}
+            busy={busy}
+            clearLabel="إزالة الاختيار"
+            onChange={(url) => setNewAvatarUrl(url)}
+            onRefreshMedia={onRefreshMedia}
+            onNotify={onNotify}
+            onError={onError}
+          />
+          <div className="adm-field">
+            <span className="adm-sub-label">التصنيف</span>
+            <div className="adm-chip-row">
+              {([
+                { value: "male", label: "ذكر" },
+                { value: "female", label: "أنثى" },
+                { value: "symbolic", label: "رمزي" },
+                { value: "funny", label: "كوميدي" },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`adm-chip${newAvatarCategory === opt.value ? " adm-chip-active" : ""}`}
+                  onClick={() => setNewAvatarCategory(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="adm-field">
+            <span className="adm-sub-label">جهة الظهور</span>
+            <div className="adm-chip-row">
+              {([
+                { value: "both", label: "كلاهما" },
+                { value: "member", label: "الأعضاء فقط" },
+                { value: "partner", label: "الشريك المخصص فقط" },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`adm-chip${newAvatarAudience === opt.value ? " adm-chip-active" : ""}`}
+                  onClick={() => setNewAvatarAudience(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary"
+              disabled={busy}
+              onClick={() => {
+                const label = newAvatarLabel.trim();
+                if (!label) {
+                  onError("أدخل اسم صورة الأفتار أولًا.");
+                  return;
+                }
+                if (!newAvatarUrl) {
+                  onError("ارفع صورة أو أدخل رابطًا صالحًا أولًا.");
+                  return;
+                }
+                if (customAvatars.length >= 40) {
+                  onError("وصلت إلى الحد الأقصى (40 صورة أفتار مضافة).");
+                  return;
+                }
+                const id = `adm-av-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+                onChangeContent((cur) => ({
+                  ...cur,
+                  customAvatars: [
+                    ...(cur.customAvatars ?? []),
+                    {
+                      id,
+                      label,
+                      imageUrl: newAvatarUrl,
+                      category: newAvatarCategory,
+                      audience: newAvatarAudience,
+                      enabled: true,
+                    },
+                  ],
+                }));
+                setNewAvatarLabel("");
+                setNewAvatarUrl(null);
+                onNotify("أُضيفت صورة الأفتار — اضغط «حفظ المحتوى والشخصيات» لاعتمادها.");
+              }}
+            >
+              إضافة الأفتار للمكتبة
+            </button>
+          </div>
         </div>
       </section>
 

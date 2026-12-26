@@ -4,25 +4,67 @@ import {
   AI_PERSONAS,
   AVAILABLE_AI_PERSONA_IDS,
   AVAILABLE_AI_PERSONAS,
+  BUILTIN_SELECTABLE_AVATARS,
   DEFAULT_OPPONENT_PERSONAS,
   DEFAULT_PROFILE_AVATARS,
   PROFILE_AVATAR_KEYS,
+  SELECTABLE_AVATAR_KEYS,
+  getSelectableAvatarMeta,
+  inferGenderFromAvatarKey,
   type AiPersona,
+  type AvatarCategory,
   type DefaultProfileAvatar,
   type ProfileAvatarKey,
+  type SelectableAvatarMeta,
 } from "./personas-catalog";
 
 export {
   AI_PERSONAS,
   AVAILABLE_AI_PERSONA_IDS,
   AVAILABLE_AI_PERSONAS,
+  BUILTIN_SELECTABLE_AVATARS,
   DEFAULT_OPPONENT_PERSONAS,
   DEFAULT_PROFILE_AVATARS,
   PROFILE_AVATAR_KEYS,
+  SELECTABLE_AVATAR_KEYS,
+  getSelectableAvatarMeta,
+  inferGenderFromAvatarKey,
   type AiPersona,
+  type AvatarCategory,
   type DefaultProfileAvatar,
   type ProfileAvatarKey,
+  type SelectableAvatarMeta,
 };
+
+export interface RemoteCustomAvatar {
+  id: string;
+  label: string;
+  imageUri: string;
+  category: AvatarCategory;
+  audience: "both" | "member" | "partner";
+  enabled: boolean;
+}
+
+const REMOTE_CUSTOM_AVATAR_ID_RE = /^adm-av-[a-z0-9_-]{3,32}$/;
+let remoteCustomAvatars: RemoteCustomAvatar[] = [];
+let remoteCustomAvatarMap = new Map<string, RemoteCustomAvatar>();
+
+export function setRemoteCustomAvatars(entries: RemoteCustomAvatar[]): void {
+  remoteCustomAvatars = entries.map((item) => ({ ...item }));
+  remoteCustomAvatarMap = new Map(remoteCustomAvatars.map((item) => [item.id, item]));
+}
+
+export function getRemoteCustomAvatars(audience?: "member" | "partner"): RemoteCustomAvatar[] {
+  return remoteCustomAvatars.filter((entry) => {
+    if (!entry.enabled) return false;
+    if (!audience) return true;
+    return entry.audience === "both" || entry.audience === audience;
+  });
+}
+
+export function getRemoteCustomAvatarById(id: string): RemoteCustomAvatar | undefined {
+  return remoteCustomAvatarMap.get(id);
+}
 
 export function getPersonaAvatarSource(avatarUri: string): any {
   if (typeof process !== "undefined" && process.env?.NODE_ENV === "test") {
@@ -30,26 +72,109 @@ export function getPersonaAvatarSource(avatarUri: string): any {
   }
   try {
     switch (avatarUri) {
-    case "layaan.jpg":
-      return require("../../assets/images/avatars/layaan.jpg");
-    case "hassan.jpg":
-      return require("../../assets/images/avatars/hassan.jpg");
-    case "jihad.jpg":
-      return require("../../assets/images/avatars/jihad.jpg");
-    case "rania.jpg":
-      return require("../../assets/images/avatars/rania.jpg");
-    case "abdulsalam.jpg":
-      return require("../../assets/images/avatars/abdulsalam.jpg");
-    case "walid.jpg":
-      return require("../../assets/images/avatars/walid.jpg");
-    case "humam.jpg":
-      return require("../../assets/images/avatars/humam.jpg");
-    case "default-man.jpg":
-      return require("../../assets/images/avatars/default-man.jpg");
-    case "default-woman.jpg":
-      return require("../../assets/images/avatars/default-woman.jpg");
-    default:
-      return null;
+      case "layaan.jpg":
+        return require("../../assets/images/avatars/layaan.jpg");
+      case "hassan.jpg":
+        return require("../../assets/images/avatars/hassan.jpg");
+      case "jihad.jpg":
+        return require("../../assets/images/avatars/jihad.jpg");
+      case "rania.jpg":
+        return require("../../assets/images/avatars/rania.jpg");
+      case "abdulsalam.jpg":
+        return require("../../assets/images/avatars/abdulsalam.jpg");
+      case "walid.jpg":
+        return require("../../assets/images/avatars/walid.jpg");
+      case "humam.jpg":
+        return require("../../assets/images/avatars/humam.jpg");
+      case "default-man.jpg":
+        return require("../../assets/images/avatars/default-man.jpg");
+      case "default-woman.jpg":
+        return require("../../assets/images/avatars/default-woman.jpg");
+      // Emerald Majlis set (16)
+      case "avatar-male-classic.jpg":
+        return require("../../assets/images/avatars/avatar-male-classic.jpg");
+      case "avatar-male-modern.jpg":
+        return require("../../assets/images/avatars/avatar-male-modern.jpg");
+      case "avatar-male-royal.jpg":
+        return require("../../assets/images/avatars/avatar-male-royal.jpg");
+      case "avatar-male-art.jpg":
+        return require("../../assets/images/avatars/avatar-male-art.jpg");
+      case "avatar-female-classic.jpg":
+        return require("../../assets/images/avatars/avatar-female-classic.jpg");
+      case "avatar-female-modern.jpg":
+        return require("../../assets/images/avatars/avatar-female-modern.jpg");
+      case "avatar-female-royal.jpg":
+        return require("../../assets/images/avatars/avatar-female-royal.jpg");
+      case "avatar-female-art.jpg":
+        return require("../../assets/images/avatars/avatar-female-art.jpg");
+      case "avatar-sym-falcon.jpg":
+        return require("../../assets/images/avatars/avatar-sym-falcon.jpg");
+      case "avatar-sym-lion.jpg":
+        return require("../../assets/images/avatars/avatar-sym-lion.jpg");
+      case "avatar-sym-dallah.jpg":
+        return require("../../assets/images/avatars/avatar-sym-dallah.jpg");
+      case "avatar-sym-crown-spade.jpg":
+        return require("../../assets/images/avatars/avatar-sym-crown-spade.jpg");
+      case "avatar-sym-wolf.jpg":
+        return require("../../assets/images/avatars/avatar-sym-wolf.jpg");
+      case "avatar-sym-owl.jpg":
+        return require("../../assets/images/avatars/avatar-sym-owl.jpg");
+      case "avatar-sym-knight.jpg":
+        return require("../../assets/images/avatars/avatar-sym-knight.jpg");
+      case "avatar-sym-lantern.jpg":
+        return require("../../assets/images/avatars/avatar-sym-lantern.jpg");
+      // Vivid multi-color set (16)
+      case "avatar-vivid-male-cafe.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-male-cafe.jpg");
+      case "avatar-vivid-male-sapphire.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-male-sapphire.jpg");
+      case "avatar-vivid-male-burgundy.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-male-burgundy.jpg");
+      case "avatar-vivid-male-elder.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-male-elder.jpg");
+      case "avatar-vivid-female-ruby.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-female-ruby.jpg");
+      case "avatar-vivid-female-teal.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-female-teal.jpg");
+      case "avatar-vivid-female-amethyst.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-female-amethyst.jpg");
+      case "avatar-vivid-female-rose.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-female-rose.jpg");
+      case "avatar-vivid-sym-falcon.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-sym-falcon.jpg");
+      case "avatar-vivid-sym-lion.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-sym-lion.jpg");
+      case "avatar-vivid-sym-dallah.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-sym-dallah.jpg");
+      case "avatar-vivid-sym-spade.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-sym-spade.jpg");
+      case "avatar-vivid-sym-wolf.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-sym-wolf.jpg");
+      case "avatar-vivid-sym-owl.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-sym-owl.jpg");
+      case "avatar-vivid-sym-knight.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-sym-knight.jpg");
+      case "avatar-vivid-sym-lantern.jpg":
+        return require("../../assets/images/avatars/avatar-vivid-sym-lantern.jpg");
+      // Comedic set (8)
+      case "avatar-funny-cat-cards.jpg":
+        return require("../../assets/images/avatars/avatar-funny-cat-cards.jpg");
+      case "avatar-funny-camel-cool.jpg":
+        return require("../../assets/images/avatars/avatar-funny-camel-cool.jpg");
+      case "avatar-funny-uncle-shock.jpg":
+        return require("../../assets/images/avatars/avatar-funny-uncle-shock.jpg");
+      case "avatar-funny-grandma-boss.jpg":
+        return require("../../assets/images/avatars/avatar-funny-grandma-boss.jpg");
+      case "avatar-funny-panda-bluff.jpg":
+        return require("../../assets/images/avatars/avatar-funny-panda-bluff.jpg");
+      case "avatar-funny-rooster-king.jpg":
+        return require("../../assets/images/avatars/avatar-funny-rooster-king.jpg");
+      case "avatar-funny-monkey-joker.jpg":
+        return require("../../assets/images/avatars/avatar-funny-monkey-joker.jpg");
+      case "avatar-funny-penguin-tea.jpg":
+        return require("../../assets/images/avatars/avatar-funny-penguin-tea.jpg");
+      default:
+        return null;
     }
   } catch {
     // بيئة Node (السيرفر/الاختبارات خارج الاختبار) لا تحمّل الصور —
@@ -58,8 +183,12 @@ export function getPersonaAvatarSource(avatarUri: string): any {
   }
 }
 
-export function isValidAvatarKey(value: unknown): value is ProfileAvatarKey {
-  return typeof value === "string" && (PROFILE_AVATAR_KEYS as readonly string[]).includes(value);
+export function isValidAvatarKey(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0) return false;
+  if ((PROFILE_AVATAR_KEYS as readonly string[]).includes(value)) return true;
+  if ((DEFAULT_PROFILE_AVATARS as readonly string[]).includes(value)) return true;
+  if (SELECTABLE_AVATAR_KEYS.includes(value)) return true;
+  return REMOTE_CUSTOM_AVATAR_ID_RE.test(value);
 }
 
 export function isDefaultAvatarKey(value: unknown): value is DefaultProfileAvatar {
@@ -69,7 +198,20 @@ export function isDefaultAvatarKey(value: unknown): value is DefaultProfileAvata
 export function avatarUriForKey(key: string): string {
   if (key === "male") return "default-man.jpg";
   if (key === "female") return "default-woman.jpg";
-  return isValidAvatarKey(key) ? `${key}.jpg` : "default-man.jpg";
+  const meta = getSelectableAvatarMeta(key);
+  if (meta) return meta.filename;
+  if ((PROFILE_AVATAR_KEYS as readonly string[]).includes(key)) return `${key}.jpg`;
+  return "default-man.jpg";
+}
+
+export function resolveCustomPartnerGender(
+  partner: Pick<CustomPartnerData, "gender" | "avatarKey">,
+): "male" | "female" {
+  if (partner.gender === "male" || partner.gender === "female") {
+    return partner.gender;
+  }
+  const inferred = inferGenderFromAvatarKey(partner.avatarKey, remoteCustomAvatarMap);
+  return inferred === "female" ? "female" : "male";
 }
 
 /** صورة مخصصة مرفوعة من الجهاز (مسار محلي دائم) أم مفتاح جاهز؟ */
@@ -78,9 +220,13 @@ export function isValidCustomAvatarUri(value: unknown): value is string {
   return /^(file:\/\/|content:\/\/|https?:\/\/|blob:|data:image\/)/.test(value);
 }
 
-/** مصدر العرض الموحد: المخصصة أولًا ثم الجاهزة. */
+/** مصدر العرض الموحد: المخصصة المحلية أولًا، ثم أفتار الإدارة المعتمد، ثم الجاهزة. */
 export function resolveAvatarSource(input: { avatarKey?: string; avatarUri?: string }): any {
   if (input.avatarUri && isValidCustomAvatarUri(input.avatarUri)) return { uri: input.avatarUri };
+  if (input.avatarKey) {
+    const remote = remoteCustomAvatarMap.get(input.avatarKey);
+    if (remote && remote.imageUri) return { uri: remote.imageUri };
+  }
   return getPersonaAvatarSource(avatarUriForKey(input.avatarKey ?? "male"));
 }
 
@@ -290,18 +436,20 @@ export function loadCustomPersonasIntoRegistry(partners: CustomPartnerData[]): v
 function buildCustomPersona(personaId: string, partner: CustomPartnerData): AiPersona {
   const anchor = partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId] : null;
   const customUri = partner.avatarUri && isValidCustomAvatarUri(partner.avatarUri) ? partner.avatarUri : null;
-  const avatarUri = customUri ?? avatarUriForKey(partner.avatarKey);
-  const gender: "male" | "female" =
-    partner.avatarKey === "female" || partner.avatarKey === "layaan" || partner.avatarKey === "rania"
-      ? "female"
-      : "male";
+  const remoteAvatar = !customUri && partner.avatarKey ? remoteCustomAvatarMap.get(partner.avatarKey) : undefined;
+  const avatarUri = customUri ?? remoteAvatar?.imageUri ?? avatarUriForKey(partner.avatarKey);
+  const gender = resolveCustomPartnerGender(partner);
   return {
     id: personaId as AiPersonaId,
     name: partner.name,
     title: anchor?.title ?? "شريك مخصص",
     description: anchor?.description ?? "شريك من اختيارك يلعب بأسلوبه المحفوظ.",
     avatarUri,
-    avatarSource: customUri ? { uri: customUri } : getPersonaAvatarSource(avatarUri),
+    avatarSource: customUri
+      ? { uri: customUri }
+      : remoteAvatar?.imageUri
+        ? { uri: remoteAvatar.imageUri }
+        : getPersonaAvatarSource(avatarUri),
     gender,
     tendency: anchor?.tendency ?? "دعم",
     ...partner.genome,

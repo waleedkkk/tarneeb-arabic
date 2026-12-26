@@ -283,6 +283,8 @@ export interface CustomPartnerData {
   name: string;
   avatarKey: string;
   avatarUri?: string;
+  /** جنس الشريك الصريح (يضبط صيغة حديثه في الدردشة والمزايدة). */
+  gender?: "male" | "female";
   /** قالب الأسلوب الأصلي (للوصف والميول) — اختياري للتوافق الرجعي. */
   templateId?: AiPersonaId;
   genome: PersonaGenome;
@@ -325,7 +327,7 @@ function sanitizeProfile(value: unknown): PlayerProfileData | null {
   const titleKey = typeof profile.titleKey === "string" && profile.titleKey.length > 0 && profile.titleKey.length <= 24 ? profile.titleKey : undefined;
   return {
     name: profile.name.trim(),
-    avatarKey: isValidAvatarKey(profile.avatarKey) || profile.avatarKey === "male" || profile.avatarKey === "female" ? String(profile.avatarKey) : "male",
+    avatarKey: isValidAvatarKey(profile.avatarKey) ? String(profile.avatarKey) : "male",
     avatarUri: sanitizeAvatarUri(profile.avatarUri),
     ...(titleKey ? { titleKey } : {}),
     updatedAt: profile.updatedAt,
@@ -352,11 +354,13 @@ function sanitizePartner(value: unknown): CustomPartnerData | null {
   const lastNote = typeof partner.lastNote === "string" && partner.lastNote.trim().length > 0
     ? partner.lastNote.trim().slice(0, 120)
     : undefined;
+  const gender = partner.gender === "female" || partner.gender === "male" ? partner.gender : undefined;
   return {
     id: partner.id,
     name: partner.name.trim(),
-    avatarKey: isValidAvatarKey(partner.avatarKey) || partner.avatarKey === "male" || partner.avatarKey === "female" ? String(partner.avatarKey) : "male",
+    avatarKey: isValidAvatarKey(partner.avatarKey) ? String(partner.avatarKey) : "male",
     avatarUri: sanitizeAvatarUri(partner.avatarUri),
+    ...(gender ? { gender } : {}),
     templateId: typeof partner.templateId === "string" && (AVAILABLE_AI_PERSONA_IDS as readonly string[]).includes(partner.templateId)
       ? (partner.templateId as AiPersonaId)
       : undefined,

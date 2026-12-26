@@ -84,13 +84,16 @@ describe("صور البروفايل والشريك: افتراضية ومخصص�
     expect(sent).toMatchObject({ id: "p1", name: "شريكي", avatarKey: "male" });
   });
 
-  it("الواجهة: منتقي رجل/امرأة وزر رفع بدل وجوه الخصوم", () => {
+  it("الواجهة: منتقي أفتار متنوع مع زر رفع بدل وجوه الخصوم", () => {
     const profile = source("components/account/profile-editor-sheet.tsx");
+    const picker = source("components/account/avatar-picker-grid.tsx");
     const management = source("components/account/account-management-section.tsx");
-    expect(profile).toContain("صورة رجل");
-    expect(profile).toContain("صورة امرأة");
+    expect(profile).toContain("<AvatarPickerGrid");
+    expect(profile).toContain('audience="member"');
     expect(profile).toContain("اختيار صورة مخصصة");
     expect(profile).toContain("pickCustomAvatar");
+    expect(picker).toContain("BUILTIN_SELECTABLE_AVATARS");
+    expect(picker).toContain("getRemoteCustomAvatars");
     expect(management).toContain("resolveAvatarSource(partner)");
     const upload = source("lib/tarneeb/avatar-upload.ts");
     expect(upload).toContain("requestMediaLibraryPermissionsAsync");

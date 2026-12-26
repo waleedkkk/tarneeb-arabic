@@ -179,6 +179,12 @@ export interface PartnersMerge {
   toUpload: CustomPartnerData[];
 }
 
+function serializePartnerGenome(partner: Pick<CustomPartnerData, "genome" | "gender">): string {
+  return JSON.stringify(
+    partner.gender ? { ...partner.genome, gender: partner.gender } : partner.genome,
+  );
+}
+
 /** اتحاد حسب المعرف مع فوز الأحدث لكل شريك. */
 export function mergePartners(
   local: CustomPartnerData[],
@@ -192,11 +198,18 @@ export function mergePartners(
     seenRemote.add(entry.id);
     const current = byId.get(entry.id);
     let genome: CustomPartnerData["genome"];
+    let remoteGender: "male" | "female" | undefined;
     try {
-      genome = JSON.parse(entry.genome) as CustomPartnerData["genome"];
+      const raw = JSON.parse(entry.genome) as CustomPartnerData["genome"] & { gender?: unknown };
+      if (raw.gender === "male" || raw.gender === "female") {
+        remoteGender = raw.gender;
+      }
+      const { gender: _ignoredGender, ...pureGenome } = raw;
+      genome = pureGenome;
     } catch {
       continue;
     }
+    const resolvedGender = remoteGender ?? current?.gender;
     const normalized: CustomPartnerData = {
       id: entry.id,
       name: entry.name,
@@ -204,6 +217,7 @@ export function mergePartners(
       genome,
       generation: entry.generation,
       stagnantGenerations: entry.stagnantGenerations,
+      ...(resolvedGender ? { gender: resolvedGender } : {}),
       ...(current?.templateId ? { templateId: current.templateId } : {}),
       ...(current?.avatarUri ? { avatarUri: current.avatarUri } : {}),
       ...(current?.lastTrainedAt !== undefined ? { lastTrainedAt: current.lastTrainedAt } : {}),
@@ -266,7 +280,7 @@ export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean
         id: partner.id,
         name: partner.name,
         avatarKey: guarded.avatarKey,
-        genome: JSON.stringify(partner.genome),
+        genome: serializePartnerGenome(partner),
         generation: partner.generation,
         stagnantGenerations: partner.stagnantGenerations,
       }).catch(() => undefined);
@@ -340,7 +354,7 @@ export async function pushPartnerToCloud(
       id: partner.id,
       name: partner.name,
       avatarKey: guarded.avatarKey,
-      genome: JSON.stringify(partner.genome),
+      genome: serializePartnerGenome(partner),
       generation: partner.generation,
       stagnantGenerations: partner.stagnantGenerations,
     });
