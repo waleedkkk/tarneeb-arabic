@@ -5,6 +5,7 @@ import { EMOTE_PACKS } from "../../../lib/tarneeb/chat/emote-packs";
 import { AI_PERSONAS } from "../../../lib/tarneeb/personas-catalog";
 import { PUZZLE_BANK } from "../../../lib/tarneeb/puzzles/bank";
 import { CORE_PERSONA_IDS, type GameAdminConfig } from "../../../shared/game-admin-config";
+import { AdminImageField } from "../components/AdminImageField";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import type { AdminMediaAssetItem } from "../lib/trpc";
 
@@ -19,6 +20,9 @@ export interface ContentPersonasTabProps {
   onChangeContent: (
     updater: (current: GameAdminConfig["content"]) => GameAdminConfig["content"],
   ) => void;
+  onRefreshMedia: () => Promise<void>;
+  onNotify: (message: string) => void;
+  onError: (message: string) => void;
   onSave: () => void;
 }
 
@@ -39,6 +43,9 @@ export function ContentPersonasTab({
   mediaAssets,
   busy,
   onChangeContent,
+  onRefreshMedia,
+  onNotify,
+  onError,
   onSave,
 }: ContentPersonasTabProps) {
   const [expandedStageId, setExpandedStageId] = useState<string | null>(null);
@@ -46,7 +53,6 @@ export function ContentPersonasTab({
   const [expandedPackId, setExpandedPackId] = useState<string | null>(null);
   const [showAllPuzzles, setShowAllPuzzles] = useState(false);
 
-  const imageAssets = mediaAssets.filter((a) => a.category === "image");
   const campaign = content.campaign;
   const puzzles = content.puzzles;
   const personas = content.personas;
@@ -428,33 +434,18 @@ export function ContentPersonasTab({
                       value={ov?.description ?? ""}
                       onChange={(e) => updatePersona(id, { description: e.target.value })}
                     />
-                    <label className="adm-field">
-                      <span className="adm-hint">رابط صورة رمزية مخصّصة</span>
-                      <input
-                        className="adm-input adm-ltr"
-                        placeholder="https://... or /api/media/..."
-                        value={ov?.customAvatarUrl ?? ""}
-                        onChange={(e) =>
-                          updatePersona(id, {
-                            customAvatarUrl: e.target.value.trim().length > 0 ? e.target.value.trim() : null,
-                          })
-                        }
-                      />
-                    </label>
-                    {imageAssets.length > 0 ? (
-                      <div className="adm-chip-row">
-                        {imageAssets.slice(0, 6).map((asset) => (
-                          <button
-                            key={asset.id}
-                            type="button"
-                            className={`adm-chip${ov?.customAvatarUrl === asset.url ? " adm-chip-active" : ""}`}
-                            onClick={() => updatePersona(id, { customAvatarUrl: asset.url })}
-                          >
-                            {asset.originalName.slice(0, 14)}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
+                    <AdminImageField
+                      label="صورة رمزية مخصّصة (اختياري)"
+                      value={ov?.customAvatarUrl ?? null}
+                      placeholder="https://... أو /api/media/..."
+                      mediaAssets={mediaAssets}
+                      busy={busy}
+                      clearLabel="استعادة الصورة الأصلية"
+                      onChange={(url) => updatePersona(id, { customAvatarUrl: url })}
+                      onRefreshMedia={onRefreshMedia}
+                      onNotify={onNotify}
+                      onError={onError}
+                    />
                     {ov ? (
                       <div>
                         <button

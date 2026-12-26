@@ -179,7 +179,7 @@ export const ADMIN_TAB_SCOPES: Record<AdminTabId, readonly AdminDataScope[]> = {
   users: ["users"],
   analytics: ["analytics"],
   config: ["config", "seasons", "music"],
-  ui: ["config"],
+  ui: ["config", "media"],
   audio: ["config", "music", "media"],
   progression: ["config", "media"],
   content: ["config", "media"],

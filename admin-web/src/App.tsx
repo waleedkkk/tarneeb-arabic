@@ -81,7 +81,8 @@ export function App() {
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeItem, setNoticeItem] = useState<{ id: number; text: string } | null>(null);
+  const noticeSeqRef = useRef(0);
 
   const [currentAdmin, setCurrentAdmin] = useState<CurrentAdmin | null>(null);
   const [deniedUser, setDeniedUser] = useState<{ name: string | null; username: string | null } | null>(null);
@@ -123,16 +124,33 @@ export function App() {
 
   const isSuperAdmin = isSuperAdminRole(currentAdmin?.role);
 
+  const setNotice = useCallback((message: string | null) => {
+    if (!message) {
+      setNoticeItem(null);
+      return;
+    }
+    noticeSeqRef.current += 1;
+    setNoticeItem({ id: noticeSeqRef.current, text: message });
+  }, []);
+
+  useEffect(() => {
+    if (!noticeItem) return;
+    const timer = window.setTimeout(() => {
+      setNoticeItem((current) => (current?.id === noticeItem.id ? null : current));
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [noticeItem]);
+
   const pushNotice = useCallback((message: string) => {
     customNoticeRef.current = true;
     setError(null);
     setNotice(message);
-  }, []);
+  }, [setNotice]);
 
   const pushError = useCallback((message: string) => {
     setNotice(null);
     setError(message);
-  }, []);
+  }, [setNotice]);
 
   const applySavedConfig = useCallback((savedConfig: GameConfigWithMeta) => {
     const { version: savedVersion, updatedAt: savedUpdatedAt, ...savedConfigFields } = savedConfig;
@@ -653,38 +671,40 @@ export function App() {
 
       <MobileTabStrip tabs={visibleTabs} activeTab={activeTab} onSelectTab={handleSelectTab} />
 
+      <div className="adm-toast-viewport" aria-live="polite">
+        {error ? (
+          <div className="adm-toast adm-toast-error" role="alert">
+            <span>{error}</span>
+            <button
+              type="button"
+              className="adm-icon-btn"
+              aria-label="إخفاء رسالة الخطأ"
+              onClick={() => setError(null)}
+            >
+              <AdminIcon name="close" size={14} />
+            </button>
+          </div>
+        ) : null}
+
+        {noticeItem ? (
+          <div key={noticeItem.id} className="adm-toast adm-toast-notice" role="status">
+            <span>{noticeItem.text}</span>
+            <button
+              type="button"
+              className="adm-icon-btn"
+              aria-label="إخفاء التنبيه"
+              onClick={() => setNotice(null)}
+            >
+              <AdminIcon name="close" size={14} />
+            </button>
+          </div>
+        ) : null}
+      </div>
+
       <div className="adm-body">
         <DesktopSidebar groups={visibleGroups} activeTab={activeTab} onSelectTab={handleSelectTab} />
 
         <main className={`adm-main${isSuperAdmin && isConfigDirty ? " adm-has-savebar" : ""}`}>
-          {error ? (
-            <div className="adm-banner adm-banner-error" role="alert">
-              <span>{error}</span>
-              <button
-                type="button"
-                className="adm-icon-btn"
-                aria-label="إخفاء رسالة الخطأ"
-                onClick={() => setError(null)}
-              >
-                <AdminIcon name="close" size={14} />
-              </button>
-            </div>
-          ) : null}
-
-          {notice ? (
-            <div className="adm-banner adm-banner-notice" role="status">
-              <span>{notice}</span>
-              <button
-                type="button"
-                className="adm-icon-btn"
-                aria-label="إخفاء التنبيه"
-                onClick={() => setNotice(null)}
-              >
-                <AdminIcon name="close" size={14} />
-              </button>
-            </div>
-          ) : null}
-
           {tabLoading ? (
             <div className="adm-banner adm-banner-loading" role="status">
               <div className="adm-spinner" />
@@ -793,6 +813,7 @@ export function App() {
               <Suspense fallback={<TabSuspenseFallback />}>
                 <UiBrandingTab
                   ui={config.ui}
+                  mediaAssets={mediaAssets}
                   bootTipsDraft={bootTipsDraft}
                   bootOverlayMsDraft={bootOverlayMsDraft}
                   busy={busy || tabLoading}
@@ -804,6 +825,12 @@ export function App() {
                   onResetUiDefaults={(defaultUi) =>
                     setConfig((current) => (current ? { ...current, ui: defaultUi } : current))
                   }
+                  onRefreshMedia={async () => {
+                    loadedScopesRef.current.delete("audit");
+                    await loadScopes(["media"], { force: true });
+                  }}
+                  onNotify={pushNotice}
+                  onError={pushError}
                   onSave={() => void saveConfig()}
                 />
               </Suspense>
@@ -817,6 +844,7 @@ export function App() {
               <Suspense fallback={<TabSuspenseFallback />}>
                 <AudioMediaTab
                   audio={config.audio}
+                  defaults={config.defaults}
                   musicTracks={musicTracks}
                   mediaAssets={mediaAssets}
                   mediaTotalBytes={mediaTotalBytes}
@@ -891,6 +919,12 @@ export function App() {
                       current ? { ...current, progression: updater(current.progression) } : current,
                     )
                   }
+                  onRefreshMedia={async () => {
+                    loadedScopesRef.current.delete("audit");
+                    await loadScopes(["media"], { force: true });
+                  }}
+                  onNotify={pushNotice}
+                  onError={pushError}
                   onSave={() => void saveConfig()}
                 />
               </Suspense>
@@ -911,6 +945,12 @@ export function App() {
                       current ? { ...current, content: updater(current.content) } : current,
                     )
                   }
+                  onRefreshMedia={async () => {
+                    loadedScopesRef.current.delete("audit");
+                    await loadScopes(["media"], { force: true });
+                  }}
+                  onNotify={pushNotice}
+                  onError={pushError}
                   onSave={() => void saveConfig()}
                 />
               </Suspense>

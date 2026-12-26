@@ -115,11 +115,17 @@ function safeAdminPath(pathname) {
 }
 
 function cacheControl(pathname) {
-  return pathname.startsWith("/_expo/static/") ||
+  if (
+    pathname.startsWith("/_expo/static/") ||
     pathname.startsWith("/assets/") ||
     pathname.startsWith("/admin/assets/")
-    ? "public, max-age=31536000, immutable"
-    : "no-cache";
+  ) {
+    return "public, max-age=31536000, immutable";
+  }
+  if (pathname.startsWith("/admin/sounds/")) {
+    return "public, max-age=86400";
+  }
+  return "no-cache";
 }
 
 function isApiPath(pathname) {

@@ -12,6 +12,7 @@ import {
   type GameAdminConfig,
   type RewardUnlockOverrides,
 } from "../../../shared/game-admin-config";
+import { AdminImageField } from "../components/AdminImageField";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import type { AdminMediaAssetItem } from "../lib/trpc";
 
@@ -24,6 +25,9 @@ export interface ProgressionTabProps {
   onChangeProgression: (
     updater: (current: GameAdminConfig["progression"]) => GameAdminConfig["progression"],
   ) => void;
+  onRefreshMedia: () => Promise<void>;
+  onNotify: (message: string) => void;
+  onError: (message: string) => void;
   onSave: () => void;
 }
 
@@ -44,6 +48,9 @@ export function ProgressionTab({
   mediaAssets,
   busy,
   onChangeProgression,
+  onRefreshMedia,
+  onNotify,
+  onError,
   onSave,
 }: ProgressionTabProps) {
   const [expandedThemeId, setExpandedThemeId] = useState<string | null>(null);
@@ -56,7 +63,6 @@ export function ProgressionTab({
   const themeOverrides = progression.cosmeticCustomization.themePackOverrides;
   const backOverrides = progression.cosmeticCustomization.cardBackArtOverrides;
   const challengesCfg = progression.challenges;
-  const imageAssets = mediaAssets.filter((a) => a.category === "image");
 
   const updateXp = (patch: Partial<GameAdminConfig["progression"]["xpEconomy"]>) => {
     onChangeProgression((cur) => ({
@@ -453,30 +459,18 @@ export function ProgressionTab({
                       value={ov?.label ?? ""}
                       onChange={(e) => updateBackOverride(id, { label: e.target.value })}
                     />
-                    <input
-                      className="adm-input adm-ltr"
-                      placeholder="https://... or /api/media/..."
-                      value={ov?.customImageUrl ?? ""}
-                      onChange={(e) =>
-                        updateBackOverride(id, {
-                          customImageUrl: e.target.value.trim().length > 0 ? e.target.value.trim() : null,
-                        })
-                      }
+                    <AdminImageField
+                      label="صورة ظهر الورقة المخصّصة (اختياري)"
+                      value={ov?.customImageUrl ?? null}
+                      placeholder="https://... أو /api/media/..."
+                      mediaAssets={mediaAssets}
+                      busy={busy}
+                      clearLabel="استعادة التصميم الأصلي"
+                      onChange={(url) => updateBackOverride(id, { customImageUrl: url })}
+                      onRefreshMedia={onRefreshMedia}
+                      onNotify={onNotify}
+                      onError={onError}
                     />
-                    {imageAssets.length > 0 ? (
-                      <div className="adm-chip-row">
-                        {imageAssets.slice(0, 6).map((asset) => (
-                          <button
-                            key={asset.id}
-                            type="button"
-                            className={`adm-chip${ov?.customImageUrl === asset.url ? " adm-chip-active" : ""}`}
-                            onClick={() => updateBackOverride(id, { customImageUrl: asset.url })}
-                          >
-                            {asset.originalName.slice(0, 14)}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
                     {ov ? (
                       <div>
                         <button

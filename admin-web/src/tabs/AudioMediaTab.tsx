@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   SFX_CUE_IDS,
@@ -10,6 +10,17 @@ import {
 } from "../../../shared/game-admin-config";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import {
+  PREVIEW_SFX_PROFILE_VOLUMES,
+  PREVIEW_STAGES,
+  computePreviewMusicState,
+  computePreviewSfxState,
+  createBrowserAudioHandle,
+  formatVolumePercent,
+  resolveMusicTrackPreviewUrl,
+  type BrowserAudioHandle,
+  type PreviewStage,
+} from "../lib/audio-preview";
+import {
   formatBytesArabic,
   pickLocalMediaFile,
   resolveMediaPreviewUrl,
@@ -20,6 +31,7 @@ import type { AdminMediaAssetItem } from "../lib/trpc";
 
 export interface AudioMediaTabProps {
   audio: GameAdminConfig["audio"];
+  defaults: GameAdminConfig["defaults"];
   musicTracks: PublicMusicTrack[];
   mediaAssets: AdminMediaAssetItem[];
   mediaTotalBytes: number;
@@ -64,6 +76,15 @@ const DUCK_INTENSITIES: { value: GameAdminConfig["audio"]["musicAutoDuckIntensit
   { value: "strong", label: "قوي" },
 ];
 
+const SOUND_PROFILES: GameAdminConfig["defaults"]["soundProfile"][] = ["هادئة", "متوازنة", "بارزة"];
+
+const QUICK_TEST_SFX_CUES: { cueId: SfxCueId; label: string }[] = [
+  { cueId: "cardPlay", label: "رمي ورقة" },
+  { cueId: "trumpCut", label: "قطع بالطرنيب" },
+  { cueId: "contractSuccess", label: "نجاح العقد" },
+  { cueId: "matchVictory", label: "فوز المباراة" },
+];
+
 const STAGE_TAGS: { value: PublicMusicTrack["stageTag"]; label: string }[] = [
   { value: "any", label: "كل المراحل" },
   { value: "home", label: "الشاشة الأولى" },
@@ -87,6 +108,7 @@ const SOURCE_LABELS: Record<PublicMusicTrack["sourceType"], string> = {
 
 export function AudioMediaTab({
   audio,
+  defaults,
   musicTracks,
   mediaAssets,
   mediaTotalBytes,
@@ -103,8 +125,25 @@ export function AudioMediaTab({
   onError,
 }: AudioMediaTabProps) {
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
-  const [previewKey, setPreviewKey] = useState<string | null>(null);
-  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [musicPlayingMode, setMusicPlayingMode] = useState<null | "studio" | string>(null);
+  const [activeSfxKey, setActiveSfxKey] = useState<string | null>(null);
+  const [isDuckingForSfx, setIsDuckingForSfx] = useState(false);
+
+  const [previewStage, setPreviewStage] = useState<PreviewStage>("home");
+  const [simPlayerVolume, setSimPlayerVolume] = useState<number>(defaults.musicVolume);
+  const [simSoundProfile, setSimSoundProfile] = useState<GameAdminConfig["defaults"]["soundProfile"]>(
+    defaults.soundProfile,
+  );
+  const [simAutoDuck, setSimAutoDuck] = useState<boolean>(defaults.musicAutoDuck);
+  const [bypassMute, setBypassMute] = useState(false);
+
+  const musicHandleRef = useRef<BrowserAudioHandle | null>(null);
+  const sfxHandleRef = useRef<BrowserAudioHandle | null>(null);
+  const musicPlayTokenRef = useRef(0);
+  const sfxPlayTokenRef = useRef(0);
+  const duckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   const [newSourceType, setNewSourceType] = useState<"uploaded" | "url">("uploaded");
   const [newTitle, setNewTitle] = useState("");
@@ -126,61 +165,318 @@ export function AudioMediaTab({
   const [mediaFilter, setMediaFilter] = useState<"all" | AdminMediaCategory>("all");
 
   useEffect(() => {
-    return () => {
-      if (previewAudioRef.current) {
-        try {
-          previewAudioRef.current.pause();
-        } catch {
-          // ignore
-        }
-        previewAudioRef.current = null;
-      }
-    };
+    setSimPlayerVolume(defaults.musicVolume);
+  }, [defaults.musicVolume]);
+
+  useEffect(() => {
+    setSimSoundProfile(defaults.soundProfile);
+  }, [defaults.soundProfile]);
+
+  useEffect(() => {
+    setSimAutoDuck(defaults.musicAutoDuck);
+  }, [defaults.musicAutoDuck]);
+
+  const stopMusicHandle = useCallback(() => {
+    musicPlayTokenRef.current += 1;
+    if (musicHandleRef.current) {
+      musicHandleRef.current.stop();
+      musicHandleRef.current = null;
+    }
   }, []);
 
-  const stopPreview = () => {
-    if (previewAudioRef.current) {
-      try {
-        previewAudioRef.current.pause();
-      } catch {
-        // ignore
-      }
-      previewAudioRef.current = null;
+  const stopSfxHandle = useCallback(() => {
+    sfxPlayTokenRef.current += 1;
+    if (sfxHandleRef.current) {
+      sfxHandleRef.current.stop();
+      sfxHandleRef.current = null;
     }
-    setPreviewKey(null);
-  };
+    setActiveSfxKey(null);
+  }, []);
 
-  const togglePreview = (key: string, rawUrl: string | null | undefined) => {
-    if (previewKey === key) {
-      stopPreview();
+  const clearDuckTimer = useCallback(() => {
+    if (duckTimerRef.current) {
+      clearTimeout(duckTimerRef.current);
+      duckTimerRef.current = null;
+    }
+  }, []);
+
+  const stopAllPreviews = useCallback(() => {
+    clearDuckTimer();
+    setIsDuckingForSfx(false);
+    stopMusicHandle();
+    stopSfxHandle();
+    setMusicPlayingMode(null);
+  }, [clearDuckTimer, stopMusicHandle, stopSfxHandle]);
+
+  useEffect(() => {
+    return () => {
+      clearDuckTimer();
+      stopMusicHandle();
+      stopSfxHandle();
+    };
+  }, [clearDuckTimer, stopMusicHandle, stopSfxHandle]);
+
+  const forcedTrackId =
+    musicPlayingMode && musicPlayingMode !== "studio" ? musicPlayingMode : null;
+
+  const liveMusicState = useMemo(
+    () =>
+      computePreviewMusicState({
+        audio,
+        defaults,
+        tracks: musicTracks,
+        stage: previewStage,
+        playerVolumePercent: simPlayerVolume,
+        playerAutoDuck: simAutoDuck,
+        isDuckingForSfx,
+        forcedTrackId,
+        bypassMute,
+      }),
+    [audio, bypassMute, defaults, forcedTrackId, isDuckingForSfx, musicTracks, previewStage, simAutoDuck, simPlayerVolume],
+  );
+
+  const liveAmbienceState = useMemo(
+    () =>
+      computePreviewSfxState({
+        cueId: "majlisAmbience",
+        audio,
+        defaults,
+        profileOverride: simSoundProfile,
+        bypassMute,
+      }),
+    [audio, bypassMute, defaults, simSoundProfile],
+  );
+
+  const triggerMusicDuck = useCallback(
+    (durationMs = 1400) => {
+      if (musicPlayingMode === null || !simAutoDuck) return;
+      clearDuckTimer();
+      setIsDuckingForSfx(true);
+      duckTimerRef.current = setTimeout(() => {
+        duckTimerRef.current = null;
+        setIsDuckingForSfx(false);
+      }, durationMs);
+    },
+    [clearDuckTimer, musicPlayingMode, simAutoDuck],
+  );
+
+  // Sync live music channel whenever settings, stage, routing, cap, mute, or ducking change.
+  useEffect(() => {
+    if (musicPlayingMode === null) {
+      stopMusicHandle();
       return;
     }
-    const resolved = resolveMediaPreviewUrl(rawUrl);
-    if (!resolved) {
+    if (!liveMusicState.shouldPlay || !liveMusicState.url) {
+      if (musicHandleRef.current) {
+        musicHandleRef.current.setVolume(0);
+      }
+      return;
+    }
+    const current = musicHandleRef.current;
+    if (current && current.url === liveMusicState.url) {
+      current.setVolume(liveMusicState.volume);
+      return;
+    }
+    stopMusicHandle();
+    const token = musicPlayTokenRef.current;
+    try {
+      const handle = createBrowserAudioHandle(liveMusicState.url, {
+        loop: true,
+        volume: liveMusicState.volume,
+        onError: () => {
+          if (musicPlayTokenRef.current !== token) return;
+          stopMusicHandle();
+          setMusicPlayingMode(null);
+          onErrorRef.current("تعذر تشغيل المعاينة الصوتية لهذه المقطوعة.");
+        },
+      });
+      musicHandleRef.current = handle;
+      void handle.play().catch(() => {
+        if (musicPlayTokenRef.current !== token) return;
+        stopMusicHandle();
+        setMusicPlayingMode(null);
+        onErrorRef.current("المتصفح منع تشغيل المعاينة الصوتية — حاول الضغط مجددًا.");
+      });
+    } catch {
+      setMusicPlayingMode(null);
+      onErrorRef.current("المعاينة الصوتية غير متاحة في هذا المتصفح.");
+    }
+  }, [liveMusicState.shouldPlay, liveMusicState.url, liveMusicState.volume, musicPlayingMode, stopMusicHandle]);
+
+  // Keep looping majlis ambience volume live-synced while active.
+  useEffect(() => {
+    if (activeSfxKey !== "sfx:majlisAmbience") return;
+    const current = sfxHandleRef.current;
+    if (!current) return;
+    current.setVolume(liveAmbienceState.shouldPlay ? liveAmbienceState.volume : 0);
+  }, [activeSfxKey, liveAmbienceState.shouldPlay, liveAmbienceState.volume]);
+
+  const toggleMusicPreview = (mode: "studio" | string) => {
+    if (musicPlayingMode === mode) {
+      clearDuckTimer();
+      setIsDuckingForSfx(false);
+      stopMusicHandle();
+      setMusicPlayingMode(null);
+      return;
+    }
+    const nextForced = mode === "studio" ? null : mode;
+    const nextState = computePreviewMusicState({
+      audio,
+      defaults,
+      tracks: musicTracks,
+      stage: previewStage,
+      playerVolumePercent: simPlayerVolume,
+      playerAutoDuck: simAutoDuck,
+      isDuckingForSfx,
+      forcedTrackId: nextForced,
+      bypassMute,
+    });
+    if (!nextState.url) {
       onError("لا يوجد ملف صوتي أو رابط صالح للمعاينة.");
+      return;
+    }
+    if (!nextState.shouldPlay && nextState.muteReason) {
+      onNotify(`${nextState.muteReason} — فعّل «تجاوز الكتم للاستماع» إن أردت سماع الملف رغم ذلك.`);
       return;
     }
     if (typeof Audio === "undefined") {
       onError("المعاينة الصوتية غير متاحة في هذا المتصفح.");
       return;
     }
-    stopPreview();
+    // Start synchronously from click gesture so browsers satisfy autoplay rules.
+    stopMusicHandle();
+    const token = musicPlayTokenRef.current;
     try {
-      const player = new Audio(resolved);
-      player.volume = 0.65;
-      player.onended = () => setPreviewKey(null);
-      player.onerror = () => {
-        setPreviewKey(null);
-        onError("تعذر تشغيل المعاينة الصوتية لهذا الملف.");
-      };
-      previewAudioRef.current = player;
-      setPreviewKey(key);
-      void player.play().catch(() => {
-        setPreviewKey(null);
-        onError("المتصفح منع تشغيل المعاينة الصوتية — حاول الضغط مجددًا.");
+      const handle = createBrowserAudioHandle(nextState.url, {
+        loop: true,
+        volume: nextState.volume,
+        onError: () => {
+          if (musicPlayTokenRef.current !== token) return;
+          stopMusicHandle();
+          setMusicPlayingMode(null);
+          onErrorRef.current("تعذر تشغيل المعاينة الصوتية لهذه المقطوعة.");
+        },
+      });
+      musicHandleRef.current = handle;
+      setMusicPlayingMode(mode);
+      void handle.play().catch(() => {
+        if (musicPlayTokenRef.current !== token) return;
+        stopMusicHandle();
+        setMusicPlayingMode(null);
+        onErrorRef.current("المتصفح منع تشغيل المعاينة الصوتية — حاول الضغط مجددًا.");
       });
     } catch {
-      setPreviewKey(null);
+      onError("تعذر إنشاء مشغل المعاينة الصوتية.");
+    }
+  };
+
+  const toggleSfxCuePreview = (cueId: SfxCueId) => {
+    const key = `sfx:${cueId}`;
+    if (activeSfxKey === key) {
+      stopSfxHandle();
+      return;
+    }
+    const sfxState = computePreviewSfxState({
+      cueId,
+      audio,
+      defaults,
+      profileOverride: simSoundProfile,
+      bypassMute,
+    });
+    if (!sfxState.shouldPlay && sfxState.muteReason) {
+      onNotify(`${sfxState.muteReason} — فعّل «تجاوز الكتم للاستماع» إن أردت سماع الملف رغم ذلك.`);
+      return;
+    }
+    if (typeof Audio === "undefined") {
+      onError("المعاينة الصوتية غير متاحة في هذا المتصفح.");
+      return;
+    }
+    stopSfxHandle();
+    const token = sfxPlayTokenRef.current;
+    try {
+      const handle = createBrowserAudioHandle(sfxState.url, {
+        loop: sfxState.isLooping,
+        volume: sfxState.volume,
+        onEnded: () => {
+          if (sfxPlayTokenRef.current !== token) return;
+          stopSfxHandle();
+        },
+        onError: () => {
+          if (sfxPlayTokenRef.current !== token) return;
+          stopSfxHandle();
+          onErrorRef.current("تعذر تشغيل المعاينة الصوتية لهذا المؤثر.");
+        },
+      });
+      sfxHandleRef.current = handle;
+      setActiveSfxKey(key);
+      if (!sfxState.isLooping) {
+        triggerMusicDuck(1400);
+      }
+      void handle.play().catch(() => {
+        if (sfxPlayTokenRef.current !== token) return;
+        stopSfxHandle();
+        onErrorRef.current("المتصفح منع تشغيل المعاينة الصوتية — حاول الضغط مجددًا.");
+      });
+    } catch {
+      onError("تعذر إنشاء مشغل المعاينة الصوتية.");
+    }
+  };
+
+  const toggleMediaAssetPreview = (asset: AdminMediaAssetItem) => {
+    const key = `asset:${asset.id}`;
+    if (activeSfxKey === key) {
+      stopSfxHandle();
+      return;
+    }
+    const resolved = resolveMediaPreviewUrl(asset.url);
+    if (!resolved) {
+      onError("لا يوجد ملف صوتي أو رابط صالح للمعاينة.");
+      return;
+    }
+    if (asset.category === "sfx" && !audio.sfxGlobalEnabled && !bypassMute) {
+      onNotify("المؤثرات الصوتية مكتومة عالميًا — فعّل «تجاوز الكتم للاستماع» للاستماع.");
+      return;
+    }
+    if (asset.category === "music" && !liveMusicState.shouldPlay && liveMusicState.muteReason && !bypassMute) {
+      onNotify(`${liveMusicState.muteReason} — فعّل «تجاوز الكتم للاستماع» للاستماع.`);
+      return;
+    }
+    if (typeof Audio === "undefined") {
+      onError("المعاينة الصوتية غير متاحة في هذا المتصفح.");
+      return;
+    }
+    const previewVol =
+      asset.category === "music"
+        ? liveMusicState.unmutedVolume
+        : PREVIEW_SFX_PROFILE_VOLUMES[simSoundProfile] ?? 0.7;
+
+    stopSfxHandle();
+    const token = sfxPlayTokenRef.current;
+    try {
+      const handle = createBrowserAudioHandle(resolved, {
+        loop: false,
+        volume: previewVol,
+        onEnded: () => {
+          if (sfxPlayTokenRef.current !== token) return;
+          stopSfxHandle();
+        },
+        onError: () => {
+          if (sfxPlayTokenRef.current !== token) return;
+          stopSfxHandle();
+          onErrorRef.current("تعذر تشغيل المعاينة الصوتية لهذا الملف.");
+        },
+      });
+      sfxHandleRef.current = handle;
+      setActiveSfxKey(key);
+      if (asset.category === "sfx") {
+        triggerMusicDuck(1400);
+      }
+      void handle.play().catch(() => {
+        if (sfxPlayTokenRef.current !== token) return;
+        stopSfxHandle();
+        onErrorRef.current("المتصفح منع تشغيل المعاينة الصوتية — حاول الضغط مجددًا.");
+      });
+    } catch {
       onError("تعذر إنشاء مشغل المعاينة الصوتية.");
     }
   };
@@ -319,8 +615,184 @@ export function AudioMediaTab({
     mediaFilter === "all" ? mediaAssets : mediaAssets.filter((a) => a.category === mediaFilter);
   const actionDisabled = busy || uploadingKey !== null;
 
+  const activeDuckLabel =
+    DUCK_INTENSITIES.find((item) => item.value === audio.musicAutoDuckIntensity)?.label ?? "متوازن";
+  const hasAnyPreviewPlaying = musicPlayingMode !== null || activeSfxKey !== null;
+  const meterPercent = Math.round(Math.min(100, (liveMusicState.volume / 0.52) * 100));
+
   return (
     <div className="adm-stack">
+      {/* 0. استوديو معاينة الصوت الحي بالإعدادات المخصصة */}
+      <section className="adm-card">
+        <h2 className="adm-card-title">استوديو معاينة الصوت الحي</h2>
+        <p className="adm-hint">
+          اسمع الموسيقى والمؤثرات الصوتية المدمجة والمرفوعة مع تطبيق كل الإعدادات المخصصة فورًا (السقف، الكتم، التوجيه حسب المرحلة، شدة المؤثرات، والخفض التلقائي) حتى قبل الحفظ.
+        </p>
+
+        <div className="adm-audio-studio">
+          <div className="adm-actions-wrap">
+            <button
+              type="button"
+              className={`adm-btn ${musicPlayingMode !== null ? "adm-btn-playing" : "adm-btn-primary"}`}
+              onClick={() => toggleMusicPreview(musicPlayingMode !== null ? musicPlayingMode : "studio")}
+            >
+              {musicPlayingMode !== null ? "إيقاف معاينة الموسيقى" : "تشغيل معاينة الموسيقى"}
+            </button>
+            {hasAnyPreviewPlaying ? (
+              <button
+                type="button"
+                className="adm-btn adm-btn-danger adm-btn-sm"
+                onClick={stopAllPreviews}
+              >
+                إيقاف الكل
+              </button>
+            ) : null}
+          </div>
+
+          <div className="adm-audio-telemetry">
+            <span className="adm-badge adm-badge-neutral">
+              {liveMusicState.resolvedTrack ? liveMusicState.resolvedTrack.title : "بدون مقطوعة"}
+            </span>
+            {liveMusicState.routedByStage ? (
+              <span className="adm-badge adm-badge-gold">توجيه مرحلة</span>
+            ) : musicPlayingMode && musicPlayingMode !== "studio" ? (
+              <span className="adm-badge adm-badge-gold">معاينة مقطوعة محددة</span>
+            ) : null}
+            <span className="adm-badge adm-badge-neutral">
+              الناتج الفعلي للموسيقى: {formatVolumePercent(liveMusicState.volume)}
+            </span>
+            {liveMusicState.wasCapped ? (
+              <span className="adm-badge adm-badge-gold">
+                مقصوص عند السقف {liveMusicState.maxVolumeCap}%
+              </span>
+            ) : null}
+            {isDuckingForSfx && simAutoDuck ? (
+              <span className="adm-badge adm-badge-gold">خفض تلقائي نشط ({activeDuckLabel})</span>
+            ) : null}
+            {liveMusicState.muteReason ? (
+              <span className="adm-badge adm-badge-danger">{liveMusicState.muteReason}</span>
+            ) : null}
+          </div>
+
+          <div className="adm-audio-meter" aria-label="مؤشر شدة الموسيقى الفعلية">
+            <div className="adm-audio-meter-fill" style={{ width: `${meterPercent}%` }} />
+          </div>
+
+          <div className="adm-field">
+            <span className="adm-sub-label">محاكاة مرحلة اللعب</span>
+            <div className="adm-chip-row">
+              {PREVIEW_STAGES.map((stage) => (
+                <button
+                  key={stage.id}
+                  type="button"
+                  className={`adm-chip${previewStage === stage.id ? " adm-chip-active" : ""}`}
+                  onClick={() => setPreviewStage(stage.id)}
+                >
+                  {stage.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="adm-grid-2">
+            <div className="adm-field">
+              <span className="adm-sub-label">مستوى صوت اللاعب المحاكى ({simPlayerVolume}%)</span>
+              <div className="adm-volume-row">
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-secondary adm-btn-sm"
+                  aria-label="خفض صوت المحاكاة"
+                  onClick={() => setSimPlayerVolume((v) => Math.max(0, v - 5))}
+                >
+                  −
+                </button>
+                <input
+                  type="range"
+                  className="adm-range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  aria-label="مستوى صوت اللاعب المحاكى"
+                  value={simPlayerVolume}
+                  onChange={(e) => setSimPlayerVolume(Number(e.target.value))}
+                />
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-secondary adm-btn-sm"
+                  aria-label="رفع صوت المحاكاة"
+                  onClick={() => setSimPlayerVolume((v) => Math.min(100, v + 5))}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="adm-field">
+              <span className="adm-sub-label">
+                شدة المؤثرات المحاكاة ({formatVolumePercent(PREVIEW_SFX_PROFILE_VOLUMES[simSoundProfile])})
+              </span>
+              <div className="adm-chip-row">
+                {SOUND_PROFILES.map((profile) => (
+                  <button
+                    key={profile}
+                    type="button"
+                    className={`adm-chip${simSoundProfile === profile ? " adm-chip-active" : ""}`}
+                    onClick={() => setSimSoundProfile(profile)}
+                  >
+                    {profile}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="adm-chip-row">
+            <button
+              type="button"
+              className={`adm-chip${simAutoDuck ? " adm-chip-active" : ""}`}
+              onClick={() => setSimAutoDuck((v) => !v)}
+            >
+              خفض ذكي للاعب: {simAutoDuck ? "مفعّل" : "موقف"}
+            </button>
+            <button
+              type="button"
+              className={`adm-chip${bypassMute ? " adm-chip-active" : ""}`}
+              onClick={() => setBypassMute((v) => !v)}
+            >
+              تجاوز الكتم للاستماع: {bypassMute ? "مفعّل" : "موقف"}
+            </button>
+          </div>
+
+          <div className="adm-divider" />
+
+          <div className="adm-field">
+            <span className="adm-sub-label">تجربة المؤثرات مع الخفض التلقائي للموسيقى</span>
+            <div className="adm-actions-wrap">
+              {QUICK_TEST_SFX_CUES.map(({ cueId, label }) => {
+                const isPlaying = activeSfxKey === `sfx:${cueId}`;
+                return (
+                  <button
+                    key={cueId}
+                    type="button"
+                    className={`adm-btn adm-btn-sm ${isPlaying ? "adm-btn-playing" : "adm-btn-secondary"}`}
+                    onClick={() => toggleSfxCuePreview(cueId)}
+                  >
+                    {isPlaying ? `إيقاف ${label}` : label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={`adm-btn adm-btn-sm ${activeSfxKey === "sfx:majlisAmbience" ? "adm-btn-playing" : "adm-btn-secondary"}`}
+                onClick={() => toggleSfxCuePreview("majlisAmbience")}
+              >
+                {activeSfxKey === "sfx:majlisAmbience" ? "إيقاف أجواء المجلس" : "أجواء المجلس"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* 1. التحكم العام بالموسيقى وتوجيه المراحل */}
       <section className="adm-card">
         <h2 className="adm-card-title">التحكم العام بالموسيقى وتوجيه المراحل</h2>
@@ -454,7 +926,8 @@ export function AudioMediaTab({
         <div className="adm-stack">
           {musicTracks.map((track, idx) => {
             const isEditing = editingTrackId === track.id;
-            const previewing = previewKey === `track:${track.id}`;
+            const previewing = musicPlayingMode === track.id;
+            const hasPreviewUrl = resolveMusicTrackPreviewUrl(track) !== null;
             return (
               <div key={track.id} className="adm-item-box">
                 <div className="adm-row-between">
@@ -468,6 +941,11 @@ export function AudioMediaTab({
                       <span className="adm-badge adm-badge-neutral">{SOURCE_LABELS[track.sourceType]}</span>
                       {track.isDefault ? <span className="adm-badge adm-badge-gold">افتراضية</span> : null}
                       {!track.enabled ? <span className="adm-badge adm-badge-danger">معطّلة</span> : null}
+                      {previewing ? (
+                        <span className="adm-badge adm-badge-gold">
+                          قيد المعاينة · {formatVolumePercent(liveMusicState.volume)}
+                        </span>
+                      ) : null}
                       <span className="adm-hint">مستوى الفتح: {track.unlockLevel}</span>
                     </div>
                   </div>
@@ -570,11 +1048,11 @@ export function AudioMediaTab({
                         تعيين كافتراضية
                       </button>
                     ) : null}
-                    {track.audioUrl ? (
+                    {hasPreviewUrl ? (
                       <button
                         type="button"
-                        className="adm-btn adm-btn-secondary adm-btn-sm"
-                        onClick={() => togglePreview(`track:${track.id}`, track.audioUrl)}
+                        className={`adm-btn adm-btn-sm ${previewing ? "adm-btn-playing" : "adm-btn-secondary"}`}
+                        onClick={() => toggleMusicPreview(track.id)}
                       >
                         {previewing ? "إيقاف" : "معاينة"}
                       </button>
@@ -764,14 +1242,22 @@ export function AudioMediaTab({
               customUrl: null,
               mediaAssetId: null,
             };
-            const previewing = previewKey === `sfx:${cueId}`;
+            const previewing = activeSfxKey === `sfx:${cueId}`;
+            const sfxState = computePreviewSfxState({
+              cueId,
+              audio,
+              defaults,
+              profileOverride: simSoundProfile,
+              bypassMute,
+            });
             return (
               <div key={cueId} className="adm-item-box">
                 <div className="adm-row-between">
                   <div>
                     <strong>{SFX_CUE_LABELS[cueId]}</strong>
                     <p className="adm-hint">
-                      {override.customUrl ? "ملف مخصّص" : "الصوت المدمج"} · معامل الشدة {override.volumeScale}×
+                      {override.customUrl ? "ملف مخصّص" : "الصوت المدمج"} · معامل {override.volumeScale}× · الفعلي{" "}
+                      {sfxState.muteReason ? `مكتوم (${formatVolumePercent(sfxState.unmutedVolume)})` : formatVolumePercent(sfxState.volume)}
                     </p>
                   </div>
                   <button
@@ -801,6 +1287,13 @@ export function AudioMediaTab({
                 <div className="adm-actions-wrap">
                   <button
                     type="button"
+                    className={`adm-btn adm-btn-sm ${previewing ? "adm-btn-playing" : "adm-btn-secondary"}`}
+                    onClick={() => toggleSfxCuePreview(cueId)}
+                  >
+                    {previewing ? "إيقاف" : "معاينة"}
+                  </button>
+                  <button
+                    type="button"
                     className="adm-btn adm-btn-secondary adm-btn-sm"
                     disabled={actionDisabled}
                     onClick={() =>
@@ -812,23 +1305,14 @@ export function AudioMediaTab({
                     {uploadingKey === `sfx:${cueId}` ? "جارٍ الرفع…" : "رفع بديل"}
                   </button>
                   {override.customUrl ? (
-                    <>
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-secondary adm-btn-sm"
-                        onClick={() => togglePreview(`sfx:${cueId}`, override.customUrl)}
-                      >
-                        {previewing ? "إيقاف" : "معاينة"}
-                      </button>
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-danger adm-btn-sm"
-                        disabled={actionDisabled}
-                        onClick={() => updateSfxCue(cueId, { customUrl: null, mediaAssetId: null })}
-                      >
-                        استعادة المدمج
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      className="adm-btn adm-btn-danger adm-btn-sm"
+                      disabled={actionDisabled}
+                      onClick={() => updateSfxCue(cueId, { customUrl: null, mediaAssetId: null })}
+                    >
+                      استعادة المدمج
+                    </button>
                   ) : null}
                 </div>
               </div>
@@ -902,7 +1386,7 @@ export function AudioMediaTab({
         ) : (
           <div className="adm-stack">
             {filteredAssets.map((asset) => {
-              const previewing = previewKey === `asset:${asset.id}`;
+              const previewing = activeSfxKey === `asset:${asset.id}`;
               return (
                 <div key={asset.id} className="adm-item-box">
                   <div className="adm-media-row">
@@ -947,8 +1431,8 @@ export function AudioMediaTab({
                     ) : (
                       <button
                         type="button"
-                        className="adm-btn adm-btn-secondary adm-btn-sm"
-                        onClick={() => togglePreview(`asset:${asset.id}`, asset.url)}
+                        className={`adm-btn adm-btn-sm ${previewing ? "adm-btn-playing" : "adm-btn-secondary"}`}
+                        onClick={() => toggleMediaAssetPreview(asset)}
                       >
                         {previewing ? "إيقاف" : "معاينة"}
                       </button>

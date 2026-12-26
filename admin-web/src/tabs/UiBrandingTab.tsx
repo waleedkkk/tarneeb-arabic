@@ -6,7 +6,9 @@ import {
   type FieldRequirement,
   type GameAdminConfig,
 } from "../../../shared/game-admin-config";
+import { AdminImageField } from "../components/AdminImageField";
 import { ToggleSwitch } from "../components/ToggleSwitch";
+import type { AdminMediaAssetItem } from "../lib/trpc";
 
 const PROMO_TONES: { value: GameAdminConfig["ui"]["home"]["promoCard"]["tone"]; label: string }[] = [
   { value: "gold", label: "ذهبي" },
@@ -38,6 +40,7 @@ const PASSWORD_MIN_OPTIONS = [6, 8, 10, 12] as const;
 
 export interface UiBrandingTabProps {
   ui: GameAdminConfig["ui"];
+  mediaAssets: AdminMediaAssetItem[];
   bootTipsDraft: string;
   bootOverlayMsDraft: string;
   busy: boolean;
@@ -45,11 +48,15 @@ export interface UiBrandingTabProps {
   onChangeBootTipsDraft: (text: string) => void;
   onChangeBootOverlayMsDraft: (text: string) => void;
   onResetUiDefaults: (defaultUi: GameAdminConfig["ui"]) => void;
+  onRefreshMedia: () => Promise<void>;
+  onNotify: (message: string) => void;
+  onError: (message: string) => void;
   onSave: () => void;
 }
 
 export function UiBrandingTab({
   ui,
+  mediaAssets,
   bootTipsDraft,
   bootOverlayMsDraft,
   busy,
@@ -57,6 +64,9 @@ export function UiBrandingTab({
   onChangeBootTipsDraft,
   onChangeBootOverlayMsDraft,
   onResetUiDefaults,
+  onRefreshMedia,
+  onNotify,
+  onError,
   onSave,
 }: UiBrandingTabProps) {
   const [newRuleTitle, setNewRuleTitle] = useState("");
@@ -191,26 +201,30 @@ export function UiBrandingTab({
             />
           </label>
         </div>
-        <label className="adm-field">
-          <span className="adm-sub-label">رابط شعار مخصص (اختياري: https:// أو /api/media/...)</span>
-          <input
-            className="adm-input adm-ltr"
-            placeholder="اتركه فارغًا للشعار الأصلي"
-            value={ui.home.customLogoUrl ?? ""}
-            onChange={(e) => updateHome("customLogoUrl", e.target.value.trim() === "" ? null : e.target.value.trim())}
-          />
-        </label>
-        <label className="adm-field">
-          <span className="adm-sub-label">رابط خلفية مخصصة (اختياري: https:// أو /api/media/...)</span>
-          <input
-            className="adm-input adm-ltr"
-            placeholder="اتركه فارغًا للخلفية الأصلية"
-            value={ui.home.customBackdropUrl ?? ""}
-            onChange={(e) =>
-              updateHome("customBackdropUrl", e.target.value.trim() === "" ? null : e.target.value.trim())
-            }
-          />
-        </label>
+        <AdminImageField
+          label="شعار الشاشة الرئيسية (اختياري)"
+          value={ui.home.customLogoUrl}
+          placeholder="اتركه فارغًا للشعار الأصلي"
+          mediaAssets={mediaAssets}
+          busy={busy}
+          clearLabel="استعادة الشعار الأصلي"
+          onChange={(url) => updateHome("customLogoUrl", url)}
+          onRefreshMedia={onRefreshMedia}
+          onNotify={onNotify}
+          onError={onError}
+        />
+        <AdminImageField
+          label="خلفية الشاشة الرئيسية (اختياري)"
+          value={ui.home.customBackdropUrl}
+          placeholder="اتركه فارغًا للخلفية الأصلية"
+          mediaAssets={mediaAssets}
+          busy={busy}
+          clearLabel="استعادة الخلفية الأصلية"
+          onChange={(url) => updateHome("customBackdropUrl", url)}
+          onRefreshMedia={onRefreshMedia}
+          onNotify={onNotify}
+          onError={onError}
+        />
 
         <ToggleSwitch label="إظهار بطاقة التقدّم والمستوى" checked={ui.home.showProgressionCard} onChange={(v) => updateHome("showProgressionCard", v)} />
         <ToggleSwitch label="إظهار بطاقة لغز اليوم" checked={ui.home.showDailyPuzzleBanner} onChange={(v) => updateHome("showDailyPuzzleBanner", v)} />
@@ -360,6 +374,18 @@ export function UiBrandingTab({
             />
           </label>
         </div>
+        <AdminImageField
+          label="شعار شاشة التحميل (اختياري)"
+          value={ui.bootSplash.customLogoUrl}
+          placeholder="اتركه فارغًا للشعار الأصلي"
+          mediaAssets={mediaAssets}
+          busy={busy}
+          clearLabel="استعادة الشعار الأصلي"
+          onChange={(url) => updateBoot("customLogoUrl", url)}
+          onRefreshMedia={onRefreshMedia}
+          onNotify={onNotify}
+          onError={onError}
+        />
         <ToggleSwitch label="إظهار نصيحة عشوائية أثناء التحميل" checked={ui.bootSplash.showTips} onChange={(v) => updateBoot("showTips", v)} />
         <label className="adm-field">
           <span className="adm-sub-label">قائمة النصائح (سطر لكل نصيحة، حتى 20)</span>
