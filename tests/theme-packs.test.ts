@@ -185,7 +185,7 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(src).toContain("#FFFDF9");
   });
 
-  it("ملفات Task 5 خالية من أي تفرع ثابت باسم هوية ishraqa", () => {
+  it("ملفات Task 5 خالية من أي تفرع ثابت باسم الهوية (emerald/sapphire/ishraqa)", () => {
     const files = [
       "components/tarneeb/card.tsx",
       "components/tarneeb/table-felt-surface.tsx",
@@ -199,7 +199,7 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     ];
     for (const rel of files) {
       const src = read(rel);
-      expect(src, `${rel} must not branch on appTheme.id === "ishraqa"`).not.toMatch(/appTheme\.id\s*[!=]==\s*["']ishraqa["']/);
+      expect(src, `${rel} must not branch on theme id`).not.toMatch(/(?:appTheme|resolvedTheme)\.id\s*[!=]==\s*["'](?:emerald|sapphire|ishraqa)["']/);
     }
   });
 });

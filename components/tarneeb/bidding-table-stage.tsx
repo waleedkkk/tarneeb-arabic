@@ -957,7 +957,7 @@ const SuitStrengthCard = memo(function SuitStrengthCard({
       ]}
     >
       <View style={styles.strengthCardTop}>
-        <Text style={[styles.strengthSuit, { color: appTheme.colors.cream }, red && styles.strengthSuitRed]}>{suitSymbol(suit)}</Text>
+        <Text style={[styles.strengthSuit, { color: appTheme.colors.cream }, red && [styles.strengthSuitRed, isTactile && { color: appTheme.colors.danger }]]}>{suitSymbol(suit)}</Text>
         <Text style={[styles.strengthSuitName, { color: appTheme.colors.mintPale }]}>{suitName(suit)}</Text>
         <Text
           style={[

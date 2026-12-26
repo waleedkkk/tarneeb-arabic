@@ -63,7 +63,7 @@ describe("Wave 1: شارة الطرنيب على الشريط الأيسر لل�
     // يعرض شارة النجمة فقط عند isTrump قبل disabledOverlay كي تخفت عند التعطيل، وبلا خط أصفر جانبي
     expect(src).not.toContain("trumpEdgeBar");
     const badgeRenderIdx = src.indexOf("style={styles.trumpBadge}");
-    const disabledOverlayRenderIdx = src.indexOf("style={styles.disabledOverlay}");
+    const disabledOverlayRenderIdx = src.search(/style=\{\[?styles\.disabledOverlay\b/);
     expect(badgeRenderIdx).toBeGreaterThan(-1);
     expect(disabledOverlayRenderIdx).toBeGreaterThan(-1);
     expect(badgeRenderIdx).toBeLessThan(disabledOverlayRenderIdx);

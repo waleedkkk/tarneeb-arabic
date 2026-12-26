@@ -163,11 +163,9 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
             <Text style={styles.trumpBadgeText}>★</Text>
           </View>
         ))}
-        {disabled && (appTheme.style.scheme === "dark" && appTheme.id === "emerald" ? (
-          <View pointerEvents="none" style={styles.disabledOverlay} />
-        ) : (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, { borderRadius: 10, backgroundColor: appTheme.chrome.disabledCardOverlay, zIndex: 10 }]} />
-        ))}
+        {disabled && (
+          <View pointerEvents="none" style={[styles.disabledOverlay, { backgroundColor: appTheme.chrome.disabledCardOverlay }]} />
+        )}
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>

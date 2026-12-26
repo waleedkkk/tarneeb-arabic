@@ -1552,7 +1552,7 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
       : meter.status === "broken"
         ? "#B91C1C"
         : meter.status === "one-away"
-          ? "#C84B31"
+          ? appTheme.colors.gold
           : appTheme.colors.gold
     : meter.status === "secured"
       ? "#4ADE80"
@@ -1577,7 +1577,7 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
           borderColor: "rgba(227, 179, 65, 0.55)",
         },
         largeText && styles.contractMeterPillLarge,
-        meter.status === "one-away" && [styles.contractMeterOneAway, isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: "#C84B31" }],
+        meter.status === "one-away" && [styles.contractMeterOneAway, isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: appTheme.colors.gold }],
         meter.status === "secured" && [styles.contractMeterSecured, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: "#1F6E43" }],
         meter.status === "broken" && [styles.contractMeterBroken, isTactile && { backgroundColor: "#FFF4F2", borderColor: "#B91C1C" }],
         pulseStyle,

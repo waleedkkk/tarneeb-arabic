@@ -120,7 +120,7 @@ describe("عقد عرض البطاقات الملكية وظهور الورق ف
     const courtImageIdx = playingCardSrc.indexOf("source={courtArt}");
     const cornerIdx = playingCardSrc.indexOf("style={styles.cornerIndex}");
     const trumpBadgeIdx = playingCardSrc.indexOf("style={styles.trumpBadge}");
-    const disabledOverlayIdx = playingCardSrc.indexOf("style={styles.disabledOverlay}");
+    const disabledOverlayIdx = playingCardSrc.search(/style=\{\[?styles\.disabledOverlay\b/);
     const centerEmblemIdx = playingCardSrc.indexOf("styles.centerEmblem");
 
     expect(courtImageIdx).toBeGreaterThan(-1);

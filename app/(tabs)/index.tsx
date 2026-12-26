@@ -1395,13 +1395,164 @@ function MatchLogButton({ compact = false }: { compact?: boolean }) {
   const tricks = state.matchLog?.tricks ?? [];
   const isSeatFemale = (seatId: number) => isFemalePlayer(state.players.find((player) => player.id === seatId));
 
-  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="عرض سجل الجولة الحالية" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={[styles.matchLogButton, compact && styles.matchLogButtonCompact, isTactile && { backgroundColor: appTheme.chrome.hudPillBg, borderColor: appTheme.style.cardBorderColor, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 3 }, isReverseCrossPairing && compact && { backgroundColor: "rgba(12, 24, 20, 0.86)", borderColor: "rgba(255, 248, 231, 0.42)" }]}><Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact, { color: appTheme.colors.cream }]}>{compact ? "☷" : "سجل المزايدات واللطوش"}</Text></TouchableOpacity><Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityRole="button" accessibilityLabel="إغلاق سجل الجولة الحالية" style={[styles.gameMenuBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} onPress={() => setVisible(false)} /><View style={[styles.logSheet, WEB_MODAL_SHEET_FRAME]}><View style={styles.gameMenuHandle} /><View style={styles.logSheetHeader}><View><Text style={styles.logSheetTitle}>سجل الجولة الحالية</Text><Text style={styles.logSheetSubtitle}>الجولة {state.round} · المزايدات واللطوش المحسومة</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.logCloseButton}><Text style={styles.logCloseButtonText}>×</Text></TouchableOpacity></View><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}><Text style={styles.logSectionTitle}>المزايدات</Text>{bids.length === 0 ? <Text style={styles.logEmpty}>لم تُسجّل مزايدات بعد.</Text> : bids.map((entry, index) => {
-    const female = isSeatFemale(entry.playerId);
-    return <View key={`${entry.playerId}-${index}`} style={styles.logBidRow}><Text style={styles.logPlayer}>{entry.playerName}</Text><Text style={[styles.logBidValue, entry.bid === null && styles.logPassValue]}>{entry.bid === null ? (female ? "مرّرت" : "مرّر") : `${female ? "طلبت" : "طلب"} ${entry.bid}`}</Text></View>;
-  })}<Text style={[styles.logSectionTitle, styles.logTricksTitle]}>اللطوش</Text>{tricks.length === 0 ? <Text style={styles.logEmpty}>ستظهر اللطوش المكتملة بعد حسم كل لطش.</Text> : [...tricks].reverse().map((entry) => {
-    const winnerFemale = isSeatFemale(entry.winnerId);
-    return <View key={entry.trickNumber} style={styles.logTrickCard}><Text style={styles.logTrickWinner}>اللطش {entry.trickNumber} · {winnerFemale ? "فازت" : "فاز"} {entry.winnerName}</Text><Text style={styles.logTrickPlays}>{entry.plays.map((play) => `${play.playerName}: ${cardLabel(play.card)}`).join(" · ")}</Text></View>;
-  })}</ScrollView><TouchableOpacity accessibilityRole="button" accessibilityLabel="العودة للمباراة" activeOpacity={0.82} onPress={() => setVisible(false)} style={[styles.logDoneButton, { backgroundColor: isTactile ? appTheme.colors.gold : appTheme.colors.ink }]}><Text style={[styles.logDoneButtonText, { color: isTactile ? appTheme.colors.night : appTheme.colors.cream }]}>العودة للمباراة</Text></TouchableOpacity></View></View></Modal></>;
+  return (
+    <>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="عرض سجل الجولة الحالية"
+        activeOpacity={0.82}
+        hitSlop={TOUCH_SLOP}
+        onPress={() => setVisible(true)}
+        style={[
+          styles.matchLogButton,
+          compact && styles.matchLogButtonCompact,
+          isTactile && {
+            backgroundColor: appTheme.chrome.hudPillBg,
+            borderColor: appTheme.style.cardBorderColor,
+            borderWidth: appTheme.style.cardBorderWidth,
+            borderBottomWidth: 3,
+          },
+          isReverseCrossPairing && compact && {
+            backgroundColor: "rgba(12, 24, 20, 0.86)",
+            borderColor: "rgba(255, 248, 231, 0.42)",
+          },
+        ]}
+      >
+        <Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact, { color: appTheme.colors.cream }]}>
+          {compact ? "☷" : "سجل المزايدات واللطوش"}
+        </Text>
+      </TouchableOpacity>
+      <Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}>
+        <View style={styles.gameMenuModal}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="إغلاق سجل الجولة الحالية"
+            style={[styles.gameMenuBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
+            onPress={() => setVisible(false)}
+          />
+          <View
+            style={[
+              styles.logSheet,
+              WEB_MODAL_SHEET_FRAME,
+              {
+                backgroundColor: appTheme.chrome.modalSheetBg,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder,
+                borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1.5,
+                borderBottomWidth: isTactile ? appTheme.style.cardBottomLedgeWidth : 1.5,
+              },
+            ]}
+          >
+            <View style={[styles.gameMenuHandle, { backgroundColor: appTheme.surfaces.divider }]} />
+            <View style={styles.logSheetHeader}>
+              <View>
+                <Text style={[styles.logSheetTitle, { color: appTheme.colors.cream }]}>سجل الجولة الحالية</Text>
+                <Text style={[styles.logSheetSubtitle, { color: appTheme.colors.mint }]}>الجولة {state.round} · المزايدات واللطوش المحسومة</Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق"
+                activeOpacity={0.82}
+                hitSlop={TOUCH_SLOP}
+                onPress={() => setVisible(false)}
+                style={[
+                  styles.logCloseButton,
+                  {
+                    backgroundColor: appTheme.surfaces.cardSurface,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder,
+                    borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.logCloseButtonText, { color: appTheme.colors.cream }]}>×</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}>
+              <Text style={[styles.logSectionTitle, { color: appTheme.colors.goldPale }]}>المزايدات</Text>
+              {bids.length === 0 ? (
+                <Text style={[styles.logEmpty, { color: appTheme.colors.mint }]}>لم تُسجّل مزايدات بعد.</Text>
+              ) : (
+                bids.map((entry, index) => {
+                  const female = isSeatFemale(entry.playerId);
+                  return (
+                    <View
+                      key={`${entry.playerId}-${index}`}
+                      style={[
+                        styles.logBidRow,
+                        {
+                          backgroundColor: appTheme.surfaces.cardSurface,
+                          borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder,
+                          borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
+                          borderBottomWidth: isTactile ? 2 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.logPlayer, { color: appTheme.colors.cream }]}>{entry.playerName}</Text>
+                      <Text
+                        style={[
+                          styles.logBidValue,
+                          { color: entry.bid === null ? appTheme.colors.mint : appTheme.colors.goldPale },
+                        ]}
+                      >
+                        {entry.bid === null ? (female ? "مرّرت" : "مرّر") : `${female ? "طلبت" : "طلب"} ${entry.bid}`}
+                      </Text>
+                    </View>
+                  );
+                })
+              )}
+              <Text style={[styles.logSectionTitle, styles.logTricksTitle, { color: appTheme.colors.goldPale }]}>اللطوش</Text>
+              {tricks.length === 0 ? (
+                <Text style={[styles.logEmpty, { color: appTheme.colors.mint }]}>ستظهر اللطوش المكتملة بعد حسم كل لطش.</Text>
+              ) : (
+                [...tricks].reverse().map((entry) => {
+                  const winnerFemale = isSeatFemale(entry.winnerId);
+                  return (
+                    <View
+                      key={entry.trickNumber}
+                      style={[
+                        styles.logTrickCard,
+                        {
+                          backgroundColor: appTheme.surfaces.cardSurface,
+                          borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder,
+                          borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
+                          borderBottomWidth: isTactile ? 3 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.logTrickWinner, { color: appTheme.colors.cream }]}>
+                        اللطش {entry.trickNumber} · {winnerFemale ? "فازت" : "فاز"} {entry.winnerName}
+                      </Text>
+                      <Text style={[styles.logTrickPlays, { color: appTheme.colors.mintPale }]}>
+                        {entry.plays.map((play) => `${play.playerName}: ${cardLabel(play.card)}`).join(" · ")}
+                      </Text>
+                    </View>
+                  );
+                })
+              )}
+            </ScrollView>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="العودة للمباراة"
+              activeOpacity={0.82}
+              onPress={() => setVisible(false)}
+              style={[
+                styles.logDoneButton,
+                { backgroundColor: appTheme.colors.gold },
+                isTactile && {
+                  borderColor: appTheme.style.cardBorderColor,
+                  borderWidth: appTheme.style.cardBorderWidth,
+                  borderBottomWidth: 3,
+                  borderBottomColor: appTheme.colors.goldDeep,
+                },
+              ]}
+            >
+              <Text style={[styles.logDoneButtonText, { color: appTheme.colors.night }]}>العودة للمباراة</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
 }
 
 function Bidding() {
@@ -2224,7 +2375,127 @@ function StrengthInfoButton() {
   const isTactile = appTheme.style.styleFamily === "tactile";
   const [visible, setVisible] = useState(false);
   useWebModalEscape(visible, () => setVisible(false));
-  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="شرح احتساب قوة الأنواع" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={[styles.infoButton, isTactile && { borderColor: appTheme.colors.info, backgroundColor: "rgba(29, 91, 155, 0.12)" }]}><Text style={[styles.infoButtonText, isTactile && { color: appTheme.colors.info }]}>i</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}><View style={styles.infoModal}><Pressable accessibilityRole="button" accessibilityLabel="إغلاق الشرح" style={[styles.infoBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} onPress={() => setVisible(false)} /><View style={[WEB_MODAL_SHEET_FRAME, styles.infoSheet]}><View style={styles.infoSheetHeader}><View><Text style={styles.infoTitle}>كيف نحسب قوة النوع؟</Text><Text style={styles.infoIntro}>هذا مؤشر إرشادي يساعدك على مقارنة أنواع يدك قبل اختيار الطرنيب.</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.infoClose}><Text style={styles.infoCloseText}>×</Text></TouchableOpacity></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>أولًا: عدد الأوراق</Text><Text style={styles.infoBody}>كل ورقة من النوع تضيف نقطتين. ويُضاف +2 عند امتلاك 5 أو 6 أوراق، و+4 عند امتلاك 7 أوراق أو أكثر.</Text></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>ثانيًا: الأوراق العالية</Text><View style={styles.rankPoints}><Text style={styles.rankPoint}>A = 5</Text><Text style={styles.rankPoint}>K = 4</Text><Text style={styles.rankPoint}>Q = 3</Text><Text style={styles.rankPoint}>J = 2</Text><Text style={styles.rankPoint}>10 = 1</Text></View></View><View style={styles.infoLevels}><Text style={styles.infoLevelsTitle}>المستويات</Text><Text style={styles.infoLevel}>محدود: أقل من 10</Text><Text style={styles.infoLevel}>متوسط: من 10 إلى 17</Text><Text style={styles.infoLevel}>قوي: 18 فأكثر</Text></View><Text style={styles.infoFootnote}>الأشرطة الخمسة تلخص إجمالي القوة بصريًا؛ وهي ليست ضمانًا للفوز، بل أداة للمقارنة بين الأنواع.</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="فهمت" activeOpacity={0.82} onPress={() => setVisible(false)} style={[styles.infoDone, { backgroundColor: isTactile ? appTheme.colors.gold : appTheme.colors.ink }]}><Text style={[styles.infoDoneText, { color: isTactile ? appTheme.colors.night : appTheme.colors.cream }]}>فهمت</Text></TouchableOpacity></View></View></Modal></>;
+  const rankPointStyle = [
+    styles.rankPoint,
+    {
+      color: isTactile ? appTheme.colors.info : appTheme.colors.cream,
+      backgroundColor: isTactile ? "rgba(29, 91, 155, 0.12)" : "rgba(56, 189, 248, 0.16)",
+      borderWidth: 1,
+      borderColor: isTactile ? appTheme.colors.info : "rgba(56, 189, 248, 0.36)",
+    },
+  ];
+  const infoLevelStyle = [
+    styles.infoLevel,
+    {
+      color: appTheme.colors.mintPale,
+      backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+      borderWidth: 1,
+      borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder,
+    },
+  ];
+  return (
+    <>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="شرح احتساب قوة الأنواع"
+        activeOpacity={0.82}
+        hitSlop={TOUCH_SLOP}
+        onPress={() => setVisible(true)}
+        style={[
+          styles.infoButton,
+          isTactile && { borderColor: appTheme.colors.info, backgroundColor: "rgba(29, 91, 155, 0.12)" },
+        ]}
+      >
+        <Text style={[styles.infoButtonText, isTactile && { color: appTheme.colors.info }]}>i</Text>
+      </TouchableOpacity>
+      <Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
+        <View style={styles.infoModal}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="إغلاق الشرح"
+            style={[styles.infoBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
+            onPress={() => setVisible(false)}
+          />
+          <View
+            style={[
+              WEB_MODAL_SHEET_FRAME,
+              styles.infoSheet,
+              {
+                backgroundColor: appTheme.chrome.modalSheetBg,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder,
+                borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1.5,
+                borderBottomWidth: isTactile ? appTheme.style.cardBottomLedgeWidth : 1.5,
+              },
+            ]}
+          >
+            <View style={styles.infoSheetHeader}>
+              <View>
+                <Text style={[styles.infoTitle, { color: appTheme.colors.cream }]}>كيف نحسب قوة النوع؟</Text>
+                <Text style={[styles.infoIntro, { color: appTheme.colors.mint }]}>هذا مؤشر إرشادي يساعدك على مقارنة أنواع يدك قبل اختيار الطرنيب.</Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق"
+                activeOpacity={0.82}
+                hitSlop={TOUCH_SLOP}
+                onPress={() => setVisible(false)}
+                style={[
+                  styles.infoClose,
+                  {
+                    backgroundColor: appTheme.surfaces.cardSurface,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder,
+                    borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.infoCloseText, { color: appTheme.colors.cream }]}>×</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={[styles.infoSection, { borderTopColor: appTheme.surfaces.divider }]}>
+              <Text style={[styles.infoSectionTitle, { color: appTheme.colors.goldPale }]}>أولًا: عدد الأوراق</Text>
+              <Text style={[styles.infoBody, { color: appTheme.colors.mintPale }]}>كل ورقة من النوع تضيف نقطتين. ويُضاف +2 عند امتلاك 5 أو 6 أوراق، و+4 عند امتلاك 7 أوراق أو أكثر.</Text>
+            </View>
+            <View style={[styles.infoSection, { borderTopColor: appTheme.surfaces.divider }]}>
+              <Text style={[styles.infoSectionTitle, { color: appTheme.colors.goldPale }]}>ثانيًا: الأوراق العالية</Text>
+              <View style={styles.rankPoints}>
+                <Text style={rankPointStyle}>A = 5</Text>
+                <Text style={rankPointStyle}>K = 4</Text>
+                <Text style={rankPointStyle}>Q = 3</Text>
+                <Text style={rankPointStyle}>J = 2</Text>
+                <Text style={rankPointStyle}>10 = 1</Text>
+              </View>
+            </View>
+            <View style={[styles.infoLevels, { borderTopColor: appTheme.surfaces.divider }]}>
+              <Text style={[styles.infoLevelsTitle, { color: appTheme.colors.goldPale }]}>المستويات</Text>
+              <Text style={infoLevelStyle}>محدود: أقل من 10</Text>
+              <Text style={infoLevelStyle}>متوسط: من 10 إلى 17</Text>
+              <Text style={infoLevelStyle}>قوي: 18 فأكثر</Text>
+            </View>
+            <Text style={[styles.infoFootnote, { color: appTheme.colors.mint }]}>الأشرطة الخمسة تلخص إجمالي القوة بصريًا؛ وهي ليست ضمانًا للفوز، بل أداة للمقارنة بين الأنواع.</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="فهمت"
+              activeOpacity={0.82}
+              onPress={() => setVisible(false)}
+              style={[
+                styles.infoDone,
+                { backgroundColor: appTheme.colors.gold },
+                isTactile && {
+                  borderColor: appTheme.style.cardBorderColor,
+                  borderWidth: appTheme.style.cardBorderWidth,
+                  borderBottomWidth: 3,
+                  borderBottomColor: appTheme.colors.goldDeep,
+                },
+              ]}
+            >
+              <Text style={[styles.infoDoneText, { color: appTheme.colors.night }]}>فهمت</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
