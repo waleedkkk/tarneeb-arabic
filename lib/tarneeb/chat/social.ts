@@ -157,13 +157,18 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
 
   const ctx = buildEmojiContext(input.state, input.emoji, input.senderId);
   const importance = calculateEmojiImportance(ctx);
-  // أولوية اللعب: حدث لعب مهم للتو (HIGH+) يُسكت الاجتماعي مؤقتًا.
+  // أولوية اللعب: حدث لعب حاسم للتو (مثل كسر عقد، أهمية >= 75) يُسكت الاجتماعي مؤقتًا.
   const recentGame = memory.lastGameEvent;
-  if (recentGame.importance >= 60 && memory.clock - recentGame.clock <= 2) {
+  if (recentGame.importance >= 75 && memory.clock - recentGame.clock <= 1) {
     return silent(importance);
   }
   const tuning = effectiveChatTuning();
-  if (memory.clock - memory.lastGlobalBubble < tuning.globalCooldownEvents) {
+  // تعليق لمّة عادي من بوت لا يُسكت رسالة اللاعب المباشرة — التبريد الاجتماعي
+  // والفقاعات الكبرى فقط هما الحد (مكافحة تكرار الردود الاجتماعية).
+  if (
+    memory.clock - memory.lastSocialReplyClock < tuning.globalCooldownEvents ||
+    memory.clock - memory.lastMajorBubbleClock < tuning.globalCooldownEvents
+  ) {
     return silent(importance);
   }
 

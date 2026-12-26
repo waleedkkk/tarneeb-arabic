@@ -328,10 +328,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   }, []);
   // البوابة المركزية الوحيدة لفقاعات البوت: توثيق + خيط + عرض + رد متابعة.
   // فقاعة اللاعب نفسه (إيموجي المستخدم) خارجها — فعل مستخدم لا قرار بوت.
-  const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number }) => {
+  const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number; isSocialReply?: boolean }) => {
     if (isChatMutedRef.current) return;
     const current = stateRef.current;
-    commitSpokenLine(decision.speaker, decision.category, decision.text, current.round);
+    commitSpokenLine(decision.speaker, decision.category, decision.text, current.round, {
+      importance: decision.importance,
+      isSocialReply: decision.isSocialReply,
+    });
     registerSpokenTurn(decision.speaker, decision.category, decision.target, decision.intent, decision.importance, current);
     recordTranscriptBubble({
       matchId: current.matchId,
@@ -613,7 +616,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       if (isChatMutedRef.current) return;
       const current = stateRef.current;
       if (!revalidateEmojiTicket(ticket, current)) return;
-      emitBotBubble({ speaker: ticket.speaker, category: ticket.category, text: ticket.text, emoji: ticket.emoji, target: 0, intent: ticket.intent, importance: ticket.importance });
+      emitBotBubble({ speaker: ticket.speaker, category: ticket.category, text: ticket.text, emoji: ticket.emoji, target: 0, intent: ticket.intent, importance: ticket.importance, isSocialReply: true });
     }, 1200);
   };
 

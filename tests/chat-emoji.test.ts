@@ -11,6 +11,7 @@ import {
   revalidateEmojiTicket,
   resetChatDirector,
   scheduleEmojiReaction,
+  setChatDensity,
   traitRelevanceFor,
   trickKeyOf,
 } from "../lib/tarneeb/chat";
@@ -221,12 +222,69 @@ describe("تذاكر الرد المؤجل", () => {
     expect(revalidateEmojiTicket({ ...ticket!, id: 999999 }, state)).toBe(false);
   });
 
-  it("فقاعة لعبة أثناء الانتظار تلغي التذكرة", () => {
+  it("فقاعة لمّة عادية أثناء الانتظار لا تلغي التذكرة، بينما الفقاعة الكبرى تلغيها", () => {
     const state = speakingEmojiState();
-    const ticket = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
-    expect(ticket).not.toBeNull();
-    commitSpokenLine(1, "trump", "نص لعبة متأخر");
-    expect(revalidateEmojiTicket(ticket!, state)).toBe(false);
+    const normalTicket = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(normalTicket).not.toBeNull();
+    // فقاعة لعب عادية (أهمية < 90 وليست نهاية جولة/مباراة) لا تقتل رد اللاعب.
+    commitSpokenLine(1, "trump", "نص لعبة عادي", state.round, { importance: 45 });
+    expect(revalidateEmojiTicket(normalTicket!, state)).toBe(true);
+
+    // فقاعة نهاية جولة أو ملحمية (>= 90) تلغي التذكرة.
+    commitSpokenLine(1, "round", "نهاية جولة", state.round);
+    expect(revalidateEmojiTicket(normalTicket!, state)).toBe(false);
+
+    resetChatDirector();
+    const epicTicket = scheduleEmojiReaction({ state, emoji: "🔥", senderId: 0 as Seat }, zero);
+    expect(epicTicket).not.toBeNull();
+    commitSpokenLine(1, "contract", "انكسر العقد!", state.round, { importance: 92 });
+    expect(revalidateEmojiTicket(epicTicket!, state)).toBe(false);
+  });
+
+  it("إيموجي بعد فقاعة لمّة عادية من بوت يبقى مرشحاً للرد، ولا يُكتم إلا بعد رد اجتماعي حديث", () => {
+    const state = speakingEmojiState();
+    // نفعّل «هادئ» (globalCooldownEvents=4) حتى يختبر التبريد الاجتماعي فعليًا عبر لمّتين.
+    setChatDensity("هادئ");
+    // لمّة عادية صامتة يتبعها تعليق بوت عادي على اللعب.
+    evaluateTrickMoment({ state, lastTrick: quietTrick(1) }, zero);
+    commitSpokenLine(1, "trump", "يا سلام", state.round, { importance: 45 });
+    const afterNormalBubble = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(afterNormalBubble).not.toBeNull();
+
+    // بعد توثيق الرد الاجتماعي، إيموجي في اللمّة التالية (فارق ساعتين < 4) يُحجب بالتبريد الاجتماعي.
+    commitSpokenLine(afterNormalBubble!.speaker, afterNormalBubble!.category, afterNormalBubble!.text, state.round, {
+      importance: afterNormalBubble!.importance,
+      isSocialReply: true,
+    });
+    evaluateTrickMoment({ state, lastTrick: quietTrick(2) }, zero);
+    const throttled = scheduleEmojiReaction({ state, emoji: "🔥", senderId: 0 as Seat }, zero);
+    expect(throttled).toBeNull();
+  });
+
+  it("إيموجي بعد لمّة عالية غير كاسرة للعقد (60 <= أهمية < 75) يحصل على رد", () => {
+    const state = baseState({
+      bidding: {
+        currentPlayer: 0 as Seat,
+        highestBid: 7,
+        highestBidder: 1 as Seat,
+        activeSeats: { 0: true, 1: false, 2: true, 3: false },
+        bids: [],
+        trumpSuit: "hearts",
+      },
+      tricksWon: { 0: 0, 1: 7 },
+      matchLog: { bids: [], tricks: Array.from({ length: 10 }, (_, k) => trickEntry(k + 1, 1 as Seat)) },
+    });
+    state.players[2].personaId = "humam";
+    // مرحلة متأخرة (20) + قطع بالطرنيب (25) + قطع غير متوقع (15) = 60 (بلا كسر عقد).
+    const cutTrick = lastTrick(3 as Seat, [
+      { playerId: 0 as Seat, card: card("h1", "spades", 6) },
+      { playerId: 3 as Seat, card: card("h2", "hearts", 8) },
+    ], "spades");
+    const game = evaluateTrickMoment({ state, lastTrick: cutTrick }, zero);
+    expect(game.importance).toBeGreaterThanOrEqual(60);
+    expect(game.importance).toBeLessThan(75);
+    const reply = scheduleEmojiReaction({ state, emoji: "😂", senderId: 0 as Seat }, zero);
+    expect(reply).not.toBeNull();
   });
 
   it("مفتاح اللمّة مستقر لنفس الحدث", () => {

@@ -50,7 +50,9 @@ export function emitRoundMomentBubble(input: RoundBubbleInput): RoundBubble | nu
   if (!decision.shouldSpeak || decision.speaker === null || decision.category === null || !decision.text) {
     return null;
   }
-  commitSpokenLine(decision.speaker, decision.category, decision.text, input.state.round);
+  commitSpokenLine(decision.speaker, decision.category, decision.text, input.state.round, {
+    importance: decision.importance,
+  });
   registerSpokenTurn(
     decision.speaker,
     decision.category,
