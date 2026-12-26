@@ -352,6 +352,8 @@ export const OpponentSideFan = memo(function OpponentSideFan({
   const visibleCount = Math.min(count, maxVisible);
   const mid = (visibleCount - 1) / 2;
   const dir = side === "left" ? 1 : -1;
+  const stepDeg = visibleCount >= 6 ? 14 : 17;
+  const radius = 36;
   return (
     <View
       pointerEvents="none"
@@ -361,9 +363,11 @@ export const OpponentSideFan = memo(function OpponentSideFan({
     >
       {Array.from({ length: visibleCount }).map((_, i) => {
         const offset = i - mid;
-        const spreadAngle = visibleCount === 1 ? 0 : offset * 12 * dir;
-        const shiftX = dir * (25 + Math.max(0, 1 - Math.abs(offset) * 0.42) * 10);
-        const shiftY = offset * 8;
+        const fanAngle = visibleCount === 1 ? 0 : offset * stepDeg;
+        const rad = (fanAngle * Math.PI) / 180;
+        const cardRotate = dir * (90 + fanAngle);
+        const shiftX = dir * Math.cos(rad) * radius;
+        const shiftY = Math.sin(rad) * radius;
         return (
           <View
             key={i}
@@ -374,7 +378,7 @@ export const OpponentSideFan = memo(function OpponentSideFan({
                 transform: [
                   { translateX: shiftX },
                   { translateY: shiftY },
-                  { rotate: `${spreadAngle}deg` },
+                  { rotate: `${cardRotate}deg` },
                 ],
               },
             ]}
@@ -556,7 +560,7 @@ const styles = StyleSheet.create({
   deckCountBadge: { position: "absolute", bottom: -5, backgroundColor: "rgba(10, 38, 29, 0.92)", borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: APP_COLORS.gold, zIndex: 10 },
   deckCountText: { color: APP_COLORS.cream, fontSize: 9, fontWeight: "900", lineHeight: 11 },
   sideFanHost: { position: "absolute", top: 0, alignSelf: "center", width: 66, height: 66, alignItems: "center", justifyContent: "center", zIndex: 5 },
-  sideFanCard: { position: "absolute" },
+  sideFanCard: { position: "absolute", shadowColor: "#332922", shadowOpacity: 0.16, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
   topFanContainer: { alignItems: "center", justifyContent: "center", marginTop: 4 },
   topFanRow: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   topFanCard: { shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, elevation: 2 },
@@ -597,8 +601,8 @@ const styles = StyleSheet.create({
   palaceMedallion: { backgroundColor: "#2E1440", borderColor: "#F6E3A1" },
   palaceMedallionInner: { backgroundColor: "#5E2F7D", borderColor: "#E9C46A" },
   palaceMark: { color: "#FFF1C7" },
-  ishraqaFrame: { backgroundColor: "#FAF4E8", borderColor: "#332922" },
-  ishraqaInner: { backgroundColor: "#B83E25", borderColor: "#FAF4E8" },
+  ishraqaFrame: { backgroundColor: "#FAF4E8", borderWidth: 0, padding: 0, borderRadius: 4 },
+  ishraqaInner: { backgroundColor: "#B83E25", borderWidth: 0, borderRadius: 4 },
   ishraqaPattern: { backgroundColor: "#FAF4E8" },
   ishraqaMedallion: { backgroundColor: "#842916", borderColor: "#FAF4E8" },
   ishraqaMedallionInner: { backgroundColor: "#B83E25", borderColor: "#E9A432" },

@@ -128,9 +128,13 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(src).toMatch(/isLight\w*\s*\?\s*0\.16\s*:\s*0\.34/);
   });
 
-  it("CARD_BACK_THEMES.ishraqa يملك مظهر طين محروق وكريم واضح عند غياب الصورة", () => {
+  it("CARD_BACK_THEMES.ishraqa يملك مظهر طين محروق وكريم واضح عند غياب الصورة دون إطار داخلي داكن", () => {
     expect(cardSource).toMatch(/ishraqaFrame:\s*\{[^}]*#FAF4E8/);
+    expect(cardSource).toMatch(/ishraqaFrame:\s*\{[^}]*borderWidth:\s*0/);
+    expect(cardSource).toMatch(/ishraqaFrame:\s*\{[^}]*padding:\s*0/);
+    expect(cardSource).not.toMatch(/ishraqaFrame:\s*\{[^}]*borderColor:\s*"#332922"/);
     expect(cardSource).toMatch(/ishraqaInner:\s*\{[^}]*#B83E25/);
+    expect(cardSource).toMatch(/ishraqaInner:\s*\{[^}]*borderWidth:\s*0/);
     expect(cardSource).toMatch(/ishraqaPattern:\s*\{[^}]*#FAF4E8/);
     expect(cardSource).toContain('ishraqa: { frame: styles.ishraqaFrame');
   });
@@ -225,6 +229,9 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(cardSource).toMatch(/classicPip:\s*\{[^}]*fontWeight:\s*"400"/);
     expect(cardSource).toMatch(/tactileSuit:\s*\{[^}]*fontWeight:\s*"400"/);
     expect(cardSource).toMatch(/compactTactileSuit:\s*\{[^}]*fontWeight:\s*"400"/);
+    expect(cardSource).toContain("dir * (90 + fanAngle)");
+    expect(cardSource).toContain("Math.cos(rad)");
+    expect(cardSource).toContain("Math.sin(rad)");
   });
 });
 
