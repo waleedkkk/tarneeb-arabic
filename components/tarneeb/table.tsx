@@ -35,7 +35,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 
 const MAX_CHAT_HISTORY_ENTRIES = 80;
 const EMOTE_COOLDOWN_MS = 2500;
@@ -801,8 +801,6 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 {state.trick.plays.length === 0 && humanTurn && (
                   <ActiveTurnPill
                     isTactile={isTactile}
-                    reduceMotion={reduceMotion}
-                    animationSpeed={animationSpeed}
                     largeText={largeText}
                   />
                 )}
@@ -1195,11 +1193,6 @@ function TactileIconButton({
   accessibilityState?: { expanded?: boolean; selected?: boolean };
   children: ReactNode;
 }) {
-  const pressScale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pressScale.value }],
-  }));
-
   if (!isTactile || reduceMotion) {
     return (
       <TouchableOpacity
@@ -1222,57 +1215,22 @@ function TactileIconButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
       hitSlop={hitSlop}
-      onPressIn={() => {
-        pressScale.value = withSpring(0.92, { damping: 16, stiffness: 420 });
-      }}
-      onPressOut={() => {
-        pressScale.value = withSpring(1, { damping: 14, stiffness: 320 });
-      }}
       onPress={onPress}
+      style={({ pressed }) => [style, pressed && styles.tactileIconPressed]}
     >
-      <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>
+      {children}
     </Pressable>
   );
 }
 
 const ActiveTurnPill = memo(function ActiveTurnPill({
   isTactile,
-  reduceMotion,
-  animationSpeed,
   largeText,
 }: {
   isTactile: boolean;
-  reduceMotion: boolean;
-  animationSpeed: AnimationSpeed;
   largeText: boolean;
 }) {
   const appTheme = useAppTheme();
-  const aura = useSharedValue(0);
-  const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
-
-  useEffect(() => {
-    if (isTactile && !reduceMotion) {
-      cancelAnimation(aura);
-      aura.value = 0.25;
-      aura.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 820 * motion, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0.25, { duration: 820 * motion, easing: Easing.inOut(Easing.sin) }),
-        ),
-        -1,
-        false,
-      );
-    } else {
-      cancelAnimation(aura);
-      aura.value = 0;
-    }
-    return () => cancelAnimation(aura);
-  }, [aura, isTactile, motion, reduceMotion]);
-
-  const pulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + aura.value * 0.035 }],
-    opacity: 0.92 + aura.value * 0.08,
-  }));
 
   if (!isTactile) {
     return (
@@ -1283,7 +1241,7 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
   }
 
   return (
-    <Animated.View
+    <View
       style={[
         styles.turnHintFarPill,
         {
@@ -1291,12 +1249,7 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
           borderColor: appTheme.style.cardBorderColor,
           borderWidth: appTheme.style.cardBorderWidth,
           borderBottomWidth: 3,
-          shadowColor: "#E07A35",
-          shadowOpacity: 0.45,
-          shadowRadius: 8,
-          shadowOffset: { width: 0, height: 2 },
         },
-        pulseStyle,
       ]}
     >
       <Text
@@ -1315,7 +1268,7 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
       >
         دورك في اللعب
       </Text>
-    </Animated.View>
+    </View>
   );
 });
 
@@ -2149,7 +2102,7 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", reduceMotion = false, cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isSideSeat = position !== "top";
@@ -2157,7 +2110,6 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
   const handPulse = useSharedValue(0);
   const trickWinnerPulse = useSharedValue(0);
   const hotStreakPulse = useSharedValue(0);
-  const tactileAuraPulse = useSharedValue(0);
   const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
 
   useEffect(() => {
@@ -2205,27 +2157,6 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
     };
   }, [hotStreakPulse, isHotStreak, motion]);
 
-  useEffect(() => {
-    if (isTactile && active && !reduceMotion) {
-      cancelAnimation(tactileAuraPulse);
-      tactileAuraPulse.value = 0.25;
-      tactileAuraPulse.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 840 * motion, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0.25, { duration: 840 * motion, easing: Easing.inOut(Easing.sin) }),
-        ),
-        -1,
-        false,
-      );
-    } else {
-      cancelAnimation(tactileAuraPulse);
-      tactileAuraPulse.value = isTactile && active ? 0.65 : 0;
-    }
-    return () => {
-      cancelAnimation(tactileAuraPulse);
-    };
-  }, [active, isTactile, motion, reduceMotion, tactileAuraPulse]);
-
   const partnerHandLossStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -4 * handPulse.value }, { scale: 1 + 0.025 * handPulse.value }],
   }));
@@ -2240,16 +2171,11 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
     transform: [{ scale: 0.96 + hotStreakPulse.value * 0.14 }],
   }));
 
-  const tactileActiveRingStyle = useAnimatedStyle(() => ({
-    opacity: isTactile && active ? 0.55 + tactileAuraPulse.value * 0.45 : 1,
-    transform: [{ scale: isTactile && active ? 1 + tactileAuraPulse.value * 0.07 : 1 }],
-  }));
-
   return (
     <View style={[styles.playerSeat, styles[position]]}>
       <View style={styles.avatarWrapper}>
         <Animated.View pointerEvents="none" style={[styles.hotStreakRing, hotStreakRingStyle]} />
-        <Animated.View
+        <View
           style={[
             styles.haloRing,
             active && styles.turnAuraRing,
@@ -2258,7 +2184,6 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
               shadowColor: isTactile && active ? "#E07A35" : accent,
             },
             isTactile && active && { backgroundColor: "rgba(224, 122, 53, 0.24)" },
-            tactileActiveRingStyle,
           ]}
         />
         <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
@@ -2830,6 +2755,7 @@ const styles = StyleSheet.create({
   tableHintLarge: { fontSize: 16 },
   turnHintFar: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
   turnHintFarPill: { position: "absolute", bottom: 8, alignSelf: "center", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1 },
+  tactileIconPressed: { transform: [{ scale: 0.92 }] },
   trickAdvanceNotice: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
   playHintPill: { position: "absolute", bottom: "100%", marginBottom: 4, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(9, 34, 27, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 16, zIndex: 220 },

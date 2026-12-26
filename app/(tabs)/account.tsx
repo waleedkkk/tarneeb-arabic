@@ -301,7 +301,7 @@ function GuestPerkRow({
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
     >
-      <Animated.View
+      <View
         style={[
           styles.guestPerkRow,
           {
@@ -333,7 +333,7 @@ function GuestPerkRow({
             للأعضاء
           </Text>
         </View>
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -452,7 +452,7 @@ function GuestAccountShowcase({
               onPressIn={primaryPress.onPressIn}
               onPressOut={primaryPress.onPressOut}
             >
-              <Animated.View
+              <View
                 style={[
                   styles.guestPrimaryBtn,
                   {
@@ -466,7 +466,7 @@ function GuestAccountShowcase({
                 ]}
               >
                 <Text style={[styles.guestPrimaryBtnText, { color: appTheme.colors.night }]}>إنشاء حساب مجاني وحفظ تقدّمي</Text>
-              </Animated.View>
+              </View>
             </Pressable>
           ) : (
             <View
@@ -487,7 +487,7 @@ function GuestAccountShowcase({
             onPressIn={secondaryPress.onPressIn}
             onPressOut={secondaryPress.onPressOut}
           >
-            <Animated.View
+            <View
               style={[
                 styles.guestSecondaryBtn,
                 {
@@ -501,7 +501,7 @@ function GuestAccountShowcase({
               ]}
             >
               <Text style={[styles.guestSecondaryBtnText, { color: appTheme.colors.cream }]}>لدي حساب — تسجيل الدخول</Text>
-            </Animated.View>
+            </View>
           </Pressable>
         </View>
         </View>
@@ -827,7 +827,7 @@ function ProfileHero({
           onPressIn={editPress.onPressIn}
           onPressOut={editPress.onPressOut}
         >
-          <Animated.View
+          <View
             style={[
               styles.editButton,
               {
@@ -841,7 +841,7 @@ function ProfileHero({
             ]}
           >
             <Text style={[styles.editButtonText, { color: appTheme.colors.cream }]}>تعديل</Text>
-          </Animated.View>
+          </View>
         </Pressable>
       </View>
 
@@ -854,7 +854,7 @@ function ProfileHero({
           onPressIn={titlePress.onPressIn}
           onPressOut={titlePress.onPressOut}
         >
-          <Animated.View
+          <View
             style={[
               styles.titlePill,
               { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.colors.gold },
@@ -862,7 +862,7 @@ function ProfileHero({
             ]}
           >
             <Text style={[styles.titlePillText, { color: accentLabelColor }]}>✦ {displayTitle.label} ▾</Text>
-          </Animated.View>
+          </View>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -871,7 +871,7 @@ function ProfileHero({
           onPressIn={inboxPress.onPressIn}
           onPressOut={inboxPress.onPressOut}
         >
-          <Animated.View
+          <View
             style={[
               styles.titlePill,
               hasInboxHighlight
@@ -889,7 +889,7 @@ function ProfileHero({
             <Text style={[styles.titlePillText, { color: hasInboxHighlight ? accentLabelColor : appTheme.colors.cream }]}>
               {inboxBadgeLabel}
             </Text>
-          </Animated.View>
+          </View>
         </Pressable>
       </View>
 

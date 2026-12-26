@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
@@ -11,7 +11,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Defs, Path, Polygon, RadialGradient, Stop } from "react-native-svg";
+import Svg, { Path, Polygon } from "react-native-svg";
 
 import { useReduceMotion } from "@/components/ui/section-card";
 import { arabicRow } from "@/lib/rtl-style";
@@ -22,19 +22,12 @@ import { getHomeLogoAsset, getHomeLogoHaloAsset, getHomeMajlisBgAsset } from "@/
 
 const HOME_LOGO_ASSET = require("@/assets/images/tarneeb-home-logo.png");
 
-function useSafeSvgId(prefix: string): string {
-  const raw = useId();
-  return `${prefix}_${raw.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-}
-
 interface SunlitSparkleSpec {
   id: string;
   leftPct: number;
   topPct: number;
   size: number;
-  kind: "star" | "dot";
   color: string;
-  driftX: number;
   driftY: number;
   durationMs: number;
   delayMs: number;
@@ -42,12 +35,9 @@ interface SunlitSparkleSpec {
 }
 
 const SUNLIT_AMBIENT_SPARKLES: readonly SunlitSparkleSpec[] = [
-  { id: "sun-1", leftPct: 14, topPct: 16, size: 11, kind: "star", color: "#E9A432", driftX: 4, driftY: -12, durationMs: 4800, delayMs: 0, peakOpacity: 0.36 },
-  { id: "sun-2", leftPct: 28, topPct: 28, size: 6, kind: "dot", color: "#D6684E", driftX: -5, driftY: -14, durationMs: 5600, delayMs: 750, peakOpacity: 0.24 },
-  { id: "sun-3", leftPct: 76, topPct: 14, size: 10, kind: "star", color: "#D6684E", driftX: -4, driftY: -11, durationMs: 5200, delayMs: 1200, peakOpacity: 0.32 },
-  { id: "sun-4", leftPct: 86, topPct: 27, size: 5.5, kind: "dot", color: "#2B6B5A", driftX: -6, driftY: -15, durationMs: 6100, delayMs: 380, peakOpacity: 0.26 },
-  { id: "sun-5", leftPct: 20, topPct: 40, size: 7, kind: "dot", color: "#E9A432", driftX: 5, driftY: -13, durationMs: 5900, delayMs: 1650, peakOpacity: 0.22 },
-  { id: "sun-6", leftPct: 82, topPct: 42, size: 9, kind: "star", color: "#2B6B5A", driftX: 3, driftY: -10, durationMs: 5000, delayMs: 980, peakOpacity: 0.3 },
+  { id: "sun-1", leftPct: 16, topPct: 18, size: 7, color: "#E9A432", driftY: -12, durationMs: 5400, delayMs: 0, peakOpacity: 0.32 },
+  { id: "sun-2", leftPct: 78, topPct: 16, size: 6, color: "#D6684E", driftY: -14, durationMs: 6000, delayMs: 900, peakOpacity: 0.28 },
+  { id: "sun-3", leftPct: 84, topPct: 36, size: 6, color: "#2B6B5A", driftY: -11, durationMs: 6400, delayMs: 450, peakOpacity: 0.26 },
 ] as const;
 
 interface CornerSparkleSpec {
@@ -58,14 +48,12 @@ interface CornerSparkleSpec {
   right?: number;
   size: number;
   color: string;
-  durationMs: number;
-  delayMs: number;
 }
 
 const LOGO_CORNER_SPARKLES: readonly CornerSparkleSpec[] = [
-  { id: "corner-1", top: 10, right: 24, size: 13, color: "#E9A432", durationMs: 2600, delayMs: 0 },
-  { id: "corner-2", top: 24, left: 26, size: 10, color: "#D6684E", durationMs: 3100, delayMs: 900 },
-  { id: "corner-3", bottom: 16, right: 34, size: 11, color: "#2B6B5A", durationMs: 2900, delayMs: 1450 },
+  { id: "corner-1", top: 10, right: 24, size: 13, color: "#E9A432" },
+  { id: "corner-2", top: 24, left: 26, size: 10, color: "#D6684E" },
+  { id: "corner-3", bottom: 16, right: 34, size: 11, color: "#2B6B5A" },
 ] as const;
 
 function SparkleStar({ size, color, opacity = 1 }: { size: number; color: string; opacity?: number }) {
@@ -125,7 +113,7 @@ export interface HomeMajlisBackdropProps {
 /**
  * خلفية الشاشة الرئيسية:
  * - في الهويات الملكية: مخمل بإضاءة فانوس وست ذرات ضوء ذهبية تطفو بهدوء.
- * - في الهوية الملموسة: إضاءة صباحية دافئة وشرارات نسيم هادئة بألوان ناعمة مريحة للعين.
+ * - في الهوية الملموسة: إضاءة صباحية دافئة وثلاث نقاط نسيم خفيفة بلا SVG متحرك.
  */
 export function HomeMajlisBackdrop({
   shouldAnimate,
@@ -135,7 +123,9 @@ export function HomeMajlisBackdrop({
   appThemeId,
 }: HomeMajlisBackdropProps) {
   const activeTheme = useAppTheme();
+  const reduceMotion = useReduceMotion();
   const resolvedTheme = appThemeId ? getAppTheme(appThemeId) : activeTheme;
+  const effectiveAmbient = allowAmbientMotion && !reduceMotion;
   const defaultBgSource = getHomeMajlisBgAsset(resolvedTheme.id);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const useCustom = Boolean(customBackdropUrl && customBackdropUrl !== failedUrl);
@@ -173,14 +163,14 @@ export function HomeMajlisBackdrop({
         </Animated.View>
       )}
       <View style={[styles.contrastVeil, { backgroundColor: resolvedTheme.chrome.homeContrastVeil }]} />
-      {allowAmbientMotion && resolvedTheme.style.showAmbientMotes && (
+      {effectiveAmbient && resolvedTheme.style.showAmbientMotes && (
         <View style={StyleSheet.absoluteFill}>
           {HOME_AMBIENT_MOTES.map((mote) => (
             <AmbientGoldMote key={mote.id} mote={mote} />
           ))}
         </View>
       )}
-      {allowAmbientMotion && resolvedTheme.style.styleFamily === "tactile" && (
+      {effectiveAmbient && resolvedTheme.style.styleFamily === "tactile" && (
         <SunlitAmbientSparkles />
       )}
     </View>
@@ -263,12 +253,9 @@ function SunlitSparkleItem({ sparkle }: { sparkle: SunlitSparkleSpec }) {
   }, [progress, sparkle.delayMs, sparkle.durationMs]);
 
   const animStyle = useAnimatedStyle(() => ({
-    opacity: sparkle.peakOpacity * (0.22 + progress.value * 0.78),
+    opacity: sparkle.peakOpacity * (0.25 + progress.value * 0.75),
     transform: [
-      { translateX: progress.value * sparkle.driftX },
       { translateY: progress.value * sparkle.driftY },
-      { scale: 0.8 + progress.value * 0.28 },
-      { rotate: sparkle.kind === "star" ? `${-12 + progress.value * 24}deg` : "0deg" },
     ],
   }));
 
@@ -279,56 +266,20 @@ function SunlitSparkleItem({ sparkle }: { sparkle: SunlitSparkleSpec }) {
         {
           left: `${sparkle.leftPct}%`,
           top: `${sparkle.topPct}%`,
+          width: sparkle.size,
+          height: sparkle.size,
+          borderRadius: sparkle.size / 2,
+          backgroundColor: sparkle.color,
         },
         animStyle,
       ]}
-    >
-      {sparkle.kind === "star" ? (
-        <SparkleStar size={sparkle.size} color={sparkle.color} />
-      ) : (
-        <View
-          style={{
-            width: sparkle.size,
-            height: sparkle.size,
-            borderRadius: sparkle.size / 2,
-            backgroundColor: sparkle.color,
-          }}
-        />
-      )}
-    </Animated.View>
+    />
   );
 }
 
-function SunlitCornerSparkle({ spec }: { spec: CornerSparkleSpec }) {
-  const twinkle = useSharedValue(0);
-
-  useEffect(() => {
-    twinkle.value = withDelay(
-      spec.delayMs,
-      withRepeat(
-        withSequence(
-          withTiming(1, { duration: spec.durationMs, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: spec.durationMs, easing: Easing.inOut(Easing.sin) }),
-        ),
-        -1,
-        false,
-      ),
-    );
-    return () => {
-      cancelAnimation(twinkle);
-    };
-  }, [spec.delayMs, spec.durationMs, twinkle]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: 0.16 + twinkle.value * 0.44,
-    transform: [
-      { scale: 0.62 + twinkle.value * 0.44 },
-      { rotate: `${-10 + twinkle.value * 20}deg` },
-    ],
-  }));
-
+function StaticCornerSparkle({ spec }: { spec: CornerSparkleSpec }) {
   return (
-    <Animated.View
+    <View
       pointerEvents="none"
       style={[
         styles.cornerSparkle,
@@ -337,12 +288,12 @@ function SunlitCornerSparkle({ spec }: { spec: CornerSparkleSpec }) {
           bottom: spec.bottom,
           left: spec.left,
           right: spec.right,
+          opacity: 0.56,
         },
-        animStyle,
       ]}
     >
       <SparkleStar size={spec.size} color={spec.color} />
-    </Animated.View>
+    </View>
   );
 }
 
@@ -419,7 +370,6 @@ export function HomeRoyalLogoStage({
   const isTactile = appTheme.style.logoStageVariant === "tactile-cards";
   const effectiveAmbient = allowAmbientMotion && !reduceMotion;
   const effectiveAnimate = shouldAnimate && !reduceMotion;
-  const glowGradId = useSafeSvgId("sunGlowGrad");
   const haloSource = isTactile ? null : getHomeLogoHaloAsset();
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const useCustomLogo = Boolean(customLogoUrl && customLogoUrl !== failedLogoUrl);
@@ -434,7 +384,6 @@ export function HomeRoyalLogoStage({
   const logoProgress = useSharedValue(effectiveAnimate ? 0 : 1);
   const logoSheen = useSharedValue(effectiveAnimate ? -1 : 1.4);
   const bobProgress = useSharedValue(0);
-  const glowBreath = useSharedValue(0);
 
   useEffect(() => {
     if (isTactile) {
@@ -452,36 +401,24 @@ export function HomeRoyalLogoStage({
       if (effectiveAmbient) {
         bobProgress.value = withRepeat(
           withSequence(
-            withTiming(1, { duration: 1700, easing: Easing.inOut(Easing.sin) }),
-            withTiming(0, { duration: 1700, easing: Easing.inOut(Easing.sin) }),
-          ),
-          -1,
-          false,
-        );
-        glowBreath.value = withRepeat(
-          withSequence(
-            withTiming(1, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
-            withTiming(0, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
+            withTiming(1, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
+            withTiming(0, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
           ),
           -1,
           false,
         );
       } else {
         cancelAnimation(bobProgress);
-        cancelAnimation(glowBreath);
         bobProgress.value = 0;
-        glowBreath.value = 0;
       }
       return () => {
+        cancelAnimation(logoProgress);
         cancelAnimation(bobProgress);
-        cancelAnimation(glowBreath);
       };
     }
 
     cancelAnimation(bobProgress);
-    cancelAnimation(glowBreath);
     bobProgress.value = 0;
-    glowBreath.value = 0;
 
     if (effectiveAnimate) {
       haloScale.value = withDelay(
@@ -529,6 +466,7 @@ export function HomeRoyalLogoStage({
       haloRotate.value = 0;
     }
     return () => {
+      cancelAnimation(logoProgress);
       cancelAnimation(haloRotate);
       cancelAnimation(haloOpacity);
     };
@@ -536,7 +474,6 @@ export function HomeRoyalLogoStage({
     bobProgress,
     effectiveAmbient,
     effectiveAnimate,
-    glowBreath,
     haloDelayMs,
     haloDurationMs,
     haloOpacity,
@@ -554,13 +491,6 @@ export function HomeRoyalLogoStage({
     transform: [
       { scale: haloScale.value },
       { rotate: `${haloRotate.value}deg` },
-    ],
-  }));
-
-  const warmGlowStyle = useAnimatedStyle(() => ({
-    opacity: 0.42 + glowBreath.value * 0.24,
-    transform: [
-      { scale: 0.95 + glowBreath.value * 0.11 },
     ],
   }));
 
@@ -595,31 +525,18 @@ export function HomeRoyalLogoStage({
   return (
     <View style={[styles.logoStage, { width: haloSize, height: Math.round(logoSize * 1.06) }]}>
       {isTactile ? (
-        <Animated.View
+        <View
           pointerEvents="none"
           style={[
             styles.warmGlowWrap,
-            { width: warmGlowSize, height: warmGlowSize },
-            warmGlowStyle,
+            styles.warmGlowStatic,
+            {
+              width: warmGlowSize,
+              height: warmGlowSize,
+              borderRadius: warmGlowSize / 2,
+            },
           ]}
-        >
-          <Svg
-            width={warmGlowSize}
-            height={warmGlowSize}
-            viewBox="0 0 120 120"
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            <Defs>
-              <RadialGradient id={glowGradId} cx="50%" cy="50%" r="50%">
-                <Stop offset="0%" stopColor="#FCE2B8" stopOpacity={0.78} />
-                <Stop offset="55%" stopColor="#FCE2B8" stopOpacity={0.32} />
-                <Stop offset="100%" stopColor="#FCE2B8" stopOpacity={0} />
-              </RadialGradient>
-            </Defs>
-            <Circle cx="60" cy="60" r="60" fill={`url(#${glowGradId})`} />
-          </Svg>
-        </Animated.View>
+        />
       ) : (
         haloSource && (
           <Animated.View pointerEvents="none" style={[styles.haloWrap, { width: haloSize, height: haloSize }, haloStyle]}>
@@ -635,10 +552,10 @@ export function HomeRoyalLogoStage({
         )
       )}
 
-      {isTactile && effectiveAmbient && (
+      {isTactile && (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           {LOGO_CORNER_SPARKLES.map((spec) => (
-            <SunlitCornerSparkle key={spec.id} spec={spec} />
+            <StaticCornerSparkle key={spec.id} spec={spec} />
           ))}
         </View>
       )}
@@ -671,7 +588,7 @@ export interface HomeRoyalCtaButtonProps {
 /**
  * زر البدء الرئيسي:
  * - في الهويات الملكية: معدني ذهبي بزخارف جانبية وبريق عابر هادئ.
- * - في الهوية الملموسة: زر ثلاثي الأبعاد بضغط مرن فوري على خيط الواجهة ولمعة صباحية دافئة.
+ * - في الهوية الملموسة: زر ثلاثي الأبعاد بضغط فوري خفيف ولمعة صباحية متباعدة بلا SVG متحرك.
  */
 export function HomeRoyalCtaButton({
   label,
@@ -685,15 +602,11 @@ export function HomeRoyalCtaButton({
   const effectiveAmbient = allowAmbientMotion && !reduceMotion;
 
   const sheen = useSharedValue(-1);
-  const pressProgress = useSharedValue(0);
-  const pipBreath = useSharedValue(0);
 
   useEffect(() => {
     if (!effectiveAmbient) {
       cancelAnimation(sheen);
-      cancelAnimation(pipBreath);
       sheen.value = -1;
-      pipBreath.value = 0;
       return;
     }
     const pauseMs = Math.max(1800, sheenIntervalMs);
@@ -709,21 +622,10 @@ export function HomeRoyalCtaButton({
         false,
       ),
     );
-    if (isTactile) {
-      pipBreath.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 1450, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: 1450, easing: Easing.inOut(Easing.sin) }),
-        ),
-        -1,
-        false,
-      );
-    }
     return () => {
       cancelAnimation(sheen);
-      cancelAnimation(pipBreath);
     };
-  }, [effectiveAmbient, isTactile, pipBreath, sheen, sheenIntervalMs]);
+  }, [effectiveAmbient, isTactile, sheen, sheenIntervalMs]);
 
   const sheenStyle = useAnimatedStyle(() => ({
     opacity: sheen.value > -0.96 && sheen.value < 0.96 ? (isTactile ? 0.34 : 0.42) : 0,
@@ -733,78 +635,51 @@ export function HomeRoyalCtaButton({
     ],
   }));
 
-  const tactileFaceStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: pressProgress.value * 2.5 },
-      { scale: 1 - pressProgress.value * 0.015 },
-    ],
-  }));
-
-  const pipStyle = useAnimatedStyle(() => ({
-    opacity: 0.78 + pipBreath.value * 0.22,
-    transform: [{ scale: 0.94 + pipBreath.value * 0.1 }],
-  }));
-
   if (isTactile) {
     return (
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={onPress}
-        onPressIn={() => {
-          if (reduceMotion) {
-            pressProgress.value = 1;
-            return;
-          }
-          pressProgress.value = withTiming(1, { duration: 105, easing: Easing.out(Easing.quad) });
-        }}
-        onPressOut={() => {
-          if (reduceMotion) {
-            pressProgress.value = 0;
-            return;
-          }
-          pressProgress.value = withSpring(0, { damping: 13, stiffness: 300, mass: 0.7 });
-        }}
         style={styles.ctaTactileOuter}
       >
-        <View
-          pointerEvents="none"
-          style={[
-            styles.ctaTactileLedge,
-            {
-              backgroundColor: appTheme.colors.goldDeep,
-              borderColor: appTheme.style.cardBorderColor,
-              borderBottomColor: appTheme.colors.goldDeep,
-            },
-          ]}
-        />
-        <Animated.View
-          style={[
-            styles.ctaTactileFace,
-            {
-              backgroundColor: appTheme.colors.gold,
-              borderColor: appTheme.style.cardBorderColor,
-              shadowColor: appTheme.style.cardBorderColor,
-            },
-            tactileFaceStyle,
-          ]}
-        >
-          <View pointerEvents="none" style={styles.ctaTactileTopHighlight} />
-          {effectiveAmbient && (
-            <View pointerEvents="none" style={styles.ctaSheenClip}>
-              <Animated.View style={[styles.ctaWarmSheenBeam, sheenStyle]} />
+        {({ pressed }) => (
+          <>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.ctaTactileLedge,
+                {
+                  backgroundColor: appTheme.colors.goldDeep,
+                  borderColor: appTheme.style.cardBorderColor,
+                  borderBottomColor: appTheme.colors.goldDeep,
+                },
+              ]}
+            />
+            <View
+              style={[
+                styles.ctaTactileFace,
+                {
+                  backgroundColor: appTheme.colors.gold,
+                  borderColor: appTheme.style.cardBorderColor,
+                },
+                pressed && !reduceMotion && styles.ctaTactileFacePressed,
+              ]}
+            >
+              <View pointerEvents="none" style={styles.ctaTactileTopHighlight} />
+              {effectiveAmbient && (
+                <View pointerEvents="none" style={styles.ctaSheenClip}>
+                  <Animated.View style={[styles.ctaWarmSheenBeam, sheenStyle]} />
+                </View>
+              )}
+              <View style={styles.ctaLabelRow}>
+                <TactileSuitPip suit="spade" color={appTheme.colors.night} />
+                <Text style={[styles.ctaText, { color: appTheme.colors.night }]}>{label}</Text>
+                <TactileSuitPip suit="heart" color={appTheme.colors.night} />
+              </View>
             </View>
-          )}
-          <View style={styles.ctaLabelRow}>
-            <Animated.View style={pipStyle}>
-              <TactileSuitPip suit="spade" color={appTheme.colors.night} />
-            </Animated.View>
-            <Text style={[styles.ctaText, { color: appTheme.colors.night }]}>{label}</Text>
-            <Animated.View style={pipStyle}>
-              <TactileSuitPip suit="heart" color={appTheme.colors.night} />
-            </Animated.View>
-          </View>
-        </Animated.View>
+          </>
+        )}
       </Pressable>
     );
   }
@@ -905,6 +780,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  warmGlowStatic: {
+    backgroundColor: "rgba(252, 226, 184, 0.38)",
+  },
   logoWrap: {
     alignItems: "center",
     justifyContent: "center",
@@ -967,10 +845,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 18,
     overflow: "hidden",
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
+  ctaTactileFacePressed: {
+    transform: [{ translateY: 2.5 }, { scale: 0.985 }],
   },
   ctaTactileTopHighlight: {
     position: "absolute",

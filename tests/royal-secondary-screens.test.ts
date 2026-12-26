@@ -31,14 +31,14 @@ describe("Wave C — Royal Majlis secondary screens harmonization", () => {
     }
   });
 
-  it("RoyalScreenShell reuses HomeMajlisBackdrop and HomeEyebrowOrnament while respecting reduceMotion", () => {
+  it("RoyalScreenShell reuses HomeMajlisBackdrop and HomeEyebrowOrnament with ambient motion disabled", () => {
     const shell = read("components/ui/royal-screen-shell.tsx");
     expect(shell).toContain("export function RoyalScreenBackdrop");
     expect(shell).toContain("export function RoyalScreenHeader");
     expect(shell).toContain("export function RoyalCardChrome");
     expect(shell).toContain("HomeMajlisBackdrop");
     expect(shell).toContain("HomeEyebrowOrnament");
-    expect(shell).toContain("useReduceMotion");
+    expect(shell).toContain("allowAmbientMotion={false}");
     expect(shell).toContain("resolveMediaAssetUri");
     expect(shell).toContain("APP_SURFACES.screenVeil");
     expect(shell).not.toContain('alignItems: "flex-start"');

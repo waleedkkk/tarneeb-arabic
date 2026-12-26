@@ -158,3 +158,34 @@ describe("مسرح الرئيسية الملموس والمؤثرات الحرك
     expect(index).toMatch(/styles\.roundShortcutExit[\s\S]{0,360}appTheme\.style\.styleFamily === "tactile"[\s\S]{0,360}appTheme\.surfaces\.cardSurface/);
   });
 });
+
+describe("ضوابط الأداء في هوية «إشراقة» ومنع الحلقات الخلفية", () => {
+  it("يوقف حركات الخلفية في التبويبات المخفية ويزيل حلقات SVG والضغط الثقيلة", () => {
+    const shell = read("components/ui/royal-screen-shell.tsx");
+    expect(shell).toContain("allowAmbientMotion={false}");
+
+    const index = read("app/(tabs)/index.tsx");
+    expect(index).toContain("useIsFocused");
+
+    const stage = read("components/tarneeb/home-majlis-stage.tsx");
+    expect(stage).not.toContain("RadialGradient");
+    expect(stage).not.toContain("glowBreath");
+    expect(stage).not.toContain("pipBreath");
+    expect(stage).not.toContain("SunlitCornerSparkle");
+
+    const progression = read("components/tarneeb/progression-card.tsx");
+    expect(progression).not.toContain("withRepeat");
+
+    const sectionCard = read("components/ui/section-card.tsx");
+    expect(sectionCard).not.toContain("useSharedValue");
+    expect(sectionCard).not.toContain("useAnimatedStyle");
+
+    const card = read("components/tarneeb/card.tsx");
+    expect(card).not.toContain("withRepeat");
+    expect(card).not.toContain("auraPulse");
+
+    const table = read("components/tarneeb/table.tsx");
+    expect(table).not.toContain("tactileAuraPulse");
+  });
+});
+

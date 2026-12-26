@@ -2,11 +2,11 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_THEMES, useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigation, useRouter } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -475,37 +475,24 @@ function HomeInteractiveCard({
   reduceMotion: boolean;
   children: ReactNode;
 }) {
-  const pressProgress = useSharedValue(0);
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: pressProgress.value * (isTactile ? 1.5 : 0) },
-      { scale: 1 - pressProgress.value * 0.015 },
-    ],
-  }));
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       disabled={disabled}
       onPress={onPress}
-      onPressIn={() => {
-        if (disabled) return;
-        if (reduceMotion) {
-          pressProgress.value = 1;
-          return;
-        }
-        pressProgress.value = withTiming(1, { duration: 95, easing: Easing.out(Easing.quad) });
-      }}
-      onPressOut={() => {
-        if (reduceMotion) {
-          pressProgress.value = 0;
-          return;
-        }
-        pressProgress.value = withSpring(0, { damping: 14, stiffness: 280, mass: 0.75 });
-      }}
       style={outerStyle}
     >
-      <Animated.View style={[style, animStyle]}>{children}</Animated.View>
+      {({ pressed }) => (
+        <View
+          style={[
+            style,
+            pressed && !disabled && !reduceMotion && (isTactile ? styles.homeCardPressedTactile : styles.homeCardPressedRoyal),
+          ]}
+        >
+          {children}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -534,6 +521,7 @@ function Home({
   const homeUi = remoteConfig.config.ui.home;
   const promo = homeUi.promoCard;
   const reduceMotion = useReduceMotion();
+  const isFocused = useIsFocused();
   const playIntroRef = useRef(!hasPlayedHomeIntro());
   useEffect(() => {
     markHomeIntroPlayed();
@@ -546,6 +534,7 @@ function Home({
     }),
     [reduceMotion, settings.animationSpeed, homeUi.enableIntroAnimation],
   );
+  const allowHomeAmbient = timings.allowAmbientMotion && homeUi.enableAmbientMotes && isFocused;
   const topBarStyle = useHomeEntranceStyle(timings.shouldAnimate, Math.round(timings.copyDelayMs / 2), timings.staggerDurationMs, 10);
   const copyStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.copyDelayMs, timings.staggerDurationMs, 12);
   const progressionStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.progressionDelayMs, timings.staggerDurationMs, 16);
@@ -694,7 +683,7 @@ function Home({
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <HomeMajlisBackdrop
         shouldAnimate={timings.shouldAnimate}
-        allowAmbientMotion={timings.allowAmbientMotion && homeUi.enableAmbientMotes}
+        allowAmbientMotion={allowHomeAmbient}
         backdropDurationMs={timings.backdropDurationMs}
         customBackdropUrl={homeCustomAssets.backdropUrl}
         appThemeId={appTheme.id}
@@ -785,7 +774,7 @@ function Home({
           <HomeRoyalLogoStage
             logoSize={logoSize}
             shouldAnimate={timings.shouldAnimate}
-            allowAmbientMotion={timings.allowAmbientMotion && homeUi.enableAmbientMotes}
+            allowAmbientMotion={allowHomeAmbient}
             haloDelayMs={timings.haloDelayMs}
             haloDurationMs={timings.haloDurationMs}
             logoDelayMs={timings.logoDelayMs}
@@ -903,7 +892,7 @@ function Home({
             <HomeRoyalCtaButton
               label={homeUi.primaryCtaLabel}
               onPress={onStart}
-              allowAmbientMotion={timings.allowAmbientMotion && homeUi.enableAmbientMotes}
+              allowAmbientMotion={allowHomeAmbient}
               sheenIntervalMs={timings.ctaSheenIntervalMs}
             />
           </Animated.View>
@@ -2621,6 +2610,8 @@ const styles = StyleSheet.create({
   secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 11 },
   secondaryActionOuter: { flex: 1 },
   secondaryActionCard: { flexGrow: 1, width: "100%", marginTop: 0, paddingHorizontal: 8, paddingVertical: 8 },
+  homeCardPressedTactile: { transform: [{ translateY: 1.5 }, { scale: 0.985 }] },
+  homeCardPressedRoyal: { opacity: 0.88, transform: [{ scale: 0.985 }] },
   campaignButton: { backgroundColor: "rgba(18, 56, 40, 0.88)", borderColor: "rgba(246, 217, 134, 0.72)" },
   campaignButtonTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6 },
   campaignStagePill: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.55)", marginBottom: 8 },
