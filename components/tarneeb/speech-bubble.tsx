@@ -1,6 +1,12 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 
 import {
   clampBubbleShift,
@@ -12,6 +18,7 @@ import {
   type BubbleSeatPosition,
   type BubbleTableRect,
 } from "@/lib/tarneeb/bubble-layout";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import { useReduceMotion } from "@/components/ui/section-card";
@@ -37,12 +44,15 @@ export const SpeechBubble = memo(function SpeechBubble({
   spotIndex,
   onDismiss,
 }: SpeechBubbleProps) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const reduceMotion = useReduceMotion();
   const { width: screenWidth, isDesktopFramed } = useEffectiveViewportWidth();
   const [shift, setShift] = useState(0);
   const [fallbackSpotIndex, setFallbackSpotIndex] = useState(() =>
     pickSeatSpotIndex(position, dynamicPlacement),
   );
+  const popScale = useSharedValue(isTactile && !reduceMotion ? 0.84 : 1);
   const boxRef = useRef<View>(null);
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
@@ -60,6 +70,19 @@ export const SpeechBubble = memo(function SpeechBubble({
       setFallbackSpotIndex(pickSeatSpotIndex(position, dynamicPlacement));
     }
   }, [text, position, dynamicPlacement, spotIndex]);
+
+  useEffect(() => {
+    if (!isTactile || reduceMotion) {
+      popScale.value = 1;
+      return;
+    }
+    popScale.value = 0.84;
+    popScale.value = withSpring(1, { damping: 14, stiffness: 260, mass: 0.72 });
+  }, [isTactile, popScale, reduceMotion, text]);
+
+  const popAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: shift }, { scale: popScale.value }],
+  }));
 
   const activeSpotIndex = spotIndex ?? fallbackSpotIndex;
   const bubbleMaxWidth = getBubbleMaxWidth(screenWidth, position);
@@ -112,6 +135,21 @@ export const SpeechBubble = memo(function SpeechBubble({
     ? { top: placement.tailOffset }
     : { left: getBubbleTailLeft(placement.tailOffset, shift, bubbleWidth) };
 
+  const tactileBoxStyle = isTactile
+    ? {
+        backgroundColor: appTheme.chrome.hudPillBg,
+        borderColor: appTheme.style.cardBorderColor,
+        borderWidth: appTheme.style.cardBorderWidth,
+        borderBottomWidth: 3,
+      }
+    : null;
+  const tactileTailStyle = isTactile
+    ? {
+        backgroundColor: appTheme.chrome.hudPillBg,
+        borderColor: appTheme.style.cardBorderColor,
+      }
+    : null;
+
   const containerPlacement = {
     left: placement.left,
     ...(placement.top !== undefined ? { top: placement.top } : {}),
@@ -123,15 +161,15 @@ export const SpeechBubble = memo(function SpeechBubble({
       entering={reduceMotion ? undefined : FadeIn.duration(180)}
       exiting={reduceMotion ? undefined : FadeOut.duration(180)}
       pointerEvents="none"
-      style={[styles.bubbleContainer, containerPlacement, { transform: [{ translateX: shift }] }]}
+      style={[styles.bubbleContainer, containerPlacement, popAnimatedStyle]}
     >
       <View
         ref={boxRef}
         onLayout={handleLayout}
-        style={[styles.bubbleBox, { width: bubbleWidth }]}
+        style={[styles.bubbleBox, tactileBoxStyle, { width: bubbleWidth }]}
       >
-        <View style={[styles.tailDiamond, tailDirectionStyle, tailPositionStyle]} />
-        <Text style={styles.bubbleText}>
+        <View style={[styles.tailDiamond, tailDirectionStyle, tactileTailStyle, tailPositionStyle]} />
+        <Text style={[styles.bubbleText, isTactile && { color: appTheme.colors.cream }]}>
           {emoji ? text.replace(new RegExp(`\\s*${emoji}\\s*$`), "").trimEnd() : text}
           {emoji ? <Text style={styles.bubbleEmoji}> {emoji}</Text> : null}
         </Text>

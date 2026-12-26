@@ -15,6 +15,9 @@ export function TableFeltSurface({
 }): ReactElement {
   const rawId = useId();
   const gradientId = `felt-spotlight-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const isLightTable = pack.screenScheme === "light";
+  const centerSpotlightOpacity = isLightTable ? 0.24 : 0.16;
+  const outerVignetteOpacity = isLightTable ? 0.16 : 0.34;
 
   return (
     <View
@@ -45,10 +48,10 @@ export function TableFeltSurface({
       >
         <Defs>
           <RadialGradient id={gradientId} cx="50%" cy="44%" r="58%" fx="50%" fy="44%">
-            {/* rgba(255,244,206,0.16) center -> transparent mid -> rgba(0,0,0,0.34) outer vignette */}
-            <Stop offset="0%" stopColor="rgb(255,244,206)" stopOpacity={0.16} />
+            {/* Light packs: sunlit center 0.24 -> softer vignette 0.16; dark packs preserved (0.16 -> 0.34) */}
+            <Stop offset="0%" stopColor="rgb(255,244,206)" stopOpacity={centerSpotlightOpacity} />
             <Stop offset="50%" stopColor="rgb(255,244,206)" stopOpacity={0} />
-            <Stop offset="100%" stopColor="rgb(0,0,0)" stopOpacity={0.34} />
+            <Stop offset="100%" stopColor="rgb(0,0,0)" stopOpacity={outerVignetteOpacity} />
           </RadialGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="100" fill={`url(#${gradientId})`} />

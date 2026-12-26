@@ -88,6 +88,14 @@ export function TrickHistoryModal({
 }: TrickHistoryModalProps) {
   useWebModalEscape(visible, onClose);
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isRedTrump = trumpSuit === "hearts" || trumpSuit === "diamonds";
+  const trumpHeaderColor = isRedTrump
+    ? isTactile
+      ? appTheme.colors.danger
+      : "#F87171"
+    : appTheme.colors.cream;
+
   return (
     <Modal
       visible={visible}
@@ -95,16 +103,33 @@ export function TrickHistoryModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
-        <View style={[WEB_MODAL_SHEET_FRAME, styles.modalCard, { backgroundColor: appTheme.colors.ink }]}>
+      <View style={[styles.overlay, { backgroundColor: appTheme.chrome.modalBackdrop }]}>
+        <View
+          style={[
+            WEB_MODAL_SHEET_FRAME,
+            styles.modalCard,
+            { backgroundColor: appTheme.chrome.modalSheetBg },
+            isTactile && {
+              borderColor: appTheme.style.cardBorderColor,
+              borderWidth: appTheme.style.cardBorderWidth,
+              borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+            },
+          ]}
+        >
           {/* Header */}
-          <View style={[styles.header, { backgroundColor: appTheme.colors.deepGreen }]}>
+          <View
+            style={[
+              styles.header,
+              { backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.deepGreen },
+              isTactile && { borderBottomColor: appTheme.surfaces.divider },
+            ]}
+          >
             <View style={styles.headerTitles}>
-              <Text style={styles.title}>سجل لطوش الجولة {currentRound}</Text>
+              <Text style={[styles.title, { color: appTheme.colors.cream }]}>سجل لطوش الجولة {currentRound}</Text>
               {trumpSuit && (
                 <Text style={[styles.trumpSubtitle, { color: appTheme.colors.mintPale }]}>
                   الطرنيب:{" "}
-                  <Text style={{ color: SUIT_COLORS[trumpSuit], fontWeight: "900" }}>
+                  <Text style={{ color: trumpHeaderColor, fontWeight: "900" }}>
                     {SUIT_SYMBOLS[trumpSuit]} {SUIT_NAMES[trumpSuit]}
                   </Text>
                 </Text>
@@ -113,11 +138,19 @@ export function TrickHistoryModal({
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={onClose}
-              style={styles.closeBtn}
+              style={[
+                styles.closeBtn,
+                isTactile && {
+                  backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                  borderColor: appTheme.style.cardBorderColor,
+                  borderWidth: appTheme.style.cardBorderWidth,
+                  borderBottomWidth: 3,
+                },
+              ]}
               accessibilityRole="button"
               accessibilityLabel="إغلاق سجل اللطوش"
             >
-              <Text style={styles.closeBtnText}>×</Text>
+              <Text style={[styles.closeBtnText, { color: appTheme.colors.cream }]}>×</Text>
             </TouchableOpacity>
           </View>
 
@@ -130,7 +163,7 @@ export function TrickHistoryModal({
             {tricks.length === 0 ? (
               <View style={styles.emptyState}>
                 <Text style={styles.emptyIcon}>🃏</Text>
-                <Text style={styles.emptyTitle}>لا توجد لطوش مكتملة بعد</Text>
+                <Text style={[styles.emptyTitle, { color: appTheme.colors.goldPale }]}>لا توجد لطوش مكتملة بعد</Text>
                 <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>
                    ستظهر الأوراق الملعوبة وورقة الحسم وفائز اللطش بعد لعب أربع بطاقات في كل لطش.
                 </Text>
@@ -147,20 +180,45 @@ export function TrickHistoryModal({
                 const followerNames = trick.plays.slice(1).map((play) => play.playerName).join(" ← ");
 
                 return (
-                  <View key={`trick-${trickNumber}`} style={styles.trickRowCard}>
+                  <View
+                    key={`trick-${trickNumber}`}
+                    style={[
+                      styles.trickRowCard,
+                      isTactile && {
+                        backgroundColor: appTheme.surfaces.cardSurface,
+                        borderColor: appTheme.style.cardBorderColor,
+                        borderWidth: appTheme.style.cardBorderWidth,
+                        borderBottomWidth: 3,
+                      },
+                    ]}
+                  >
                     <View style={styles.trickRowHeader}>
-                      <View style={styles.trickNumberBadge}>
-                        <Text style={styles.trickNumberText}>
+                      <View style={[styles.trickNumberBadge, { backgroundColor: appTheme.colors.gold }]}>
+                        <Text style={[styles.trickNumberText, { color: isTactile ? appTheme.colors.night : appTheme.colors.moss }]}>
                           اللطش {trickNumber} من 13{isFinalTrick ? " — الأخيرة" : ""}
                         </Text>
                       </View>
                       <View
                         style={[
                           styles.winnerPill,
-                          winnerIsTeam0 ? styles.winnerPillTeam0 : styles.winnerPillTeam1,
+                          winnerIsTeam0
+                            ? [
+                                styles.winnerPillTeam0,
+                                isTactile && {
+                                  backgroundColor: appTheme.chrome.homeCardSolvedBg,
+                                  borderColor: appTheme.colors.slate,
+                                },
+                              ]
+                            : [
+                                styles.winnerPillTeam1,
+                                isTactile && {
+                                  backgroundColor: "rgba(185, 28, 28, 0.10)",
+                                  borderColor: appTheme.colors.danger,
+                                },
+                              ],
                         ]}
                       >
-                        <Text style={styles.winnerPillText}>
+                        <Text style={[styles.winnerPillText, { color: appTheme.colors.cream }]}>
                           فائز اللطش: {trick.winnerName} ({winnerIsTeam0 ? "فريقك" : "الخصم"})
                         </Text>
                       </View>
@@ -168,10 +226,10 @@ export function TrickHistoryModal({
 
                     {leadPlay && (
                       <View style={styles.trickSummary}>
-                        <Text style={styles.trickSummaryText}>
+                        <Text style={[styles.trickSummaryText, { color: appTheme.colors.mintPale }]}>
                           الافتتاح: {leadPlay.playerName} · الملاحق: {followerNames || "لا يوجد"}
                         </Text>
-                        <Text style={styles.trickSummaryText}>
+                        <Text style={[styles.trickSummaryText, { color: appTheme.colors.mintPale }]}>
                           آخر ورقة: {lastPlay ? `${lastPlay.playerName} (${cardLabel(lastPlay.card)})` : "غير متوفرة"} · ورقة الحسم: {winnerPlay ? `${winnerPlay.playerName} (${cardLabel(winnerPlay.card)})` : trick.winnerName}
                         </Text>
                       </View>
@@ -201,15 +259,16 @@ export function TrickHistoryModal({
                               numberOfLines={1}
                               style={[
                                 styles.playPlayerName,
+                                { color: isWinnerCard ? appTheme.colors.goldPale : appTheme.colors.mintPale },
                                 isWinnerCard && styles.playPlayerNameWinner,
                               ]}
                             >
                               {play.playerName}
                             </Text>
-                            <Text numberOfLines={1} style={styles.playSeatLabel}>
+                            <Text numberOfLines={1} style={[styles.playSeatLabel, isTactile && { color: appTheme.colors.mint }]}>
                               {seatLabel}
                             </Text>
-                            <Text style={styles.playRoleLabel}>{roleLabel}</Text>
+                            <Text style={[styles.playRoleLabel, { color: appTheme.colors.goldPale }]}>{roleLabel}</Text>
                           </View>
                         );
                       })}
@@ -221,15 +280,30 @@ export function TrickHistoryModal({
           </ScrollView>
 
           {/* Footer */}
-          <View style={[styles.footer, { backgroundColor: appTheme.colors.pine }]}>
+          <View
+            style={[
+              styles.footer,
+              { backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine },
+              isTactile && { borderTopColor: appTheme.surfaces.divider },
+            ]}
+          >
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="العودة للمباراة"
-              style={styles.doneBtn}
+              style={[
+                styles.doneBtn,
+                { backgroundColor: appTheme.colors.gold },
+                isTactile && {
+                  borderWidth: appTheme.style.cardBorderWidth,
+                  borderBottomWidth: 3,
+                  borderColor: appTheme.style.cardBorderColor,
+                  borderBottomColor: appTheme.colors.goldDeep,
+                },
+              ]}
             >
-              <Text style={styles.doneBtnText}>العودة للمباراة</Text>
+              <Text style={[styles.doneBtnText, { color: isTactile ? appTheme.colors.night : appTheme.colors.moss }]}>العودة للمباراة</Text>
             </TouchableOpacity>
           </View>
         </View>

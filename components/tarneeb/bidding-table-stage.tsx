@@ -154,6 +154,22 @@ export function BiddingTableStage({
   const resolvedCardBack = cardBackPattern ?? effectiveCardBack(pack, cardBackOverride);
   const resolvedCardFace = resolveCardFace(pack, cardFaceColor);
   const motion = motionScaleOf(animationSpeed);
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLightTableScreen = pack.screenScheme === "light";
+  const isReverseCrossPairing = isLightTableScreen && appTheme.style.scheme === "dark";
+  const tactileBorderStyle = isTactile
+    ? {
+        borderColor: appTheme.style.cardBorderColor,
+        borderWidth: appTheme.style.cardBorderWidth,
+        borderBottomWidth: 3,
+      }
+    : null;
+  const reverseBackdropStyle = isReverseCrossPairing
+    ? {
+        backgroundColor: "rgba(12, 24, 20, 0.86)",
+        borderColor: "rgba(227, 179, 65, 0.52)",
+      }
+    : null;
 
   const highest = state.bidding.highestBid;
   const bidderSeat = state.bidding.highestBidder;
@@ -222,9 +238,48 @@ export function BiddingTableStage({
       {/* الشريط العلوي المختصر (~44px) */}
       <View style={styles.topHud}>
         <View style={styles.topHudMeta}>
-          <Text style={styles.roundBadge}>الجولة {state.round}</Text>
-          <View style={styles.phasePill}>
-            <Text style={styles.phasePillText}>{phase === "bidding" ? "المزايدة" : "اختيار الطرنيب"}</Text>
+          <Text
+            style={[
+              styles.roundBadge,
+              { color: appTheme.colors.goldPale },
+              isTactile && {
+                backgroundColor: appTheme.chrome.hudPillBg,
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: 3,
+                borderRadius: 12,
+                paddingHorizontal: 10,
+                paddingVertical: 3,
+                overflow: "hidden",
+              },
+              isReverseCrossPairing && {
+                backgroundColor: "rgba(12, 24, 20, 0.86)",
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: "rgba(227, 179, 65, 0.52)",
+                paddingHorizontal: 9,
+                paddingVertical: 3,
+                overflow: "hidden",
+              },
+            ]}
+          >
+            الجولة {state.round}
+          </Text>
+          <View
+            style={[
+              styles.phasePill,
+              isTactile && {
+                backgroundColor: appTheme.chrome.hudPillBg,
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: 3,
+              },
+              reverseBackdropStyle,
+            ]}
+          >
+            <Text style={[styles.phasePillText, { color: appTheme.colors.cream }]}>
+              {phase === "bidding" ? "المزايدة" : "اختيار الطرنيب"}
+            </Text>
           </View>
         </View>
         <View style={styles.topHudActions}>{headerAction}</View>
@@ -262,19 +317,47 @@ export function BiddingTableStage({
 
             <View style={styles.centerStage}>
               {phase === "bidding" ? (
-                <View style={[styles.centerMedallion, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: pack.accent }]}>
-                  <Text style={styles.medallionEyebrow}>العرض الأعلى</Text>
-                  <Text maxFontSizeMultiplier={1.35} style={styles.medallionBidNumber}>{highest ?? "—"}</Text>
-                  <Text maxFontSizeMultiplier={1.35} style={styles.medallionOwner} numberOfLines={1}>
+                <View
+                  style={[
+                    styles.centerMedallion,
+                    { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: isTactile ? appTheme.style.cardBorderColor : pack.accent },
+                    isTactile && { borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 4 },
+                  ]}
+                >
+                  <Text style={[styles.medallionEyebrow, { color: appTheme.colors.mint }]}>العرض الأعلى</Text>
+                  <Text maxFontSizeMultiplier={1.35} style={[styles.medallionBidNumber, { color: appTheme.colors.cream }]}>{highest ?? "—"}</Text>
+                  <Text maxFontSizeMultiplier={1.35} style={[styles.medallionOwner, { color: appTheme.colors.goldPale }]} numberOfLines={1}>
                     {highest === null || bidderSeat === null
                       ? "لا يوجد عرض"
                       : state.players[bidderSeat]?.name ?? ""}
                   </Text>
-                  <View style={[styles.medallionTurnPill, isHumanTurn && styles.medallionTurnPillHuman]}>
+                  <View
+                    style={[
+                      styles.medallionTurnPill,
+                      isTactile && {
+                        backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                        borderColor: appTheme.surfaces.divider,
+                      },
+                      isHumanTurn && [
+                        styles.medallionTurnPillHuman,
+                        isTactile && {
+                          backgroundColor: appTheme.colors.gold,
+                          borderColor: appTheme.style.cardBorderColor,
+                        },
+                      ],
+                    ]}
+                  >
                     <Text
                       maxFontSizeMultiplier={1.35}
                       accessibilityLiveRegion="polite"
-                      style={[styles.medallionTurnText, isHumanTurn && styles.medallionTurnTextHuman]}
+                      style={[
+                        styles.medallionTurnText,
+                        { color: appTheme.colors.mintPale },
+                        isHumanTurn && [
+                          styles.medallionTurnTextHuman,
+                          { color: isTactile ? appTheme.colors.night : appTheme.colors.goldPale },
+                        ],
+                      ]}
                       numberOfLines={1}
                     >
                       {isHumanTurn ? "دورك الآن" : `دور ${currentBidderName}`}
@@ -291,12 +374,19 @@ export function BiddingTableStage({
                   bidKickerStyle={bidKickerStyle}
                 />
               ) : (
-                <View style={[styles.centerMedallion, styles.centerTrumpMedallion, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: pack.accent }]}>
-                  <Text style={[styles.trumpBidKicker, bidKickerStyle]}>الطلب {highest}</Text>
-                  <Text style={styles.trumpStageTitle} numberOfLines={2}>
+                <View
+                  style={[
+                    styles.centerMedallion,
+                    styles.centerTrumpMedallion,
+                    { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: isTactile ? appTheme.style.cardBorderColor : pack.accent },
+                    isTactile && { borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 4 },
+                  ]}
+                >
+                  <Text style={[styles.trumpBidKicker, { color: appTheme.colors.gold }, bidKickerStyle]}>الطلب {highest}</Text>
+                  <Text style={[styles.trumpStageTitle, { color: appTheme.colors.cream }]} numberOfLines={2}>
                     {resolvedTrumpTitle}
                   </Text>
-                  <Text style={styles.trumpStageSubtitle} numberOfLines={2}>
+                  <Text style={[styles.trumpStageSubtitle, { color: appTheme.colors.mint }]} numberOfLines={2}>
                     {resolvedTrumpSubtitle}
                   </Text>
                 </View>
@@ -312,20 +402,38 @@ export function BiddingTableStage({
           <Animated.View
             entering={reduceMotion ? undefined : FadeIn.duration(Math.round(140 * motion))}
             exiting={reduceMotion ? undefined : FadeOut.duration(Math.round(110 * motion))}
-            style={[styles.strengthPopover, { backgroundColor: appTheme.colors.deepGreen }]}
+            style={[
+              styles.strengthPopover,
+              { backgroundColor: isTactile ? appTheme.chrome.modalSheetBg : appTheme.colors.deepGreen },
+              isTactile && {
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: 4,
+              },
+            ]}
             accessibilityLabel="مؤشر قوة أنواع أوراقك"
           >
             <View style={styles.strengthHeader}>
               <View style={styles.strengthHeaderStart}>
                 <View style={styles.strengthTitleRow}>
-                  <Text style={styles.strengthTitle}>قوة الأنواع</Text>
+                  <Text style={[styles.strengthTitle, { color: appTheme.colors.cream }]}>قوة الأنواع</Text>
                   {strengthInfoButton}
                 </View>
-                <Text style={styles.strengthDescription}>تُحسب من عدد الأوراق وA وK وQ وJ و10</Text>
+                <Text style={[styles.strengthDescription, { color: appTheme.colors.mint }]}>تُحسب من عدد الأوراق وA وK وQ وJ و10</Text>
               </View>
               <View style={styles.strengthHeaderEnd}>
                 {strongest && (
-                  <Text style={styles.strengthSuggestion}>الأقوى: {suitName(strongest.suit)}</Text>
+                  <Text
+                    style={[
+                      styles.strengthSuggestion,
+                      isTactile && {
+                        color: appTheme.colors.info,
+                        backgroundColor: "rgba(29, 91, 155, 0.12)",
+                      },
+                    ]}
+                  >
+                    الأقوى: {suitName(strongest.suit)}
+                  </Text>
                 )}
                 <TouchableOpacity
                   accessibilityRole="button"
@@ -333,9 +441,16 @@ export function BiddingTableStage({
                   activeOpacity={0.8}
                   hitSlop={TOUCH_SLOP}
                   onPress={() => setStrengthOpen(false)}
-                  style={styles.popoverCloseBtn}
+                  style={[
+                    styles.popoverCloseBtn,
+                    isTactile && {
+                      backgroundColor: appTheme.surfaces.cardSurface,
+                      borderColor: appTheme.style.cardBorderColor,
+                      borderWidth: 1,
+                    },
+                  ]}
                 >
-                  <Text style={styles.popoverCloseText}>×</Text>
+                  <Text style={[styles.popoverCloseText, { color: appTheme.colors.cream }]}>×</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -348,17 +463,40 @@ export function BiddingTableStage({
         )}
 
         {phase === "bidding" ? (
-          <View style={[styles.dockPanel, { backgroundColor: appTheme.chrome.hudPodBg }]}>
+          <View
+            style={[
+              styles.dockPanel,
+              { backgroundColor: appTheme.chrome.hudPodBg },
+              isTactile && {
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: 4,
+              },
+              reverseBackdropStyle,
+            ]}
+          >
             <View style={styles.dockHeaderRow}>
-              <Text accessibilityLiveRegion="polite" style={styles.dockPrompt} numberOfLines={1}>
+              <Text accessibilityLiveRegion="polite" style={[styles.dockPrompt, { color: appTheme.colors.cream }]} numberOfLines={1}>
                 {isHumanTurn
                   ? minBid <= 13
                     ? `اختر طلبك (من ${minBid} إلى 13)`
                     : "وصل العرض إلى الحد الأقصى (13)"
                   : `${currentBidderIsFemale ? "تفكّر" : "يفكّر"} ${currentBidderName} في المزايدة…`}
               </Text>
-              <View style={[styles.selfBadgePill, badgeStyleForKind(seat0Badge.kind)]}>
-                <Text style={[styles.selfBadgeText, badgeTextStyleForKind(seat0Badge.kind)]}>
+              <View
+                style={[
+                  styles.selfBadgePill,
+                  badgeStyleForKind(seat0Badge.kind),
+                  tactileBadgeStyleForKind(seat0Badge.kind, isTactile, appTheme),
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.selfBadgeText,
+                    badgeTextStyleForKind(seat0Badge.kind),
+                    tactileBadgeTextStyleForKind(seat0Badge.kind, isTactile, appTheme),
+                  ]}
+                >
                   {seat0Badge.text}
                 </Text>
               </View>
@@ -379,11 +517,31 @@ export function BiddingTableStage({
                         style={[
                           styles.numberButton,
                           { width: bidLayout.buttonWidth, height: bidLayout.buttonHeight },
-                          !isHumanTurn && styles.numberButtonDisabled,
+                          isTactile && {
+                            backgroundColor: appTheme.surfaces.cardSurface,
+                            borderColor: appTheme.style.cardBorderColor,
+                            borderWidth: appTheme.style.cardBorderWidth,
+                            borderBottomWidth: 3,
+                          },
+                          !isHumanTurn && [
+                            styles.numberButtonDisabled,
+                            isTactile && {
+                              backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                              borderColor: appTheme.surfaces.divider,
+                              borderBottomWidth: 1,
+                            },
+                          ],
                           !isHumanTurn && styles.buttonDisabled,
                         ]}
                       >
-                        <Text maxFontSizeMultiplier={1.35} style={[styles.numberText, !isHumanTurn && styles.numberTextDisabled]}>
+                        <Text
+                          maxFontSizeMultiplier={1.35}
+                          style={[
+                            styles.numberText,
+                            { color: isTactile ? appTheme.colors.cream : appTheme.colors.ink },
+                            !isHumanTurn && [styles.numberTextDisabled, isTactile && { color: appTheme.colors.mint }],
+                          ]}
+                        >
                           {bid}
                         </Text>
                       </TouchableOpacity>
@@ -400,9 +558,18 @@ export function BiddingTableStage({
                 accessibilityRole="button"
                 accessibilityLabel="تمرير الدور"
                 onPress={() => onBid?.(null)}
-                style={[styles.passButton, !isHumanTurn && styles.buttonDisabled]}
+                style={[
+                  styles.passButton,
+                  isTactile && {
+                    backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                    borderColor: appTheme.style.cardBorderColor,
+                    borderWidth: appTheme.style.cardBorderWidth,
+                    borderBottomWidth: 3,
+                  },
+                  !isHumanTurn && styles.buttonDisabled,
+                ]}
               >
-                <Text style={styles.passButtonText}>مرّر (تمرير الدور)</Text>
+                <Text style={[styles.passButtonText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>مرّر (تمرير الدور)</Text>
               </TouchableOpacity>
 
               {showStrengthIndicator && (
@@ -412,9 +579,21 @@ export function BiddingTableStage({
                   accessibilityLabel={strengthOpen ? "إخفاء قوة الأنواع" : "عرض قوة الأنواع"}
                   accessibilityState={{ expanded: strengthOpen }}
                   onPress={() => setStrengthOpen((prev) => !prev)}
-                  style={[styles.strengthChipBtn, strengthOpen && styles.strengthChipBtnOpen]}
+                  style={[
+                    styles.strengthChipBtn,
+                    isTactile && {
+                      backgroundColor: "rgba(29, 91, 155, 0.10)",
+                      borderColor: appTheme.colors.info,
+                      borderWidth: appTheme.style.cardBorderWidth,
+                      borderBottomWidth: 3,
+                    },
+                    strengthOpen && [
+                      styles.strengthChipBtnOpen,
+                      isTactile && { backgroundColor: "rgba(29, 91, 155, 0.20)" },
+                    ],
+                  ]}
                 >
-                  <Text style={styles.strengthChipText}>
+                  <Text style={[styles.strengthChipText, isTactile && { color: appTheme.colors.info }]}>
                     قوة الأنواع {strengthOpen ? "▴" : "▾"}
                   </Text>
                 </TouchableOpacity>
@@ -422,10 +601,21 @@ export function BiddingTableStage({
             </View>
           </View>
         ) : (
-          <View style={[styles.dockPanel, { backgroundColor: appTheme.chrome.hudPodBg }]}>
+          <View
+            style={[
+              styles.dockPanel,
+              { backgroundColor: appTheme.chrome.hudPodBg },
+              isTactile && {
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: 4,
+              },
+              reverseBackdropStyle,
+            ]}
+          >
             {humanIsBidder && showStrengthIndicator && (
               <View style={styles.trumpStrengthRow}>
-                <Text style={styles.trumpDockHint} numberOfLines={1}>
+                <Text style={[styles.trumpDockHint, { color: appTheme.colors.mintPale }]} numberOfLines={1}>
                   {strongest ? `الأقوى في يدك: ${suitName(strongest.suit)}` : "اختر نوع الطرنيب"}
                 </Text>
                 <TouchableOpacity
@@ -435,9 +625,22 @@ export function BiddingTableStage({
                   accessibilityState={{ expanded: strengthOpen }}
                   hitSlop={TOUCH_SLOP}
                   onPress={() => setStrengthOpen((prev) => !prev)}
-                  style={[styles.strengthChipBtn, styles.strengthChipBtnCompact, strengthOpen && styles.strengthChipBtnOpen]}
+                  style={[
+                    styles.strengthChipBtn,
+                    styles.strengthChipBtnCompact,
+                    isTactile && {
+                      backgroundColor: "rgba(29, 91, 155, 0.10)",
+                      borderColor: appTheme.colors.info,
+                      borderWidth: appTheme.style.cardBorderWidth,
+                      borderBottomWidth: 3,
+                    },
+                    strengthOpen && [
+                      styles.strengthChipBtnOpen,
+                      isTactile && { backgroundColor: "rgba(29, 91, 155, 0.20)" },
+                    ],
+                  ]}
                 >
-                  <Text style={styles.strengthChipText}>
+                  <Text style={[styles.strengthChipText, isTactile && { color: appTheme.colors.info }]}>
                     قوة الأنواع {strengthOpen ? "▴" : "▾"}
                   </Text>
                 </TouchableOpacity>
@@ -462,14 +665,24 @@ export function BiddingTableStage({
                         maxWidth: suitDock.buttonWidth,
                         height: suitDock.buttonHeight,
                       },
+                      isTactile && {
+                        backgroundColor: appTheme.surfaces.cardSurface,
+                        borderColor: appTheme.style.cardBorderColor,
+                        borderWidth: appTheme.style.cardBorderWidth,
+                        borderBottomWidth: 3,
+                      },
                       !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled,
                       revealedSuit === suit && styles.suitButtonSelected,
+                      revealedSuit === suit && isTactile && {
+                        backgroundColor: appTheme.style.dailyPuzzleBg,
+                        borderColor: appTheme.colors.gold,
+                      },
                     ]}
                   >
-                    <Text style={[styles.suitSymbol, isRed && styles.suitRed]}>
+                    <Text style={[styles.suitSymbol, isTactile && { color: appTheme.colors.cream }, isRed && styles.suitRed]}>
                       {suitSymbol(suit)}
                     </Text>
-                    <Text maxFontSizeMultiplier={1.35} style={styles.suitName} numberOfLines={1} adjustsFontSizeToFit>
+                    <Text maxFontSizeMultiplier={1.35} style={[styles.suitName, { color: appTheme.colors.slate }]} numberOfLines={1} adjustsFontSizeToFit>
                       {suitName(suit)}
                     </Text>
                   </TouchableOpacity>
@@ -488,9 +701,26 @@ export function BiddingTableStage({
             phase === "bidding" ? "أوراقك الحالية للمزايدة" : "أوراقك لاختيار الطرنيب"
           }
         >
+          {(isTactile || isReverseCrossPairing) && (
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFillObject,
+                {
+                  borderRadius: 17,
+                  backgroundColor: isReverseCrossPairing ? "rgba(12, 24, 20, 0.86)" : appTheme.chrome.hudPodBg,
+                },
+                tactileBorderStyle,
+                isReverseCrossPairing && {
+                  borderWidth: 1,
+                  borderColor: "rgba(227, 179, 65, 0.35)",
+                },
+              ]}
+            />
+          )}
           <View style={styles.biddingHandHeader}>
-            <Text style={styles.biddingHandTitle}>{resolvedHandTitle}</Text>
-            <Text style={styles.biddingHandCount}>{humanHand.length} ورقة</Text>
+            <Text style={[styles.biddingHandTitle, { color: appTheme.colors.cream }]}>{resolvedHandTitle}</Text>
+            <Text style={[styles.biddingHandCount, { color: appTheme.colors.goldPale }]}>{humanHand.length} ورقة</Text>
           </View>
           <CurvedCardHand
             cards={humanHand}
@@ -528,14 +758,23 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
   accent: string;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const isPassed = badge.kind === "passed";
   const isTopSeat = position === "top";
-  const badgeThemeStyle =
-    badge.kind === "passed"
+  const badgeThemeStyle = isTactile
+    ? tactileBadgeStyleForKind(badge.kind, true, appTheme)
+    : badge.kind === "passed"
       ? { backgroundColor: appTheme.chrome.hudPodBg }
       : badge.kind === "waiting"
         ? { backgroundColor: appTheme.chrome.hudPillBg }
         : null;
+  const tactilePillBorder = isTactile
+    ? {
+        borderColor: appTheme.style.cardBorderColor,
+        borderWidth: appTheme.style.cardBorderWidth,
+        borderBottomWidth: 2,
+      }
+    : null;
   return (
     <View style={[styles.playerSeat, styles[position], isPassed && styles.seatPassed]}>
       <View style={styles.avatarWrapper}>
@@ -543,10 +782,21 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
           style={[
             styles.haloRing,
             badge.isActive && styles.turnAuraRing,
-            { borderColor: badge.isActive ? APP_COLORS.goldBright : accent, shadowColor: accent },
+            {
+              borderColor: badge.isActive ? (isTactile ? "#E07A35" : APP_COLORS.goldBright) : accent,
+              shadowColor: badge.isActive && isTactile ? "#E07A35" : accent,
+            },
+            badge.isActive && isTactile && { backgroundColor: "rgba(224, 122, 53, 0.25)" },
           ]}
         />
-        <View style={[styles.avatar, { backgroundColor: appTheme.colors.pine }, badge.isActive && styles.avatarActive]}>
+        <View
+          style={[
+            styles.avatar,
+            { backgroundColor: appTheme.colors.pine },
+            isTactile && { borderColor: appTheme.style.cardBorderColor },
+            badge.isActive && [styles.avatarActive, isTactile && { borderColor: "#E07A35" }],
+          ]}
+        >
           {persona ? (
             <Image
               source={persona.avatarSource ?? { uri: persona.avatarUri }}
@@ -554,33 +804,47 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
               accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`}
             />
           ) : (
-            <Text style={styles.avatarText}>{name.slice(0, 1)}</Text>
+            <Text style={[styles.avatarText, { color: appTheme.colors.cream }]}>{name.slice(0, 1)}</Text>
           )}
         </View>
       </View>
 
       {isTopSeat ? (
         <View style={styles.topSeatInfoRow}>
-          <View style={[styles.namePill, styles.topSeatNamePill, { backgroundColor: appTheme.chrome.hudPillBg }]}>
-            <Text style={styles.playerName} numberOfLines={1}>
+          <View style={[styles.namePill, styles.topSeatNamePill, { backgroundColor: appTheme.chrome.hudPillBg }, tactilePillBorder]}>
+            <Text style={[styles.playerName, { color: appTheme.colors.cream }]} numberOfLines={1}>
               {name}
             </Text>
           </View>
           <View style={[styles.seatBadgePill, styles.topSeatBadgePill, badgeStyleForKind(badge.kind), badgeThemeStyle]}>
-            <Text style={[styles.seatBadgeText, badgeTextStyleForKind(badge.kind)]} numberOfLines={1}>
+            <Text
+              style={[
+                styles.seatBadgeText,
+                badgeTextStyleForKind(badge.kind),
+                tactileBadgeTextStyleForKind(badge.kind, isTactile, appTheme),
+              ]}
+              numberOfLines={1}
+            >
               {badge.text}
             </Text>
           </View>
         </View>
       ) : (
         <>
-          <View style={[styles.namePill, styles.namePillSide, { backgroundColor: appTheme.chrome.hudPillBg }]}>
-            <Text style={styles.playerName} numberOfLines={1}>
+          <View style={[styles.namePill, styles.namePillSide, { backgroundColor: appTheme.chrome.hudPillBg }, tactilePillBorder]}>
+            <Text style={[styles.playerName, { color: appTheme.colors.cream }]} numberOfLines={1}>
               {name}
             </Text>
           </View>
           <View style={[styles.seatBadgePill, badgeStyleForKind(badge.kind), badgeThemeStyle]}>
-            <Text style={[styles.seatBadgeText, badgeTextStyleForKind(badge.kind)]} numberOfLines={1}>
+            <Text
+              style={[
+                styles.seatBadgeText,
+                badgeTextStyleForKind(badge.kind),
+                tactileBadgeTextStyleForKind(badge.kind, isTactile, appTheme),
+              ]}
+              numberOfLines={1}
+            >
               {badge.text}
             </Text>
           </View>
@@ -606,6 +870,7 @@ function TrumpRevealCard({
   bidKickerStyle?: TextStyle;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const scale = useSharedValue(0.72);
   const opacity = useSharedValue(0);
   const motion = motionScaleOf(animationSpeed);
@@ -627,17 +892,36 @@ function TrumpRevealCard({
   }));
 
   return (
-    <Animated.View style={[styles.trumpRevealCard, { backgroundColor: appTheme.chrome.hudStrongBg }, popStyle]}>
+    <Animated.View
+      style={[
+        styles.trumpRevealCard,
+        { backgroundColor: appTheme.chrome.hudStrongBg },
+        isTactile && {
+          borderColor: appTheme.colors.gold,
+          borderWidth: 2,
+          borderBottomWidth: 4,
+        },
+        popStyle,
+      ]}
+    >
       {highestBid !== null && (
-        <Text style={[styles.trumpBidKicker, bidKickerStyle]}>الطلب {highestBid}</Text>
+        <Text style={[styles.trumpBidKicker, { color: appTheme.colors.gold }, bidKickerStyle]}>الطلب {highestBid}</Text>
       )}
-      <View style={styles.trumpRevealEmblemWrap}>
-        <Text style={[styles.trumpRevealSymbol, isRed && styles.suitRed]}>
+      <View
+        style={[
+          styles.trumpRevealEmblemWrap,
+          isTactile && {
+            backgroundColor: appTheme.surfaces.cardSurface,
+            borderColor: appTheme.colors.gold,
+          },
+        ]}
+      >
+        <Text style={[styles.trumpRevealSymbol, isTactile && { color: appTheme.colors.cream }, isRed && styles.suitRed]}>
           {suitSymbol(revealedSuit)}
         </Text>
       </View>
       <Text
-        style={styles.trumpRevealText}
+        style={[styles.trumpRevealText, { color: appTheme.colors.goldPale }]}
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
       >
@@ -658,18 +942,29 @@ const SuitStrengthCard = memo(function SuitStrengthCard({
   width,
 }: ReturnType<typeof suitStrength> & { width: number }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const red = suit === "hearts" || suit === "diamonds";
   const columns = getStrengthColumns(width);
   return (
-    <View style={[styles.strengthCard, { backgroundColor: appTheme.chrome.hudPodBg, flexBasis: columns === 2 ? "47%" : "100%", flexGrow: 1 }]}>
+    <View
+      style={[
+        styles.strengthCard,
+        { backgroundColor: appTheme.chrome.hudPodBg, flexBasis: columns === 2 ? "47%" : "100%", flexGrow: 1 },
+        isTactile && {
+          borderColor: appTheme.style.cardBorderColor,
+          borderWidth: 1,
+        },
+      ]}
+    >
       <View style={styles.strengthCardTop}>
-        <Text style={[styles.strengthSuit, red && styles.strengthSuitRed]}>{suitSymbol(suit)}</Text>
-        <Text style={styles.strengthSuitName}>{suitName(suit)}</Text>
+        <Text style={[styles.strengthSuit, { color: appTheme.colors.cream }, red && styles.strengthSuitRed]}>{suitSymbol(suit)}</Text>
+        <Text style={[styles.strengthSuitName, { color: appTheme.colors.mintPale }]}>{suitName(suit)}</Text>
         <Text
           style={[
             styles.strengthLabel,
-            label === "قوي" && styles.strengthLabelStrong,
-            label === "محدود" && styles.strengthLabelLow,
+            { color: appTheme.colors.goldPale },
+            label === "قوي" && [styles.strengthLabelStrong, isTactile && { color: appTheme.colors.slate }],
+            label === "محدود" && [styles.strengthLabelLow, { color: appTheme.colors.mint }],
           ]}
         >
           {label}
@@ -679,16 +974,60 @@ const SuitStrengthCard = memo(function SuitStrengthCard({
         {Array.from({ length: 5 }, (_, index) => (
           <View
             key={index}
-            style={[styles.strengthBar, index < bars && styles.strengthBarActive]}
+            style={[
+              styles.strengthBar,
+              isTactile && { backgroundColor: appTheme.chrome.barTrackBg },
+              index < bars && [styles.strengthBarActive, isTactile && { backgroundColor: appTheme.colors.info }],
+            ]}
           />
         ))}
       </View>
-      <Text style={styles.strengthDetail}>
+      <Text style={[styles.strengthDetail, { color: appTheme.colors.mint }]}>
         {count} أوراق · {highCount} عالية
       </Text>
     </View>
   );
 });
+
+function tactileBadgeStyleForKind(
+  kind: SeatBidBadge["kind"],
+  isTactile: boolean,
+  appTheme: ReturnType<typeof useAppTheme>,
+) {
+  if (!isTactile) return null;
+  switch (kind) {
+    case "highest":
+      return { backgroundColor: appTheme.colors.gold, borderColor: appTheme.style.cardBorderColor };
+    case "thinking":
+      return { backgroundColor: "rgba(29, 91, 155, 0.14)", borderColor: appTheme.colors.info };
+    case "bid":
+      return { backgroundColor: appTheme.surfaces.cardSurface, borderColor: appTheme.colors.gold };
+    case "passed":
+      return { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.divider };
+    default:
+      return { backgroundColor: appTheme.chrome.hudPillBg, borderColor: appTheme.style.cardBorderColor };
+  }
+}
+
+function tactileBadgeTextStyleForKind(
+  kind: SeatBidBadge["kind"],
+  isTactile: boolean,
+  appTheme: ReturnType<typeof useAppTheme>,
+) {
+  if (!isTactile) return null;
+  switch (kind) {
+    case "highest":
+      return { color: appTheme.colors.night };
+    case "thinking":
+      return { color: appTheme.colors.info };
+    case "bid":
+      return { color: appTheme.colors.goldDeep };
+    case "passed":
+      return { color: appTheme.colors.mint };
+    default:
+      return { color: appTheme.colors.mintPale };
+  }
+}
 
 function badgeStyleForKind(kind: SeatBidBadge["kind"]) {
   switch (kind) {

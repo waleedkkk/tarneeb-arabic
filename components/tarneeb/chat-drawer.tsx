@@ -62,6 +62,7 @@ export function ChatDrawer({
 }: ChatDrawerProps) {
   useWebModalEscape(visible, onClose);
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const scrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
@@ -71,6 +72,15 @@ export function ChatDrawer({
     }, 40);
     return () => clearTimeout(timer);
   }, [visible, entries.length]);
+
+  const sheetBorderStyle = isTactile
+    ? {
+        borderColor: appTheme.style.cardBorderColor,
+        borderTopWidth: appTheme.style.cardBorderWidth,
+        borderLeftWidth: appTheme.style.cardBorderWidth,
+        borderRightWidth: appTheme.style.cardBorderWidth,
+      }
+    : null;
 
   return (
     <Modal
@@ -85,11 +95,11 @@ export function ChatDrawer({
           onPress={onClose}
           accessibilityLabel="إغلاق سجل الحوار"
         />
-        <View style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
-          <View style={styles.header}>
+        <View style={[styles.sheet, { backgroundColor: appTheme.chrome.modalSheetBg }, sheetBorderStyle, WEB_MODAL_SHEET_FRAME]}>
+          <View style={[styles.header, isTactile && { borderBottomColor: appTheme.surfaces.divider }]}>
             <View style={styles.headerTitles}>
-              <Text style={styles.title}>حوار المجلس</Text>
-              <Text style={styles.subtitle}>
+              <Text style={[styles.title, { color: appTheme.colors.goldPale }]}>حوار المجلس</Text>
+              <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>
                 الجولة {currentRound} · {entries.length === 0 ? "بانتظار أول تعليق" : `${entries.length} رسائل`}
               </Text>
             </View>
@@ -100,24 +110,41 @@ export function ChatDrawer({
                   onPress={onToggleMute}
                   accessibilityRole="button"
                   accessibilityLabel={chatMuted ? "تشغيل المحادثات" : "كتم المحادثات"}
-                  style={[styles.muteChip, chatMuted && styles.muteChipActive]}
+                  style={[
+                    styles.muteChip,
+                    isTactile && {
+                      backgroundColor: chatMuted ? "rgba(185, 28, 28, 0.12)" : appTheme.surfaces.cardSurface,
+                      borderColor: chatMuted ? appTheme.colors.danger : appTheme.style.cardBorderColor,
+                      borderWidth: appTheme.style.cardBorderWidth,
+                      borderBottomWidth: 3,
+                    },
+                    !isTactile && chatMuted && styles.muteChipActive,
+                  ]}
                 >
                   <RoyalSvgIcon
                     name={chatMuted ? "sound-off" : "sound-on"}
                     size={13}
-                    color={chatMuted ? APP_COLORS.dangerSoft : APP_COLORS.goldPale}
+                    color={chatMuted ? appTheme.colors.dangerSoft : appTheme.colors.goldPale}
                   />
-                  <Text style={styles.muteChipText}>{chatMuted ? "مكتوم" : "مفعّل"}</Text>
+                  <Text style={[styles.muteChipText, { color: appTheme.colors.cream }]}>{chatMuted ? "مكتوم" : "مفعّل"}</Text>
                 </TouchableOpacity>
               )}
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={onClose}
-                style={styles.closeBtn}
+                style={[
+                  styles.closeBtn,
+                  isTactile && {
+                    backgroundColor: appTheme.surfaces.cardSurface,
+                    borderColor: appTheme.style.cardBorderColor,
+                    borderWidth: appTheme.style.cardBorderWidth,
+                    borderBottomWidth: 3,
+                  },
+                ]}
                 accessibilityRole="button"
                 accessibilityLabel="إغلاق حوار المجلس"
               >
-                <Text style={styles.closeBtnText}>×</Text>
+                <Text style={[styles.closeBtnText, { color: appTheme.colors.cream }]}>×</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -130,9 +157,9 @@ export function ChatDrawer({
           >
             {entries.length === 0 ? (
               <View style={styles.emptyState}>
-                <RoyalSvgIcon name="chat" size={32} color={APP_COLORS.goldPale} />
-                <Text style={styles.emptyTitle}>المجلس هادئ حتى الآن</Text>
-                <Text style={styles.emptyText}>
+                <RoyalSvgIcon name="chat" size={32} color={appTheme.colors.goldPale} />
+                <Text style={[styles.emptyTitle, { color: appTheme.colors.cream }]}>المجلس هادئ حتى الآن</Text>
+                <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>
                   ستظهر هنا تعليقات الشخصيات وردود الشريك والرسائل السريعة طوال المباراة.
                 </Text>
               </View>
@@ -147,30 +174,70 @@ export function ChatDrawer({
                     style={[
                       styles.messageCard,
                       isSelf
-                        ? styles.messageSelf
+                        ? [
+                            styles.messageSelf,
+                            isTactile && {
+                              backgroundColor: appTheme.style.dailyPuzzleBg,
+                              borderColor: appTheme.colors.gold,
+                              borderWidth: appTheme.style.cardBorderWidth,
+                              borderBottomWidth: 3,
+                            },
+                          ]
                         : isPartner
-                          ? [styles.messagePartner, { backgroundColor: appTheme.chrome.hudPodBg }]
-                          : styles.messageOpponent,
+                          ? [
+                              styles.messagePartner,
+                              { backgroundColor: isTactile ? appTheme.chrome.homeCardSolvedBg : appTheme.chrome.hudPodBg },
+                              isTactile && {
+                                borderColor: appTheme.colors.slate,
+                                borderWidth: appTheme.style.cardBorderWidth,
+                                borderBottomWidth: 3,
+                              },
+                            ]
+                          : [
+                              styles.messageOpponent,
+                              isTactile && {
+                                backgroundColor: appTheme.surfaces.cardSurface,
+                                borderColor: appTheme.style.cardBorderColor,
+                                borderWidth: appTheme.style.cardBorderWidth,
+                                borderBottomWidth: 3,
+                              },
+                            ],
                       isSeatMuted && styles.messageMuted,
                     ]}
                   >
                     <View style={styles.messageHeader}>
                       <View style={styles.speakerGroup}>
-                        <Text style={styles.speakerName}>{entry.speakerName}</Text>
+                        <Text style={[styles.speakerName, { color: appTheme.colors.cream }]}>{entry.speakerName}</Text>
                         <View
                           style={[
                             styles.rolePill,
                             isSelf
-                              ? styles.roleSelf
+                              ? [styles.roleSelf, { backgroundColor: appTheme.colors.gold }]
                               : isPartner
-                                ? styles.rolePartner
-                                : styles.roleOpponent,
+                                ? [
+                                    styles.rolePartner,
+                                    isTactile && { backgroundColor: "rgba(43, 107, 90, 0.14)" },
+                                  ]
+                                : [
+                                    styles.roleOpponent,
+                                    isTactile && { backgroundColor: "rgba(185, 28, 28, 0.12)" },
+                                  ],
                           ]}
                         >
                           <Text
                             style={[
                               styles.rolePillText,
-                              isSelf && styles.roleSelfText,
+                              {
+                                color: isSelf
+                                  ? isTactile
+                                    ? appTheme.colors.night
+                                    : appTheme.colors.ink
+                                  : isTactile
+                                    ? isPartner
+                                      ? appTheme.colors.slate
+                                      : appTheme.colors.danger
+                                    : appTheme.colors.cream,
+                              },
                             ]}
                           >
                             {ROLE_LABEL[entry.speakerRole]}
@@ -184,17 +251,23 @@ export function ChatDrawer({
                             onPress={() => onTogglePlayerMute(entry.speakerSeat)}
                             accessibilityRole="button"
                             accessibilityLabel={isSeatMuted ? `إلغاء كتم ${entry.speakerName}` : `كتم ${entry.speakerName}`}
-                            style={[styles.playerMuteBtn, { backgroundColor: appTheme.colors.moss }, isSeatMuted && styles.playerMuteBtnActive]}
+                            style={[
+                              styles.playerMuteBtn,
+                              {
+                                backgroundColor: isSeatMuted ? appTheme.colors.dangerSoft : appTheme.colors.moss,
+                                borderColor: isSeatMuted ? appTheme.colors.danger : isTactile ? appTheme.style.cardBorderColor : appTheme.colors.slate,
+                              },
+                            ]}
                           >
-                            <Text style={styles.playerMuteBtnText}>{isSeatMuted ? "مكتوم" : "كتم"}</Text>
+                            <Text style={[styles.playerMuteBtnText, { color: isSeatMuted ? appTheme.colors.night : appTheme.colors.mint }]}>{isSeatMuted ? "مكتوم" : "كتم"}</Text>
                           </TouchableOpacity>
                         ) : null}
-                        <Text style={styles.roundTag}>ج{entry.round}</Text>
+                        <Text style={[styles.roundTag, { color: appTheme.colors.mint }]}>ج{entry.round}</Text>
                       </View>
                     </View>
                     <View style={styles.messageBodyRow}>
                       {entry.emoji ? <Text style={styles.messageEmoji}>{entry.emoji}</Text> : null}
-                      <Text style={styles.messageText}>{stripTrailingEmoji(entry.text, entry.emoji)}</Text>
+                      <Text style={[styles.messageText, { color: appTheme.colors.cream }]}>{stripTrailingEmoji(entry.text, entry.emoji)}</Text>
                     </View>
                   </View>
                 );
@@ -202,7 +275,7 @@ export function ChatDrawer({
             )}
           </ScrollView>
 
-          {footer ? <View style={styles.footer}>{footer}</View> : null}
+          {footer ? <View style={[styles.footer, isTactile && { borderTopColor: appTheme.surfaces.divider }]}>{footer}</View> : null}
         </View>
       </View>
     </Modal>

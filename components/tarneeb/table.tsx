@@ -1,4 +1,4 @@
-import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View, type ViewStyle } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
 import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
@@ -35,7 +35,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from "react-native-reanimated";
 
 const MAX_CHAT_HISTORY_ENTRIES = 80;
 const EMOTE_COOLDOWN_MS = 2500;
@@ -154,6 +154,22 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const pack = getThemePack(themePack, remoteConfig.config.progression.cosmeticCustomization.themePackOverrides);
   const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
   const cardFace = resolveCardFace(pack, cardFaceColor);
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLightTableScreen = pack.screenScheme === "light";
+  const isReverseCrossPairing = isLightTableScreen && appTheme.style.scheme === "dark";
+  const tactileBorderStyle = isTactile
+    ? {
+        borderColor: appTheme.style.cardBorderColor,
+        borderWidth: appTheme.style.cardBorderWidth,
+        borderBottomWidth: 3,
+      }
+    : null;
+  const reverseBackdropStyle = isReverseCrossPairing
+    ? {
+        backgroundColor: "rgba(12, 24, 20, 0.86)",
+        borderColor: pack.accent,
+      }
+    : null;
 
   useEffect(() => {
     if (!showOpponentProfileCards) setSelectedSeatProfile(null);
@@ -672,32 +688,37 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
           {action}
         </View>
         <View style={styles.topHudScoreGroup}>
-          <TeamScorePod label="نقاط فريقك" score={state.scores[0]} largeText={largeText} />
-          <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} crestFlashStyle={crestFlashStyle} crestScaleStyle={crestScaleStyle} />
-          <TeamScorePod label="نقاط الخصم" score={state.scores[1]} largeText={largeText} />
+          <TeamScorePod label="نقاط فريقك" score={state.scores[0]} largeText={largeText} isReverseCrossPairing={isReverseCrossPairing} />
+          <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} crestFlashStyle={crestFlashStyle} crestScaleStyle={crestScaleStyle} isReverseCrossPairing={isReverseCrossPairing} />
+          <TeamScorePod label="نقاط الخصم" score={state.scores[1]} largeText={largeText} isReverseCrossPairing={isReverseCrossPairing} />
         </View>
         <View style={styles.topHudActionSlotPlaceholder}>
           {state.phase !== "home" && (
-            <TouchableOpacity
-              activeOpacity={0.8}
+            <TactileIconButton
+              isTactile={isTactile}
+              reduceMotion={reduceMotion}
               onPress={() => setShowTrickHistory(true)}
               hitSlop={TOUCH_SLOP}
-              style={[styles.trickHistoryBtn, { backgroundColor: appTheme.chrome.hudPodBg }]}
-              accessibilityRole="button"
+              style={[
+                styles.trickHistoryBtn,
+                { backgroundColor: appTheme.chrome.hudPodBg },
+                tactileBorderStyle,
+                reverseBackdropStyle,
+              ]}
               accessibilityLabel={`فتح سجل اللطوش المكتملة، الجولة ${state.round}، عدد اللطوش ${state.matchLog?.tricks?.length ?? 0}`}
             >
               <Text style={styles.trickHistoryBtnIcon}>🃏</Text>
               {(state.matchLog?.tricks?.length ?? 0) > 0 && (
-                <View style={[styles.trickHistoryCountBadge, { borderColor: appTheme.colors.ink }]}>
-                  <Text style={styles.trickHistoryCountText}>{state.matchLog.tricks.length}</Text>
+                <View style={[styles.trickHistoryCountBadge, { backgroundColor: appTheme.colors.gold, borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.ink }]}>
+                  <Text style={[styles.trickHistoryCountText, { color: isTactile ? appTheme.colors.night : appTheme.colors.ink }]}>{state.matchLog.tricks.length}</Text>
                 </View>
               )}
-            </TouchableOpacity>
+            </TactileIconButton>
           )}
         </View>
       </View>
 
-      {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} largeText={largeText} reduceMotion={reduceMotion} />}
+      {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} largeText={largeText} reduceMotion={reduceMotion} isReverseCrossPairing={isReverseCrossPairing} />}
 
       <View
         style={styles.tableWoodFrame}
@@ -728,14 +749,34 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <Animated.View
               style={[
                 styles.milestoneBanner,
-                visibleMilestone.isGood ? [styles.milestoneGood, { backgroundColor: appTheme.chrome.hudStrongBg }] : styles.milestoneBad,
+                visibleMilestone.isGood
+                  ? [
+                      styles.milestoneGood,
+                      { backgroundColor: appTheme.chrome.hudStrongBg },
+                      isTactile && { borderColor: appTheme.colors.gold, borderBottomWidth: 4 },
+                    ]
+                  : [
+                      styles.milestoneBad,
+                      isTactile && {
+                        backgroundColor: "#FFF4F2",
+                        borderColor: appTheme.colors.danger,
+                        borderBottomWidth: 4,
+                      },
+                    ],
                 milestonePopStyle,
               ]}
             >
-              <Text style={[styles.milestoneTitle, visibleMilestone.isGood ? styles.milestoneTitleGood : styles.milestoneTitleBad]}>
+              <Text
+                style={[
+                  styles.milestoneTitle,
+                  visibleMilestone.isGood
+                    ? [styles.milestoneTitleGood, { color: appTheme.colors.goldPale }]
+                    : [styles.milestoneTitleBad, isTactile && { color: appTheme.colors.danger }],
+                ]}
+              >
                 {visibleMilestone.isGood ? "✦ " : "⚡ "}{visibleMilestone.title}
               </Text>
-              <Text style={styles.milestoneSubtitle}>{visibleMilestone.subtitle}</Text>
+              <Text style={[styles.milestoneSubtitle, { color: appTheme.colors.mint }]}>{visibleMilestone.subtitle}</Text>
             </Animated.View>
           </Animated.View>
         )}
@@ -745,9 +786,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <TableFeltSurface pack={pack} borderRadius={166} showWatermark />
             <View style={styles.feltOvalInlay} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handlePartnerPress} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} isLeader={state.phase === "playing" && state.trick.leaderId === 3} isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} isLeader={state.phase === "playing" && state.trick.leaderId === 1} isHotStreak={Boolean(trickStreak?.isHot && teamOf(1) === trickStreak.team)} animationSpeed={animationSpeed} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
+            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handlePartnerPress} />
+            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} isLeader={state.phase === "playing" && state.trick.leaderId === 3} isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
+            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} isLeader={state.phase === "playing" && state.trick.leaderId === 1} isHotStreak={Boolean(trickStreak?.isHot && teamOf(1) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
 
             <View style={styles.trickArea}>
               <Animated.View style={[styles.trickAreaMotion, trickAreaThumpStyle]}>
@@ -758,10 +799,25 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
                 <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
                 {state.trick.plays.length === 0 && humanTurn && (
-                  <Text accessibilityLiveRegion="polite" style={[styles.turnHintFar, { backgroundColor: appTheme.chrome.hudPillBg }, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>
+                  <ActiveTurnPill
+                    isTactile={isTactile}
+                    reduceMotion={reduceMotion}
+                    animationSpeed={animationSpeed}
+                    largeText={largeText}
+                  />
                 )}
                 {bottomNoticeText ? (
-                  <Text accessibilityLiveRegion="polite" style={[styles.trickAdvanceNotice, { backgroundColor: appTheme.chrome.hudPillBg }, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text>
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={[
+                      styles.trickAdvanceNotice,
+                      { backgroundColor: appTheme.chrome.hudPillBg, color: appTheme.colors.cream },
+                      tactileBorderStyle,
+                      largeText && styles.tableHintLarge,
+                    ]}
+                  >
+                    {bottomNoticeText}
+                  </Text>
                 ) : null}
               </Animated.View>
             </View>
@@ -786,9 +842,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             exiting={reduceMotion ? undefined : FadeOut.duration(120)}
             pointerEvents="none"
             accessibilityLiveRegion="polite"
-            style={[styles.playHintPill, { backgroundColor: appTheme.chrome.hudStrongBg }]}
+            style={[styles.playHintPill, { backgroundColor: appTheme.chrome.hudStrongBg }, isTactile && { borderColor: "#E07A35", borderWidth: 1.5, borderBottomWidth: 3 }]}
           >
-            <Text style={styles.playHintText}>{`اضغط مجددًا لرمي ${cardLabel(selectedHandCard)}`}</Text>
+            <Text style={[styles.playHintText, { color: appTheme.colors.goldPale }]}>{`اضغط مجددًا لرمي ${cardLabel(selectedHandCard)}`}</Text>
           </Animated.View>
         )}
         {illegalHint && !showEmotePicker && (
@@ -799,24 +855,24 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             pointerEvents="none"
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            style={[styles.playHintPill, { backgroundColor: appTheme.chrome.hudStrongBg }]}
+            style={[styles.playHintPill, { backgroundColor: appTheme.chrome.hudStrongBg }, tactileBorderStyle]}
           >
-            <Text style={styles.playHintText}>{illegalHint.text}</Text>
+            <Text style={[styles.playHintText, { color: appTheme.colors.goldPale }]}>{illegalHint.text}</Text>
           </Animated.View>
         )}
         {showEmotePicker && (
-          <View style={[styles.emotePickerWrap, { backgroundColor: appTheme.chrome.hudStrongBg }]}>
+          <View style={[styles.emotePickerWrap, { backgroundColor: appTheme.chrome.hudStrongBg }, isTactile && { borderColor: appTheme.style.cardBorderColor, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 4 }]}>
             <View style={styles.emotePickerHeader}>
-              <Text style={styles.emotePickerTitle}>ردود سريعة</Text>
+              <Text style={[styles.emotePickerTitle, { color: appTheme.colors.goldPale }]}>ردود سريعة</Text>
               <TouchableOpacity
                 activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel="إغلاق الردود السريعة"
                 hitSlop={TOUCH_SLOP}
                 onPress={() => setShowEmotePicker(false)}
-                style={styles.emotePickerCloseBtn}
+                style={[styles.emotePickerCloseBtn, isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.style.cardBorderColor }]}
               >
-                <Text style={styles.emotePickerCloseText}>×</Text>
+                <Text style={[styles.emotePickerCloseText, { color: appTheme.colors.cream }]}>×</Text>
               </TouchableOpacity>
             </View>
             <View style={styles.emotePackTabsRow}>
@@ -843,7 +899,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                     style={[
                       styles.emotePackTab,
                       { backgroundColor: appTheme.chrome.hudPillBg },
-                      selected && styles.emotePackTabActive,
+                      isTactile && { borderColor: appTheme.style.cardBorderColor },
+                      selected && [styles.emotePackTabActive, { backgroundColor: appTheme.colors.gold, borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.goldBright }],
                       !unlocked && styles.emotePackTabLocked,
                     ]}
                   >
@@ -852,7 +909,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                       fallback={packDef.icon}
                       size={15}
                     />
-                    <Text style={[styles.emotePackTabText, selected && styles.emotePackTabTextActive]}>
+                    <Text
+                      style={[
+                        styles.emotePackTabText,
+                        { color: selected ? (isTactile ? appTheme.colors.night : appTheme.colors.ink) : appTheme.colors.cream },
+                      ]}
+                    >
                       {packDef.title}
                     </Text>
                     {!unlocked && (
@@ -860,9 +922,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                         <RoyalSvgIcon
                           name="lock"
                           size={11}
-                          color={selected ? APP_COLORS.ink : APP_COLORS.goldPale}
+                          color={selected ? (isTactile ? appTheme.colors.night : appTheme.colors.ink) : appTheme.colors.goldPale}
                         />
-                        <Text style={[styles.emotePackTabText, selected && styles.emotePackTabTextActive]}>
+                        <Text
+                          style={[
+                            styles.emotePackTabText,
+                            { color: selected ? (isTactile ? appTheme.colors.night : appTheme.colors.ink) : appTheme.colors.cream },
+                          ]}
+                        >
                           م{packDef.unlockLevel}
                         </Text>
                       </>
@@ -872,13 +939,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               })}
             </View>
             {lockedPackHint ? (
-              <Text style={styles.emoteLockedHint}>{lockedPackHint}</Text>
+              <Text style={[styles.emoteLockedHint, { color: appTheme.colors.goldPale }]}>{lockedPackHint}</Text>
             ) : isChatMuted ? (
-              <Text style={styles.emoteLockedHint}>المحادثة مكتومة حاليًا.</Text>
+              <Text style={[styles.emoteLockedHint, { color: appTheme.colors.goldPale }]}>المحادثة مكتومة حاليًا.</Text>
             ) : isNetworkMatch && !roomChatEnabled ? (
-              <Text style={styles.emoteLockedHint}>دردشة الأصدقاء موقوفة مؤقتًا من الإدارة.</Text>
+              <Text style={[styles.emoteLockedHint, { color: appTheme.colors.goldPale }]}>دردشة الأصدقاء موقوفة مؤقتًا من الإدارة.</Text>
             ) : emoteCoolingDown ? (
-              <Text style={styles.emoteLockedHint}>انتظر لحظة…</Text>
+              <Text style={[styles.emoteLockedHint, { color: appTheme.colors.goldPale }]}>انتظر لحظة…</Text>
             ) : null}
             <View style={styles.emotePickerRow}>
               {activePackDef.chips.map((chip) => (
@@ -890,9 +957,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                   accessibilityLabel={`إرسال رد: ${chip.label}`}
                   accessibilityState={{ disabled: emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled) }}
                   onPress={() => triggerHumanEmote(chip.text, chip.emoji)}
-                  style={[styles.emoteChip, { backgroundColor: appTheme.chrome.hudPillBg }, (emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)) && styles.emoteChipDisabled]}
+                  style={[
+                    styles.emoteChip,
+                    { backgroundColor: appTheme.chrome.hudPillBg },
+                    isTactile && { borderColor: appTheme.style.cardBorderColor, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 3 },
+                    (emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)) && styles.emoteChipDisabled,
+                  ]}
                 >
-                  <Text style={styles.emoteChipText}>{chip.emoji} {chip.label}</Text>
+                  <Text style={[styles.emoteChipText, { color: appTheme.colors.cream }]}>{chip.emoji} {chip.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -900,12 +972,25 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         )}
         <View style={styles.handHeader}>
           <View style={styles.handMeta}>
-            <TouchableOpacity activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="ردود سريعة" accessibilityState={{ expanded: showEmotePicker }} hitSlop={COMPACT_ROW_HIT_SLOP} onPress={() => { setShowEmotePicker((p) => !p); setLockedPackHint(null); }} style={styles.emoteButton}>
-              <RoyalSvgIcon name="chat" size={15} color={APP_COLORS.goldPale} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              accessibilityRole="button"
+            <TactileIconButton
+              isTactile={isTactile}
+              reduceMotion={reduceMotion}
+              accessibilityLabel="ردود سريعة"
+              accessibilityState={{ expanded: showEmotePicker }}
+              hitSlop={COMPACT_ROW_HIT_SLOP}
+              onPress={() => { setShowEmotePicker((p) => !p); setLockedPackHint(null); }}
+              style={[
+                styles.emoteButton,
+                isTactile && { backgroundColor: appTheme.chrome.hudPillBg },
+                tactileBorderStyle,
+                reverseBackdropStyle,
+              ]}
+            >
+              <RoyalSvgIcon name="chat" size={15} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale} />
+            </TactileIconButton>
+            <TactileIconButton
+              isTactile={isTactile}
+              reduceMotion={reduceMotion}
               accessibilityLabel={`فتح سجل الحوار${unreadChatCount > 0 ? `، ${unreadChatCount} رسائل غير مقروءة` : ""}`}
               hitSlop={COMPACT_ROW_HIT_SLOP}
               onPress={() => {
@@ -914,18 +999,23 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 if (onMarkChatReadRef.current) onMarkChatReadRef.current();
                 else setLocalUnreadChatCount(0);
               }}
-              style={styles.emoteButton}
+              style={[
+                styles.emoteButton,
+                isTactile && { backgroundColor: appTheme.chrome.hudPillBg },
+                tactileBorderStyle,
+                reverseBackdropStyle,
+              ]}
             >
-              <RoyalSvgIcon name="scroll" size={15} color={APP_COLORS.goldPale} />
+              <RoyalSvgIcon name="scroll" size={15} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale} />
               {unreadChatCount > 0 && (
-                <View style={[styles.chatUnreadBadge, { borderColor: appTheme.colors.ink }]}>
-                  <Text style={styles.chatUnreadBadgeText}>{unreadChatCount > 9 ? "9+" : unreadChatCount}</Text>
+                <View style={[styles.chatUnreadBadge, { backgroundColor: appTheme.colors.gold, borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.ink }]}>
+                  <Text style={[styles.chatUnreadBadgeText, { color: isTactile ? appTheme.colors.night : appTheme.colors.ink }]}>{unreadChatCount > 9 ? "9+" : unreadChatCount}</Text>
                 </View>
               )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              accessibilityRole="button"
+            </TactileIconButton>
+            <TactileIconButton
+              isTactile={isTactile}
+              reduceMotion={reduceMotion}
               accessibilityLabel={isChatMuted ? "تشغيل المحادثات" : "كتم المحادثات"}
               accessibilityState={{ selected: isChatMuted }}
               hitSlop={COMPACT_ROW_HIT_SLOP}
@@ -937,18 +1027,47 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 if (onToggleChatMuted) onToggleChatMuted();
                 else setLocalChatMuted((prev) => !prev);
               }}
-              style={[styles.emoteButton, isChatMuted && styles.muteButtonActive]}
+              style={[
+                styles.emoteButton,
+                isTactile && { backgroundColor: appTheme.chrome.hudPillBg },
+                tactileBorderStyle,
+                reverseBackdropStyle,
+                isChatMuted && [
+                  styles.muteButtonActive,
+                  isTactile && { backgroundColor: "#FCECE9", borderColor: appTheme.colors.danger },
+                ],
+              ]}
             >
               <RoyalSvgIcon
                 name={isChatMuted ? "sound-off" : "sound-on"}
                 size={15}
-                color={isChatMuted ? APP_COLORS.dangerSoft : APP_COLORS.goldPale}
+                color={isChatMuted ? (isTactile ? appTheme.colors.danger : appTheme.colors.dangerSoft) : isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale}
               />
-            </TouchableOpacity>
-            <View style={[styles.cardCountPill, styles.humanTricksPill, { borderColor: appTheme.chrome.hudPodBg }, isHumanTrickWinner && styles.humanTricksPillWin]}>
-              <Text maxFontSizeMultiplier={1.35} style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>لطوشك {tricksBySeat[0]}</Text>
+            </TactileIconButton>
+            <View
+              style={[
+                styles.cardCountPill,
+                styles.humanTricksPill,
+                { borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.chrome.hudPodBg },
+                isTactile && { backgroundColor: appTheme.colors.gold, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 3 },
+                isHumanTrickWinner && [
+                  styles.humanTricksPillWin,
+                  isTactile && { backgroundColor: appTheme.colors.goldBright, borderColor: appTheme.style.cardBorderColor },
+                ],
+              ]}
+            >
+              <Text
+                maxFontSizeMultiplier={1.35}
+                style={[
+                  styles.cardCountText,
+                  { color: isTactile ? (isHumanTrickWinner ? "#1F2421" : appTheme.colors.night) : appTheme.colors.moss },
+                  largeText && styles.cardCountTextLarge,
+                ]}
+              >
+                لطوشك {tricksBySeat[0]}
+              </Text>
             </View>
-            <TurnTimerBadge />
+            <TurnTimerBadge isReverseCrossPairing={isReverseCrossPairing} />
           </View>
         </View>
         <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} />
@@ -1010,9 +1129,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         }}
         footer={(
           <View style={styles.friendInputWrap}>
-            {friendChatNotice ? <Text accessibilityLiveRegion="polite" style={styles.friendChatNotice}>{friendChatNotice}</Text> : null}
+            {friendChatNotice ? <Text accessibilityLiveRegion="polite" style={[styles.friendChatNotice, { color: appTheme.colors.goldPale }]}>{friendChatNotice}</Text> : null}
             {isNetworkMatch && !roomChatEnabled ? (
-              <Text style={styles.friendChatNotice}>دردشة الأصدقاء موقوفة مؤقتًا من الإدارة.</Text>
+              <Text style={[styles.friendChatNotice, { color: appTheme.colors.goldPale }]}>دردشة الأصدقاء موقوفة مؤقتًا من الإدارة.</Text>
             ) : (
               <View style={styles.friendInputRow}>
                 <TextInput
@@ -1024,10 +1143,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                   onSubmitEditing={handleSendChatText}
                   maxLength={FRIEND_CHAT_MAX_LENGTH}
                   placeholder={isNetworkMatch ? "اكتب رسالة قصيرة للأصدقاء…" : "اكتب رسالة قصيرة…"}
-                  placeholderTextColor="rgba(217, 238, 228, 0.52)"
+                  placeholderTextColor={isTactile ? "rgba(75, 70, 63, 0.62)" : "rgba(217, 238, 228, 0.52)"}
                   returnKeyType="send"
                   accessibilityLabel={isNetworkMatch ? "رسالة قصيرة للأصدقاء" : "رسالة قصيرة"}
-                  style={[styles.friendInput, { backgroundColor: appTheme.chrome.hudPodBg }]}
+                  style={[
+                    styles.friendInput,
+                    { backgroundColor: appTheme.chrome.hudPodBg, color: appTheme.colors.cream },
+                    isTactile && { borderColor: appTheme.style.cardBorderColor, borderWidth: appTheme.style.cardBorderWidth },
+                  ]}
                 />
                 <TouchableOpacity
                   activeOpacity={0.82}
@@ -1035,9 +1158,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                   accessibilityLabel={isNetworkMatch ? "إرسال الرسالة للأصدقاء" : "إرسال الرسالة"}
                   onPress={handleSendChatText}
                   disabled={!friendDraft.trim()}
-                  style={[styles.friendSendBtn, !friendDraft.trim() && styles.friendSendBtnDisabled]}
+                  style={[
+                    styles.friendSendBtn,
+                    { backgroundColor: appTheme.colors.gold },
+                    isTactile && { borderColor: appTheme.style.cardBorderColor, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 3 },
+                    !friendDraft.trim() && styles.friendSendBtnDisabled,
+                  ]}
                 >
-                  <Text style={styles.friendSendBtnText}>إرسال</Text>
+                  <Text style={[styles.friendSendBtnText, { color: isTactile ? appTheme.colors.night : appTheme.colors.ink }]}>إرسال</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1048,12 +1176,169 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   );
 });
 
+function TactileIconButton({
+  isTactile,
+  reduceMotion,
+  onPress,
+  hitSlop,
+  style,
+  accessibilityLabel,
+  accessibilityState,
+  children,
+}: {
+  isTactile: boolean;
+  reduceMotion: boolean;
+  onPress: () => void;
+  hitSlop?: { top: number; bottom: number; left: number; right: number };
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel: string;
+  accessibilityState?: { expanded?: boolean; selected?: boolean };
+  children: ReactNode;
+}) {
+  const pressScale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pressScale.value }],
+  }));
+
+  if (!isTactile || reduceMotion) {
+    return (
+      <TouchableOpacity
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={accessibilityState}
+        hitSlop={hitSlop}
+        onPress={onPress}
+        style={style}
+      >
+        {children}
+      </TouchableOpacity>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
+      hitSlop={hitSlop}
+      onPressIn={() => {
+        pressScale.value = withSpring(0.92, { damping: 16, stiffness: 420 });
+      }}
+      onPressOut={() => {
+        pressScale.value = withSpring(1, { damping: 14, stiffness: 320 });
+      }}
+      onPress={onPress}
+    >
+      <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+const ActiveTurnPill = memo(function ActiveTurnPill({
+  isTactile,
+  reduceMotion,
+  animationSpeed,
+  largeText,
+}: {
+  isTactile: boolean;
+  reduceMotion: boolean;
+  animationSpeed: AnimationSpeed;
+  largeText: boolean;
+}) {
+  const appTheme = useAppTheme();
+  const aura = useSharedValue(0);
+  const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+
+  useEffect(() => {
+    if (isTactile && !reduceMotion) {
+      cancelAnimation(aura);
+      aura.value = 0.25;
+      aura.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 820 * motion, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0.25, { duration: 820 * motion, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        false,
+      );
+    } else {
+      cancelAnimation(aura);
+      aura.value = 0;
+    }
+    return () => cancelAnimation(aura);
+  }, [aura, isTactile, motion, reduceMotion]);
+
+  const pulseStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + aura.value * 0.035 }],
+    opacity: 0.92 + aura.value * 0.08,
+  }));
+
+  if (!isTactile) {
+    return (
+      <Text accessibilityLiveRegion="polite" style={[styles.turnHintFar, { backgroundColor: appTheme.chrome.hudPillBg }, largeText && styles.tableHintLarge]}>
+        دورك في اللعب
+      </Text>
+    );
+  }
+
+  return (
+    <Animated.View
+      style={[
+        styles.turnHintFar,
+        {
+          backgroundColor: appTheme.colors.gold,
+          borderColor: appTheme.style.cardBorderColor,
+          borderWidth: appTheme.style.cardBorderWidth,
+          borderBottomWidth: 3,
+          shadowColor: "#E07A35",
+          shadowOpacity: 0.45,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 2 },
+        },
+        pulseStyle,
+      ]}
+    >
+      <Text
+        accessibilityLiveRegion="polite"
+        style={[
+          {
+            color: appTheme.colors.night,
+            fontSize: 14,
+            fontWeight: "900",
+            fontFamily: APP_FONTS.extraBold,
+            writingDirection: "rtl",
+            textAlign: "center",
+          },
+          largeText && styles.tableHintLarge,
+        ]}
+      >
+        دورك في اللعب
+      </Text>
+    </Animated.View>
+  );
+});
+
 function TrumpSuitCrestEmblem({ suit, bid }: { suit: Suit | null; bid: number | null }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const activeSuit: Suit = suit ?? "spades";
   const isRed = activeSuit === "hearts" || activeSuit === "diamonds";
-  const suitFill = isRed ? "#DC2626" : APP_COLORS.goldPale;
-  const suitStroke = isRed ? "rgba(255,248,231,0.48)" : "rgba(16,45,35,0.45)";
-  const bidFill = isRed ? APP_COLORS.cream : "#1C1008";
+  const suitFill =
+    isTactile && suit !== null
+      ? "#FFFDF9"
+      : isRed
+        ? "#DC2626"
+        : isTactile
+          ? appTheme.colors.goldDeep
+          : APP_COLORS.goldPale;
+  const suitStroke =
+    isTactile && suit !== null
+      ? "rgba(51,41,34,0.22)"
+      : isRed
+        ? "rgba(255,248,231,0.48)"
+        : "rgba(16,45,35,0.45)";
+  const bidFill = isTactile && suit !== null ? appTheme.colors.gold : isRed ? APP_COLORS.cream : "#1C1008";
   const bidY =
     activeSuit === "hearts"
       ? 18.4
@@ -1124,8 +1409,9 @@ function TrumpSuitCrestEmblem({ suit, bid }: { suit: Suit | null; bid: number | 
   );
 }
 
-function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, crestScaleStyle }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean; crestFlashStyle?: AnimatedStyle<ViewStyle>; crestScaleStyle?: AnimatedStyle<ViewStyle> }) {
+function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, crestScaleStyle, isReverseCrossPairing = false }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean; crestFlashStyle?: AnimatedStyle<ViewStyle>; crestScaleStyle?: AnimatedStyle<ViewStyle>; isReverseCrossPairing?: boolean }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const bidderLabel = bidderName ?? (trump ? "طرنيب" : "المزايدة");
   const a11yLabel = trump
     ? `الطرنيب ${suitName(trump)}${bid ? `، الطلب ${bid}` : ""}${bidderName ? `، صاحب الطلب ${bidderName}` : ""}`
@@ -1143,11 +1429,34 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
           fallbackStyle={styles.crestCrownText}
         />
       </View>
-      <Animated.View style={[styles.crestBody, { backgroundColor: appTheme.chrome.hudPillBg }, trump && styles.crestBodyActive, crestScaleStyle]}>
+      <Animated.View
+        style={[
+          styles.crestBody,
+          { backgroundColor: appTheme.chrome.hudPillBg },
+          isReverseCrossPairing && !trump && { backgroundColor: "rgba(12, 24, 20, 0.86)", borderColor: APP_COLORS.gold },
+          trump && [
+            styles.crestBodyActive,
+            isTactile && {
+              backgroundColor: appTheme.colors.gold,
+              borderColor: appTheme.style.cardBorderColor,
+            },
+          ],
+          isTactile && {
+            borderColor: appTheme.style.cardBorderColor,
+            borderWidth: appTheme.style.cardBorderWidth,
+            borderBottomWidth: 3,
+          },
+          crestScaleStyle,
+        ]}
+      >
         <TrumpSuitCrestEmblem suit={trump} bid={bid} />
         <Text
           maxFontSizeMultiplier={1.35}
-          style={[styles.crestBidText, largeText && styles.crestBidTextLarge]}
+          style={[
+            styles.crestBidText,
+            { color: trump && isTactile ? appTheme.colors.night : isTactile ? appTheme.colors.cream : appTheme.colors.goldPale },
+            largeText && styles.crestBidTextLarge,
+          ]}
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.82}
@@ -1159,13 +1468,30 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
   );
 }
 
-function TeamScorePod({ label, score, largeText }: { label: string; score: number; largeText: boolean }) {
+function TeamScorePod({ label, score, largeText, isReverseCrossPairing = false }: { label: string; score: number; largeText: boolean; isReverseCrossPairing?: boolean }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   return (
-    <View style={[styles.scorePod, { backgroundColor: appTheme.chrome.hudPodBg }]} accessible accessibilityLabel={`${label}: ${score}`}>
-      <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodLabel, largeText && styles.scorePodLabelLarge]}>{label}</Text>
-      <View style={[styles.scorePodBox, { backgroundColor: appTheme.chrome.barTrackBg }]}>
-        <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodScore, largeText && styles.scorePodScoreLarge]}>{score}</Text>
+    <View
+      style={[
+        styles.scorePod,
+        { backgroundColor: appTheme.chrome.hudPodBg },
+        isTactile && {
+          borderColor: appTheme.style.cardBorderColor,
+          borderWidth: appTheme.style.cardBorderWidth,
+          borderBottomWidth: 3,
+        },
+        isReverseCrossPairing && {
+          backgroundColor: "rgba(12, 24, 20, 0.86)",
+          borderColor: "rgba(227, 179, 65, 0.55)",
+        },
+      ]}
+      accessible
+      accessibilityLabel={`${label}: ${score}`}
+    >
+      <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodLabel, { color: appTheme.colors.goldDeep }, largeText && styles.scorePodLabelLarge]}>{label}</Text>
+      <View style={[styles.scorePodBox, { backgroundColor: appTheme.chrome.barTrackBg }, isTactile && { borderColor: appTheme.surfaces.divider }]}>
+        <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodScore, { color: appTheme.colors.cream }, largeText && styles.scorePodScoreLarge]}>{score}</Text>
       </View>
     </View>
   );
@@ -1176,13 +1502,16 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
   animationSpeed,
   largeText = false,
   reduceMotion = false,
+  isReverseCrossPairing = false,
 }: {
   meter: ContractMeterState;
   animationSpeed: AnimationSpeed;
   largeText?: boolean;
   reduceMotion?: boolean;
+  isReverseCrossPairing?: boolean;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const pulse = useSharedValue(1);
   const meterShake = useSharedValue(0);
   const currentTricks = meter.current;
@@ -1217,8 +1546,15 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
     transform: [{ translateX: meterShake.value }, { scale: pulse.value }],
   }));
 
-  const fillColor =
-    meter.status === "secured"
+  const fillColor = isTactile
+    ? meter.status === "secured"
+      ? "#1F6E43"
+      : meter.status === "broken"
+        ? "#B91C1C"
+        : meter.status === "one-away"
+          ? "#C84B31"
+          : appTheme.colors.gold
+    : meter.status === "secured"
       ? "#4ADE80"
       : meter.status === "broken"
         ? "#FCA5A5"
@@ -1231,10 +1567,19 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
       style={[
         styles.contractMeterPill,
         { backgroundColor: appTheme.chrome.hudPillBg },
+        isTactile && {
+          borderColor: appTheme.style.cardBorderColor,
+          borderWidth: appTheme.style.cardBorderWidth,
+          borderBottomWidth: 3,
+        },
+        isReverseCrossPairing && meter.status === "active" && {
+          backgroundColor: "rgba(12, 24, 20, 0.86)",
+          borderColor: "rgba(227, 179, 65, 0.55)",
+        },
         largeText && styles.contractMeterPillLarge,
-        meter.status === "one-away" && styles.contractMeterOneAway,
-        meter.status === "secured" && styles.contractMeterSecured,
-        meter.status === "broken" && styles.contractMeterBroken,
+        meter.status === "one-away" && [styles.contractMeterOneAway, isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: "#C84B31" }],
+        meter.status === "secured" && [styles.contractMeterSecured, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: "#1F6E43" }],
+        meter.status === "broken" && [styles.contractMeterBroken, isTactile && { backgroundColor: "#FFF4F2", borderColor: "#B91C1C" }],
         pulseStyle,
       ]}
       accessibilityLabel={`${meter.label} ${meter.current} من ${meter.target}`}
@@ -1242,7 +1587,7 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
       <Text maxFontSizeMultiplier={1.35} style={[styles.contractMeterLabel, largeText && styles.contractMeterLabelLarge, { color: fillColor }]} numberOfLines={1}>
         {meter.label}
       </Text>
-      <View style={styles.contractMeterTrack}>
+      <View style={[styles.contractMeterTrack, isTactile && { backgroundColor: appTheme.chrome.barTrackBg }]}>
         <View style={[styles.contractMeterFill, { width: `${meter.progressPct}%`, backgroundColor: fillColor }]} />
       </View>
       <Text maxFontSizeMultiplier={1.35} style={[styles.contractMeterCount, largeText && styles.contractMeterCountLarge, { color: fillColor }]}>
@@ -1252,13 +1597,59 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
   );
 });
 
-function TurnTimerBadge() {
+function TurnTimerBadge({ isReverseCrossPairing = false }: { isReverseCrossPairing?: boolean }) {
   const timer = useTurnTimer();
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   if (timer.durationSeconds === 0 || (!timer.isActive && !timer.isExpired)) return null;
   const isUrgent = timer.isExpired || timer.remainingSeconds <= 5;
   const isWarning = !isUrgent && timer.remainingSeconds <= 10;
   const progress = (timer.remainingSeconds / timer.durationSeconds) * 100;
-  return <View accessible accessibilityLiveRegion={isUrgent ? "assertive" : "none"} accessibilityLabel={timer.isExpired ? "انتهى وقت الدور" : `الوقت المتبقي للدور ${timer.remainingSeconds} ثانية`} style={[styles.timerBadge, isWarning && styles.timerBadgeWarning, isUrgent && styles.timerBadgeUrgent]}><Text maxFontSizeMultiplier={1.35} style={styles.timerLabel}>{timer.isExpired ? "انتهى الوقت" : `وقت الدور ${timer.remainingSeconds} ث`}</Text><View style={styles.timerTrack}><View style={[styles.timerFill, isWarning && styles.timerFillWarning, isUrgent && styles.timerFillUrgent, { width: `${progress}%` }]} /></View></View>;
+  return (
+    <View
+      accessible
+      accessibilityLiveRegion={isUrgent ? "assertive" : "none"}
+      accessibilityLabel={timer.isExpired ? "انتهى وقت الدور" : `الوقت المتبقي للدور ${timer.remainingSeconds} ثانية`}
+      style={[
+        styles.timerBadge,
+        isTactile && {
+          backgroundColor: appTheme.chrome.hudPillBg,
+          borderColor: appTheme.style.cardBorderColor,
+          borderWidth: appTheme.style.cardBorderWidth,
+          borderBottomWidth: 3,
+        },
+        isReverseCrossPairing && {
+          backgroundColor: "rgba(12, 24, 20, 0.86)",
+          borderColor: "rgba(217, 238, 228, 0.45)",
+        },
+        isWarning && [
+          styles.timerBadgeWarning,
+          isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: appTheme.colors.goldBright },
+          isReverseCrossPairing && { backgroundColor: "rgba(48, 34, 8, 0.90)" },
+        ],
+        isUrgent && [
+          styles.timerBadgeUrgent,
+          isTactile && { backgroundColor: "#FFF4F2", borderColor: appTheme.colors.danger },
+          isReverseCrossPairing && { backgroundColor: "rgba(66, 18, 18, 0.90)" },
+        ],
+      ]}
+    >
+      <Text maxFontSizeMultiplier={1.35} style={[styles.timerLabel, { color: appTheme.colors.cream }]}>
+        {timer.isExpired ? "انتهى الوقت" : `وقت الدور ${timer.remainingSeconds} ث`}
+      </Text>
+      <View style={[styles.timerTrack, isTactile && { backgroundColor: appTheme.chrome.barTrackBg }]}>
+        <View
+          style={[
+            styles.timerFill,
+            isTactile && { backgroundColor: appTheme.colors.slate },
+            isWarning && [styles.timerFillWarning, isTactile && { backgroundColor: appTheme.colors.goldBright }],
+            isUrgent && [styles.timerFillUrgent, isTactile && { backgroundColor: appTheme.colors.danger }],
+            { width: `${progress}%` },
+          ]}
+        />
+      </View>
+    </View>
+  );
 }
 
 // DropTarget كان مخططًا له بصريًا فوق الطاولة. أبقيناه كـ no-op stub حتى
@@ -1288,6 +1679,7 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
   animationSpeed: AnimationSpeed;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const [visible, setVisible] = useState(false);
   const progress = useSharedValue(0);
   const lastRevealKeyRef = useRef<string | null>(null);
@@ -1342,15 +1734,15 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
       accessibilityElementsHidden
       style={styles.trumpRevealHost}
     >
-      <Animated.View pointerEvents="none" style={[styles.trumpRevealBloom, bloomStyle]} />
+      <Animated.View pointerEvents="none" style={[styles.trumpRevealBloom, isTactile && { borderColor: "#E07A35", backgroundColor: "rgba(224, 122, 53, 0.22)" }, bloomStyle]} />
       {TRUMP_REVEAL_SPARKS.map((spark) => (
         <TrumpRevealSpark key={spark.id} dx={spark.dx} dy={spark.dy} progress={progress} />
       ))}
-      <Animated.View pointerEvents="none" style={[styles.trumpRevealMedallion, { backgroundColor: appTheme.chrome.hudStrongBg }, medallionStyle]}>
-        <Text style={[styles.trumpRevealSymbol, isRed && styles.crestSuitRed]}>
+      <Animated.View pointerEvents="none" style={[styles.trumpRevealMedallion, { backgroundColor: appTheme.chrome.hudStrongBg }, isTactile && { borderColor: appTheme.colors.gold, borderWidth: 2, borderBottomWidth: 4 }, medallionStyle]}>
+        <Text style={[styles.trumpRevealSymbol, { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale }, isRed && styles.crestSuitRed]}>
           {suitSymbol(suit)}
         </Text>
-        <Text style={styles.trumpRevealLabel}>{suitName(suit)}</Text>
+        <Text style={[styles.trumpRevealLabel, { color: appTheme.colors.cream }]}>{suitName(suit)}</Text>
       </Animated.View>
     </View>
   );
@@ -1757,13 +2149,15 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", reduceMotion = false, cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const isSideSeat = position !== "top";
   const previousCards = useRef(cards);
   const handPulse = useSharedValue(0);
   const trickWinnerPulse = useSharedValue(0);
   const hotStreakPulse = useSharedValue(0);
+  const tactileAuraPulse = useSharedValue(0);
   const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
 
   useEffect(() => {
@@ -1811,6 +2205,27 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
     };
   }, [hotStreakPulse, isHotStreak, motion]);
 
+  useEffect(() => {
+    if (isTactile && active && !reduceMotion) {
+      cancelAnimation(tactileAuraPulse);
+      tactileAuraPulse.value = 0.25;
+      tactileAuraPulse.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 840 * motion, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0.25, { duration: 840 * motion, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        false,
+      );
+    } else {
+      cancelAnimation(tactileAuraPulse);
+      tactileAuraPulse.value = isTactile && active ? 0.65 : 0;
+    }
+    return () => {
+      cancelAnimation(tactileAuraPulse);
+    };
+  }, [active, isTactile, motion, reduceMotion, tactileAuraPulse]);
+
   const partnerHandLossStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -4 * handPulse.value }, { scale: 1 + 0.025 * handPulse.value }],
   }));
@@ -1825,11 +2240,27 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
     transform: [{ scale: 0.96 + hotStreakPulse.value * 0.14 }],
   }));
 
+  const tactileActiveRingStyle = useAnimatedStyle(() => ({
+    opacity: isTactile && active ? 0.55 + tactileAuraPulse.value * 0.45 : 1,
+    transform: [{ scale: isTactile && active ? 1 + tactileAuraPulse.value * 0.07 : 1 }],
+  }));
+
   return (
     <View style={[styles.playerSeat, styles[position]]}>
       <View style={styles.avatarWrapper}>
         <Animated.View pointerEvents="none" style={[styles.hotStreakRing, hotStreakRingStyle]} />
-        <View style={[styles.haloRing, active && styles.turnAuraRing, { borderColor: accent, shadowColor: accent }]} />
+        <Animated.View
+          style={[
+            styles.haloRing,
+            active && styles.turnAuraRing,
+            {
+              borderColor: isTactile && active ? "#E07A35" : accent,
+              shadowColor: isTactile && active ? "#E07A35" : accent,
+            },
+            isTactile && active && { backgroundColor: "rgba(224, 122, 53, 0.24)" },
+            tactileActiveRingStyle,
+          ]}
+        />
         <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
         <TouchableOpacity
           activeOpacity={0.82}
@@ -1837,12 +2268,17 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           accessibilityLabel={persona && showProfileCard ? `عرض بطاقة ${persona.name}` : `الصورة الرمزية للاعب ${name}`}
           disabled={!persona || !showProfileCard}
           onPress={() => persona && showProfileCard && onPersonaPress(persona)}
-          style={[styles.avatar, { backgroundColor: appTheme.colors.pine }, active && styles.avatarActive]}
+          style={[
+            styles.avatar,
+            { backgroundColor: appTheme.colors.pine },
+            isTactile && { borderColor: appTheme.style.cardBorderColor },
+            active && [styles.avatarActive, isTactile && { borderColor: "#E07A35" }],
+          ]}
         >
           {persona ? (
             <Image source={persona.avatarSource ?? { uri: persona.avatarUri }} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`} />
           ) : (
-            <Text style={styles.avatarText}>{name.slice(0, 1)}</Text>
+            <Text style={[styles.avatarText, { color: appTheme.colors.cream }]}>{name.slice(0, 1)}</Text>
           )}
         </TouchableOpacity>
         {isLeader && (
@@ -1850,11 +2286,12 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             pointerEvents="none"
             style={[
               styles.leaderChip,
-              { backgroundColor: appTheme.colors.deepGreen },
+              { backgroundColor: isTactile ? appTheme.colors.gold : appTheme.colors.deepGreen },
+              isTactile && { borderColor: appTheme.style.cardBorderColor },
               position === "left" ? styles.leaderChipLeft : styles.leaderChipRight,
             ]}
           >
-            <Text style={styles.leaderChipText}>◈</Text>
+            <Text style={[styles.leaderChipText, isTactile && { color: appTheme.colors.night }]}>◈</Text>
           </View>
         )}
         {isSideSeat && (
@@ -1863,24 +2300,47 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             style={[
               styles.cardCountPill,
               styles.sideAvatarBadge,
-              { borderColor: appTheme.colors.ink },
+              { borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.ink },
+              isTactile && { backgroundColor: appTheme.colors.gold, borderWidth: 1.5 },
               position === "left" ? styles.sideAvatarBadgeLeft : styles.sideAvatarBadgeRight,
             ]}
           >
-            <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>{tricksWon}</Text>
+            <Text style={[styles.cardCountText, isTactile && { color: appTheme.colors.night }, largeText && styles.cardCountTextLarge]}>{tricksWon}</Text>
           </View>
         )}
       </View>
 
       <View style={styles.seatInfoRow}>
-        <View style={[styles.nameRow, { backgroundColor: appTheme.chrome.hudPillBg }, isSideSeat && styles.nameRowSide, isSideSeat && largeText && styles.nameRowSideLarge]}>
-          <Text style={[styles.playerName, largeText && styles.playerNameLarge]} numberOfLines={1}>
+        <View
+          style={[
+            styles.nameRow,
+            { backgroundColor: appTheme.chrome.hudPillBg },
+            isTactile && {
+              borderColor: appTheme.style.cardBorderColor,
+              borderWidth: appTheme.style.cardBorderWidth,
+              borderBottomWidth: 3,
+            },
+            isSideSeat && styles.nameRowSide,
+            isSideSeat && largeText && styles.nameRowSideLarge,
+          ]}
+        >
+          <Text style={[styles.playerName, { color: appTheme.colors.cream }, largeText && styles.playerNameLarge]} numberOfLines={1}>
             {name}
           </Text>
         </View>
         {!isSideSeat && (
-          <View style={styles.cardCountPill}>
-            <Text style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>{tricksWon}</Text>
+          <View
+            style={[
+              styles.cardCountPill,
+              isTactile && {
+                backgroundColor: appTheme.colors.gold,
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: 1.5,
+                borderBottomWidth: 2,
+              },
+            ]}
+          >
+            <Text style={[styles.cardCountText, isTactile && { color: appTheme.colors.night }, largeText && styles.cardCountTextLarge]}>{tricksWon}</Text>
           </View>
         )}
       </View>
@@ -1918,6 +2378,7 @@ function PersonaInfoCard({
   onClose: () => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const [evolutionView, setEvolutionView] = useState<PersonaEvolutionView | null>(null);
   const [partnership, setPartnership] = useState<PartnershipRecord | null>(null);
   const [quickTrainNotice, setQuickTrainNotice] = useState<string | null>(null);
@@ -1997,39 +2458,50 @@ function PersonaInfoCard({
   const closeA11yLabel = role === "partner" ? "إغلاق بطاقة الشريك" : "إغلاق بطاقة تعريف الخصم";
   const statusBadgeStyle =
     effectiveEvolutionView?.statusTone === "training"
-      ? styles.evolutionStatusTraining
+      ? [styles.evolutionStatusTraining, isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: appTheme.colors.gold }]
       : effectiveEvolutionView?.statusTone === "evolving"
-        ? styles.evolutionStatusEvolving
+        ? [styles.evolutionStatusEvolving, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.colors.slate }]
         : effectiveEvolutionView?.statusTone === "stabilized"
-          ? styles.evolutionStatusStabilized
-          : styles.evolutionStatusIdle;
+          ? [styles.evolutionStatusStabilized, isTactile && { backgroundColor: "rgba(29, 91, 155, 0.12)", borderColor: appTheme.colors.info }]
+          : [styles.evolutionStatusIdle, isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.divider }];
   const statusTextStyle =
     effectiveEvolutionView?.statusTone === "training"
-      ? styles.evolutionStatusTextTraining
+      ? [styles.evolutionStatusTextTraining, { color: appTheme.colors.goldPale }]
       : effectiveEvolutionView?.statusTone === "evolving"
-        ? styles.evolutionStatusTextEvolving
+        ? [styles.evolutionStatusTextEvolving, isTactile && { color: appTheme.colors.slate }]
         : effectiveEvolutionView?.statusTone === "stabilized"
-          ? styles.evolutionStatusTextStabilized
-          : styles.evolutionStatusTextIdle;
+          ? [styles.evolutionStatusTextStabilized, isTactile && { color: appTheme.colors.info }]
+          : [styles.evolutionStatusTextIdle, { color: appTheme.colors.mintPale }];
   const barPercent = effectiveEvolutionView?.trainingProgress
     ? effectiveEvolutionView.trainingProgress.percent
     : (effectiveEvolutionView?.fitnessPercent ?? null);
   const barColor = effectiveEvolutionView?.trainingProgress
-    ? APP_COLORS.gold
+    ? appTheme.colors.gold
     : (effectiveEvolutionView?.fitnessPercent ?? 0) >= 55
-      ? "#34D399"
-      : APP_COLORS.gold;
+      ? isTactile ? appTheme.colors.slate : "#34D399"
+      : appTheme.colors.gold;
 
   return (
     <Modal visible={persona !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.personaModal}>
         <Pressable accessibilityRole="button" accessibilityLabel={closeA11yLabel} onPress={onClose} style={[styles.personaBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} />
         {persona && (
-          <View accessibilityViewIsModal style={[[styles.personaCard, WEB_MODAL_SHEET_FRAME], { backgroundColor: appTheme.chrome.modalSheetBg }]}>
+          <View
+            accessibilityViewIsModal
+            style={[
+              [styles.personaCard, WEB_MODAL_SHEET_FRAME],
+              { backgroundColor: appTheme.chrome.modalSheetBg },
+              isTactile && {
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+              },
+            ]}
+          >
             <View style={styles.personaCardHeader}>
               <Image
                 source={persona.avatarSource ?? { uri: persona.avatarUri }}
-                style={[styles.personaCardAvatar, { backgroundColor: appTheme.colors.pine }, isCustomPartner && styles.personaCardAvatarGold]}
+                style={[styles.personaCardAvatar, { backgroundColor: appTheme.colors.pine }, isTactile && { borderColor: appTheme.style.cardBorderColor }, isCustomPartner && [styles.personaCardAvatarGold, { borderColor: appTheme.colors.gold }]]}
                 accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`}
               />
               <View style={styles.personaCardTitleGroup}>
@@ -2037,23 +2509,24 @@ function PersonaInfoCard({
                   style={[
                     styles.personaRolePill,
                     isCustomPartner
-                      ? styles.personaRolePillCustom
+                      ? [styles.personaRolePillCustom, isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: appTheme.colors.gold }]
                       : role === "partner"
-                        ? styles.personaRolePillPartner
-                        : styles.personaRolePillOpponent,
+                        ? [styles.personaRolePillPartner, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.colors.slate }]
+                        : [styles.personaRolePillOpponent, isTactile && { backgroundColor: appTheme.surfaces.cardSurface, borderColor: appTheme.style.cardBorderColor }],
                   ]}
                 >
                   <Text
                     style={[
                       styles.personaCardEyebrow,
-                      role === "partner" && !isCustomPartner && styles.personaCardEyebrowPartner,
+                      { color: appTheme.colors.goldPale },
+                      role === "partner" && !isCustomPartner && [styles.personaCardEyebrowPartner, isTactile && { color: appTheme.colors.slate }],
                     ]}
                   >
                     {roleLabel}
                   </Text>
                 </View>
-                <Text style={styles.personaCardTitle} numberOfLines={1}>{persona.name}</Text>
-                <Text style={styles.personaCardSubtitle} numberOfLines={1}>{persona.title}</Text>
+                <Text style={[styles.personaCardTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>{persona.name}</Text>
+                <Text style={[styles.personaCardSubtitle, { color: appTheme.colors.goldPale }]} numberOfLines={1}>{persona.title}</Text>
               </View>
               <TouchableOpacity
                 activeOpacity={0.8}
@@ -2061,19 +2534,19 @@ function PersonaInfoCard({
                 accessibilityLabel={closeA11yLabel}
                 hitSlop={TOUCH_SLOP}
                 onPress={onClose}
-                style={styles.personaHeaderClose}
+                style={[styles.personaHeaderClose, isTactile && { backgroundColor: appTheme.surfaces.cardSurface, borderColor: appTheme.style.cardBorderColor, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 3 }]}
               >
-                <Text style={styles.personaHeaderCloseText}>×</Text>
+                <Text style={[styles.personaHeaderCloseText, { color: appTheme.colors.cream }]}>×</Text>
               </TouchableOpacity>
             </View>
 
             <View style={styles.personaPillsRow}>
-              <View style={styles.personaTendencyPill}>
-                <Text style={styles.personaTendencyText}>أسلوب اللعب: {persona.tendency}</Text>
+              <View style={[styles.personaTendencyPill, isTactile && { backgroundColor: appTheme.surfaces.cardSurface, borderColor: appTheme.style.cardBorderColor }]}>
+                <Text style={[styles.personaTendencyText, { color: appTheme.colors.cream }]}>أسلوب اللعب: {persona.tendency}</Text>
               </View>
               {role === "partner" && partnership && partnership.rounds > 0 && (
-                <View style={styles.personaChemistryPill}>
-                  <Text style={styles.personaChemistryText}>
+                <View style={[styles.personaChemistryPill, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.colors.slate }]}>
+                  <Text style={[styles.personaChemistryText, isTactile && { color: appTheme.colors.slate }]}>
                     التناغم: {partnership.winRate}% · {partnership.rounds} جولات
                   </Text>
                 </View>
@@ -2081,22 +2554,22 @@ function PersonaInfoCard({
             </View>
 
             {effectiveEvolutionView && (
-              <View style={[styles.evolutionSection, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.cardBorder }]}>
+              <View style={[styles.evolutionSection, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder }]}>
                 <View style={styles.evolutionHeaderRow}>
-                  <Text style={styles.evolutionTitle}>التطور الذاتي</Text>
+                  <Text style={[styles.evolutionTitle, { color: appTheme.colors.goldPale }]}>التطور الذاتي</Text>
                   <View style={[styles.evolutionStatusPill, statusBadgeStyle]}>
-                    <Text style={[styles.evolutionStatusText, statusTextStyle, (!effectiveEvolutionView.statusTone || effectiveEvolutionView.statusTone === "idle") && { color: appTheme.colors.mintPale }]}>{effectiveEvolutionView.statusLabel}</Text>
+                    <Text style={[styles.evolutionStatusText, statusTextStyle]}>{effectiveEvolutionView.statusLabel}</Text>
                   </View>
                 </View>
 
-                <Text style={styles.evolutionLine}>
+                <Text style={[styles.evolutionLine, { color: appTheme.colors.cream }]}>
                   {effectiveEvolutionView.generationLine}
                   {effectiveEvolutionView.fitnessLine ? ` · ${effectiveEvolutionView.fitnessLine}` : ""}
                 </Text>
 
                 {barPercent !== null && (
                   <View style={styles.evolutionBarWrap} accessibilityLiveRegion="polite">
-                    <View style={styles.evolutionBarTrack}>
+                    <View style={[styles.evolutionBarTrack, isTactile && { backgroundColor: appTheme.chrome.barTrackBg }]}>
                       <View
                         style={[
                           styles.evolutionBarFill,
@@ -2105,7 +2578,7 @@ function PersonaInfoCard({
                       />
                     </View>
                     {effectiveEvolutionView.trainingProgress && (
-                      <Text style={styles.evolutionProgressMeta}>
+                      <Text style={[styles.evolutionProgressMeta, { color: appTheme.colors.goldPale }]}>
                         اكتمل {effectiveEvolutionView.trainingProgress.completedSteps} من {effectiveEvolutionView.trainingProgress.totalSteps} يد محاكاة ({effectiveEvolutionView.trainingProgress.percent}%)
                       </Text>
                     )}
@@ -2129,10 +2602,11 @@ function PersonaInfoCard({
                       onPress={handleCardQuickTrain}
                       style={[
                         styles.evolutionQuickTrainBtn,
+                        isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: appTheme.colors.gold, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 3 },
                         (Boolean(quickTrainingState) || startingQuickTrain) && styles.evolutionQuickTrainBtnDisabled,
                       ]}
                     >
-                      <Text style={styles.evolutionQuickTrainText}>
+                      <Text style={[styles.evolutionQuickTrainText, { color: appTheme.colors.goldPale }]}>
                         {activeLiveTraining ? "جارٍ التدريب السريع…" : "جلسة تدريب سريعة"}
                       </Text>
                     </TouchableOpacity>
@@ -2141,7 +2615,7 @@ function PersonaInfoCard({
                   )
                 )}
                 {quickTrainNotice && (
-                  <Text style={styles.evolutionProgressMeta}>{quickTrainNotice}</Text>
+                  <Text style={[styles.evolutionProgressMeta, { color: appTheme.colors.goldPale }]}>{quickTrainNotice}</Text>
                 )}
               </View>
             )}
@@ -2153,9 +2627,18 @@ function PersonaInfoCard({
               accessibilityRole="button"
               accessibilityLabel={closeA11yLabel}
               onPress={onClose}
-              style={styles.personaCloseButton}
+              style={[
+                styles.personaCloseButton,
+                { backgroundColor: appTheme.colors.gold },
+                isTactile && {
+                  borderColor: appTheme.style.cardBorderColor,
+                  borderWidth: appTheme.style.cardBorderWidth,
+                  borderBottomWidth: 3,
+                  borderBottomColor: appTheme.colors.goldDeep,
+                },
+              ]}
             >
-              <Text style={styles.personaCloseText}>إغلاق</Text>
+              <Text style={[styles.personaCloseText, { color: appTheme.colors.night }]}>إغلاق</Text>
             </TouchableOpacity>
           </View>
         )}
