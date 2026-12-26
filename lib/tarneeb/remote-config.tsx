@@ -87,6 +87,85 @@ function parseStoredRemoteConfig(raw: string | null): StoredRemoteConfig | null 
 
 export const BOOT_SPLASH_WEB_CACHE_KEY = "tarneeb.boot_splash.v1";
 
+interface ServerBootThemePayload {
+  defaultAppTheme?: unknown;
+  allowPlayerSwitch?: unknown;
+  enabledThemes?: unknown;
+}
+
+function readServerBootTheme(): ServerBootThemePayload | null {
+  if (typeof window === "undefined") return null;
+  const raw = (window as unknown as { __TAR_NEEB_SERVER_THEME__?: unknown }).__TAR_NEEB_SERVER_THEME__;
+  return raw && typeof raw === "object" ? (raw as ServerBootThemePayload) : null;
+}
+
+function readInitialWebRemoteConfig(): StoredRemoteConfig | null {
+  if (typeof window === "undefined") return null;
+  let base: StoredRemoteConfig | null = null;
+  if (typeof window.localStorage !== "undefined") {
+    try {
+      base = parseStoredRemoteConfig(window.localStorage.getItem(REMOTE_CONFIG_STORAGE_KEY));
+      if (!base) {
+        const rawBoot = window.localStorage.getItem(BOOT_SPLASH_WEB_CACHE_KEY);
+        if (rawBoot) {
+          const parsedBoot = JSON.parse(rawBoot) as {
+            defaultAppTheme?: unknown;
+            allowPlayerSwitch?: unknown;
+            enabledThemes?: unknown;
+            [key: string]: unknown;
+          };
+          if (parsedBoot && typeof parsedBoot === "object") {
+            base = {
+              version: 1,
+              config: normalizeGameAdminConfig({
+                defaults: { appTheme: parsedBoot.defaultAppTheme },
+                ui: {
+                  bootSplash: parsedBoot,
+                  appThemePolicy: {
+                    allowPlayerSwitch: parsedBoot.allowPlayerSwitch,
+                    enabledThemes: parsedBoot.enabledThemes,
+                  },
+                },
+              }),
+              musicCatalog: DEFAULT_PUBLIC_MUSIC_CATALOG,
+              fetchedAt: 0,
+            };
+          }
+        }
+      }
+    } catch {
+      // Ignore storage access or JSON parse failures safely.
+    }
+  }
+  const srv = readServerBootTheme();
+  if (!srv) return base;
+  const seedConfig = base?.config ?? DEFAULT_GAME_ADMIN_CONFIG;
+  return {
+    version: base?.version ?? 1,
+    config: normalizeGameAdminConfig({
+      ...seedConfig,
+      defaults: {
+        ...seedConfig.defaults,
+        appTheme: srv.defaultAppTheme ?? seedConfig.defaults.appTheme,
+      },
+      ui: {
+        ...seedConfig.ui,
+        appThemePolicy: {
+          allowPlayerSwitch:
+            typeof srv.allowPlayerSwitch === "boolean"
+              ? srv.allowPlayerSwitch
+              : seedConfig.ui.appThemePolicy.allowPlayerSwitch,
+          enabledThemes: Array.isArray(srv.enabledThemes)
+            ? srv.enabledThemes
+            : seedConfig.ui.appThemePolicy.enabledThemes,
+        },
+      },
+    }),
+    musicCatalog: base?.musicCatalog ?? DEFAULT_PUBLIC_MUSIC_CATALOG,
+    fetchedAt: base?.fetchedAt ?? 0,
+  };
+}
+
 function persistBootSplashWebCache(config: GameAdminConfig): void {
   if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
   try {
@@ -110,12 +189,23 @@ function persistBootSplashWebCache(config: GameAdminConfig): void {
  * وعند عودة التطبيق للواجهة، مع تهدئة 60 ثانية بين المحاولات.
  */
 export function RemoteGameConfigProvider({ children }: { children: ReactNode }) {
-  const [config, setConfig] = useState<GameAdminConfig>(DEFAULT_GAME_ADMIN_CONFIG);
-  const [musicCatalog, setMusicCatalog] = useState<PublicMusicTrack[]>(DEFAULT_PUBLIC_MUSIC_CATALOG);
-  const [version, setVersion] = useState(1);
-  const [loaded, setLoaded] = useState(false);
+  const initialWebRef = useRef<StoredRemoteConfig | null | undefined>(undefined);
+  if (initialWebRef.current === undefined) {
+    initialWebRef.current = readInitialWebRemoteConfig();
+  }
+  const initialWeb = initialWebRef.current;
+  const [config, setConfig] = useState<GameAdminConfig>(
+    () => initialWeb?.config ?? DEFAULT_GAME_ADMIN_CONFIG,
+  );
+  const [musicCatalog, setMusicCatalog] = useState<PublicMusicTrack[]>(
+    () => initialWeb?.musicCatalog ?? DEFAULT_PUBLIC_MUSIC_CATALOG,
+  );
+  const [version, setVersion] = useState(() => initialWeb?.version ?? 1);
+  const [loaded, setLoaded] = useState(() => Boolean(initialWeb && initialWeb.fetchedAt > 0));
   const [loadedFromRemote, setLoadedFromRemote] = useState(false);
-  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null);
+  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(() =>
+    initialWeb && initialWeb.fetchedAt > 0 ? initialWeb.fetchedAt : null,
+  );
   const lastAttemptRef = useRef(0);
   const mountedRef = useRef(true);
 

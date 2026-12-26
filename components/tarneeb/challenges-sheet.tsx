@@ -100,7 +100,7 @@ function ChallengeRow({
   const appTheme = useAppTheme();
   const ratio = target > 0 ? Math.min(1, Math.max(0, progress / target)) : 0;
   return (
-    <View style={[styles.rowCard, weekly && styles.rowCardWeekly, completed && styles.rowCardDone]}>
+    <View style={[styles.rowCard, weekly && styles.rowCardWeekly, completed && [styles.rowCardDone, { borderColor: appTheme.chrome.memberActiveBorder }]]}>
       <View style={styles.rowTop}>
         <Text style={styles.rowTitle}>{title}</Text>
         <Text style={[styles.rowBadge, completed && styles.rowBadgeDone]}>

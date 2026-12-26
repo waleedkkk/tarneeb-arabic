@@ -11,6 +11,7 @@ export type { AppThemeId };
 
 export const APP_THEME_IDS = ["emerald", "sapphire"] as const;
 export const APP_THEME_WEB_CACHE_KEY = "tarneeb.app_theme.v1";
+export const APP_THEME_CUSTOMIZED_WEB_CACHE_KEY = "tarneeb.app_theme_customized.v1";
 
 export interface AppThemeColors {
   gold: string;

@@ -149,7 +149,7 @@ export function ChatDrawer({
                       isSelf
                         ? styles.messageSelf
                         : isPartner
-                          ? styles.messagePartner
+                          ? [styles.messagePartner, { backgroundColor: appTheme.chrome.hudPodBg }]
                           : styles.messageOpponent,
                       isSeatMuted && styles.messageMuted,
                     ]}
