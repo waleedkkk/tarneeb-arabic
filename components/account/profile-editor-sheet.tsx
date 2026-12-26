@@ -23,6 +23,7 @@ import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { AvatarFramePicker } from "@/components/account/avatar-frame-picker";
 import { AvatarPickerGrid } from "@/components/account/avatar-picker-grid";
+import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 
 export function ProfileEditorSheet({
   visible,
@@ -41,6 +42,7 @@ export function ProfileEditorSheet({
   const [avatarKey, setAvatarKey] = useState("male");
   const [avatarUri, setAvatarUri] = useState<string | undefined>();
   const [localError, setLocalError] = useState<string | null>(null);
+  useWebModalEscape(visible, onClose);
 
   useEffect(() => {
     if (!visible) return;
@@ -76,7 +78,7 @@ export function ProfileEditorSheet({
               onChangeText={setName}
               maxLength={30}
               placeholder="اسم اللاعب"
-              placeholderTextColor={APP_COLORS.slate}
+              placeholderTextColor="rgba(180,214,199,0.58)"
               style={styles.input}
             />
             <Text style={styles.label}>الصورة الرمزية</Text>
@@ -141,7 +143,7 @@ const styles = StyleSheet.create({
   avatarImage: { width: "100%", height: "100%" },
   upload: { color: APP_COLORS.gold, fontSize: 22, fontWeight: "900" },
   localHint: { color: APP_COLORS.mint, fontSize: 11, writingDirection: "rtl" },
-  error: { color: APP_COLORS.danger, fontSize: 12, writingDirection: "rtl" },
+  error: { color: APP_COLORS.dangerSoft, fontSize: 12, writingDirection: "rtl" },
   actions: { flexDirection: arabicRow(), gap: 10, borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.12)", paddingTop: 12 },
   primaryButton: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: APP_COLORS.gold },
   primaryText: { color: APP_COLORS.night, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },

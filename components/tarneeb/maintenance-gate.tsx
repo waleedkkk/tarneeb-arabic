@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   errorText: {
-    color: APP_COLORS.danger,
+    color: APP_COLORS.dangerSoft,
     fontSize: 12.5,
     lineHeight: 19,
     fontFamily: APP_FONTS.bold,

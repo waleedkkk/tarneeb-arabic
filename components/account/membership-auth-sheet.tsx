@@ -25,6 +25,7 @@ import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import type { AccountController } from "@/hooks/useAccountController";
+import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 
 export type MembershipAuthMode = "register" | "login" | "change-password";
 
@@ -46,6 +47,7 @@ export function MembershipAuthSheet({
   onSuccess,
   registrationEnabled = true,
 }: MembershipAuthSheetProps) {
+  useWebModalEscape(visible, onClose);
   const { config: remoteConfig } = useRemoteGameConfig();
   const authPolicy = remoteConfig.ui.authPolicy;
   const [mode, setMode] = useState<MembershipAuthMode>(initialMode);

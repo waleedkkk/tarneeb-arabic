@@ -14,6 +14,7 @@ import { usePlayerAccountLive, type PlayerInboxItem } from "@/lib/tarneeb/player
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { GRANTABLE_REWARD_LABELS, type GrantableRewardId } from "@/shared/admin-rbac";
+import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 
 const KIND_META: Record<PlayerInboxItem["kind"], { label: string; bg: string; border: string; text: string }> = {
   notice: {
@@ -26,7 +27,7 @@ const KIND_META: Record<PlayerInboxItem["kind"], { label: string; bg: string; bo
     label: "تحذير",
     bg: "rgba(232, 108, 108, 0.16)",
     border: "rgba(232, 108, 108, 0.55)",
-    text: APP_COLORS.danger,
+    text: APP_COLORS.dangerSoft,
   },
   gift: {
     label: "هدية",
@@ -58,6 +59,7 @@ export function PlayerInboxSheet({
   const { inbox, loading, refresh, markRead, claimGift } = usePlayerAccountLive();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  useWebModalEscape(visible, onClose);
 
   const handleClaim = async (item: PlayerInboxItem) => {
     setBusyId(item.id);
@@ -108,7 +110,7 @@ export function PlayerInboxSheet({
 
           {feedback ? (
             <View style={[styles.feedback, feedback.ok ? styles.feedbackOk : styles.feedbackErr]}>
-              <Text style={styles.feedbackText}>{feedback.text}</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.feedbackText}>{feedback.text}</Text>
             </View>
           ) : null}
 
@@ -397,7 +399,7 @@ const styles = StyleSheet.create({
     fontFamily: APP_FONTS.bold,
   },
   statusErr: {
-    color: APP_COLORS.danger,
+    color: APP_COLORS.dangerSoft,
     fontSize: 12,
     fontFamily: APP_FONTS.bold,
   },
