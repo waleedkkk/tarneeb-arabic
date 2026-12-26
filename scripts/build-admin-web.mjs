@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -6,6 +6,28 @@ import esbuild from "esbuild";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const MAX_ADMIN_ENTRY_GZIP_BYTES = 160 * 1024;
+export const ADMIN_BUILTIN_SOUND_FILES = [
+  "music-cafe-nights.mp3",
+  "music-tarab-evening.mp3",
+  "music-oud-taqasim.mp3",
+  "card-shuffle.mp3",
+  "card-place.mp3",
+  "card-slam.mp3",
+  "trump-cut.mp3",
+  "bid-raise.mp3",
+  "bid-pass.mp3",
+  "trump-reveal.mp3",
+  "trick-win.mp3",
+  "trick-loss.mp3",
+  "timer-alert.mp3",
+  "contract-success-glass.mp3",
+  "contract-failure-glass.mp3",
+  "bubble-pop.wav",
+  "match-victory.mp3",
+  "match-defeat.mp3",
+  "level-up.mp3",
+  "majlis-ambience.mp3",
+];
 
 function escapeHtmlAttr(value) {
   return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
@@ -173,6 +195,15 @@ export async function buildAdminWeb(outputDir = "admin-dist") {
     );
   }
 
+  const soundsOutDir = path.join(targetDir, "sounds");
+  await mkdir(soundsOutDir, { recursive: true });
+  await Promise.all(
+    ADMIN_BUILTIN_SOUND_FILES.map((file) =>
+      copyFile(path.join(projectRoot, "assets", "sounds", file), path.join(soundsOutDir, file)),
+    ),
+  );
+  const soundFiles = ADMIN_BUILTIN_SOUND_FILES.map((file) => `sounds/${file}`);
+
   const html = renderAdminHtml({ entryJs, entryCss, preloadJs });
   await writeFile(path.join(targetDir, "index.html"), html, "utf8");
 
@@ -186,6 +217,7 @@ export async function buildAdminWeb(outputDir = "admin-dist") {
     initialJsGzipBytes,
     entryCssBytes,
     chunks: chunks.sort(),
+    soundFiles,
   };
   await writeFile(
     path.join(targetDir, "admin-build-manifest.json"),

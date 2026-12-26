@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   parseBlockedWordsDraft,
@@ -8,6 +8,13 @@ import {
 } from "../../../shared/game-admin-config";
 import { Modal } from "../components/Modal";
 import { ToggleSwitch } from "../components/ToggleSwitch";
+import {
+  computePreviewMusicState,
+  computePreviewSfxState,
+  createBrowserAudioHandle,
+  formatVolumePercent,
+  type BrowserAudioHandle,
+} from "../lib/audio-preview";
 import { formatDate } from "../lib/format";
 import type { SeasonList } from "../lib/trpc";
 
@@ -120,6 +127,252 @@ export function GameConfigTab({
 }: GameConfigTabProps) {
   const [seasonName, setSeasonName] = useState("");
   const [seasonConfirmOpen, setSeasonConfirmOpen] = useState(false);
+
+  const [previewMusicPlaying, setPreviewMusicPlaying] = useState(false);
+  const [previewAmbiencePlaying, setPreviewAmbiencePlaying] = useState(false);
+  const [previewDucking, setPreviewDucking] = useState(false);
+  const [previewAudioMessage, setPreviewAudioMessage] = useState<string | null>(null);
+
+  const previewMusicRef = useRef<BrowserAudioHandle | null>(null);
+  const previewSfxRef = useRef<BrowserAudioHandle | null>(null);
+  const previewAmbienceRef = useRef<BrowserAudioHandle | null>(null);
+  const previewMusicTokenRef = useRef(0);
+  const previewSfxTokenRef = useRef(0);
+  const previewAmbienceTokenRef = useRef(0);
+  const previewDuckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopPreviewMusic = useCallback(() => {
+    previewMusicTokenRef.current += 1;
+    previewMusicRef.current?.stop();
+    previewMusicRef.current = null;
+  }, []);
+
+  const stopPreviewSfx = useCallback(() => {
+    previewSfxTokenRef.current += 1;
+    previewSfxRef.current?.stop();
+    previewSfxRef.current = null;
+  }, []);
+
+  const stopPreviewAmbience = useCallback(() => {
+    previewAmbienceTokenRef.current += 1;
+    previewAmbienceRef.current?.stop();
+    previewAmbienceRef.current = null;
+  }, []);
+
+  const clearPreviewDuck = useCallback(() => {
+    if (previewDuckTimerRef.current) {
+      clearTimeout(previewDuckTimerRef.current);
+      previewDuckTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearPreviewDuck();
+      stopPreviewMusic();
+      stopPreviewSfx();
+      stopPreviewAmbience();
+    };
+  }, [clearPreviewDuck, stopPreviewAmbience, stopPreviewMusic, stopPreviewSfx]);
+
+  const defaultPreviewStage = config.defaults.musicPlacement === "matchOnly" ? "playing" : "home";
+  const defaultMusicState = useMemo(
+    () =>
+      computePreviewMusicState({
+        audio: config.audio,
+        defaults: config.defaults,
+        tracks: musicTracks,
+        stage: defaultPreviewStage,
+        isDuckingForSfx: previewDucking,
+      }),
+    [config.audio, config.defaults, defaultPreviewStage, musicTracks, previewDucking],
+  );
+  const defaultCardSfxState = useMemo(
+    () =>
+      computePreviewSfxState({
+        cueId: "cardPlay",
+        audio: config.audio,
+        defaults: config.defaults,
+      }),
+    [config.audio, config.defaults],
+  );
+  const defaultAmbienceState = useMemo(
+    () =>
+      computePreviewSfxState({
+        cueId: "majlisAmbience",
+        audio: config.audio,
+        defaults: config.defaults,
+        requireAmbientDefault: true,
+      }),
+    [config.audio, config.defaults],
+  );
+
+  useEffect(() => {
+    if (!previewMusicPlaying) {
+      stopPreviewMusic();
+      return;
+    }
+    if (!defaultMusicState.shouldPlay || !defaultMusicState.url) {
+      previewMusicRef.current?.setVolume(0);
+      return;
+    }
+    const current = previewMusicRef.current;
+    if (current && current.url === defaultMusicState.url) {
+      current.setVolume(defaultMusicState.volume);
+      return;
+    }
+    stopPreviewMusic();
+    const token = previewMusicTokenRef.current;
+    try {
+      const handle = createBrowserAudioHandle(defaultMusicState.url, {
+        loop: true,
+        volume: defaultMusicState.volume,
+        onError: () => {
+          if (previewMusicTokenRef.current !== token) return;
+          stopPreviewMusic();
+          setPreviewMusicPlaying(false);
+          setPreviewAudioMessage("تعذر تشغيل معاينة الموسيقى الافتراضية.");
+        },
+      });
+      previewMusicRef.current = handle;
+      void handle.play().catch(() => {
+        if (previewMusicTokenRef.current !== token) return;
+        stopPreviewMusic();
+        setPreviewMusicPlaying(false);
+        setPreviewAudioMessage("المتصفح منع تشغيل الصوت — حاول الضغط مجددًا.");
+      });
+    } catch {
+      setPreviewMusicPlaying(false);
+      setPreviewAudioMessage("المعاينة الصوتية غير متاحة في هذا المتصفح.");
+    }
+  }, [defaultMusicState.shouldPlay, defaultMusicState.url, defaultMusicState.volume, previewMusicPlaying, stopPreviewMusic]);
+
+  useEffect(() => {
+    if (!previewAmbiencePlaying) {
+      stopPreviewAmbience();
+      return;
+    }
+    previewAmbienceRef.current?.setVolume(
+      defaultAmbienceState.shouldPlay ? defaultAmbienceState.volume : 0,
+    );
+  }, [defaultAmbienceState.shouldPlay, defaultAmbienceState.volume, previewAmbiencePlaying, stopPreviewAmbience]);
+
+  const toggleDefaultMusicPreview = () => {
+    setPreviewAudioMessage(null);
+    if (previewMusicPlaying) {
+      clearPreviewDuck();
+      setPreviewDucking(false);
+      stopPreviewMusic();
+      setPreviewMusicPlaying(false);
+      return;
+    }
+    if (!defaultMusicState.shouldPlay || !defaultMusicState.url) {
+      setPreviewAudioMessage(defaultMusicState.muteReason ?? "لا توجد مقطوعة افتراضية صالحة للتشغيل.");
+      return;
+    }
+    stopPreviewMusic();
+    const token = previewMusicTokenRef.current;
+    try {
+      const handle = createBrowserAudioHandle(defaultMusicState.url, {
+        loop: true,
+        volume: defaultMusicState.volume,
+        onError: () => {
+          if (previewMusicTokenRef.current !== token) return;
+          stopPreviewMusic();
+          setPreviewMusicPlaying(false);
+          setPreviewAudioMessage("تعذر تشغيل معاينة الموسيقى الافتراضية.");
+        },
+      });
+      previewMusicRef.current = handle;
+      setPreviewMusicPlaying(true);
+      void handle.play().catch(() => {
+        if (previewMusicTokenRef.current !== token) return;
+        stopPreviewMusic();
+        setPreviewMusicPlaying(false);
+        setPreviewAudioMessage("المتصفح منع تشغيل الصوت — حاول الضغط مجددًا.");
+      });
+    } catch {
+      setPreviewAudioMessage("المعاينة الصوتية غير متاحة في هذا المتصفح.");
+    }
+  };
+
+  const playDefaultCardSfxPreview = () => {
+    setPreviewAudioMessage(null);
+    if (!defaultCardSfxState.shouldPlay) {
+      setPreviewAudioMessage(defaultCardSfxState.muteReason ?? "المؤثر الصوتي مكتوم حاليًا.");
+      return;
+    }
+    stopPreviewSfx();
+    const token = previewSfxTokenRef.current;
+    try {
+      const handle = createBrowserAudioHandle(defaultCardSfxState.url, {
+        loop: false,
+        volume: defaultCardSfxState.volume,
+        onEnded: () => {
+          if (previewSfxTokenRef.current !== token) return;
+          stopPreviewSfx();
+        },
+        onError: () => {
+          if (previewSfxTokenRef.current !== token) return;
+          stopPreviewSfx();
+          setPreviewAudioMessage("تعذر تشغيل المؤثر الصوتي.");
+        },
+      });
+      previewSfxRef.current = handle;
+      if (previewMusicPlaying && config.defaults.musicAutoDuck) {
+        clearPreviewDuck();
+        setPreviewDucking(true);
+        previewDuckTimerRef.current = setTimeout(() => {
+          previewDuckTimerRef.current = null;
+          setPreviewDucking(false);
+        }, 1400);
+      }
+      void handle.play().catch(() => {
+        if (previewSfxTokenRef.current !== token) return;
+        stopPreviewSfx();
+        setPreviewAudioMessage("المتصفح منع تشغيل المؤثر الصوتي.");
+      });
+    } catch {
+      setPreviewAudioMessage("المعاينة الصوتية غير متاحة في هذا المتصفح.");
+    }
+  };
+
+  const toggleDefaultAmbiencePreview = () => {
+    setPreviewAudioMessage(null);
+    if (previewAmbiencePlaying) {
+      stopPreviewAmbience();
+      setPreviewAmbiencePlaying(false);
+      return;
+    }
+    if (!defaultAmbienceState.shouldPlay) {
+      setPreviewAudioMessage(defaultAmbienceState.muteReason ?? "أجواء المجلس مكتومة حاليًا.");
+      return;
+    }
+    stopPreviewAmbience();
+    const token = previewAmbienceTokenRef.current;
+    try {
+      const handle = createBrowserAudioHandle(defaultAmbienceState.url, {
+        loop: true,
+        volume: defaultAmbienceState.volume,
+        onError: () => {
+          if (previewAmbienceTokenRef.current !== token) return;
+          stopPreviewAmbience();
+          setPreviewAmbiencePlaying(false);
+          setPreviewAudioMessage("تعذر تشغيل أجواء المجلس.");
+        },
+      });
+      previewAmbienceRef.current = handle;
+      setPreviewAmbiencePlaying(true);
+      void handle.play().catch(() => {
+        if (previewAmbienceTokenRef.current !== token) return;
+        stopPreviewAmbience();
+        setPreviewAmbiencePlaying(false);
+        setPreviewAudioMessage("المتصفح منع تشغيل أجواء المجلس.");
+      });
+    } catch {
+      setPreviewAudioMessage("المعاينة الصوتية غير متاحة في هذا المتصفح.");
+    }
+  };
 
   const updateMaintenance = <K extends keyof GameAdminConfig["maintenance"]>(
     key: K,
@@ -508,6 +761,47 @@ export function GameConfigTab({
           checked={config.defaults.ambientAudioEnabled}
           onChange={(v) => updateDefault("ambientAudioEnabled", v)}
         />
+        <div className="adm-audio-studio">
+          <span className="adm-sub-label">معاينة سريعة لإعدادات الصوت الافتراضية</span>
+          <div className="adm-actions-wrap">
+            <button
+              type="button"
+              className={`adm-btn adm-btn-sm ${previewMusicPlaying ? "adm-btn-playing" : "adm-btn-secondary"}`}
+              onClick={toggleDefaultMusicPreview}
+            >
+              {previewMusicPlaying ? "إيقاف الموسيقى" : "معاينة الموسيقى الافتراضية"}
+            </button>
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary adm-btn-sm"
+              onClick={playDefaultCardSfxPreview}
+            >
+              تجربة مؤثر صوتي
+            </button>
+            <button
+              type="button"
+              className={`adm-btn adm-btn-sm ${previewAmbiencePlaying ? "adm-btn-playing" : "adm-btn-secondary"}`}
+              onClick={toggleDefaultAmbiencePreview}
+            >
+              {previewAmbiencePlaying ? "إيقاف الأجواء" : "معاينة أجواء المجلس"}
+            </button>
+          </div>
+          <p className="adm-hint">
+            المقطوعة: {defaultMusicState.resolvedTrack?.title ?? "—"} · الموسيقى الفعلية:{" "}
+            {defaultMusicState.muteReason
+              ? `مكتومة (${defaultMusicState.muteReason})`
+              : formatVolumePercent(defaultMusicState.volume)}{" "}
+            · شدة المؤثر:{" "}
+            {defaultCardSfxState.muteReason
+              ? "مكتوم"
+              : formatVolumePercent(defaultCardSfxState.volume)}
+          </p>
+          {previewAudioMessage ? (
+            <p className="adm-hint" style={{ color: "var(--gold-pale)" }}>
+              {previewAudioMessage}
+            </p>
+          ) : null}
+        </div>
         <ToggleSwitch
           label="تفعيل الاهتزازات افتراضيًا"
           description="اهتزازات اللمس العامة على الأجهزة الداعمة."

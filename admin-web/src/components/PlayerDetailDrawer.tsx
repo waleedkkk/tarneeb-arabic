@@ -96,6 +96,12 @@ export function PlayerDetailDrawer({
     void loadDetail(userId);
   }, [userId, loadDetail]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
   const runOp = async (okText: string, fn: () => Promise<unknown>) => {
     if (userId === null) return;
     setBusy(true);
