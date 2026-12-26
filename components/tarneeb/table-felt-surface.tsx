@@ -16,6 +16,7 @@ export function TableFeltSurface({
   const rawId = useId();
   const gradientId = `felt-spotlight-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const isLightTable = pack.screenScheme === "light";
+  const effectiveRadius = isLightTable ? Math.min(borderRadius, 46) : borderRadius;
   const centerSpotlightOpacity = isLightTable ? 0.24 : 0.16;
   const outerVignetteOpacity = isLightTable ? 0.16 : 0.34;
 
@@ -28,7 +29,7 @@ export function TableFeltSurface({
       style={[
         StyleSheet.absoluteFillObject,
         styles.clip,
-        { borderRadius, backgroundColor: pack.table },
+        { borderRadius: effectiveRadius, backgroundColor: pack.table },
       ]}
     >
       {TABLE_FELT_GRAIN_ASSET ? (
@@ -57,7 +58,7 @@ export function TableFeltSurface({
         <Rect x="0" y="0" width="100" height="100" fill={`url(#${gradientId})`} />
       </Svg>
 
-      {showWatermark && TABLE_WATERMARK_ASSET ? (
+      {showWatermark && !isLightTable && TABLE_WATERMARK_ASSET ? (
         <View pointerEvents="none" style={styles.watermarkLayer}>
           <Image
             source={TABLE_WATERMARK_ASSET}

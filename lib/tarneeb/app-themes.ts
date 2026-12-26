@@ -355,6 +355,22 @@ export function getAppTheme(id: string | null | undefined): AppThemeDefinition {
   return APP_THEMES[resolveAppThemeId(id)];
 }
 
+const RECOMMENDED_TABLE_PACKS = new Set<ThemePackId>(
+  APP_THEME_IDS.map((id) => APP_THEMES[id].recommendedTablePack),
+);
+
+export function resolveEffectiveThemePackId(
+  storedThemePack: ThemePackId,
+  themePackCustomized: boolean | undefined,
+  effectiveAppThemeId: AppThemeId,
+): ThemePackId {
+  if (themePackCustomized) return storedThemePack;
+  if (RECOMMENDED_TABLE_PACKS.has(storedThemePack)) {
+    return APP_THEMES[effectiveAppThemeId].recommendedTablePack;
+  }
+  return storedThemePack;
+}
+
 /**
  * يغيّر هوية التطبيق مع مزامنة ذكية لطاولة اللعب الافتراضية فقط:
  * إذا كان اللاعب على إحدى الطاولات الافتراضية لهوية أخرى تُزامَن للطاولة المقترحة للهوية الجديدة،
@@ -363,13 +379,10 @@ export function getAppTheme(id: string | null | undefined): AppThemeDefinition {
 export function buildAppThemePatch(
   nextTheme: AppThemeId,
   currentThemePack: ThemePackId,
-): Partial<Pick<GameSettings, "appTheme" | "themePack">> {
-  const recommendedPacks = new Set<ThemePackId>(
-    APP_THEME_IDS.map((id) => APP_THEMES[id].recommendedTablePack),
-  );
+): Partial<Pick<GameSettings, "appTheme" | "themePack" | "themePackCustomized">> {
   const targetPack = APP_THEMES[nextTheme].recommendedTablePack;
-  if (recommendedPacks.has(currentThemePack) && currentThemePack !== targetPack) {
-    return { appTheme: nextTheme, themePack: targetPack };
+  if (RECOMMENDED_TABLE_PACKS.has(currentThemePack) && currentThemePack !== targetPack) {
+    return { appTheme: nextTheme, themePack: targetPack, themePackCustomized: false };
   }
   return { appTheme: nextTheme };
 }
@@ -384,4 +397,14 @@ export function useAppTheme(): AppThemeDefinition {
     config.ui.appThemePolicy,
   );
   return APP_THEMES[effectiveId];
+}
+
+export function useEffectiveThemePackId(): ThemePackId {
+  const game = useOptionalGame();
+  const appTheme = useAppTheme();
+  return resolveEffectiveThemePackId(
+    game?.settings.themePack ?? "classic",
+    game?.settings.themePackCustomized,
+    appTheme.id,
+  );
 }

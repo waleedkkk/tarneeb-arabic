@@ -114,7 +114,7 @@ describe("Wave 4 — Task 8: معاينة حية مدمجة ومثبتة في ت
     const allOccurrences = src.match(/<SettingsLivePreview\b/g) ?? [];
     expect(allOccurrences).toHaveLength(1);
     for (const binding of [
-      "themePack={settings.themePack}",
+      "themePack={effectiveThemePack}",
       "cardBackOverride={settings.cardBackOverride}",
       "cardFaceColor={settings.cardFaceColor}",
       "cardPipSize={settings.cardPipSize}",

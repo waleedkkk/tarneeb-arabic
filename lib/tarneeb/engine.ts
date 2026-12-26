@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   appTheme: "emerald",
   appThemeCustomized: false,
   themePack: "classic",
+  themePackCustomized: false,
   cardFaceColor: "ivory",
   cardBackOverride: null,
   avatarFrame: null,

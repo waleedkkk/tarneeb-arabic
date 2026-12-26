@@ -857,9 +857,21 @@ export function App() {
                     setConfig((current) => (current ? { ...current, ui: updater(current.ui) } : current))
                   }
                   onChangeDefaultAppTheme={(nextTheme) =>
-                    setConfig((current) =>
-                      current ? { ...current, defaults: { ...current.defaults, appTheme: nextTheme } } : current,
-                    )
+                    setConfig((current) => {
+                      if (!current) return current;
+                      const currentPack = current.defaults.themePack;
+                      const recommended = currentPack === "classic" || currentPack === "midnight" || currentPack === "ishraqa";
+                      const nextPack =
+                        nextTheme === "ishraqa" ? "ishraqa" : nextTheme === "sapphire" ? "midnight" : "classic";
+                      return {
+                        ...current,
+                        defaults: {
+                          ...current.defaults,
+                          appTheme: nextTheme,
+                          ...(recommended ? { themePack: nextPack } : null),
+                        },
+                      };
+                    })
                   }
                   onChangeBootTipsDraft={setBootTipsDraft}
                   onChangeBootOverlayMsDraft={setBootOverlayMsDraft}

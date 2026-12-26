@@ -157,6 +157,8 @@ export interface GameSettings {
   appThemeCustomized?: boolean;
   /** حزمة الثيم الموحّدة — طاولة الطاولة ووجه البطاقة وظهرها تُشتق منها. */
   themePack: ThemePackId;
+  /** هل اختار اللاعب طاولة اللعب يدويًا؛ عند false تتبع الطاولة المقترحة للهوية الفعّالة. */
+  themePackCustomized?: boolean;
   /** لون وجه الورق فوق الحزمة: عاجي أو أبيض. */
   cardFaceColor: CardFaceColor;
   /** ظهر ورق يختاره اللاعب فوق الحزمة؛ null = حسب الثيم. */

@@ -98,6 +98,28 @@ describe("خريطة أصول البطاقات الملكية (card-art.ts)", ()
       expect(statSync(absPath).size, `empty asset ${absPath}`).toBeGreaterThan(0);
     }
   });
+
+  it("getIshraqaCourtArtAsset يربط K/Q/J فقط ويعيد null لباقي الرتب مع وجود الملفات", () => {
+    const cardArtPath = join(root, "lib/tarneeb/card-art.ts");
+    const src = readFileSync(cardArtPath, "utf8");
+    const fnStart = src.indexOf("export function getIshraqaCourtArtAsset");
+    expect(fnStart).toBeGreaterThan(-1);
+    const fnSrc = src.slice(fnStart);
+    expect(fnSrc).toContain("case 13:");
+    expect(fnSrc).toContain("case 12:");
+    expect(fnSrc).toContain("case 11:");
+    expect(fnSrc).toContain("return null");
+    for (const rel of [
+      "../../assets/images/cards/court-ishraqa-king.jpg",
+      "../../assets/images/cards/court-ishraqa-queen.jpg",
+      "../../assets/images/cards/court-ishraqa-jack.jpg",
+    ]) {
+      expect(fnSrc).toContain(rel);
+      const absPath = resolve(dirname(cardArtPath), rel);
+      expect(existsSync(absPath), `missing asset ${absPath}`).toBe(true);
+      expect(statSync(absPath).size, `empty asset ${absPath}`).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe("عقد عرض البطاقات الملكية وظهور الورق في components/tarneeb/card.tsx", () => {
@@ -118,7 +140,7 @@ describe("عقد عرض البطاقات الملكية وظهور الورق ف
     expect(playingCardSrc).toMatch(/<View pointerEvents="none"[\s\S]*?<Image[\s\S]*?source=\{courtArt\}[\s\S]*?resizeMode="contain"/);
 
     const courtImageIdx = playingCardSrc.indexOf("source={courtArt}");
-    const cornerIdx = playingCardSrc.indexOf("style={styles.cornerIndex}");
+    const cornerIdx = playingCardSrc.search(/style=\{\[?styles\.cornerIndex\b/);
     const trumpBadgeIdx = playingCardSrc.indexOf("style={styles.trumpBadge}");
     const disabledOverlayIdx = playingCardSrc.search(/style=\{\[?styles\.disabledOverlay\b/);
     const centerEmblemIdx = playingCardSrc.indexOf("styles.centerEmblem");
@@ -161,7 +183,7 @@ describe("عقد عرض البطاقات الملكية وظهور الورق ف
     expect(backPatternIdx).toBeGreaterThan(backImageIdx);
     expect(medallionIdx).toBeGreaterThan(backPatternIdx);
 
-    expect(cardBackSrc).toMatch(/backArt\s*\?\s*\([\s\S]*?<View pointerEvents="none" style=\{StyleSheet\.absoluteFillObject\}>[\s\S]*?<Image[\s\S]*?source=\{backArt\}[\s\S]*?resizeMode="cover"[\s\S]*?style=\{StyleSheet\.absoluteFillObject\}[\s\S]*?<\/View>[\s\S]*?\)\s*:\s*\([\s\S]*?<BackPattern/);
+    expect(cardBackSrc).toMatch(/backArt\s*\?\s*\([\s\S]*?<View pointerEvents="none" style=\{StyleSheet\.absoluteFillObject\}>[\s\S]*?<Image[\s\S]*?source=\{backArt\}[\s\S]*?resizeMode="cover"[\s\S]*?style=\{\[?StyleSheet\.absoluteFillObject[\s\S]*?<\/View>[\s\S]*?\)\s*:\s*\([\s\S]*?<BackPattern/);
     expect(cardBackSrc).toContain("backMedallionScrim");
     expect(cardBackSrc).toContain("backMedallionArtContrast");
   });
@@ -197,7 +219,7 @@ describe("عقد سطح البساط المخملي المشترك (TableFeltSur
     expect(src).toMatch(/TABLE_FELT_GRAIN_ASSET\s*\?/);
     expect(src).toContain('resizeMode="repeat"');
     expect(src).toContain("TABLE_WATERMARK_ASSET");
-    expect(src).toMatch(/showWatermark\s*&&\s*TABLE_WATERMARK_ASSET\s*\?/);
+    expect(src).toMatch(/showWatermark\s*&&\s*!isLightTable\s*&&\s*TABLE_WATERMARK_ASSET\s*\?/);
     expect(src).toMatch(/watermarkImage:\s*\{[^}]*opacity:\s*0\.14\b/);
   });
 
@@ -209,18 +231,18 @@ describe("عقد سطح البساط المخملي المشترك (TableFeltSur
     expect(tableSrc).toContain("<TableFeltSurface pack={pack} borderRadius={166} showWatermark />");
     expect(tableSrc).toMatch(/tableFelt:\s*\{[^}]*overflow:\s*"visible"/);
     expect(tableSrc).toContain("styles.tableWoodSheen");
-    const tableFeltIdx = tableSrc.indexOf("style={[styles.tableFelt, { backgroundColor: pack.table }]}");
+    const tableFeltIdx = tableSrc.indexOf("style={[styles.tableFelt, { backgroundColor: pack.table }, isLightTableScreen && styles.tableFeltLight]}");
     const tableSurfaceIdx = tableSrc.indexOf("<TableFeltSurface pack={pack} borderRadius={166} showWatermark />");
-    const tableInlayIdx = tableSrc.indexOf("style={styles.feltOvalInlay}");
+    const tableInlayIdx = tableSrc.indexOf("style={[styles.feltOvalInlay, isLightTableScreen && styles.feltOvalInlayLight]}");
     expect(tableSurfaceIdx).toBeGreaterThan(tableFeltIdx);
     expect(tableInlayIdx).toBeGreaterThan(tableSurfaceIdx);
 
     expect(biddingSrc).toContain("<TableFeltSurface pack={pack} borderRadius={156} showWatermark={false} />");
     expect(biddingSrc).toMatch(/tableFelt:\s*\{[^}]*overflow:\s*"visible"/);
     expect(biddingSrc).toContain("styles.tableWoodSheen");
-    const bidFeltIdx = biddingSrc.indexOf("style={[styles.tableFelt, { backgroundColor: pack.table }]}");
+    const bidFeltIdx = biddingSrc.indexOf("style={[styles.tableFelt, { backgroundColor: pack.table }, isLightTableScreen && styles.tableFeltLight]}");
     const bidSurfaceIdx = biddingSrc.indexOf("<TableFeltSurface pack={pack} borderRadius={156} showWatermark={false} />");
-    const bidInlayIdx = biddingSrc.indexOf("style={styles.feltOvalInlay}");
+    const bidInlayIdx = biddingSrc.indexOf("style={[styles.feltOvalInlay, isLightTableScreen && styles.feltOvalInlayLight]}");
     expect(bidSurfaceIdx).toBeGreaterThan(bidFeltIdx);
     expect(bidInlayIdx).toBeGreaterThan(bidSurfaceIdx);
 

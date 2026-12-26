@@ -203,5 +203,25 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
       expect(src, `${rel} must not branch on theme id`).not.toMatch(/(?:appTheme|resolvedTheme)\.id\s*[!=]==\s*["'](?:emerald|sapphire|ishraqa)["']/);
     }
   });
+
+  it("مخطط نقاط الورق الكلاسيكية يغطي الرتب 2..10 بدقة وظهر إشراقة نظيف بلا شارة ط", async () => {
+    const { CLASSIC_PIP_LAYOUTS } = await import("../lib/tarneeb/classic-card-pips");
+    for (let rank = 2; rank <= 10; rank += 1) {
+      const pips = CLASSIC_PIP_LAYOUTS[rank];
+      expect(pips, `rank ${rank}`).toHaveLength(rank);
+      for (const pip of pips) {
+        expect(pip.x).toBeGreaterThanOrEqual(0);
+        expect(pip.x).toBeLessThanOrEqual(1);
+        expect(pip.y).toBeGreaterThanOrEqual(0);
+        expect(pip.y).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(cardSource).toContain('const showMedallion = pattern !== "ishraqa";');
+    expect(cardSource).toContain("export const OpponentSideFan =");
+    expect(cardSource).toContain("cornerIndexBottomRight");
+    expect(read("components/tarneeb/table.tsx")).toContain("tableWoodFrameLight");
+    expect(read("components/tarneeb/table.tsx")).toContain("<OpponentSideFan");
+    expect(read("components/tarneeb/bidding-table-stage.tsx")).toContain("tableWoodFrameLight");
+  });
 });
 

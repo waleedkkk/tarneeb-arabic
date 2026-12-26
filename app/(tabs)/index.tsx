@@ -1,5 +1,5 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
-import { APP_THEMES, useAppTheme } from "@/lib/tarneeb/app-themes";
+import { APP_THEMES, useAppTheme, useEffectiveThemePackId } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
@@ -87,6 +87,7 @@ const MAX_MATCH_CHAT_HISTORY_ENTRIES = 80;
 export default function GameScreen() {
   const game = useGame();
   const appTheme = useAppTheme();
+  const effectiveThemePack = useEffectiveThemePackId();
   const remoteConfig = useRemoteGameConfig();
   const { isChatMutedByAdmin } = usePlayerAccountLive();
   const features = remoteConfig.config.features;
@@ -346,7 +347,7 @@ export default function GameScreen() {
     );
   }
   const activeTablePack = getThemePack(
-    game.settings.themePack,
+    effectiveThemePack,
     remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
   );
   const liveStatusBarStyle =
@@ -395,7 +396,7 @@ export default function GameScreen() {
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: activeTablePack.screen }]}>
       <StatusBar style={liveStatusBarStyle} />
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
       <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
     </SafeAreaView>
   );
@@ -975,11 +976,12 @@ function ConnectionLostScreen({ message, onReturn }: { message: string; onReturn
 function QuickMusicButton() {
   const game = useGame();
   const appTheme = useAppTheme();
+  const effectiveThemePack = useEffectiveThemePackId();
   const remoteConfig = useRemoteGameConfig();
   const { isSuperAdmin } = usePlayerAccountLive();
   if (!shouldShowPlayerMusicControls(remoteConfig.config.audio, isSuperAdmin)) return null;
   const pack = getThemePack(
-    game.settings.themePack,
+    effectiveThemePack,
     remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
   );
   const isTactile = appTheme.style.styleFamily === "tactile";
@@ -1020,11 +1022,12 @@ function QuickMusicButton() {
 function MatchActions() {
   const game = useGame();
   const appTheme = useAppTheme();
+  const effectiveThemePack = useEffectiveThemePackId();
   const remoteConfig = useRemoteGameConfig();
   const { isSuperAdmin } = usePlayerAccountLive();
   const showMusicControls = shouldShowPlayerMusicControls(remoteConfig.config.audio, isSuperAdmin);
   const pack = getThemePack(
-    game.settings.themePack,
+    effectiveThemePack,
     remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
   );
   const isTactile = appTheme.style.styleFamily === "tactile";
@@ -1382,10 +1385,11 @@ function MatchActions() {
 
 function MatchLogButton({ compact = false }: { compact?: boolean }) {
   const appTheme = useAppTheme();
+  const effectiveThemePack = useEffectiveThemePackId();
   const remoteConfig = useRemoteGameConfig();
-  const { state, settings } = useGame();
+  const { state } = useGame();
   const pack = getThemePack(
-    settings.themePack,
+    effectiveThemePack,
     remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
   );
   const isTactile = appTheme.style.styleFamily === "tactile";
@@ -1559,12 +1563,13 @@ function MatchLogButton({ compact = false }: { compact?: boolean }) {
 
 function Bidding() {
   const game = useGame();
+  const effectiveThemePack = useEffectiveThemePackId();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const remoteGameConfig = useRemoteGameConfig();
   const { state } = game;
   const activeThemePack = getThemePack(
-    game.settings.themePack,
+    effectiveThemePack,
     remoteGameConfig.config.progression.cosmeticCustomization.themePackOverrides,
   );
   const activeCardBack = effectiveCardBack(activeThemePack, game.settings.cardBackOverride);
@@ -1594,7 +1599,7 @@ function Bidding() {
     <BiddingTableStage
       phase="bidding"
       state={state}
-      themePack={game.settings.themePack}
+      themePack={effectiveThemePack}
       cardFaceColor={game.settings.cardFaceColor}
       cardBackOverride={game.settings.cardBackOverride}
       cardBackPattern={activeCardBack}
@@ -1615,12 +1620,13 @@ function Bidding() {
 
 function TrumpSelection() {
   const game = useGame();
+  const effectiveThemePack = useEffectiveThemePackId();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const remoteGameConfig = useRemoteGameConfig();
   const { state } = game;
   const activeThemePack = getThemePack(
-    game.settings.themePack,
+    effectiveThemePack,
     remoteGameConfig.config.progression.cosmeticCustomization.themePackOverrides,
   );
   const activeCardBack = effectiveCardBack(activeThemePack, game.settings.cardBackOverride);
@@ -1660,7 +1666,7 @@ function TrumpSelection() {
     <BiddingTableStage
       phase="trump"
       state={state}
-      themePack={game.settings.themePack}
+      themePack={effectiveThemePack}
       cardFaceColor={game.settings.cardFaceColor}
       cardBackOverride={game.settings.cardBackOverride}
       cardBackPattern={activeCardBack}
