@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { SectionCard } from "@/components/ui/section-card";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { buildRecentScoreTrend } from "@/lib/tarneeb/stats";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import type { RoundRecord } from "@/lib/tarneeb/types";
 
 const MAX_BAR_HEIGHT = 44;
@@ -16,9 +16,11 @@ export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }
     <SectionCard index={0}>
       <View style={styles.header}>
         <Text style={styles.title}>مسار آخر {points.length} جولات</Text>
-        <Text style={styles.summary}>
-          {wins} رابحة · {losses} خاسرة
-        </Text>
+        <View style={styles.summaryPill}>
+          <Text style={styles.summary}>
+            {wins} رابحة · {losses} خاسرة
+          </Text>
+        </View>
       </View>
 
       <View
@@ -80,9 +82,17 @@ const styles = StyleSheet.create({
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
   },
+  summaryPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: APP_SURFACES.accentSoft,
+    borderWidth: 1,
+    borderColor: APP_SURFACES.accentBorder,
+  },
   summary: {
     color: APP_COLORS.goldPale,
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: "800",
     fontFamily: APP_FONTS.bold,
     writingDirection: "rtl",
@@ -90,16 +100,22 @@ const styles = StyleSheet.create({
   chartWrap: {
     position: "relative",
     height: (MAX_BAR_HEIGHT + 22) * 2,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 14,
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
+    borderWidth: 1,
+    borderColor: APP_SURFACES.cardBorder,
     justifyContent: "center",
     direction: "ltr",
   },
   baseline: {
     position: "absolute",
-    left: 0,
-    right: 0,
+    left: 8,
+    right: 8,
     top: "50%",
     height: 1,
-    backgroundColor: "rgba(227,179,65,0.42)",
+    backgroundColor: APP_SURFACES.accentBorder,
   },
   barsRow: {
     flexDirection: "row",

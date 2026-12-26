@@ -1,3 +1,4 @@
+import { HomeCardCrestFinial } from "@/components/tarneeb/home-majlis-stage";
 import { SectionCard } from "@/components/ui/section-card";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
@@ -5,7 +6,7 @@ import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { getEffectiveRewards, isRewardGranted, isRewardUnlocked } from "@/lib/tarneeb/progression/rewards";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -38,96 +39,107 @@ export function ProgressionSection() {
 
   return (
     <View style={styles.container}>
-      <SectionCard index={0}>
-        <View style={styles.levelHeader}>
-          <View style={styles.levelBadge}>
-            <Text style={styles.levelBadgeText}>{level.level}</Text>
+      <View style={styles.heroWrap}>
+        <HomeCardCrestFinial />
+        <SectionCard index={0} featured>
+          <View style={styles.levelHeader}>
+            <View style={styles.levelBadgeRing}>
+              <View style={styles.levelBadge}>
+                <Text style={styles.levelBadgeText}>{level.level}</Text>
+              </View>
+            </View>
+            <View style={styles.levelTitles}>
+              <Text style={styles.levelTitle}>المستوى {level.level}</Text>
+              <Text style={styles.levelSub}>
+                {state.totalXp} XP إجمالي · {level.xpIntoLevel} / {level.xpForNext} للمستوى التالي
+              </Text>
+            </View>
+            <View style={styles.streakPill}>
+              <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
+              <Text style={styles.streakText}>{state.streak} يوم</Text>
+            </View>
           </View>
-          <View style={styles.levelTitles}>
-            <Text style={styles.levelTitle}>المستوى {level.level}</Text>
-            <Text style={styles.levelSub}>
-              {state.totalXp} XP إجمالي · {level.xpIntoLevel} / {level.xpForNext} للمستوى التالي
-            </Text>
+          <View style={styles.barTrack}>
+            <View style={[styles.barFill, { width: `${Math.round(ratio * 100)}%` }]} />
           </View>
-          <View style={styles.streakPill}>
-            <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
-            <Text style={styles.streakText}>{state.streak} يوم</Text>
-          </View>
-        </View>
-        <View style={styles.barTrack}>
-          <View style={[styles.barFill, { width: `${Math.round(ratio * 100)}%` }]} />
+        </SectionCard>
+      </View>
+
+      <SectionCard title="التحديات" index={1}>
+        <View style={styles.challengesList}>
+          {daily.map((item) => (
+            <ChallengeItem
+              key={item.id}
+              title={item.def.title}
+              progress={item.progress}
+              target={item.def.target}
+              xp={item.def.xp}
+              completed={item.completed}
+            />
+          ))}
+          {weekly && (
+            <ChallengeItem
+              title={weekly.def.title}
+              progress={weekly.progress}
+              target={weekly.def.target}
+              xp={weekly.def.xp}
+              completed={weekly.completed}
+              weekly
+            />
+          )}
         </View>
       </SectionCard>
 
-      <Text style={styles.sectionTitle}>التحديات</Text>
-      <View style={styles.challengesList}>
-        {daily.map((item) => (
-          <ChallengeItem
-            key={item.id}
-            title={item.def.title}
-            progress={item.progress}
-            target={item.def.target}
-            xp={item.def.xp}
-            completed={item.completed}
-          />
-        ))}
-        {weekly && (
-          <ChallengeItem
-            title={weekly.def.title}
-            progress={weekly.progress}
-            target={weekly.def.target}
-            xp={weekly.def.xp}
-            completed={weekly.completed}
-            weekly
-          />
-        )}
-      </View>
+      <SectionCard title="أفضل أرقامي" index={2}>
+        <View style={styles.bestsGrid}>
+          <BestMetric label="أفضل سلسلة أيام" value={`${state.bestStreak}`} />
+          <BestMetric label="أعلى طلب محقق" value={state.bests.bestBidMade > 0 ? `${state.bests.bestBidMade}` : "—"} />
+          <BestMetric label="أطول سلسلة جولات رابحة" value={`${state.bests.bestRoundWinStreak}`} />
+          <BestMetric label="أكثر XP بيوم" value={`${state.bests.mostXpInDay}`} />
+        </View>
+      </SectionCard>
 
-      <Text style={styles.sectionTitle}>أفضل أرقامي</Text>
-      <View style={styles.bestsGrid}>
-        <BestMetric label="أفضل سلسلة أيام" value={`${state.bestStreak}`} />
-        <BestMetric label="أعلى طلب محقق" value={state.bests.bestBidMade > 0 ? `${state.bests.bestBidMade}` : "—"} />
-        <BestMetric label="أطول سلسلة جولات رابحة" value={`${state.bests.bestRoundWinStreak}`} />
-        <BestMetric label="أكثر XP بيوم" value={`${state.bests.mostXpInDay}`} />
-      </View>
-
-      <View style={styles.rewardsHeader}>
-        <Text style={styles.rewardsTitle}>المكافآت</Text>
-        {canToggleRewards ? (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={rewardsExpanded ? "طي قائمة المكافآت" : "عرض جميع المكافآت"}
-            activeOpacity={0.8}
-            onPress={() => setRewardsExpanded((prev) => !prev)}
-            style={styles.rewardsToggle}
-          >
-            <Text style={styles.rewardsToggleText}>
-              {rewardsExpanded ? "طي" : `عرض الكل (${visibleRewards.length})`}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-      <View style={styles.rewardsList}>
-        {shownRewards.map((reward) => {
-          const granted = isRewardGranted(reward.id, grantedRewardIds);
-          const unlocked = isRewardUnlocked(reward.id, level.level, rewardOverrides, grantedRewardIds);
-          return (
-            <View key={reward.id} style={[styles.rewardRow, unlocked ? styles.rewardUnlocked : styles.rewardLocked]}>
-              <View style={styles.rewardIconWrap}>
-                <RoyalSvgIcon
-                  name={unlocked ? "check" : "lock"}
-                  size={15}
-                  color={unlocked ? APP_COLORS.goldPale : APP_COLORS.mint}
-                />
-              </View>
-              <Text style={[styles.rewardLabel, !unlocked && styles.rewardLabelLocked]}>{reward.label}</Text>
-              <Text style={[styles.rewardStatus, unlocked ? styles.rewardStatusOpen : styles.rewardStatusLocked]}>
-                {granted ? "ممنوح VIP" : unlocked ? "مفتوح" : `يُفتح بالمستوى ${reward.level}`}
+      <SectionCard
+        title={`المكافآت · ${unlockedRewards.length}/${visibleRewards.length}`}
+        index={3}
+        action={
+          canToggleRewards ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={rewardsExpanded ? "طي قائمة المكافآت" : "عرض جميع المكافآت"}
+              activeOpacity={0.8}
+              onPress={() => setRewardsExpanded((prev) => !prev)}
+              style={styles.rewardsToggle}
+            >
+              <Text style={styles.rewardsToggleText}>
+                {rewardsExpanded ? "طي" : `عرض الكل (${visibleRewards.length})`}
               </Text>
-            </View>
-          );
-        })}
-      </View>
+            </TouchableOpacity>
+          ) : null
+        }
+      >
+        <View style={styles.rewardsList}>
+          {shownRewards.map((reward) => {
+            const granted = isRewardGranted(reward.id, grantedRewardIds);
+            const unlocked = isRewardUnlocked(reward.id, level.level, rewardOverrides, grantedRewardIds);
+            return (
+              <View key={reward.id} style={[styles.rewardRow, unlocked ? styles.rewardUnlocked : styles.rewardLocked]}>
+                <View style={styles.rewardIconWrap}>
+                  <RoyalSvgIcon
+                    name={unlocked ? "check" : "lock"}
+                    size={15}
+                    color={unlocked ? APP_COLORS.goldPale : APP_COLORS.mint}
+                  />
+                </View>
+                <Text style={[styles.rewardLabel, !unlocked && styles.rewardLabelLocked]}>{reward.label}</Text>
+                <Text style={[styles.rewardStatus, unlocked ? styles.rewardStatusOpen : styles.rewardStatusLocked]}>
+                  {granted ? "ممنوح VIP" : unlocked ? "مفتوح" : `يُفتح بالمستوى ${reward.level}`}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </SectionCard>
     </View>
   );
 }
@@ -182,8 +194,12 @@ function BestMetric({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 14,
+    marginTop: 12,
     direction: "ltr",
+  },
+  heroWrap: {
+    position: "relative",
+    paddingTop: 6,
   },
   levelHeader: {
     flexDirection: arabicRow(),
@@ -191,17 +207,27 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 12,
   },
+  levelBadgeRing: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: APP_SURFACES.cardBorderStrong,
+    backgroundColor: APP_SURFACES.accentSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   levelBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: APP_COLORS.gold,
     alignItems: "center",
     justifyContent: "center",
   },
   levelBadgeText: {
     color: APP_COLORS.night,
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: "900",
     fontFamily: APP_FONTS.extraBold,
   },
@@ -232,9 +258,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: "rgba(227,179,65,0.14)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.38)",
+    borderColor: APP_SURFACES.accentBorder,
   },
   streakText: {
     color: APP_COLORS.goldPale,
@@ -246,7 +272,7 @@ const styles = StyleSheet.create({
   barTrack: {
     height: 8,
     borderRadius: 999,
-    backgroundColor: "rgba(255,248,231,0.14)",
+    backgroundColor: APP_SURFACES.segmentedTrack,
     overflow: "hidden",
     flexDirection: arabicRow(),
   },
@@ -254,7 +280,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 6,
     borderRadius: 999,
-    backgroundColor: "rgba(255,248,231,0.14)",
+    backgroundColor: APP_SURFACES.segmentedTrack,
     overflow: "hidden",
     flexDirection: arabicRow(),
   },
@@ -266,30 +292,21 @@ const styles = StyleSheet.create({
   barFillDone: {
     backgroundColor: APP_COLORS.mint,
   },
-  sectionTitle: {
-    color: APP_COLORS.cream,
-    fontSize: 17,
-    fontWeight: "900",
-    fontFamily: APP_FONTS.extraBold,
-    textAlign: rtlTextAlign(),
-    writingDirection: "rtl",
-    marginTop: 18,
-    marginBottom: 8,
-  },
   challengesList: {
     gap: 8,
+    marginTop: 4,
   },
   challengeCard: {
     borderRadius: 14,
     padding: 12,
-    backgroundColor: APP_COLORS.pine,
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(255,248,231,0.14)",
+    borderColor: APP_SURFACES.pillBorder,
     gap: 7,
   },
   challengeWeekly: {
-    borderColor: "rgba(227,179,65,0.5)",
-    backgroundColor: "rgba(227,179,65,0.08)",
+    borderColor: APP_SURFACES.cardBorderStrong,
+    backgroundColor: APP_SURFACES.accentSoft,
   },
   challengeDone: {
     borderColor: "rgba(180,214,199,0.5)",
@@ -335,17 +352,19 @@ const styles = StyleSheet.create({
     flexDirection: arabicRow(),
     flexWrap: "wrap",
     gap: 10,
+    marginTop: 4,
   },
   bestCard: {
     width: "48%",
+    flexGrow: 1,
     minHeight: 74,
     borderRadius: 14,
     padding: 12,
     alignItems: "stretch",
     justifyContent: "center",
-    backgroundColor: APP_COLORS.pine,
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(245,216,137,0.2)",
+    borderColor: APP_SURFACES.cardBorder,
   },
   bestValue: {
     color: APP_COLORS.goldPale,
@@ -363,31 +382,15 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
     marginTop: 2,
   },
-  rewardsHeader: {
-    flexDirection: arabicRow(),
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    marginTop: 18,
-    marginBottom: 8,
-  },
-  rewardsTitle: {
-    color: APP_COLORS.cream,
-    fontSize: 17,
-    fontWeight: "900",
-    fontFamily: APP_FONTS.extraBold,
-    textAlign: rtlTextAlign(),
-    writingDirection: "rtl",
-  },
   rewardsToggle: {
     minHeight: 32,
     paddingHorizontal: 11,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,248,231,0.08)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.34)",
+    borderColor: APP_SURFACES.accentBorder,
   },
   rewardsToggleText: {
     color: APP_COLORS.goldPale,
@@ -398,6 +401,7 @@ const styles = StyleSheet.create({
   },
   rewardsList: {
     gap: 6,
+    marginTop: 4,
   },
   rewardRow: {
     flexDirection: arabicRow(),
@@ -409,24 +413,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   rewardUnlocked: {
-    backgroundColor: "rgba(22,98,74,0.65)",
-    borderColor: "rgba(227,179,65,0.45)",
+    backgroundColor: APP_SURFACES.accentSoft,
+    borderColor: APP_SURFACES.accentBorder,
   },
   rewardLocked: {
-    backgroundColor: "rgba(255,248,231,0.05)",
-    borderColor: "rgba(255,248,231,0.12)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
+    borderColor: APP_SURFACES.pillBorder,
   },
   rewardIconWrap: {
     width: 20,
     alignItems: "center",
     justifyContent: "center",
-  },
-  rewardIcon: {
-    color: APP_COLORS.goldPale,
-    fontSize: 14,
-    fontWeight: "900",
-    width: 20,
-    textAlign: "center",
   },
   rewardLabel: {
     flex: 1,

@@ -1,11 +1,12 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
 import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { suitName, suitSymbol } from "@/lib/tarneeb/engine";
+import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard } from "@/components/ui/section-card";
 import { ProgressionSection } from "@/components/tarneeb/progression-section";
 import { StatsTrendChart } from "@/components/tarneeb/stats-trend-chart";
@@ -42,13 +43,18 @@ export default function StatsScreen() {
   const historyLabel = records.length > 0 ? `سجل الجولات (${records.length})` : "سجل الجولات";
 
   return <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}>
+    <RoyalScreenBackdrop />
     <FlatList
       data={activeTab === "history" ? records : []}
       keyExtractor={(item) => `${item.timestamp}-${item.roundNumber}`}
       contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
       ListHeaderComponent={<>
-        <Text style={styles.title}>إحصاءاتك</Text>
-        <Text style={styles.subtitle}>تقدّمك وملخص جولاتك على هذا الجهاز.</Text>
+        <RoyalScreenHeader
+          eyebrow="ديوان الإحصاءات"
+          title="إحصاءاتك"
+          subtitle="تقدّمك وملخص جولاتك على هذا الجهاز."
+        />
         <View style={styles.subTabBar} accessibilityRole="tablist">
           <TouchableOpacity
             accessibilityRole="tab"
@@ -96,6 +102,11 @@ export default function StatsScreen() {
             {records.length >= 2 && <StatsTrendChart records={records} />}
             <View style={styles.historyHeader}>
               <Text style={styles.historyTitle}>سجل الجولات</Text>
+              {records.length > 0 ? (
+                <View style={styles.historyCountPill}>
+                  <Text style={styles.historyCountText}>{records.length} جولة</Text>
+                </View>
+              ) : null}
             </View>
           </>
         )}
@@ -133,6 +144,7 @@ function Metric({
       : null;
   return (
     <View style={styles.metric}>
+      <View pointerEvents="none" style={styles.metricSheen} />
       <Text style={[styles.metricValue, positive === false && styles.negative, positive === true && styles.positive]}>{value}</Text>
       <Text style={styles.metricLabel}>{label}</Text>
       {detail && <Text style={styles.metricDetail}>{detail}</Text>}
@@ -178,37 +190,39 @@ function RoundHistoryCard({ record, index }: { record: RoundRecord; index: numbe
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   content: { padding: 18, paddingBottom: 34 },
-  title: { color: APP_COLORS.cream, fontSize: 30, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
-  subtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 20, textAlign: "right", marginTop: 4, writingDirection: "rtl" },
-  subTabBar: { flexDirection: arabicRow(), gap: 8, marginTop: 14, marginBottom: 4, padding: 4, borderRadius: 14, backgroundColor: "rgba(9,34,27,0.6)", borderWidth: 1, borderColor: "rgba(255,248,231,0.12)" },
-  subTab: { flex: 1, minHeight: 38, borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
-  subTabActive: { backgroundColor: APP_COLORS.gold },
+  subTabBar: { flexDirection: arabicRow(), gap: 6, marginTop: 4, marginBottom: 6, padding: 4, borderRadius: 16, backgroundColor: APP_SURFACES.segmentedTrack, borderWidth: 1, borderColor: APP_SURFACES.cardBorder },
+  subTab: { flex: 1, minHeight: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  subTabActive: { backgroundColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.28, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   subTabText: { color: APP_COLORS.mintPale, fontSize: 12.5, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
   subTabTextActive: { color: APP_COLORS.night, fontWeight: "900" },
-  metricGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 10, marginTop: 18 },
-  metric: { width: "48%", minHeight: 101, borderRadius: 18, padding: 13, alignItems: "flex-end", backgroundColor: APP_COLORS.pine, borderWidth: 1, borderColor: "rgba(245,216,137,0.24)" },
-  metricValue: { color: APP_COLORS.cream, fontSize: 25, lineHeight: 30, fontWeight: "900", writingDirection: "rtl" },
-  metricLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", marginTop: 4, writingDirection: "rtl" },
+  metricGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 10, marginTop: 14, marginBottom: 14 },
+  metric: { width: "48%", flexGrow: 1, minHeight: 104, borderRadius: 18, padding: 14, alignItems: "flex-end", backgroundColor: APP_SURFACES.cardSurface, borderWidth: 1, borderColor: APP_SURFACES.cardBorder, overflow: "hidden", shadowColor: APP_SURFACES.cardShadow, shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  metricSheen: { position: "absolute", top: 0, left: 16, right: 16, height: 1.2, borderRadius: 1, backgroundColor: APP_SURFACES.cardTopSheen, opacity: 0.72 },
+  metricValue: { color: APP_COLORS.cream, fontSize: 25, lineHeight: 30, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  metricLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", fontFamily: APP_FONTS.bold, marginTop: 4, writingDirection: "rtl" },
   metricDetail: { color: APP_COLORS.mint, fontSize: 11, marginTop: 2, writingDirection: "rtl" },
-  rateBarTrack: { width: "100%", height: 6, borderRadius: 999, marginTop: 8, backgroundColor: "rgba(9,34,27,0.68)", overflow: "hidden", flexDirection: arabicRow() },
+  rateBarTrack: { width: "100%", height: 6, borderRadius: 999, marginTop: 8, backgroundColor: APP_SURFACES.segmentedTrack, overflow: "hidden", flexDirection: arabicRow() },
   rateBarFill: { height: "100%", borderRadius: 999, backgroundColor: APP_COLORS.gold },
   positive: { color: "#9EE0C6" }, negative: { color: APP_COLORS.dangerSoft },
-  historyHeader: { flexDirection: arabicRow(), justifyContent: "space-between", alignItems: "center", marginTop: 25, marginBottom: 10 },
-  historyTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", writingDirection: "rtl" },
-  card: { backgroundColor: APP_COLORS.pine, borderRadius: 18, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: "rgba(255,248,231,0.13)" },
+  historyHeader: { flexDirection: arabicRow(), justifyContent: "space-between", alignItems: "center", marginTop: 18, marginBottom: 10 },
+  historyTitle: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  historyCountPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: APP_SURFACES.accentSoft, borderWidth: 1, borderColor: APP_SURFACES.accentBorder },
+  historyCountText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
   cardTop: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between" },
-  roundTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  roundTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   date: { color: APP_COLORS.mint, fontSize: 11, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
-  resultBadge: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5 }, resultSuccess: { backgroundColor: "rgba(158,224,198,0.18)" }, resultFailed: { backgroundColor: "rgba(245,152,146,0.16)" },
-  resultText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  resultBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1 },
+  resultSuccess: { backgroundColor: "rgba(158,224,198,0.16)", borderColor: "rgba(158,224,198,0.42)" },
+  resultFailed: { backgroundColor: "rgba(245,152,146,0.14)", borderColor: "rgba(245,152,146,0.42)" },
+  resultText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
   contract: { color: APP_COLORS.goldPale, fontSize: 13, textAlign: "right", marginTop: 12, writingDirection: "rtl" },
-  tricksRatioBar: { width: "100%", height: 7, borderRadius: 999, marginTop: 10, backgroundColor: "rgba(9,34,27,0.68)", overflow: "hidden", flexDirection: arabicRow() },
+  tricksRatioBar: { width: "100%", height: 7, borderRadius: 999, marginTop: 10, backgroundColor: APP_SURFACES.segmentedTrack, overflow: "hidden", flexDirection: arabicRow() },
   tricksRatioTeam0: { height: "100%", backgroundColor: "#4ADE80" },
   tricksRatioTeam1: { height: "100%", backgroundColor: "rgba(245,152,146,0.58)" },
-  cardStats: { flexDirection: arabicRow(), justifyContent: "space-between", marginTop: 13, paddingTop: 11, borderTopWidth: 1, borderTopColor: "rgba(255,248,231,0.11)" },
-  cardStatValue: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  cardStats: { flexDirection: arabicRow(), justifyContent: "space-between", marginTop: 13, paddingTop: 11, borderTopWidth: 1, borderTopColor: APP_SURFACES.divider },
+  cardStatValue: { color: APP_COLORS.cream, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   cardStatLabel: { color: APP_COLORS.mint, fontSize: 10, marginTop: 2, writingDirection: "rtl" },
-  empty: { alignItems: "center", backgroundColor: APP_COLORS.pine, borderRadius: 20, borderWidth: 1, borderColor: "rgba(245,216,137,0.22)", padding: 24, marginTop: 4 },
-  emptyTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
+  empty: { alignItems: "center", backgroundColor: APP_SURFACES.cardSurface, borderRadius: 20, borderWidth: 1, borderColor: APP_SURFACES.cardBorder, padding: 26, marginTop: 6 },
+  emptyTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   emptyText: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 7, writingDirection: "rtl" },
 });

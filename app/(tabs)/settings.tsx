@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
@@ -10,6 +10,7 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
 import { SettingsLivePreview } from "@/components/tarneeb/settings-live-preview";
+import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard } from "@/components/ui/section-card";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
@@ -172,17 +173,22 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+      <RoyalScreenBackdrop />
       <View style={styles.header}>
         <View style={styles.settingsAccent} />
-        <View style={styles.headerTopLine}>
-          <Text style={styles.title}>الإعدادات</Text>
-          {isSuperAdmin ? (
-            <View style={styles.adminStatusPill}>
-              <View style={styles.adminStatusDot} />
-              <Text style={styles.adminStatusText}>وضع المشرف · معاينة محلية</Text>
-            </View>
-          ) : null}
-        </View>
+        <RoyalScreenHeader
+          eyebrow="ديوان الإعدادات"
+          title="الإعدادات"
+          compact
+          trailing={
+            isSuperAdmin ? (
+              <View style={styles.adminStatusPill}>
+                <View style={styles.adminStatusDot} />
+                <Text style={styles.adminStatusText}>وضع المشرف · معاينة محلية</Text>
+              </View>
+            ) : null
+          }
+        />
         <View style={styles.modeGrid} accessibilityRole="tablist">
           {visibleTabs.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -1134,64 +1140,63 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   header: {
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 10,
     paddingBottom: 12,
-    backgroundColor: APP_COLORS.ink,
+    backgroundColor: APP_SURFACES.headerSurface,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,248,231,0.08)",
+    borderBottomColor: APP_SURFACES.cardBorder,
+    overflow: "hidden",
   },
-  headerTopLine: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
-  settingsAccent: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.05)", borderWidth: 1, borderColor: "rgba(227,179,65,0.14)", right: -64, top: -86 },
-  adminStatusPill: { minHeight: 28, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "rgba(227,179,65,0.14)", borderWidth: 1, borderColor: "rgba(227,179,65,0.4)" },
+  settingsAccent: { position: "absolute", width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(227,179,65,0.06)", borderWidth: 1, borderColor: "rgba(227,179,65,0.16)", right: -64, top: -86 },
+  adminStatusPill: { minHeight: 28, flexDirection: arabicRow(), alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: APP_SURFACES.accentSoft, borderWidth: 1, borderColor: APP_SURFACES.accentBorder },
   adminStatusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: APP_COLORS.gold },
   adminStatusText: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "800", writingDirection: "rtl" },
-  adminBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: "rgba(227,179,65,0.16)", borderWidth: 1, borderColor: "rgba(227,179,65,0.45)" },
+  adminBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: APP_SURFACES.accentSoft, borderWidth: 1, borderColor: APP_SURFACES.accentBorder },
   adminBadgeText: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "900", writingDirection: "rtl" },
   adminInlineHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 12, marginBottom: 8 },
   adminInlineLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   modeGrid: { flexDirection: arabicRow(), gap: 6 },
-  modeCard: { flex: 1, minHeight: 58, paddingHorizontal: 4, paddingVertical: 7, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.05)", borderWidth: 1, borderColor: "rgba(255,248,231,0.11)" },
-  modeCardActive: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: APP_COLORS.gold },
-  modeIcon: { width: 26, height: 26, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(227,179,65,0.13)" },
+  modeCard: { flex: 1, minHeight: 58, paddingHorizontal: 4, paddingVertical: 7, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: APP_SURFACES.cardSurfaceSubtle, borderWidth: 1, borderColor: APP_SURFACES.pillBorder },
+  modeCardActive: { backgroundColor: APP_SURFACES.accentSoft, borderColor: APP_COLORS.gold },
+  modeIcon: { width: 26, height: 26, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: APP_SURFACES.accentSoft },
   modeIconActive: { backgroundColor: APP_COLORS.gold },
-  modeLabel: { color: APP_COLORS.cream, fontSize: 11, lineHeight: 14, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 4 },
+  modeLabel: { color: APP_COLORS.cream, fontSize: 11, lineHeight: 14, fontWeight: "900", fontFamily: APP_FONTS.bold, textAlign: "center", writingDirection: "rtl", marginTop: 4 },
   modeLabelActive: { color: APP_COLORS.goldPale },
   modeActiveLine: { position: "absolute", bottom: 0, right: 10, left: 10, height: 2.5, borderRadius: 2, backgroundColor: APP_COLORS.gold },
-  title: { color: APP_COLORS.cream, fontSize: 24, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40 },
   pinnedPreviewWrap: {
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 8,
-    backgroundColor: APP_COLORS.ink,
+    backgroundColor: APP_SURFACES.headerSurface,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,248,231,0.08)",
+    borderBottomColor: APP_SURFACES.cardBorder,
   },
   partnerSummaryTitle: { color: APP_COLORS.cream, fontSize: 14.5, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   subGroupLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", marginTop: 12, marginBottom: 8, writingDirection: "rtl" },
   subGroupLabelFlush: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   musicVolumeHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginTop: 12, marginBottom: 8, gap: 8 },
   musicVolumeControls: { flexDirection: "row", alignItems: "center", gap: 6 },
-  musicStepButton: { width: 32, height: 30, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227,179,65,0.4)", backgroundColor: "rgba(9,34,27,0.46)", alignItems: "center", justifyContent: "center" },
+  musicStepButton: { width: 32, height: 30, borderRadius: 10, borderWidth: 1, borderColor: APP_SURFACES.accentBorder, backgroundColor: APP_SURFACES.cardSurfaceSubtle, alignItems: "center", justifyContent: "center" },
   musicStepButtonText: { color: APP_COLORS.goldPale, fontSize: 17, fontWeight: "900", lineHeight: 19 },
-  musicVolumePill: { minWidth: 50, height: 30, borderRadius: 10, paddingHorizontal: 8, borderWidth: 1, borderColor: "rgba(227,179,65,0.35)", backgroundColor: "rgba(227,179,65,0.14)", alignItems: "center", justifyContent: "center" },
+  musicVolumePill: { minWidth: 50, height: 30, borderRadius: 10, paddingHorizontal: 8, borderWidth: 1, borderColor: APP_SURFACES.accentBorder, backgroundColor: APP_SURFACES.accentSoft, alignItems: "center", justifyContent: "center" },
   musicVolumePillText: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900" },
-  musicProgressTrack: { width: "100%", height: 7, borderRadius: 999, backgroundColor: "rgba(9,34,27,0.68)", overflow: "hidden", marginBottom: 10, flexDirection: arabicRow() },
+  musicProgressTrack: { width: "100%", height: 7, borderRadius: 999, backgroundColor: APP_SURFACES.segmentedTrack, overflow: "hidden", marginBottom: 10, flexDirection: arabicRow() },
   musicProgressFill: { height: "100%", borderRadius: 999, backgroundColor: APP_COLORS.gold },
   musicTrackList: { gap: 8 },
-  musicTrackCard: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1, borderColor: "rgba(255,248,231,0.16)", backgroundColor: "rgba(9,34,27,0.38)" },
-  musicTrackCardActive: { borderColor: APP_COLORS.gold, backgroundColor: "rgba(227,179,65,0.16)" },
+  musicTrackCard: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 10, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, borderWidth: 1, borderColor: APP_SURFACES.pillBorder, backgroundColor: APP_SURFACES.cardSurfaceSubtle },
+  musicTrackCardActive: { borderColor: APP_COLORS.gold, backgroundColor: APP_SURFACES.accentSoft },
   musicTrackMeta: { flex: 1, alignItems: "flex-end" },
   musicTrackTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   musicTrackTitleActive: { color: APP_COLORS.goldPale },
   musicTrackSubtitle: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 16, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
   musicPlayingPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: APP_COLORS.gold },
   musicPlayingPillText: { color: APP_COLORS.night, fontSize: 10.5, fontWeight: "900", writingDirection: "rtl" },
-  section: { backgroundColor: APP_COLORS.pine, borderRadius: 20, padding: 16, marginTop: 14 },
+  section: { backgroundColor: APP_SURFACES.cardSurface, borderRadius: 20, borderWidth: 1, borderColor: APP_SURFACES.cardBorder, padding: 16, marginTop: 14 },
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", fontFamily: APP_FONTS.bold, textAlign: "right", marginBottom: 13, writingDirection: "rtl" },
   choiceRow: { flexDirection: arabicRow(), gap: 8 },
   timerChoiceRow: { flexDirection: arabicRow(), gap: 7 },
-  choice: { flex: 1, minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", backgroundColor: "rgba(9,34,27,0.34)", alignItems: "center", justifyContent: "center" },
+  choice: { flex: 1, minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: APP_SURFACES.pillBorder, backgroundColor: APP_SURFACES.cardSurfaceSubtle, alignItems: "center", justifyContent: "center" },
   choiceInner: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 7 },
   choiceSwatch: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.5 },
   choiceActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
@@ -1200,12 +1205,12 @@ const styles = StyleSheet.create({
   curveDescription: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 18, textAlign: "right", marginTop: 9, writingDirection: "rtl" },
   personaOptionTextActive: { color: APP_COLORS.night },
   pressed: { transform: [{ scale: 0.965 }], opacity: 0.82, elevation: 1, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
-  toggleRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "rgba(255,248,231,0.1)" },
+  toggleRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: APP_SURFACES.divider },
   toggleText: { flex: 1, alignItems: "flex-end" },
   toggleLabel: { color: APP_COLORS.cream, fontSize: 14, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   toggleDescription: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 17, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
   subControlDisabled: { opacity: 0.45 },
-  webInfoBanner: { color: APP_COLORS.goldPale, fontSize: 11.5, lineHeight: 17, textAlign: "right", writingDirection: "rtl", backgroundColor: "rgba(227,179,65,0.1)", borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 6, borderWidth: 1, borderColor: "rgba(227,179,65,0.24)" },
+  webInfoBanner: { color: APP_COLORS.goldPale, fontSize: 11.5, lineHeight: 17, textAlign: "right", writingDirection: "rtl", backgroundColor: APP_SURFACES.accentSoft, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 6, borderWidth: 1, borderColor: APP_SURFACES.accentBorder },
   themePackGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
   themePackCard: { width: "48%", borderRadius: 14, padding: 10, borderWidth: 2, alignItems: "center", gap: 8 },
   themePackTable: { width: "100%", borderRadius: 22, borderWidth: 2, paddingVertical: 10, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-evenly" },
@@ -1216,7 +1221,7 @@ const styles = StyleSheet.create({
   lockedOption: { opacity: 0.55 },
   lockText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", writingDirection: "rtl", textAlign: "center" },
   cosmeticGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8, justifyContent: "flex-start" },
-  cosmeticOption: { width: "30.5%", minHeight: 92, borderRadius: 12, padding: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(0,0,0,0.18)", alignItems: "center", gap: 6 },
+  cosmeticOption: { width: "30.5%", minHeight: 92, borderRadius: 12, padding: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: APP_SURFACES.cardSurfaceSubtle, alignItems: "center", gap: 6 },
   cosmeticOptionActive: { borderColor: APP_COLORS.gold },
   cosmeticLabel: { color: APP_COLORS.mintPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
 });
@@ -1225,7 +1230,7 @@ const diagnosticStyles = StyleSheet.create({
   status: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", textAlign: "right", marginTop: 12, writingDirection: "rtl" },
   latest: { color: APP_COLORS.mintPale, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 8, writingDirection: "rtl" },
   actions: { flexDirection: arabicRow(), gap: 8, marginTop: 12 },
-  action: { flex: 1, minHeight: 39, borderWidth: 1, borderColor: "rgba(255,248,231,0.28)", borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  action: { flex: 1, minHeight: 39, backgroundColor: APP_SURFACES.pillSurface, borderWidth: 1, borderColor: APP_SURFACES.pillBorder, borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   actionText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   destructiveAction: { borderColor: "rgba(245,152,146,0.62)", marginTop: 8, alignSelf: "flex-end", paddingHorizontal: 16 },
   destructiveText: { color: APP_COLORS.dangerSoft },

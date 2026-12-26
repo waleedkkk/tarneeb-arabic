@@ -1,0 +1,177 @@
+import { type ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
+
+import { HomeEyebrowOrnament, HomeMajlisBackdrop } from "@/components/tarneeb/home-majlis-stage";
+import { useReduceMotion } from "@/components/ui/section-card";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { resolveMediaAssetUri } from "@/lib/tarneeb/music";
+import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
+
+/**
+ * خلفية موحّدة للشاشات الثانوية (الإحصاءات، الإعدادات، القواعد، حسابي)
+ * تعيد استخدام خلفية مجلس طرنيب مع طبقة تعتيم متوازنة لتعزيز تباين البطاقات.
+ */
+export function RoyalScreenBackdrop() {
+  const { config } = useRemoteGameConfig();
+  const reduceMotion = useReduceMotion();
+  const customBackdropUrl = resolveMediaAssetUri(
+    config.ui.home.customBackdropUrl,
+    getApiBaseUrl(),
+  );
+
+  return (
+    <>
+      <HomeMajlisBackdrop
+        shouldAnimate={false}
+        allowAmbientMotion={!reduceMotion && config.ui.home.enableAmbientMotes}
+        backdropDurationMs={0}
+        customBackdropUrl={customBackdropUrl}
+      />
+      <View pointerEvents="none" style={styles.screenVeil} />
+    </>
+  );
+}
+
+export interface RoyalScreenHeaderProps {
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+  trailing?: ReactNode;
+  compact?: boolean;
+  showOrnament?: boolean;
+}
+
+/**
+ * ترويسة ملكية موحدة للشاشات الثانوية تتبع روح وهوية الشاشة الرئيسية
+ * (سطر تمهيدي ذهبي + عنوان قاهرة عريض + زخرفة دقيقة اختيارية).
+ */
+export function RoyalScreenHeader({
+  eyebrow = "مجلس طرنيب",
+  title,
+  subtitle,
+  trailing,
+  compact = false,
+  showOrnament = true,
+}: RoyalScreenHeaderProps) {
+  return (
+    <View style={[styles.headerRoot, compact && styles.headerRootCompact]}>
+      <View style={styles.topRow}>
+        <View style={styles.titleBlock}>
+          <Text style={styles.eyebrow} numberOfLines={1}>
+            {eyebrow}
+          </Text>
+          <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={1}>
+            {title}
+          </Text>
+        </View>
+        {trailing ? <View style={styles.trailingWrap}>{trailing}</View> : null}
+      </View>
+      {showOrnament ? (
+        <View style={styles.ornamentRow}>
+          <HomeEyebrowOrnament />
+        </View>
+      ) : null}
+      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * زخرفة داخلية خفيفة للبطاقات الملكية المميّزة (لمعة علوية ذهبية وإطار داخلي دقيق).
+ */
+export function RoyalCardChrome({ borderRadius = 20 }: { borderRadius?: number }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View
+        style={[
+          styles.innerRim,
+          { borderRadius: Math.max(0, borderRadius - 4) },
+        ]}
+      />
+      <View style={styles.topSheen} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screenVeil: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: APP_SURFACES.screenVeil,
+  },
+  headerRoot: {
+    marginBottom: 12,
+    gap: 4,
+  },
+  headerRootCompact: {
+    marginBottom: 8,
+    gap: 2,
+  },
+  topRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  titleBlock: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+  trailingWrap: {
+    flexShrink: 0,
+  },
+  eyebrow: {
+    color: APP_COLORS.goldPale,
+    fontSize: 10.5,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+    letterSpacing: 0.3,
+  },
+  title: {
+    color: APP_COLORS.cream,
+    fontSize: 27,
+    lineHeight: 34,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  titleCompact: {
+    fontSize: 23,
+    lineHeight: 30,
+  },
+  ornamentRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    marginTop: 1,
+  },
+  subtitle: {
+    color: APP_COLORS.mintPale,
+    fontSize: 12.5,
+    lineHeight: 19,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+    marginTop: 2,
+  },
+  innerRim: {
+    position: "absolute",
+    top: 3,
+    right: 3,
+    bottom: 3,
+    left: 3,
+    borderWidth: 1,
+    borderColor: APP_SURFACES.cardInnerRim,
+  },
+  topSheen: {
+    position: "absolute",
+    top: 0,
+    left: 18,
+    right: 18,
+    height: 1.5,
+    borderRadius: 1,
+    backgroundColor: APP_SURFACES.cardTopSheen,
+  },
+});

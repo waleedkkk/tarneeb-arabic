@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, type TextStyle } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { useOptionalGame } from "@/lib/tarneeb/game-context";
-import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES, SPACING } from "@/lib/tarneeb/theme-tokens";
 
 /** يقرأ تفضيل تقليل الحركة من إعدادات اللعبة (مستقل عن تسريع النظام في أندرويد). */
 export function useReduceMotion() {
@@ -16,6 +16,8 @@ interface SectionCardProps {
   action?: ReactNode;
   /** ترتيب البطاقة للقائمة للدخول المتدرج (يتجاهل بعد 8). */
   index?: number;
+  /** إبراز البطاقة بحد ذهبي أقوى وظل أعمق. */
+  featured?: boolean;
   /**
    * تجاوز محاذاة العنوان والتلميح — للمضيفين داخل شجرة RTL غير مثبتة (حسابي)
    * حيث تُمرَّر قيمة rtlTextAlign()، وبقية الشاشات المثبتة ltr لا تمرر شيئًا.
@@ -26,16 +28,26 @@ interface SectionCardProps {
 }
 
 /**
- * بطاقة قسم موحدة لكل الشاشات الثانوية: حاوية بلون الصنوبر وحد ذهبي خفيف،
- * عنوان اختياري، ودخول متدرج خفيف يحترم تقليل الحركة.
+ * بطاقة قسم موحدة لكل الشاشات الثانوية: سطح ملكي نصف شفاف بحد ذهبي خفيف
+ * ولمعة علوية، عنوان اختياري، ودخول متدرج خفيف يحترم تقليل الحركة.
  */
-export function SectionCard({ title, hint, action, index = 0, titleStyle, hintStyle, children }: SectionCardProps) {
+export function SectionCard({
+  title,
+  hint,
+  action,
+  index = 0,
+  featured = false,
+  titleStyle,
+  hintStyle,
+  children,
+}: SectionCardProps) {
   const reduceMotion = useReduceMotion();
   return (
     <Animated.View
       entering={reduceMotion ? undefined : FadeIn.duration(250).delay(Math.min(Math.max(index, 0), 8) * 70)}
-      style={styles.card}
+      style={[styles.card, featured && styles.cardFeatured]}
     >
+      <View pointerEvents="none" style={[styles.topSheen, featured && styles.topSheenFeatured]} />
       {(title || action) && (
         <View style={styles.header}>
           {title ? <Text style={[styles.title, titleStyle]}>{title}</Text> : <View />}
@@ -50,12 +62,38 @@ export function SectionCard({ title, hint, action, index = 0, titleStyle, hintSt
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: APP_COLORS.pine,
-    borderRadius: 18,
+    backgroundColor: APP_SURFACES.cardSurface,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.28)",
+    borderColor: APP_SURFACES.cardBorder,
     padding: SPACING.md,
     marginBottom: SPACING.sm,
+    shadowColor: APP_SURFACES.cardShadow,
+    shadowOpacity: 0.34,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+    overflow: "hidden",
+  },
+  cardFeatured: {
+    backgroundColor: APP_SURFACES.cardSurfaceElevated,
+    borderColor: APP_SURFACES.cardBorderStrong,
+    shadowOpacity: 0.42,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  topSheen: {
+    position: "absolute",
+    top: 0,
+    left: 20,
+    right: 20,
+    height: 1.2,
+    borderRadius: 1,
+    backgroundColor: APP_SURFACES.cardTopSheen,
+    opacity: 0.72,
+  },
+  topSheenFeatured: {
+    opacity: 1,
   },
   header: { flexDirection: "row-reverse", alignItems: "center", gap: SPACING.xs, marginBottom: SPACING.xs },
   title: { flex: 1, color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
