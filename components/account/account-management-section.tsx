@@ -284,7 +284,7 @@ function PartnerEditorSheet({
               onChangeText={(name) => onChange({ ...editor, name })}
               maxLength={30}
               placeholder="اسم الشريك"
-              placeholderTextColor={APP_COLORS.slate}
+              placeholderTextColor="rgba(180,214,199,0.58)"
               style={styles.input}
             />
             <Text style={styles.fieldLabel}>جنس الشريك</Text>

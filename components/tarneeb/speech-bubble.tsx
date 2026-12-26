@@ -14,6 +14,7 @@ import {
 } from "@/lib/tarneeb/bubble-layout";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
+import { useReduceMotion } from "@/components/ui/section-card";
 
 interface SpeechBubbleProps {
   text: string;
@@ -36,6 +37,7 @@ export const SpeechBubble = memo(function SpeechBubble({
   spotIndex,
   onDismiss,
 }: SpeechBubbleProps) {
+  const reduceMotion = useReduceMotion();
   const { width: screenWidth, isDesktopFramed } = useEffectiveViewportWidth();
   const [shift, setShift] = useState(0);
   const [fallbackSpotIndex, setFallbackSpotIndex] = useState(() =>
@@ -118,8 +120,8 @@ export const SpeechBubble = memo(function SpeechBubble({
 
   return (
     <Animated.View
-      entering={FadeIn.duration(180)}
-      exiting={FadeOut.duration(180)}
+      entering={reduceMotion ? undefined : FadeIn.duration(180)}
+      exiting={reduceMotion ? undefined : FadeOut.duration(180)}
       pointerEvents="none"
       style={[styles.bubbleContainer, containerPlacement, { transform: [{ translateX: shift }] }]}
     >

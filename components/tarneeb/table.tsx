@@ -37,6 +37,7 @@ import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle,
 
 const MAX_CHAT_HISTORY_ENTRIES = 80;
 const EMOTE_COOLDOWN_MS = 2500;
+const COMPACT_ROW_HIT_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
 
 function seatPositionOf(playerId: number): BubbleSeatPosition {
   if (playerId === 2) return "top";
@@ -92,8 +93,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const milestoneScale = useSharedValue(0.78);
   const milestoneShake = useSharedValue(0);
   const milestoneMotion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+  const reduceMotionRef = useRef(reduceMotion);
+  reduceMotionRef.current = reduceMotion;
   useEffect(() => {
     if (!isMilestoneVisible) return;
+    if (reduceMotionRef.current) {
+      milestoneScale.value = 1;
+      return;
+    }
     milestoneScale.value = 0.78;
     milestoneScale.value = withSequence(
       withTiming(1.04, { duration: 190 * milestoneMotion, easing: Easing.out(Easing.cubic) }),
@@ -102,7 +109,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   }, [isMilestoneVisible, milestoneKey, milestoneMotion, milestoneScale]);
   useEffect(() => {
     milestoneShake.value = 0;
-    if (!isMilestoneBad) return;
+    if (!isMilestoneBad || reduceMotionRef.current) return;
     milestoneShake.value = withDelay(
       110 * milestoneMotion,
       withSequence(
@@ -505,6 +512,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
     cancelAnimation(crestFlash);
     crestFlash.value = 0;
+    if (reduceMotionRef.current) return;
     crestFlash.value = withSequence(
       withTiming(1, { duration: 180 * milestoneMotion, easing: Easing.out(Easing.cubic) }),
       withTiming(0.35, { duration: 150 * milestoneMotion, easing: Easing.inOut(Easing.cubic) }),
@@ -547,6 +555,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     const step = (180 * milestoneMotion) / 4;
     cancelAnimation(trickAreaThump);
     trickAreaThump.value = 0;
+    if (reduceMotionRef.current) return;
     trickAreaThump.value = withDelay(
       275 * milestoneMotion,
       withSequence(
@@ -684,7 +693,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         </View>
       </View>
 
-      {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} largeText={largeText} />}
+      {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} largeText={largeText} reduceMotion={reduceMotion} />}
 
       <View
         style={styles.tableWoodFrame}
@@ -705,9 +714,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       >
         {visibleMilestone && (
           <Animated.View
-            entering={FadeIn.duration(180)}
-            exiting={FadeOut.duration(200)}
+            entering={reduceMotion ? undefined : FadeIn.duration(180)}
+            exiting={reduceMotion ? undefined : FadeOut.duration(200)}
             pointerEvents="none"
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
             style={styles.milestoneBannerHost}
           >
             <Animated.View
@@ -743,10 +754,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
                 <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
                 {state.trick.plays.length === 0 && humanTurn && (
-                  <Text style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>
+                  <Text accessibilityLiveRegion="polite" style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>
                 )}
                 {bottomNoticeText ? (
-                  <Text style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text>
+                  <Text accessibilityLiveRegion="polite" style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text>
                 ) : null}
               </Animated.View>
             </View>
@@ -758,9 +769,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       <View style={[styles.handArea, { height: nativeLayout.handAreaHeight, marginTop: nativeLayout.handTopMargin }]} collapsable={false}>
         {humanTurn && selectedHandCard && !showEmotePicker && (
           <Animated.View
-            entering={FadeIn.duration(140)}
-            exiting={FadeOut.duration(120)}
+            entering={reduceMotion ? undefined : FadeIn.duration(140)}
+            exiting={reduceMotion ? undefined : FadeOut.duration(120)}
             pointerEvents="none"
+            accessibilityLiveRegion="polite"
             style={styles.playHintPill}
           >
             <Text style={styles.playHintText}>{`اضغط مجددًا لرمي ${cardLabel(selectedHandCard)}`}</Text>
@@ -769,9 +781,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         {illegalHint && !showEmotePicker && (
           <Animated.View
             key={illegalHint.key}
-            entering={FadeIn.duration(140)}
-            exiting={FadeOut.duration(120)}
+            entering={reduceMotion ? undefined : FadeIn.duration(140)}
+            exiting={reduceMotion ? undefined : FadeOut.duration(120)}
             pointerEvents="none"
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
             style={styles.playHintPill}
           >
             <Text style={styles.playHintText}>{illegalHint.text}</Text>
@@ -790,6 +804,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                     key={packDef.id}
                     activeOpacity={0.8}
                     accessibilityRole="button"
+                    accessibilityState={{ selected }}
                     accessibilityLabel={unlocked ? `حزمة ${packDef.title}` : `حزمة ${packDef.title} مقفلة حتى المستوى ${packDef.unlockLevel}`}
                     onPress={() => {
                       if (unlocked) {
@@ -845,6 +860,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                   activeOpacity={0.8}
                   disabled={emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)}
                   accessibilityRole="button"
+                  accessibilityLabel={`إرسال رد: ${chip.label}`}
                   accessibilityState={{ disabled: emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled) }}
                   onPress={() => triggerHumanEmote(chip.text, chip.emoji)}
                   style={[styles.emoteChip, (emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)) && styles.emoteChipDisabled]}
@@ -857,14 +873,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         )}
         <View style={styles.handHeader}>
           <View style={styles.handMeta}>
-            <TouchableOpacity activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="ردود سريعة" hitSlop={TOUCH_SLOP} onPress={() => { setShowEmotePicker((p) => !p); setLockedPackHint(null); }} style={styles.emoteButton}>
+            <TouchableOpacity activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="ردود سريعة" accessibilityState={{ expanded: showEmotePicker }} hitSlop={COMPACT_ROW_HIT_SLOP} onPress={() => { setShowEmotePicker((p) => !p); setLockedPackHint(null); }} style={styles.emoteButton}>
               <RoyalSvgIcon name="chat" size={15} color={APP_COLORS.goldPale} />
             </TouchableOpacity>
             <TouchableOpacity
               activeOpacity={0.8}
               accessibilityRole="button"
               accessibilityLabel={`فتح سجل الحوار${unreadChatCount > 0 ? `، ${unreadChatCount} رسائل غير مقروءة` : ""}`}
-              hitSlop={TOUCH_SLOP}
+              hitSlop={COMPACT_ROW_HIT_SLOP}
               onPress={() => {
                 setShowEmotePicker(false);
                 setShowChatDrawer(true);
@@ -884,7 +900,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               activeOpacity={0.8}
               accessibilityRole="button"
               accessibilityLabel={isChatMuted ? "تشغيل المحادثات" : "كتم المحادثات"}
-              hitSlop={TOUCH_SLOP}
+              accessibilityState={{ selected: isChatMuted }}
+              hitSlop={COMPACT_ROW_HIT_SLOP}
               onPress={() => {
                 if (!isChatMuted) {
                   clearPendingChatTimers();
@@ -966,7 +983,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         }}
         footer={(
           <View style={styles.friendInputWrap}>
-            {friendChatNotice ? <Text style={styles.friendChatNotice}>{friendChatNotice}</Text> : null}
+            {friendChatNotice ? <Text accessibilityLiveRegion="polite" style={styles.friendChatNotice}>{friendChatNotice}</Text> : null}
             {isNetworkMatch && !roomChatEnabled ? (
               <Text style={styles.friendChatNotice}>دردشة الأصدقاء موقوفة مؤقتًا من الإدارة.</Text>
             ) : (
@@ -1115,7 +1132,7 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
 
 function TeamScorePod({ label, score, largeText }: { label: string; score: number; largeText: boolean }) {
   return (
-    <View style={styles.scorePod}>
+    <View style={styles.scorePod} accessible accessibilityLabel={`${label}: ${score}`}>
       <Text style={[styles.scorePodLabel, largeText && styles.scorePodLabelLarge]}>{label}</Text>
       <View style={styles.scorePodBox}>
         <Text style={[styles.scorePodScore, largeText && styles.scorePodScoreLarge]}>{score}</Text>
@@ -1128,10 +1145,12 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
   meter,
   animationSpeed,
   largeText = false,
+  reduceMotion = false,
 }: {
   meter: ContractMeterState;
   animationSpeed: AnimationSpeed;
   largeText?: boolean;
+  reduceMotion?: boolean;
 }) {
   const pulse = useSharedValue(1);
   const meterShake = useSharedValue(0);
@@ -1141,17 +1160,17 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
   const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
 
   useEffect(() => {
-    if (currentTricks > prevCurrent.current) {
+    if (currentTricks > prevCurrent.current && !reduceMotion) {
       pulse.value = withSequence(
         withTiming(1.07, { duration: 140 * motion, easing: Easing.out(Easing.cubic) }),
         withTiming(1, { duration: 220 * motion, easing: Easing.inOut(Easing.cubic) }),
       );
     }
     prevCurrent.current = currentTricks;
-  }, [currentTricks, motion, pulse]);
+  }, [currentTricks, motion, pulse, reduceMotion]);
 
   useEffect(() => {
-    if (meter.status === "broken" && prevStatus.current !== "broken") {
+    if (meter.status === "broken" && prevStatus.current !== "broken" && !reduceMotion) {
       meterShake.value = withSequence(
         withTiming(-4.5, { duration: 50 * motion, easing: Easing.out(Easing.cubic) }),
         withTiming(4.5, { duration: 50 * motion, easing: Easing.out(Easing.cubic) }),
@@ -1161,7 +1180,7 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
       );
     }
     prevStatus.current = meter.status;
-  }, [meter.status, meterShake, motion]);
+  }, [meter.status, meterShake, motion, reduceMotion]);
 
   const pulseStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: meterShake.value }, { scale: pulse.value }],
@@ -1207,7 +1226,7 @@ function TurnTimerBadge() {
   const isUrgent = timer.isExpired || timer.remainingSeconds <= 5;
   const isWarning = !isUrgent && timer.remainingSeconds <= 10;
   const progress = (timer.remainingSeconds / timer.durationSeconds) * 100;
-  return <View style={[styles.timerBadge, isWarning && styles.timerBadgeWarning, isUrgent && styles.timerBadgeUrgent]}><Text style={styles.timerLabel}>{timer.isExpired ? "انتهى الوقت" : `وقت الدور ${timer.remainingSeconds} ث`}</Text><View style={styles.timerTrack}><View style={[styles.timerFill, isWarning && styles.timerFillWarning, isUrgent && styles.timerFillUrgent, { width: `${progress}%` }]} /></View></View>;
+  return <View accessible accessibilityLiveRegion={isUrgent ? "assertive" : "none"} accessibilityLabel={timer.isExpired ? "انتهى وقت الدور" : `الوقت المتبقي للدور ${timer.remainingSeconds} ثانية`} style={[styles.timerBadge, isWarning && styles.timerBadgeWarning, isUrgent && styles.timerBadgeUrgent]}><Text style={styles.timerLabel}>{timer.isExpired ? "انتهى الوقت" : `وقت الدور ${timer.remainingSeconds} ث`}</Text><View style={styles.timerTrack}><View style={[styles.timerFill, isWarning && styles.timerFillWarning, isUrgent && styles.timerFillUrgent, { width: `${progress}%` }]} /></View></View>;
 }
 
 // DropTarget كان مخططًا له بصريًا فوق الطاولة. أبقيناه كـ no-op stub حتى
@@ -2295,22 +2314,22 @@ const styles = StyleSheet.create({
   playHintPill: { position: "absolute", bottom: "100%", marginBottom: 4, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(9, 34, 27, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 16, zIndex: 220 },
   playHintText: { color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
   handHeader: { alignSelf: "stretch", flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", paddingHorizontal: 4, marginBottom: 4 },
-  handMeta: { flexDirection: "row", alignItems: "center", gap: 7 },
-  emoteButton: { width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", position: "relative" },
+  handMeta: { flexDirection: "row", alignItems: "center", gap: 10 },
+  emoteButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", position: "relative" },
   muteButtonActive: { backgroundColor: "rgba(196, 68, 58, 0.35)", borderColor: APP_COLORS.dangerSoft },
   emoteButtonText: { fontSize: 13 },
   chatUnreadBadge: { position: "absolute", top: -5, right: -5, minWidth: 15, height: 15, borderRadius: 8, paddingHorizontal: 3, backgroundColor: APP_COLORS.gold, borderWidth: 1, borderColor: APP_COLORS.ink, alignItems: "center", justifyContent: "center" },
   chatUnreadBadgeText: { color: APP_COLORS.ink, fontSize: 8.5, fontWeight: "900", lineHeight: 10 },
   emotePickerWrap: { position: "absolute", bottom: "100%", left: 4, right: 4, marginBottom: 6, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 16, backgroundColor: "rgba(7, 29, 22, 0.96)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.48)", shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, alignItems: "center", gap: 6, zIndex: 250, elevation: 40 },
   emotePackTabsRow: { flexDirection: arabicRow(), flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 4 },
-  emotePackTab: { flexDirection: arabicRow(), alignItems: "center", gap: 4, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 10, backgroundColor: "rgba(10, 36, 28, 0.88)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
+  emotePackTab: { flexDirection: arabicRow(), alignItems: "center", gap: 4, minHeight: 34, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 10, backgroundColor: "rgba(10, 36, 28, 0.88)", borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   emotePackTabActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.goldBright },
   emotePackTabLocked: { opacity: 0.65 },
   emotePackTabText: { color: APP_COLORS.cream, fontSize: 10, fontWeight: "800", writingDirection: "rtl" },
   emotePackTabTextActive: { color: APP_COLORS.ink },
   emoteLockedHint: { color: APP_COLORS.goldPale, fontSize: 10.5, fontWeight: "700", textAlign: "center", writingDirection: "rtl" },
   emotePickerRow: { flexDirection: "row-reverse", flexWrap: "wrap", maxWidth: "100%", alignItems: "center", justifyContent: "center", gap: 6, zIndex: 120 },
-  emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  emoteChip: { backgroundColor: "rgba(10, 36, 28, 0.95)", borderWidth: 1, borderColor: APP_COLORS.gold, borderRadius: 12, minHeight: 36, paddingHorizontal: 10, paddingVertical: 7, justifyContent: "center" },
   emoteChipDisabled: { opacity: 0.45 },
   emoteChipText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   friendInputWrap: { gap: 6 },

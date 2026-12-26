@@ -4,6 +4,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { PlayingCard } from "./card";
+import { cardLabel } from "@/lib/tarneeb/engine";
 import { resolveTapAction } from "@/lib/tarneeb/tap-select";
 import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics } from "@/lib/tarneeb/card-fan-layout";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
@@ -128,6 +129,8 @@ export const CurvedCardHand = memo(function CurvedCardHand({
         {cards.map((card, index) => (
           <View
             key={card.id}
+            accessible
+            accessibilityLabel={`${cardLabel(card)}${trumpSuit && card.suit === trumpSuit ? "، طرنيب" : ""}`}
             style={[styles.cardSlot, { left: layout[index].position.left, bottom: layout[index].position.bottom, zIndex: layout[index].position.zIndex }]}
           >
             <PlayingCard
@@ -355,8 +358,47 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
     playedInGesture,
   ]);
 
+  const activateCard = useCallback(() => {
+    if (disabled) {
+      handleDisabledTap();
+      return;
+    }
+    handleTap();
+  }, [disabled, handleDisabledTap, handleTap]);
+
+  const cardA11yLabel = `${cardLabel(card)}${isTrump ? "، طرنيب" : ""}${selected ? "، محددة" : ""}${disabled ? "، غير متاحة للعب" : ""}`;
+  const cardA11yHint = disabled
+    ? "اضغط لمعرفة سبب عدم إمكانية لعب هذه الورقة"
+    : selected
+      ? "اضغط مجددًا لرمي الورقة على الطاولة"
+      : "اضغط لتحديد الورقة أو اسحبها للأعلى لرميها";
+
+  const webKeyboardProps = Platform.OS === "web"
+    ? ({
+        tabIndex: 0,
+        onKeyDown: (event: { key?: string; preventDefault?: () => void }) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault?.();
+            activateCard();
+          }
+        },
+      } as unknown as Record<string, unknown>)
+    : undefined;
+
   return (
-    <Animated.View style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, dragStyle]}>
+    <Animated.View
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={cardA11yLabel}
+      accessibilityHint={cardA11yHint}
+      accessibilityState={{ disabled, selected }}
+      accessibilityActions={[{ name: "activate", label: selected ? "رمي الورقة" : disabled ? "معرفة سبب التعطيل" : "تحديد الورقة" }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "activate") activateCard();
+      }}
+      {...webKeyboardProps}
+      style={[styles.cardSlot, { left: position.left, bottom: position.bottom, zIndex: disabled ? position.zIndex : position.zIndex + 100 }, dragStyle]}
+    >
       <GestureDetector gesture={composedGesture}>
         <View collapsable={false} style={WEB_CARD_GESTURE_STYLE}>
           <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} selected={selected} isTrump={isTrump} />

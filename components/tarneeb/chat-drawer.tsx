@@ -13,6 +13,7 @@ import { stripTrailingEmoji } from "@/lib/tarneeb/chat";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { RoyalSvgIcon } from "./royal-icons";
+import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 
 export type ChatSpeakerRole = "self" | "partner" | "opponent";
 
@@ -58,6 +59,7 @@ export function ChatDrawer({
   onTogglePlayerMute,
   footer,
 }: ChatDrawerProps) {
+  useWebModalEscape(visible, onClose);
   const scrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {

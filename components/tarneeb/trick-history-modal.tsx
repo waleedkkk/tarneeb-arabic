@@ -14,6 +14,7 @@ import { cardLabel, rankLabel } from "@/lib/tarneeb/engine";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import type { Card, Seat, Suit, TrickLogEntry } from "@/lib/tarneeb/types";
 import { RoyalBadgeArt } from "./royal-icons";
+import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 
 interface TrickHistoryModalProps {
   visible: boolean;
@@ -84,6 +85,7 @@ export function TrickHistoryModal({
   trumpSuit,
   currentRound,
 }: TrickHistoryModalProps) {
+  useWebModalEscape(visible, onClose);
   return (
     <Modal
       visible={visible}
@@ -110,6 +112,7 @@ export function TrickHistoryModal({
               activeOpacity={0.8}
               onPress={onClose}
               style={styles.closeBtn}
+              accessibilityRole="button"
               accessibilityLabel="إغلاق سجل اللطوش"
             >
               <Text style={styles.closeBtnText}>×</Text>
@@ -220,6 +223,8 @@ export function TrickHistoryModal({
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="العودة للمباراة"
               style={styles.doneBtn}
             >
               <Text style={styles.doneBtnText}>العودة للمباراة</Text>

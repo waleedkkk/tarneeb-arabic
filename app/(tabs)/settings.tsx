@@ -1177,7 +1177,7 @@ const styles = StyleSheet.create({
   subGroupLabelFlush: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   musicVolumeHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginTop: 12, marginBottom: 8, gap: 8 },
   musicVolumeControls: { flexDirection: "row", alignItems: "center", gap: 6 },
-  musicStepButton: { width: 32, height: 30, borderRadius: 10, borderWidth: 1, borderColor: APP_SURFACES.accentBorder, backgroundColor: APP_SURFACES.cardSurfaceSubtle, alignItems: "center", justifyContent: "center" },
+  musicStepButton: { width: 38, height: 36, borderRadius: 10, borderWidth: 1, borderColor: APP_SURFACES.accentBorder, backgroundColor: APP_SURFACES.cardSurfaceSubtle, alignItems: "center", justifyContent: "center" },
   musicStepButtonText: { color: APP_COLORS.goldPale, fontSize: 17, fontWeight: "900", lineHeight: 19 },
   musicVolumePill: { minWidth: 50, height: 30, borderRadius: 10, paddingHorizontal: 8, borderWidth: 1, borderColor: APP_SURFACES.accentBorder, backgroundColor: APP_SURFACES.accentSoft, alignItems: "center", justifyContent: "center" },
   musicVolumePillText: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900" },

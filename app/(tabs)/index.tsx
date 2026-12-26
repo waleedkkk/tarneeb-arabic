@@ -57,6 +57,7 @@ import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { useReduceMotion } from "@/components/ui/section-card";
+import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 import { getHomeIntroTimings, hasPlayedHomeIntro, markHomeIntroPlayed } from "@/lib/tarneeb/home-intro";
 import {
   HomeEyebrowOrnament,
@@ -773,6 +774,10 @@ function MatchActions() {
     setConfirmation(null);
     setVisible(false);
   };
+  useWebModalEscape(visible, () => {
+    if (confirmation) setConfirmation(null);
+    else close();
+  });
   const restart = () => {
     close();
     if (rtcIsRoomMatch) rtc.startRtcMatch();
@@ -812,6 +817,7 @@ function MatchActions() {
       <Modal transparent visible={visible} animationType="fade" onRequestClose={close}>
         <View style={styles.gameMenuModal}>
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel="إغلاق خيارات المباراة"
             style={styles.gameMenuBackdrop}
             onPress={() => (confirmation ? setConfirmation(null) : close())}
@@ -832,10 +838,12 @@ function MatchActions() {
                     : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}
               </Text>
               <View style={styles.confirmationButtons}>
-                <TouchableOpacity activeOpacity={0.82} onPress={() => setConfirmation(null)} style={styles.confirmationCancel}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="تراجع" activeOpacity={0.82} onPress={() => setConfirmation(null)} style={styles.confirmationCancel}>
                   <Text style={styles.confirmationCancelText}>تراجع</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={isRestartConfirmation ? "تأكيد بدء مباراة جديدة" : "تأكيد إنهاء المباراة"}
                   activeOpacity={0.82}
                   onPress={isRestartConfirmation ? restart : exit}
                   style={[styles.confirmationDestructive, isRestartConfirmation && styles.confirmationRestart]}
@@ -1000,18 +1008,19 @@ function MatchActions() {
 function MatchLogButton({ compact = false }: { compact?: boolean }) {
   const { state } = useGame();
   const [visible, setVisible] = useState(false);
+  useWebModalEscape(visible, () => setVisible(false));
   const legacyBids = state.bidding.bids.map((entry) => ({ ...entry, playerName: state.players.find((player) => player.id === entry.playerId)?.name ?? `اللاعب ${entry.playerId + 1}` }));
   const bids = state.matchLog?.bids ?? legacyBids;
   const tricks = state.matchLog?.tricks ?? [];
   const isSeatFemale = (seatId: number) => isFemalePlayer(state.players.find((player) => player.id === seatId));
 
-  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="عرض سجل الجولة الحالية" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={[styles.matchLogButton, compact && styles.matchLogButtonCompact]}><Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact]}>{compact ? "☷" : "سجل المزايدات واللطوش"}</Text></TouchableOpacity><Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityLabel="إغلاق سجل الجولة الحالية" style={styles.gameMenuBackdrop} onPress={() => setVisible(false)} /><View style={[styles.logSheet, WEB_MODAL_SHEET_FRAME]}><View style={styles.gameMenuHandle} /><View style={styles.logSheetHeader}><View><Text style={styles.logSheetTitle}>سجل الجولة الحالية</Text><Text style={styles.logSheetSubtitle}>الجولة {state.round} · المزايدات واللطوش المحسومة</Text></View><TouchableOpacity accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.logCloseButton}><Text style={styles.logCloseButtonText}>×</Text></TouchableOpacity></View><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}><Text style={styles.logSectionTitle}>المزايدات</Text>{bids.length === 0 ? <Text style={styles.logEmpty}>لم تُسجّل مزايدات بعد.</Text> : bids.map((entry, index) => {
+  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="عرض سجل الجولة الحالية" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={[styles.matchLogButton, compact && styles.matchLogButtonCompact]}><Text style={[styles.matchLogButtonText, compact && styles.matchLogButtonTextCompact]}>{compact ? "☷" : "سجل المزايدات واللطوش"}</Text></TouchableOpacity><Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}><View style={styles.gameMenuModal}><Pressable accessibilityRole="button" accessibilityLabel="إغلاق سجل الجولة الحالية" style={styles.gameMenuBackdrop} onPress={() => setVisible(false)} /><View style={[styles.logSheet, WEB_MODAL_SHEET_FRAME]}><View style={styles.gameMenuHandle} /><View style={styles.logSheetHeader}><View><Text style={styles.logSheetTitle}>سجل الجولة الحالية</Text><Text style={styles.logSheetSubtitle}>الجولة {state.round} · المزايدات واللطوش المحسومة</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.logCloseButton}><Text style={styles.logCloseButtonText}>×</Text></TouchableOpacity></View><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.logContent}><Text style={styles.logSectionTitle}>المزايدات</Text>{bids.length === 0 ? <Text style={styles.logEmpty}>لم تُسجّل مزايدات بعد.</Text> : bids.map((entry, index) => {
     const female = isSeatFemale(entry.playerId);
     return <View key={`${entry.playerId}-${index}`} style={styles.logBidRow}><Text style={styles.logPlayer}>{entry.playerName}</Text><Text style={[styles.logBidValue, entry.bid === null && styles.logPassValue]}>{entry.bid === null ? (female ? "مرّرت" : "مرّر") : `${female ? "طلبت" : "طلب"} ${entry.bid}`}</Text></View>;
   })}<Text style={[styles.logSectionTitle, styles.logTricksTitle]}>اللطوش</Text>{tricks.length === 0 ? <Text style={styles.logEmpty}>ستظهر اللطوش المكتملة بعد حسم كل لطش.</Text> : [...tricks].reverse().map((entry) => {
     const winnerFemale = isSeatFemale(entry.winnerId);
     return <View key={entry.trickNumber} style={styles.logTrickCard}><Text style={styles.logTrickWinner}>اللطش {entry.trickNumber} · {winnerFemale ? "فازت" : "فاز"} {entry.winnerName}</Text><Text style={styles.logTrickPlays}>{entry.plays.map((play) => `${play.playerName}: ${cardLabel(play.card)}`).join(" · ")}</Text></View>;
-  })}</ScrollView><TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.logDoneButton}><Text style={styles.logDoneButtonText}>العودة للمباراة</Text></TouchableOpacity></View></View></Modal></>;
+  })}</ScrollView><TouchableOpacity accessibilityRole="button" accessibilityLabel="العودة للمباراة" activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.logDoneButton}><Text style={styles.logDoneButtonText}>العودة للمباراة</Text></TouchableOpacity></View></View></Modal></>;
 }
 
 function Bidding() {
@@ -1303,6 +1312,8 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
     else if (activeStage) game.startCampaignMatch(activeStage.id);
     else game.startMatch();
   };
+  useWebModalEscape(restartConfirmationVisible, () => setRestartConfirmationVisible(false));
+  useWebModalEscape(exitConfirmationVisible, () => setExitConfirmationVisible(false));
   const handleNewMatchPress = () => {
     if (matchWinner) restart();
     else setRestartConfirmationVisible(true);
@@ -1566,7 +1577,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
 
       <Modal transparent visible={restartConfirmationVisible} animationType="fade" onRequestClose={() => setRestartConfirmationVisible(false)}>
         <View style={styles.gameMenuModal}>
-          <Pressable accessibilityLabel="تراجع عن بدء مباراة جديدة" style={styles.gameMenuBackdrop} onPress={() => setRestartConfirmationVisible(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="تراجع عن بدء مباراة جديدة" style={styles.gameMenuBackdrop} onPress={() => setRestartConfirmationVisible(false)} />
           <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
             <View style={styles.gameMenuHandle} />
             <Text style={styles.gameMenuTitle}>بدء مباراة جديدة؟</Text>
@@ -1576,10 +1587,10 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                 : "ستُصفّر نقاط المباراة الحالية وتبدأ من الجولة الأولى."}
             </Text>
             <View style={styles.confirmationButtons}>
-              <TouchableOpacity activeOpacity={0.82} onPress={() => setRestartConfirmationVisible(false)} style={styles.confirmationCancel}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="تراجع" activeOpacity={0.82} onPress={() => setRestartConfirmationVisible(false)} style={styles.confirmationCancel}>
                 <Text style={styles.confirmationCancelText}>تراجع</Text>
               </TouchableOpacity>
-              <TouchableOpacity activeOpacity={0.82} onPress={restart} style={[styles.confirmationDestructive, styles.confirmationRestart]}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="تأكيد بدء مباراة جديدة" activeOpacity={0.82} onPress={restart} style={[styles.confirmationDestructive, styles.confirmationRestart]}>
                 <Text style={[styles.confirmationDestructiveText, styles.confirmationRestartText]}>مباراة جديدة</Text>
               </TouchableOpacity>
             </View>
@@ -1589,7 +1600,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
 
       <Modal transparent visible={exitConfirmationVisible} animationType="fade" onRequestClose={() => setExitConfirmationVisible(false)}>
         <View style={styles.gameMenuModal}>
-          <Pressable accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} />
+          <Pressable accessibilityRole="button" accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} />
           <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
             <View style={styles.gameMenuHandle} />
             <Text style={styles.gameMenuTitle}>إنهاء المباراة؟</Text>
@@ -1599,10 +1610,10 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                 : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}
             </Text>
             <View style={styles.confirmationButtons}>
-              <TouchableOpacity activeOpacity={0.82} onPress={() => setExitConfirmationVisible(false)} style={styles.confirmationCancel}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="تراجع" activeOpacity={0.82} onPress={() => setExitConfirmationVisible(false)} style={styles.confirmationCancel}>
                 <Text style={styles.confirmationCancelText}>تراجع</Text>
               </TouchableOpacity>
-              <TouchableOpacity activeOpacity={0.82} onPress={exit} style={styles.confirmationDestructive}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="تأكيد إنهاء المباراة" activeOpacity={0.82} onPress={exit} style={styles.confirmationDestructive}>
                 <Text style={styles.confirmationDestructiveText}>إنهاء المباراة</Text>
               </TouchableOpacity>
             </View>
@@ -1722,12 +1733,13 @@ function ScoreBlock({
 }
 
 function PrimaryButton({ label, onPress, large = false }: { label: string; onPress: () => void; large?: boolean }) {
-  return <TouchableOpacity activeOpacity={0.82} onPress={onPress} style={[styles.primaryButton, large && styles.primaryButtonLarge]}><Text style={styles.primaryButtonText}>{label}</Text></TouchableOpacity>;
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} activeOpacity={0.82} onPress={onPress} style={[styles.primaryButton, large && styles.primaryButtonLarge]}><Text style={styles.primaryButtonText}>{label}</Text></TouchableOpacity>;
 }
 
 function StrengthInfoButton() {
   const [visible, setVisible] = useState(false);
-  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="شرح احتساب قوة الأنواع" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={styles.infoButton}><Text style={styles.infoButtonText}>i</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}><View style={styles.infoModal}><Pressable accessibilityLabel="إغلاق الشرح" style={styles.infoBackdrop} onPress={() => setVisible(false)} /><View style={[WEB_MODAL_SHEET_FRAME, styles.infoSheet]}><View style={styles.infoSheetHeader}><View><Text style={styles.infoTitle}>كيف نحسب قوة النوع؟</Text><Text style={styles.infoIntro}>هذا مؤشر إرشادي يساعدك على مقارنة أنواع يدك قبل اختيار الطرنيب.</Text></View><TouchableOpacity accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.infoClose}><Text style={styles.infoCloseText}>×</Text></TouchableOpacity></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>أولًا: عدد الأوراق</Text><Text style={styles.infoBody}>كل ورقة من النوع تضيف نقطتين. ويُضاف +2 عند امتلاك 5 أو 6 أوراق، و+4 عند امتلاك 7 أوراق أو أكثر.</Text></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>ثانيًا: الأوراق العالية</Text><View style={styles.rankPoints}><Text style={styles.rankPoint}>A = 5</Text><Text style={styles.rankPoint}>K = 4</Text><Text style={styles.rankPoint}>Q = 3</Text><Text style={styles.rankPoint}>J = 2</Text><Text style={styles.rankPoint}>10 = 1</Text></View></View><View style={styles.infoLevels}><Text style={styles.infoLevelsTitle}>المستويات</Text><Text style={styles.infoLevel}>محدود: أقل من 10</Text><Text style={styles.infoLevel}>متوسط: من 10 إلى 17</Text><Text style={styles.infoLevel}>قوي: 18 فأكثر</Text></View><Text style={styles.infoFootnote}>الأشرطة الخمسة تلخص إجمالي القوة بصريًا؛ وهي ليست ضمانًا للفوز، بل أداة للمقارنة بين الأنواع.</Text><TouchableOpacity activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.infoDone}><Text style={styles.infoDoneText}>فهمت</Text></TouchableOpacity></View></View></Modal></>;
+  useWebModalEscape(visible, () => setVisible(false));
+  return <><TouchableOpacity accessibilityRole="button" accessibilityLabel="شرح احتساب قوة الأنواع" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(true)} style={styles.infoButton}><Text style={styles.infoButtonText}>i</Text></TouchableOpacity><Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}><View style={styles.infoModal}><Pressable accessibilityRole="button" accessibilityLabel="إغلاق الشرح" style={styles.infoBackdrop} onPress={() => setVisible(false)} /><View style={[WEB_MODAL_SHEET_FRAME, styles.infoSheet]}><View style={styles.infoSheetHeader}><View><Text style={styles.infoTitle}>كيف نحسب قوة النوع؟</Text><Text style={styles.infoIntro}>هذا مؤشر إرشادي يساعدك على مقارنة أنواع يدك قبل اختيار الطرنيب.</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق" activeOpacity={0.82} hitSlop={TOUCH_SLOP} onPress={() => setVisible(false)} style={styles.infoClose}><Text style={styles.infoCloseText}>×</Text></TouchableOpacity></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>أولًا: عدد الأوراق</Text><Text style={styles.infoBody}>كل ورقة من النوع تضيف نقطتين. ويُضاف +2 عند امتلاك 5 أو 6 أوراق، و+4 عند امتلاك 7 أوراق أو أكثر.</Text></View><View style={styles.infoSection}><Text style={styles.infoSectionTitle}>ثانيًا: الأوراق العالية</Text><View style={styles.rankPoints}><Text style={styles.rankPoint}>A = 5</Text><Text style={styles.rankPoint}>K = 4</Text><Text style={styles.rankPoint}>Q = 3</Text><Text style={styles.rankPoint}>J = 2</Text><Text style={styles.rankPoint}>10 = 1</Text></View></View><View style={styles.infoLevels}><Text style={styles.infoLevelsTitle}>المستويات</Text><Text style={styles.infoLevel}>محدود: أقل من 10</Text><Text style={styles.infoLevel}>متوسط: من 10 إلى 17</Text><Text style={styles.infoLevel}>قوي: 18 فأكثر</Text></View><Text style={styles.infoFootnote}>الأشرطة الخمسة تلخص إجمالي القوة بصريًا؛ وهي ليست ضمانًا للفوز، بل أداة للمقارنة بين الأنواع.</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="فهمت" activeOpacity={0.82} onPress={() => setVisible(false)} style={styles.infoDone}><Text style={styles.infoDoneText}>فهمت</Text></TouchableOpacity></View></View></Modal></>;
 }
 
 const styles = StyleSheet.create({
@@ -1765,7 +1777,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
   },
   formScroll: { flex: 1 },
-  infoButton: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: "#8DDBFF", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(56,189,248,0.13)" },
+  infoButton: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: "#8DDBFF", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(56,189,248,0.13)" },
   infoButtonPressed: { opacity: 0.72, transform: [{ scale: 0.94 }] },
   infoButtonText: { color: "#8DDBFF", fontSize: 14, fontWeight: "900", lineHeight: 17 },
   infoModal: { flex: 1, justifyContent: "center", padding: 20 },
@@ -1774,7 +1786,7 @@ const styles = StyleSheet.create({
   infoSheetHeader: { flexDirection: arabicRow(), gap: 14, justifyContent: "space-between", alignItems: "flex-start" },
   infoTitle: { color: APP_COLORS.ink, fontSize: 20, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   infoIntro: { color: APP_COLORS.slate, fontSize: 12, lineHeight: 18, marginTop: 4, textAlign: "right", writingDirection: "rtl", maxWidth: 285 },
-  infoClose: { width: 30, height: 30, borderRadius: 15, backgroundColor: "#E5E7EB", alignItems: "center", justifyContent: "center" },
+  infoClose: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#E5E7EB", alignItems: "center", justifyContent: "center" },
   infoCloseText: { color: APP_COLORS.slate, fontSize: 24, lineHeight: 26 },
   infoSection: { borderTopWidth: 1, borderTopColor: "#E7E0CE", paddingTop: 12, marginTop: 12 },
   infoSectionTitle: { color: APP_COLORS.ink, fontSize: 14, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },

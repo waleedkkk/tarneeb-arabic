@@ -26,6 +26,7 @@ import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { getBidGridLayout, getStrengthColumns } from "@/lib/tarneeb/responsive-layout";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { useReduceMotion } from "@/components/ui/section-card";
 import {
   effectiveCardBack,
   getThemePack,
@@ -142,6 +143,7 @@ export function BiddingTableStage({
   bidKickerStyle,
 }: BiddingTableStageProps) {
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
   const { width } = useEffectiveViewportWidth();
   const remoteConfig = useRemoteGameConfig();
   const [strengthOpen, setStrengthOpen] = useState(false);
@@ -268,6 +270,7 @@ export function BiddingTableStage({
                   </Text>
                   <View style={[styles.medallionTurnPill, isHumanTurn && styles.medallionTurnPillHuman]}>
                     <Text
+                      accessibilityLiveRegion="polite"
                       style={[styles.medallionTurnText, isHumanTurn && styles.medallionTurnTextHuman]}
                       numberOfLines={1}
                     >
@@ -304,8 +307,8 @@ export function BiddingTableStage({
       <View style={styles.controlDock} collapsable={false}>
         {strengthOpen && canShowStrength && (
           <Animated.View
-            entering={FadeIn.duration(Math.round(140 * motion))}
-            exiting={FadeOut.duration(Math.round(110 * motion))}
+            entering={reduceMotion ? undefined : FadeIn.duration(Math.round(140 * motion))}
+            exiting={reduceMotion ? undefined : FadeOut.duration(Math.round(110 * motion))}
             style={styles.strengthPopover}
             accessibilityLabel="مؤشر قوة أنواع أوراقك"
           >
@@ -344,7 +347,7 @@ export function BiddingTableStage({
         {phase === "bidding" ? (
           <View style={styles.dockPanel}>
             <View style={styles.dockHeaderRow}>
-              <Text style={styles.dockPrompt} numberOfLines={1}>
+              <Text accessibilityLiveRegion="polite" style={styles.dockPrompt} numberOfLines={1}>
                 {isHumanTurn
                   ? minBid <= 13
                     ? `اختر طلبك (من ${minBid} إلى 13)`
