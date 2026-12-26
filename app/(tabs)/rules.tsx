@@ -1,6 +1,7 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { useRouter } from "expo-router";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { SectionCard } from "@/components/ui/section-card";
@@ -172,11 +173,31 @@ function RuleDiagram({ kind }: { kind?: DiagramKind }) {
 
 export default function RulesScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { config } = useRemoteGameConfig();
   const extraCards = config.ui.rules.extraCards;
+  const showBackButton = !config.ui.tabs.showRulesTab;
+  const handleBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  };
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
+        {showBackButton ? (
+          <View style={styles.backRow}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="العودة"
+              activeOpacity={0.8}
+              hitSlop={TOUCH_SLOP}
+              onPress={handleBack}
+              style={styles.backButton}
+            >
+              <Text style={styles.backButtonText}>رجوع ›</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         <Text style={styles.title}>قواعد لعبة الطرنيب</Text>
         <Text style={styles.intro}>دليل سريع ومصوّر لقواعد اللعب وحساب النقاط داخل المجلس.</Text>
         {RULES.map((rule, index) => (
@@ -335,5 +356,8 @@ const styles = StyleSheet.create({
   tip: { backgroundColor: APP_COLORS.cream, borderRadius: 18, padding: 16, marginTop: 10 },
   tipTitle: { color: APP_COLORS.ink, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
   tipText: { color: APP_COLORS.slate, fontSize: 13, lineHeight: 20, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
+  backRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "flex-start", marginBottom: 12 },
+  backButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(227,179,65,0.42)" },
+  backButtonText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
 });
 

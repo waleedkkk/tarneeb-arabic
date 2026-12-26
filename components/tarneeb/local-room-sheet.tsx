@@ -323,7 +323,7 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
       <View style={styles.modalBackdrop}>
       <SafeAreaView style={[styles.page, WEB_MODAL_SHEET_FRAME]} edges={["top", "left", "right", "bottom"]}>
         <View style={styles.header}>
-          <View><Text style={styles.title}>لعب محلي عبر الشبكة</Text><Text style={styles.subtitle}>من لاعبين إلى أربعة على Wi‑Fi أو نقطة الاتصال نفسها</Text></View>
+          <View><Text style={styles.title}>العب مع أصدقائك</Text><Text style={styles.subtitle}>غرفة خاصة أونلاين برمز قصير أو على شبكة Wi‑Fi</Text></View>
           <TouchableOpacity activeOpacity={0.82} accessibilityLabel="إغلاق الغرفة المحلية" style={styles.close} onPress={() => void closeOrLeave()}><Text style={styles.closeText}>×</Text></TouchableOpacity>
         </View>
 

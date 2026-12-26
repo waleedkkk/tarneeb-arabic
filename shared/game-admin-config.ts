@@ -983,7 +983,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     },
     tabs: {
       showStatsTab: true,
-      showRulesTab: true,
+      showRulesTab: false,
     },
   },
   appVersion: {

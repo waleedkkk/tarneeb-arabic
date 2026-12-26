@@ -27,6 +27,8 @@ import { MembershipAuthSheet, type MembershipAuthMode } from "@/components/accou
 import { WelcomeAuthGate } from "@/components/account/welcome-auth-gate";
 import { TabIcon } from "@/components/ui/tab-icons";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
+import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
+import { resolvePrimaryHomeBanner } from "@/lib/tarneeb/home-banner-priority";
 import * as Clipboard from "expo-clipboard";
 import { exportTranscript, isTranscriptEnabled, recordTranscriptBubble, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
 import { emitRoundMomentBubble } from "@/lib/tarneeb/chat";
@@ -49,7 +51,7 @@ import { getHubIconAsset, getRoundOutcomeArtAsset, resolveRoundOutcomeArtKey } f
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
-import { AnnouncementBanner } from "@/components/tarneeb/announcement-banner";
+import { AnnouncementBanner, useAnnouncementBannerState } from "@/components/tarneeb/announcement-banner";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -259,6 +261,7 @@ export default function GameScreen() {
           isGuest={!hasSignedInUser}
           onOpenAuth={(mode) => setAuthSheetMode(mode)}
           onOpenAccount={() => router.push("/(tabs)/account")}
+          onOpenRules={() => router.push("/rules")}
         />
         <LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} />
         <CampaignSheet
@@ -378,6 +381,7 @@ function Home({
   isGuest = false,
   onOpenAuth,
   onOpenAccount,
+  onOpenRules,
 }: {
   onStart: () => void;
   onLocal: () => void;
@@ -385,6 +389,7 @@ function Home({
   isGuest?: boolean;
   onOpenAuth?: (mode: "login" | "register") => void;
   onOpenAccount?: () => void;
+  onOpenRules?: () => void;
 }) {
   const { settings } = useGame();
   const remoteConfig = useRemoteGameConfig();
@@ -416,6 +421,8 @@ function Home({
   const { dailyPuzzle, summary: puzzleSummary } = usePuzzles();
   const { state: progressionState } = useProgression();
   const { height } = useEffectiveViewportWidth();
+  const announcementBanner = useAnnouncementBannerState();
+  const pwaInstall = usePwaInstall();
   const [challengesVisible, setChallengesVisible] = useState(false);
   const [puzzleVisible, setPuzzleVisible] = useState(false);
   const [leaderboardVisible, setLeaderboardVisible] = useState(false);
@@ -432,6 +439,11 @@ function Home({
   );
   const logoSize = Math.min(188, Math.max(136, Math.round(height * 0.22)));
   const showPromo = promo.enabled && (promo.title.trim().length > 0 || promo.body.trim().length > 0);
+  const activeBanner = resolvePrimaryHomeBanner({
+    hasAnnouncement: announcementBanner.visible,
+    hasPromo: showPromo,
+    hasPwaInstall: homeUi.showPwaInstallBanner && pwaInstall.visible,
+  });
   const handlePromoPress = () => {
     if (promo.actionType === "url" && promo.actionUrl.startsWith("https://")) {
       void Linking.openURL(promo.actionUrl).catch(() => undefined);
@@ -474,6 +486,18 @@ function Home({
                   <Text style={styles.homeUtilityText}>تسجيل / دخول</Text>
                 </TouchableOpacity>
               )}
+              {onOpenRules && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="قواعد اللعبة"
+                  activeOpacity={0.82}
+                  hitSlop={TOUCH_SLOP}
+                  onPress={onOpenRules}
+                  style={[styles.homeUtilityButton, styles.homeRankButton]}
+                >
+                  <RoyalSvgIcon name="help" size={16} color={APP_COLORS.goldPale} />
+                </TouchableOpacity>
+              )}
               {homeUi.showRankBadge && (
                 <TouchableOpacity
                   accessibilityRole="button"
@@ -513,9 +537,9 @@ function Home({
           </Animated.View>
         </View>
 
-        <AnnouncementBanner />
+        {activeBanner === "announcement" ? <AnnouncementBanner /> : null}
 
-        {showPromo ? (
+        {activeBanner === "promo" ? (
           <View
             style={[
               styles.promoCard,
@@ -549,7 +573,7 @@ function Home({
 
         {/* القسم الأوسط: التقدّم ولغز اليوم */}
         <View style={styles.homeMiddle}>
-          {homeUi.showPwaInstallBanner ? <PwaInstallBanner /> : null}
+          {activeBanner === "pwa" && homeUi.showPwaInstallBanner ? <PwaInstallBanner /> : null}
           {homeUi.showProgressionCard ? (
             <Animated.View style={[styles.homeCardReveal, progressionStyle]}>
               <ProgressionCard
@@ -626,7 +650,7 @@ function Home({
               {homeUi.showLocalRoomButton ? (
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel="لعب محلي عبر الشبكة"
+                  accessibilityLabel="العب مع أصدقائك في غرفة خاصة"
                   activeOpacity={0.82}
                   disabled={!features.networkRoomsEnabled}
                   onPress={onLocal}
@@ -635,9 +659,9 @@ function Home({
                   <View pointerEvents="none" style={styles.glassCardInnerRim} />
                   <View style={styles.campaignButtonTitleRow}>
                     <RoyalSvgIcon name="devices" size={19} color={APP_COLORS.goldPale} />
-                    <Text style={styles.localMatchButtonText}>لعب محلي</Text>
+                    <Text style={styles.localMatchButtonText}>العب مع أصدقائك</Text>
                   </View>
-                  <Text style={styles.localMatchButtonHint}>{!features.networkRoomsEnabled ? "موقوف مؤقتًا من الإدارة" : "4 أجهزة · دون إنترنت"}</Text>
+                  <Text style={styles.localMatchButtonHint}>{!features.networkRoomsEnabled ? "موقوف مؤقتًا من الإدارة" : "غرفة خاصة · أونلاين أو محلي"}</Text>
                 </TouchableOpacity>
               ) : null}
             </Animated.View>
@@ -837,6 +861,26 @@ function MatchActions() {
                 <View style={styles.matchActionContent}>
                   <Text style={styles.matchActionTitle}>الإعدادات</Text>
                   <Text style={styles.matchActionSubtitle}>أحجام الرموز والمظهر والطاولة</Text>
+                </View>
+                <Text style={styles.matchActionChevron}>‹</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="قواعد اللعبة"
+                activeOpacity={0.82}
+                onPress={() => {
+                  close();
+                  router.push("/rules");
+                }}
+                style={[styles.matchAction, styles.matchActionDefault]}
+              >
+                <View style={[styles.matchActionIcon, styles.matchActionIconGold]}>
+                  <RoyalSvgIcon name="scroll" size={18} color={APP_COLORS.goldPale} />
+                </View>
+                <View style={styles.matchActionContent}>
+                  <Text style={styles.matchActionTitle}>قواعد اللعبة</Text>
+                  <Text style={styles.matchActionSubtitle}>دليل سريع لقوة الأوراق والطرنيب والنقاط</Text>
                 </View>
                 <Text style={styles.matchActionChevron}>‹</Text>
               </TouchableOpacity>

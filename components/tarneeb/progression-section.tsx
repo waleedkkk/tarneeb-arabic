@@ -7,13 +7,15 @@ import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
-import { StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
 export function ProgressionSection() {
   const { state, daily, weekly } = useProgression();
   const remoteConfig = useRemoteGameConfig();
   const { grantedRewardIds } = usePlayerAccountLive();
+  const [rewardsExpanded, setRewardsExpanded] = useState(false);
   const rewardOverrides = remoteConfig.config.progression.unlockMatrix.rewardOverrides;
   const xpEconomy = remoteConfig.config.progression.xpEconomy;
   const level = levelFromXp(state.totalXp, xpEconomy);
@@ -21,6 +23,18 @@ export function ProgressionSection() {
   const visibleRewards = getEffectiveRewards(rewardOverrides).filter(
     (reward) => !reward.disabled || isRewardGranted(reward.id, grantedRewardIds),
   );
+  const unlockedRewards = visibleRewards.filter((reward) =>
+    isRewardUnlocked(reward.id, level.level, rewardOverrides, grantedRewardIds),
+  );
+  const lockedRewards = visibleRewards.filter(
+    (reward) => !isRewardUnlocked(reward.id, level.level, rewardOverrides, grantedRewardIds),
+  );
+  const previewRewards = [
+    ...unlockedRewards.slice(-2),
+    ...lockedRewards.slice(0, 2),
+  ];
+  const shownRewards = rewardsExpanded ? visibleRewards : previewRewards;
+  const canToggleRewards = visibleRewards.length > previewRewards.length;
 
   return (
     <View style={styles.container}>
@@ -77,9 +91,24 @@ export function ProgressionSection() {
         <BestMetric label="أكثر XP بيوم" value={`${state.bests.mostXpInDay}`} />
       </View>
 
-      <Text style={styles.sectionTitle}>المكافآت</Text>
+      <View style={styles.rewardsHeader}>
+        <Text style={styles.rewardsTitle}>المكافآت</Text>
+        {canToggleRewards ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={rewardsExpanded ? "طي قائمة المكافآت" : "عرض جميع المكافآت"}
+            activeOpacity={0.8}
+            onPress={() => setRewardsExpanded((prev) => !prev)}
+            style={styles.rewardsToggle}
+          >
+            <Text style={styles.rewardsToggleText}>
+              {rewardsExpanded ? "طي" : `عرض الكل (${visibleRewards.length})`}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
       <View style={styles.rewardsList}>
-        {visibleRewards.map((reward) => {
+        {shownRewards.map((reward) => {
           const granted = isRewardGranted(reward.id, grantedRewardIds);
           const unlocked = isRewardUnlocked(reward.id, level.level, rewardOverrides, grantedRewardIds);
           return (
@@ -333,6 +362,39 @@ const styles = StyleSheet.create({
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
     marginTop: 2,
+  },
+  rewardsHeader: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 18,
+    marginBottom: 8,
+  },
+  rewardsTitle: {
+    color: APP_COLORS.cream,
+    fontSize: 17,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  rewardsToggle: {
+    minHeight: 32,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,248,231,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.34)",
+  },
+  rewardsToggleText: {
+    color: APP_COLORS.goldPale,
+    fontSize: 11.5,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    writingDirection: "rtl",
   },
   rewardsList: {
     gap: 6,
