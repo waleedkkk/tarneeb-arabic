@@ -90,6 +90,10 @@ export interface DirectorResult extends ChatDecision {
 interface DirectorMemory {
   clock: number;
   lastGlobalBubble: number;
+  /** آخر فقاعة كبرى (نهاية جولة/مباراة أو ملحمية) — وحدها تُلغي رد الإيموجي المجدول. */
+  lastMajorBubbleClock: number;
+  /** آخر رد اجتماعي (إيموجي/رسالة لاعب) — للحفاظ على تبريد الردود الاجتماعية المتتالية. */
+  lastSocialReplyClock: number;
   lastSpeakerEvent: Record<number, number>;
   lastCategoryEvent: Record<string, number>;
   recentTexts: string[];
@@ -132,6 +136,8 @@ function freshMemory(): DirectorMemory {
   return {
     clock: 0,
     lastGlobalBubble: -1000,
+    lastMajorBubbleClock: -1000,
+    lastSocialReplyClock: -1000,
     lastSpeakerEvent: {},
     lastCategoryEvent: {},
     recentTexts: [],

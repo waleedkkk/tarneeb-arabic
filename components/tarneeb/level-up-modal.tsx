@@ -9,17 +9,42 @@ import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useEffect, useRef } from "react";
 import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
-import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+export const CELEBRATION_TOAST_AUTO_DISMISS_MS = 4200;
+export const LEVEL_UP_TOAST_AUTO_DISMISS_MS = 5200;
+
+export function getCelebrationAutoDismissMs(celebration: {
+  leveledUpTo: number | null;
+  unlockedRewards: readonly unknown[];
+}): number {
+  return celebration.leveledUpTo !== null || celebration.unlockedRewards.length > 0
+    ? LEVEL_UP_TOAST_AUTO_DISMISS_MS
+    : CELEBRATION_TOAST_AUTO_DISMISS_MS;
+}
+
+/**
+ * إشعار احتفال عائم غير حاجب (أعلى الشاشة): لا يقطع المزايدة ولا يغطي
+ * الأزرار بخلفية معتمة؛ يختفي تلقائيًا بعد 4.2–5.2 ثوانٍ أو بالنقر.
+ */
 export function LevelUpModal() {
   const { celebration, dismissCelebration } = useProgression();
   const { settings, state, playLevelUp } = useGame();
+  const insets = useSafeAreaInsets();
   const hapticKeyRef = useRef<string | null>(null);
   const soundKeyRef = useRef<string | null>(null);
+  const celebrationKeyRef = useRef<string | null>(null);
+  const shownAtRef = useRef(0);
+  const dismissCelebrationRef = useRef(dismissCelebration);
+  dismissCelebrationRef.current = dismissCelebration;
 
   const celebrationKey = celebration
     ? `${celebration.leveledUpTo ?? "none"}:${celebration.completedChallengeIds.join(",")}`
     : null;
+  celebrationKeyRef.current = celebrationKey;
+
+  const autoDismissMs = celebration ? getCelebrationAutoDismissMs(celebration) : CELEBRATION_TOAST_AUTO_DISMISS_MS;
 
   useEffect(() => {
     if (!celebration || !celebrationKey) {
@@ -48,28 +73,53 @@ export function LevelUpModal() {
     playLevelUp();
   }, [celebration, celebrationKey, playLevelUp, settings.hapticsEnabled, state.phase, state.scores, state.targetScore]);
 
+  useEffect(() => {
+    if (!celebrationKey) {
+      shownAtRef.current = 0;
+      return;
+    }
+    shownAtRef.current = Date.now();
+    const autoDismissTimer = setTimeout(() => {
+      dismissCelebration();
+    }, autoDismissMs);
+    return () => {
+      clearTimeout(autoDismissTimer);
+    };
+  }, [autoDismissMs, celebrationKey, dismissCelebration]);
+
+  useEffect(() => {
+    return () => {
+      // إذا أنهى اللاعب المزايدة خلال أقل من مدة الإغلاق التلقائي بعد رؤية
+      // الإشعار، يُطوى عند الفكّ فلا يعاد عرضه في الجولة التالية.
+      // حد 400ms يتجنب الإغلاق أثناء إعادة تركيب React StrictMode السريعة.
+      if (celebrationKeyRef.current !== null && shownAtRef.current > 0 && Date.now() - shownAtRef.current >= 400) {
+        dismissCelebrationRef.current();
+      }
+    };
+  }, []);
+
   if (!celebration) return null;
 
   const heading = celebration.leveledUpTo
     ? `ارتقيت إلى المستوى ${celebration.leveledUpTo}!`
     : "أنجزت تحدياً جديداً!";
+  const hasDetails = celebration.unlockedRewards.length > 0 || celebration.completedChallengeIds.length > 0;
 
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={dismissCelebration}>
-      <View style={styles.overlay}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="إغلاق إشعار التقدّم"
-          style={styles.backdrop}
-          onPress={dismissCelebration}
-        />
-        <CelebrationParticles
-          active={Boolean(celebration)}
-          variant="levelUp"
-          animationSpeed={settings.animationSpeed}
-          triggerKey={celebrationKey ?? undefined}
-        />
-        <View style={[WEB_MODAL_SHEET_FRAME, styles.card]}>
+    <View pointerEvents="box-none" style={[styles.overlay, { paddingTop: Math.max(insets.top + 8, 16) }]}>
+      <CelebrationParticles
+        active={Boolean(celebration)}
+        variant="levelUp"
+        animationSpeed={settings.animationSpeed}
+        triggerKey={celebrationKey ?? undefined}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="إغلاق إشعار التقدّم"
+        onPress={dismissCelebration}
+        style={({ pressed }) => [WEB_MODAL_SHEET_FRAME, styles.card, pressed && styles.pressed]}
+      >
+        <View style={styles.headerRow}>
           {VICTORY_CREST_ASSET ? (
             <Image
               source={VICTORY_CREST_ASSET}
@@ -80,8 +130,16 @@ export function LevelUpModal() {
               accessibilityElementsHidden
             />
           ) : null}
-          <Text style={styles.title}>{heading}</Text>
+          <View style={styles.headerTextCol}>
+            <Text style={styles.title}>{heading}</Text>
+            <Text style={styles.dismissHint}>اضغط للإغلاق • يختفي تلقائياً</Text>
+          </View>
+          <View style={styles.closePill} accessible={false} importantForAccessibility="no">
+            <Text style={styles.closeText}>✕</Text>
+          </View>
+        </View>
 
+        {hasDetails ? (
           <View style={styles.list}>
             {celebration.unlockedRewards.map((reward) => (
               <View key={reward.id} style={styles.itemRow}>
@@ -100,104 +158,114 @@ export function LevelUpModal() {
               );
             })}
           </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="متابعة وإغلاق إشعار التقدّم"
-            onPress={dismissCelebration}
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-          >
-            <Text style={styles.buttonText}>متابعة</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+        ) : null}
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-    direction: "ltr",
-  },
-  backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(9,34,27,0.8)",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    paddingHorizontal: 14,
+    zIndex: 900,
+    elevation: 24,
+    direction: "ltr",
   },
   card: {
     width: "100%",
-    maxWidth: 360,
-    borderRadius: 24,
-    padding: 22,
-    backgroundColor: APP_COLORS.ink,
+    maxWidth: 380,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: "rgba(9,34,27,0.96)",
     borderWidth: 1.5,
     borderColor: APP_COLORS.gold,
-    alignItems: "center",
+    shadowColor: APP_COLORS.night,
+    shadowOpacity: 0.42,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 18,
     direction: "ltr",
   },
+  headerRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 10,
+  },
   crestIcon: {
-    width: 78,
-    height: 78,
-    marginBottom: 8,
+    width: 44,
+    height: 44,
+  },
+  headerTextCol: {
+    flex: 1,
+    gap: 2,
   },
   title: {
     color: APP_COLORS.goldPale,
-    fontSize: 22,
+    fontSize: 16,
     fontWeight: "900",
     fontFamily: APP_FONTS.extraBold,
-    textAlign: "center",
+    textAlign: rtlTextAlign(),
     writingDirection: "rtl",
-    marginBottom: 14,
+  },
+  dismissHint: {
+    color: APP_COLORS.mintPale,
+    fontSize: 11,
+    fontWeight: "700",
+    fontFamily: APP_FONTS.bold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+    opacity: 0.85,
+  },
+  closePill: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,248,231,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(227,179,65,0.35)",
+  },
+  closeText: {
+    color: APP_COLORS.cream,
+    fontSize: 13,
+    fontWeight: "900",
   },
   list: {
     width: "100%",
-    gap: 8,
-    marginBottom: 18,
+    gap: 6,
+    marginTop: 10,
   },
   itemRow: {
     flexDirection: arabicRow(),
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
     backgroundColor: "rgba(255,248,231,0.08)",
     borderWidth: 1,
     borderColor: "rgba(227,179,65,0.28)",
   },
   itemDot: {
     color: APP_COLORS.gold,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "900",
   },
   itemText: {
     flex: 1,
     color: APP_COLORS.cream,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "800",
     fontFamily: APP_FONTS.bold,
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
   },
-  button: {
-    alignSelf: "stretch",
-    minHeight: 48,
-    borderRadius: 14,
-    backgroundColor: APP_COLORS.gold,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    color: APP_COLORS.night,
-    fontSize: 15,
-    fontWeight: "900",
-    fontFamily: APP_FONTS.extraBold,
-    writingDirection: "rtl",
-  },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.88,
   },
 });

@@ -64,7 +64,9 @@ export {
   evaluateRoundMoment,
   evaluateTrickMoment,
   isCallbackActive,
+  isMajorBubble,
   type BidMomentInput,
+  type CommitSpokenLineOptions,
   type RoundMomentInput,
   type TrickMomentInput,
 } from "./moments";

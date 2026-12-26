@@ -459,6 +459,19 @@ export function evaluateRoundMoment(
   return silent(importance, level);
 }
 
+export interface CommitSpokenLineOptions {
+  importance?: number;
+  isSocialReply?: boolean;
+}
+
+export function isMajorBubble(category: string, importance?: number): boolean {
+  return (
+    category === "round" ||
+    category === "match" ||
+    (typeof importance === "number" && importance >= CHAT_TUNING.epicImportance)
+  );
+}
+
 /**
  * توثيق فقاعة صادرة: تبريد عام/متكلم/فئة + سجل النصوص + ذاكرة الموضوع.
  * تذاكر الإيموجي توثّق لحظة الإظهار (لا لحظة القرار) حتى لا تكبح أحداث اللعب.
@@ -468,8 +481,15 @@ export function commitSpokenLine(
   category: string,
   text: string,
   round?: number | null,
+  options?: CommitSpokenLineOptions,
 ): void {
   memory.lastGlobalBubble = memory.clock;
+  if (isMajorBubble(category, options?.importance)) {
+    memory.lastMajorBubbleClock = memory.clock;
+  }
+  if (options?.isSocialReply || category === "social") {
+    memory.lastSocialReplyClock = memory.clock;
+  }
   memory.lastSpeakerEvent[speaker] = memory.clock;
   memory.lastCategoryEvent[category] = memory.clock;
   memory.recentTexts.push(text);

@@ -82,17 +82,17 @@ export function scheduleEmojiReaction(
 }
 
 /**
- * إعادة التحقق قبل الإظهار: إيموجي أحدث أو فقاعة لعبة تدخلت أثناء
- * الانتظار أو جولة جديدة أو خروج من طور اللعب = إلغاء صامت.
- * الرد اجتماعي (على رسالة اللاعب لا على لمّة بعينها) فتقدّم لمّة
- * أثناء الانتظار لا يُبطله: التقدّم التلقائي 1250ms كان أقصر من مهلة
- * الرد فألغى الردود كلها تقريباً في اللعب الحي (مباراة التحقق الثانية:
- * رسالة «كفو والله!» بلا أي رد). تذاكر المزاح تبقى صارمة (انظر
- * revalidateBanterTicket) لأن ردودها مرتبطة بسياق لمّة محددة.
+ * إعادة التحقق قبل الإظهار: إيموجي أحدث أو فقاعة كبرى (نهاية جولة/مباراة
+ * أو ملحمية بأهمية >= 90) تدخلت أثناء الانتظار أو جولة جديدة أو خروج من
+ * طور اللعب = إلغاء صامت.
+ * فقاعات اللعب العادية (trick/trump/humor/teasing) وتقدّم لمّة أثناء
+ * مهلة الرد (~1200ms) لا تُلغي الرد الاجتماعي — اللاعب خاطب الطاولة
+ * ويستحق الرد. تذاكر المزاح تبقى صارمة (انظر revalidateBanterTicket)
+ * لأن ردودها مرتبطة بسياق لمّة محددة.
  */
 export function revalidateEmojiTicket(ticket: EmojiTicket, state: MatchState): boolean {
   if (ticket.id !== memory.latestEmojiTicketId) return false;
-  if (memory.lastGlobalBubble >= ticket.clock) return false;
+  if (memory.lastMajorBubbleClock >= ticket.clock) return false;
   if (state.round !== ticket.round) return false;
   if (state.phase !== "playing" && state.phase !== "trickResult") return false;
   return true;
