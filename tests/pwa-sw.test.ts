@@ -293,4 +293,99 @@ describe("PWA service worker policy", () => {
     expect(source).toContain("PRECACHE_ASSETS");
     expect(source).toContain("backgroundPrecache");
   });
+
+  it("atomically precaches critical boot bundles and shell assets during install without heavy assets", async () => {
+    const manifestAssets = [
+      "/_expo/.routes.json",
+      "/_expo/static/css/web-12345678.css",
+      "/_expo/static/js/web/entry-12345678.js",
+      "/icons/icon-192.png",
+      "/manifest.webmanifest",
+      "/icons/icon-512.png",
+      "/assets/assets/sounds/card-place.12345678.mp3",
+      "/assets/assets/fonts/IBMPlexSansArabic_400Regular.12345678.ttf",
+    ];
+    const requestedPaths: string[] = [];
+    const fetchImplementation = vi.fn(async (req: Request) => {
+      const path = new URL(req.url).pathname;
+      requestedPaths.push(path);
+      if (path === "/precache-manifest.json") {
+        return new Response(JSON.stringify({ version: "__TAR_NEEB_CACHE_VERSION__", assets: manifestAssets }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (path === "/index.html") {
+        return new Response(
+          '<html><head><link rel="stylesheet" href="/_expo/static/css/web-12345678.css"></head><body><script src="/_expo/static/js/web/entry-12345678.js" defer></script></body></html>',
+          { status: 200, headers: { "Content-Type": "text/html" } },
+        );
+      }
+      return new Response(`body:${path}`, { status: 200 });
+    });
+    const worker = createWorker({}, fetchImplementation as never);
+    await dispatchInstall(worker);
+
+    const cachedKeys = [...(worker.stores.get("tarneeb-cache-v1")?.keys() ?? [])].map((href) => new URL(href).pathname);
+    for (const critical of [
+      "/index.html",
+      "/_expo/.routes.json",
+      "/_expo/static/css/web-12345678.css",
+      "/_expo/static/js/web/entry-12345678.js",
+      "/icons/icon-192.png",
+      "/manifest.webmanifest",
+    ]) {
+      expect(cachedKeys).toContain(critical);
+    }
+    expect(requestedPaths).not.toContain("/icons/icon-512.png");
+    expect(requestedPaths).not.toContain("/assets/assets/sounds/card-place.12345678.mp3");
+    expect(requestedPaths).not.toContain("/assets/assets/fonts/IBMPlexSansArabic_400Regular.12345678.ttf");
+  });
+
+  it("rejects install when a critical /_expo/static bundle fails so the previous cache stays intact", async () => {
+    const fetchImplementation = vi.fn(async (req: Request) => {
+      const path = new URL(req.url).pathname;
+      if (path === "/precache-manifest.json") {
+        return new Response(
+          JSON.stringify({ version: "__TAR_NEEB_CACHE_VERSION__", assets: ["/_expo/static/js/web/entry-99999999.js"] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (path === "/index.html") {
+        return new Response(
+          '<html><body><script src="/_expo/static/js/web/entry-99999999.js" defer></script></body></html>',
+          { status: 200, headers: { "Content-Type": "text/html" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+    const worker = createWorker({}, fetchImplementation as never);
+    await expect(dispatchInstall(worker)).rejects.toThrow("Unable to precache critical bundle");
+  });
+
+  it("serves non-hashed icons, manifest, routes, and core JS offline after a cold worker wake", async () => {
+    const icon = new Response("icon-bytes", { status: 200 });
+    const manifest = new Response('{"name":"طرنيب"}', { status: 200 });
+    const routes = new Response('{"routes":[]}', { status: 200 });
+    const entry = new Response("console.log('entry');", { status: 200 });
+    const worker = createWorker({
+      "/icons/icon-192.png": icon,
+      "/manifest.webmanifest": manifest,
+      "/_expo/.routes.json": routes,
+      "/_expo/static/js/web/entry-12345678.js": entry,
+    });
+
+    expect(await dispatchFetch(worker, { url: `${origin}/icons/icon-192.png` })).toBe(icon);
+    expect(await dispatchFetch(worker, { url: `${origin}/manifest.webmanifest` })).toBe(manifest);
+    expect(await dispatchFetch(worker, { url: `${origin}/_expo/.routes.json` })).toBe(routes);
+    expect(await dispatchFetch(worker, { url: `${origin}/_expo/static/js/web/entry-12345678.js` })).toBe(entry);
+    expect(worker.fetchImplementation).not.toHaveBeenCalled();
+  });
+
+  it("bypasses /sw.js and /precache-manifest.json so updates always check the network", () => {
+    const worker = createWorker();
+    expect(dispatchFetch(worker, { url: `${origin}/sw.js` })).toBeUndefined();
+    expect(dispatchFetch(worker, { url: `${origin}/precache-manifest.json` })).toBeUndefined();
+    expect(worker.fetchImplementation).not.toHaveBeenCalled();
+  });
 });
