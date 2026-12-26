@@ -87,3 +87,17 @@ export function getPlayableCardIds(state: Pick<MatchState, "phase" | "trick" | "
   if (!isHumanTurn(state)) return [];
   return legalCards(state.players[0].hand, state.trick).map((card) => card.id);
 }
+
+/**
+ * معامل شفافية سحب اللمّة عند الحسم — مرآة نقية للصيغة المضمّنة في
+ * `TrickCard` (الـ worklet لا يستطيع استيراد دالة JS عادية).
+ *
+ * السياق: الصيغة القديمة `(1 - sweep)` خطية — الأوراق الأربع تتلاشى
+ * تدريجياً طوال السحب 280ms نحو الفائز فتبدو شبحية شبه شفافة في لقطة
+ * ثابتة أثناء الحسم. هنا تبقى الورقة معتمة تماماً أثناء ثلثي السحب
+ * الأولين، وتتلاشى فقط في الثلث الأخير وهي «تُجمع» — فيبقى السحب
+ * مرئياً كحركة، بلا طور شبحي طويل.
+ */
+export function collectSweepOpacity(sweep: number): number {
+  return 1 - Math.max(0, (sweep - 0.65) / 0.35);
+}

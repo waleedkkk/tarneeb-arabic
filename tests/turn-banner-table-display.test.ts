@@ -3,6 +3,7 @@ import { join } from "path";
 import { describe, expect, it } from "vitest";
 import { advanceTrick, createDeck, createHomeState, createRound, legalCards, playCard } from "../lib/tarneeb/engine";
 import {
+  collectSweepOpacity,
   getCurrentTrickNumber,
   getHumanTurnHint,
   getIllegalCardReason,
@@ -225,5 +226,38 @@ describe("انحدار عرض لافتة الدور في table.tsx", () => {
     const fanSource = readFileSync(join(process.cwd(), "components/tarneeb/card-fan.tsx"), "utf8");
     expect(fanSource).toContain("onIllegalCardPress");
     expect(fanSource).toContain("onDisabledTap");
+  });
+});
+
+describe("تلاشي سحب اللمّة عند الحسم (collectSweepOpacity)", () => {
+  it("معتمة تماماً أثناء ثلثي السحب الأولين، وتتلاشى في الثلث الأخير فقط", () => {
+    expect(collectSweepOpacity(0)).toBe(1);
+    expect(collectSweepOpacity(0.5)).toBe(1);
+    expect(collectSweepOpacity(0.65)).toBe(1);
+    expect(collectSweepOpacity(0.8)).toBeCloseTo(1 - 0.15 / 0.35, 5);
+    expect(collectSweepOpacity(1)).toBe(0);
+  });
+
+  it("مضمّنة في TrickCard كما هي في الدالة النقية (الـ worklet لا يستوردها)", () => {
+    const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(source).toContain("(1 - Math.max(0, (sweep.value - 0.65) / 0.35))");
+    expect(source).not.toContain("(1 - sweep.value)");
+  });
+
+  it("تقليل الحركة يلغي سحب الحسم وتلاشيه في TrickCard", () => {
+    const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(source).toContain("reduceMotion = false");
+    expect(source).toContain("if (reduceMotion) return;");
+    expect(source).toContain("reduceMotion={reduceMotion}");
+    expect(source).toContain("useOptionalGame()?.settings.reduceMotion");
+  });
+});
+
+describe("وضوح رزمة أوراق الخصم (حرف «ط»)", () => {
+  it("الرزمتان تحتفظان بتسمية الوصول «أوراق … المتبقية» مع إبقاء showCountBadge معطلاً بصرياً", () => {
+    const source = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(source).toContain("showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`}");
+    const cardSource = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
+    expect(cardSource).toContain("accessibilityLabel?: string");
   });
 });

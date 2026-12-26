@@ -60,5 +60,12 @@ describe("مروحة أوراق الخصوم", () => {
     expect(tableSrc).toContain("<OpponentDeckStack count={cards} pattern={cardBackPattern} density={density}");
     expect(tableSrc).toContain("<OpponentTopFan count={cards} pattern={cardBackPattern} density={density}");
   });
+
+  it("رزمتا الخصم تحتفظان بتسمية الوصول «أوراق … المتبقية» دون شارات عددية مرئية مزدحمة", () => {
+    const tableSrc = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
+    expect(tableSrc).toContain("showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`}");
+    const cardSrc = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
+    expect(cardSrc).toContain("accessibilityLabel?: string");
+  });
 });
 

@@ -64,6 +64,21 @@ export function isCardDragDrop(translationY: number, compact: boolean) {
 }
 
 /**
+ * سحب قصير متعمَّد للأعلى — مرآة نقية للشرط المضمّن في worklet السحب
+ * في `card-fan.tsx` (الـ worklet لا يستطيع استيراد دالة JS عادية).
+ *
+ * السياق: بين `minDistance(6)` وعتبة الإفلات (8/12) منطقة ميتة — سحب
+ * 6–12px للأعلى يلغي النقرة ثم يرتد بصمت بلا أي أثر، فبدا للاعب أن
+ * «السحب القصير يحدّد الورقة فقط». السحب القصير الواضح له بصمتان لا
+ * تملكهما نقرة مرتجفة: إزاحة صافية للأعلى (≥6px) وسرعة إفلات سالبة
+ * واضحة (≤ −150px/s؛ النقرة تُرفع بسرعة قريبة من الصفر). قاعدة الإفلات
+ * العادية (المسافة) والوميض السريع (≤ −350) تبقيان كما هما.
+ */
+export function isDeliberateShortUpwardDrag(translationY: number, velocityY: number): boolean {
+  return translationY <= -6 && velocityY <= -150;
+}
+
+/**
  * Returns a hybrid fan: a full hand spreads across the entire usable width edge
  * to edge (maximum spacing, minimum overlap for accurate taps), while a small
  * remaining hand stays clustered in the center with a tight fixed step instead

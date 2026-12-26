@@ -261,8 +261,10 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
         // onEnd runs as a native Reanimated Worklet. Keep the drop comparison
         // self-contained here: importing and invoking a plain JS helper causes
         // "Object is not a function" on Android when the gesture completes.
+        // (مرآة نقية: isDeliberateShortUpwardDrag في card-fan-layout.ts)
         const isUpwardFlick = event.translationY <= -4 && event.velocityY <= -350;
-        const reachesTable = success && (event.translationY <= -dropThreshold || isUpwardFlick);
+        const isShortUpwardDrag = event.translationY <= -6 && event.velocityY <= -150;
+        const reachesTable = success && (event.translationY <= -dropThreshold || isUpwardFlick || isShortUpwardDrag);
         if (reachesTable) {
           playedInGesture.value = true;
           // عند إفلات البطاقة في الطاولة، تستمر بحركتها الطبيعية للأمام من مكان إفلاتها دون أي ارتداد للوراء
@@ -272,6 +274,11 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
           dragLift.value = withTiming(0, { duration: 90 * motion, easing: Easing.out(Easing.cubic) });
           runOnJS(playCard)();
         } else {
+          // سحب علوي قصير لا يبلغ الإفلات ليس صمتاً: يُعامل كنقرة (تحديد،
+          // أو رمي إن كانت الورقة مبرزة أصلاً) — المنطقة الميتة بين
+          // minDistance(6) وعتبة الإفلات كانت تبتلع الإيماءة كلها.
+          // السحب للأسفل/الجانبي بلا إفلات يرتد بصمت كالسابق.
+          if (success && event.translationY < 0) runOnJS(handleTap)();
           dragX.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
           dragY.value = withTiming(0, { duration: 90, easing: Easing.out(Easing.cubic) });
           dragLift.value = withTiming(0, { duration: 70, easing: Easing.out(Easing.cubic) });
@@ -313,7 +320,18 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
       .onEnd((_event, success) => {
         if (success) runOnJS(handleDisabledTap)();
       });
-    return Gesture.Race(drag, tap, disabledTap);
+    // سحب الورقة المعطلة: إيماءة السحب العادية معطلة عند disabled،
+    // والنقرة البديلة تشترط maxDistance(12) — فسحب ورقة غير قانونية
+    // كان يُبتلع بصمت بلا أي تلميح. هذه الإيماءة البديلة تُبلّغ الأب
+    // ليعرض سبب الرفض نفسه عند نهاية أي سحب على ورقة معطلة.
+    const disabledDrag = Gesture.Pan()
+      .enabled(disabled && Boolean(onDisabledTap))
+      .minDistance(6)
+      .hitSlop(hitSlop)
+      .onEnd((_event, success) => {
+        if (success) runOnJS(handleDisabledTap)();
+      });
+    return Gesture.Race(drag, tap, disabledTap, disabledDrag);
   }, [
     bumpPressSignal,
     disabled,

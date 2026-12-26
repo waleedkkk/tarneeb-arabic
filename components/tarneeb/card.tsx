@@ -207,11 +207,11 @@ export const CardBack = memo(function CardBack({ compact = false, horizontal = f
   );
 });
 
-export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean }) {
+export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false, accessibilityLabel }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean; /** تسمية توضح أن الرزمة أوراق اليد المتبقية (حرف «ط» على ظهر كل ورقة). */ accessibilityLabel?: string }) {
   if (count <= 0) return null;
   const { layers, layerStep, stackHeight } = getOpponentDeckMetrics(count, density);
   return (
-    <View style={[styles.deckStackRoot, { height: stackHeight }]}>
+    <View style={[styles.deckStackRoot, { height: stackHeight }]} accessibilityRole={accessibilityLabel ? "text" : undefined} accessibilityLabel={accessibilityLabel}>
       <CardBack compact pattern={pattern} horizontal />
       {Array.from({ length: layers }).map((_, i) => (
         <View
@@ -235,11 +235,11 @@ export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, p
   );
 });
 
-export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean }) {
+export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false, accessibilityLabel }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean; /** تسمية توضح أن المروحة أوراق اليد المتبقية (حرف «ط» على ظهر كل ورقة). */ accessibilityLabel?: string }) {
   if (count <= 0) return null;
   const { displayCount, overlap } = getOpponentTopFanMetrics(count, density);
   return (
-    <View style={styles.topFanContainer}>
+    <View style={styles.topFanContainer} accessibilityRole={accessibilityLabel ? "text" : undefined} accessibilityLabel={accessibilityLabel}>
       <View style={styles.topFanRow}>
         {Array.from({ length: displayCount }).map((_, i) => (
           <View key={i} style={[styles.topFanCard, { marginLeft: i === 0 ? 0 : overlap, zIndex: i }]}>
