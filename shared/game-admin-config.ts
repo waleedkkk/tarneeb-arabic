@@ -578,6 +578,7 @@ const nullableValidTrackIdSchema = z
 export const gameAdminAudioConfigSchema = z
   .object({
     musicGlobalMute: z.boolean(),
+    hideMusicControlsForPlayers: z.boolean(),
     musicMaxVolumeCap: z.number().int().min(0).max(100),
     musicAutoDuckIntensity: z.enum(["soft", "balanced", "strong"]),
     stageMusicRouting: z
@@ -592,6 +593,14 @@ export const gameAdminAudioConfigSchema = z
     sfxOverrides: z.partialRecord(z.enum(SFX_CUE_IDS), sfxCueOverrideSchema),
   })
   .strict();
+
+export function shouldShowPlayerMusicControls(
+  audio: Pick<GameAdminConfig["audio"], "musicGlobalMute" | "hideMusicControlsForPlayers">,
+  isSuperAdmin = false,
+): boolean {
+  if (isSuperAdmin) return true;
+  return !audio.hideMusicControlsForPlayers;
+}
 
 export type GameAdminAudioConfig = z.infer<typeof gameAdminAudioConfigSchema>;
 
@@ -956,6 +965,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
   },
   audio: {
     musicGlobalMute: false,
+    hideMusicControlsForPlayers: false,
     musicMaxVolumeCap: 100,
     musicAutoDuckIntensity: "balanced",
     stageMusicRouting: {
@@ -1765,6 +1775,10 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
     },
     audio: {
       musicGlobalMute: pickBoolean(audio.musicGlobalMute, defaults.audio.musicGlobalMute),
+      hideMusicControlsForPlayers: pickBoolean(
+        audio.hideMusicControlsForPlayers,
+        defaults.audio.hideMusicControlsForPlayers,
+      ),
       musicMaxVolumeCap: Math.min(100, Math.max(0, musicMaxCapRaw)),
       musicAutoDuckIntensity: pickEnum(
         audio.musicAutoDuckIntensity,

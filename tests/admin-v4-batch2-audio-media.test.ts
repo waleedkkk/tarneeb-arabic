@@ -10,6 +10,7 @@ import {
   DEFAULT_PUBLIC_MUSIC_CATALOG,
   gameAdminConfigSchema,
   normalizeGameAdminConfig,
+  shouldShowPlayerMusicControls,
   summarizeConfigDiff,
 } from "../shared/game-admin-config";
 import {
@@ -530,5 +531,34 @@ describe("tRPC admin audio/media authorization", () => {
     await expect(playerCaller.admin.deleteMediaAsset({ id: "abc-123" })).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
+  });
+
+  it("يدعم إخفاء خيارات موسيقى الخلفية عن الأعضاء مع بقائها ظاهرة للمشرف العام", () => {
+    expect(DEFAULT_GAME_ADMIN_CONFIG.audio.hideMusicControlsForPlayers).toBe(false);
+
+    const normalized = normalizeGameAdminConfig({
+      audio: { hideMusicControlsForPlayers: true },
+    });
+    expect(normalized.audio.hideMusicControlsForPlayers).toBe(true);
+    expect(gameAdminConfigSchema.safeParse(DEFAULT_GAME_ADMIN_CONFIG).success).toBe(true);
+    expect(gameAdminConfigSchema.safeParse(normalized).success).toBe(true);
+
+    expect(
+      shouldShowPlayerMusicControls({ musicGlobalMute: false, hideMusicControlsForPlayers: true }, false),
+    ).toBe(false);
+    expect(
+      shouldShowPlayerMusicControls({ musicGlobalMute: false, hideMusicControlsForPlayers: true }, true),
+    ).toBe(true);
+    expect(
+      shouldShowPlayerMusicControls({ musicGlobalMute: true, hideMusicControlsForPlayers: false }, false),
+    ).toBe(true);
+
+    const root = process.cwd();
+    const audioTab = fs.readFileSync(path.join(root, "admin-web/src/tabs/AudioMediaTab.tsx"), "utf8");
+    const settingsSrc = fs.readFileSync(path.join(root, "app/(tabs)/settings.tsx"), "utf8");
+    const indexSrc = fs.readFileSync(path.join(root, "app/(tabs)/index.tsx"), "utf8");
+    expect(audioTab).toContain("إخفاء خيارات موسيقى الخلفية عن الأعضاء");
+    expect(settingsSrc).toContain("shouldShowPlayerMusicControls");
+    expect(indexSrc).toContain("shouldShowPlayerMusicControls");
   });
 });

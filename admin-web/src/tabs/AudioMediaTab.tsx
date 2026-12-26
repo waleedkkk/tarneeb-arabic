@@ -802,6 +802,14 @@ export function AudioMediaTab({
           checked={audio.musicGlobalMute}
           onChange={(musicGlobalMute) => onChangeAudio((current) => ({ ...current, musicGlobalMute }))}
         />
+        <ToggleSwitch
+          label="إخفاء خيارات موسيقى الخلفية عن الأعضاء"
+          description="يُخفي قسم «موسيقى الخلفية» من الإعدادات وزر الموسيقى السريع وقائمة المباراة عن جميع اللاعبين غير المشرف العام."
+          checked={audio.hideMusicControlsForPlayers}
+          onChange={(hideMusicControlsForPlayers) =>
+            onChangeAudio((current) => ({ ...current, hideMusicControlsForPlayers }))
+          }
+        />
 
         <div className="adm-field">
           <span className="adm-sub-label">سقف مستوى الموسيقى الأقصى</span>

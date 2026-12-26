@@ -51,7 +51,7 @@ import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { getHubIconAsset, getRoundOutcomeArtAsset, resolveRoundOutcomeArtKey } from "@/lib/tarneeb/ui-art";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
-import { resolveHomeCustomAssetsForTheme } from "@/shared/game-admin-config";
+import { resolveHomeCustomAssetsForTheme, shouldShowPlayerMusicControls } from "@/shared/game-admin-config";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { AnnouncementBanner, useAnnouncementBannerState } from "@/components/tarneeb/announcement-banner";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
@@ -781,6 +781,9 @@ function ConnectionLostScreen({ message, onReturn }: { message: string; onReturn
 function QuickMusicButton() {
   const game = useGame();
   const appTheme = useAppTheme();
+  const remoteConfig = useRemoteGameConfig();
+  const { isSuperAdmin } = usePlayerAccountLive();
+  if (!shouldShowPlayerMusicControls(remoteConfig.config.audio, isSuperAdmin)) return null;
   const musicEnabled = game.settings.musicEnabled;
   return (
     <TouchableOpacity
@@ -807,6 +810,9 @@ function QuickMusicButton() {
 function MatchActions() {
   const game = useGame();
   const appTheme = useAppTheme();
+  const remoteConfig = useRemoteGameConfig();
+  const { isSuperAdmin } = usePlayerAccountLive();
+  const showMusicControls = shouldShowPlayerMusicControls(remoteConfig.config.audio, isSuperAdmin);
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const [visible, setVisible] = useState(false);
@@ -928,6 +934,7 @@ function MatchActions() {
                 </View>
               </TouchableOpacity>
 
+              {showMusicControls && (
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={musicEnabled ? "كتم موسيقى الخلفية" : "تشغيل موسيقى الخلفية"}
@@ -952,6 +959,7 @@ function MatchActions() {
                   </Text>
                 </View>
               </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 accessibilityRole="button"
