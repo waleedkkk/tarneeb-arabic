@@ -20,6 +20,7 @@ import {
   findCountryByIso,
   type CountryCallingCode,
 } from "@/lib/tarneeb/country-codes";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -48,6 +49,7 @@ export function MembershipAuthSheet({
   registrationEnabled = true,
 }: MembershipAuthSheetProps) {
   useWebModalEscape(visible, onClose);
+  const appTheme = useAppTheme();
   const { config: remoteConfig } = useRemoteGameConfig();
   const authPolicy = remoteConfig.ui.authPolicy;
   const [mode, setMode] = useState<MembershipAuthMode>(initialMode);
@@ -180,8 +182,8 @@ export function MembershipAuthSheet({
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
-        <Pressable accessibilityLabel="إغلاق نافذة الحساب" onPress={onClose} style={styles.backdrop} />
-        <View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+        <Pressable accessibilityLabel="إغلاق نافذة الحساب" onPress={onClose} style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} />
+        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.sheetHandle} />
 
           {pickerOpen ? (

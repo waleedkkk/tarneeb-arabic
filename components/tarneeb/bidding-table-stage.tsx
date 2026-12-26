@@ -25,6 +25,7 @@ import { getAiPersona, isFemalePlayer } from "@/lib/tarneeb/personas";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { getBidGridLayout, getStrengthColumns } from "@/lib/tarneeb/responsive-layout";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useReduceMotion } from "@/components/ui/section-card";
 import {
@@ -143,6 +144,7 @@ export function BiddingTableStage({
   bidKickerStyle,
 }: BiddingTableStageProps) {
   const insets = useSafeAreaInsets();
+  const appTheme = useAppTheme();
   const reduceMotion = useReduceMotion();
   const { width } = useEffectiveViewportWidth();
   const remoteConfig = useRemoteGameConfig();
@@ -346,7 +348,7 @@ export function BiddingTableStage({
         )}
 
         {phase === "bidding" ? (
-          <View style={styles.dockPanel}>
+          <View style={[styles.dockPanel, { backgroundColor: appTheme.chrome.hudPodBg }]}>
             <View style={styles.dockHeaderRow}>
               <Text accessibilityLiveRegion="polite" style={styles.dockPrompt} numberOfLines={1}>
                 {isHumanTurn
@@ -420,7 +422,7 @@ export function BiddingTableStage({
             </View>
           </View>
         ) : (
-          <View style={styles.dockPanel}>
+          <View style={[styles.dockPanel, { backgroundColor: appTheme.chrome.hudPodBg }]}>
             {humanIsBidder && showStrengthIndicator && (
               <View style={styles.trumpStrengthRow}>
                 <Text style={styles.trumpDockHint} numberOfLines={1}>
@@ -596,6 +598,7 @@ function TrumpRevealCard({
   animationSpeed: AnimationSpeed;
   bidKickerStyle?: TextStyle;
 }) {
+  const appTheme = useAppTheme();
   const scale = useSharedValue(0.72);
   const opacity = useSharedValue(0);
   const motion = motionScaleOf(animationSpeed);
@@ -617,7 +620,7 @@ function TrumpRevealCard({
   }));
 
   return (
-    <Animated.View style={[styles.trumpRevealCard, popStyle]}>
+    <Animated.View style={[styles.trumpRevealCard, { backgroundColor: appTheme.chrome.hudStrongBg }, popStyle]}>
       {highestBid !== null && (
         <Text style={[styles.trumpBidKicker, bidKickerStyle]}>الطلب {highestBid}</Text>
       )}
@@ -647,10 +650,11 @@ const SuitStrengthCard = memo(function SuitStrengthCard({
   label,
   width,
 }: ReturnType<typeof suitStrength> & { width: number }) {
+  const appTheme = useAppTheme();
   const red = suit === "hearts" || suit === "diamonds";
   const columns = getStrengthColumns(width);
   return (
-    <View style={[styles.strengthCard, { flexBasis: columns === 2 ? "47%" : "100%", flexGrow: 1 }]}>
+    <View style={[styles.strengthCard, { backgroundColor: appTheme.chrome.hudPodBg, flexBasis: columns === 2 ? "47%" : "100%", flexGrow: 1 }]}>
       <View style={styles.strengthCardTop}>
         <Text style={[styles.strengthSuit, red && styles.strengthSuitRed]}>{suitSymbol(suit)}</Text>
         <Text style={styles.strengthSuitName}>{suitName(suit)}</Text>

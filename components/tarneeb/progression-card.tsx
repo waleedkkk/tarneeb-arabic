@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
@@ -20,6 +21,7 @@ export function ProgressionCard({
   onOpenChallenges: () => void;
   animateFill?: boolean;
 }) {
+  const appTheme = useAppTheme();
   const { settings } = useGame();
   const { state, level, daily, xpEvent } = useProgression();
   const reduceMotion = useReduceMotion();
@@ -47,7 +49,11 @@ export function ProgressionCard({
       accessibilityRole="button"
       accessibilityLabel={`المستوى ${level.level}، ${level.xpIntoLevel} من ${level.xpForNext} نقطة خبرة، افتح تحديات اليوم`}
       onPress={onOpenChallenges}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: appTheme.chrome.homeCardBg, shadowColor: appTheme.surfaces.cardShadow },
+        pressed && styles.pressed,
+      ]}
     >
       <HomeCardCrestFinial />
       <View pointerEvents="none" style={styles.innerRim} />
@@ -57,7 +63,7 @@ export function ProgressionCard({
         <View style={styles.levelGroup}>
           <AvatarFrameRing frame={settings.avatarFrame} style={styles.levelBadgeRing}>
             <View style={styles.levelBadge}>
-              <Text maxFontSizeMultiplier={1.35} style={styles.levelBadgeText}>{level.level}</Text>
+              <Text maxFontSizeMultiplier={1.35} style={[styles.levelBadgeText, { color: appTheme.colors.night }]}>{level.level}</Text>
             </View>
           </AvatarFrameRing>
           <View style={styles.levelMeta}>
@@ -85,7 +91,7 @@ export function ProgressionCard({
       </View>
 
       <View style={styles.bottomRow}>
-        <View style={styles.barTrack}>
+        <View style={[styles.barTrack, { backgroundColor: appTheme.chrome.barTrackBg }]}>
           <Animated.View style={[styles.barFill, fillStyle]} />
         </View>
         {xpEvent.active ? (
@@ -99,7 +105,7 @@ export function ProgressionCard({
             </Text>
           </View>
         ) : null}
-        <Text maxFontSizeMultiplier={1.35} style={styles.challengesLink}>تحديات اليوم</Text>
+        <Text maxFontSizeMultiplier={1.35} style={[styles.challengesLink, { color: appTheme.colors.mintPale }]}>تحديات اليوم</Text>
       </View>
     </Pressable>
   );

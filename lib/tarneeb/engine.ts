@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   aiStyle: "متوازن",
   opponentSelectionMode: "random",
   opponentPersonas: DEFAULT_OPPONENT_PERSONAS,
+  appTheme: "emerald",
   themePack: "classic",
   cardFaceColor: "ivory",
   cardBackOverride: null,

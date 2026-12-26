@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { SectionCard } from "@/components/ui/section-card";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { buildRecentScoreTrend } from "@/lib/tarneeb/stats";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import type { RoundRecord } from "@/lib/tarneeb/types";
@@ -9,6 +10,7 @@ import type { RoundRecord } from "@/lib/tarneeb/types";
 const MAX_BAR_HEIGHT = 44;
 
 export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }) {
+  const appTheme = useAppTheme();
   const { points, wins, losses } = buildRecentScoreTrend(records, 10);
   if (points.length < 2) return null;
 
@@ -27,7 +29,7 @@ export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }
         accessible
         accessibilityRole="image"
         accessibilityLabel={`مسار نقاط آخر ${points.length} جولات: ${wins} رابحة و${losses} خاسرة`}
-        style={styles.chartWrap}
+        style={[styles.chartWrap, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
       >
         <View style={styles.baseline} pointerEvents="none" />
         <View style={styles.barsRow}>

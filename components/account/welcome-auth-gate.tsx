@@ -4,8 +4,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { RoyalCardChrome, RoyalScreenBackdrop } from "@/components/ui/royal-screen-shell";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
+import { getHomeLogoAsset } from "@/lib/tarneeb/ui-art";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 
 interface WelcomeAuthGateProps {
@@ -19,12 +21,14 @@ interface WelcomeAuthGateProps {
 
 export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = true, registrationEnabled = true }: WelcomeAuthGateProps) {
   const { height } = useEffectiveViewportWidth();
+  const appTheme = useAppTheme();
   const { config } = useRemoteGameConfig();
   const welcome = config.ui.welcomeGate;
   const logoSize = Math.min(168, Math.max(118, Math.round(height * 0.2)));
+  const logoSource = getHomeLogoAsset(appTheme.id) ?? require("@/assets/images/tarneeb-home-logo.png");
 
   return (
-    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
+    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
       <RoyalScreenBackdrop />
       <ScrollView
         bounces={false}
@@ -37,18 +41,23 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
             <Text style={styles.eyebrowText}>{welcome.eyebrow}</Text>
           </View>
           <Image
-            source={require("@/assets/images/tarneeb-home-logo.png")}
+            source={logoSource}
             style={[styles.logo, { width: logoSize, height: logoSize }]}
             resizeMode="contain"
             accessibilityLabel="شعار طرنيب"
           />
           <Text style={styles.title}>{welcome.title}</Text>
           {welcome.subtitle.trim().length > 0 ? (
-            <Text style={styles.subtitle}>{welcome.subtitle}</Text>
+            <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>{welcome.subtitle}</Text>
           ) : null}
         </View>
 
-        <View style={styles.benefitsCard}>
+        <View
+          style={[
+            styles.benefitsCard,
+            { backgroundColor: appTheme.surfaces.cardSurfaceElevated, shadowColor: appTheme.surfaces.cardShadow },
+          ]}
+        >
           <RoyalCardChrome borderRadius={20} />
           {welcome.benefits.map((item, idx) => (
             <View key={`${idx}-${item.text}`} style={styles.benefitRow}>
@@ -69,10 +78,10 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
               onPress={() => onOpenAuth("register")}
               style={styles.primaryButton}
             >
-              <Text style={styles.primaryButtonText}>{welcome.registerBtnLabel || "إنشاء حساب جديد"}</Text>
+              <Text style={[styles.primaryButtonText, { color: appTheme.colors.night }]}>{welcome.registerBtnLabel || "إنشاء حساب جديد"}</Text>
             </TouchableOpacity>
           ) : (
-            <Text style={styles.registrationPausedText}>{welcome.registrationPausedMessage}</Text>
+            <Text style={[styles.registrationPausedText, { color: appTheme.colors.mint }]}>{welcome.registrationPausedMessage}</Text>
           )}
 
           <TouchableOpacity
@@ -80,7 +89,7 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
             accessibilityLabel={welcome.loginBtnLabel || "تسجيل الدخول"}
             activeOpacity={0.85}
             onPress={() => onOpenAuth("login")}
-            style={styles.secondaryButton}
+            style={[styles.secondaryButton, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
           >
             <Text style={styles.secondaryButtonText}>{welcome.loginBtnLabel || "تسجيل الدخول"}</Text>
           </TouchableOpacity>
@@ -91,11 +100,11 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
               accessibilityLabel={welcome.guestBtnLabel || "الدخول كضيف"}
               activeOpacity={0.82}
               onPress={onContinueAsGuest}
-              style={styles.guestButton}
+              style={[styles.guestButton, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
             >
               <Text style={styles.guestButtonText}>{welcome.guestBtnLabel || "الدخول كضيف"}</Text>
               {welcome.guestBtnHint.trim().length > 0 ? (
-                <Text style={styles.guestButtonHint}>{welcome.guestBtnHint}</Text>
+                <Text style={[styles.guestButtonHint, { color: appTheme.colors.mint }]}>{welcome.guestBtnHint}</Text>
               ) : null}
             </TouchableOpacity>
           ) : null}

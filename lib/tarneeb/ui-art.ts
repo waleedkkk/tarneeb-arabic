@@ -141,8 +141,18 @@ export function getEmotePackArtAsset(packId: EmotePackId): ImageSourcePropType |
   }
 }
 
-export function getHomeMajlisBgAsset(): ImageSourcePropType | null {
+export function getHomeMajlisBgAsset(appTheme: "emerald" | "sapphire" = "emerald"): ImageSourcePropType | null {
+  if (appTheme === "sapphire") {
+    return loadStaticAsset(() => require("../../assets/images/home-majlis-bg-sapphire.jpg"));
+  }
   return loadStaticAsset(() => require("../../assets/images/home-majlis-bg.jpg"));
+}
+
+export function getHomeLogoAsset(appTheme: "emerald" | "sapphire" = "emerald"): ImageSourcePropType | null {
+  if (appTheme === "sapphire") {
+    return loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo-sapphire.png"));
+  }
+  return loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo.png"));
 }
 
 export function getHomeLogoHaloAsset(): ImageSourcePropType | null {

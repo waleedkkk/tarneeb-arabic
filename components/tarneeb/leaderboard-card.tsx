@@ -1,4 +1,5 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -11,6 +12,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { RoyalBadgeArt } from "./royal-icons";
 
 export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
+  const appTheme = useAppTheme();
   const { state } = useProgression();
   const { settings } = useGame();
   const [profile, setProfile] = useState<{ name: string; avatarKey: string }>({
@@ -49,9 +51,13 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
       accessibilityRole="button"
       accessibilityLabel={`لوحة المتصدرين: مركزك رقم ${council.selfEntry.rank} في المجلس، افتح اللوحة الكاملة`}
       onPress={onOpen}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: appTheme.surfaces.cardSurfaceElevated, shadowColor: appTheme.surfaces.cardShadow },
+        pressed && styles.pressed,
+      ]}
     >
-      <View pointerEvents="none" style={styles.topSheen} />
+      <View pointerEvents="none" style={[styles.topSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }]} />
       <View style={styles.topRow}>
         <View style={styles.titleBlock}>
           <View style={styles.titleRow}>
@@ -59,13 +65,13 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
             <Text style={styles.title}>لوحة المتصدرين</Text>
           </View>
           {council.nextRival ? (
-            <Text style={styles.subtitle}>
+            <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>
               {`تبقّى ${council.xpToNextRival} XP لتجاوز ${council.nextRival.displayName}`}
             </Text>
           ) : (
             <View style={styles.subtitleRow}>
               <RoyalBadgeArt source={VICTORY_CREST_ASSET} fallback="🏆" size={15} />
-              <Text style={styles.subtitle}>أنت في صدارة المجلس!</Text>
+              <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>أنت في صدارة المجلس!</Text>
             </View>
           )}
         </View>

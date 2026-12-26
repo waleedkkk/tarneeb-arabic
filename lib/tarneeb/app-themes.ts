@@ -1,0 +1,201 @@
+import { useOptionalGame } from "./game-context";
+import { TAB_BAR_SURFACE_BOTTOM, TAB_BAR_SURFACE_TOP } from "./tab-bar";
+import { APP_COLORS, APP_SURFACES } from "./theme-tokens";
+import type { ThemePackId } from "./themes";
+import type { AppThemeId, GameSettings } from "./types";
+
+export type { AppThemeId };
+
+export const APP_THEME_IDS = ["emerald", "sapphire"] as const;
+
+export interface AppThemeColors {
+  gold: string;
+  goldDeep: string;
+  goldPale: string;
+  goldBright: string;
+  cream: string;
+  parchment: string;
+  ink: string;
+  pine: string;
+  moss: string;
+  deepGreen: string;
+  cardTable: string;
+  mint: string;
+  mintPale: string;
+  slate: string;
+  night: string;
+  danger: string;
+  dangerSoft: string;
+  info: string;
+}
+
+export interface AppThemeSurfaces {
+  screenVeil: string;
+  headerSurface: string;
+  cardSurface: string;
+  cardSurfaceElevated: string;
+  cardSurfaceSubtle: string;
+  cardBorder: string;
+  cardBorderStrong: string;
+  cardInnerRim: string;
+  cardTopSheen: string;
+  cardShadow: string;
+  segmentedTrack: string;
+  pillSurface: string;
+  pillBorder: string;
+  accentSoft: string;
+  accentBorder: string;
+  divider: string;
+}
+
+export interface AppThemeChrome {
+  tabBarTop: string;
+  tabBarBottom: string;
+  desktopBackdrop: string;
+  finialFill: string;
+  homeCardBg: string;
+  homeCardSolvedBg: string;
+  homeCampaignBg: string;
+  homeUtilityBg: string;
+  homeRankBg: string;
+  modalBackdrop: string;
+  modalSheetBg: string;
+  disabledCardOverlay: string;
+  homeContrastVeil: string;
+  hudPodBg: string;
+  hudPillBg: string;
+  hudStrongBg: string;
+  barTrackBg: string;
+  quickBtnBg: string;
+}
+
+export interface AppThemeDefinition {
+  id: AppThemeId;
+  label: string;
+  shortLabel: string;
+  description: string;
+  swatchPrimary: string;
+  swatchSecondary: string;
+  swatchAccent: string;
+  recommendedTablePack: "classic" | "midnight";
+  colors: AppThemeColors;
+  surfaces: AppThemeSurfaces;
+  chrome: AppThemeChrome;
+}
+
+export const APP_THEMES: Record<AppThemeId, AppThemeDefinition> = {
+  emerald: {
+    id: "emerald",
+    label: "الزمرّد الملكي",
+    shortLabel: "زمردي",
+    description: "الأخضر الزمردي الكلاسيكي مع الذهب العتيق",
+    swatchPrimary: APP_COLORS.ink,
+    swatchSecondary: APP_COLORS.pine,
+    swatchAccent: APP_COLORS.gold,
+    recommendedTablePack: "classic",
+    colors: { ...APP_COLORS },
+    surfaces: { ...APP_SURFACES },
+    chrome: {
+      tabBarTop: TAB_BAR_SURFACE_TOP,
+      tabBarBottom: TAB_BAR_SURFACE_BOTTOM,
+      desktopBackdrop: "#061611",
+      finialFill: "#0B3326",
+      homeCardBg: "rgba(9, 44, 33, 0.84)",
+      homeCardSolvedBg: "rgba(10, 60, 44, 0.86)",
+      homeCampaignBg: "rgba(18, 56, 40, 0.88)",
+      homeUtilityBg: "rgba(9, 44, 33, 0.8)",
+      homeRankBg: "rgba(11, 46, 35, 0.84)",
+      modalBackdrop: "rgba(3, 16, 11, 0.78)",
+      modalSheetBg: "#0C3126",
+      disabledCardOverlay: "rgba(12, 30, 23, 0.44)",
+      homeContrastVeil: "rgba(4, 18, 13, 0.18)",
+      hudPodBg: "rgba(14, 59, 46, 0.72)",
+      hudPillBg: "rgba(9, 34, 27, 0.86)",
+      hudStrongBg: "rgba(9, 34, 27, 0.94)",
+      barTrackBg: "rgba(6, 27, 21, 0.72)",
+      quickBtnBg: "rgba(9, 34, 27, 0.44)",
+    },
+  },
+  sapphire: {
+    id: "sapphire",
+    label: "الكحلي الملكي",
+    shortLabel: "كحلي ملكي",
+    description: "الكحلي الياقوتي العميق مع الذهب الملكي",
+    swatchPrimary: "#0B1B34",
+    swatchSecondary: "#163563",
+    swatchAccent: APP_COLORS.gold,
+    recommendedTablePack: "midnight",
+    colors: {
+      ...APP_COLORS,
+      ink: "#0B1B34",
+      pine: "#163563",
+      moss: "#122645",
+      deepGreen: "#061020",
+      cardTable: "#122B54",
+      mint: "#B6CCE4",
+      mintPale: "#DCE8F7",
+      slate: "#4B5D73",
+      night: "#101827",
+    },
+    surfaces: {
+      ...APP_SURFACES,
+      screenVeil: "rgba(6, 16, 32, 0.56)",
+      headerSurface: "rgba(8, 21, 42, 0.80)",
+      cardSurface: "rgba(11, 27, 52, 0.84)",
+      cardSurfaceElevated: "rgba(16, 37, 70, 0.90)",
+      cardSurfaceSubtle: "rgba(8, 21, 42, 0.60)",
+      cardShadow: "#020812",
+      segmentedTrack: "rgba(6, 16, 32, 0.74)",
+    },
+    chrome: {
+      tabBarTop: "#0B1D39",
+      tabBarBottom: "#050E1D",
+      desktopBackdrop: "#030A16",
+      finialFill: "#0C2142",
+      homeCardBg: "rgba(11, 27, 52, 0.84)",
+      homeCardSolvedBg: "rgba(14, 42, 74, 0.86)",
+      homeCampaignBg: "rgba(16, 38, 74, 0.88)",
+      homeUtilityBg: "rgba(10, 24, 47, 0.82)",
+      homeRankBg: "rgba(14, 33, 64, 0.86)",
+      modalBackdrop: "rgba(3, 9, 20, 0.82)",
+      modalSheetBg: "#0D203E",
+      disabledCardOverlay: "rgba(10, 24, 48, 0.46)",
+      homeContrastVeil: "rgba(4, 10, 22, 0.22)",
+      hudPodBg: "rgba(16, 37, 70, 0.74)",
+      hudPillBg: "rgba(8, 21, 42, 0.88)",
+      hudStrongBg: "rgba(8, 21, 42, 0.95)",
+      barTrackBg: "rgba(5, 14, 29, 0.76)",
+      quickBtnBg: "rgba(8, 21, 42, 0.48)",
+    },
+  },
+};
+
+export function resolveAppThemeId(value: unknown): AppThemeId {
+  return value === "sapphire" ? "sapphire" : "emerald";
+}
+
+export function getAppTheme(id: string | null | undefined): AppThemeDefinition {
+  return APP_THEMES[resolveAppThemeId(id)];
+}
+
+/**
+ * يغيّر هوية التطبيق مع مزامنة ذكية لطاولة اللعب الافتراضية فقط:
+ * الزمردي ↔ الكلاسيكية، والكحلي الملكي ↔ منتصف الليل، مع احترام أي طاولة أخرى اختارها اللاعب.
+ */
+export function buildAppThemePatch(
+  nextTheme: AppThemeId,
+  currentThemePack: ThemePackId,
+): Partial<Pick<GameSettings, "appTheme" | "themePack">> {
+  if (nextTheme === "sapphire" && currentThemePack === "classic") {
+    return { appTheme: "sapphire", themePack: "midnight" };
+  }
+  if (nextTheme === "emerald" && currentThemePack === "midnight") {
+    return { appTheme: "emerald", themePack: "classic" };
+  }
+  return { appTheme: nextTheme };
+}
+
+export function useAppTheme(): AppThemeDefinition {
+  const game = useOptionalGame();
+  return APP_THEMES[resolveAppThemeId(game?.settings.appTheme)];
+}

@@ -21,6 +21,7 @@ import {
   resolveAvatarSource,
   resolveCustomPartnerGender,
 } from "@/lib/tarneeb/personas";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import type { CustomPartnerData } from "@/lib/tarneeb/storage";
@@ -44,6 +45,7 @@ interface PartnerEditorState {
 }
 
 export function AccountManagementSection({ controller }: { controller: AccountController }) {
+  const appTheme = useAppTheme();
   const { snapshot, pendingAction, setActivePartner, setNotice, refresh } = controller;
   const { state: gameState, quickTrainingState, evolutionRevision, startQuickTrainPartner } = useGame();
   const [editor, setEditor] = useState<PartnerEditorState | null>(null);
@@ -125,9 +127,9 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
   return (
     <SectionCard title="شريكك في الطاولة" hint="اختر شريكك النشط أو أنشئ شريكًا مخصصًا بأسلوبك." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}>
       {partners.length === 0 ? (
-        <View style={styles.emptyState}>
+        <View style={[styles.emptyState, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
           <Text style={styles.emptyTitle}>لا يوجد شريك مخصص بعد</Text>
-          <Text style={styles.emptyText}>أنشئ شريكًا بالاسم والأسلوب، أو اترك الاختيار عشوائيًا في كل مباراة.</Text>
+          <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>أنشئ شريكًا بالاسم والأسلوب، أو اترك الاختيار عشوائيًا في كل مباراة.</Text>
         </View>
       ) : partners.map((partner) => {
         const active = partner.id === snapshot.activePartnerId;
@@ -138,9 +140,9 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
           ? Math.min(100, Math.max(0, Math.round(partner.lastFitness * 100)))
           : null;
         return (
-          <View key={partner.id} style={[styles.partnerRow, active && styles.partnerRowActive]}>
+          <View key={partner.id} style={[styles.partnerRow, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, active && styles.partnerRowActive]}>
             <View style={styles.partnerHeaderRow}>
-              <Image source={resolveAvatarSource(partner)} style={styles.avatar} />
+              <Image source={resolveAvatarSource(partner)} style={[styles.avatar, { backgroundColor: appTheme.colors.pine }]} />
               <View style={styles.partnerCopy}>
                 <View style={styles.partnerNameLine}>
                   <Text style={styles.partnerName} numberOfLines={1}>{partner.name}</Text>
@@ -150,7 +152,7 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                     </View>
                   )}
                 </View>
-                <Text style={styles.partnerMeta}>
+                <Text style={[styles.partnerMeta, { color: appTheme.colors.mint }]}>
                   {partner.templateId && partner.templateId in AI_PERSONAS ? AI_PERSONAS[partner.templateId].tendency : "دعم"} · الجيل {partner.generation}
                   {fitnessPercent !== null ? ` · اللياقة ${fitnessPercent}%` : ""}
                   {partner.lastTrainedAt ? " · تدرّب على أسلوبك" : " · بانتظار أول تدريب"}
@@ -162,7 +164,7 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
             </View>
             {isTrainingThis && quickTrainingState ? (
               <View style={styles.quickTrainProgressWrap} accessibilityLiveRegion="polite">
-                <View style={styles.quickTrainTrack}>
+                <View style={[styles.quickTrainTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
                   <View
                     style={[
                       styles.quickTrainFill,
@@ -269,11 +271,28 @@ function PartnerEditorSheet({
   onSave: () => void;
 }) {
   if (!editor) return null;
+  return <PartnerEditorSheetContent editor={editor} busy={busy} onChange={onChange} onClose={onClose} onSave={onSave} />;
+}
+
+function PartnerEditorSheetContent({
+  editor,
+  busy,
+  onChange,
+  onClose,
+  onSave,
+}: {
+  editor: PartnerEditorState;
+  busy: boolean;
+  onChange: (editor: PartnerEditorState | null) => void;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const appTheme = useAppTheme();
   return (
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
-        <Pressable accessibilityLabel="إغلاق محرر الشريك" onPress={onClose} style={styles.backdrop} />
-        <View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+        <Pressable accessibilityLabel="إغلاق محرر الشريك" onPress={onClose} style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} />
+        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>{editor.mode === "create" ? "إنشاء شريك" : "تعديل الشريك"}</Text>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>

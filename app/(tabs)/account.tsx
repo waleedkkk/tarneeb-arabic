@@ -43,6 +43,7 @@ import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats"
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { suitSymbol } from "@/lib/tarneeb/engine";
 import { resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/tarneeb/personas";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { getAchievementBadgeAsset, getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import {
@@ -57,6 +58,7 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 const sectionTextAlign = { textAlign: rtlTextAlign() };
 
 export default function AccountScreen() {
+  const appTheme = useAppTheme();
   const insets = useSafeAreaInsets();
   const controller = useAccountController();
   const playerLive = usePlayerAccountLive();
@@ -110,7 +112,7 @@ export default function AccountScreen() {
 
   if (loadState === "loading") {
     return (
-      <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
         <RoyalScreenBackdrop />
         <View style={styles.loading}>
           <ActivityIndicator color={APP_COLORS.gold} size="large" />
@@ -121,11 +123,11 @@ export default function AccountScreen() {
   }
   if (loadState === "error") {
     return (
-      <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
         <RoyalScreenBackdrop />
         <View style={styles.loading}>
           <Text style={styles.errorTitle}>تعذر فتح لوحة اللاعب</Text>
-          <Text style={styles.emptyText}>بياناتك المحلية لم تتأثر. حاول قراءة الحساب مرة أخرى.</Text>
+          <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>بياناتك المحلية لم تتأثر. حاول قراءة الحساب مرة أخرى.</Text>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="إعادة تحميل الحساب"
@@ -140,7 +142,7 @@ export default function AccountScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
       <RoyalScreenBackdrop />
       <ScrollView
         keyboardShouldPersistTaps="handled"

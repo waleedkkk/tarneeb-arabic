@@ -1,4 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useRouter } from "expo-router";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -131,16 +132,17 @@ function TrumpCutDiagram() {
 }
 
 function ScoringDiagram() {
+  const appTheme = useAppTheme();
   return (
     <View
       accessible
       style={styles.scoringDemo}
       accessibilityLabel="مثال حساب النقاط: نجاح طلب 8 بـ 9 لطوش يعطي +9، وإخفاق طلب 8 بـ 6 لطوش يخصم -8 ويحصل الخصم على +7"
     >
-      <View style={[styles.scoreOutcome, styles.scoreOutcomeSuccess]}>
+      <View style={[styles.scoreOutcome, styles.scoreOutcomeSuccess, { backgroundColor: appTheme.chrome.hudPodBg }]}>
         <View style={styles.scoreOutcomeTop}>
           <Text style={styles.scoreOutcomeTitleSuccess}>نجاح الطلب</Text>
-          <View style={[styles.scoreDeltaPill, styles.scoreDeltaPillSuccess]}>
+          <View style={[styles.scoreDeltaPill, styles.scoreDeltaPillSuccess, { backgroundColor: appTheme.chrome.hudPillBg }]}>
             <Text style={[styles.ltrToken, styles.scoreDeltaSuccessText]}>+9</Text>
           </View>
         </View>
@@ -148,10 +150,10 @@ function ScoringDiagram() {
         <Text style={styles.scoreSubnote}>تُضاف لطشاتك كاملة</Text>
       </View>
 
-      <View style={[styles.scoreOutcome, styles.scoreOutcomeFail]}>
+      <View style={[styles.scoreOutcome, styles.scoreOutcomeFail, { backgroundColor: appTheme.chrome.hudPodBg }]}>
         <View style={styles.scoreOutcomeTop}>
           <Text style={styles.scoreOutcomeTitleFail}>إخفاق الطلب</Text>
-          <View style={[styles.scoreDeltaPill, styles.scoreDeltaPillFail]}>
+          <View style={[styles.scoreDeltaPill, styles.scoreDeltaPillFail, { backgroundColor: appTheme.chrome.hudPillBg }]}>
             <Text style={[styles.ltrToken, styles.scoreDeltaFailText]}>-8</Text>
           </View>
         </View>
@@ -173,6 +175,7 @@ function RuleDiagram({ kind }: { kind?: DiagramKind }) {
 }
 
 export default function RulesScreen() {
+  const appTheme = useAppTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { config } = useRemoteGameConfig();
@@ -183,7 +186,7 @@ export default function RulesScreen() {
     else router.replace("/");
   };
   return (
-    <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
+    <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
       <RoyalScreenBackdrop />
       <ScrollView
         showsVerticalScrollIndicator={false}

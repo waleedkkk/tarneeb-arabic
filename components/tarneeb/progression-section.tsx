@@ -1,6 +1,7 @@
 import { HomeCardCrestFinial } from "@/components/tarneeb/home-majlis-stage";
 import { SectionCard } from "@/components/ui/section-card";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { getEffectiveRewards, isRewardGranted, isRewardUnlocked } from "@/lib/tarneeb/progression/rewards";
@@ -13,6 +14,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
 export function ProgressionSection() {
+  const appTheme = useAppTheme();
   const { state, daily, weekly } = useProgression();
   const remoteConfig = useRemoteGameConfig();
   const { grantedRewardIds } = usePlayerAccountLive();
@@ -45,12 +47,12 @@ export function ProgressionSection() {
           <View style={styles.levelHeader}>
             <View style={styles.levelBadgeRing}>
               <View style={styles.levelBadge}>
-                <Text style={styles.levelBadgeText}>{level.level}</Text>
+                <Text style={[styles.levelBadgeText, { color: appTheme.colors.night }]}>{level.level}</Text>
               </View>
             </View>
             <View style={styles.levelTitles}>
               <Text style={styles.levelTitle}>المستوى {level.level}</Text>
-              <Text style={styles.levelSub}>
+              <Text style={[styles.levelSub, { color: appTheme.colors.mint }]}>
                 {state.totalXp} XP إجمالي · {level.xpIntoLevel} / {level.xpForNext} للمستوى التالي
               </Text>
             </View>
@@ -59,7 +61,7 @@ export function ProgressionSection() {
               <Text style={styles.streakText}>{state.streak} يوم</Text>
             </View>
           </View>
-          <View style={styles.barTrack}>
+          <View style={[styles.barTrack, { backgroundColor: appTheme.chrome.barTrackBg }]}>
             <View style={[styles.barFill, { width: `${Math.round(ratio * 100)}%` }]} />
           </View>
         </SectionCard>

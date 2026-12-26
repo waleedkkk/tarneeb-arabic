@@ -1,4 +1,5 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { rankLabel, suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { PUZZLE_BANK } from "@/lib/tarneeb/puzzles/bank";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
@@ -28,6 +29,7 @@ function isRedSuit(suit: Suit): boolean {
 }
 
 export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
+  const appTheme = useAppTheme();
   const { dailyPuzzle, xpRewards, summary, isSolved, submitAnswer } = usePuzzles();
   const [tab, setTab] = useState<"daily" | "archive">("daily");
   const [activePuzzle, setActivePuzzle] = useState<TarneebPuzzle>(dailyPuzzle);
@@ -81,10 +83,10 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="إغلاق لغز اليوم"
-          style={styles.backdrop}
+          style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
         />
-        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+        <View style={[styles.sheet, { backgroundColor: appTheme.chrome.modalSheetBg }, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>

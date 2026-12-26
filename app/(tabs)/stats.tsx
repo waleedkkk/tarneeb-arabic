@@ -1,4 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
@@ -23,6 +24,7 @@ function formatDate(timestamp: number) {
 }
 
 export default function StatsScreen() {
+  const appTheme = useAppTheme();
   const [records, setRecords] = useState<RoundRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [leaderboardVisible, setLeaderboardVisible] = useState(false);
@@ -42,7 +44,7 @@ export default function StatsScreen() {
 
   const historyLabel = records.length > 0 ? `سجل الجولات (${records.length})` : "سجل الجولات";
 
-  return <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}>
+  return <SafeAreaView edges={["top", "left", "right"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
     <RoyalScreenBackdrop />
     <FlatList
       data={activeTab === "history" ? records : []}
@@ -55,7 +57,7 @@ export default function StatsScreen() {
           title="إحصاءاتك"
           subtitle="تقدّمك وملخص جولاتك على هذا الجهاز."
         />
-        <View style={styles.subTabBar} accessibilityRole="tablist">
+        <View style={[styles.subTabBar, { backgroundColor: appTheme.surfaces.segmentedTrack }]} accessibilityRole="tablist">
           <TouchableOpacity
             accessibilityRole="tab"
             accessibilityLabel="التقدّم والتحديات"
@@ -64,7 +66,7 @@ export default function StatsScreen() {
             onPress={() => setActiveTab("progress")}
             style={[styles.subTab, activeTab === "progress" && styles.subTabActive]}
           >
-            <Text style={[styles.subTabText, activeTab === "progress" && styles.subTabTextActive]}>
+            <Text style={[styles.subTabText, { color: appTheme.colors.mintPale }, activeTab === "progress" && [styles.subTabTextActive, { color: appTheme.colors.night }]]}>
               التقدّم والتحديات
             </Text>
           </TouchableOpacity>
@@ -76,7 +78,7 @@ export default function StatsScreen() {
             onPress={() => setActiveTab("history")}
             style={[styles.subTab, activeTab === "history" && styles.subTabActive]}
           >
-            <Text style={[styles.subTabText, activeTab === "history" && styles.subTabTextActive]}>
+            <Text style={[styles.subTabText, { color: appTheme.colors.mintPale }, activeTab === "history" && [styles.subTabTextActive, { color: appTheme.colors.night }]]}>
               {historyLabel}
             </Text>
           </TouchableOpacity>
@@ -114,9 +116,9 @@ export default function StatsScreen() {
       renderItem={({ item, index }) => <RoundHistoryCard record={item} index={index} />}
       ListEmptyComponent={
         activeTab === "history" ? (
-          <View style={styles.empty}>
+          <View style={[styles.empty, { backgroundColor: appTheme.surfaces.cardSurface }]}>
             <Text style={styles.emptyTitle}>{loading ? "جارٍ تحميل الإحصاءات…" : "لا توجد جولات محفوظة بعد"}</Text>
-            <Text style={styles.emptyText}>{loading ? "" : "أكمل جولة لعب فردي لتظهر نتيجة الطلب واللطوش والنقاط هنا."}</Text>
+            <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>{loading ? "" : "أكمل جولة لعب فردي لتظهر نتيجة الطلب واللطوش والنقاط هنا."}</Text>
           </View>
         ) : null
       }
@@ -138,23 +140,24 @@ function Metric({
   positive?: boolean;
   progressPct?: number;
 }) {
+  const appTheme = useAppTheme();
   const safePct =
     typeof progressPct === "number" && Number.isFinite(progressPct)
       ? Math.min(100, Math.max(0, progressPct))
       : null;
   return (
-    <View style={styles.metric}>
+    <View style={[styles.metric, { backgroundColor: appTheme.surfaces.cardSurface, shadowColor: appTheme.surfaces.cardShadow }]}>
       <View pointerEvents="none" style={styles.metricSheen} />
       <Text style={[styles.metricValue, positive === false && styles.negative, positive === true && styles.positive]}>{value}</Text>
       <Text style={styles.metricLabel}>{label}</Text>
-      {detail && <Text style={styles.metricDetail}>{detail}</Text>}
+      {detail && <Text style={[styles.metricDetail, { color: appTheme.colors.mint }]}>{detail}</Text>}
       {safePct !== null && (
         <View
           accessible
           accessibilityRole="progressbar"
           accessibilityLabel={`${label}: ${Math.round(safePct)}%`}
           accessibilityValue={{ min: 0, max: 100, now: Math.round(safePct) }}
-          style={styles.rateBarTrack}
+          style={[styles.rateBarTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}
         >
           <View style={[styles.rateBarFill, { width: `${safePct}%` }]} />
         </View>
@@ -164,6 +167,7 @@ function Metric({
 }
 
 function RoundHistoryCard({ record, index }: { record: RoundRecord; index: number }) {
+  const appTheme = useAppTheme();
   const score = record.scoreChange0;
   const total = record.tricksTeam0 + record.tricksTeam1 > 0 ? record.tricksTeam0 + record.tricksTeam1 : 13;
   const team0Raw = Number.isFinite(record.tricksTeam0) ? Math.round((record.tricksTeam0 / total) * 100) : 0;
@@ -171,19 +175,19 @@ function RoundHistoryCard({ record, index }: { record: RoundRecord; index: numbe
   const team0Pct = Math.min(100, Math.max(0, team0Raw));
   const team1Pct = Math.min(100 - team0Pct, Math.max(0, team1Raw));
   return <SectionCard index={index}>
-    <View style={styles.cardTop}><View><Text style={styles.roundTitle}>الجولة {record.roundNumber}</Text><Text style={styles.date}>{formatDate(record.timestamp)}</Text></View><View style={[styles.resultBadge, record.madeContract ? styles.resultSuccess : styles.resultFailed]}><Text style={styles.resultText}>{record.madeContract ? "التزم بالطلب" : "لم يلتزم بالطلب"}</Text></View></View>
+    <View style={styles.cardTop}><View><Text style={styles.roundTitle}>الجولة {record.roundNumber}</Text><Text style={[styles.date, { color: appTheme.colors.mint }]}>{formatDate(record.timestamp)}</Text></View><View style={[styles.resultBadge, record.madeContract ? styles.resultSuccess : styles.resultFailed]}><Text style={styles.resultText}>{record.madeContract ? "التزم بالطلب" : "لم يلتزم بالطلب"}</Text></View></View>
     <Text style={styles.contract}>{record.bidderName} طلب {record.bid} · {suitName(record.trump)} {suitSymbol(record.trump)}</Text>
     <View
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={`توزيع اللطوش: فريقك ${record.tricksTeam0} والخصم ${record.tricksTeam1}`}
       accessibilityValue={{ min: 0, max: 100, now: team0Pct }}
-      style={styles.tricksRatioBar}
+      style={[styles.tricksRatioBar, { backgroundColor: appTheme.surfaces.segmentedTrack }]}
     >
       {team0Pct > 0 && <View style={[styles.tricksRatioTeam0, { width: `${team0Pct}%` }]} />}
       {team1Pct > 0 && <View style={[styles.tricksRatioTeam1, { width: `${team1Pct}%` }]} />}
     </View>
-    <View style={styles.cardStats}><View><Text style={styles.cardStatValue}>{record.tricksTeam0}–{record.tricksTeam1}</Text><Text style={styles.cardStatLabel}>اللطوش: فريقك / الخصم</Text></View><View><Text style={[styles.cardStatValue, score < 0 && styles.negative, score >= 0 && styles.positive]}>{score >= 0 ? "+" : ""}{score}</Text><Text style={styles.cardStatLabel}>نقاط فريقك</Text></View></View>
+    <View style={styles.cardStats}><View><Text style={styles.cardStatValue}>{record.tricksTeam0}–{record.tricksTeam1}</Text><Text style={[styles.cardStatLabel, { color: appTheme.colors.mint }]}>اللطوش: فريقك / الخصم</Text></View><View><Text style={[styles.cardStatValue, score < 0 && styles.negative, score >= 0 && styles.positive]}>{score >= 0 ? "+" : ""}{score}</Text><Text style={[styles.cardStatLabel, { color: appTheme.colors.mint }]}>نقاط فريقك</Text></View></View>
   </SectionCard>;
 }
 

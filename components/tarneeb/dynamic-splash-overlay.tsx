@@ -2,8 +2,10 @@ import { usePathname } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
 
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
+import { getHomeLogoAsset } from "@/lib/tarneeb/ui-art";
 
 const DEFAULT_LOGO_ASSET = require("@/assets/images/tarneeb-home-logo.png");
 
@@ -13,6 +15,7 @@ const DEFAULT_LOGO_ASSET = require("@/assets/images/tarneeb-home-logo.png");
  * وتظهر فقط عندما يضبط المشرف مدة موجبة لعرض الشعار والنصائح الموسمية أثناء الإقلاع.
  */
 export function DynamicSplashOverlay() {
+  const appTheme = useAppTheme();
   const { config, loaded } = useRemoteGameConfig();
   const pathname = usePathname();
   const boot = config.ui.bootSplash;
@@ -45,34 +48,35 @@ export function DynamicSplashOverlay() {
   }
 
   const useCustomLogo = Boolean(boot.customLogoUrl && boot.customLogoUrl !== failedLogoUrl);
+  const defaultLogo = getHomeLogoAsset(appTheme.id) ?? DEFAULT_LOGO_ASSET;
   const accent = boot.accentColor ?? APP_COLORS.gold;
 
   return (
-    <View style={styles.overlay} accessibilityRole="progressbar" accessibilityLabel={boot.statusTitle}>
+    <View style={[styles.overlay, { backgroundColor: appTheme.colors.deepGreen }]} accessibilityRole="progressbar" accessibilityLabel={boot.statusTitle}>
       <View style={styles.stage}>
-        <View style={[styles.logoRing, { borderColor: accent }]}>
+        <View style={[styles.logoRing, { borderColor: accent, backgroundColor: appTheme.colors.ink }]}>
           <Image
-            source={useCustomLogo ? { uri: boot.customLogoUrl as string } : DEFAULT_LOGO_ASSET}
+            source={useCustomLogo ? { uri: boot.customLogoUrl as string } : defaultLogo}
             style={styles.logo}
             resizeMode="contain"
             onError={useCustomLogo ? () => setFailedLogoUrl(boot.customLogoUrl ?? null) : undefined}
           />
         </View>
         <Text style={styles.brand}>{boot.brandTitle}</Text>
-        {boot.tagline.trim().length > 0 ? <Text style={styles.tagline}>{boot.tagline}</Text> : null}
-        <View style={[styles.statusBox, { borderColor: accent }]}>
+        {boot.tagline.trim().length > 0 ? <Text style={[styles.tagline, { color: appTheme.colors.mintPale }]}>{boot.tagline}</Text> : null}
+        <View style={[styles.statusBox, { borderColor: accent, backgroundColor: appTheme.colors.ink }]}>
           <ActivityIndicator size="small" color={accent} />
           <View style={styles.statusCopy}>
             <Text style={styles.statusTitle}>{boot.statusTitle}</Text>
             {boot.statusSubtitle.trim().length > 0 ? (
-              <Text style={styles.statusSubtitle}>{boot.statusSubtitle}</Text>
+              <Text style={[styles.statusSubtitle, { color: appTheme.colors.mint }]}>{boot.statusSubtitle}</Text>
             ) : null}
           </View>
         </View>
         {selectedTip ? (
-          <View style={styles.tipBox}>
+          <View style={[styles.tipBox, { backgroundColor: appTheme.chrome.hudPodBg }]}>
             <Text style={styles.tipLabel}>نصيحة المجلس</Text>
-            <Text style={styles.tipText}>{selectedTip}</Text>
+            <Text style={[styles.tipText, { color: appTheme.colors.mintPale }]}>{selectedTip}</Text>
           </View>
         ) : null}
       </View>

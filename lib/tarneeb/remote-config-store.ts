@@ -26,6 +26,7 @@ export function mergeRemoteDefaultsIntoSettings(
     turnTimerSeconds: defaults.turnTimerSeconds,
     aiLevel: defaults.aiLevel,
     aiStyle: defaults.aiStyle,
+    appTheme: defaults.appTheme,
     themePack: defaults.themePack,
     cardFaceColor: defaults.cardFaceColor,
     animationSpeed: defaults.animationSpeed,

@@ -7,6 +7,7 @@ import { useAccountController } from "@/hooks/useAccountController";
 import { getUserInfo } from "@/lib/_core/auth";
 import { openAdminRoute } from "@/lib/admin-navigation";
 import { rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { isStaffRole } from "@/shared/admin-rbac";
@@ -51,6 +52,7 @@ function AdminMaintenanceAuthModal({
  * مع شريط رفيع يذكّره بأن وضع الصيانة مفعّل للمشتركين.
  */
 export function MaintenanceGate({ children }: { children: ReactNode }) {
+  const appTheme = useAppTheme();
   const { config, refreshRemoteConfig } = useRemoteGameConfig();
   const pathname = usePathname();
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
@@ -85,7 +87,7 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
   // داخل /admin نمرّر فورًا؛ خارج /admin ننتظر حسم الصلاحية لتفادي وميض التطبيق.
   if (pathname !== "/admin" && isAdmin === null) {
     return (
-      <View style={styles.safe}>
+      <View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
         <ActivityIndicator color={APP_COLORS.gold} size="large" />
       </View>
     );
@@ -106,10 +108,10 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
   }
 
   return (
-    <View style={styles.safe}>
-      <View style={styles.card}>
+    <View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
+      <View style={[styles.card, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
         <Text style={styles.title}>اللعبة في وضع الصيانة</Text>
-        <Text style={styles.message}>{config.maintenance.message}</Text>
+        <Text style={[styles.message, { color: appTheme.colors.mint }]}>{config.maintenance.message}</Text>
         {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
         <View style={styles.actions}>
           <TouchableOpacity

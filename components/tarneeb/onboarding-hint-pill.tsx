@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import type { OnboardingHintDef } from "@/lib/tarneeb/onboarding-hints";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { RoyalSvgIcon } from "./royal-icons";
@@ -16,6 +17,7 @@ export function OnboardingHintPill({
   hint: OnboardingHintDef | null;
   onDismiss: (id: OnboardingHintDef["id"]) => void;
 }) {
+  const appTheme = useAppTheme();
   if (!hint) return null;
 
   return (
@@ -23,7 +25,7 @@ export function OnboardingHintPill({
       <View
         accessibilityRole="text"
         accessibilityLabel={`${hint.title}: ${hint.body}`}
-        style={styles.pill}
+        style={[styles.pill, { backgroundColor: appTheme.chrome.hudStrongBg }]}
       >
         <View style={styles.iconWrap}>
           <RoyalSvgIcon name="help" size={16} color={APP_COLORS.goldPale} />

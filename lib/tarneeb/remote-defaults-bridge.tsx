@@ -85,6 +85,7 @@ function settingsStillAtDefaults(settings: GameSettings): boolean {
     settings.turnTimerSeconds === d.turnTimerSeconds &&
     settings.aiLevel === d.aiLevel &&
     settings.aiStyle === d.aiStyle &&
+    settings.appTheme === d.appTheme &&
     settings.themePack === d.themePack &&
     settings.cardFaceColor === d.cardFaceColor &&
     settings.animationSpeed === d.animationSpeed &&

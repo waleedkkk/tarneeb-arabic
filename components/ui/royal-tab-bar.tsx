@@ -18,9 +18,8 @@ import Svg, {
 } from "react-native-svg";
 
 import { useReduceMotion } from "@/components/ui/section-card";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import {
-  TAB_BAR_SURFACE_BOTTOM,
-  TAB_BAR_SURFACE_TOP,
   TAB_BAR_TOP_PADDING,
 } from "@/lib/tarneeb/tab-bar";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
@@ -32,10 +31,11 @@ function useSafeSvgId(prefix: string): string {
 
 /**
  * خلفية شريط المجلس الملكي المدمج:
- * مخمل زمردي عميق متدرج نحو الأسفل مع خط علوي ذهبي مصقول
+ * مخمل عميق متدرج نحو الأسفل مع خط علوي ذهبي مصقول
  * وظل داخلي رقيق يفصله عن محتوى الشاشة دون قطع لوني حاد.
  */
 export const RoyalTabBarBackground = memo(function RoyalTabBarBackground() {
+  const appTheme = useAppTheme();
   const bgGradId = useSafeSvgId("tabBgGrad");
   const veilGradId = useSafeSvgId("tabVeilGrad");
   const rimGradId = useSafeSvgId("tabRimGrad");
@@ -53,9 +53,9 @@ export const RoyalTabBarBackground = memo(function RoyalTabBarBackground() {
       >
         <Defs>
           <LinearGradient id={bgGradId} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor={TAB_BAR_SURFACE_TOP} stopOpacity={1} />
-            <Stop offset="45%" stopColor={APP_COLORS.deepGreen} stopOpacity={1} />
-            <Stop offset="100%" stopColor={TAB_BAR_SURFACE_BOTTOM} stopOpacity={1} />
+            <Stop offset="0%" stopColor={appTheme.chrome.tabBarTop} stopOpacity={1} />
+            <Stop offset="45%" stopColor={appTheme.colors.deepGreen} stopOpacity={1} />
+            <Stop offset="100%" stopColor={appTheme.chrome.tabBarBottom} stopOpacity={1} />
           </LinearGradient>
           <LinearGradient id={veilGradId} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0%" stopColor={APP_COLORS.gold} stopOpacity={0.07} />

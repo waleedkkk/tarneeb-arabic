@@ -13,9 +13,10 @@ import Animated, {
 import Svg, { Path, Polygon } from "react-native-svg";
 
 import { arabicRow } from "@/lib/rtl-style";
+import { getAppTheme, useAppTheme, type AppThemeId } from "@/lib/tarneeb/app-themes";
 import { HOME_AMBIENT_MOTES, type HomeAmbientMote } from "@/lib/tarneeb/home-intro";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { getHomeLogoHaloAsset, getHomeMajlisBgAsset } from "@/lib/tarneeb/ui-art";
+import { getHomeLogoAsset, getHomeLogoHaloAsset, getHomeMajlisBgAsset } from "@/lib/tarneeb/ui-art";
 
 const HOME_LOGO_ASSET = require("@/assets/images/tarneeb-home-logo.png");
 
@@ -24,11 +25,12 @@ export interface HomeMajlisBackdropProps {
   allowAmbientMotion: boolean;
   backdropDurationMs: number;
   customBackdropUrl?: string | null;
+  appThemeId?: AppThemeId;
 }
 
 /**
  * خلفية ديوان الطرنيب الملكية:
- * مخمل زمردي بإضاءة فانوس دافئة وزخرفة عربية دقيقة في الزوايا،
+ * مخمل ملكي بإضاءة فانوس دافئة وزخرفة عربية دقيقة في الزوايا،
  * مع ست ذرات ضوء ذهبية تطفو بهدوء في الثلث العلوي.
  */
 export function HomeMajlisBackdrop({
@@ -36,8 +38,11 @@ export function HomeMajlisBackdrop({
   allowAmbientMotion,
   backdropDurationMs,
   customBackdropUrl,
+  appThemeId,
 }: HomeMajlisBackdropProps) {
-  const defaultBgSource = getHomeMajlisBgAsset();
+  const activeTheme = useAppTheme();
+  const resolvedTheme = appThemeId ? getAppTheme(appThemeId) : activeTheme;
+  const defaultBgSource = getHomeMajlisBgAsset(resolvedTheme.id);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const useCustom = Boolean(customBackdropUrl && customBackdropUrl !== failedUrl);
   const bgSource = useCustom ? { uri: customBackdropUrl as string } : defaultBgSource;
@@ -73,7 +78,7 @@ export function HomeMajlisBackdrop({
           />
         </Animated.View>
       )}
-      <View style={styles.contrastVeil} />
+      <View style={[styles.contrastVeil, { backgroundColor: resolvedTheme.chrome.homeContrastVeil }]} />
       {allowAmbientMotion && (
         <View style={StyleSheet.absoluteFill}>
           {HOME_AMBIENT_MOTES.map((mote) => (
@@ -147,6 +152,7 @@ export function HomeEyebrowOrnament() {
 
 /** تاج زخرفي دقيق يتربّع على الحافة العلوية لبطاقة المستوى والتقدّم. */
 export function HomeCardCrestFinial() {
+  const appTheme = useAppTheme();
   return (
     <View pointerEvents="none" style={styles.cardFinialWrap}>
       <Svg
@@ -158,7 +164,7 @@ export function HomeCardCrestFinial() {
         importantForAccessibility="no"
       >
         <Path d="M2 6H22M40 6H60" stroke={APP_COLORS.gold} strokeWidth={1.1} strokeOpacity={0.75} strokeLinecap="round" />
-        <Polygon points="31,1 37,6 31,11 25,6" fill="#0B3326" stroke="#F6D986" strokeWidth={1.2} />
+        <Polygon points="31,1 37,6 31,11 25,6" fill={appTheme.chrome.finialFill} stroke="#F6D986" strokeWidth={1.2} />
         <Polygon points="31,3.7 33.6,6 31,8.3 28.4,6" fill="#F6D986" />
       </Svg>
     </View>
@@ -190,10 +196,12 @@ export function HomeRoyalLogoStage({
   haloRotationMs,
   customLogoUrl,
 }: HomeRoyalLogoStageProps) {
+  const appTheme = useAppTheme();
   const haloSource = getHomeLogoHaloAsset();
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const useCustomLogo = Boolean(customLogoUrl && customLogoUrl !== failedLogoUrl);
-  const logoSource = useCustomLogo ? { uri: customLogoUrl as string } : HOME_LOGO_ASSET;
+  const themedLogoAsset = getHomeLogoAsset(appTheme.id) ?? HOME_LOGO_ASSET;
+  const logoSource = useCustomLogo ? { uri: customLogoUrl as string } : themedLogoAsset;
   const haloSize = Math.round(logoSize * 1.44);
 
   const haloScale = useSharedValue(shouldAnimate ? 0.84 : 1);

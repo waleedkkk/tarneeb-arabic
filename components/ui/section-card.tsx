@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { StyleSheet, Text, View, type TextStyle } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useOptionalGame } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, SPACING } from "@/lib/tarneeb/theme-tokens";
 
@@ -42,19 +43,35 @@ export function SectionCard({
   children,
 }: SectionCardProps) {
   const reduceMotion = useReduceMotion();
+  const appTheme = useAppTheme();
   return (
     <Animated.View
       entering={reduceMotion ? undefined : FadeIn.duration(250).delay(Math.min(Math.max(index, 0), 8) * 70)}
-      style={[styles.card, featured && styles.cardFeatured]}
+      style={[
+        styles.card,
+        {
+          backgroundColor: featured ? appTheme.surfaces.cardSurfaceElevated : appTheme.surfaces.cardSurface,
+          borderColor: featured ? appTheme.surfaces.cardBorderStrong : appTheme.surfaces.cardBorder,
+          shadowColor: appTheme.surfaces.cardShadow,
+        },
+        featured && styles.cardFeatured,
+        featured && {
+          backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+          borderColor: appTheme.surfaces.cardBorderStrong,
+        },
+      ]}
     >
-      <View pointerEvents="none" style={[styles.topSheen, featured && styles.topSheenFeatured]} />
+      <View
+        pointerEvents="none"
+        style={[styles.topSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }, featured && styles.topSheenFeatured]}
+      />
       {(title || action) && (
         <View style={styles.header}>
           {title ? <Text style={[styles.title, titleStyle]}>{title}</Text> : <View />}
           {action}
         </View>
       )}
-      {hint ? <Text style={[styles.hint, hintStyle]}>{hint}</Text> : null}
+      {hint ? <Text style={[styles.hint, { color: appTheme.colors.mint }, hintStyle]}>{hint}</Text> : null}
       {children}
     </Animated.View>
   );

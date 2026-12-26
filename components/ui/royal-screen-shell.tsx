@@ -5,6 +5,7 @@ import { HomeEyebrowOrnament, HomeMajlisBackdrop } from "@/components/tarneeb/ho
 import { useReduceMotion } from "@/components/ui/section-card";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { resolveMediaAssetUri } from "@/lib/tarneeb/music";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
@@ -14,6 +15,7 @@ import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens"
  * تعيد استخدام خلفية مجلس طرنيب مع طبقة تعتيم متوازنة لتعزيز تباين البطاقات.
  */
 export function RoyalScreenBackdrop() {
+  const appTheme = useAppTheme();
   const { config } = useRemoteGameConfig();
   const reduceMotion = useReduceMotion();
   const customBackdropUrl = resolveMediaAssetUri(
@@ -28,8 +30,9 @@ export function RoyalScreenBackdrop() {
         allowAmbientMotion={!reduceMotion && config.ui.home.enableAmbientMotes}
         backdropDurationMs={0}
         customBackdropUrl={customBackdropUrl}
+        appThemeId={appTheme.id}
       />
-      <View pointerEvents="none" style={styles.screenVeil} />
+      <View pointerEvents="none" style={[styles.screenVeil, { backgroundColor: appTheme.surfaces.screenVeil }]} />
     </>
   );
 }
@@ -55,6 +58,7 @@ export function RoyalScreenHeader({
   compact = false,
   showOrnament = true,
 }: RoyalScreenHeaderProps) {
+  const appTheme = useAppTheme();
   return (
     <View style={[styles.headerRoot, compact && styles.headerRootCompact]}>
       <View style={styles.topRow}>
@@ -73,7 +77,7 @@ export function RoyalScreenHeader({
           <HomeEyebrowOrnament />
         </View>
       ) : null}
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={[styles.subtitle, { color: appTheme.colors.mintPale }]}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -82,15 +86,16 @@ export function RoyalScreenHeader({
  * زخرفة داخلية خفيفة للبطاقات الملكية المميّزة (لمعة علوية ذهبية وإطار داخلي دقيق).
  */
 export function RoyalCardChrome({ borderRadius = 20 }: { borderRadius?: number }) {
+  const appTheme = useAppTheme();
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View
         style={[
           styles.innerRim,
-          { borderRadius: Math.max(0, borderRadius - 4) },
+          { borderRadius: Math.max(0, borderRadius - 4), borderColor: appTheme.surfaces.cardInnerRim },
         ]}
       />
-      <View style={styles.topSheen} />
+      <View style={[styles.topSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }]} />
     </View>
   );
 }
