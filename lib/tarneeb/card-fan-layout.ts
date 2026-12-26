@@ -24,7 +24,7 @@ export interface ResponsiveFanMetrics {
 export function getResponsiveFanMetrics(viewportWidth: number, compactLayout = false): ResponsiveFanMetrics {
   const compact = compactLayout || viewportWidth < 344;
   const cardFootprint = compact ? COMPACT_CARD_FOOTPRINT : STANDARD_CARD_FOOTPRINT;
-  const horizontalInset = compact ? 24 : 44;
+  const horizontalInset = compact ? 24 : 28;
   const fanWidth = Math.max(viewportWidth - horizontalInset, cardFootprint);
 
   return {
@@ -108,22 +108,25 @@ export function getBalancedFanCardPosition(
   const left = cardCount === 1
     ? usableWidth / 2
     : (usableWidth - spreadWidth) / 2 + progress * spreadWidth;
-  const baseline = compact ? 2 : 4;
+  const baseline = compact ? 5 : 6;
   const curve = {
-    gentle: { lift: 4, rotation: 2 },
-    balanced: { lift: 10, rotation: 5 },
-    deep: { lift: 18, rotation: 9 },
+    gentle: { lift: 7, edgeDeg: 5 },
+    balanced: { lift: 13, edgeDeg: 9.5 },
+    deep: { lift: 18, edgeDeg: 13 },
   }[curveStrength];
-  const compactScale = compact ? 0.7 : 1;
-  const curveLift = curve.lift * compactScale;
-  const maxRotation = curve.rotation * compactScale;
+  const liftScale = compact ? 0.78 : 1;
+  const rotScale = compact ? 0.85 : 1;
+  const handSpanFactor = cardCount <= 1 ? 0 : Math.min(1, (cardCount - 1) / 6);
+  const curveLift = curve.lift * liftScale * handSpanFactor;
+  const maxEdgeDeg = curve.edgeDeg * rotScale * handSpanFactor;
   const centeredProgress = progress - 0.5;
-  const curveProgress = 1 - Math.abs(centeredProgress * 2);
+  const normalized = centeredProgress * 2;
+  const curveProgress = 1 - normalized * normalized;
 
   return {
     left,
     bottom: baseline + curveProgress * curveLift,
-    rotation: centeredProgress * maxRotation,
+    rotation: normalized * maxEdgeDeg,
     zIndex: 10 + safeIndex,
   };
 }

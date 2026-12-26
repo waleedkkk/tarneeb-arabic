@@ -198,8 +198,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         )}
         {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, isTactile && styles.edgeGlowTactile, edgeGlowStyle]} />}
         {isTrump && (isTactile ? (
-          <View pointerEvents="none" style={[styles.trumpBadge, { backgroundColor: appTheme.colors.gold, borderColor: "#332922", borderWidth: 1 }]}>
-            <Text style={[styles.trumpBadgeText, { color: appTheme.colors.night }]}>★</Text>
+          <View pointerEvents="none" style={[styles.trumpBadge, styles.tactileTrumpBadge, { backgroundColor: appTheme.colors.gold, borderColor: "#332922", borderWidth: 1 }]}>
+            <Text style={[styles.trumpBadgeText, styles.tactileTrumpBadgeText, { color: appTheme.colors.night }]}>★</Text>
           </View>
         ) : (
           <View pointerEvents="none" style={styles.trumpBadge}>
@@ -492,6 +492,8 @@ const styles = StyleSheet.create({
   compactTactileSelectedAura: { top: -3, left: -3, right: -3, bottom: -3, borderRadius: 10 },
   trumpBadge: { position: "absolute", left: 4, bottom: 5, width: 13, height: 13, borderRadius: 6.5, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
   trumpBadgeText: { color: APP_COLORS.deepGreen, fontSize: 8, fontWeight: "900", lineHeight: 10 },
+  tactileTrumpBadge: { left: 2.5, bottom: 3, width: 11.5, height: 11.5, borderRadius: 5.75 },
+  tactileTrumpBadgeText: { fontSize: 7, lineHeight: 9 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
   selectedCardTactile: { borderWidth: 2.5, borderColor: "#E07A35", shadowColor: "#E07A35", shadowOpacity: 0.42, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(11, 44, 34, 0.42)", zIndex: 10 },
