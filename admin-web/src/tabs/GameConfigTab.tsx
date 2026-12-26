@@ -57,7 +57,9 @@ const MUSIC_PLACEMENTS: { value: GameAdminConfig["defaults"]["musicPlacement"]; 
 const CHAT_DENSITIES: GameAdminConfig["defaults"]["chatDensity"][] = ["هادئ", "متوازن", "حيوي"];
 const ANNOUNCEMENT_TONES: { value: GameAdminConfig["announcement"]["tone"]; label: string }[] = [
   { value: "gold", label: "ذهبي" },
+  { value: "theme", label: "بلون الهوية (تلقائي)" },
   { value: "emerald", label: "زمردي" },
+  { value: "sapphire", label: "كحلي ملكي" },
   { value: "warning", label: "تحذيري" },
 ];
 const SOUND_PROFILES: GameAdminConfig["defaults"]["soundProfile"][] = ["هادئة", "متوازنة", "بارزة"];
@@ -677,7 +679,21 @@ export function GameConfigTab({
           label="هوية التطبيق الافتراضية"
           options={APP_THEME_OPTIONS}
           value={config.defaults.appTheme}
-          onChange={(v) => updateDefault("appTheme", v)}
+          onChange={(v) =>
+            onChangeConfig((cur) => ({
+              ...cur,
+              defaults: { ...cur.defaults, appTheme: v },
+              ui: {
+                ...cur.ui,
+                appThemePolicy: cur.ui.appThemePolicy.enabledThemes.includes(v)
+                  ? cur.ui.appThemePolicy
+                  : {
+                      ...cur.ui.appThemePolicy,
+                      enabledThemes: [...cur.ui.appThemePolicy.enabledThemes, v],
+                    },
+              },
+            }))
+          }
         />
         <ChipGroup
           label="حزمة الثيم الافتراضية"

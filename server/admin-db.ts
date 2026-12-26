@@ -26,6 +26,7 @@ import {
   type UserRole,
 } from "../shared/admin-rbac";
 import {
+  APP_THEME_IDS,
   CARD_BACK_IDS,
   CORE_PERSONA_IDS,
   DEFAULT_GAME_ADMIN_CONFIG,
@@ -1771,6 +1772,17 @@ export async function deleteAdminMediaAsset(actorUserId: number, assetId: string
     if (cfg.ui.home.customBackdropUrl === mediaUrl) {
       cfg.ui.home.customBackdropUrl = null;
       dirty = true;
+    }
+    for (const themeId of APP_THEME_IDS) {
+      const themed = cfg.ui.home.themeAssets[themeId];
+      if (themed.customLogoUrl === mediaUrl) {
+        themed.customLogoUrl = null;
+        dirty = true;
+      }
+      if (themed.customBackdropUrl === mediaUrl) {
+        themed.customBackdropUrl = null;
+        dirty = true;
+      }
     }
     if (cfg.ui.bootSplash.customLogoUrl === mediaUrl) {
       cfg.ui.bootSplash.customLogoUrl = null;

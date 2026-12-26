@@ -51,6 +51,7 @@ import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { getHubIconAsset, getRoundOutcomeArtAsset, resolveRoundOutcomeArtKey } from "@/lib/tarneeb/ui-art";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import { resolveHomeCustomAssetsForTheme } from "@/shared/game-admin-config";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { AnnouncementBanner, useAnnouncementBannerState } from "@/components/tarneeb/announcement-banner";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
@@ -516,6 +517,7 @@ function Home({
       onOpenAccount?.();
     }
   };
+  const homeCustomAssets = resolveHomeCustomAssetsForTheme(homeUi, appTheme.id);
   return (
     <>
     <View style={{ flex: 1, backgroundColor: appTheme.colors.ink }}>
@@ -524,7 +526,7 @@ function Home({
         shouldAnimate={timings.shouldAnimate}
         allowAmbientMotion={timings.allowAmbientMotion && homeUi.enableAmbientMotes}
         backdropDurationMs={timings.backdropDurationMs}
-        customBackdropUrl={homeUi.customBackdropUrl}
+        customBackdropUrl={homeCustomAssets.backdropUrl}
         appThemeId={appTheme.id}
       />
       <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={styles.formScroll} contentContainerStyle={styles.homeContent}>
@@ -595,7 +597,7 @@ function Home({
             haloDurationMs={timings.haloDurationMs}
             logoDelayMs={timings.logoDelayMs}
             haloRotationMs={timings.haloRotationMs}
-            customLogoUrl={homeUi.customLogoUrl}
+            customLogoUrl={homeCustomAssets.logoUrl}
           />
           <Animated.View style={[styles.homeCopyBlock, copyStyle]}>
             <Text style={styles.homeWelcome}>{homeUi.welcomeTitle}</Text>
@@ -611,11 +613,17 @@ function Home({
           <View
             style={[
               styles.promoCard,
-              promo.tone === "emerald"
-                ? styles.promoCardEmerald
-                : promo.tone === "warning"
-                  ? styles.promoCardWarning
-                  : styles.promoCardGold,
+              promo.tone === "warning"
+                ? styles.promoCardWarning
+                : promo.tone === "sapphire"
+                  ? styles.promoCardSapphire
+                  : promo.tone === "emerald"
+                    ? styles.promoCardEmerald
+                    : promo.tone === "theme"
+                      ? appTheme.id === "sapphire"
+                        ? styles.promoCardSapphire
+                        : styles.promoCardEmerald
+                      : styles.promoCardGold,
             ]}
           >
             <View style={styles.promoCopy}>
@@ -1985,6 +1993,7 @@ const styles = StyleSheet.create({
   promoCard: { flexDirection: arabicRow(), alignItems: "center", gap: 10, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1, marginBottom: 4 },
   promoCardGold: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.55)" },
   promoCardEmerald: { backgroundColor: "rgba(22,98,74,0.34)", borderColor: "rgba(180,214,199,0.42)" },
+  promoCardSapphire: { backgroundColor: "rgba(22,53,99,0.44)", borderColor: "rgba(182,204,228,0.46)" },
   promoCardWarning: { backgroundColor: "rgba(211,47,47,0.18)", borderColor: "rgba(245,152,146,0.5)" },
   promoCopy: { flex: 1, gap: 2, alignItems: "flex-end" },
   promoTitle: { color: APP_COLORS.goldPale, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },

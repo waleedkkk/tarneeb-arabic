@@ -31,7 +31,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { loadAsync as loadThemeFontsAsync } from "expo-font";
 import { loadStoredSettings } from "@/lib/tarneeb/storage";
 import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/tarneeb/font-theme";
-import { getAppTheme, resolveAppThemeId, type AppThemeId } from "@/lib/tarneeb/app-themes";
+import { APP_THEME_WEB_CACHE_KEY, getAppTheme, resolveAppThemeId, useAppTheme, type AppThemeId } from "@/lib/tarneeb/app-themes";
 import { THEME_FONT_FILES } from "@/lib/tarneeb/theme-font-files";
 import { waitForThemeFontsWithBudget, withSwapFontDisplay } from "@/lib/tarneeb/boot-fonts";
 import { DESKTOP_FRAME_MAX_WIDTH, useEffectiveViewportWidth, WEB_DOCUMENT_TITLE } from "@/lib/tarneeb/viewport-width";
@@ -52,10 +52,10 @@ function MotionSettingsBridge({ onReduceMotionChange }: { onReduceMotionChange: 
 }
 
 function AppThemeBridge({ onAppThemeChange }: { onAppThemeChange: (value: AppThemeId) => void }) {
-  const { settings } = useGame();
+  const appTheme = useAppTheme();
   useEffect(() => {
-    onAppThemeChange(resolveAppThemeId(settings.appTheme));
-  }, [onAppThemeChange, settings.appTheme]);
+    onAppThemeChange(appTheme.id);
+  }, [onAppThemeChange, appTheme.id]);
   return null;
 }
 
@@ -97,10 +97,18 @@ export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
     document.documentElement.style.backgroundColor = activeAppTheme.chrome.desktopBackdrop;
+    document.documentElement.setAttribute("data-app-theme", activeAppTheme.id);
     document.body.style.backgroundColor = activeAppTheme.colors.ink;
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
       themeMeta.setAttribute("content", activeAppTheme.colors.ink);
+    }
+    try {
+      if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
+        window.localStorage.setItem(APP_THEME_WEB_CACHE_KEY, activeAppTheme.id);
+      }
+    } catch {
+      // وضع التصفح الخفي أو امتلاء التخزين — نتجاهل بأمان.
     }
   }, [activeAppTheme]);
   // بوابة hydration للويب: أول رندر للعميل يطابق HTML التصدير الفارغ،

@@ -1,12 +1,16 @@
+import { canPlayerSwitchAppTheme, resolveEffectiveAppThemeId } from "../../shared/game-admin-config";
 import { useOptionalGame } from "./game-context";
+import { useRemoteGameConfig } from "./remote-config";
 import { TAB_BAR_SURFACE_BOTTOM, TAB_BAR_SURFACE_TOP } from "./tab-bar";
 import { APP_COLORS, APP_SURFACES } from "./theme-tokens";
 import type { ThemePackId } from "./themes";
 import type { AppThemeId, GameSettings } from "./types";
 
+export { canPlayerSwitchAppTheme, resolveEffectiveAppThemeId };
 export type { AppThemeId };
 
 export const APP_THEME_IDS = ["emerald", "sapphire"] as const;
+export const APP_THEME_WEB_CACHE_KEY = "tarneeb.app_theme.v1";
 
 export interface AppThemeColors {
   gold: string;
@@ -197,5 +201,11 @@ export function buildAppThemePatch(
 
 export function useAppTheme(): AppThemeDefinition {
   const game = useOptionalGame();
-  return APP_THEMES[resolveAppThemeId(game?.settings.appTheme)];
+  const { config } = useRemoteGameConfig();
+  const effectiveId = resolveEffectiveAppThemeId(
+    game?.settings.appTheme,
+    config.defaults.appTheme,
+    config.ui.appThemePolicy,
+  );
+  return APP_THEMES[effectiveId];
 }

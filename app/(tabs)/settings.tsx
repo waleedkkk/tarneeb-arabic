@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, resolveAppThemeId, useAppTheme, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
+import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, canPlayerSwitchAppTheme, useAppTheme, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -334,23 +334,36 @@ export default function SettingsScreen() {
         )}
 
         {/* تبويب 2: المظهر (الخيارات المؤثرة على المعاينة الحية أولاً) */}
-        {activeTab === "appearance" && (
+        {activeTab === "appearance" && (() => {
+          const appThemePolicy = remoteConfig.config.ui.appThemePolicy;
+          const canSwitchAppTheme = canPlayerSwitchAppTheme(appThemePolicy);
+          const visibleThemeIds = APP_THEME_IDS.filter((id) => appThemePolicy.enabledThemes.includes(id));
+          return (
           <>
-            <Section title="هوية التطبيق">
-              <View style={styles.appThemeGrid}>
-                {APP_THEME_IDS.map((themeId) => (
-                  <AppThemeCard
-                    key={themeId}
-                    theme={APP_THEMES[themeId]}
-                    active={resolveAppThemeId(settings.appTheme) === themeId}
-                    onPress={() => updateSettings(buildAppThemePatch(themeId, settings.themePack))}
-                  />
-                ))}
-              </View>
-              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
-                تغيير فوري لألوان التطبيق والخلفية والشعار والشريط السفلي. يزامن الطاولة الافتراضية تلقائيًا دون المساس بأي طاولة خاصة اخترتها.
-              </Text>
-            </Section>
+            {canSwitchAppTheme ? (
+              <Section title="هوية التطبيق">
+                <View style={styles.appThemeGrid}>
+                  {visibleThemeIds.map((themeId) => (
+                    <AppThemeCard
+                      key={themeId}
+                      theme={APP_THEMES[themeId]}
+                      active={appTheme.id === themeId}
+                      onPress={() => updateSettings(buildAppThemePatch(themeId, settings.themePack))}
+                    />
+                  ))}
+                </View>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
+                  تغيير فوري لألوان التطبيق والخلفية والشعار والشريط السفلي. يزامن الطاولة الافتراضية تلقائيًا دون المساس بأي طاولة خاصة اخترتها.
+                </Text>
+              </Section>
+            ) : isSuperAdmin ? (
+              <Section title="هوية التطبيق">
+                <AdminBadge />
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
+                  تم تقييد تبديل الهوية حاليًا من لوحة الإدارة — الهوية الفعّالة: {APP_THEMES[appTheme.id].label}. يمكنك تعديل السياسة من تبويب «الواجهات والهوية».
+                </Text>
+              </Section>
+            ) : null}
 
             <Section title="الثيم">
               <View style={styles.themePackGrid}>
@@ -500,7 +513,8 @@ export default function SettingsScreen() {
 
             {isSuperAdmin && <FontThemeSection adminOnly />}
           </>
-        )}
+          );
+        })()}
 
         {/* تبويب 3: الصوت والحركة */}
         {activeTab === "audio" && (
