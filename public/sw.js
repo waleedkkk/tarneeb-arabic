@@ -33,12 +33,37 @@ function isSafeStaticAsset(url) {
   );
 }
 
-function isHashedStaticAsset(url) {
-  if (precacheAssetUrls.has(url.pathname)) return true;
-  if (!STATIC_ASSET_PATTERN.test(url.pathname)) return false;
-  if (!url.pathname.startsWith("/_expo/static/") && !url.pathname.startsWith("/assets/")) return false;
-  const filename = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
-  return /[.-][a-zA-Z0-9_-]{8,}\.[^.]+$/.test(filename);
+const CRITICAL_SHELL_ASSETS = new Set([
+  "/_expo/.routes.json",
+  "/icons/icon-192.png",
+  "/icons/apple-touch-icon.png",
+  "/manifest.webmanifest",
+  "/favicon.ico",
+]);
+
+function isCriticalBootAsset(path) {
+  if (CRITICAL_SHELL_ASSETS.has(path)) return true;
+  if (path.startsWith("/_expo/static/js/") && path.endsWith(".js")) return true;
+  if (path.startsWith("/_expo/static/css/") && path.endsWith(".css")) return true;
+  return false;
+}
+
+function isCacheableStaticAsset(url) {
+  if (!isSafeStaticAsset(url)) return false;
+  if (url.pathname === "/sw.js" || url.pathname === PRECACHE_MANIFEST_URL) return false;
+  return true;
+}
+
+function extractCriticalAssetsFromShellHtml(html) {
+  if (typeof html !== "string" || !html) return [];
+  const found = new Set();
+  const pattern = /(?:src|href)=["'](\/_expo\/static\/(?:js|css)\/[^"']+\.(?:js|css))["']/gi;
+  let match = pattern.exec(html);
+  while (match) {
+    found.add(match[1]);
+    match = pattern.exec(html);
+  }
+  return [...found];
 }
 
 async function loadPrecacheManifest() {
@@ -64,7 +89,40 @@ async function precacheShell() {
   const cache = await caches.open(CACHE_NAME);
   const response = await fetch(new Request(SHELL_URL, { cache: "reload", credentials: "same-origin" }));
   if (!response.ok) throw new Error("Unable to precache the application shell");
+  let htmlText = "";
+  try {
+    htmlText = await response.clone().text();
+  } catch {
+    htmlText = "";
+  }
   await cache.put(SHELL_URL, response);
+
+  const criticalSet = new Set();
+  for (const path of precacheAssetUrls) {
+    if (isCriticalBootAsset(path)) criticalSet.add(path);
+  }
+  for (const path of extractCriticalAssetsFromShellHtml(htmlText)) {
+    criticalSet.add(path);
+  }
+
+  await Promise.all(
+    [...criticalSet].map(async (path) => {
+      const isCoreBundle = path.startsWith("/_expo/static/");
+      try {
+        if (await cache.match(path)) return;
+        const assetResponse = await fetch(
+          new Request(path, { cache: "default", credentials: "same-origin" }),
+        );
+        if (assetResponse.status === 200) {
+          await cache.put(path, assetResponse);
+        } else if (isCoreBundle) {
+          throw new Error(`Unable to precache critical bundle: ${path}`);
+        }
+      } catch (error) {
+        if (isCoreBundle) throw error;
+      }
+    }),
+  );
 }
 
 function shouldPrecacheInBackground(path) {
@@ -170,13 +228,13 @@ async function cacheFirstStaticAsset(event, request, url) {
     // طلبات Range للوسائط (مثل .mp3 / .wav) تعيد 206 Partial Content ولا يجوز تمريرها لـ cache.put
     return fetch(request);
   }
-  const cached = await cache.match(request);
+  const cached = (await cache.match(request)) || (await cache.match(url.pathname));
   if (cached) return cached;
   const response = await fetch(request);
   if (response.status === 200) {
     try {
       const clone = response.clone();
-      const cacheWrite = cache.put(request, clone).catch(() => undefined);
+      const cacheWrite = cache.put(url.pathname, clone).catch(() => undefined);
       if (event && typeof event.waitUntil === "function") {
         event.waitUntil(cacheWrite);
       }
@@ -231,7 +289,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirstNavigation(request));
     return;
   }
-  if (isHashedStaticAsset(url)) {
+  if (isCacheableStaticAsset(url)) {
     event.respondWith(cacheFirstStaticAsset(event, request, url));
   }
 });
