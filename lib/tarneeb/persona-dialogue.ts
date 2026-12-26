@@ -1,6 +1,6 @@
 import type { AiPersonaId, MatchState } from "./types";
 import { teamOf } from "./engine";
-import { getCustomPersona } from "./personas";
+import { getCustomPersona, resolveCustomPartnerGender } from "./personas";
 import type {
   DialogueCategory,
   DialogueLine,
@@ -544,13 +544,18 @@ export function resolveDialogueVoiceKey(personaId?: AiPersonaId | string): strin
   const custom = getCustomPersona(raw);
   if (custom) {
     const g = custom.genome;
+    const gender = resolveCustomPartnerGender(custom);
+    if (gender === "female") {
+      // مجموعة أصوات نسائية صارمة — لا يعود الشريك الأنثوي بصوت ذكر أبدًا.
+      if (g.bidBias <= -0.15 && g.preserveTrump) return "layaan";
+      return "rania";
+    }
+    // مجموعة أصوات ذكورية صارمة — لا يعود الشريك الذكر بصوت رانيا أو ليان أبدًا.
     if (g.bidBias >= 0.55 || (g.preferWinningPressure && !g.preserveTrump)) {
       return g.bidBias >= 0.65 ? "humam" : "jihad";
     }
-    if (g.bidBias <= -0.25 && g.preserveTrump) return "layaan";
     if (g.trumpHonorBias >= 0.65 && g.preserveTrump) return "abdulsalam";
     if (g.leadRankBias <= -0.05) return "hassan";
-    if (g.bidBias >= 0.15) return "rania";
     return "walid";
   }
   return "walid";

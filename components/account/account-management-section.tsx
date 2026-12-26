@@ -15,13 +15,19 @@ import {
 
 import { pickCustomAvatar } from "@/lib/tarneeb/avatar-upload";
 import { useGame } from "@/lib/tarneeb/game-context";
-import { AI_PERSONAS, AVAILABLE_AI_PERSONAS, resolveAvatarSource } from "@/lib/tarneeb/personas";
+import {
+  AI_PERSONAS,
+  AVAILABLE_AI_PERSONAS,
+  resolveAvatarSource,
+  resolveCustomPartnerGender,
+} from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import type { CustomPartnerData } from "@/lib/tarneeb/storage";
 import type { AiPersonaId } from "@/lib/tarneeb/types";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { SectionCard } from "@/components/ui/section-card";
+import { AvatarPickerGrid } from "@/components/account/avatar-picker-grid";
 import type { AccountController } from "@/hooks/useAccountController";
 
 /** محاذاة عناوين البطاقات المشتركة — هذا الملف شجرة RTL غير مثبتة. */
@@ -33,6 +39,7 @@ interface PartnerEditorState {
   name: string;
   avatarKey: string;
   avatarUri?: string;
+  gender: "male" | "female";
   templateId: AiPersonaId;
 }
 
@@ -88,6 +95,7 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
     name: "",
     avatarKey: "male",
     avatarUri: undefined,
+    gender: "male",
     templateId: "walid",
   });
   const openRename = (partner: CustomPartnerData) => setEditor({
@@ -96,6 +104,7 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
     name: partner.name,
     avatarKey: partner.avatarKey,
     avatarUri: partner.avatarUri,
+    gender: resolveCustomPartnerGender(partner),
     templateId: partner.templateId ?? "walid",
   });
 
@@ -104,7 +113,11 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
     const ok = editor.mode === "create"
       ? await controller.createPartner(editor)
       : editor.partner
-        ? await controller.renamePartner(editor.partner.id, editor.name)
+        ? await controller.renamePartner(editor.partner.id, editor.name, {
+            avatarKey: editor.avatarKey,
+            avatarUri: editor.avatarUri,
+            gender: editor.gender,
+          })
         : false;
     if (ok) setEditor(null);
   };
@@ -262,7 +275,7 @@ function PartnerEditorSheet({
         <Pressable accessibilityLabel="إغلاق محرر الشريك" onPress={onClose} style={styles.backdrop} />
         <View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.sheetHandle} />
-          <Text style={styles.sheetTitle}>{editor.mode === "create" ? "إنشاء شريك" : "إعادة تسمية الشريك"}</Text>
+          <Text style={styles.sheetTitle}>{editor.mode === "create" ? "إنشاء شريك" : "تعديل الشريك"}</Text>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
             <Text style={styles.fieldLabel}>الاسم</Text>
             <TextInput
@@ -274,35 +287,50 @@ function PartnerEditorSheet({
               placeholderTextColor={APP_COLORS.slate}
               style={styles.input}
             />
-            <Text style={styles.fieldLabel}>الصورة</Text>
-            <View style={styles.avatarRow}>
-              {(["male", "female"] as const).map((key) => (
-                <TouchableOpacity
-                  key={key}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: !editor.avatarUri && editor.avatarKey === key }}
-                  accessibilityLabel={key === "male" ? "صورة رجل" : "صورة امرأة"}
-                  onPress={() => onChange({ ...editor, avatarKey: key, avatarUri: undefined })}
-                  style={styles.avatarChoice}
-                >
-                  <Image source={key === "male" ? require("../../assets/images/avatars/default-man.jpg") : require("../../assets/images/avatars/default-woman.jpg")} style={styles.avatarImage} />
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="اختيار صورة شريك مخصصة"
-                onPress={() => {
-                  void pickCustomAvatar().then((uri) => {
-                    if (uri) onChange({ ...editor, avatarUri: uri });
-                  });
-                }}
-                style={styles.avatarChoice}
-              >
-                {editor.avatarUri
-                  ? <Image source={{ uri: editor.avatarUri }} style={styles.avatarImage} />
-                  : <Text style={styles.uploadText}>＋</Text>}
-              </TouchableOpacity>
+            <Text style={styles.fieldLabel}>جنس الشريك</Text>
+            <View style={styles.genderRow}>
+              {([
+                { value: "male" as const, label: "ذكر" },
+                { value: "female" as const, label: "أنثى" },
+              ]).map((option) => {
+                const selected = editor.gender === option.value;
+                return (
+                  <TouchableOpacity
+                    key={option.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`جنس الشريك ${option.label}`}
+                    onPress={() => onChange({ ...editor, gender: option.value })}
+                    style={[styles.genderButton, selected && styles.genderButtonActive]}
+                  >
+                    <Text style={[styles.genderButtonText, selected && styles.genderButtonTextActive]}>
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
+            <Text style={styles.genderHint}>يحدد صيغة حديث الشريك في الدردشة وأثناء المزايدة.</Text>
+            <Text style={styles.fieldLabel}>الصورة الرمزية</Text>
+            <AvatarPickerGrid
+              audience="partner"
+              selectedKey={editor.avatarKey}
+              customUri={editor.avatarUri}
+              uploadAccessibilityLabel="اختيار صورة شريك مخصصة"
+              onSelectKey={(key, inferredGender) =>
+                onChange({
+                  ...editor,
+                  avatarKey: key,
+                  avatarUri: undefined,
+                  gender: inferredGender ?? editor.gender,
+                })
+              }
+              onPickLocalPhoto={() => {
+                void pickCustomAvatar().then((uri) => {
+                  if (uri) onChange({ ...editor, avatarUri: uri });
+                });
+              }}
+            />
             {editor.mode === "create" && (
               <>
                 <Text style={styles.fieldLabel}>أسلوب البداية</Text>
@@ -391,6 +419,12 @@ const styles = StyleSheet.create({
   sheetContent: { paddingTop: 14, paddingBottom: 18, gap: 8 },
   fieldLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   input: { minHeight: 48, borderRadius: 12, paddingHorizontal: 12, color: APP_COLORS.cream, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.25)", textAlign: "right", writingDirection: "rtl" },
+  genderRow: { flexDirection: arabicRow(), gap: 8 },
+  genderButton: { flex: 1, minHeight: 42, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)" },
+  genderButtonActive: { backgroundColor: APP_COLORS.gold, borderColor: APP_COLORS.gold },
+  genderButtonText: { color: APP_COLORS.mintPale, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
+  genderButtonTextActive: { color: APP_COLORS.night, fontWeight: "900" },
+  genderHint: { color: APP_COLORS.mint, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl", marginBottom: 4 },
   avatarRow: { flexDirection: arabicRow(), gap: 10 },
   avatarChoice: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 2, borderColor: "transparent", backgroundColor: "rgba(255,248,231,0.08)" },
   avatarImage: { width: "100%", height: "100%" },

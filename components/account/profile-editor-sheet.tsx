@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -23,6 +22,7 @@ import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { AvatarFramePicker } from "@/components/account/avatar-frame-picker";
+import { AvatarPickerGrid } from "@/components/account/avatar-picker-grid";
 
 export function ProfileEditorSheet({
   visible,
@@ -79,37 +79,23 @@ export function ProfileEditorSheet({
               placeholderTextColor={APP_COLORS.slate}
               style={styles.input}
             />
-            <Text style={styles.label}>الصورة</Text>
-            <View style={styles.avatarRow}>
-              {(["male", "female"] as const).map((key) => (
-                <TouchableOpacity
-                  key={key}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: !avatarUri && avatarKey === key }}
-                  accessibilityLabel={key === "male" ? "صورة رجل" : "صورة امرأة"}
-                  onPress={() => {
-                    setAvatarKey(key);
-                    setAvatarUri(undefined);
-                  }}
-                  style={[styles.avatarChoice, !avatarUri && avatarKey === key && styles.avatarChoiceActive]}
-                >
-                  <Image source={key === "male" ? require("../../assets/images/avatars/default-man.jpg") : require("../../assets/images/avatars/default-woman.jpg")} style={styles.avatarImage} />
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="اختيار صورة مخصصة"
-                onPress={() => {
-                  void pickCustomAvatar().then((uri) => {
-                    if (uri) setAvatarUri(uri);
-                  });
-                }}
-                style={[styles.avatarChoice, avatarUri && styles.avatarChoiceActive]}
-              >
-                {avatarUri ? <Image source={{ uri: avatarUri }} style={styles.avatarImage} /> : <Text style={styles.upload}>＋</Text>}
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.localHint}>الصورة المخصصة تبقى على هذا الجهاز فقط.</Text>
+            <Text style={styles.label}>الصورة الرمزية</Text>
+            <AvatarPickerGrid
+              audience="member"
+              selectedKey={avatarKey}
+              customUri={avatarUri}
+              uploadAccessibilityLabel="اختيار صورة مخصصة"
+              onSelectKey={(key) => {
+                setAvatarKey(key);
+                setAvatarUri(undefined);
+              }}
+              onPickLocalPhoto={() => {
+                void pickCustomAvatar().then((uri) => {
+                  if (uri) setAvatarUri(uri);
+                });
+              }}
+            />
+            <Text style={styles.localHint}>الصورة المخصصة تبقى على هذا الجهاز فقط، أما الصور المدمجة وإضافات الإدارة فتتزامن مع حسابك.</Text>
             <AvatarFramePicker
               selected={settings.avatarFrame}
               level={progressionLevelInfo.level}

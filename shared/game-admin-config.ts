@@ -740,12 +740,39 @@ export const emotePacksAdminConfigSchema = z
 
 export type EmotePacksAdminConfig = z.infer<typeof emotePacksAdminConfigSchema>;
 
+export const CUSTOM_AVATAR_ID_RE = /^adm-av-[a-z0-9_-]{3,32}$/;
+
+export function isValidCustomAvatarId(value: string): boolean {
+  return typeof value === "string" && CUSTOM_AVATAR_ID_RE.test(value);
+}
+
+export const customAvatarCategorySchema = z.enum(["male", "female", "symbolic", "funny"]);
+export const customAvatarAudienceSchema = z.enum(["both", "member", "partner"]);
+
+export const customAvatarEntrySchema = z
+  .object({
+    id: z.string().trim().regex(CUSTOM_AVATAR_ID_RE, { message: "معرّف الأفتار غير صالح." }),
+    label: z.string().trim().min(1).max(32),
+    imageUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(isSafePublicOrMediaUrl, { message: "يجب أن يكون رابط صورة الأفتار https:// أو مسار /api/media/ آمنًا." }),
+    category: customAvatarCategorySchema,
+    audience: customAvatarAudienceSchema,
+    enabled: z.boolean(),
+  })
+  .strict();
+
+export type AdminCustomAvatar = z.infer<typeof customAvatarEntrySchema>;
+
 export const gameAdminContentSchema = z
   .object({
     campaign: campaignAdminConfigSchema,
     puzzles: puzzlesAdminConfigSchema,
     personas: personasAdminConfigSchema,
     emotePacks: emotePacksAdminConfigSchema,
+    customAvatars: z.array(customAvatarEntrySchema).max(40).default([]),
   })
   .strict();
 
@@ -911,6 +938,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     emotePacks: {
       overrides: {},
     },
+    customAvatars: [],
   },
   ui: {
     home: {
@@ -1844,6 +1872,15 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       emotePacks: {
         overrides: pickEmotePackOverrides(emotePacks.overrides),
       },
+      customAvatars: Array.isArray(content.customAvatars)
+        ? content.customAvatars
+            .slice(0, 40)
+            .map((raw) => {
+              const parsed = customAvatarEntrySchema.safeParse(raw);
+              return parsed.success ? parsed.data : null;
+            })
+            .filter((entry): entry is AdminCustomAvatar => entry !== null)
+        : [],
     },
   };
 }
