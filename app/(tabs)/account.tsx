@@ -19,7 +19,9 @@ import { AccountManagementSection } from "@/components/account/account-managemen
 import { MembershipAuthSheet, type MembershipAuthMode } from "@/components/account/membership-auth-sheet";
 import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
 import { openAdminRoute } from "@/lib/admin-navigation";
+import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard, useReduceMotion } from "@/components/ui/section-card";
+import { HomeCardCrestFinial } from "@/components/tarneeb/home-majlis-stage";
 import {
   useAccountController,
   type AccountController,
@@ -41,7 +43,7 @@ import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats"
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { suitSymbol } from "@/lib/tarneeb/engine";
 import { resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/tarneeb/personas";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { getAchievementBadgeAsset, getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import {
   buildGuestAccountRiskSummary,
@@ -109,6 +111,7 @@ export default function AccountScreen() {
   if (loadState === "loading") {
     return (
       <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+        <RoyalScreenBackdrop />
         <View style={styles.loading}>
           <ActivityIndicator color={APP_COLORS.gold} size="large" />
           <Text style={styles.loadingText}>نجهّز لوحة اللاعب…</Text>
@@ -119,6 +122,7 @@ export default function AccountScreen() {
   if (loadState === "error") {
     return (
       <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+        <RoyalScreenBackdrop />
         <View style={styles.loading}>
           <Text style={styles.errorTitle}>تعذر فتح لوحة اللاعب</Text>
           <Text style={styles.emptyText}>بياناتك المحلية لم تتأثر. حاول قراءة الحساب مرة أخرى.</Text>
@@ -137,21 +141,24 @@ export default function AccountScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+      <RoyalScreenBackdrop />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}
       >
-        {/* ترويسة مدمجة وأنيقة بدون تكرار */}
-        <View style={styles.compactHeader}>
-          <Text style={styles.pageTitle}>حسابي</Text>
-          <View style={[styles.accountStatePill, snapshot.user && styles.accountStatePillMember]}>
-            <View style={[styles.accountStateDot, snapshot.user && styles.accountStateDotMember]} />
-            <Text style={[styles.accountStateText, snapshot.user && styles.accountStateTextMember]}>
-              {snapshot.user ? "عضو مسجّل" : "وضع الضيف"}
-            </Text>
-          </View>
-        </View>
+        <RoyalScreenHeader
+          eyebrow="ديوان العضوية"
+          title="حسابي"
+          trailing={
+            <View style={[styles.accountStatePill, snapshot.user && styles.accountStatePillMember]}>
+              <View style={[styles.accountStateDot, snapshot.user && styles.accountStateDotMember]} />
+              <Text style={[styles.accountStateText, snapshot.user && styles.accountStateTextMember]}>
+                {snapshot.user ? "عضو مسجّل" : "وضع الضيف"}
+              </Text>
+            </View>
+          }
+        />
 
         {!snapshot.user ? (
           <GuestAccountShowcase
@@ -245,15 +252,19 @@ function GuestAccountShowcase({
   const handlePerkPress = registrationEnabled ? onOpenRegister : onOpenLogin;
   return (
     <>
-      <View style={styles.guestHeroCard}>
-        <View style={styles.heroGlow} />
-        <View style={styles.guestHeroHeader}>
-          <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={52} />
-          <Text style={styles.guestHeroTitle}>عضوية مجلس طرنيب المجانية</Text>
-          <Text style={styles.guestHeroSubtitle}>
-            احفظ مسيرتك سحابيًا وافتح مزايا الأعضاء الحصرية فور التسجيل.
-          </Text>
-        </View>
+      <View style={styles.heroWrap}>
+        <HomeCardCrestFinial />
+        <View style={styles.guestHeroCard}>
+          <View pointerEvents="none" style={styles.heroGlowClip}>
+            <View style={styles.heroGlow} />
+          </View>
+          <View style={styles.guestHeroHeader}>
+            <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={52} />
+            <Text style={styles.guestHeroTitle}>عضوية مجلس طرنيب المجانية</Text>
+            <Text style={styles.guestHeroSubtitle}>
+              احفظ مسيرتك سحابيًا وافتح مزايا الأعضاء الحصرية فور التسجيل.
+            </Text>
+          </View>
 
         <View style={styles.guestRiskCard}>
           <Text style={styles.guestRiskLabel}>تقدّمك المحفوظ على هذا الجهاز فقط</Text>
@@ -307,6 +318,7 @@ function GuestAccountShowcase({
           >
             <Text style={styles.guestSecondaryBtnText}>لدي حساب — تسجيل الدخول</Text>
           </TouchableOpacity>
+        </View>
         </View>
       </View>
 
@@ -534,8 +546,12 @@ function ProfileHero({
         : "الرسائل والهدايا";
 
   return (
-    <View style={styles.heroCard}>
-      <View style={styles.heroGlow} />
+    <View style={styles.heroWrap}>
+      <HomeCardCrestFinial />
+      <View style={styles.heroCard}>
+        <View pointerEvents="none" style={styles.heroGlowClip}>
+          <View style={styles.heroGlow} />
+        </View>
 
       <View style={styles.profileLine}>
         <AvatarFrameRing frame={avatarFrame} style={styles.avatarFrame}>
@@ -629,6 +645,7 @@ function ProfileHero({
           });
         }}
       />
+      </View>
     </View>
   );
 }
@@ -871,26 +888,13 @@ function FitnessBar({ percent, reduceMotion }: { percent: number; reduceMotion: 
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
-  content: { paddingHorizontal: 16, paddingTop: 12 },
+  content: { paddingHorizontal: 16, paddingTop: 14 },
   loading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
   loadingText: { color: APP_COLORS.mint, writingDirection: "rtl" },
   errorTitle: { color: APP_COLORS.cream, fontSize: 19, fontWeight: "900", writingDirection: "rtl" },
 
-  compactHeader: {
-    flexDirection: arabicRow(),
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-    paddingHorizontal: 2,
-  },
-  pageTitle: {
-    color: APP_COLORS.cream,
-    fontSize: 25,
-    fontWeight: "900",
-    fontFamily: APP_FONTS.extraBold,
-    textAlign: rtlTextAlign(),
-    writingDirection: "rtl",
-  },
+  heroWrap: { position: "relative", paddingTop: 6 },
+  heroGlowClip: { ...StyleSheet.absoluteFillObject, borderRadius: 22, overflow: "hidden" },
   accountStatePill: {
     flexDirection: arabicRow(),
     alignItems: "center",
@@ -898,13 +902,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: "rgba(180,214,199,0.1)",
+    backgroundColor: APP_SURFACES.pillSurface,
     borderWidth: 1,
-    borderColor: "rgba(180,214,199,0.24)",
+    borderColor: APP_SURFACES.pillBorder,
   },
   accountStatePillMember: {
-    backgroundColor: "rgba(227,179,65,0.15)",
-    borderColor: "rgba(227,179,65,0.5)",
+    backgroundColor: APP_SURFACES.accentSoft,
+    borderColor: APP_SURFACES.accentBorder,
   },
   accountStateDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: APP_COLORS.mint },
   accountStateDotMember: { backgroundColor: "#4ADE80" },
@@ -919,22 +923,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginBottom: 10,
     borderRadius: 12,
-    backgroundColor: "rgba(227,179,65,0.12)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.3)",
+    borderColor: APP_SURFACES.cardBorder,
   },
   syncStatusError: { backgroundColor: "rgba(245,152,146,0.12)", borderColor: "rgba(245,152,146,0.38)" },
   syncStatusText: { flex: 1, color: APP_COLORS.goldPale, fontSize: 11, textAlign: rtlTextAlign(), writingDirection: "rtl" },
 
   heroCard: {
-    overflow: "hidden",
     padding: 16,
     borderRadius: 22,
-    backgroundColor: APP_COLORS.pine,
+    backgroundColor: APP_SURFACES.cardSurfaceElevated,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.62)",
-    shadowColor: APP_COLORS.gold,
-    shadowOpacity: 0.1,
+    borderColor: APP_SURFACES.cardBorderStrong,
+    shadowColor: APP_SURFACES.cardShadow,
+    shadowOpacity: 0.38,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 5 },
     elevation: 4,
@@ -948,15 +951,15 @@ const styles = StyleSheet.create({
     borderRadius: 85,
     top: -95,
     left: -45,
-    backgroundColor: "rgba(227,179,65,0.1)",
+    backgroundColor: "rgba(227,179,65,0.12)",
   },
   profileLine: { flexDirection: arabicRow(), alignItems: "center", gap: 12 },
   avatarFrame: {
     padding: 2,
     borderRadius: 36,
     borderWidth: 2,
-    borderColor: "rgba(255,248,231,0.28)",
-    backgroundColor: "rgba(255,248,231,0.06)",
+    borderColor: APP_SURFACES.cardBorderStrong,
+    backgroundColor: APP_SURFACES.pillSurface,
   },
   profileAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: APP_COLORS.deepGreen },
   avatarBadge: {
@@ -990,9 +993,9 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,248,231,0.1)",
+    backgroundColor: APP_SURFACES.pillSurface,
     borderWidth: 1,
-    borderColor: "rgba(255,248,231,0.26)",
+    borderColor: APP_SURFACES.pillBorder,
     flexShrink: 0,
   },
   editButtonText: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
@@ -1004,14 +1007,14 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(227,179,65,0.18)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
     borderColor: APP_COLORS.gold,
   },
   titlePillText: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
   levelText: { color: APP_COLORS.mint, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl" },
 
-  heroDivider: { height: 1, backgroundColor: "rgba(255,248,231,0.12)" },
+  heroDivider: { height: 1, backgroundColor: APP_SURFACES.divider },
   progressHeading: { flexDirection: arabicRow(), alignItems: "flex-end", justifyContent: "space-between" },
   progressHeadingCopy: { alignItems: "flex-end" },
   progressLabel: { color: APP_COLORS.mint, fontSize: 10.5, writingDirection: "rtl" },
@@ -1020,7 +1023,7 @@ const styles = StyleSheet.create({
   heroProgressTrack: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: "rgba(255,248,231,0.14)",
+    backgroundColor: APP_SURFACES.segmentedTrack,
     overflow: "hidden",
     flexDirection: arabicRow(),
   },
@@ -1029,26 +1032,26 @@ const styles = StyleSheet.create({
 
   metricsRow: { flexDirection: arabicRow(), alignItems: "stretch", marginTop: 2 },
   metric: { flex: 1, alignItems: "center", justifyContent: "center" },
-  metricDivider: { width: 1, backgroundColor: "rgba(255,248,231,0.14)", marginVertical: 3 },
+  metricDivider: { width: 1, backgroundColor: APP_SURFACES.divider, marginVertical: 3 },
   metricValue: { color: APP_COLORS.goldPale, fontSize: 18, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
   metricLabel: { color: APP_COLORS.mint, fontSize: 10.5, marginTop: 1, writingDirection: "rtl" },
 
   membershipCard: {
     padding: 15,
     borderRadius: 20,
-    backgroundColor: "rgba(22,98,74,0.45)",
+    backgroundColor: APP_SURFACES.cardSurface,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.4)",
+    borderColor: APP_SURFACES.cardBorder,
     gap: 12,
     marginBottom: 4,
   },
   membershipCardActive: {
-    backgroundColor: "rgba(16,65,51,0.62)",
+    backgroundColor: APP_SURFACES.cardSurfaceElevated,
     borderColor: "rgba(74,222,128,0.42)",
   },
   membershipHeader: { alignItems: "flex-end", gap: 4 },
   memberIdentityRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", width: "100%" },
-  membershipTitle: { color: APP_COLORS.cream, fontSize: 15.5, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
+  membershipTitle: { color: APP_COLORS.cream, fontSize: 15.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   memberUsername: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", writingDirection: "ltr" },
   membershipSubtitle: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 18, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   memberMetaList: { alignItems: "flex-end", gap: 2, marginTop: 2 },
@@ -1067,9 +1070,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     borderRadius: 12,
-    backgroundColor: "rgba(255,248,231,0.08)",
+    backgroundColor: APP_SURFACES.pillSurface,
     borderWidth: 1,
-    borderColor: "rgba(255,248,231,0.28)",
+    borderColor: APP_SURFACES.pillBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1097,11 +1100,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 14,
-    backgroundColor: "rgba(227,179,65,0.12)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.34)",
+    borderColor: APP_SURFACES.cardBorder,
   },
-  careerTileMint: { backgroundColor: "rgba(180,214,199,0.08)", borderColor: "rgba(180,214,199,0.22)" },
+  careerTileMint: { backgroundColor: APP_SURFACES.cardSurfaceSubtle, borderColor: APP_SURFACES.pillBorder },
   careerValue: { color: APP_COLORS.goldPale, fontSize: 19, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
   careerLabel: { color: APP_COLORS.mint, fontSize: 10.5, marginTop: 2, textAlign: "center", writingDirection: "rtl" },
 
@@ -1111,9 +1114,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,248,231,0.08)",
+    backgroundColor: APP_SURFACES.pillSurface,
     borderWidth: 1,
-    borderColor: "rgba(255,248,231,0.16)",
+    borderColor: APP_SURFACES.pillBorder,
   },
   sectionActionText: { color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "900", writingDirection: "rtl" },
 
@@ -1125,11 +1128,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 11,
     borderRadius: 15,
-    backgroundColor: "rgba(227,179,65,0.13)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.62)",
+    borderColor: APP_SURFACES.cardBorderStrong,
   },
-  badgeTileLocked: { backgroundColor: "rgba(255,248,231,0.04)", borderColor: "rgba(255,248,231,0.16)" },
+  badgeTileLocked: { backgroundColor: APP_SURFACES.cardSurfaceSubtle, borderColor: APP_SURFACES.pillBorder },
   badgeIcon: { fontSize: 24 },
   badgeTitle: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "900", textAlign: "center", writingDirection: "rtl", marginTop: 5 },
   badgeDescription: { color: APP_COLORS.mint, fontSize: 10.5, lineHeight: 15, textAlign: "center", writingDirection: "rtl", marginTop: 3 },
@@ -1139,9 +1142,9 @@ const styles = StyleSheet.create({
     width: "48%",
     padding: 11,
     borderRadius: 15,
-    backgroundColor: "rgba(255,248,231,0.06)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(180,214,199,0.22)",
+    borderColor: APP_SURFACES.pillBorder,
     gap: 8,
   },
   evolutionTopRow: { flexDirection: arabicRow(), alignItems: "center", gap: 9 },
@@ -1149,7 +1152,7 @@ const styles = StyleSheet.create({
   evolutionCopy: { flex: 1, alignItems: "flex-end" },
   evolutionName: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   evolutionMeta: { color: APP_COLORS.mint, fontSize: 10.5, lineHeight: 15, textAlign: rtlTextAlign(), writingDirection: "rtl", marginTop: 1 },
-  barTrack: { height: 5, borderRadius: 3, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", alignSelf: "stretch", flexDirection: arabicRow() },
+  barTrack: { height: 5, borderRadius: 3, backgroundColor: APP_SURFACES.segmentedTrack, overflow: "hidden", alignSelf: "stretch", flexDirection: arabicRow() },
   barFill: { height: "100%", borderRadius: 3, backgroundColor: APP_COLORS.gold },
 
   emptyText: { color: APP_COLORS.mint, fontSize: 12, lineHeight: 19, textAlign: rtlTextAlign(), writingDirection: "rtl" },
@@ -1157,9 +1160,9 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 14,
-    backgroundColor: "rgba(227,179,65,0.12)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.36)",
+    borderColor: APP_SURFACES.accentBorder,
   },
   notice: { color: APP_COLORS.goldPale, fontSize: 12, lineHeight: 18, textAlign: rtlTextAlign(), writingDirection: "rtl" },
 
@@ -1188,14 +1191,13 @@ const styles = StyleSheet.create({
   sheetCloseText: { color: APP_COLORS.night, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
 
   guestHeroCard: {
-    overflow: "hidden",
     padding: 18,
     borderRadius: 22,
-    backgroundColor: APP_COLORS.pine,
+    backgroundColor: APP_SURFACES.cardSurfaceElevated,
     borderWidth: 1.2,
-    borderColor: "rgba(227,179,65,0.62)",
-    shadowColor: APP_COLORS.gold,
-    shadowOpacity: 0.14,
+    borderColor: APP_SURFACES.cardBorderStrong,
+    shadowColor: APP_SURFACES.cardShadow,
+    shadowOpacity: 0.38,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 5,
@@ -1227,9 +1229,9 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 13,
     borderRadius: 16,
-    backgroundColor: "rgba(9,34,27,0.62)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.34)",
+    borderColor: APP_SURFACES.cardBorder,
   },
   guestRiskLabel: {
     color: APP_COLORS.goldPale,
@@ -1249,9 +1251,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: "rgba(227,179,65,0.14)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.42)",
+    borderColor: APP_SURFACES.accentBorder,
   },
   guestRiskPillText: {
     color: APP_COLORS.cream,
@@ -1290,9 +1292,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 14,
     paddingHorizontal: 16,
-    backgroundColor: "rgba(255,248,231,0.08)",
+    backgroundColor: APP_SURFACES.pillSurface,
     borderWidth: 1,
-    borderColor: "rgba(255,248,231,0.28)",
+    borderColor: APP_SURFACES.pillBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1328,9 +1330,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 11,
     borderRadius: 14,
-    backgroundColor: "rgba(9,34,27,0.46)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.24)",
+    borderColor: APP_SURFACES.cardBorder,
   },
   guestPerkLockBadge: {
     width: 34,
@@ -1338,9 +1340,9 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(227,179,65,0.14)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.38)",
+    borderColor: APP_SURFACES.accentBorder,
     flexShrink: 0,
   },
   guestPerkCopy: {
@@ -1367,9 +1369,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: "rgba(227,179,65,0.14)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.4)",
+    borderColor: APP_SURFACES.accentBorder,
     flexShrink: 0,
   },
   guestPerkTagText: {

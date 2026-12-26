@@ -1,9 +1,10 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useRouter } from "expo-router";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
+import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard } from "@/components/ui/section-card";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
@@ -183,7 +184,11 @@ export default function RulesScreen() {
   };
   return (
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}>
+      <RoyalScreenBackdrop />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.content, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 40) }]}
+      >
         {showBackButton ? (
           <View style={styles.backRow}>
             <TouchableOpacity
@@ -198,13 +203,18 @@ export default function RulesScreen() {
             </TouchableOpacity>
           </View>
         ) : null}
-        <Text style={styles.title}>قواعد لعبة الطرنيب</Text>
-        <Text style={styles.intro}>دليل سريع ومصوّر لقواعد اللعب وحساب النقاط داخل المجلس.</Text>
+        <RoyalScreenHeader
+          eyebrow="دليل المجلس"
+          title="قواعد لعبة الطرنيب"
+          subtitle="دليل سريع ومصوّر لقواعد اللعب وحساب النقاط داخل المجلس."
+        />
         {RULES.map((rule, index) => (
           <SectionCard key={rule.title} index={index}>
             <View style={styles.ruleInner}>
-              <View style={styles.ruleNumber}>
-                <Text style={styles.ruleNumberText}>{index + 1}</Text>
+              <View style={styles.ruleNumberRing}>
+                <View style={styles.ruleNumber}>
+                  <Text style={styles.ruleNumberText}>{index + 1}</Text>
+                </View>
               </View>
               <View style={styles.ruleCopy}>
                 <Text style={styles.ruleTitle}>{rule.title}</Text>
@@ -217,8 +227,10 @@ export default function RulesScreen() {
         {extraCards.map((card, extraIdx) => (
           <SectionCard key={card.id} index={RULES.length + extraIdx}>
             <View style={styles.ruleInner}>
-              <View style={styles.ruleNumber}>
-                <Text style={styles.ruleNumberText}>{RULES.length + extraIdx + 1}</Text>
+              <View style={styles.ruleNumberRing}>
+                <View style={styles.ruleNumber}>
+                  <Text style={styles.ruleNumberText}>{RULES.length + extraIdx + 1}</Text>
+                </View>
               </View>
               <View style={styles.ruleCopy}>
                 <Text style={styles.ruleTitle}>{card.title}</Text>
@@ -228,6 +240,7 @@ export default function RulesScreen() {
           </SectionCard>
         ))}
         <View style={styles.tip}>
+          <View pointerEvents="none" style={styles.tipSheen} />
           <Text style={styles.tipTitle}>تلميح سريع</Text>
           <Text style={styles.tipText}>راقب الأنواع التي خرجت، واحفظ أوراق الطرنيب القوية لانتزاع اللطوش الحاسمة في اللحظة المناسبة.</Text>
         </View>
@@ -238,14 +251,13 @@ export default function RulesScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
-  content: { padding: 22, paddingBottom: 40 },
-  title: { color: APP_COLORS.cream, fontSize: 29, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
-  intro: { color: APP_COLORS.mint, fontSize: 14, lineHeight: 22, textAlign: "right", marginTop: 8, marginBottom: 20, writingDirection: "rtl" },
+  content: { padding: 20, paddingBottom: 40 },
   ruleInner: { flexDirection: arabicRow(), gap: 12, alignItems: "flex-start" },
-  ruleNumber: { width: 30, height: 30, borderRadius: 15, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
-  ruleNumberText: { color: APP_COLORS.night, fontSize: 14, fontWeight: "900" },
+  ruleNumberRing: { width: 36, height: 36, borderRadius: 18, backgroundColor: APP_SURFACES.accentSoft, borderWidth: 1, borderColor: APP_SURFACES.cardBorderStrong, alignItems: "center", justifyContent: "center" },
+  ruleNumber: { width: 28, height: 28, borderRadius: 14, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
+  ruleNumberText: { color: APP_COLORS.night, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
   ruleCopy: { flex: 1 },
-  ruleTitle: { color: APP_COLORS.cream, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
+  ruleTitle: { color: APP_COLORS.cream, fontSize: 15.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   ruleText: { color: APP_COLORS.mintPale, fontSize: 13, lineHeight: 20, marginTop: 3, textAlign: "right", writingDirection: "rtl" },
   ltrToken: { writingDirection: "ltr" },
   diagramHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
@@ -256,9 +268,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: "rgba(9,34,27,0.68)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.22)",
+    borderColor: APP_SURFACES.cardBorder,
   },
   rankLadderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 4 },
   rankChip: {
@@ -283,9 +295,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: "rgba(9,34,27,0.68)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.22)",
+    borderColor: APP_SURFACES.cardBorder,
   },
   trumpPill: {
     flexDirection: arabicRow(),
@@ -294,9 +306,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 999,
-    backgroundColor: "rgba(227,179,65,0.16)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.4)",
+    borderColor: APP_SURFACES.accentBorder,
   },
   trumpPillText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
   trumpPillSuit: { color: APP_COLORS.cream, fontSize: 12, fontWeight: "900" },
@@ -330,9 +342,9 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "rgba(255,248,231,0.08)",
+    backgroundColor: APP_SURFACES.pillSurface,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.3)",
+    borderColor: APP_SURFACES.cardBorder,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -353,11 +365,12 @@ const styles = StyleSheet.create({
   scoreSubnote: { color: APP_COLORS.mint, fontSize: 10.5, textAlign: "right", writingDirection: "rtl" },
   opponentNoteRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "flex-start", gap: 4 },
   opponentDeltaText: { color: "#9EE0C6", fontSize: 11, fontWeight: "900" },
-  tip: { backgroundColor: APP_COLORS.cream, borderRadius: 18, padding: 16, marginTop: 10 },
-  tipTitle: { color: APP_COLORS.ink, fontSize: 15, fontWeight: "900", textAlign: "right", writingDirection: "rtl" },
-  tipText: { color: APP_COLORS.slate, fontSize: 13, lineHeight: 20, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
-  backRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "flex-start", marginBottom: 12 },
-  backButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(227,179,65,0.42)" },
+  tip: { backgroundColor: APP_SURFACES.cardSurfaceElevated, borderRadius: 20, borderWidth: 1, borderColor: APP_SURFACES.cardBorderStrong, padding: 16, marginTop: 10, overflow: "hidden" },
+  tipSheen: { position: "absolute", top: 0, left: 20, right: 20, height: 1.4, borderRadius: 1, backgroundColor: APP_SURFACES.cardTopSheen },
+  tipTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  tipText: { color: APP_COLORS.cream, fontSize: 13, lineHeight: 20, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
+  backRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "flex-start", marginBottom: 10 },
+  backButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: APP_SURFACES.cardSurface, borderWidth: 1, borderColor: APP_SURFACES.accentBorder },
   backButtonText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
 });
 

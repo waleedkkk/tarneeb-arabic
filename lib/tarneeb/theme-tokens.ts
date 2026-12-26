@@ -46,3 +46,29 @@ export const TOUCH_SLOP = { top: 10, bottom: 10, left: 10, right: 10 } as const;
 
 /** إيقاع التباعد الموحد (مضاعفات 4/8) للحشوات والفجوات وهوامش الأقسام. */
 export const SPACING = { xs: 8, sm: 12, md: 16, lg: 24, xl: 32 } as const;
+
+/**
+ * التوكن الدلالية للأسطح والحدود الملكية في الشاشات الثانوية والبطاقات.
+ * عند تغيير لون وهوية اللعبة مستقبلًا، يكفي تعديل هذه المجموعة مع APP_COLORS.
+ */
+export const APP_SURFACES = {
+  screenVeil: "rgba(7, 29, 22, 0.56)",
+  headerSurface: "rgba(9, 34, 27, 0.78)",
+  cardSurface: "rgba(9, 44, 33, 0.84)",
+  cardSurfaceElevated: "rgba(11, 52, 39, 0.90)",
+  cardSurfaceSubtle: "rgba(9, 34, 27, 0.58)",
+  cardBorder: "rgba(227, 179, 65, 0.34)",
+  cardBorderStrong: "rgba(227, 179, 65, 0.58)",
+  cardInnerRim: "rgba(246, 217, 134, 0.14)",
+  cardTopSheen: "rgba(246, 217, 134, 0.40)",
+  cardShadow: "#02120C",
+  segmentedTrack: "rgba(7, 29, 22, 0.72)",
+  pillSurface: "rgba(255, 248, 231, 0.08)",
+  pillBorder: "rgba(255, 248, 231, 0.16)",
+  accentSoft: "rgba(227, 179, 65, 0.16)",
+  accentBorder: "rgba(227, 179, 65, 0.44)",
+  divider: "rgba(255, 248, 231, 0.11)",
+} as const;
+
+export type AppSurfaceName = keyof typeof APP_SURFACES;
+

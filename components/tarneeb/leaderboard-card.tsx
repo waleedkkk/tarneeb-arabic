@@ -2,27 +2,46 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
-import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
+import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset, getRankMedalAsset } from "@/lib/tarneeb/ui-art";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { RoyalBadgeArt } from "./royal-icons";
 
 export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
   const { state } = useProgression();
   const { settings } = useGame();
+  const [profile, setProfile] = useState<{ name: string; avatarKey: string }>({
+    name: "أنت",
+    avatarKey: "male",
+  });
+
+  useEffect(() => {
+    let active = true;
+    void loadPlayerProfile().then((loaded) => {
+      if (!active || !loaded) return;
+      setProfile({
+        name: loaded.name?.trim() || "أنت",
+        avatarKey: loaded.avatarKey || "male",
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const council = useMemo(
     () =>
       buildCouncilLeaderboard({
-        displayName: "أنت",
-        avatarKey: "male",
+        displayName: profile.name,
+        avatarKey: profile.avatarKey,
         avatarFrame: settings.avatarFrame ?? state.avatarFrame ?? null,
         totalXp: state.totalXp,
         streak: state.streak,
       }),
-    [settings.avatarFrame, state.avatarFrame, state.totalXp, state.streak],
+    [profile.avatarKey, profile.name, settings.avatarFrame, state.avatarFrame, state.totalXp, state.streak],
   );
 
   return (
@@ -32,6 +51,7 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
       onPress={onOpen}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
+      <View pointerEvents="none" style={styles.topSheen} />
       <View style={styles.topRow}>
         <View style={styles.titleBlock}>
           <View style={styles.titleRow}>
@@ -81,17 +101,32 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
 
 const styles = StyleSheet.create({
   card: {
-    marginTop: 14,
-    borderRadius: 18,
-    padding: 14,
-    backgroundColor: APP_COLORS.pine,
+    marginTop: 4,
+    borderRadius: 20,
+    padding: 15,
+    backgroundColor: APP_SURFACES.cardSurfaceElevated,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.36)",
+    borderColor: APP_SURFACES.cardBorderStrong,
     gap: 10,
     direction: "ltr",
+    overflow: "hidden",
+    shadowColor: APP_SURFACES.cardShadow,
+    shadowOpacity: 0.36,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  topSheen: {
+    position: "absolute",
+    top: 0,
+    left: 20,
+    right: 20,
+    height: 1.4,
+    borderRadius: 1,
+    backgroundColor: APP_SURFACES.cardTopSheen,
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.86,
     transform: [{ scale: 0.985 }],
   },
   topRow: {
@@ -135,7 +170,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: "rgba(227,179,65,0.18)",
+    backgroundColor: APP_SURFACES.accentSoft,
     borderWidth: 1,
     borderColor: APP_COLORS.gold,
     alignItems: "center",
@@ -144,6 +179,7 @@ const styles = StyleSheet.create({
     color: APP_COLORS.goldPale,
     fontSize: 17,
     fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
   },
   rankBadgeLabel: {
     color: APP_COLORS.mint,
@@ -157,12 +193,12 @@ const styles = StyleSheet.create({
   },
   podiumChip: {
     flex: 1,
-    borderRadius: 12,
-    paddingVertical: 7,
+    borderRadius: 14,
+    paddingVertical: 8,
     paddingHorizontal: 6,
-    backgroundColor: "rgba(255,248,231,0.06)",
+    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
     borderWidth: 1,
-    borderColor: "rgba(255,248,231,0.12)",
+    borderColor: APP_SURFACES.pillBorder,
     alignItems: "center",
   },
   podiumRank: {
@@ -188,6 +224,7 @@ const styles = StyleSheet.create({
     color: APP_COLORS.gold,
     fontSize: 12,
     fontWeight: "900",
+    fontFamily: APP_FONTS.bold,
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
   },
