@@ -97,7 +97,7 @@ describe("balanced card hand layout", () => {
   });
 
   it("spans the full viewport width without a cap on wide screens", () => {
-    expect(getResponsiveFanMetrics(500)).toMatchObject({ fanWidth: 456, compact: false });
+    expect(getResponsiveFanMetrics(500)).toMatchObject({ fanWidth: 472, compact: false });
     expect(getResponsiveFanMetrics(412, true)).toMatchObject({ fanWidth: 388, compact: true });
     expect(getResponsiveFanMetrics(360, true)).toMatchObject({ fanWidth: 336, compact: true });
   });
@@ -121,5 +121,30 @@ describe("balanced card hand layout", () => {
     // سحب للأسفل/الجانب ليس سحباً للأعلى مهما كانت سرعته.
     expect(isDeliberateShortUpwardDrag(10, -400)).toBe(false);
     expect(isDeliberateShortUpwardDrag(0, -400)).toBe(false);
+  });
+
+  it("forms a smooth symmetric parabolic arc without a triangular center spike", () => {
+    const positions = Array.from({ length: 13 }, (_, index) =>
+      getBalancedFanCardPosition(index, 13, 384, 72, false, "deep"),
+    );
+
+    for (let i = 0; i < 6; i += 1) {
+      expect(positions[i].bottom).toBeCloseTo(positions[12 - i].bottom, 5);
+      expect(positions[i].rotation).toBeCloseTo(-positions[12 - i].rotation, 5);
+    }
+
+    const centerDrop = positions[6].bottom - positions[5].bottom;
+    const edgeDrop = positions[1].bottom - positions[0].bottom;
+    expect(centerDrop).toBeLessThan(edgeDrop);
+
+    expect(Math.abs(positions[0].rotation)).toBeGreaterThanOrEqual(10);
+    expect(Math.abs(positions[0].rotation)).toBeLessThanOrEqual(15);
+
+    const compactEdge = getBalancedFanCardPosition(0, 13, 336, 58, true, "deep");
+    expect(Math.abs(compactEdge.rotation)).toBeGreaterThanOrEqual(9);
+    expect(Math.abs(compactEdge.rotation)).toBeLessThanOrEqual(13);
+
+    const smallHandEdge = getBalancedFanCardPosition(0, 3, 384, 72, false, "deep");
+    expect(Math.abs(smallHandEdge.rotation)).toBeLessThan(Math.abs(positions[0].rotation));
   });
 });
