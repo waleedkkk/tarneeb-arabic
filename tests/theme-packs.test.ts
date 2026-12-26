@@ -182,7 +182,8 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(src).toContain("#C84B31");
     expect(src).toContain("#E9A432");
     expect(src).toContain("#2B6B5A");
-    expect(src).toContain("#FFFDF9");
+    expect(src).toContain("#1D5B9B");
+    expect(src).not.toContain("#FFFDF9");
   });
 
   it("ملفات Task 5 خالية من أي تفرع ثابت باسم الهوية (emerald/sapphire/ishraqa)", () => {

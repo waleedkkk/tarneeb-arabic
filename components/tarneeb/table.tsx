@@ -1276,7 +1276,7 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
 
   if (!isTactile) {
     return (
-      <Text accessibilityLiveRegion="polite" style={[styles.turnHintFar, { backgroundColor: appTheme.chrome.hudPillBg }, largeText && styles.tableHintLarge]}>
+      <Text accessibilityLiveRegion="polite" style={[styles.turnHintFar, { backgroundColor: appTheme.chrome.hudPillBg, color: appTheme.colors.goldPale }, largeText && styles.tableHintLarge]}>
         دورك في اللعب
       </Text>
     );
@@ -1285,7 +1285,7 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
   return (
     <Animated.View
       style={[
-        styles.turnHintFar,
+        styles.turnHintFarPill,
         {
           backgroundColor: appTheme.colors.gold,
           borderColor: appTheme.style.cardBorderColor,
@@ -2104,7 +2104,7 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
             <Animated.View pointerEvents="none" style={[styles.trumpCutRing, cutRingStyle]} />
             <TrumpCutImpact cardId={card.id} animationSpeed={animationSpeed} />
             <Animated.View pointerEvents="none" style={[styles.trumpCutTag, cutTagStyle]}>
-              <Text style={[styles.trumpCutTagText, { color: APP_COLORS.goldPale }]}>قطع!</Text>
+              <Text style={[styles.trumpCutTagText, { color: "#FFFDF9" }]}>قطع!</Text>
             </Animated.View>
           </>
         )}
@@ -2797,7 +2797,7 @@ const styles = StyleSheet.create({
   trumpCutShockRingInner: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 1.6, borderColor: APP_COLORS.goldPale },
   trumpCutSpark: { position: "absolute", width: 7, height: 7, backgroundColor: APP_COLORS.goldBright, borderRadius: 1.5 },
   trumpCutTag: { position: "absolute", top: -10, alignSelf: "center", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(185, 28, 28, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 4, elevation: 12 },
-  trumpCutTagText: { color: APP_COLORS.goldPale, fontSize: 10, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  trumpCutTagText: { color: "#FFFDF9", fontSize: 10, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   trumpRevealHost: { position: "absolute", top: "20%", left: "50%", width: 120, height: 120, marginLeft: -60, alignItems: "center", justifyContent: "center", zIndex: 60 },
   trumpRevealBloom: { position: "absolute", width: 112, height: 112, borderRadius: 56, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)" },
   trumpRevealSpark: { position: "absolute", color: APP_COLORS.goldBright, fontSize: 16, fontWeight: "900" },
@@ -2829,6 +2829,7 @@ const styles = StyleSheet.create({
   tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
   tableHintLarge: { fontSize: 16 },
   turnHintFar: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
+  turnHintFarPill: { position: "absolute", bottom: 8, alignSelf: "center", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1 },
   trickAdvanceNotice: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },
   playHintPill: { position: "absolute", bottom: "100%", marginBottom: 4, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: "rgba(9, 34, 27, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 16, zIndex: 220 },

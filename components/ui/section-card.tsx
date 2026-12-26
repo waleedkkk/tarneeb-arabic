@@ -89,6 +89,7 @@ export function SectionCard({
       entering={entering}
       style={[
         styles.card,
+        featured && styles.cardFeatured,
         {
           backgroundColor: featured ? appTheme.surfaces.cardSurfaceElevated : appTheme.surfaces.cardSurface,
           borderRadius: appTheme.style.cardRadius,
@@ -98,7 +99,6 @@ export function SectionCard({
           borderBottomColor: featured ? appTheme.surfaces.cardBorderStrong : appTheme.style.cardLedgeColor,
           shadowColor: appTheme.surfaces.cardShadow,
         },
-        featured && styles.cardFeatured,
         isTactile && (featured ? styles.cardTactileFeatured : styles.cardTactile),
       ]}
     >
@@ -136,8 +136,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   cardFeatured: {
-    backgroundColor: APP_SURFACES.cardSurfaceElevated,
-    borderColor: APP_SURFACES.cardBorderStrong,
     shadowOpacity: 0.42,
     shadowRadius: 12,
     elevation: 4,

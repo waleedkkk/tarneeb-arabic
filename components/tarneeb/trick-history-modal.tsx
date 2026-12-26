@@ -259,8 +259,14 @@ export function TrickHistoryModal({
                               numberOfLines={1}
                               style={[
                                 styles.playPlayerName,
-                                { color: isWinnerCard ? appTheme.colors.goldPale : appTheme.colors.mintPale },
                                 isWinnerCard && styles.playPlayerNameWinner,
+                                {
+                                  color: isWinnerCard
+                                    ? isTactile
+                                      ? appTheme.colors.goldDeep
+                                      : appTheme.colors.goldPale
+                                    : appTheme.colors.mintPale,
+                                },
                               ]}
                             >
                               {play.playerName}
@@ -527,7 +533,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   playPlayerNameWinner: {
-    color: APP_COLORS.goldPale,
     fontWeight: "900",
   },
   playSeatLabel: {

@@ -1,7 +1,7 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, canPlayerSwitchAppTheme, useAppTheme, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated from "react-native-reanimated";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
@@ -871,8 +871,8 @@ export default function SettingsScreen() {
                     أي تعديل تجريه على الخيارات المميزة بشارة «مشرف» يُطبَّق كمعاينة محلية على جهازك فقط. لتعميم التغييرات على جميع اللاعبين استخدم لوحة الإدارة.
                   </Text>
                   <View style={diagnosticStyles.actions}>
-                    <DiagnosticAction label="العودة لقيم الإدارة" onPress={syncFromAdminDefaults} />
-                    <DiagnosticAction label="فتح لوحة الإدارة /admin" onPress={() => openAdminRoute(router)} />
+                    <DiagnosticAction label="العودة لقيم الإدارة" inRow onPress={syncFromAdminDefaults} />
+                    <DiagnosticAction label="فتح لوحة الإدارة /admin" inRow onPress={() => openAdminRoute(router)} />
                   </View>
                   {adminNotice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{adminNotice}</Text>}
                 </Section>
@@ -1418,12 +1418,12 @@ function DiagnosticPanel({ adminOnly = false }: { adminOnly?: boolean }) {
         </Text>
       )}
       <View style={diagnosticStyles.actions}>
-        <DiagnosticAction label="تحديث" onPress={() => { void refresh(); }} />
-        <DiagnosticAction label="نسخ السجل" onPress={() => { void copy(); }} />
-        <DiagnosticAction label="مشاركة" onPress={() => { void share(); }} />
+        <DiagnosticAction label="تحديث" inRow onPress={() => { void refresh(); }} />
+        <DiagnosticAction label="نسخ السجل" inRow onPress={() => { void copy(); }} />
+        <DiagnosticAction label="مشاركة" inRow onPress={() => { void share(); }} />
       </View>
       {entries.length > 0 && (
-        <DiagnosticAction label="مسح السجل" destructive onPress={() => { void clear(); }} />
+        <DiagnosticAction label="مسح السجل" destructive outerStyle={styles.diagnosticActionSpacing} onPress={() => { void clear(); }} />
       )}
       {notice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{notice}</Text>}
     </Section>
@@ -1456,14 +1456,15 @@ function DataResetSection() {
         <>
           <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>متأكد؟ سيُحذف كل شيء من هذا الجهاز ولا يمكن التراجع. إذا كنت مسجّل الدخول، سيعود تقدّم حسابك من السيرفر عند الدخول.</Text>
           <View style={diagnosticStyles.actions}>
-            <DiagnosticAction label="إلغاء" onPress={() => setConfirming(false)} />
-            <DiagnosticAction label="تأكيد التصفير" destructive onPress={executeReset} />
+            <DiagnosticAction label="إلغاء" inRow onPress={() => setConfirming(false)} />
+            <DiagnosticAction label="تأكيد التصفير" destructive inRow onPress={executeReset} />
           </View>
         </>
       ) : (
         <DiagnosticAction
           label="تصفير بيانات اللعبة"
           destructive
+          outerStyle={styles.diagnosticActionSpacing}
           onPress={() => {
             setNotice(null);
             setConfirming(true);
@@ -1475,7 +1476,21 @@ function DataResetSection() {
   );
 }
 
-function DiagnosticAction({ label, destructive = false, disabled = false, onPress }: { label: string; destructive?: boolean; disabled?: boolean; onPress: () => void }) {
+function DiagnosticAction({
+  label,
+  destructive = false,
+  disabled = false,
+  inRow = false,
+  outerStyle,
+  onPress,
+}: {
+  label: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  inRow?: boolean;
+  outerStyle?: StyleProp<ViewStyle>;
+  onPress: () => void;
+}) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isLight = appTheme.style.scheme === "light";
@@ -1489,7 +1504,11 @@ function DiagnosticAction({ label, destructive = false, disabled = false, onPres
       onPress={onPress}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
-      style={destructive ? styles.diagnosticActionDestructiveOuter : styles.diagnosticActionOuter}
+      style={[
+        inRow ? styles.diagnosticActionOuter : undefined,
+        destructive && !inRow ? styles.diagnosticActionDestructiveOuter : undefined,
+        outerStyle,
+      ]}
     >
       <Animated.View
         style={[
@@ -1631,16 +1650,17 @@ const styles = StyleSheet.create({
   cosmeticOptionActive: { borderColor: APP_COLORS.gold },
   cosmeticLabel: { color: APP_COLORS.mintPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
   diagnosticActionOuter: { flex: 1 },
-  diagnosticActionDestructiveOuter: { alignSelf: "flex-end", marginTop: 8 },
+  diagnosticActionDestructiveOuter: { alignSelf: "flex-end" },
+  diagnosticActionSpacing: { marginTop: 8 },
 });
 
 const diagnosticStyles = StyleSheet.create({
   status: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", textAlign: "right", marginTop: 12, writingDirection: "rtl" },
   latest: { color: APP_COLORS.mintPale, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 8, writingDirection: "rtl" },
   actions: { flexDirection: arabicRow(), gap: 8, marginTop: 12 },
-  action: { flex: 1, minHeight: 39, backgroundColor: APP_SURFACES.pillSurface, borderWidth: 1, borderColor: APP_SURFACES.pillBorder, borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  action: { flexGrow: 1, minHeight: 39, backgroundColor: APP_SURFACES.pillSurface, borderWidth: 1, borderColor: APP_SURFACES.pillBorder, borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   actionText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  destructiveAction: { borderColor: "rgba(245,152,146,0.62)", alignSelf: "flex-end", paddingHorizontal: 16 },
+  destructiveAction: { borderColor: "rgba(245,152,146,0.62)", paddingHorizontal: 16 },
   destructiveText: { color: APP_COLORS.dangerSoft },
   disabledAction: { opacity: 0.45 },
   notice: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },

@@ -46,7 +46,7 @@ const LIGHT_TEXT_TOKEN_RE = /\bAPP_COLORS\.(?:cream|goldPale|mint|mintPale)\b/;
 const RGBA_RE = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)/gi;
 const OVERRIDE_HINT_RE =
   /\b(?:appTheme|resolvedTheme|theme|pack)\.|backgroundColor\s*:|border(?:Top|Bottom|Left|Right)?Color\s*:/;
-const LIGHT_TEXT_OVERRIDE_HINT_RE = /\b(?:appTheme|resolvedTheme|theme|tone)\b|\bcolor\s*:/;
+const LIGHT_TEXT_OVERRIDE_HINT_RE = /\bcolor\s*:/;
 
 function collectTsxFiles(dir: string): string[] {
   const results: string[] = [];
@@ -251,6 +251,74 @@ function extractObjectBlock(src: string, constName: string): string {
   return src.slice(openIdx, closeIdx + 1);
 }
 
+function findEmeraldLeaksInSource(relPath: string, src: string): string[] {
+  const leaks: string[] = [];
+  const flaggedKeys = extractFlaggedEmeraldStyleKeys(src);
+  if (flaggedKeys.size === 0) return leaks;
+
+  const allowFn = ALLOWLIST[relPath];
+  const styleAttrRe = /\bstyle\s*=\s*\{/g;
+  let attrMatch: RegExpExecArray | null;
+
+  while ((attrMatch = styleAttrRe.exec(src)) !== null) {
+    const openBrace = attrMatch.index + attrMatch[0].length - 1;
+    const closeBrace = findMatchingBrace(src, openBrace);
+    if (closeBrace < 0) continue;
+
+    const expr = src.slice(openBrace + 1, closeBrace);
+    const keyUseRe = /\bstyles\.([A-Za-z_]\w*)\b/g;
+    let keyMatch: RegExpExecArray | null;
+
+    while ((keyMatch = keyUseRe.exec(expr)) !== null) {
+      const usedKey = keyMatch[1];
+      if (!flaggedKeys.has(usedKey)) continue;
+      if (allowFn?.(usedKey)) continue;
+
+      const after = expr.slice(keyMatch.index + keyMatch[0].length);
+      if (!OVERRIDE_HINT_RE.test(after)) {
+        const line = lineNumberAt(src, attrMatch.index + keyMatch.index);
+        leaks.push(`${relPath}:${line} [${usedKey}]`);
+      }
+    }
+  }
+
+  return leaks;
+}
+
+function findLightTextLeaksInSource(relPath: string, src: string): string[] {
+  const leaks: string[] = [];
+  const flaggedKeys = extractFlaggedLightTextStyleKeys(src);
+  if (flaggedKeys.size === 0) return leaks;
+
+  const allowFn = LIGHT_TEXT_ALLOWLIST[relPath];
+  const styleAttrRe = /\b(?:style|[A-Za-z_]\w*Style)\s*=\s*\{/g;
+  let attrMatch: RegExpExecArray | null;
+
+  while ((attrMatch = styleAttrRe.exec(src)) !== null) {
+    const openBrace = attrMatch.index + attrMatch[0].length - 1;
+    const closeBrace = findMatchingBrace(src, openBrace);
+    if (closeBrace < 0) continue;
+
+    const expr = src.slice(openBrace + 1, closeBrace);
+    const keyUseRe = /\bstyles\.([A-Za-z_]\w*)\b/g;
+    let keyMatch: RegExpExecArray | null;
+
+    while ((keyMatch = keyUseRe.exec(expr)) !== null) {
+      const usedKey = keyMatch[1];
+      if (!flaggedKeys.has(usedKey)) continue;
+      if (allowFn?.(usedKey)) continue;
+
+      const after = expr.slice(keyMatch.index + keyMatch[0].length);
+      if (!LIGHT_TEXT_OVERRIDE_HINT_RE.test(after)) {
+        const line = lineNumberAt(src, attrMatch.index + keyMatch.index);
+        leaks.push(`${relPath}:${line} [${usedKey}]`);
+      }
+    }
+  }
+
+  return leaks;
+}
+
 describe("حارس منع تسرب ألوان الثيم الزمردي وضمان توافق الهويات المستقبلية", () => {
   it("Guard 1: لا توجد أسطح زمردية ثابتة غير مغطاة برموز useAppTheme() في app/ وcomponents/", () => {
     const files = [
@@ -264,33 +332,7 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
       if (EXCLUDED_FILES.has(relPath)) continue;
 
       const src = readFileSync(absPath, "utf8");
-      const flaggedKeys = extractFlaggedEmeraldStyleKeys(src);
-      if (flaggedKeys.size === 0) continue;
-
-      const allowFn = ALLOWLIST[relPath];
-      const styleAttrRe = /\bstyle\s*=\s*\{/g;
-      let attrMatch: RegExpExecArray | null;
-
-      while ((attrMatch = styleAttrRe.exec(src)) !== null) {
-        const openBrace = attrMatch.index + attrMatch[0].length - 1;
-        const closeBrace = findMatchingBrace(src, openBrace);
-        if (closeBrace < 0) continue;
-
-        const expr = src.slice(openBrace + 1, closeBrace);
-        const keyUseRe = /\bstyles\.([A-Za-z_]\w*)\b/g;
-        let keyMatch: RegExpExecArray | null;
-
-        while ((keyMatch = keyUseRe.exec(expr)) !== null) {
-          const usedKey = keyMatch[1];
-          if (!flaggedKeys.has(usedKey)) continue;
-          if (allowFn?.(usedKey)) continue;
-
-          if (!OVERRIDE_HINT_RE.test(expr)) {
-            const line = lineNumberAt(src, attrMatch.index + keyMatch.index);
-            leaks.push(`${relPath}:${line} [${usedKey}]`);
-          }
-        }
-      }
+      leaks.push(...findEmeraldLeaksInSource(relPath, src));
     }
 
     expect(leaks, `تم رصد أسطح زمردية ثابتة دون تغطية ديناميكية:\n${leaks.join("\n")}`).toEqual([]);
@@ -355,6 +397,8 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
       "app/(tabs)/settings.tsx",
       "components/tarneeb/home-majlis-stage.tsx",
       "components/tarneeb/progression-card.tsx",
+      "components/tarneeb/progression-section.tsx",
+      "components/account/account-management-section.tsx",
       "components/ui/royal-screen-shell.tsx",
       "components/ui/section-card.tsx",
       "components/ui/royal-tab-bar.tsx",
@@ -447,35 +491,58 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
       if (EXCLUDED_FILES.has(relPath)) continue;
 
       const src = readFileSync(absPath, "utf8");
-      const flaggedKeys = extractFlaggedLightTextStyleKeys(src);
-      if (flaggedKeys.size === 0) continue;
-
-      const allowFn = LIGHT_TEXT_ALLOWLIST[relPath];
-      const styleAttrRe = /\b(?:style|[A-Za-z_]\w*Style)\s*=\s*\{/g;
-      let attrMatch: RegExpExecArray | null;
-
-      while ((attrMatch = styleAttrRe.exec(src)) !== null) {
-        const openBrace = attrMatch.index + attrMatch[0].length - 1;
-        const closeBrace = findMatchingBrace(src, openBrace);
-        if (closeBrace < 0) continue;
-
-        const expr = src.slice(openBrace + 1, closeBrace);
-        const keyUseRe = /\bstyles\.([A-Za-z_]\w*)\b/g;
-        let keyMatch: RegExpExecArray | null;
-
-        while ((keyMatch = keyUseRe.exec(expr)) !== null) {
-          const usedKey = keyMatch[1];
-          if (!flaggedKeys.has(usedKey)) continue;
-          if (allowFn?.(usedKey)) continue;
-
-          if (!LIGHT_TEXT_OVERRIDE_HINT_RE.test(expr)) {
-            const line = lineNumberAt(src, attrMatch.index + keyMatch.index);
-            leaks.push(`${relPath}:${line} [${usedKey}]`);
-          }
-        }
-      }
+      leaks.push(...findLightTextLeaksInSource(relPath, src));
     }
 
     expect(leaks, `تم رصد نصوص فاتحة ثابتة دون تغطية ديناميكية:\n${leaks.join("\n")}`).toEqual([]);
+  });
+
+  it("Guard regression: كشف ترتيب التغطية وتفادي طمس appTheme في section-card.tsx وtrick-history-modal.tsx", () => {
+    const lateSurfaceSample = `
+      const styles = StyleSheet.create({
+        card: { backgroundColor: APP_SURFACES.cardSurface },
+        cardFeatured: { backgroundColor: APP_SURFACES.cardSurfaceElevated, borderColor: APP_SURFACES.cardBorderStrong },
+      });
+      const el = <View style={[styles.card, { backgroundColor: appTheme.surfaces.cardSurface }, featured && styles.cardFeatured]} />;
+    `;
+    expect(findEmeraldLeaksInSource("synthetic/card.tsx", lateSurfaceSample)).toEqual([
+      expect.stringContaining("[cardFeatured]"),
+    ]);
+
+    const lateLightTextSample = `
+      const styles = StyleSheet.create({
+        name: { color: APP_COLORS.mintPale },
+        winner: { color: APP_COLORS.goldPale },
+      });
+      const el = <Text style={[styles.name, { color: appTheme.colors.goldPale }, isWinner && styles.winner]} />;
+    `;
+    expect(findLightTextLeaksInSource("synthetic/name.tsx", lateLightTextSample)).toEqual([
+      expect.stringContaining("[winner]"),
+    ]);
+
+    const bareThemeSample = `
+      const styles = StyleSheet.create({
+        label: { color: APP_COLORS.cream },
+      });
+      const el = <Text style={[styles.label, { backgroundColor: appTheme.surfaces.pillSurface }]} />;
+    `;
+    expect(findLightTextLeaksInSource("synthetic/label.tsx", bareThemeSample)).toEqual([
+      expect.stringContaining("[label]"),
+    ]);
+
+    const sectionCardSrc = readFileSync(join(ROOT, "components/ui/section-card.tsx"), "utf8");
+    const cardFeaturedBlock = sectionCardSrc.match(/cardFeatured:\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(cardFeaturedBlock).not.toMatch(/\bbackgroundColor\s*:/);
+    expect(cardFeaturedBlock).not.toMatch(/\bborderColor\s*:/);
+    expect(sectionCardSrc.indexOf("featured && styles.cardFeatured")).toBeLessThan(
+      sectionCardSrc.indexOf("backgroundColor: featured ? appTheme.surfaces.cardSurfaceElevated"),
+    );
+
+    const trickHistorySrc = readFileSync(join(ROOT, "components/tarneeb/trick-history-modal.tsx"), "utf8");
+    const winnerBlock = trickHistorySrc.match(/playPlayerNameWinner:\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(winnerBlock).not.toMatch(/\bcolor\s*:/);
+    expect(trickHistorySrc.indexOf("isWinnerCard && styles.playPlayerNameWinner")).toBeLessThan(
+      trickHistorySrc.indexOf("appTheme.colors.goldDeep"),
+    );
   });
 });

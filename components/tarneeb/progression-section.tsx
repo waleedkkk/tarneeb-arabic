@@ -39,7 +39,7 @@ export function ProgressionSection() {
   ];
   const shownRewards = rewardsExpanded ? visibleRewards : previewRewards;
   const canToggleRewards = visibleRewards.length > previewRewards.length;
-  const accentLabelColor = isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
+  const accentLabelColor = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
 
   return (
     <View style={styles.container}>

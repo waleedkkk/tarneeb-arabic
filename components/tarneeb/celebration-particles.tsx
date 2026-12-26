@@ -41,8 +41,8 @@ const BURST_DURATION_MS = 1800;
 const TACTILE_PARTICLE_COLORS = {
   terracotta: "#C84B31",
   amber: "#E9A432",
-  oliveMint: "#2B6B5A",
-  cream: "#FFFDF9",
+  sageMint: "#2B6B5A",
+  cobalt: "#1D5B9B",
 } as const;
 
 const PARTICLE_SPECS: readonly ParticleSpec[] = [
@@ -92,16 +92,16 @@ function resolveParticleColor(
     }
     if (glyph === "dot") {
       if (variant === "levelUp") {
-        return alt ? TACTILE_PARTICLE_COLORS.oliveMint : TACTILE_PARTICLE_COLORS.amber;
+        return alt ? TACTILE_PARTICLE_COLORS.sageMint : TACTILE_PARTICLE_COLORS.amber;
       }
       return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.terracotta;
     }
     if (glyph === "♥" || glyph === "♦") {
       return TACTILE_PARTICLE_COLORS.terracotta;
     }
-    if (variant === "levelUp") return TACTILE_PARTICLE_COLORS.oliveMint;
-    if (variant === "contract13") return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.oliveMint;
-    return alt ? TACTILE_PARTICLE_COLORS.oliveMint : TACTILE_PARTICLE_COLORS.cream;
+    if (variant === "levelUp") return TACTILE_PARTICLE_COLORS.sageMint;
+    if (variant === "contract13") return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.sageMint;
+    return alt ? TACTILE_PARTICLE_COLORS.sageMint : TACTILE_PARTICLE_COLORS.cobalt;
   }
   if (glyph === "✦") {
     if (variant === "contract13") return alt ? APP_COLORS.goldBright : APP_COLORS.goldDeep;
