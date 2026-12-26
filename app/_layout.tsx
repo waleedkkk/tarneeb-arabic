@@ -1,7 +1,7 @@
 import "../global.css";
 import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ReduceMotion, ReducedMotionConfig } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -31,7 +31,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { loadAsync as loadThemeFontsAsync } from "expo-font";
 import { loadStoredSettings } from "@/lib/tarneeb/storage";
 import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/tarneeb/font-theme";
-import { APP_THEME_WEB_CACHE_KEY, getAppTheme, resolveAppThemeId, useAppTheme, type AppThemeId } from "@/lib/tarneeb/app-themes";
+import { APP_THEME_CUSTOMIZED_WEB_CACHE_KEY, APP_THEME_WEB_CACHE_KEY, getAppTheme, resolveAppThemeId, useAppTheme, type AppThemeId } from "@/lib/tarneeb/app-themes";
 import { THEME_FONT_FILES } from "@/lib/tarneeb/theme-font-files";
 import { waitForThemeFontsWithBudget, withSwapFontDisplay } from "@/lib/tarneeb/boot-fonts";
 import { DESKTOP_FRAME_MAX_WIDTH, useEffectiveViewportWidth, WEB_DOCUMENT_TITLE } from "@/lib/tarneeb/viewport-width";
@@ -51,11 +51,16 @@ function MotionSettingsBridge({ onReduceMotionChange }: { onReduceMotionChange: 
   return null;
 }
 
-function AppThemeBridge({ onAppThemeChange }: { onAppThemeChange: (value: AppThemeId) => void }) {
+function AppThemeBridge({
+  onAppThemeChange,
+}: {
+  onAppThemeChange: (value: AppThemeId, customized: boolean, hydrated: boolean) => void;
+}) {
   const appTheme = useAppTheme();
+  const { settings, hydrated } = useGame();
   useEffect(() => {
-    onAppThemeChange(appTheme.id);
-  }, [onAppThemeChange, appTheme.id]);
+    onAppThemeChange(appTheme.id, Boolean(settings.appThemeCustomized), hydrated);
+  }, [onAppThemeChange, appTheme.id, settings.appThemeCustomized, hydrated]);
   return null;
 }
 
@@ -71,6 +76,16 @@ export default function RootLayout() {
     }
     return "emerald";
   });
+  const [appThemeCustomized, setAppThemeCustomized] = useState(false);
+  const [appThemeHydrated, setAppThemeHydrated] = useState(false);
+  const handleAppThemeChange = useCallback(
+    (value: AppThemeId, customized: boolean, hydrated: boolean) => {
+      setAppThemeSetting(value);
+      setAppThemeCustomized(customized);
+      setAppThemeHydrated(hydrated);
+    },
+    [],
+  );
   useEffect(() => {
     let mounted = true;
     void loadStoredSettings()
@@ -79,6 +94,7 @@ export default function RootLayout() {
           setReduceMotionSetting(Boolean(stored?.reduceMotion));
           if (stored?.appThemeCustomized) {
             setAppThemeSetting(resolveAppThemeId(stored.appTheme));
+            setAppThemeCustomized(true);
           }
         }
         return resolveAppFontTheme(stored?.fontTheme);
@@ -110,14 +126,19 @@ export default function RootLayout() {
     if (themeMeta) {
       themeMeta.setAttribute("content", activeAppTheme.colors.ink);
     }
+    if (!appThemeHydrated) return;
     try {
       if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") {
         window.localStorage.setItem(APP_THEME_WEB_CACHE_KEY, activeAppTheme.id);
+        window.localStorage.setItem(
+          APP_THEME_CUSTOMIZED_WEB_CACHE_KEY,
+          appThemeCustomized ? "1" : "0",
+        );
       }
     } catch {
       // وضع التصفح الخفي أو امتلاء التخزين — نتجاهل بأمان.
     }
-  }, [activeAppTheme]);
+  }, [activeAppTheme, appThemeCustomized, appThemeHydrated]);
   // بوابة hydration للويب: أول رندر للعميل يطابق HTML التصدير الفارغ،
   // ثم تُبنى الشجرة بعد التركيب — يمنع خطأ React #419. الأصلي غير معني.
   const [webMounted, setWebMounted] = useState(Platform.OS !== "web");
@@ -217,7 +238,7 @@ export default function RootLayout() {
                  <CampaignProvider>
                  <GameProvider>
                    <MotionSettingsBridge onReduceMotionChange={setReduceMotionSetting} />
-                   <AppThemeBridge onAppThemeChange={setAppThemeSetting} />
+                   <AppThemeBridge onAppThemeChange={handleAppThemeChange} />
                    <RemoteDefaultsBridge />
                    <CosmeticsGuard />
                    <ProgressionSyncBridge />

@@ -30,7 +30,7 @@ const ALLOWLIST: Record<string, (styleKey: string) => boolean> = {
   "components/tarneeb/table.tsx": (key) => key === "contractMeterSecured",
 };
 
-const EMERALD_HEX_RE = /#(?:0D2F24|0C3126|134939|2A4D3F)\b/i;
+const EMERALD_HEX_RE = /#(?:0D2F24|0C3126|134939|2A4D3F|16624A|165943|0E3B2E|09221B|061813|114435|104233|04140E)\b/i;
 const EMERALD_TOKEN_RE =
   /\b(?:APP_COLORS\.(?:ink|pine|moss|deepGreen)|APP_SURFACES\.(?:cardSurface|cardSurfaceElevated|cardSurfaceSubtle|segmentedTrack|screenVeil|headerSurface))\b/;
 const RGBA_RE = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)/gi;
@@ -59,7 +59,7 @@ function isEmeraldRgba(value: string): boolean {
     const r = Number(match[1]);
     const g = Number(match[2]);
     const b = Number(match[3]);
-    if (g > b + 6 && g > r + 6 && g <= 105 && r <= 40) {
+    if (g > b + 6 && g > r + 6 && g <= 115 && r <= 45) {
       return true;
     }
   }
@@ -149,7 +149,7 @@ function extractFlaggedEmeraldStyleKeys(src: string): Set<string> {
         continue;
       }
 
-      const propRe = /\b(backgroundColor|border(?:Top|Bottom|Left|Right)?Color)\s*:\s*([^,\n}]+)/g;
+      const propRe = /\b(backgroundColor|border(?:Top|Bottom|Left|Right)?Color)\s*:\s*("[^"]*"|'[^']*'|[^,\n}]+)/g;
       let propMatch: RegExpExecArray | null;
       while ((propMatch = propRe.exec(entryText)) !== null) {
         const value = propMatch[2];
@@ -328,5 +328,46 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
         expect(htmlSrc, `+html.tsx html[data-app-theme="${id}"]`).toContain(`html[data-app-theme="${id}"]`);
       }
     }
+  });
+
+  it("Guard 5: إقلاع بلا وميض زمردي في اللعبة ولوحة التحكم عبر /api/boot-theme.js والتمهيد المتزامن", () => {
+    const serverSrc = readFileSync(join(ROOT, "server/_core/index.ts"), "utf8");
+    expect(serverSrc).toContain('"/api/boot-theme.js"');
+    expect(serverSrc).toContain("no-store");
+    expect(serverSrc).toContain("__TAR_NEEB_SERVER_THEME__");
+
+    const htmlSrc = readFileSync(join(ROOT, "app/+html.tsx"), "utf8");
+    const bootScriptIdx = htmlSrc.indexOf('<script src="/api/boot-theme.js"');
+    const styleIdx = htmlSrc.indexOf("<style>");
+    const bodyIdx = htmlSrc.indexOf("<body>");
+    const dataAttrIdx = htmlSrc.indexOf('setAttribute("data-app-theme",resolved)');
+    expect(bootScriptIdx).toBeGreaterThan(-1);
+    expect(styleIdx).toBeGreaterThan(bootScriptIdx);
+    expect(bodyIdx).toBeGreaterThan(styleIdx);
+    expect(dataAttrIdx).toBeGreaterThan(bootScriptIdx);
+    expect(dataAttrIdx).toBeLessThan(styleIdx);
+    expect(htmlSrc).toContain('html[data-app-theme="emerald"]');
+    const unscopedHtmlBody = htmlSrc.match(/html,body\{[^}]+\}/)?.[0] ?? "";
+    expect(unscopedHtmlBody).not.toContain("APP_COLORS.deepGreen");
+    expect(unscopedHtmlBody).not.toContain("#09221B");
+    expect(unscopedHtmlBody).toContain("#070B14");
+
+    const adminBuildSrc = readFileSync(join(ROOT, "scripts/build-admin-web.mjs"), "utf8");
+    const adminBootIdx = adminBuildSrc.indexOf('<script src="/api/boot-theme.js"></script>');
+    const adminStyleIdx = adminBuildSrc.indexOf("<style>", adminBootIdx);
+    expect(adminBootIdx).toBeGreaterThan(-1);
+    expect(adminStyleIdx).toBeGreaterThan(adminBootIdx);
+    expect(adminBuildSrc).toContain("__TAR_NEEB_SERVER_THEME__");
+    expect(adminBuildSrc).toContain('html[data-admin-theme="emerald"]');
+    const unscopedAdminBoot = adminBuildSrc.match(/\.adm-boot\{[^}]+\}/)?.[0] ?? "";
+    expect(unscopedAdminBoot).not.toContain("#09221B");
+    expect(unscopedAdminBoot).toContain("#070B14");
+
+    const remoteCfgSrc = readFileSync(join(ROOT, "lib/tarneeb/remote-config.tsx"), "utf8");
+    expect(remoteCfgSrc).toContain("readInitialWebRemoteConfig");
+    expect(remoteCfgSrc).toContain("__TAR_NEEB_SERVER_THEME__");
+
+    const adminThemeSrc = readFileSync(join(ROOT, "admin-web/src/lib/admin-theme.ts"), "utf8");
+    expect(adminThemeSrc).toContain("__TAR_NEEB_SERVER_THEME__");
   });
 });

@@ -193,7 +193,7 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
                   <Text style={styles.kindBadge}>{KIND_LABELS[activePuzzle.kind]}</Text>
                   <Text style={styles.diffBadge}>{activePuzzle.difficulty}</Text>
                   {activePuzzle.trumpSuit && (
-                    <Text style={[styles.trumpBadge, isRedSuit(activePuzzle.trumpSuit) && styles.trumpBadgeRed]}>
+                    <Text style={[styles.trumpBadge, { backgroundColor: appTheme.colors.pine }, isRedSuit(activePuzzle.trumpSuit) && styles.trumpBadgeRed]}>
                       الطرنيب: {suitSymbol(activePuzzle.trumpSuit)} {suitName(activePuzzle.trumpSuit)}
                     </Text>
                   )}
@@ -210,7 +210,7 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
               <Text style={styles.situationText}>{activePuzzle.situation}</Text>
 
               {activePuzzle.kind === "play" && activePuzzle.tablePlays && activePuzzle.tablePlays.length > 0 && (
-                <View style={styles.feltBox}>
+                <View style={[styles.feltBox, { backgroundColor: appTheme.chrome.hudPodBg }]}>
                   <Text style={styles.boxLabel}>الأوراق على الطاولة</Text>
                   <View style={styles.tablePlaysRow}>
                     {activePuzzle.tablePlays.map((play, idx) => (

@@ -29,7 +29,7 @@ import { CARD_BACK_LABELS, cosmeticUnlockLevel, isCardBackUnlocked, isThemePackU
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { resolveEffectiveActivePartnerId } from "@/lib/tarneeb/member-perks";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
-import type { CardBackArtOverrides, RewardUnlockOverrides } from "@/shared/game-admin-config";
+import { shouldShowPlayerMusicControls, type CardBackArtOverrides, type RewardUnlockOverrides } from "@/shared/game-admin-config";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
 const SWITCH_THUMB_COLOR = APP_COLORS.cream;
@@ -523,7 +523,13 @@ export default function SettingsScreen() {
         {/* تبويب 3: الصوت والحركة */}
         {activeTab === "audio" && (
           <>
+            {shouldShowPlayerMusicControls(remoteConfig.config.audio, isSuperAdmin) && (
             <Section title="موسيقى الخلفية">
+              {isSuperAdmin && remoteConfig.config.audio.hideMusicControlsForPlayers ? (
+                <Text style={styles.webInfoBanner}>
+                  قسم موسيقى الخلفية مخفي حاليًا عن الأعضاء من لوحة التحكم (يظهر لك بصفتك المشرف العام فقط).
+                </Text>
+              ) : null}
               {Platform.OS === "web" && !webAudioUnlocked && (
                 <Text style={styles.webInfoBanner}>
                   تبدأ موسيقى المقاهي العربية تلقائيًا فور أول لمسة داخل الصفحة التزامًا بقيود المتصفح، وتتوقف مؤقتًا عند تبديل التبويب.
@@ -665,6 +671,7 @@ export default function SettingsScreen() {
                 )}
               </View>
             </Section>
+            )}
 
             <Section title="صوت اللعبة">
               <ToggleRow

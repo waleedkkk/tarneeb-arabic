@@ -12,13 +12,26 @@ export function resolveAdminTheme(gameDefaultTheme?: string | null): ResolvedAdm
 }
 
 export function readStoredResolvedAdminTheme(): ResolvedAdminTheme {
-  if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+  if (typeof window === "undefined") {
+    return "emerald";
+  }
+  const serverTheme = (
+    window as unknown as { __TAR_NEEB_SERVER_THEME__?: { defaultAppTheme?: unknown } }
+  ).__TAR_NEEB_SERVER_THEME__?.defaultAppTheme;
+  if (typeof serverTheme === "string" && serverTheme.length > 0) {
+    return resolveAdminTheme(serverTheme);
+  }
+  if (typeof document !== "undefined") {
+    const domTheme = document.documentElement.getAttribute("data-admin-theme");
+    if (domTheme && domTheme.length > 0) {
+      return resolveAdminTheme(domTheme);
+    }
+  }
+  if (typeof window.localStorage === "undefined") {
     return "emerald";
   }
   try {
-    return window.localStorage.getItem(ADMIN_RESOLVED_THEME_STORAGE_KEY) === "sapphire"
-      ? "sapphire"
-      : "emerald";
+    return resolveAdminTheme(window.localStorage.getItem(ADMIN_RESOLVED_THEME_STORAGE_KEY));
   } catch {
     // وضع التصفح الخفي — نعود للزمردي افتراضيًا.
   }

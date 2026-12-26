@@ -25,6 +25,7 @@ import { createCorsMiddleware, parseCorsAllowedOrigins } from "./cors";
 import { assertServerSecurityConfig, ENV } from "./env";
 import { buildPublicWssUrl } from "./public-url";
 import { getGameAdminConfig } from "../admin-db";
+import { DEFAULT_GAME_ADMIN_CONFIG } from "../../shared/game-admin-config";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -97,6 +98,23 @@ async function startServer() {
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, timestamp: Date.now() });
+  });
+
+  app.get("/api/boot-theme.js", async (_req, res) => {
+    let cfg = DEFAULT_GAME_ADMIN_CONFIG;
+    try {
+      cfg = await getGameAdminConfig();
+    } catch {
+      // Fall back safely to default config when DB is temporarily unavailable.
+    }
+    const payload = {
+      defaultAppTheme: cfg.defaults.appTheme,
+      allowPlayerSwitch: cfg.ui.appThemePolicy.allowPlayerSwitch,
+      enabledThemes: cfg.ui.appThemePolicy.enabledThemes,
+    };
+    res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store, max-age=0");
+    res.status(200).send(`window.__TAR_NEEB_SERVER_THEME__=${JSON.stringify(payload)};`);
   });
 
   app.post("/api/lan/rooms", async (req, res) => {

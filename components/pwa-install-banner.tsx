@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { arabicRow } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
 
@@ -9,11 +10,22 @@ import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
  * ولا يقاطع اللعب أبدًا. نفس ألوان وخطوط وحواف Design System.
  */
 export function PwaInstallBanner() {
+  const appTheme = useAppTheme();
   const { visible, mode, install, dismiss } = usePwaInstall();
   if (!visible) return null;
 
   return (
-    <View style={styles.card} accessibilityRole="alert" accessibilityLabel="تثبيت تطبيق طرنيب">
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: appTheme.chrome.homeCardBg,
+          borderColor: appTheme.surfaces.cardBorderStrong,
+        },
+      ]}
+      accessibilityRole="alert"
+      accessibilityLabel="تثبيت تطبيق طرنيب"
+    >
       <View style={styles.row}>
         <Text style={styles.icon} accessibilityElementsHidden>
           🎴
@@ -21,13 +33,13 @@ export function PwaInstallBanner() {
         <View style={styles.texts}>
           <Text style={styles.title}>ثبّت طرنيب على هاتفك</Text>
           {mode === "prompt" ? (
-            <Text style={styles.body}>افتح اللعبة بسرعة من الشاشة الرئيسية مثل أي تطبيق.</Text>
+            <Text style={[styles.body, { color: appTheme.colors.mint }]}>افتح اللعبة بسرعة من الشاشة الرئيسية مثل أي تطبيق.</Text>
           ) : mode === "ios" ? (
-            <Text style={styles.body}>
+            <Text style={[styles.body, { color: appTheme.colors.mint }]}>
               من زر المشاركة اختر «إضافة إلى الشاشة الرئيسية» لتظهر أيقونة طرنيب على هاتفك.
             </Text>
           ) : (
-            <Text style={styles.body}>
+            <Text style={[styles.body, { color: appTheme.colors.mint }]}>
               من قائمة المتصفح (⋮) اختر «تثبيت التطبيق» لتظهر أيقونة طرنيب على شاشتك الرئيسية.
             </Text>
           )}
@@ -70,7 +82,7 @@ export function PwaInstallBanner() {
           accessibilityLabel={mode === "prompt" ? "تأجيل التثبيت" : "فهمت، إغلاق"}
           activeOpacity={0.82}
           onPress={dismiss}
-          style={styles.secondary}
+          style={[styles.secondary, { backgroundColor: appTheme.surfaces.accentSoft }]}
         >
           <Text style={styles.secondaryText}>{mode === "prompt" ? "لاحقًا" : "فهمت"}</Text>
         </TouchableOpacity>

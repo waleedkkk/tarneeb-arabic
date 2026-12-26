@@ -45,7 +45,7 @@ function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0E3B2E" />
+    <meta name="theme-color" content="#070B14" />
     <meta name="google" content="notranslate" />
     <title>لوحة إدارة طرنيب</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -62,10 +62,12 @@ function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
         href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap"
       />
     </noscript>${cssLink}${preloadLinks}
-    <script>try{if(localStorage.getItem("tarneeb.admin_ui_theme_resolved.v1")==="sapphire"){document.documentElement.setAttribute("data-admin-theme","sapphire");var m=document.querySelector('meta[name="theme-color"]');if(m){m.setAttribute("content","#0B1B34")}}}catch(e){}</script>
+    <script src="/api/boot-theme.js"></script>
+    <script>try{var m={emerald:"#0E3B2E",sapphire:"#0B1B34"};var srv=window.__TAR_NEEB_SERVER_THEME__;var s=srv&&typeof srv.defaultAppTheme==="string"&&m[srv.defaultAppTheme]?srv.defaultAppTheme:localStorage.getItem("tarneeb.admin_ui_theme_resolved.v1");var t=s&&m[s]?s:"emerald";document.documentElement.setAttribute("data-admin-theme",t);var mt=document.querySelector('meta[name="theme-color"]');if(mt){mt.setAttribute("content",m[t])}localStorage.setItem("tarneeb.admin_ui_theme_resolved.v1",t)}catch(e){}</script>
     <style>
-      html,body{margin:0;background:#09221B;color:#FFF8E7;font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,sans-serif;direction:rtl}
-      .adm-boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#09221B}
+      html,body{margin:0;background:#070B14;color:#FFF8E7;font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,sans-serif;direction:rtl}
+      .adm-boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#070B14}
+      html[data-admin-theme="emerald"],html[data-admin-theme="emerald"] body,html[data-admin-theme="emerald"] .adm-boot{background:#09221B}
       html[data-admin-theme="sapphire"],html[data-admin-theme="sapphire"] body,html[data-admin-theme="sapphire"] .adm-boot{background:#0B1B34}
       .adm-boot-ring{width:34px;height:34px;border-radius:50%;border:3px solid rgba(227,179,65,.22);border-top-color:#E3B341;animation:adm-spin .8s linear infinite}
       @keyframes adm-spin{to{transform:rotate(360deg)}}
