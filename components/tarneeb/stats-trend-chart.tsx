@@ -11,15 +11,17 @@ const MAX_BAR_HEIGHT = 44;
 
 export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { points, wins, losses } = buildRecentScoreTrend(records, 10);
   if (points.length < 2) return null;
 
   return (
     <SectionCard index={0}>
       <View style={styles.header}>
-        <Text style={styles.title}>مسار آخر {points.length} جولات</Text>
-        <View style={styles.summaryPill}>
-          <Text style={styles.summary}>
+        <Text style={[styles.title, { color: appTheme.colors.cream }]}>مسار آخر {points.length} جولات</Text>
+        <View style={[styles.summaryPill, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+          <Text style={[styles.summary, { color: accentText }]}>
             {wins} رابحة · {losses} خاسرة
           </Text>
         </View>
@@ -29,9 +31,15 @@ export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }
         accessible
         accessibilityRole="image"
         accessibilityLabel={`مسار نقاط آخر ${points.length} جولات: ${wins} رابحة و${losses} خاسرة`}
-        style={[styles.chartWrap, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
+        style={[
+          styles.chartWrap,
+          {
+            backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+            borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+          },
+        ]}
       >
-        <View style={styles.baseline} pointerEvents="none" />
+        <View style={[styles.baseline, { backgroundColor: appTheme.surfaces.accentBorder }]} pointerEvents="none" />
         <View style={styles.barsRow}>
           {points.map((point) => {
             const barHeight = Math.max(6, Math.round(point.heightRatio * MAX_BAR_HEIGHT));
@@ -44,15 +52,15 @@ export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }
                       <Text style={[styles.deltaPos, { color: appTheme.colors.mintPale }]} numberOfLines={1}>
                         {label}
                       </Text>
-                      <View style={[styles.barPos, { height: barHeight }]} />
+                      <View style={[styles.barPos, { height: barHeight }, isTactile && { backgroundColor: appTheme.colors.slate }]} />
                     </>
                   ) : null}
                 </View>
                 <View style={styles.lowerHalf}>
                   {!point.isPositive ? (
                     <>
-                      <View style={[styles.barNeg, { height: barHeight }]} />
-                      <Text style={styles.deltaNeg} numberOfLines={1}>
+                      <View style={[styles.barNeg, { height: barHeight, backgroundColor: appTheme.colors.dangerSoft }]} />
+                      <Text style={[styles.deltaNeg, { color: appTheme.colors.dangerSoft }]} numberOfLines={1}>
                         {label}
                       </Text>
                     </>

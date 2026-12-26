@@ -324,13 +324,32 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
   const retryErrorAction = joinErrorAction === "scan" ? () => void scan() : joinErrorAction === "permission" ? () => void scan() : joinErrorAction === "retry" || roomCode.trim() ? () => void join() : undefined;
   const retryErrorLabel = joinErrorAction === "scan" ? "إعادة المسح" : joinErrorAction === "permission" ? "طلب الإذن مجددًا" : "إعادة المحاولة";
 
+  const isTactile = appTheme.style.styleFamily === "tactile";
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => void closeOrLeave()}>
       <View style={[styles.modalBackdrop, { backgroundColor: appTheme.chrome.desktopBackdrop }]}>
       <SafeAreaView style={[styles.page, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]} edges={["top", "left", "right", "bottom"]}>
-        <View style={styles.header}>
-          <View><Text style={styles.title}>العب مع أصدقائك</Text><Text style={styles.subtitle}>غرفة خاصة أونلاين برمز قصير أو على شبكة Wi‑Fi</Text></View>
-          <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إغلاق الغرفة المحلية" style={styles.close} onPress={() => void closeOrLeave()}><Text style={styles.closeText}>×</Text></TouchableOpacity>
+        <View style={[styles.header, { borderColor: appTheme.surfaces.divider }]}>
+          <View>
+            <Text style={[styles.title, { color: appTheme.colors.cream }]}>العب مع أصدقائك</Text>
+            <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>غرفة خاصة أونلاين برمز قصير أو على شبكة Wi‑Fi</Text>
+          </View>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel="إغلاق الغرفة المحلية"
+            style={[
+              styles.close,
+              {
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,255,255,0.12)",
+                borderWidth: isTactile ? 1 : 0,
+                borderColor: appTheme.surfaces.divider,
+              },
+            ]}
+            onPress={() => void closeOrLeave()}
+          >
+            <Text style={[styles.closeText, { color: appTheme.colors.cream }]}>×</Text>
+          </TouchableOpacity>
         </View>
 
         {!room.nativeSupported && !rtc.supported ? <NativeBuildNotice /> : null}
@@ -351,18 +370,124 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
 
 function Menu({ onCreate, onJoin, disabled }: { onCreate: () => void; onJoin: () => void; disabled: boolean }) {
   const appTheme = useAppTheme();
-  return <View style={styles.content}><View style={[styles.hero, { backgroundColor: appTheme.colors.pine }]}><Text style={styles.heroIcon}>⌁</Text><Text style={styles.heroTitle}>لعب مع أصدقائك قريبًا</Text><Text style={styles.heroText}>أنشئ الغرفة من جهاز واحد، ثم يقرأ اللاعبون رمز الدعوة من هواتفهم.</Text></View><View style={styles.networkReady}><View style={styles.networkDot} /><Text style={styles.networkReadyText}>الخطوة الأولى: اتصلوا بالشبكة المحلية نفسها</Text></View><Action label="إنشاء غرفة" hint="للمضيف: اعرض رمز الدعوة للاعبين" onPress={onCreate} disabled={disabled} primary /><Action label="انضمام إلى غرفة" hint="للاعب: امسح رمز QR من جهاز المضيف" onPress={onJoin} disabled={disabled} /><View style={styles.note}><Text style={styles.noteTitle}>كيف تعمل الغرفة؟</Text><Text style={styles.noteText}>١. ينشئ لاعب غرفة. ٢. ينضم لاعب واحد على الأقل. ٣. يبدأ المضيف المباراة فتُوزَّع البوتات عشوائيًا، ولكل لاعب خيار إشراك شريكه المخصص.</Text></View></View>;
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  return (
+    <View style={styles.content}>
+      <View
+        style={[
+          styles.hero,
+          {
+            backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+            borderWidth: isTactile ? 1.5 : 1,
+            borderBottomWidth: isTactile ? 4 : 1,
+          },
+        ]}
+      >
+        <Text style={[styles.heroIcon, { color: appTheme.colors.gold }]}>⌁</Text>
+        <Text style={[styles.heroTitle, { color: appTheme.colors.cream }]}>لعب مع أصدقائك قريبًا</Text>
+        <Text style={[styles.heroText, { color: appTheme.colors.mintPale }]}>أنشئ الغرفة من جهاز واحد، ثم يقرأ اللاعبون رمز الدعوة من هواتفهم.</Text>
+      </View>
+      <View
+        style={[
+          styles.networkReady,
+          {
+            backgroundColor: isTactile ? appTheme.chrome.homeCardSolvedBg : "rgba(88,214,141,0.14)",
+            borderColor: isTactile ? appTheme.chrome.memberActiveBorder : "rgba(88,214,141,0.24)",
+          },
+        ]}
+      >
+        <View style={[styles.networkDot, { backgroundColor: isTactile ? appTheme.colors.slate : "#58D68D" }]} />
+        <Text style={[styles.networkReadyText, { color: appTheme.colors.mintPale }]}>الخطوة الأولى: اتصلوا بالشبكة المحلية نفسها</Text>
+      </View>
+      <Action label="إنشاء غرفة" hint="للمضيف: اعرض رمز الدعوة للاعبين" onPress={onCreate} disabled={disabled} primary />
+      <Action label="انضمام إلى غرفة" hint="للاعب: امسح رمز QR من جهاز المضيف" onPress={onJoin} disabled={disabled} />
+      <View
+        style={[
+          styles.note,
+          {
+            backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,255,255,0.07)",
+            borderWidth: isTactile ? 1 : 0,
+            borderColor: appTheme.surfaces.divider,
+          },
+        ]}
+      >
+        <Text style={[styles.noteTitle, { color: accentText }]}>كيف تعمل الغرفة؟</Text>
+        <Text style={[styles.noteText, { color: appTheme.colors.mintPale }]}>١. ينشئ لاعب غرفة. ٢. ينضم لاعب واحد على الأقل. ٣. يبدأ المضيف المباراة فتُوزَّع البوتات عشوائيًا، ولكل لاعب خيار إشراك شريكه المخصص.</Text>
+      </View>
+    </View>
+  );
 }
 
 function CreateForm({ name, onNameChange, onBack, onCreate, onCreateManual, onCreateWss, busy }: { name: string; onNameChange: (value: string) => void; onBack: () => void; onCreate: () => void; onCreateManual?: () => void; onCreateWss?: () => void; busy: boolean }) {
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={1} /><StepTitle title="أنشئ غرفتك" text="اكتب الاسم الذي سيظهر لزملائك، ثم سننشئ رمز دعوة فريدًا." /><Label text="اسمك على الطاولة" /><TextInput value={name} onChangeText={onNameChange} placeholder="مثال: أحمد" placeholderTextColor="#8FA69A" style={styles.input} maxLength={20} textAlign="right" /><Text style={styles.fieldHint}>هذا الاسم يظهر في قائمة اللاعبين فقط.</Text><Action label={busy ? "يُنشئ الغرفة…" : "إنشاء الغرفة"} hint={busy ? "نحضّر رمز الدعوة" : name.trim() ? "بعدها شارك رمز QR مع أصدقائك" : "اكتب اسمك للمتابعة"} onPress={onCreate} disabled={busy || !name.trim()} loading={busy} primary />{onCreateWss ? <Action label="إنشاء غرفة WSS للمشاركة مع PWA" hint="يتطلب تسجيل دخول واتصالًا آمنًا" onPress={onCreateWss} disabled={busy || !name.trim()} /> : null}{onCreateManual ? <Action label="غرفة دون إنترنت" hint="تبادل رمزي QR بين المتصفحات مباشرة" onPress={onCreateManual} disabled={busy || !name.trim()} /> : null}<Back onPress={onBack} /></ScrollView>;
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const inputThemeStyle = {
+    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : APP_COLORS.cream,
+    color: isTactile ? appTheme.colors.cream : APP_COLORS.moss,
+    borderWidth: isTactile ? 1.5 : 0,
+    borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+  };
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <FlowProgress current={1} />
+      <StepTitle title="أنشئ غرفتك" text="اكتب الاسم الذي سيظهر لزملائك، ثم سننشئ رمز دعوة فريدًا." />
+      <Label text="اسمك على الطاولة" />
+      <TextInput value={name} onChangeText={onNameChange} placeholder="مثال: أحمد" placeholderTextColor={appTheme.colors.mint} style={[styles.input, inputThemeStyle]} maxLength={20} textAlign="right" />
+      <Text style={[styles.fieldHint, { color: appTheme.colors.mint }]}>هذا الاسم يظهر في قائمة اللاعبين فقط.</Text>
+      <Action label={busy ? "يُنشئ الغرفة…" : "إنشاء الغرفة"} hint={busy ? "نحضّر رمز الدعوة" : name.trim() ? "بعدها شارك رمز QR مع أصدقائك" : "اكتب اسمك للمتابعة"} onPress={onCreate} disabled={busy || !name.trim()} loading={busy} primary />
+      {onCreateWss ? <Action label="إنشاء غرفة WSS للمشاركة مع PWA" hint="يتطلب تسجيل دخول واتصالًا آمنًا" onPress={onCreateWss} disabled={busy || !name.trim()} /> : null}
+      {onCreateManual ? <Action label="غرفة دون إنترنت" hint="تبادل رمزي QR بين المتصفحات مباشرة" onPress={onCreateManual} disabled={busy || !name.trim()} /> : null}
+      <Back onPress={onBack} />
+    </ScrollView>
+  );
 }
 
 function HostLobby({ onStart, onLeave }: { onStart: () => void; onLeave: () => void }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const room = useLocalRoom();
   const humans = room.members.filter((member) => member.connected && !member.isVirtual).length;
   const canStart = humans >= 2;
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="غرفتك جاهزة للمشاركة" text="يمكنك البدء بلاعبين أو ثلاثة؛ المقاعد الناقصة تُملأ ببوتات عشوائية عند البدء، ولكل لاعب خيار إشراك شريكه المخصص من صفّه." /><View style={styles.hostStatus}><View style={styles.hostStatusDot} /><Text style={styles.hostStatusText}>{canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل"}</Text></View>{room.roomQrData ? <View style={styles.qrCard}><QRCode value={room.roomQrData} size={190} color={APP_COLORS.ink} backgroundColor={APP_COLORS.cream} /><Text style={styles.roomCodeLabel}>{room.roomJoinCode ? "رمز الغرفة (أرقام فقط)" : room.secureRoom ? "رمز دعوة WSS" : "رمز الغرفة (أرقام فقط)"}</Text><Text style={styles.roomCode}>{room.roomJoinCode ?? room.roomDetails?.roomId ?? "—"}</Text>{room.roomJoinCode ? <Text style={styles.qrHint}>شاركه فقط مع لاعبيك</Text> : null}<Text style={styles.qrHint}>{room.secureRoom ? "يمسح كل لاعب وصف الدعوة كاملًا أو يصقه يدويًا" : "يمسح كل لاعب الرمز من شاشة الانضمام أو يكتب الأرقام"}</Text>{!room.secureRoom && room.roomDetails ? <View style={styles.manualDetails}><Text style={styles.manualDetailsTitle}>تفاصيل يدوية (لمن تعذر عليه المسح)</Text><Text style={styles.manualDetailsText}>المضيف: {room.roomDetails.host}:{room.roomDetails.port}</Text><Text style={styles.manualDetailsText}>الرمز: {room.roomDetails.roomId}</Text><Text style={styles.manualDetailsText}>المفتاح: {room.roomDetails.key}</Text></View> : null}</View> : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}<SeatPlan members={room.members} localSeat={room.localSeat} customPartnerName={room.customPartnerName} partnerChoice={room.partnerChoice} onPartnerChoice={room.setPartnerChoice} canKick={room.role === "host"} onKickPlayer={room.kickPlayer} /><Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين مع بوتات عشوائية` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary /><Back label="إلغاء الغرفة" onPress={onLeave} /></ScrollView>;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <FlowProgress current={2} />
+      <StepTitle title="غرفتك جاهزة للمشاركة" text="يمكنك البدء بلاعبين أو ثلاثة؛ المقاعد الناقصة تُملأ ببوتات عشوائية عند البدء، ولكل لاعب خيار إشراك شريكه المخصص من صفّه." />
+      <View
+        style={[
+          styles.hostStatus,
+          {
+            backgroundColor: isTactile ? appTheme.chrome.homeCardSolvedBg : "rgba(88,214,141,0.14)",
+            borderColor: isTactile ? appTheme.chrome.memberActiveBorder : "rgba(88,214,141,0.26)",
+          },
+        ]}
+      >
+        <View style={[styles.hostStatusDot, { backgroundColor: isTactile ? appTheme.colors.slate : "#58D68D" }]} />
+        <Text style={[styles.hostStatusText, { color: appTheme.colors.mintPale }]}>{canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل"}</Text>
+      </View>
+      {room.roomQrData ? (
+        <View style={[styles.qrCard, { backgroundColor: "#FFFDF9" }, isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor }]}>
+          <QRCode value={room.roomQrData} size={190} color="#1F2421" backgroundColor="#FFFDF9" />
+          <Text style={[styles.roomCodeLabel, { color: "#4B463F" }]}>{room.roomJoinCode ? "رمز الغرفة (أرقام فقط)" : room.secureRoom ? "رمز دعوة WSS" : "رمز الغرفة (أرقام فقط)"}</Text>
+          <Text style={[styles.roomCode, { color: "#1F2421" }]}>{room.roomJoinCode ?? room.roomDetails?.roomId ?? "—"}</Text>
+          {room.roomJoinCode ? <Text style={[styles.qrHint, { color: "#4B463F" }]}>شاركه فقط مع لاعبيك</Text> : null}
+          <Text style={[styles.qrHint, { color: "#4B463F" }]}>{room.secureRoom ? "يمسح كل لاعب وصف الدعوة كاملًا أو يصقه يدويًا" : "يمسح كل لاعب الرمز من شاشة الانضمام أو يكتب الأرقام"}</Text>
+          {!room.secureRoom && room.roomDetails ? (
+            <View style={styles.manualDetails}>
+              <Text style={[styles.manualDetailsTitle, { color: "#1F2421" }]}>تفاصيل يدوية (لمن تعذر عليه المسح)</Text>
+              <Text style={[styles.manualDetailsText, { color: "#1F2421" }]}>المضيف: {room.roomDetails.host}:{room.roomDetails.port}</Text>
+              <Text style={[styles.manualDetailsText, { color: "#1F2421" }]}>الرمز: {room.roomDetails.roomId}</Text>
+              <Text style={[styles.manualDetailsText, { color: "#1F2421" }]}>المفتاح: {room.roomDetails.key}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}
+      <SeatPlan members={room.members} localSeat={room.localSeat} customPartnerName={room.customPartnerName} partnerChoice={room.partnerChoice} onPartnerChoice={room.setPartnerChoice} canKick={room.role === "host"} onKickPlayer={room.kickPlayer} />
+      <Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين مع بوتات عشوائية` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary />
+      <Back label="إلغاء الغرفة" onPress={onLeave} />
+    </ScrollView>
+  );
 }
 
 /**
@@ -380,16 +505,142 @@ function SeatPlan({ members, localSeat, customPartnerName, partnerChoice, onPart
   canKick?: boolean;
   onKickPlayer?: (seat: Seat) => void;
 }) {
-  return <View style={styles.membersCard}><View style={styles.memberHeader}><Text style={styles.membersTitle}>تشكيل المقاعد</Text><Text style={styles.memberCount}>{members.filter((member) => member.connected && !member.isVirtual).length}/4 بشر</Text></View>{([0, 1, 2, 3] as Seat[]).map((seat) => { const member = members.find((item) => item.seat === seat); const virtual = member?.isVirtual ?? false; const isMine = seat === localSeat && !member?.isVirtual; const displayName = virtual ? "بوت عشوائي" : (member?.name ?? "يُحضّر المقعد"); return <View key={seat} style={styles.seatBlock}><View style={styles.memberRow}><View style={[styles.memberDot, member?.connected && styles.memberDotOnline, virtual && styles.memberDotVirtual]} /><Text style={styles.memberName}>{displayName}</Text><Text style={styles.memberSeat}>{seat === 0 ? "المضيف" : `المقعد ${seat + 1}`}</Text>{canKick && member && !virtual && member.connected && seat !== localSeat ? <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`طرد ${displayName} من الغرفة`} onPress={() => onKickPlayer?.(seat)} style={styles.kickBtn}><Text style={styles.kickBtnText}>طرد</Text></TouchableOpacity> : null}</View>{virtual ? <View style={styles.virtualCopy}><Text style={styles.virtualHint}>الشخصية تُحدَّد عشوائيًا عند بدء المباراة</Text></View> : null}{isMine && customPartnerName ? <View style={styles.virtualCopy}><Text style={styles.virtualHint}>زميلك عند البدء:</Text><View style={styles.personaPicker}><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityState={{ selected: partnerChoice === "custom" }} accessibilityLabel={`اللعب مع شريكك المخصص ${customPartnerName}`} onPress={() => onPartnerChoice(true)} style={[styles.personaChip, partnerChoice === "custom" && styles.personaChipSelected]}><Text style={[styles.personaChipText, partnerChoice === "custom" && styles.personaChipTextSelected]}>شريكي: {customPartnerName}</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityState={{ selected: partnerChoice === "random" }} accessibilityLabel="اللعب مع بوت عشوائي" onPress={() => onPartnerChoice(false)} style={[styles.personaChip, partnerChoice === "random" && styles.personaChipSelected]}><Text style={[styles.personaChipText, partnerChoice === "random" && styles.personaChipTextSelected]}>عشوائي</Text></TouchableOpacity></View></View> : null}</View>; })}</View>;
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  return (
+    <View
+      style={[
+        styles.membersCard,
+        {
+          backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,255,255,0.08)",
+          borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+          borderWidth: isTactile ? 1.5 : 0,
+          borderBottomWidth: isTactile ? 3 : 0,
+        },
+      ]}
+    >
+      <View style={styles.memberHeader}>
+        <Text style={[styles.membersTitle, { color: appTheme.colors.cream }]}>تشكيل المقاعد</Text>
+        <Text style={[styles.memberCount, { color: appTheme.colors.gold }]}>{members.filter((member) => member.connected && !member.isVirtual).length}/4 بشر</Text>
+      </View>
+      {([0, 1, 2, 3] as Seat[]).map((seat) => {
+        const member = members.find((item) => item.seat === seat);
+        const virtual = member?.isVirtual ?? false;
+        const isMine = seat === localSeat && !member?.isVirtual;
+        const displayName = virtual ? "بوت عشوائي" : (member?.name ?? "يُحضّر المقعد");
+        return (
+          <View key={seat} style={styles.seatBlock}>
+            <View style={styles.memberRow}>
+              <View style={[styles.memberDot, member?.connected && [styles.memberDotOnline, { backgroundColor: isTactile ? appTheme.colors.slate : "#58D68D" }], virtual && [styles.memberDotVirtual, { backgroundColor: appTheme.colors.gold }]]} />
+              <Text style={[styles.memberName, { color: appTheme.colors.cream }]}>{displayName}</Text>
+              <Text style={[styles.memberSeat, { color: appTheme.colors.mint }]}>{seat === 0 ? "المضيف" : `المقعد ${seat + 1}`}</Text>
+              {canKick && member && !virtual && member.connected && seat !== localSeat ? (
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel={`طرد ${displayName} من الغرفة`}
+                  onPress={() => onKickPlayer?.(seat)}
+                  style={[
+                    styles.kickBtn,
+                    {
+                      borderColor: appTheme.colors.danger,
+                      backgroundColor: isTactile ? "rgba(185,28,28,0.12)" : APP_COLORS.dangerSoft,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.kickBtnText, { color: isTactile ? appTheme.colors.dangerSoft : appTheme.colors.danger }]}>طرد</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            {virtual ? (
+              <View style={styles.virtualCopy}>
+                <Text style={[styles.virtualHint, { color: accentText }]}>الشخصية تُحدَّد عشوائيًا عند بدء المباراة</Text>
+              </View>
+            ) : null}
+            {isMine && customPartnerName ? (
+              <View style={styles.virtualCopy}>
+                <Text style={[styles.virtualHint, { color: accentText }]}>زميلك عند البدء:</Text>
+                <View style={styles.personaPicker}>
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: partnerChoice === "custom" }}
+                    accessibilityLabel={`اللعب مع شريكك المخصص ${customPartnerName}`}
+                    onPress={() => onPartnerChoice(true)}
+                    style={[
+                      styles.personaChip,
+                      {
+                        backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.12)",
+                        borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.2)",
+                      },
+                      partnerChoice === "custom" && [
+                        styles.personaChipSelected,
+                        { backgroundColor: appTheme.colors.gold, borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.goldPale },
+                      ],
+                    ]}
+                  >
+                    <Text style={[styles.personaChipText, { color: appTheme.colors.mintPale }, partnerChoice === "custom" && [styles.personaChipTextSelected, { color: appTheme.colors.night }]]}>شريكي: {customPartnerName}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: partnerChoice === "random" }}
+                    accessibilityLabel="اللعب مع بوت عشوائي"
+                    onPress={() => onPartnerChoice(false)}
+                    style={[
+                      styles.personaChip,
+                      {
+                        backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.12)",
+                        borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.2)",
+                      },
+                      partnerChoice === "random" && [
+                        styles.personaChipSelected,
+                        { backgroundColor: appTheme.colors.gold, borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.goldPale },
+                      ],
+                    ]}
+                  >
+                    <Text style={[styles.personaChipText, { color: appTheme.colors.mintPale }, partnerChoice === "random" && [styles.personaChipTextSelected, { color: appTheme.colors.night }]]}>عشوائي</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 function ClientLobby({ onLeave }: { onLeave: () => void }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const room = useLocalRoom();
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="تم الانضمام إلى الغرفة" text="البوتات تُوزَّع عشوائيًا عند البدء. إن كان لديك شريك مخصص، اختره من صفّك أو اترك العشوائي." /><SeatPlan members={room.members} localSeat={room.localSeat} customPartnerName={room.customPartnerName} partnerChoice={room.partnerChoice} onPartnerChoice={room.setPartnerChoice} /><View style={styles.waitingCard}><ActivityIndicator color={APP_COLORS.gold} /><Text style={styles.waitingText}>بانتظار موافقة المضيف وبدء المباراة</Text></View><Back label="مغادرة الغرفة" onPress={onLeave} /></ScrollView>;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <FlowProgress current={2} />
+      <StepTitle title="تم الانضمام إلى الغرفة" text="البوتات تُوزَّع عشوائيًا عند البدء. إن كان لديك شريك مخصص، اختره من صفّك أو اترك العشوائي." />
+      <SeatPlan members={room.members} localSeat={room.localSeat} customPartnerName={room.customPartnerName} partnerChoice={room.partnerChoice} onPartnerChoice={room.setPartnerChoice} />
+      <View style={[styles.waitingCard, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+        <ActivityIndicator color={appTheme.colors.gold} />
+        <Text style={[styles.waitingText, { color: accentText }]}>بانتظار موافقة المضيف وبدء المباراة</Text>
+      </View>
+      <Back label="مغادرة الغرفة" onPress={onLeave} />
+    </ScrollView>
+  );
 }
 
 function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onScan, onJoin, onJoinManual, onCancel, busy, millisecondsRemaining, requestingCamera, permissionGranted, error, errorActionLabel, onErrorAction, usingRtc, wssDescriptor }: { name: string; roomCode: string; onNameChange: (value: string) => void; onRoomCodeChange: (value: string) => void; onBack: () => void; onScan: () => void; onJoin: () => void; onCancel: () => void; busy: boolean; millisecondsRemaining: number; requestingCamera: boolean; permissionGranted: boolean; error: string | null; errorActionLabel: string; onErrorAction?: () => void; usingRtc: boolean; wssDescriptor: boolean; onJoinManual: (fields: { host: string; port: string; roomId: string; key: string }) => void }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  const inputThemeStyle = {
+    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : APP_COLORS.cream,
+    color: isTactile ? appTheme.colors.cream : APP_COLORS.moss,
+    borderWidth: isTactile ? 1.5 : 0,
+    borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+  };
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const [manualHost, setManualHost] = useState("");
@@ -398,11 +649,83 @@ function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onSc
   const [manualKey, setManualKey] = useState("");
   if (usingRtc && rtc.role === "guest" && rtc.status === "ready") return <RtcClientLobby onLeave={onCancel} />;
   if (!usingRtc && room.role === "client" && room.status === "ready") return <ClientLobby onLeave={onCancel} />;
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="انضم إلى الغرفة" text={usingRtc ? "اكتب اسمك، ثم امسح رمز دعوة WebRTC كاملًا أو الصقه يدويًا." : wssDescriptor ? "اكتب اسمك، ثم الصق وصف دعوة WSS الذي يعرضه المضيف الأصلي." : "اكتب اسمك أولًا، ثم امسح رمز المضيف أو أدخل الرمز الرقمي يدويًا."} />{error ? <ErrorCard message={error} actionLabel={onErrorAction ? errorActionLabel : undefined} onAction={onErrorAction} /> : null}<Label text="اسمك على الطاولة" /><TextInput value={name} onChangeText={onNameChange} placeholder="مثال: سارة" placeholderTextColor="#8FA69A" style={styles.input} maxLength={20} textAlign="right" /><Text style={styles.fieldHint}>سيظهر الاسم للمضيف وبقية اللاعبين.</Text><Action label={requestingCamera ? "يفتح الكاميرا…" : "مسح رمز QR"} hint={requestingCamera ? "يُطلب إذن الكاميرا" : permissionGranted ? "افتح الكاميرا واقرأ الرمز" : "سيُطلب إذن الكاميرا عند المتابعة"} onPress={onScan} disabled={requestingCamera || busy || !name.trim()} loading={requestingCamera} primary /><View style={styles.choiceDivider}><View style={styles.choiceLine} /><Text style={styles.choiceText}>{usingRtc || wssDescriptor ? "أو الصق وصف رمز الدعوة كاملًا" : "أو أدخل رمز الغرفة (أرقام فقط)"}</Text><View style={styles.choiceLine} /></View><TextInput value={roomCode} onChangeText={onRoomCodeChange} placeholder={usingRtc || wssDescriptor ? "tarneeb://room/v2?…" : "مثال: 045821"} placeholderTextColor="#8FA69A" style={[styles.input, usingRtc || wssDescriptor ? styles.descriptorInput : styles.codeInput]} keyboardType={usingRtc || wssDescriptor ? "default" : "number-pad"} autoCapitalize="none" autoCorrect={false} maxLength={usingRtc || wssDescriptor ? 1_000 : 30} editable={!busy} textAlign={usingRtc || wssDescriptor ? "left" : "center"} /><Action label={busy ? "يتصل بالمضيف…" : "انضمام إلى الغرفة"} hint={busy ? "تأكد من بقاء جهاز المضيف مفتوحًا" : roomCode.trim() ? (usingRtc ? "سنفتح قناة بيانات WebRTC قبل دخول الغرفة" : wssDescriptor ? "سنؤكد اتصال WSS قبل دخول الغرفة" : "سنؤكد الاتصال قبل دخول الغرفة") : usingRtc || wssDescriptor ? "الصق وصف رمز الدعوة كاملًا" : "اكتب رمز الغرفة المكون من ٦ أرقام"} onPress={onJoin} disabled={busy || !name.trim() || !roomCode.trim()} loading={busy} />{busy && !usingRtc && !wssDescriptor ? <ConnectionCountdown millisecondsRemaining={millisecondsRemaining} onCancel={onCancel} /> : null}{busy && (usingRtc || wssDescriptor) ? <LoadingCard title={usingRtc ? "جارٍ فتح قناة WebRTC" : "جارٍ فتح اتصال WSS"} text={usingRtc ? rtc.statusMessage : "جارٍ مصادقة الغرفة وتأكيد اتصال الوكيل."} /> : null}{!usingRtc && !wssDescriptor && room.discoveredRooms.length > 0 ? <View style={styles.discovery}><Text style={styles.discoveryTitle}>تم العثور على غرف قريبة على الشبكة</Text>{room.discoveredRooms.map((discovered) => <TouchableOpacity key={`${discovered.host}:${discovered.port}:${discovered.roomId}`} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={`انضمام سريع إلى غرفة ${discovered.name} رمز ${discovered.roomId}`} style={styles.discoveredItem} onPress={() => { onRoomCodeChange(discovered.roomId); void onJoin(); }}><View style={styles.discoveredItemInfo}><Text style={styles.discoveredItemName}>{discovered.name}</Text><Text style={styles.discoveredItemCode}>رمز: {discovered.roomId}</Text></View><Text style={[styles.discoveredItemBtn, { backgroundColor: appTheme.colors.ink }]}>انضمام سريع ‹</Text></TouchableOpacity>)}</View> : null}{!usingRtc && !wssDescriptor ? <View><View style={styles.choiceDivider}><View style={styles.choiceLine} /><Text style={styles.choiceText}>أو أدخل التفاصيل يدويًا (بلا إنترنت)</Text><View style={styles.choiceLine} /></View><Label text="عنوان IP للمضيف" /><TextInput value={manualHost} onChangeText={setManualHost} placeholder="مثال: 192.168.1.21" placeholderTextColor="#8FA69A" style={styles.input} autoCapitalize="none" autoCorrect={false} editable={!busy} textAlign="left" /><Label text="المنفذ" /><TextInput value={manualPort} onChangeText={setManualPort} placeholder="42872" placeholderTextColor="#8FA69A" style={styles.input} keyboardType="number-pad" editable={!busy} textAlign="left" /><Label text="رمز الغرفة" /><TextInput value={manualRoomId} onChangeText={setManualRoomId} placeholder="6 أرقام" placeholderTextColor="#8FA69A" style={styles.input} keyboardType="number-pad" maxLength={6} editable={!busy} textAlign="center" /><Label text="مفتاح الغرفة" /><TextInput value={manualKey} onChangeText={setManualKey} placeholder="كما يظهر على شاشة المضيف" placeholderTextColor="#8FA69A" style={styles.input} autoCapitalize="none" autoCorrect={false} editable={!busy} textAlign="left" /><Text style={styles.fieldHint}>يعمل بلا إنترنت على نفس WiFi أو نقطة اتصال المضيف — التفاصيل معروضة على شاشته.</Text><Action label="انضمام يدوي" hint="اتصال TCP مباشر لا يمر بأي خادم" onPress={() => onJoinManual({ host: manualHost, port: manualPort, roomId: manualRoomId, key: manualKey })} disabled={busy || !name.trim() || !manualHost.trim() || !manualPort.trim() || !manualRoomId.trim() || !manualKey.trim()} loading={busy} /></View> : null}{usingRtc && rtc.manualAnswerPayload ? <View style={styles.qrCard}><QRCode value={rtc.manualAnswerPayload} size={190} color={appTheme.colors.ink} backgroundColor={APP_COLORS.cream} /><Text style={styles.roomCodeLabel}>رمز الجواب</Text><Text style={styles.qrHint}>اعرضه على المضيف ليمسحه — القناة تفتح تلقائيًا</Text></View> : null}<Back onPress={onBack} /></ScrollView>;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <FlowProgress current={2} />
+      <StepTitle title="انضم إلى الغرفة" text={usingRtc ? "اكتب اسمك، ثم امسح رمز دعوة WebRTC كاملًا أو الصقه يدويًا." : wssDescriptor ? "اكتب اسمك، ثم الصق وصف دعوة WSS الذي يعرضه المضيف الأصلي." : "اكتب اسمك أولًا، ثم امسح رمز المضيف أو أدخل الرمز الرقمي يدويًا."} />
+      {error ? <ErrorCard message={error} actionLabel={onErrorAction ? errorActionLabel : undefined} onAction={onErrorAction} /> : null}
+      <Label text="اسمك على الطاولة" />
+      <TextInput value={name} onChangeText={onNameChange} placeholder="مثال: سارة" placeholderTextColor={appTheme.colors.mint} style={[styles.input, inputThemeStyle]} maxLength={20} textAlign="right" />
+      <Text style={[styles.fieldHint, { color: appTheme.colors.mint }]}>سيظهر الاسم للمضيف وبقية اللاعبين.</Text>
+      <Action label={requestingCamera ? "يفتح الكاميرا…" : "مسح رمز QR"} hint={requestingCamera ? "يُطلب إذن الكاميرا" : permissionGranted ? "افتح الكاميرا واقرأ الرمز" : "سيُطلب إذن الكاميرا عند المتابعة"} onPress={onScan} disabled={requestingCamera || busy || !name.trim()} loading={requestingCamera} primary />
+      <View style={styles.choiceDivider}>
+        <View style={[styles.choiceLine, { backgroundColor: appTheme.surfaces.divider }]} />
+        <Text style={[styles.choiceText, { color: appTheme.colors.mint }]}>{usingRtc || wssDescriptor ? "أو الصق وصف رمز الدعوة كاملًا" : "أو أدخل رمز الغرفة (أرقام فقط)"}</Text>
+        <View style={[styles.choiceLine, { backgroundColor: appTheme.surfaces.divider }]} />
+      </View>
+      <TextInput value={roomCode} onChangeText={onRoomCodeChange} placeholder={usingRtc || wssDescriptor ? "tarneeb://room/v2?…" : "مثال: 045821"} placeholderTextColor={appTheme.colors.mint} style={[styles.input, usingRtc || wssDescriptor ? styles.descriptorInput : styles.codeInput, inputThemeStyle]} keyboardType={usingRtc || wssDescriptor ? "default" : "number-pad"} autoCapitalize="none" autoCorrect={false} maxLength={usingRtc || wssDescriptor ? 1_000 : 30} editable={!busy} textAlign={usingRtc || wssDescriptor ? "left" : "center"} />
+      <Action label={busy ? "يتصل بالمضيف…" : "انضمام إلى الغرفة"} hint={busy ? "تأكد من بقاء جهاز المضيف مفتوحًا" : roomCode.trim() ? (usingRtc ? "سنفتح قناة بيانات WebRTC قبل دخول الغرفة" : wssDescriptor ? "سنؤكد اتصال WSS قبل دخول الغرفة" : "سنؤكد الاتصال قبل دخول الغرفة") : usingRtc || wssDescriptor ? "الصق وصف رمز الدعوة كاملًا" : "اكتب رمز الغرفة المكون من ٦ أرقام"} onPress={onJoin} disabled={busy || !name.trim() || !roomCode.trim()} loading={busy} />
+      {busy && !usingRtc && !wssDescriptor ? <ConnectionCountdown millisecondsRemaining={millisecondsRemaining} onCancel={onCancel} /> : null}
+      {busy && (usingRtc || wssDescriptor) ? <LoadingCard title={usingRtc ? "جارٍ فتح قناة WebRTC" : "جارٍ فتح اتصال WSS"} text={usingRtc ? rtc.statusMessage : "جارٍ مصادقة الغرفة وتأكيد اتصال الوكيل."} /> : null}
+      {!usingRtc && !wssDescriptor && room.discoveredRooms.length > 0 ? (
+        <View style={[styles.discovery, isTactile && { backgroundColor: "rgba(29,91,155,0.10)" }]}>
+          <Text style={[styles.discoveryTitle, isTactile && { color: appTheme.colors.info }]}>تم العثور على غرف قريبة على الشبكة</Text>
+          {room.discoveredRooms.map((discovered) => (
+            <TouchableOpacity
+              key={`${discovered.host}:${discovered.port}:${discovered.roomId}`}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel={`انضمام سريع إلى غرفة ${discovered.name} رمز ${discovered.roomId}`}
+              style={[
+                styles.discoveredItem,
+                isTactile && { backgroundColor: appTheme.surfaces.cardSurface, borderColor: "rgba(29,91,155,0.38)" },
+              ]}
+              onPress={() => { onRoomCodeChange(discovered.roomId); void onJoin(); }}
+            >
+              <View style={styles.discoveredItemInfo}>
+                <Text style={[styles.discoveredItemName, isTactile && { color: appTheme.colors.info }]}>{discovered.name}</Text>
+                <Text style={[styles.discoveredItemCode, { color: accentText }]}>رمز: {discovered.roomId}</Text>
+              </View>
+              <Text style={[styles.discoveredItemBtn, { backgroundColor: isTactile ? appTheme.colors.info : appTheme.colors.ink, color: "#FFFDF9" }]}>انضمام سريع ‹</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+      {!usingRtc && !wssDescriptor ? (
+        <View>
+          <View style={styles.choiceDivider}>
+            <View style={[styles.choiceLine, { backgroundColor: appTheme.surfaces.divider }]} />
+            <Text style={[styles.choiceText, { color: appTheme.colors.mint }]}>أو أدخل التفاصيل يدويًا (بلا إنترنت)</Text>
+            <View style={[styles.choiceLine, { backgroundColor: appTheme.surfaces.divider }]} />
+          </View>
+          <Label text="عنوان IP للمضيف" />
+          <TextInput value={manualHost} onChangeText={setManualHost} placeholder="مثال: 192.168.1.21" placeholderTextColor={appTheme.colors.mint} style={[styles.input, inputThemeStyle]} autoCapitalize="none" autoCorrect={false} editable={!busy} textAlign="left" />
+          <Label text="المنفذ" />
+          <TextInput value={manualPort} onChangeText={setManualPort} placeholder="42872" placeholderTextColor={appTheme.colors.mint} style={[styles.input, inputThemeStyle]} keyboardType="number-pad" editable={!busy} textAlign="left" />
+          <Label text="رمز الغرفة" />
+          <TextInput value={manualRoomId} onChangeText={setManualRoomId} placeholder="6 أرقام" placeholderTextColor={appTheme.colors.mint} style={[styles.input, inputThemeStyle]} keyboardType="number-pad" maxLength={6} editable={!busy} textAlign="center" />
+          <Label text="مفتاح الغرفة" />
+          <TextInput value={manualKey} onChangeText={setManualKey} placeholder="كما يظهر على شاشة المضيف" placeholderTextColor={appTheme.colors.mint} style={[styles.input, inputThemeStyle]} autoCapitalize="none" autoCorrect={false} editable={!busy} textAlign="left" />
+          <Text style={[styles.fieldHint, { color: appTheme.colors.mint }]}>يعمل بلا إنترنت على نفس WiFi أو نقطة اتصال المضيف — التفاصيل معروضة على شاشته.</Text>
+          <Action label="انضمام يدوي" hint="اتصال TCP مباشر لا يمر بأي خادم" onPress={() => onJoinManual({ host: manualHost, port: manualPort, roomId: manualRoomId, key: manualKey })} disabled={busy || !name.trim() || !manualHost.trim() || !manualPort.trim() || !manualRoomId.trim() || !manualKey.trim()} loading={busy} />
+        </View>
+      ) : null}
+      {usingRtc && rtc.manualAnswerPayload ? (
+        <View style={[styles.qrCard, { backgroundColor: "#FFFDF9" }, isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor }]}>
+          <QRCode value={rtc.manualAnswerPayload} size={190} color="#1F2421" backgroundColor="#FFFDF9" />
+          <Text style={[styles.roomCodeLabel, { color: "#4B463F" }]}>رمز الجواب</Text>
+          <Text style={[styles.qrHint, { color: "#4B463F" }]}>اعرضه على المضيف ليمسحه — القناة تفتح تلقائيًا</Text>
+        </View>
+      ) : null}
+      <Back onPress={onBack} />
+    </ScrollView>
+  );
 }
 
 function Scanner({ onBack, onScanned }: { onBack: () => void; onScanned: (result: BarcodeScanningResult) => void }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const [ready, setReady] = useState(false);
   const [reading, setReading] = useState(false);
   const handleScanned = (result: BarcodeScanningResult) => {
@@ -411,42 +734,461 @@ function Scanner({ onBack, onScanned }: { onBack: () => void; onScanned: (result
     onScanned(result);
   };
   const statusLabel = reading ? "نتحقق من رمز الدعوة…" : ready ? "الكاميرا جاهزة للمسح" : "نجهز الكاميرا…";
-  return <View style={styles.scannerPage}><CameraView style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onCameraReady={() => setReady(true)} onBarcodeScanned={ready && !reading ? handleScanned : undefined} /><View style={styles.scannerShade}><View style={styles.scannerHeaderCopy}><Text style={styles.scannerEyebrow}>انضمام إلى الغرفة</Text><Text style={styles.scannerTitle}>{reading ? "جارٍ قراءة الرمز…" : "وجّه الكاميرا إلى رمز المضيف"}</Text><Text style={styles.scannerHint}>ضع رمز QR كاملًا داخل الإطار. لا تحتاج إلى الضغط على أي زر للمسح.</Text></View><View style={styles.scanBox} accessibilityLabel="إطار مسح رمز QR"><View style={[styles.scanCorner, styles.scanCornerTopRight]} /><View style={[styles.scanCorner, styles.scanCornerTopLeft]} /><View style={[styles.scanCorner, styles.scanCornerBottomRight]} /><View style={[styles.scanCorner, styles.scanCornerBottomLeft]} />{!ready || reading ? <View style={[styles.scannerLoading, { backgroundColor: appTheme.chrome.hudPillBg }]}><ActivityIndicator color={APP_COLORS.gold} /><Text style={styles.scannerLoadingText}>{reading ? "نتحقق من الرمز" : "نجهز الكاميرا"}</Text></View> : null}</View><View style={[styles.scannerStatus, ready && !reading && styles.scannerStatusReady, { backgroundColor: ready && !reading ? appTheme.chrome.hudStrongBg : appTheme.chrome.hudPillBg }]}><View style={[styles.scannerStatusDot, ready && !reading && styles.scannerStatusDotReady]} />{!ready || reading ? <ActivityIndicator size="small" color={APP_COLORS.goldPale} /> : null}<Text style={styles.scannerStatusText}>{statusLabel}</Text></View><Text style={styles.scannerHelp}>إن تعذر المسح، ارجع وأدخل رمز الدعوة يدويًا.</Text><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="العودة لإدخال رمز الغرفة يدويًا" onPress={onBack} style={styles.scannerBack}><Text style={styles.scannerBackText}>إدخال الرمز يدويًا</Text></TouchableOpacity></View></View>;
+  return (
+    <View style={styles.scannerPage}>
+      <CameraView style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onCameraReady={() => setReady(true)} onBarcodeScanned={ready && !reading ? handleScanned : undefined} />
+      <View style={styles.scannerShade}>
+        <View style={styles.scannerHeaderCopy}>
+          <Text style={styles.scannerEyebrow}>انضمام إلى الغرفة</Text>
+          <Text style={styles.scannerTitle}>{reading ? "جارٍ قراءة الرمز…" : "وجّه الكاميرا إلى رمز المضيف"}</Text>
+          <Text style={styles.scannerHint}>ضع رمز QR كاملًا داخل الإطار. لا تحتاج إلى الضغط على أي زر للمسح.</Text>
+        </View>
+        <View style={styles.scanBox} accessibilityLabel="إطار مسح رمز QR">
+          <View style={[styles.scanCorner, styles.scanCornerTopRight]} />
+          <View style={[styles.scanCorner, styles.scanCornerTopLeft]} />
+          <View style={[styles.scanCorner, styles.scanCornerBottomRight]} />
+          <View style={[styles.scanCorner, styles.scanCornerBottomLeft]} />
+          {!ready || reading ? (
+            <View style={[styles.scannerLoading, { backgroundColor: appTheme.chrome.hudPillBg }]}>
+              <ActivityIndicator color={appTheme.colors.gold} />
+              <Text style={[styles.scannerLoadingText, { color: appTheme.colors.cream }]}>{reading ? "نتحقق من الرمز" : "نجهز الكاميرا"}</Text>
+            </View>
+          ) : null}
+        </View>
+        <View
+          style={[
+            styles.scannerStatus,
+            ready && !reading && styles.scannerStatusReady,
+            {
+              backgroundColor: ready && !reading ? appTheme.chrome.hudStrongBg : appTheme.chrome.hudPillBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.24)",
+            },
+          ]}
+        >
+          <View style={[styles.scannerStatusDot, ready && !reading && [styles.scannerStatusDotReady, { backgroundColor: isTactile ? appTheme.colors.slate : "#58D68D" }]]} />
+          {!ready || reading ? <ActivityIndicator size="small" color={accentText} /> : null}
+          <Text style={[styles.scannerStatusText, { color: appTheme.colors.cream }]}>{statusLabel}</Text>
+        </View>
+        <Text style={styles.scannerHelp}>إن تعذر المسح، ارجع وأدخل رمز الدعوة يدويًا.</Text>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="العودة لإدخال رمز الغرفة يدويًا"
+          onPress={onBack}
+          style={[
+            styles.scannerBack,
+            {
+              backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceElevated : APP_COLORS.cream,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+              borderWidth: isTactile ? 1.5 : 0,
+              borderBottomWidth: isTactile ? 3 : 0,
+            },
+          ]}
+        >
+          <Text style={[styles.scannerBackText, { color: isTactile ? appTheme.colors.cream : APP_COLORS.ink }]}>إدخال الرمز يدويًا</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 }
 
-function ErrorCard({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) { return <View accessibilityRole="alert" style={styles.error}><Text style={styles.errorTitle}>تعذر المتابعة</Text><Text style={styles.errorText}>{message}</Text>{actionLabel && onAction ? <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={actionLabel} onPress={onAction} style={styles.errorAction}><Text style={styles.errorActionText}>{actionLabel}</Text></TouchableOpacity> : null}</View>; }
-function SaveNamePrompt({ name, onSave, onSkip }: { name: string; onSave: () => void; onSkip: () => void }) { return <View style={styles.saveNameCard}><Text style={styles.saveNameTitle}>حفظ الاسم في حسابك؟</Text><Text style={styles.saveNameText}>لا يوجد اسم محفوظ في حسابي. هل تريد حفظ «{name}» كاسم حسابك؟</Text><View style={styles.saveNameRow}><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="حفظ الاسم في الحساب والمتابعة" onPress={onSave} style={styles.saveNamePrimary}><Text style={styles.saveNamePrimaryText}>حفظ</Text></TouchableOpacity><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="المتابعة بدون حفظ الاسم" onPress={onSkip} style={styles.saveNameGhost}><Text style={styles.saveNameGhostText}>ليس الآن</Text></TouchableOpacity></View></View>; }
-function LoadingCard({ title, text }: { title: string; text: string }) { return <View style={styles.loadingCard}><ActivityIndicator color={APP_COLORS.gold} /><View style={styles.loadingCopy}><Text style={styles.loadingTitle}>{title}</Text><Text style={styles.loadingText}>{text}</Text></View></View>; }
-function ConnectionCountdown({ millisecondsRemaining, onCancel }: { millisecondsRemaining: number; onCancel: () => void }) { const seconds = Math.max(0, Math.ceil(millisecondsRemaining / 1000)); return <View style={styles.countdownCard}><View style={styles.countdownBadge}><Text style={styles.countdownValue}>{seconds}</Text><Text style={styles.countdownUnit}>ث</Text></View><View style={styles.countdownCopy}><Text style={styles.countdownTitle}>جارٍ الاتصال بالغرفة</Text><Text style={styles.countdownText}>{roomConnectionCountdownCopy(millisecondsRemaining)}</Text></View><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إلغاء محاولة الاتصال" onPress={onCancel} style={styles.cancelJoin}><Text style={styles.cancelJoinText}>إلغاء</Text></TouchableOpacity></View>; }
-function JoinSuccessToast({ visible }: { visible: boolean }) { const progress = useSharedValue(0); useEffect(() => { progress.value = withTiming(visible ? 1 : 0, { duration: visible ? 240 : 160, easing: Easing.out(Easing.cubic) }); }, [progress, visible]); const animatedStyle = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateY: (1 - progress.value) * -16 }, { scale: 0.96 + progress.value * 0.04 }] })); return <Animated.View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.joinSuccessToast, animatedStyle]}><View style={styles.joinSuccessIcon}><Text style={styles.joinSuccessCheck}>✓</Text></View><View style={styles.joinSuccessCopy}><Text style={styles.joinSuccessTitle}>تم الانضمام بنجاح</Text><Text style={styles.joinSuccessText}>أنت الآن في الغرفة، بانتظار المضيف لبدء المباراة.</Text></View></Animated.View>; }
+function ErrorCard({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[
+        styles.error,
+        isTactile && { backgroundColor: "rgba(185,28,28,0.10)", borderColor: appTheme.colors.danger },
+      ]}
+    >
+      <Text style={[styles.errorTitle, isTactile && { color: appTheme.colors.dangerSoft }]}>تعذر المتابعة</Text>
+      <Text style={[styles.errorText, isTactile && { color: appTheme.colors.dangerSoft }]}>{message}</Text>
+      {actionLabel && onAction ? (
+        <TouchableOpacity
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          onPress={onAction}
+          style={[styles.errorAction, isTactile && { backgroundColor: appTheme.colors.danger }]}
+        >
+          <Text style={[styles.errorActionText, isTactile && { color: "#FFFDF9" }]}>{actionLabel}</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+function SaveNamePrompt({ name, onSave, onSkip }: { name: string; onSave: () => void; onSkip: () => void }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  return (
+    <View
+      style={[
+        styles.saveNameCard,
+        {
+          backgroundColor: appTheme.surfaces.accentSoft,
+          borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+          borderWidth: isTactile ? 1.5 : 1,
+          borderBottomWidth: isTactile ? 3 : 1,
+        },
+      ]}
+    >
+      <Text style={[styles.saveNameTitle, { color: accentText }]}>حفظ الاسم في حسابك؟</Text>
+      <Text style={[styles.saveNameText, { color: appTheme.colors.cream }]}>لا يوجد اسم محفوظ في حسابي. هل تريد حفظ «{name}» كاسم حسابك؟</Text>
+      <View style={styles.saveNameRow}>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="حفظ الاسم في الحساب والمتابعة"
+          onPress={onSave}
+          style={[
+            styles.saveNamePrimary,
+            { backgroundColor: appTheme.colors.gold },
+            isTactile && { borderWidth: 1.5, borderBottomWidth: 3, borderColor: appTheme.style.cardBorderColor },
+          ]}
+        >
+          <Text style={[styles.saveNamePrimaryText, { color: appTheme.colors.night }]}>حفظ</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.82}
+          accessibilityRole="button"
+          accessibilityLabel="المتابعة بدون حفظ الاسم"
+          onPress={onSkip}
+          style={[
+            styles.saveNameGhost,
+            {
+              backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.13)",
+              borderWidth: isTactile ? 1 : 0,
+              borderColor: appTheme.surfaces.divider,
+            },
+          ]}
+        >
+          <Text style={[styles.saveNameGhostText, { color: appTheme.colors.cream }]}>ليس الآن</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+function LoadingCard({ title, text }: { title: string; text: string }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  return (
+    <View style={[styles.loadingCard, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+      <ActivityIndicator color={appTheme.colors.gold} />
+      <View style={styles.loadingCopy}>
+        <Text style={[styles.loadingTitle, { color: accentText }]}>{title}</Text>
+        <Text style={[styles.loadingText, { color: appTheme.colors.mintPale }]}>{text}</Text>
+      </View>
+    </View>
+  );
+}
+function ConnectionCountdown({ millisecondsRemaining, onCancel }: { millisecondsRemaining: number; onCancel: () => void }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  const seconds = Math.max(0, Math.ceil(millisecondsRemaining / 1000));
+  return (
+    <View style={[styles.countdownCard, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+      <View style={[styles.countdownBadge, { backgroundColor: appTheme.colors.gold }]}>
+        <Text style={[styles.countdownValue, { color: appTheme.colors.night }]}>{seconds}</Text>
+        <Text style={[styles.countdownUnit, { color: appTheme.colors.night }]}>ث</Text>
+      </View>
+      <View style={styles.countdownCopy}>
+        <Text style={[styles.countdownTitle, { color: accentText }]}>جارٍ الاتصال بالغرفة</Text>
+        <Text style={[styles.countdownText, { color: appTheme.colors.mintPale }]}>{roomConnectionCountdownCopy(millisecondsRemaining)}</Text>
+      </View>
+      <TouchableOpacity
+        activeOpacity={0.82}
+        accessibilityRole="button"
+        accessibilityLabel="إلغاء محاولة الاتصال"
+        onPress={onCancel}
+        style={[
+          styles.cancelJoin,
+          {
+            backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.13)",
+            borderWidth: isTactile ? 1 : 0,
+            borderColor: appTheme.surfaces.divider,
+          },
+        ]}
+      >
+        <Text style={[styles.cancelJoinText, { color: appTheme.colors.cream }]}>إلغاء</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+function JoinSuccessToast({ visible }: { visible: boolean }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(visible ? 1 : 0, { duration: visible ? 240 : 160, easing: Easing.out(Easing.cubic) });
+  }, [progress, visible]);
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: (1 - progress.value) * -16 }, { scale: 0.96 + progress.value * 0.04 }],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={[
+        styles.joinSuccessToast,
+        {
+          backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+          borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+          borderWidth: isTactile ? 1.5 : 0,
+          borderBottomWidth: isTactile ? 3.5 : 0,
+        },
+        animatedStyle,
+      ]}
+    >
+      <View style={styles.joinSuccessIcon}>
+        <Text style={[styles.joinSuccessCheck, { color: "#FFFDF9" }]}>✓</Text>
+      </View>
+      <View style={styles.joinSuccessCopy}>
+        <Text style={[styles.joinSuccessTitle, { color: appTheme.colors.cream }]}>تم الانضمام بنجاح</Text>
+        <Text style={[styles.joinSuccessText, { color: appTheme.colors.mint }]}>أنت الآن في الغرفة، بانتظار المضيف لبدء المباراة.</Text>
+      </View>
+    </Animated.View>
+  );
+}
 function RtcHostLobby({ onStart, onLeave }: { onStart: () => void; onLeave: () => void }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const rtc = useRtcRoom();
   const humans = rtc.members.filter((member) => member.connected && !member.isVirtual).length;
   const canStart = humans >= 2;
   const roomId = rtc.rtcJoinCode ?? (rtc.roomId ? `${rtc.roomId.slice(0, 6)}…${rtc.roomId.slice(-6)}` : "—");
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="غرفة WebRTC جاهزة للمشاركة" text="يستخدم التطبيق قناة بيانات مشفرة بين المتصفحات، ويعرض المضيف رمز الدعوة نفسه." /><View style={styles.hostStatus}><View style={styles.hostStatusDot} /><Text style={styles.hostStatusText}>{rtc.statusMessage || (canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل")}</Text></View>{rtc.roomQrData ? <View style={styles.qrCard}><QRCode value={rtc.roomQrData} size={190} color={APP_COLORS.ink} backgroundColor={APP_COLORS.cream} /><Text style={styles.roomCodeLabel}>{rtc.rtcJoinCode ? "رمز الغرفة (أرقام فقط)" : "رمز دعوة WebRTC"}</Text><Text style={styles.roomCode}>{roomId}</Text>{rtc.rtcJoinCode ? <Text style={styles.qrHint}>شاركه فقط مع لاعبيك</Text> : null}<Text style={styles.qrHint}>يمسح اللاعب الرمز كاملًا من شاشة الانضمام أو يصف الوصف يدويًا</Text></View> : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}<SeatPlan members={rtc.members} localSeat={rtc.localSeat} customPartnerName={rtc.rtcCustomPartnerName} partnerChoice={rtc.rtcPartnerChoice} onPartnerChoice={rtc.setRtcPartnerChoice} canKick={rtc.role === "host"} onKickPlayer={rtc.kickPlayer} /><Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary /><Back label="إلغاء الغرفة" onPress={onLeave} /></ScrollView>;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <FlowProgress current={2} />
+      <StepTitle title="غرفة WebRTC جاهزة للمشاركة" text="يستخدم التطبيق قناة بيانات مشفرة بين المتصفحات، ويعرض المضيف رمز الدعوة نفسه." />
+      <View
+        style={[
+          styles.hostStatus,
+          {
+            backgroundColor: isTactile ? appTheme.chrome.homeCardSolvedBg : "rgba(88,214,141,0.14)",
+            borderColor: isTactile ? appTheme.chrome.memberActiveBorder : "rgba(88,214,141,0.26)",
+          },
+        ]}
+      >
+        <View style={[styles.hostStatusDot, { backgroundColor: isTactile ? appTheme.colors.slate : "#58D68D" }]} />
+        <Text style={[styles.hostStatusText, { color: appTheme.colors.mintPale }]}>{rtc.statusMessage || (canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل")}</Text>
+      </View>
+      {rtc.roomQrData ? (
+        <View style={[styles.qrCard, { backgroundColor: "#FFFDF9" }, isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor }]}>
+          <QRCode value={rtc.roomQrData} size={190} color="#1F2421" backgroundColor="#FFFDF9" />
+          <Text style={[styles.roomCodeLabel, { color: "#4B463F" }]}>{rtc.rtcJoinCode ? "رمز الغرفة (أرقام فقط)" : "رمز دعوة WebRTC"}</Text>
+          <Text style={[styles.roomCode, { color: "#1F2421" }]}>{roomId}</Text>
+          {rtc.rtcJoinCode ? <Text style={[styles.qrHint, { color: "#4B463F" }]}>شاركه فقط مع لاعبيك</Text> : null}
+          <Text style={[styles.qrHint, { color: "#4B463F" }]}>يمسح اللاعب الرمز كاملًا من شاشة الانضمام أو يصف الوصف يدويًا</Text>
+        </View>
+      ) : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}
+      <SeatPlan members={rtc.members} localSeat={rtc.localSeat} customPartnerName={rtc.rtcCustomPartnerName} partnerChoice={rtc.rtcPartnerChoice} onPartnerChoice={rtc.setRtcPartnerChoice} canKick={rtc.role === "host"} onKickPlayer={rtc.kickPlayer} />
+      <Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary />
+      <Back label="إلغاء الغرفة" onPress={onLeave} />
+    </ScrollView>
+  );
 }
 
 function ManualHostLobby({ onStart, onLeave, onScanAnswer, onRefreshOffer }: { onStart: () => void; onLeave: () => void; onScanAnswer: () => void; onRefreshOffer: () => void }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const rtc = useRtcRoom();
   const humans = rtc.members.filter((member) => member.connected && !member.isVirtual).length;
   const canStart = humans >= 2;
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="غرفة دون إنترنت" text="تبادل QR مباشر بين المتصفحات — رمز العرض لضيف واحد، وأنشئ رمزًا جديدًا للضيف التالي." /><View style={styles.hostStatus}><View style={styles.hostStatusDot} /><Text style={styles.hostStatusText}>{rtc.statusMessage || (canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل")}</Text></View>{rtc.manualOfferPayload ? <View style={styles.qrCard}><QRCode value={rtc.manualOfferPayload} size={190} color={APP_COLORS.ink} backgroundColor={APP_COLORS.cream} /><Text style={styles.roomCodeLabel}>رمز العرض (لضيف واحد)</Text><Text style={styles.qrHint}>يمسح الضيف هذا الرمز، ثم تمسح أنت جوابه بالزر أدناه</Text></View> : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}<Action label="مسح جواب الضيف" hint="افتح الكاميرا واقرأ رمز الجواب" onPress={onScanAnswer} /><Action label="رمز جديد لضيف آخر" hint="بعد دخول الضيف الحالي" onPress={onRefreshOffer} /><SeatPlan members={rtc.members} localSeat={rtc.localSeat} customPartnerName={rtc.rtcCustomPartnerName} partnerChoice={rtc.rtcPartnerChoice} onPartnerChoice={rtc.setRtcPartnerChoice} canKick={rtc.role === "host"} onKickPlayer={rtc.kickPlayer} /><Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary /><Back label="إلغاء الغرفة" onPress={onLeave} /></ScrollView>;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <FlowProgress current={2} />
+      <StepTitle title="غرفة دون إنترنت" text="تبادل QR مباشر بين المتصفحات — رمز العرض لضيف واحد، وأنشئ رمزًا جديدًا للضيف التالي." />
+      <View
+        style={[
+          styles.hostStatus,
+          {
+            backgroundColor: isTactile ? appTheme.chrome.homeCardSolvedBg : "rgba(88,214,141,0.14)",
+            borderColor: isTactile ? appTheme.chrome.memberActiveBorder : "rgba(88,214,141,0.26)",
+          },
+        ]}
+      >
+        <View style={[styles.hostStatusDot, { backgroundColor: isTactile ? appTheme.colors.slate : "#58D68D" }]} />
+        <Text style={[styles.hostStatusText, { color: appTheme.colors.mintPale }]}>{rtc.statusMessage || (canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل")}</Text>
+      </View>
+      {rtc.manualOfferPayload ? (
+        <View style={[styles.qrCard, { backgroundColor: "#FFFDF9" }, isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor }]}>
+          <QRCode value={rtc.manualOfferPayload} size={190} color="#1F2421" backgroundColor="#FFFDF9" />
+          <Text style={[styles.roomCodeLabel, { color: "#4B463F" }]}>رمز العرض (لضيف واحد)</Text>
+          <Text style={[styles.qrHint, { color: "#4B463F" }]}>يمسح الضيف هذا الرمز، ثم تمسح أنت جوابه بالزر أدناه</Text>
+        </View>
+      ) : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}
+      <Action label="مسح جواب الضيف" hint="افتح الكاميرا واقرأ رمز الجواب" onPress={onScanAnswer} />
+      <Action label="رمز جديد لضيف آخر" hint="بعد دخول الضيف الحالي" onPress={onRefreshOffer} />
+      <SeatPlan members={rtc.members} localSeat={rtc.localSeat} customPartnerName={rtc.rtcCustomPartnerName} partnerChoice={rtc.rtcPartnerChoice} onPartnerChoice={rtc.setRtcPartnerChoice} canKick={rtc.role === "host"} onKickPlayer={rtc.kickPlayer} />
+      <Action label={canStart ? "وافق وابدأ المباراة" : "بانتظار لاعب بشري"} hint={canStart ? `سيبدأ اللعب بـ ${humans} لاعبين بشريين` : "يتطلب البدء لاعبين بشريين على الأقل"} onPress={onStart} disabled={!canStart} primary />
+      <Back label="إلغاء الغرفة" onPress={onLeave} />
+    </ScrollView>
+  );
 }
 
 function RtcClientLobby({ onLeave }: { onLeave: () => void }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const rtc = useRtcRoom();
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}><FlowProgress current={2} /><StepTitle title="تم الانضمام عبر WebRTC" text={rtc.statusMessage || "تم فتح قناة البيانات، وبانتظار موافقة المضيف وبدء المباراة."} /><SeatPlan members={rtc.members} localSeat={rtc.localSeat} customPartnerName={rtc.rtcCustomPartnerName} partnerChoice={rtc.rtcPartnerChoice} onPartnerChoice={rtc.setRtcPartnerChoice} /><View style={styles.waitingCard}><ActivityIndicator color={APP_COLORS.gold} /><Text style={styles.waitingText}>{rtc.statusMessage || "بانتظار موافقة المضيف وبدء المباراة"}</Text></View><Back label="مغادرة الغرفة" onPress={onLeave} /></ScrollView>;
+  return (
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      <FlowProgress current={2} />
+      <StepTitle title="تم الانضمام عبر WebRTC" text={rtc.statusMessage || "تم فتح قناة البيانات، وبانتظار موافقة المضيف وبدء المباراة."} />
+      <SeatPlan members={rtc.members} localSeat={rtc.localSeat} customPartnerName={rtc.rtcCustomPartnerName} partnerChoice={rtc.rtcPartnerChoice} onPartnerChoice={rtc.setRtcPartnerChoice} />
+      <View style={[styles.waitingCard, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+        <ActivityIndicator color={appTheme.colors.gold} />
+        <Text style={[styles.waitingText, { color: accentText }]}>{rtc.statusMessage || "بانتظار موافقة المضيف وبدء المباراة"}</Text>
+      </View>
+      <Back label="مغادرة الغرفة" onPress={onLeave} />
+    </ScrollView>
+  );
 }
 
-function RtcBuildNotice({ message }: { message: string | null }) { return <View style={styles.warning}><Text style={styles.warningTitle}>غرفة WebRTC داخل PWA</Text><Text style={styles.warningText}>{message || "يتم تجهيز قناة بيانات آمنة عبر الإشارة."}</Text></View>; }
+function RtcBuildNotice({ message }: { message: string | null }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  return (
+    <View style={[styles.warning, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+      <Text style={[styles.warningTitle, { color: accentText }]}>غرفة WebRTC داخل PWA</Text>
+      <Text style={[styles.warningText, { color: appTheme.colors.cream }]}>{message || "يتم تجهيز قناة بيانات آمنة عبر الإشارة."}</Text>
+    </View>
+  );
+}
 
-function NativeBuildNotice() { return <View style={styles.warning}><Text style={styles.warningTitle}>يلزم بناء أصلي</Text><Text style={styles.warningText}>الاتصال بين الهواتف يعمل في نسخة Android أو iPhone المبنية، وليس داخل معاينة الويب.</Text></View>; }
-function FlowProgress({ current }: { current: 1 | 2 }) { return <View style={styles.flowProgress} accessibilityLabel={`الخطوة ${current} من خطوتين`}><View style={[styles.flowStep, styles.flowStepActive]}><Text style={[styles.flowStepText, styles.flowStepTextActive]}>١</Text></View><View style={[styles.flowLine, current === 2 && styles.flowLineActive]} /><View style={[styles.flowStep, current === 2 && styles.flowStepActive]}><Text style={[styles.flowStepText, styles.flowStepTextActive]}>٢</Text></View><Text style={styles.flowLabel}>{current === 1 ? "أنشئ الغرفة" : "شارك وانضم"}</Text></View>; }
-function StepTitle({ title, text }: { title: string; text: string }) { return <View style={styles.stepTitle}><Text style={styles.stepTitleText}>{title}</Text><Text style={styles.stepText}>{text}</Text></View>; }
-function Label({ text }: { text: string }) { return <Text style={styles.label}>{text}</Text>; }
-function Back({ onPress, label = "عودة" }: { onPress: () => void; label?: string }) { return <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.back}><Text style={styles.backText}>{label}</Text></TouchableOpacity>; }
-function Action({ label, hint, onPress, disabled, primary = false, loading = false }: { label: string; hint: string; onPress: () => void; disabled?: boolean; primary?: boolean; loading?: boolean }) { return <TouchableOpacity activeOpacity={0.82} disabled={disabled || loading} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint || undefined} accessibilityState={{ disabled: Boolean(disabled || loading), busy: loading }} onPress={onPress} style={[styles.action, primary && styles.actionPrimary, (disabled || loading) && styles.actionDisabled]}><View><Text style={[styles.actionLabel, primary && styles.actionLabelPrimary]}>{label}</Text>{hint ? <Text style={[styles.actionHint, primary && styles.actionHintPrimary]}>{hint}</Text> : null}</View>{loading ? <ActivityIndicator color={primary ? APP_COLORS.moss : APP_COLORS.ink} /> : <Text style={[styles.actionArrow, primary && styles.actionArrowPrimary]}>‹</Text>}</TouchableOpacity>; }
+function NativeBuildNotice() {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  return (
+    <View style={[styles.warning, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+      <Text style={[styles.warningTitle, { color: accentText }]}>يلزم بناء أصلي</Text>
+      <Text style={[styles.warningText, { color: appTheme.colors.cream }]}>الاتصال بين الهواتف يعمل في نسخة Android أو iPhone المبنية، وليس داخل معاينة الويب.</Text>
+    </View>
+  );
+}
+function FlowProgress({ current }: { current: 1 | 2 }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  return (
+    <View style={styles.flowProgress} accessibilityLabel={`الخطوة ${current} من خطوتين`}>
+      <View style={[styles.flowStep, styles.flowStepActive, { backgroundColor: appTheme.colors.gold, borderColor: appTheme.colors.gold }]}>
+        <Text style={[styles.flowStepText, styles.flowStepTextActive, { color: appTheme.colors.night }]}>١</Text>
+      </View>
+      <View style={[styles.flowLine, { backgroundColor: appTheme.surfaces.divider }, current === 2 && [styles.flowLineActive, { backgroundColor: appTheme.colors.gold }]]} />
+      <View
+        style={[
+          styles.flowStep,
+          {
+            backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.16)",
+            borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.25)",
+          },
+          current === 2 && [styles.flowStepActive, { backgroundColor: appTheme.colors.gold, borderColor: appTheme.colors.gold }],
+        ]}
+      >
+        <Text style={[styles.flowStepText, { color: appTheme.colors.mintPale }, current === 2 && [styles.flowStepTextActive, { color: appTheme.colors.night }]]}>٢</Text>
+      </View>
+      <Text style={[styles.flowLabel, { color: appTheme.colors.mint }]}>{current === 1 ? "أنشئ الغرفة" : "شارك وانضم"}</Text>
+    </View>
+  );
+}
+function StepTitle({ title, text }: { title: string; text: string }) {
+  const appTheme = useAppTheme();
+  return (
+    <View style={styles.stepTitle}>
+      <Text style={[styles.stepTitleText, { color: appTheme.colors.cream }]}>{title}</Text>
+      <Text style={[styles.stepText, { color: appTheme.colors.mint }]}>{text}</Text>
+    </View>
+  );
+}
+function Label({ text }: { text: string }) {
+  const appTheme = useAppTheme();
+  return <Text style={[styles.label, { color: appTheme.colors.mintPale }]}>{text}</Text>;
+}
+function Back({ onPress, label = "عودة" }: { onPress: () => void; label?: string }) {
+  const appTheme = useAppTheme();
+  return (
+    <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.back}>
+      <Text style={[styles.backText, { color: appTheme.colors.mintPale }]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+function Action({ label, hint, onPress, disabled, primary = false, loading = false }: { label: string; hint: string; onPress: () => void; disabled?: boolean; primary?: boolean; loading?: boolean }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  return (
+    <TouchableOpacity
+      activeOpacity={0.82}
+      disabled={disabled || loading}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint || undefined}
+      accessibilityState={{ disabled: Boolean(disabled || loading), busy: loading }}
+      onPress={onPress}
+      style={[
+        styles.action,
+        {
+          backgroundColor: isTactile ? appTheme.surfaces.cardSurface : APP_COLORS.cream,
+          borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+          borderWidth: isTactile ? 1.5 : 0,
+          borderBottomWidth: isTactile ? 3.5 : 0,
+        },
+        primary && [
+          styles.actionPrimary,
+          {
+            backgroundColor: appTheme.colors.gold,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : "transparent",
+          },
+        ],
+        (disabled || loading) && styles.actionDisabled,
+      ]}
+    >
+      <View>
+        <Text
+          style={[
+            styles.actionLabel,
+            { color: isTactile ? appTheme.colors.cream : APP_COLORS.ink },
+            primary && [styles.actionLabelPrimary, { color: appTheme.colors.night }],
+          ]}
+        >
+          {label}
+        </Text>
+        {hint ? (
+          <Text
+            style={[
+              styles.actionHint,
+              { color: isTactile ? appTheme.colors.mint : APP_COLORS.slate },
+              primary && [styles.actionHintPrimary, { color: isTactile ? "rgba(255,253,249,0.88)" : "#315241" }],
+            ]}
+          >
+            {hint}
+          </Text>
+        ) : null}
+      </View>
+      {loading ? (
+        <ActivityIndicator color={primary ? appTheme.colors.night : (isTactile ? appTheme.colors.cream : APP_COLORS.ink)} />
+      ) : (
+        <Text
+          style={[
+            styles.actionArrow,
+            { color: isTactile ? appTheme.colors.cream : APP_COLORS.ink },
+            primary && [styles.actionArrowPrimary, { color: appTheme.colors.night }],
+          ]}
+        >
+          ‹
+        </Text>
+      )}
+    </TouchableOpacity>
+  );
+}
 
 const styles = StyleSheet.create({
   modalBackdrop: { flex: 1, backgroundColor: "#04140E" },

@@ -13,6 +13,8 @@ import { RoyalBadgeArt } from "./royal-icons";
 
 export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { state } = useProgression();
   const { settings } = useGame();
   const [profile, setProfile] = useState<{ name: string; avatarKey: string }>({
@@ -53,16 +55,27 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
       onPress={onOpen}
       style={({ pressed }) => [
         styles.card,
-        { backgroundColor: appTheme.surfaces.cardSurfaceElevated, shadowColor: appTheme.surfaces.cardShadow },
+        {
+          backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+          borderRadius: appTheme.style.cardRadius,
+          borderWidth: appTheme.style.cardBorderWidth,
+          borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+          borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+          borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.cardBorderStrong,
+          shadowColor: appTheme.surfaces.cardShadow,
+          shadowOpacity: isTactile ? 0.08 : 0.36,
+        },
         pressed && styles.pressed,
       ]}
     >
-      <View pointerEvents="none" style={[styles.topSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }]} />
+      {appTheme.style.showTopSheen ? (
+        <View pointerEvents="none" style={[styles.topSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }]} />
+      ) : null}
       <View style={styles.topRow}>
         <View style={styles.titleBlock}>
           <View style={styles.titleRow}>
             <RoyalBadgeArt source={getHubIconAsset("leaderboard")} fallback="🏅" size={18} />
-            <Text style={styles.title}>لوحة المتصدرين</Text>
+            <Text style={[styles.title, { color: accentText }]}>لوحة المتصدرين</Text>
           </View>
           {council.nextRival ? (
             <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>
@@ -75,31 +88,48 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
             </View>
           )}
         </View>
-        <View style={styles.rankBadge}>
-          <Text style={styles.rankBadgeValue}>#{council.selfEntry.rank}</Text>
+        <View
+          style={[
+            styles.rankBadge,
+            {
+              backgroundColor: appTheme.surfaces.accentSoft,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+            },
+          ]}
+        >
+          <Text style={[styles.rankBadgeValue, { color: accentText }]}>#{council.selfEntry.rank}</Text>
           <Text style={[styles.rankBadgeLabel, { color: appTheme.colors.mint }]}>في المجلس</Text>
         </View>
       </View>
 
       <View style={styles.topThreeRow}>
         {council.entries.slice(0, 3).map((entry) => (
-          <View key={entry.id} style={[styles.podiumChip, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
+          <View
+            key={entry.id}
+            style={[
+              styles.podiumChip,
+              {
+                backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+              },
+            ]}
+          >
             <RoyalBadgeArt
               source={getRankMedalAsset(entry.rank)}
               fallback={entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : "🥉"}
               size={24}
               fallbackStyle={styles.podiumRank}
             />
-            <Text style={styles.podiumName} numberOfLines={1}>
+            <Text style={[styles.podiumName, { color: appTheme.colors.cream }]} numberOfLines={1}>
               {entry.displayName}
             </Text>
-            <Text style={styles.podiumXp}>{entry.totalXp} XP</Text>
+            <Text style={[styles.podiumXp, { color: accentText }]}>{entry.totalXp} XP</Text>
           </View>
         ))}
       </View>
 
       <View style={styles.footerRow}>
-        <Text style={styles.footerLink}>عرض ترتيب المجلس والمتصدرين عالميًا ←</Text>
+        <Text style={[styles.footerLink, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold }]}>عرض ترتيب المجلس والمتصدرين عالميًا ←</Text>
       </View>
     </Pressable>
   );

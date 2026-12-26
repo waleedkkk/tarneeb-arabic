@@ -36,6 +36,8 @@ export function ProfileEditorSheet({
   onClose: () => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { settings, updateSettings } = useGame();
   const { level: progressionLevelInfo } = useProgression();
   const remoteConfig = useRemoteGameConfig();
@@ -69,21 +71,40 @@ export function ProfileEditorSheet({
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
         <Pressable accessibilityLabel="إغلاق تعديل البروفايل" onPress={onClose} style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} />
-        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
-          <View style={styles.handle} />
-          <Text style={styles.title}>تعديل البروفايل</Text>
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: appTheme.chrome.modalSheetBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+              borderTopWidth: isTactile ? 2 : 1,
+            },
+            WEB_MODAL_SHEET_FRAME,
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: isTactile ? appTheme.surfaces.divider : appTheme.colors.gold }]} />
+          <Text style={[styles.title, { color: appTheme.colors.cream }]}>تعديل البروفايل</Text>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-            <Text style={styles.label}>اسم اللاعب</Text>
+            <Text style={[styles.label, { color: accentText }]}>اسم اللاعب</Text>
             <TextInput
               accessibilityLabel="اسم اللاعب"
               value={name}
               onChangeText={setName}
               maxLength={30}
               placeholder="اسم اللاعب"
-              placeholderTextColor="rgba(180,214,199,0.58)"
-              style={styles.input}
+              placeholderTextColor={appTheme.colors.mint}
+              style={[
+                styles.input,
+                {
+                  color: appTheme.colors.cream,
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.08)",
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.25)",
+                  borderWidth: isTactile ? 1.5 : 1,
+                },
+              ]}
             />
-            <Text style={styles.label}>الصورة الرمزية</Text>
+            <Text style={[styles.label, { color: accentText }]}>الصورة الرمزية</Text>
             <AvatarPickerGrid
               audience="member"
               selectedKey={avatarKey}
@@ -107,11 +128,24 @@ export function ProfileEditorSheet({
               grantedRewardIds={grantedRewardIds}
               onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
             />
-            {localError && <Text accessibilityLiveRegion="polite" style={styles.error}>{localError}</Text>}
+            {localError && <Text accessibilityLiveRegion="polite" style={[styles.error, { color: appTheme.colors.dangerSoft }]}>{localError}</Text>}
           </ScrollView>
-          <View style={styles.actions}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="إلغاء تعديل البروفايل" onPress={onClose} style={styles.secondaryButton}>
-              <Text style={styles.secondaryText}>إلغاء</Text>
+          <View style={[styles.actions, { borderTopColor: appTheme.surfaces.divider }]}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="إلغاء تعديل البروفايل"
+              onPress={onClose}
+              style={[
+                styles.secondaryButton,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.08)",
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.24)",
+                  borderWidth: isTactile ? 1.5 : 1,
+                  borderBottomWidth: isTactile ? 3 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.secondaryText, { color: appTheme.colors.cream }]}>إلغاء</Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
@@ -119,9 +153,14 @@ export function ProfileEditorSheet({
               accessibilityState={{ busy: controller.pendingAction === "profile", disabled: controller.pendingAction === "profile" }}
               disabled={controller.pendingAction === "profile"}
               onPress={() => void save()}
-              style={[styles.primaryButton, controller.pendingAction === "profile" && styles.disabled]}
+              style={[
+                styles.primaryButton,
+                { backgroundColor: appTheme.colors.gold },
+                isTactile && { borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: appTheme.style.cardBorderColor },
+                controller.pendingAction === "profile" && styles.disabled,
+              ]}
             >
-              <Text style={styles.primaryText}>{controller.pendingAction === "profile" ? "جارٍ الحفظ…" : "حفظ"}</Text>
+              <Text style={[styles.primaryText, { color: appTheme.colors.night }]}>{controller.pendingAction === "profile" ? "جارٍ الحفظ…" : "حفظ"}</Text>
             </TouchableOpacity>
           </View>
         </View>

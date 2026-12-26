@@ -40,6 +40,8 @@ export function AvatarPickerGrid({
   onPickLocalPhoto,
 }: AvatarPickerGridProps) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { config } = useRemoteGameConfig();
   const [filter, setFilter] = useState<FilterId>("all");
 
@@ -96,7 +98,21 @@ export function AvatarPickerGrid({
               accessibilityState={{ selected: active }}
               activeOpacity={0.82}
               onPress={() => setFilter(entry.id)}
-              style={[styles.filterChip, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, active && styles.filterChipActive]}
+              style={[
+                styles.filterChip,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.surfaces.cardSurfaceSubtle,
+                  borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                },
+                active && [
+                  styles.filterChipActive,
+                  {
+                    backgroundColor: appTheme.colors.gold,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                    borderBottomWidth: isTactile ? 2.5 : 1,
+                  },
+                ],
+              ]}
             >
               <Text style={[styles.filterChipText, { color: appTheme.colors.mintPale }, active && [styles.filterChipTextActive, { color: appTheme.colors.night }]]}>
                 {entry.label}
@@ -112,12 +128,21 @@ export function AvatarPickerGrid({
           accessibilityLabel={uploadAccessibilityLabel}
           activeOpacity={0.82}
           onPress={onPickLocalPhoto}
-          style={[styles.cell, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, customUri ? styles.cellActive : styles.uploadCell]}
+          style={[
+            styles.cell,
+            {
+              backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.surfaces.cardSurfaceSubtle,
+              borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.12)",
+            },
+            customUri
+              ? [styles.cellActive, { borderColor: appTheme.colors.gold, backgroundColor: appTheme.surfaces.accentSoft }]
+              : [styles.uploadCell, { borderColor: appTheme.surfaces.accentBorder }],
+          ]}
         >
           {customUri ? (
             <Image source={{ uri: customUri }} style={[styles.image, { backgroundColor: appTheme.colors.ink }]} />
           ) : (
-            <Text style={styles.uploadPlus}>＋</Text>
+            <Text style={[styles.uploadPlus, { backgroundColor: appTheme.surfaces.accentSoft, color: accentText }]}>＋</Text>
           )}
           <Text style={[styles.cellLabel, { color: appTheme.colors.mint }]} numberOfLines={1}>
             {customUri ? "صورتك" : "من الجهاز"}
@@ -134,14 +159,24 @@ export function AvatarPickerGrid({
               accessibilityLabel={`صورة ${item.label}`}
               activeOpacity={0.82}
               onPress={() => onSelectKey(item.key, item.defaultGender)}
-              style={[styles.cell, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, selected && styles.cellActive]}
+              style={[
+                styles.cell,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.surfaces.cardSurfaceSubtle,
+                  borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.12)",
+                },
+                selected && [
+                  styles.cellActive,
+                  { borderColor: appTheme.colors.gold, backgroundColor: appTheme.surfaces.accentSoft },
+                ],
+              ]}
             >
               {item.source ? (
                 <Image source={item.source} style={[styles.image, { backgroundColor: appTheme.colors.ink }]} />
               ) : (
                 <View style={[styles.fallbackCircle, { backgroundColor: appTheme.colors.pine }]} />
               )}
-              <Text style={[styles.cellLabel, { color: appTheme.colors.mint }, selected && styles.cellLabelActive]} numberOfLines={1}>
+              <Text style={[styles.cellLabel, { color: appTheme.colors.mint }, selected && [styles.cellLabelActive, { color: accentText }]]} numberOfLines={1}>
                 {item.label}
               </Text>
             </TouchableOpacity>

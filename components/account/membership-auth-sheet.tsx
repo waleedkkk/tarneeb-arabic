@@ -50,6 +50,14 @@ export function MembershipAuthSheet({
 }: MembershipAuthSheetProps) {
   useWebModalEscape(visible, onClose);
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  const inputThemeStyle = {
+    color: appTheme.colors.cream,
+    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.07)",
+    borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.22)",
+    borderWidth: isTactile ? 1.5 : 1,
+  };
   const { config: remoteConfig } = useRemoteGameConfig();
   const authPolicy = remoteConfig.ui.authPolicy;
   const [mode, setMode] = useState<MembershipAuthMode>(initialMode);
@@ -183,20 +191,37 @@ export function MembershipAuthSheet({
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
         <Pressable accessibilityLabel="إغلاق نافذة الحساب" onPress={onClose} style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} />
-        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
-          <View style={styles.sheetHandle} />
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: appTheme.chrome.modalSheetBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+              borderTopWidth: isTactile ? 2 : 1.5,
+            },
+            WEB_MODAL_SHEET_FRAME,
+          ]}
+        >
+          <View style={[styles.sheetHandle, { backgroundColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.accentBorder }]} />
 
           {pickerOpen ? (
             <>
               <View style={styles.pickerHeader}>
-                <Text style={styles.sheetTitle}>اختر مقدمة الدولة</Text>
+                <Text style={[styles.sheetTitle, { color: appTheme.colors.cream }]}>اختر مقدمة الدولة</Text>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel="رجوع لنموذج التسجيل"
                   onPress={() => setPickerOpen(false)}
-                  style={styles.backChip}
+                  style={[
+                    styles.backChip,
+                    {
+                      backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.1)",
+                      borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.22)",
+                    },
+                  ]}
                 >
-                  <Text style={styles.backChipText}>رجوع</Text>
+                  <Text style={[styles.backChipText, { color: appTheme.colors.cream }]}>رجوع</Text>
                 </TouchableOpacity>
               </View>
               <TextInput
@@ -204,8 +229,8 @@ export function MembershipAuthSheet({
                 value={countrySearch}
                 onChangeText={setCountrySearch}
                 placeholder="ابحث باسم الدولة أو المقدمة (مثل: فلسطين أو 970)"
-                placeholderTextColor="rgba(180,214,199,0.55)"
-                style={styles.inputRtl}
+                placeholderTextColor={appTheme.colors.mint}
+                style={[styles.inputRtl, inputThemeStyle, { color: appTheme.colors.cream }]}
               />
               <ScrollView keyboardShouldPersistTaps="handled" style={styles.countryList}>
                 {filteredCountries.map((item) => {
@@ -221,23 +246,30 @@ export function MembershipAuthSheet({
                         setCountryTouched(true);
                         setPickerOpen(false);
                       }}
-                      style={[styles.countryRow, active && styles.countryRowActive]}
+                      style={[
+                        styles.countryRow,
+                        { borderBottomColor: appTheme.surfaces.divider },
+                        active && [
+                          styles.countryRowActive,
+                          { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.colors.gold },
+                        ],
+                      ]}
                     >
                       <Text style={styles.countryFlag}>{item.flag}</Text>
-                      <Text style={styles.countryName} numberOfLines={1}>{item.nameAr}</Text>
-                      <Text style={styles.countryDial}>{item.dialCode}</Text>
+                      <Text style={[styles.countryName, { color: appTheme.colors.cream }]} numberOfLines={1}>{item.nameAr}</Text>
+                      <Text style={[styles.countryDial, { color: accentText }]}>{item.dialCode}</Text>
                     </TouchableOpacity>
                   );
                 })}
                 {filteredCountries.length === 0 && (
-                  <Text style={styles.emptyCountry}>لم يُعثر على دولة مطابقة.</Text>
+                  <Text style={[styles.emptyCountry, { color: appTheme.colors.mint }]}>لم يُعثر على دولة مطابقة.</Text>
                 )}
               </ScrollView>
             </>
           ) : (
             <>
               <View style={styles.headerRow}>
-                <Text style={styles.sheetTitle}>
+                <Text style={[styles.sheetTitle, { color: appTheme.colors.cream }]}>
                   {mode === "register"
                     ? "إنشاء حساب جديد"
                     : mode === "login"
@@ -248,14 +280,29 @@ export function MembershipAuthSheet({
                   accessibilityRole="button"
                   accessibilityLabel="إغلاق"
                   onPress={onClose}
-                  style={styles.closeBtn}
+                  style={[
+                    styles.closeBtn,
+                    {
+                      backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.1)",
+                      borderWidth: isTactile ? 1 : 0,
+                      borderColor: appTheme.surfaces.divider,
+                    },
+                  ]}
                 >
-                  <Text style={styles.closeBtnText}>×</Text>
+                  <Text style={[styles.closeBtnText, { color: appTheme.colors.cream }]}>×</Text>
                 </TouchableOpacity>
               </View>
 
               {mode !== "change-password" && (
-                <View style={[styles.modeTabs, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
+                <View
+                  style={[
+                    styles.modeTabs,
+                    {
+                      backgroundColor: appTheme.surfaces.segmentedTrack,
+                      borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.12)",
+                    },
+                  ]}
+                >
                   {registrationEnabled ? (
                     <TouchableOpacity
                       accessibilityRole="tab"
@@ -264,9 +311,18 @@ export function MembershipAuthSheet({
                         setMode("register");
                         setError(null);
                       }}
-                      style={[styles.modeTab, mode === "register" && styles.modeTabActive]}
+                      style={[
+                        styles.modeTab,
+                        mode === "register" && [styles.modeTabActive, { backgroundColor: appTheme.colors.gold }],
+                      ]}
                     >
-                      <Text style={[styles.modeTabText, mode === "register" && styles.modeTabTextActive]}>
+                      <Text
+                        style={[
+                          styles.modeTabText,
+                          { color: appTheme.colors.mintPale },
+                          mode === "register" && [styles.modeTabTextActive, { color: appTheme.colors.night }],
+                        ]}
+                      >
                         إنشاء حساب
                       </Text>
                     </TouchableOpacity>
@@ -278,9 +334,18 @@ export function MembershipAuthSheet({
                       setMode("login");
                       setError(null);
                     }}
-                    style={[styles.modeTab, mode === "login" && styles.modeTabActive]}
+                    style={[
+                      styles.modeTab,
+                      mode === "login" && [styles.modeTabActive, { backgroundColor: appTheme.colors.gold }],
+                    ]}
                   >
-                    <Text style={[styles.modeTabText, mode === "login" && styles.modeTabTextActive]}>
+                    <Text
+                      style={[
+                        styles.modeTabText,
+                        { color: appTheme.colors.mintPale },
+                        mode === "login" && [styles.modeTabTextActive, { color: appTheme.colors.night }],
+                      ]}
+                    >
                       تسجيل الدخول
                     </Text>
                   </TouchableOpacity>
@@ -289,16 +354,16 @@ export function MembershipAuthSheet({
 
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.formContent}>
                 {mode === "register" && !registrationEnabled ? (
-                  <Text style={styles.formLead}>تم إيقاف تسجيل الحسابات الجديدة مؤقتًا من الإدارة.</Text>
+                  <Text style={[styles.formLead, { color: appTheme.colors.mint }]}>تم إيقاف تسجيل الحسابات الجديدة مؤقتًا من الإدارة.</Text>
                 ) : null}
                 {mode === "register" && registrationEnabled && (
                   <>
-                    <Text style={styles.formLead}>
+                    <Text style={[styles.formLead, { color: appTheme.colors.mint }]}>
                       {authPolicy.postRegisterWelcomeNote.trim() ||
                         "احفظ تقدّمك وشركاءك المخصصين وتنافس في قائمة المتصدرين عبر جميع أجهزتك."}
                     </Text>
 
-                    <Text style={styles.fieldLabel}>اسم المستخدم *</Text>
+                    <Text style={[styles.fieldLabel, { color: accentText }]}>اسم المستخدم *</Text>
                     <TextInput
                       accessibilityLabel="اسم المستخدم"
                       value={username}
@@ -307,24 +372,24 @@ export function MembershipAuthSheet({
                       autoCorrect={false}
                       maxLength={24}
                       placeholder="مثال: abu_ahmed"
-                      placeholderTextColor="rgba(180,214,199,0.52)"
-                      style={styles.inputLtr}
+                      placeholderTextColor={appTheme.colors.mint}
+                      style={[styles.inputLtr, inputThemeStyle, { color: appTheme.colors.cream }]}
                     />
 
-                    <Text style={styles.fieldLabel}>الاسم المعروض في المجلس</Text>
+                    <Text style={[styles.fieldLabel, { color: accentText }]}>الاسم المعروض في المجلس</Text>
                     <TextInput
                       accessibilityLabel="الاسم المعروض"
                       value={displayName}
                       onChangeText={setDisplayName}
                       maxLength={30}
                       placeholder="اختياري — يُستخدم اسم المستخدم افتراضيًا"
-                      placeholderTextColor="rgba(180,214,199,0.52)"
-                      style={styles.inputRtl}
+                      placeholderTextColor={appTheme.colors.mint}
+                      style={[styles.inputRtl, inputThemeStyle, { color: appTheme.colors.cream }]}
                     />
 
                     {authPolicy.emailRequirement !== "hidden" ? (
                       <>
-                        <Text style={styles.fieldLabel}>
+                        <Text style={[styles.fieldLabel, { color: accentText }]}>
                           {authPolicy.emailRequirement === "required"
                             ? "البريد الإلكتروني *"
                             : "البريد الإلكتروني (اختياري)"}
@@ -338,15 +403,15 @@ export function MembershipAuthSheet({
                           keyboardType="email-address"
                           maxLength={254}
                           placeholder="name@example.com"
-                          placeholderTextColor="rgba(180,214,199,0.52)"
-                          style={styles.inputLtr}
+                          placeholderTextColor={appTheme.colors.mint}
+                          style={[styles.inputLtr, inputThemeStyle, { color: appTheme.colors.cream }]}
                         />
                       </>
                     ) : null}
 
                     {authPolicy.phoneRequirement !== "hidden" ? (
                       <>
-                        <Text style={styles.fieldLabel}>
+                        <Text style={[styles.fieldLabel, { color: accentText }]}>
                           {authPolicy.phoneRequirement === "required"
                             ? "رقم الهاتف *"
                             : "رقم الهاتف (اختياري)"}
@@ -357,11 +422,18 @@ export function MembershipAuthSheet({
                             accessibilityLabel={`مقدمة الدولة ${selectedCountry.nameAr} ${selectedCountry.dialCode}`}
                             activeOpacity={0.82}
                             onPress={() => setPickerOpen(true)}
-                            style={styles.countryPickerBtn}
+                            style={[
+                              styles.countryPickerBtn,
+                              {
+                                backgroundColor: appTheme.surfaces.accentSoft,
+                                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                                borderWidth: isTactile ? 1.5 : 1,
+                              },
+                            ]}
                           >
                             <Text style={styles.countryPickerFlag}>{selectedCountry.flag}</Text>
-                            <Text style={styles.countryPickerCode}>{selectedCountry.dialCode}</Text>
-                            <Text style={styles.countryPickerCaret}>▾</Text>
+                            <Text style={[styles.countryPickerCode, { color: accentText }]}>{selectedCountry.dialCode}</Text>
+                            <Text style={[styles.countryPickerCaret, { color: accentText }]}>▾</Text>
                           </TouchableOpacity>
                           <TextInput
                             accessibilityLabel="رقم الهاتف"
@@ -370,17 +442,17 @@ export function MembershipAuthSheet({
                             keyboardType="phone-pad"
                             maxLength={20}
                             placeholder={selectedCountry.example}
-                            placeholderTextColor="rgba(180,214,199,0.52)"
-                            style={[styles.inputLtr, styles.phoneInput]}
+                            placeholderTextColor={appTheme.colors.mint}
+                            style={[styles.inputLtr, styles.phoneInput, inputThemeStyle, { color: appTheme.colors.cream }]}
                           />
                         </View>
-                        <Text style={styles.fieldHint}>
+                        <Text style={[styles.fieldHint, { color: appTheme.colors.mint }]}>
                           تم اختيار مقدمة {selectedCountry.nameAr} ({selectedCountry.dialCode}) تلقائيًا — يمكنك تغييرها بالضغط عليها.
                         </Text>
                       </>
                     ) : null}
 
-                    <Text style={styles.fieldLabel}>كلمة المرور *</Text>
+                    <Text style={[styles.fieldLabel, { color: accentText }]}>كلمة المرور *</Text>
                     <View style={styles.passwordWrap}>
                       <TextInput
                         accessibilityLabel="كلمة المرور"
@@ -390,16 +462,22 @@ export function MembershipAuthSheet({
                         autoCapitalize="none"
                         maxLength={128}
                         placeholder={`${authPolicy.minPasswordLength} أحرف على الأقل`}
-                        placeholderTextColor="rgba(180,214,199,0.52)"
-                        style={[styles.inputLtr, styles.passwordInput]}
+                        placeholderTextColor={appTheme.colors.mint}
+                        style={[styles.inputLtr, styles.passwordInput, inputThemeStyle, { color: appTheme.colors.cream }]}
                       />
                       <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
                         onPress={() => setShowPassword((v) => !v)}
-                        style={styles.eyeBtn}
+                        style={[
+                          styles.eyeBtn,
+                          {
+                            backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
+                            borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.2)",
+                          },
+                        ]}
                       >
-                        <Text style={styles.eyeBtnText}>{showPassword ? "إخفاء" : "إظهار"}</Text>
+                        <Text style={[styles.eyeBtnText, { color: appTheme.colors.mintPale }]}>{showPassword ? "إخفاء" : "إظهار"}</Text>
                       </TouchableOpacity>
                     </View>
                   </>
@@ -407,11 +485,11 @@ export function MembershipAuthSheet({
 
                 {mode === "login" && (
                   <>
-                    <Text style={styles.formLead}>
+                    <Text style={[styles.formLead, { color: appTheme.colors.mint }]}>
                       سجّل الدخول باسم المستخدم أو البريد الإلكتروني أو رقم الهاتف.
                     </Text>
 
-                    <Text style={styles.fieldLabel}>اسم المستخدم أو البريد أو الهاتف</Text>
+                    <Text style={[styles.fieldLabel, { color: accentText }]}>اسم المستخدم أو البريد أو الهاتف</Text>
                     <TextInput
                       accessibilityLabel="اسم المستخدم أو البريد أو الهاتف"
                       value={identifier}
@@ -419,11 +497,11 @@ export function MembershipAuthSheet({
                       autoCapitalize="none"
                       autoCorrect={false}
                       placeholder="username / name@example.com / +970..."
-                      placeholderTextColor="rgba(180,214,199,0.52)"
-                      style={styles.inputLtr}
+                      placeholderTextColor={appTheme.colors.mint}
+                      style={[styles.inputLtr, inputThemeStyle, { color: appTheme.colors.cream }]}
                     />
 
-                    <Text style={styles.fieldLabel}>كلمة المرور</Text>
+                    <Text style={[styles.fieldLabel, { color: accentText }]}>كلمة المرور</Text>
                     <View style={styles.passwordWrap}>
                       <TextInput
                         accessibilityLabel="كلمة المرور"
@@ -433,16 +511,22 @@ export function MembershipAuthSheet({
                         autoCapitalize="none"
                         maxLength={128}
                         placeholder="••••••••"
-                        placeholderTextColor="rgba(180,214,199,0.52)"
-                        style={[styles.inputLtr, styles.passwordInput]}
+                        placeholderTextColor={appTheme.colors.mint}
+                        style={[styles.inputLtr, styles.passwordInput, inputThemeStyle, { color: appTheme.colors.cream }]}
                       />
                       <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
                         onPress={() => setShowPassword((v) => !v)}
-                        style={styles.eyeBtn}
+                        style={[
+                          styles.eyeBtn,
+                          {
+                            backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
+                            borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.2)",
+                          },
+                        ]}
                       >
-                        <Text style={styles.eyeBtnText}>{showPassword ? "إخفاء" : "إظهار"}</Text>
+                        <Text style={[styles.eyeBtnText, { color: appTheme.colors.mintPale }]}>{showPassword ? "إخفاء" : "إظهار"}</Text>
                       </TouchableOpacity>
                     </View>
                   </>
@@ -450,16 +534,17 @@ export function MembershipAuthSheet({
 
                 {mode === "change-password" && (
                   <>
-                    <Text style={styles.fieldLabel}>كلمة المرور الحالية</Text>
+                    <Text style={[styles.fieldLabel, { color: accentText }]}>كلمة المرور الحالية</Text>
                     <TextInput
                       accessibilityLabel="كلمة المرور الحالية"
                       value={currentPassword}
                       onChangeText={setCurrentPassword}
                       secureTextEntry={!showPassword}
                       autoCapitalize="none"
-                      style={styles.inputLtr}
+                      placeholderTextColor={appTheme.colors.mint}
+                      style={[styles.inputLtr, inputThemeStyle, { color: appTheme.colors.cream }]}
                     />
-                    <Text style={styles.fieldLabel}>كلمة المرور الجديدة</Text>
+                    <Text style={[styles.fieldLabel, { color: accentText }]}>كلمة المرور الجديدة</Text>
                     <TextInput
                       accessibilityLabel="كلمة المرور الجديدة"
                       value={newPassword}
@@ -467,24 +552,30 @@ export function MembershipAuthSheet({
                       secureTextEntry={!showPassword}
                       autoCapitalize="none"
                       placeholder="6 أحرف على الأقل"
-                      placeholderTextColor="rgba(180,214,199,0.52)"
-                      style={styles.inputLtr}
+                      placeholderTextColor={appTheme.colors.mint}
+                      style={[styles.inputLtr, inputThemeStyle, { color: appTheme.colors.cream }]}
                     />
-                    <Text style={styles.fieldLabel}>تأكيد كلمة المرور الجديدة</Text>
+                    <Text style={[styles.fieldLabel, { color: accentText }]}>تأكيد كلمة المرور الجديدة</Text>
                     <TextInput
                       accessibilityLabel="تأكيد كلمة المرور الجديدة"
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
                       secureTextEntry={!showPassword}
                       autoCapitalize="none"
-                      style={styles.inputLtr}
+                      placeholderTextColor={appTheme.colors.mint}
+                      style={[styles.inputLtr, inputThemeStyle, { color: appTheme.colors.cream }]}
                     />
                   </>
                 )}
 
                 {error && (
-                  <View style={styles.errorBox}>
-                    <Text style={styles.errorText}>{error}</Text>
+                  <View
+                    style={[
+                      styles.errorBox,
+                      isTactile && { backgroundColor: "rgba(185,28,28,0.10)", borderColor: "rgba(185,28,28,0.45)" },
+                    ]}
+                  >
+                    <Text style={[styles.errorText, { color: appTheme.colors.dangerSoft }]}>{error}</Text>
                   </View>
                 )}
 
@@ -501,12 +592,17 @@ export function MembershipAuthSheet({
                   disabled={busy}
                   activeOpacity={0.85}
                   onPress={() => void handleSubmit()}
-                  style={[styles.submitButton, busy && styles.submitDisabled]}
+                  style={[
+                    styles.submitButton,
+                    { backgroundColor: appTheme.colors.gold },
+                    isTactile && { borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: appTheme.style.cardBorderColor },
+                    busy && styles.submitDisabled,
+                  ]}
                 >
                   {busy ? (
-                    <ActivityIndicator color={APP_COLORS.night} size="small" />
+                    <ActivityIndicator color={appTheme.colors.night} size="small" />
                   ) : (
-                    <Text style={styles.submitText}>
+                    <Text style={[styles.submitText, { color: appTheme.colors.night }]}>
                       {mode === "register"
                         ? "إنشاء الحساب الآن"
                         : mode === "login"

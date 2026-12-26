@@ -30,6 +30,12 @@ function isRedSuit(suit: Suit): boolean {
 
 export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  const goodText = isTactile ? appTheme.colors.slate : "#6EE7B7";
+  const dangerText = isTactile ? appTheme.colors.dangerSoft : "#FCA5A5";
+  const goodBg = isTactile ? appTheme.chrome.homeCardSolvedBg : "rgba(16,185,129,0.16)";
+  const goodBorder = isTactile ? appTheme.chrome.memberActiveBorder : "rgba(52,211,153,0.6)";
   const { dailyPuzzle, xpRewards, summary, isSolved, submitAnswer } = usePuzzles();
   const [tab, setTab] = useState<"daily" | "archive">("daily");
   const [activePuzzle, setActivePuzzle] = useState<TarneebPuzzle>(dailyPuzzle);
@@ -76,6 +82,8 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
 
   const puzzleAlreadySolved = isSolved(activePuzzle.id);
   const showSolvedState = result?.correct === true;
+  const subtleCardBg = isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.06)";
+  const subtleCardBorder = isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.14)";
 
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -86,15 +94,26 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
           style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
         />
-        <View style={[styles.sheet, { backgroundColor: appTheme.chrome.modalSheetBg }, WEB_MODAL_SHEET_FRAME]}>
-          <View style={styles.handle} />
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: appTheme.chrome.modalSheetBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+              borderWidth: isTactile ? 1.5 : 1,
+              borderBottomWidth: isTactile ? 4 : 1,
+            },
+            WEB_MODAL_SHEET_FRAME,
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.28)" }]} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>
               <View style={styles.titleRow}>
                 <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={22} />
-                <Text style={styles.title}>لغز اليوم</Text>
+                <Text style={[styles.title, { color: accentText }]}>لغز اليوم</Text>
               </View>
-              <Text style={styles.subtitle}>
+              <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>
                 تحدٍ تكتيكي يومي في طرنيب لتقوية قرارات اللعب والمزايدة والحكم
               </Text>
             </View>
@@ -103,29 +122,42 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
               accessibilityLabel="إغلاق"
               hitSlop={TOUCH_SLOP}
               onPress={onClose}
-              style={styles.closeButton}
+              style={[
+                styles.closeButton,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.12)",
+                  borderWidth: isTactile ? 1 : 0,
+                  borderColor: appTheme.surfaces.divider,
+                },
+              ]}
             >
-              <Text style={styles.closeText}>×</Text>
+              <Text style={[styles.closeText, { color: appTheme.colors.cream }]}>×</Text>
             </Pressable>
           </View>
 
           <View style={styles.summaryBar}>
-            <View style={styles.summaryPill}>
+            <View style={[styles.summaryPill, { backgroundColor: subtleCardBg, borderColor: subtleCardBorder }]}>
               <View style={styles.summaryStreakRow}>
                 <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={15} />
-                <Text style={styles.summaryValue}>{summary.streak}</Text>
+                <Text style={[styles.summaryValue, { color: accentText }]}>{summary.streak}</Text>
               </View>
-              <Text style={styles.summaryLabel}>سلسلة الألغاز</Text>
+              <Text style={[styles.summaryLabel, { color: appTheme.colors.mint }]}>سلسلة الألغاز</Text>
             </View>
-            <View style={styles.summaryPill}>
-              <Text style={styles.summaryValue}>{summary.solvedCount}/{summary.totalPuzzles}</Text>
-              <Text style={styles.summaryLabel}>ألغاز محلولة</Text>
+            <View style={[styles.summaryPill, { backgroundColor: subtleCardBg, borderColor: subtleCardBorder }]}>
+              <Text style={[styles.summaryValue, { color: accentText }]}>{summary.solvedCount}/{summary.totalPuzzles}</Text>
+              <Text style={[styles.summaryLabel, { color: appTheme.colors.mint }]}>ألغاز محلولة</Text>
             </View>
-            <View style={[styles.summaryPill, summary.dailySolved && styles.summaryPillDone]}>
-              <Text style={styles.summaryValue}>
+            <View
+              style={[
+                styles.summaryPill,
+                { backgroundColor: subtleCardBg, borderColor: subtleCardBorder },
+                summary.dailySolved && [styles.summaryPillDone, { backgroundColor: goodBg, borderColor: goodBorder }],
+              ]}
+            >
+              <Text style={[styles.summaryValue, { color: summary.dailySolved ? goodText : accentText }]}>
                 {summary.dailySolved ? "تم ✓" : `+${xpRewards.dailyFirstTry} XP`}
               </Text>
-              <Text style={styles.summaryLabel}>مكافأة اليوم</Text>
+              <Text style={[styles.summaryLabel, { color: appTheme.colors.mint }]}>مكافأة اليوم</Text>
             </View>
           </View>
 
@@ -134,9 +166,26 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
               accessibilityRole="button"
               accessibilityLabel="عرض لغز اليوم"
               onPress={() => openPuzzle(dailyPuzzle, true)}
-              style={[styles.tabButton, tab === "daily" && isDailyMode && styles.tabButtonActive]}
+              style={[
+                styles.tabButton,
+                { backgroundColor: subtleCardBg, borderColor: subtleCardBorder },
+                tab === "daily" && isDailyMode && [
+                  styles.tabButtonActive,
+                  {
+                    backgroundColor: appTheme.surfaces.accentSoft,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                  },
+                ],
+              ]}
             >
-              <Text style={[styles.tabText, tab === "daily" && isDailyMode && styles.tabTextActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: appTheme.colors.mintPale },
+                  tab === "daily" && isDailyMode && [styles.tabTextActive, { color: accentText }],
+                ]}
+              >
                 لغز اليوم
               </Text>
             </Pressable>
@@ -144,9 +193,26 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
               accessibilityRole="button"
               accessibilityLabel="عرض أرشيف الألغاز"
               onPress={() => setTab("archive")}
-              style={[styles.tabButton, (tab === "archive" || !isDailyMode) && styles.tabButtonActive]}
+              style={[
+                styles.tabButton,
+                { backgroundColor: subtleCardBg, borderColor: subtleCardBorder },
+                (tab === "archive" || !isDailyMode) && [
+                  styles.tabButtonActive,
+                  {
+                    backgroundColor: appTheme.surfaces.accentSoft,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                  },
+                ],
+              ]}
             >
-              <Text style={[styles.tabText, (tab === "archive" || !isDailyMode) && styles.tabTextActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: appTheme.colors.mintPale },
+                  (tab === "archive" || !isDailyMode) && [styles.tabTextActive, { color: accentText }],
+                ]}
+              >
                 أرشيف الألغاز ({PUZZLE_BANK.length})
               </Text>
             </Pressable>
@@ -165,21 +231,31 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
                     onPress={() => openPuzzle(puzzle, isToday)}
                     style={({ pressed }) => [
                       styles.archiveRow,
-                      solved && styles.archiveRowSolved,
-                      isToday && styles.archiveRowToday,
+                      {
+                        backgroundColor: subtleCardBg,
+                        borderColor: subtleCardBorder,
+                        borderWidth: isTactile ? 1.5 : 1,
+                        borderBottomWidth: isTactile ? 3 : 1,
+                      },
+                      solved && [styles.archiveRowSolved, { backgroundColor: goodBg, borderColor: goodBorder }],
+                      isToday && [styles.archiveRowToday, { borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold }],
                       pressed && styles.pressed,
                     ]}
                   >
                     <View style={styles.archiveMeta}>
-                      <Text style={styles.archiveTitle} numberOfLines={1}>
+                      <Text style={[styles.archiveTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
                         {puzzle.index}. {puzzle.title} {isToday ? "· اليوم" : ""}
                       </Text>
                       <View style={styles.archivePills}>
-                        <Text style={styles.smallPill}>{KIND_LABELS[puzzle.kind]}</Text>
-                        <Text style={styles.smallPill}>{puzzle.difficulty}</Text>
+                        <Text style={[styles.smallPill, { color: appTheme.colors.mintPale, backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
+                          {KIND_LABELS[puzzle.kind]}
+                        </Text>
+                        <Text style={[styles.smallPill, { color: appTheme.colors.mintPale, backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
+                          {puzzle.difficulty}
+                        </Text>
                       </View>
                     </View>
-                    <Text style={[styles.archiveStatus, solved && styles.archiveStatusDone]}>
+                    <Text style={[styles.archiveStatus, { color: accentText }, solved && [styles.archiveStatusDone, { color: goodText }]]}>
                       {solved ? "محلول ✓" : `+${isToday ? xpRewards.dailyFirstTry : xpRewards.archive} XP`}
                     </Text>
                   </Pressable>
@@ -190,35 +266,67 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.puzzleContent}>
               <View style={styles.puzzleMetaRow}>
                 <View style={styles.puzzleBadges}>
-                  <Text style={styles.kindBadge}>{KIND_LABELS[activePuzzle.kind]}</Text>
-                  <Text style={styles.diffBadge}>{activePuzzle.difficulty}</Text>
+                  <Text style={[styles.kindBadge, { color: appTheme.colors.night, backgroundColor: appTheme.colors.gold }]}>
+                    {KIND_LABELS[activePuzzle.kind]}
+                  </Text>
+                  <Text style={[styles.diffBadge, { color: appTheme.colors.mintPale, backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.1)" }]}>
+                    {activePuzzle.difficulty}
+                  </Text>
                   {activePuzzle.trumpSuit && (
-                    <Text style={[styles.trumpBadge, { backgroundColor: appTheme.colors.pine }, isRedSuit(activePuzzle.trumpSuit) && styles.trumpBadgeRed]}>
+                    <Text
+                      style={[
+                        styles.trumpBadge,
+                        {
+                          color: appTheme.colors.cream,
+                          backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine,
+                          borderColor: appTheme.surfaces.accentBorder,
+                        },
+                        isRedSuit(activePuzzle.trumpSuit) && [styles.trumpBadgeRed, { color: dangerText }],
+                      ]}
+                    >
                       الطرنيب: {suitSymbol(activePuzzle.trumpSuit)} {suitName(activePuzzle.trumpSuit)}
                     </Text>
                   )}
                 </View>
                 {puzzleAlreadySolved && !showSolvedState && (
-                  <Text style={styles.alreadySolvedTag}>محلول سابقًا ✓</Text>
+                  <Text style={[styles.alreadySolvedTag, { color: goodText }]}>محلول سابقًا ✓</Text>
                 )}
               </View>
 
-              <Text style={styles.puzzleTitle}>{activePuzzle.title}</Text>
+              <Text style={[styles.puzzleTitle, { color: appTheme.colors.cream }]}>{activePuzzle.title}</Text>
               {activePuzzle.bidSummary && (
-                <Text style={styles.bidSummaryPill}>{activePuzzle.bidSummary}</Text>
+                <Text style={[styles.bidSummaryPill, { color: accentText, backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+                  {activePuzzle.bidSummary}
+                </Text>
               )}
-              <Text style={styles.situationText}>{activePuzzle.situation}</Text>
+              <Text style={[styles.situationText, { color: appTheme.colors.mintPale }]}>{activePuzzle.situation}</Text>
 
               {activePuzzle.kind === "play" && activePuzzle.tablePlays && activePuzzle.tablePlays.length > 0 && (
-                <View style={[styles.feltBox, { backgroundColor: appTheme.chrome.hudPodBg }]}>
-                  <Text style={styles.boxLabel}>الأوراق على الطاولة</Text>
+                <View
+                  style={[
+                    styles.feltBox,
+                    {
+                      backgroundColor: appTheme.chrome.hudPodBg,
+                      borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                      borderWidth: isTactile ? 1.5 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.boxLabel, { color: accentText }]}>الأوراق على الطاولة</Text>
                   <View style={styles.tablePlaysRow}>
                     {activePuzzle.tablePlays.map((play, idx) => (
                       <View
                         key={`${play.card.id}-${idx}`}
-                        style={[styles.tablePlaySlot, play.isPartner && styles.tablePlaySlotPartner]}
+                        style={[
+                          styles.tablePlaySlot,
+                          { backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(0,0,0,0.18)" },
+                          play.isPartner && [
+                            styles.tablePlaySlotPartner,
+                            { borderColor: appTheme.colors.gold, backgroundColor: appTheme.surfaces.accentSoft },
+                          ],
+                        ]}
                       >
-                        <Text style={[styles.tableSeatLabel, play.isPartner && styles.tableSeatPartner]}>
+                        <Text style={[styles.tableSeatLabel, { color: appTheme.colors.mintPale }, play.isPartner && [styles.tableSeatPartner, { color: accentText }]]}>
                           {play.seatLabel}
                         </Text>
                         <MiniCard card={play.card} />
@@ -229,8 +337,17 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
               )}
 
               {activePuzzle.kind !== "play" && (
-                <View style={styles.handBox}>
-                  <Text style={styles.boxLabel}>أوراقك (13 ورقة)</Text>
+                <View
+                  style={[
+                    styles.handBox,
+                    {
+                      backgroundColor: subtleCardBg,
+                      borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.16)",
+                      borderWidth: isTactile ? 1.5 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.boxLabel, { color: accentText }]}>أوراقك (13 ورقة)</Text>
                   <View style={styles.suitRows}>
                     {SUITS.map((suit) => {
                       const cards = activePuzzle.hand
@@ -238,10 +355,10 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
                         .sort((a, b) => b.rank - a.rank);
                       return (
                         <View key={suit} style={[styles.suitRow, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
-                          <Text style={[styles.suitRowHead, isRedSuit(suit) && styles.redText]}>
+                          <Text style={[styles.suitRowHead, { color: appTheme.colors.cream }, isRedSuit(suit) && [styles.redText, { color: dangerText }]]}>
                             {suitSymbol(suit)} ({cards.length})
                           </Text>
-                          <Text style={styles.suitRowCards}>
+                          <Text style={[styles.suitRowCards, { color: appTheme.colors.mintPale }]}>
                             {cards.length > 0 ? cards.map((card) => rankLabel(card.rank)).join("  ") : "فراغ"}
                           </Text>
                         </View>
@@ -251,7 +368,7 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
                 </View>
               )}
 
-              <Text style={styles.promptText}>{activePuzzle.prompt}</Text>
+              <Text style={[styles.promptText, { color: accentText }]}>{activePuzzle.prompt}</Text>
 
               <View style={activePuzzle.kind === "play" ? styles.cardOptionsRow : styles.buttonOptionsGrid}>
                 {activePuzzle.options.map((option) => {
@@ -269,7 +386,7 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
                         onPress={() => handleChoose(option)}
                         style={({ pressed }) => [
                           styles.playCardOption,
-                          isCorrectSelected && styles.optionCorrect,
+                          isCorrectSelected && [styles.optionCorrect, { borderColor: goodBorder, backgroundColor: goodBg }],
                           isWrongTried && styles.optionWrong,
                           pressed && !showSolvedState && styles.pressed,
                         ]}
@@ -288,17 +405,23 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
                       onPress={() => handleChoose(option)}
                       style={({ pressed }) => [
                         styles.choiceButton,
-                        isCorrectSelected && styles.optionCorrect,
+                        {
+                          backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.1)",
+                          borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                          borderBottomWidth: isTactile ? 3 : 1.5,
+                        },
+                        isCorrectSelected && [styles.optionCorrect, { borderColor: goodBorder, backgroundColor: goodBg }],
                         isWrongTried && styles.optionWrong,
-                        isSelected && !result && styles.choiceSelected,
+                        isSelected && !result && [styles.choiceSelected, { borderColor: appTheme.colors.gold }],
                         pressed && !showSolvedState && styles.pressed,
                       ]}
                     >
                       <Text
                         style={[
                           styles.choiceButtonText,
-                          option.suit && isRedSuit(option.suit) && styles.redChoiceText,
-                          isCorrectSelected && styles.choiceCorrectText,
+                          { color: appTheme.colors.cream },
+                          option.suit && isRedSuit(option.suit) && [styles.redChoiceText, { color: dangerText }],
+                          isCorrectSelected && [styles.choiceCorrectText, { color: goodText }],
                         ]}
                       >
                         {option.label}
@@ -310,27 +433,34 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
 
               {result && !result.correct && (
                 <View style={styles.feedbackWrong}>
-                  <Text style={styles.feedbackWrongTitle}>اختيار غير دقيق — حاول مجددًا</Text>
-                  <Text style={styles.feedbackBody}>💡 تلميح: {activePuzzle.hint}</Text>
+                  <Text style={[styles.feedbackWrongTitle, { color: dangerText }]}>اختيار غير دقيق — حاول مجددًا</Text>
+                  <Text style={[styles.feedbackBody, { color: appTheme.colors.cream }]}>💡 تلميح: {activePuzzle.hint}</Text>
                 </View>
               )}
 
               {showSolvedState && (
-                <View style={styles.feedbackCorrect}>
+                <View style={[styles.feedbackCorrect, { backgroundColor: goodBg, borderColor: goodBorder }]}>
                   <View style={styles.feedbackCorrectHead}>
-                    <Text style={styles.feedbackCorrectTitle}>إجابة صحيحة ✓</Text>
+                    <Text style={[styles.feedbackCorrectTitle, { color: goodText }]}>إجابة صحيحة ✓</Text>
                     {result.xpAwarded > 0 && (
-                      <Text style={styles.xpAwardPill}>+{result.xpAwarded} XP</Text>
+                      <Text style={[styles.xpAwardPill, { color: appTheme.colors.night, backgroundColor: appTheme.colors.gold }]}>+{result.xpAwarded} XP</Text>
                     )}
                   </View>
-                  <Text style={styles.feedbackBody}>{activePuzzle.explanation}</Text>
+                  <Text style={[styles.feedbackBody, { color: appTheme.colors.cream }]}>{activePuzzle.explanation}</Text>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="لغز آخر من الأرشيف"
                     onPress={nextUnsolvedFromArchive}
-                    style={({ pressed }) => [styles.nextArchiveButton, pressed && styles.pressed]}
+                    style={({ pressed }) => [
+                      styles.nextArchiveButton,
+                      {
+                        backgroundColor: appTheme.colors.gold,
+                        ...(isTactile ? { borderWidth: 1.5, borderBottomWidth: 3, borderColor: appTheme.style.cardBorderColor } : null),
+                      },
+                      pressed && styles.pressed,
+                    ]}
                   >
-                    <Text style={styles.nextArchiveText}>جرّب لغزًا آخر من الأرشيف</Text>
+                    <Text style={[styles.nextArchiveText, { color: appTheme.colors.night }]}>جرّب لغزًا آخر من الأرشيف</Text>
                   </Pressable>
                 </View>
               )}
@@ -341,9 +471,18 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
             accessibilityRole="button"
             accessibilityLabel="إغلاق والعودة للرئيسية"
             onPress={onClose}
-            style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.doneButton,
+              {
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.1)",
+                borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.2)",
+                borderWidth: isTactile ? 1.5 : 1,
+                borderBottomWidth: isTactile ? 3 : 1,
+              },
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.doneText}>العودة</Text>
+            <Text style={[styles.doneText, { color: appTheme.colors.cream }]}>العودة</Text>
           </Pressable>
         </View>
       </View>

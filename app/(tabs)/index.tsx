@@ -621,59 +621,72 @@ function Home({
       }
     : null;
 
-  const isDarkPromoTone = promo.tone === "emerald" || promo.tone === "sapphire";
-  const promoContainerStyle =
-    promo.tone === "ishraqa"
-      ? styles.promoCardIshraqa
-      : promo.tone === "warning"
-        ? [
-            styles.promoCardWarning,
-            isTactile && { borderWidth: 1.5, borderBottomWidth: 3 },
-          ]
-        : promo.tone === "sapphire"
-          ? [
-              styles.promoCardSapphire,
-              appTheme.style.scheme === "light" && { backgroundColor: APP_THEMES.sapphire.colors.pine },
-            ]
-          : promo.tone === "emerald"
-            ? [
-                styles.promoCardEmerald,
-                appTheme.style.scheme === "light" && { backgroundColor: APP_THEMES.emerald.colors.pine },
-              ]
-            : promo.tone === "theme"
-              ? {
-                  backgroundColor: appTheme.chrome.homeCardBg,
-                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
-                  ...(isTactile ? { borderWidth: 1.5, borderBottomWidth: 3.5, borderBottomColor: appTheme.style.cardLedgeColor } : null),
-                }
-              : [
-                  styles.promoCardGold,
-                  isTactile && { borderWidth: 1.5, borderBottomWidth: 3 },
-                ];
-  const promoTitleColor =
-    promo.tone === "ishraqa"
-      ? "#1F2421"
-      : isDarkPromoTone
-        ? APP_COLORS.goldPale
-        : appTheme.colors.goldPale;
-  const promoBodyColor =
-    promo.tone === "ishraqa"
-      ? "#3A352F"
-      : isDarkPromoTone
-        ? APP_COLORS.cream
-        : appTheme.colors.cream;
-  const promoCtaBg =
-    promo.tone === "ishraqa"
-      ? "#B83E25"
-      : isDarkPromoTone
-        ? APP_COLORS.gold
-        : appTheme.colors.gold;
-  const promoCtaTextColor =
-    promo.tone === "ishraqa"
-      ? "#FFFDF9"
-      : isDarkPromoTone
-        ? APP_COLORS.night
-        : appTheme.colors.night;
+  const promoTonePresets = {
+    ishraqa: {
+      container: styles.promoCardIshraqa,
+      titleColor: "#1F2421",
+      bodyColor: "#3A352F",
+      ctaBg: "#B83E25",
+      ctaTextColor: "#FFFDF9",
+    },
+    warning: {
+      container: [
+        styles.promoCardWarning,
+        isTactile && { borderWidth: 1.5, borderBottomWidth: 3 },
+      ],
+      titleColor: appTheme.colors.goldPale,
+      bodyColor: appTheme.colors.cream,
+      ctaBg: appTheme.colors.gold,
+      ctaTextColor: appTheme.colors.night,
+    },
+    sapphire: {
+      container: [
+        styles.promoCardSapphire,
+        appTheme.style.scheme === "light" && { backgroundColor: APP_THEMES.sapphire.colors.pine },
+      ],
+      titleColor: APP_COLORS.goldPale,
+      bodyColor: APP_COLORS.cream,
+      ctaBg: APP_COLORS.gold,
+      ctaTextColor: APP_COLORS.night,
+    },
+    emerald: {
+      container: [
+        styles.promoCardEmerald,
+        appTheme.style.scheme === "light" && { backgroundColor: APP_THEMES.emerald.colors.pine },
+      ],
+      titleColor: APP_COLORS.goldPale,
+      bodyColor: APP_COLORS.cream,
+      ctaBg: APP_COLORS.gold,
+      ctaTextColor: APP_COLORS.night,
+    },
+    theme: {
+      container: {
+        backgroundColor: appTheme.chrome.homeCardBg,
+        borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+        ...(isTactile ? { borderWidth: 1.5, borderBottomWidth: 3.5, borderBottomColor: appTheme.style.cardLedgeColor } : null),
+      },
+      titleColor: appTheme.colors.goldPale,
+      bodyColor: appTheme.colors.cream,
+      ctaBg: appTheme.colors.gold,
+      ctaTextColor: appTheme.colors.night,
+    },
+    gold: {
+      container: [
+        styles.promoCardGold,
+        isTactile && { borderWidth: 1.5, borderBottomWidth: 3 },
+      ],
+      titleColor: appTheme.colors.goldPale,
+      bodyColor: appTheme.colors.cream,
+      ctaBg: appTheme.colors.gold,
+      ctaTextColor: appTheme.colors.night,
+    },
+  } as const;
+  const promoPreset = promoTonePresets[promo.tone as keyof typeof promoTonePresets] ?? promoTonePresets.gold;
+  const promoContainerStyle = promoPreset.container;
+  const promoTitleColor = promoPreset.titleColor;
+  const promoBodyColor = promoPreset.bodyColor;
+  const promoCtaBg = promoPreset.ctaBg;
+  const promoCtaTextColor = promoPreset.ctaTextColor;
 
   return (
     <>
@@ -2244,6 +2257,8 @@ function DevTranscriptGate() {
 /** زر تطوير مؤقت: نسخ سجل المباراة (مزايدات + لمّات + حوار) للمشاركة والتحليل. */
 function DevTranscriptButton() {
   const { state } = useGame();
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const [copied, setCopied] = useState(false);
   const count = transcriptLineCount();
   return (
@@ -2258,12 +2273,21 @@ function DevTranscriptButton() {
             setTimeout(() => setCopied(false), 2500);
           }).catch(() => undefined);
         }}
-        style={[styles.roundShortcut, styles.roundShortcutReplay]}
+        style={[
+          styles.roundShortcut,
+          styles.roundShortcutReplay,
+          {
+            backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.surfaces.cardSurfaceSubtle,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+            borderWidth: isTactile ? 1.5 : 1,
+            borderBottomWidth: isTactile ? 3 : 1,
+          },
+        ]}
       >
-        <Text style={styles.roundShortcutIcon}>⧉</Text>
+        <Text style={[styles.roundShortcutIcon, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>⧉</Text>
         <View>
-          <Text style={styles.roundShortcutTitle}>{copied ? "تم النسخ ✓" : "نسخ سجل المباراة (تطوير)"}</Text>
-          <Text style={styles.roundShortcutHint}>{count} سطرًا: طلبات ولمّات وحوار</Text>
+          <Text style={[styles.roundShortcutTitle, { color: appTheme.colors.cream }]}>{copied ? "تم النسخ ✓" : "نسخ سجل المباراة (تطوير)"}</Text>
+          <Text style={[styles.roundShortcutHint, { color: appTheme.colors.mint }]}>{count} سطرًا: طلبات ولمّات وحوار</Text>
         </View>
       </TouchableOpacity>
     </View>

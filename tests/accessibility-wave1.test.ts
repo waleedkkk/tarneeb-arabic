@@ -19,7 +19,7 @@ describe("Accessibility Batch 1: Core P0 & P1 fixes", () => {
 
   it("raises WCAG AA contrast for error messages and placeholders on dark ink surfaces", () => {
     const profileEditor = read("components/account/profile-editor-sheet.tsx");
-    expect(profileEditor).toContain('placeholderTextColor="rgba(180,214,199,0.58)"');
+    expect(profileEditor).toContain("placeholderTextColor={appTheme.colors.mint}");
     expect(profileEditor).toContain("color: APP_COLORS.dangerSoft");
 
     const accountMgmt = read("components/account/account-management-section.tsx");

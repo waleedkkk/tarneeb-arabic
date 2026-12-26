@@ -17,7 +17,7 @@ describe("قسم الثيم في الإعدادات", () => {
     // يعبر عن أسماء الحزم من السجل (لا تتكرر كنصوص) ويعرض ظهر كل حزمة في المعاينة.
     expect(source).toContain("pack.label");
     expect(source).toContain("pack.cardBack.key");
-    expect(Object.keys(THEME_PACKS)).toHaveLength(6);
+    expect(Object.keys(THEME_PACKS)).toHaveLength(7);
   });
 
   it("أزيلت الأقسام القديمة الثلاثة (سطح/نقش/وجه)", () => {

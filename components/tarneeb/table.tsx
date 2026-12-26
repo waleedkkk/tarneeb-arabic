@@ -1941,7 +1941,7 @@ const FloatingTrickGain = memo(function FloatingTrickGain({
         pillStyle,
       ]}
     >
-      <Text style={[styles.floatingGainText, !isOwnTeam && styles.floatingGainTextOpp]}>+1</Text>
+      <Text style={[styles.floatingGainText, !isOwnTeam && [styles.floatingGainTextOpp, { color: "#FFFDF9" }]]}>+1</Text>
     </Animated.View>
   );
 });
@@ -2104,7 +2104,7 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
             <Animated.View pointerEvents="none" style={[styles.trumpCutRing, cutRingStyle]} />
             <TrumpCutImpact cardId={card.id} animationSpeed={animationSpeed} />
             <Animated.View pointerEvents="none" style={[styles.trumpCutTag, cutTagStyle]}>
-              <Text style={styles.trumpCutTagText}>قطع!</Text>
+              <Text style={[styles.trumpCutTagText, { color: "#F5D889" }]}>قطع!</Text>
             </Animated.View>
           </>
         )}

@@ -16,6 +16,7 @@ import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
  */
 export function PwaStatusBanner() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const pathname = usePathname();
   const { updateStatus, isOffline, dismissedUpdate, activateUpdate, dismissUpdate } = usePwaStatus();
   const game = useOptionalGame();
@@ -40,10 +41,21 @@ export function PwaStatusBanner() {
       {kind === "update" ? (
         <View
           accessibilityRole="alert"
-          style={[styles.banner, styles.updateBanner, { backgroundColor: appTheme.colors.deepGreen }]}
+          style={[
+            styles.banner,
+            styles.updateBanner,
+            {
+              backgroundColor: isTactile ? appTheme.chrome.hudStrongBg : appTheme.colors.deepGreen,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+              borderWidth: isTactile ? 1.5 : 1,
+              borderBottomWidth: isTactile ? 3.5 : 1,
+              shadowColor: appTheme.surfaces.cardShadow,
+              shadowOpacity: isTactile ? 0.14 : 0.36,
+            },
+          ]}
         >
-          <View style={styles.updateDot} />
-          <Text style={styles.updateText} numberOfLines={1}>
+          <View style={[styles.updateDot, { backgroundColor: appTheme.colors.gold }]} />
+          <Text style={[styles.updateText, { color: appTheme.colors.cream }]} numberOfLines={1}>
             تحديث جديد جاهز لطرنيب
           </Text>
           <TouchableOpacity
@@ -51,9 +63,13 @@ export function PwaStatusBanner() {
             accessibilityLabel="حدّث الآن"
             activeOpacity={0.85}
             onPress={activateUpdate}
-            style={styles.updateButton}
+            style={[
+              styles.updateButton,
+              { backgroundColor: appTheme.colors.gold },
+              isTactile && { borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: appTheme.style.cardBorderColor },
+            ]}
           >
-            <Text style={styles.updateButtonText}>حدّث الآن</Text>
+            <Text style={[styles.updateButtonText, { color: appTheme.colors.night }]}>حدّث الآن</Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
@@ -61,24 +77,48 @@ export function PwaStatusBanner() {
             hitSlop={TOUCH_SLOP}
             activeOpacity={0.8}
             onPress={dismissUpdate}
-            style={styles.dismissButton}
+            style={[
+              styles.dismissButton,
+              {
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.1)",
+              },
+            ]}
           >
-            <Text style={styles.dismissText}>×</Text>
+            <Text style={[styles.dismissText, { color: appTheme.colors.cream }]}>×</Text>
           </TouchableOpacity>
         </View>
       ) : kind === "activating" ? (
         <View
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
-          style={[styles.banner, styles.updateBanner, { backgroundColor: appTheme.colors.deepGreen }]}
+          style={[
+            styles.banner,
+            styles.updateBanner,
+            {
+              backgroundColor: isTactile ? appTheme.chrome.hudStrongBg : appTheme.colors.deepGreen,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+              borderWidth: isTactile ? 1.5 : 1,
+              borderBottomWidth: isTactile ? 3.5 : 1,
+              shadowColor: appTheme.surfaces.cardShadow,
+              shadowOpacity: isTactile ? 0.14 : 0.36,
+            },
+          ]}
         >
-          <Text style={styles.updateText}>جارٍ تطبيق التحديث…</Text>
+          <Text style={[styles.updateText, { color: appTheme.colors.cream }]}>جارٍ تطبيق التحديث…</Text>
         </View>
       ) : (
         <View
           accessibilityRole="text"
           accessibilityLiveRegion="polite"
-          style={[styles.offlinePill, { backgroundColor: appTheme.chrome.hudStrongBg }]}
+          style={[
+            styles.offlinePill,
+            {
+              backgroundColor: appTheme.chrome.hudStrongBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+              borderWidth: isTactile ? 1.5 : 1,
+              borderBottomWidth: isTactile ? 3 : 1,
+            },
+          ]}
         >
           <View style={[styles.offlineDot, { backgroundColor: appTheme.colors.mint }]} />
           <Text style={[styles.offlineText, { color: appTheme.colors.mintPale }]}>وضع الأوفلاين · لعبك محفوظ محليًا</Text>

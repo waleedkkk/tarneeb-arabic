@@ -9,6 +9,8 @@ import { RoyalBadgeArt } from "./royal-icons";
 
 export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { daily, weekly, state } = useProgression();
 
   return (
@@ -20,14 +22,25 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
           style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
         />
-        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
-          <View style={styles.handle} />
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: appTheme.chrome.modalSheetBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+              borderWidth: isTactile ? 1.5 : 1,
+              borderBottomWidth: isTactile ? 4 : 1,
+            },
+            WEB_MODAL_SHEET_FRAME,
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.28)" }]} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>
-              <Text style={styles.title}>تحديات اليوم</Text>
+              <Text style={[styles.title, { color: accentText }]}>تحديات اليوم</Text>
               <View style={styles.subtitleRow}>
                 <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={14} />
-                <Text style={styles.subtitle}>{state.streak} يوم · أكمل التحديات لكسب نقاط خبرة إضافية</Text>
+                <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>{state.streak} يوم · أكمل التحديات لكسب نقاط خبرة إضافية</Text>
               </View>
             </View>
             <Pressable
@@ -35,9 +48,16 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
               accessibilityLabel="إغلاق التحديات"
               hitSlop={TOUCH_SLOP}
               onPress={onClose}
-              style={styles.closeButton}
+              style={[
+                styles.closeButton,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.12)",
+                  borderWidth: isTactile ? 1 : 0,
+                  borderColor: appTheme.surfaces.divider,
+                },
+              ]}
             >
-              <Text style={styles.closeText}>×</Text>
+              <Text style={[styles.closeText, { color: appTheme.colors.cream }]}>×</Text>
             </Pressable>
           </View>
 
@@ -55,7 +75,7 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
 
             {weekly && (
               <>
-                <Text style={styles.sectionTitle}>تحدي الأسبوع</Text>
+                <Text style={[styles.sectionTitle, { color: accentText }]}>تحدي الأسبوع</Text>
                 <ChallengeRow
                   title={weekly.def.title}
                   progress={weekly.progress}
@@ -72,9 +92,16 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
             accessibilityRole="button"
             accessibilityLabel="إغلاق والعودة للرئيسية"
             onPress={onClose}
-            style={({ pressed }) => [styles.doneButton, { backgroundColor: appTheme.colors.ink }, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.doneButton,
+              {
+                backgroundColor: appTheme.colors.gold,
+                ...(isTactile ? { borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: appTheme.style.cardBorderColor } : null),
+              },
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.doneText}>حسناً</Text>
+            <Text style={[styles.doneText, { color: appTheme.colors.night }]}>حسناً</Text>
           </Pressable>
         </View>
       </View>
@@ -98,20 +125,47 @@ function ChallengeRow({
   weekly?: boolean;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const ratio = target > 0 ? Math.min(1, Math.max(0, progress / target)) : 0;
   return (
-    <View style={[styles.rowCard, weekly && styles.rowCardWeekly, completed && [styles.rowCardDone, { borderColor: appTheme.chrome.memberActiveBorder }]]}>
+    <View
+      style={[
+        styles.rowCard,
+        {
+          backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.surfaces.cardSurfaceSubtle,
+          borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.14)",
+          borderWidth: isTactile ? 1.5 : 1,
+          borderBottomWidth: isTactile ? 3 : 1,
+        },
+        weekly && [styles.rowCardWeekly, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.colors.gold }],
+        completed && [styles.rowCardDone, { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.chrome.memberActiveBorder }],
+      ]}
+    >
       <View style={styles.rowTop}>
-        <Text style={styles.rowTitle}>{title}</Text>
-        <Text style={[styles.rowBadge, completed && styles.rowBadgeDone]}>
+        <Text style={[styles.rowTitle, { color: appTheme.colors.cream }]}>{title}</Text>
+        <Text
+          style={[
+            styles.rowBadge,
+            { color: accentText },
+            completed && [styles.rowBadgeDone, { color: isTactile ? appTheme.colors.slate : appTheme.colors.mintPale }],
+          ]}
+        >
           {completed ? "مكتمل ✓" : `+${xp} XP`}
         </Text>
       </View>
       <View style={styles.rowProgressWrap}>
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, completed && [styles.progressFillDone, { backgroundColor: appTheme.colors.pine }], { width: `${Math.round(ratio * 100)}%` }]} />
+        <View style={[styles.progressTrack, { backgroundColor: appTheme.chrome.barTrackBg }]}>
+          <View
+            style={[
+              styles.progressFill,
+              { backgroundColor: appTheme.colors.gold },
+              completed && [styles.progressFillDone, { backgroundColor: isTactile ? appTheme.colors.slate : appTheme.chrome.memberActiveBorder }],
+              { width: `${Math.round(ratio * 100)}%` },
+            ]}
+          />
         </View>
-        <Text style={styles.progressText}>
+        <Text style={[styles.progressText, { color: appTheme.colors.mint }]}>
           {progress} / {target}
         </Text>
       </View>

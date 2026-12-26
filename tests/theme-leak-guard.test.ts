@@ -30,12 +30,23 @@ const ALLOWLIST: Record<string, (styleKey: string) => boolean> = {
   "components/tarneeb/table.tsx": (key) => key === "contractMeterSecured",
 };
 
+const LIGHT_TEXT_ALLOWLIST: Record<string, (styleKey: string) => boolean> = {
+  // شرائط داكنة شبه شفافة ثابتة فوق بساط الطاولة داخل المعاينة الحية
+  "components/tarneeb/settings-live-preview.tsx": (key) => key === "playerPillText" || key === "packLabel",
+  // نصوص تراكب مسح QR فوق طبقة الكاميرا المعتمة rgba(0,0,0,0.4)
+  "components/tarneeb/local-room-sheet.tsx": (key) =>
+    key === "scannerEyebrow" || key === "scannerTitle" || key === "scannerHint" || key === "scannerHelp",
+};
+
 const EMERALD_HEX_RE = /#(?:0D2F24|0C3126|134939|2A4D3F|16624A|165943|0E3B2E|09221B|061813|114435|104233|04140E)\b/i;
 const EMERALD_TOKEN_RE =
   /\b(?:APP_COLORS\.(?:ink|pine|moss|deepGreen)|APP_SURFACES\.(?:cardSurface|cardSurfaceElevated|cardSurfaceSubtle|segmentedTrack|screenVeil|headerSurface))\b/;
+const LIGHT_TEXT_HEX_RE = /#(?:FFF8E7|FFFDF6|D9EEE4|B4D6C7|F5D889)\b/i;
+const LIGHT_TEXT_TOKEN_RE = /\bAPP_COLORS\.(?:cream|goldPale|mint|mintPale)\b/;
 const RGBA_RE = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)/gi;
 const OVERRIDE_HINT_RE =
   /\b(?:appTheme|resolvedTheme|theme|pack)\.|backgroundColor\s*:|border(?:Top|Bottom|Left|Right)?Color\s*:/;
+const LIGHT_TEXT_OVERRIDE_HINT_RE = /\b(?:appTheme|resolvedTheme|theme|tone)\b|\bcolor\s*:/;
 
 function collectTsxFiles(dir: string): string[] {
   const results: string[] = [];
@@ -163,6 +174,46 @@ function extractFlaggedEmeraldStyleKeys(src: string): Set<string> {
   return flagged;
 }
 
+function extractFlaggedLightTextStyleKeys(src: string): Set<string> {
+  const flagged = new Set<string>();
+  const createRe = /StyleSheet\.create\s*\(\s*\{/g;
+  let createMatch: RegExpExecArray | null;
+
+  while ((createMatch = createRe.exec(src)) !== null) {
+    const openBrace = src.indexOf("{", createMatch.index);
+    const closeBrace = findMatchingBrace(src, openBrace);
+    if (closeBrace < 0) continue;
+
+    const body = src.slice(openBrace + 1, closeBrace);
+    let idx = 0;
+    while (idx < body.length) {
+      const keyMatch = /\b([A-Za-z_]\w*)\s*:\s*\{/g;
+      keyMatch.lastIndex = idx;
+      const m = keyMatch.exec(body);
+      if (!m) break;
+
+      const styleKey = m[1];
+      const entryOpen = m.index + m[0].length - 1;
+      const entryClose = findMatchingBrace(body, entryOpen);
+      if (entryClose < 0) break;
+
+      const entryText = body.slice(entryOpen + 1, entryClose);
+      idx = entryClose + 1;
+
+      const propRe = /\bcolor\s*:\s*("[^"]*"|'[^']*'|[^,\n}]+)/g;
+      let propMatch: RegExpExecArray | null;
+      while ((propMatch = propRe.exec(entryText)) !== null) {
+        const value = propMatch[1];
+        if (LIGHT_TEXT_TOKEN_RE.test(value) || LIGHT_TEXT_HEX_RE.test(value)) {
+          flagged.add(styleKey);
+          break;
+        }
+      }
+    }
+  }
+  return flagged;
+}
+
 function lineNumberAt(src: string, offset: number): number {
   let line = 1;
   for (let i = 0; i < offset; i += 1) {
@@ -250,12 +301,15 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
     const baseColorKeys = Object.keys(base.colors).sort();
     const baseSurfaceKeys = Object.keys(base.surfaces).sort();
     const baseChromeKeys = Object.keys(base.chrome).sort();
+    const baseStyleKeys = Object.keys(base.style).sort();
+    const isSixDigitHex = (value: string) => /^#[0-9a-fA-F]{6}$/.test(value);
 
     for (const id of APP_THEME_IDS) {
       const theme = APP_THEMES[id];
       expect(Object.keys(theme.colors).sort(), `${id}.colors`).toEqual(baseColorKeys);
       expect(Object.keys(theme.surfaces).sort(), `${id}.surfaces`).toEqual(baseSurfaceKeys);
       expect(Object.keys(theme.chrome).sort(), `${id}.chrome`).toEqual(baseChromeKeys);
+      expect(Object.keys(theme.style).sort(), `${id}.style`).toEqual(baseStyleKeys);
 
       if (id !== "emerald") {
         expect(theme.colors.ink, `${id}.colors.ink`).not.toBe(base.colors.ink);
@@ -278,7 +332,14 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
         ["gold on ink", c.gold, c.ink],
         ["night on gold", c.night, c.gold],
         ["cream on deepGreen", c.cream, c.deepGreen],
+        ["cream on moss", c.cream, c.moss],
       ];
+      if (isSixDigitHex(theme.style.tabInactiveTint) && isSixDigitHex(theme.chrome.tabBarTop)) {
+        pairs.push(["tabInactiveTint on tabBarTop", theme.style.tabInactiveTint, theme.chrome.tabBarTop]);
+      }
+      if (isSixDigitHex(theme.style.tabActiveTint) && isSixDigitHex(theme.style.tabActivePillBg)) {
+        pairs.push(["tabActiveTint on tabActivePillBg", theme.style.tabActiveTint, theme.style.tabActivePillBg]);
+      }
       for (const [label, fg, bg] of pairs) {
         expect(contrastRatio(fg, bg), `${id}: ${label}`).toBeGreaterThanOrEqual(4.5);
       }
@@ -287,17 +348,20 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
 
   it("Guard 3: خلو الشاشات والمكوّنات المشتركة من شروط الثيم الثنائية", () => {
     const targets = [
+      "app/(tabs)/index.tsx",
       "app/(tabs)/account.tsx",
       "app/(tabs)/stats.tsx",
       "app/(tabs)/rules.tsx",
       "app/(tabs)/settings.tsx",
+      "components/tarneeb/home-majlis-stage.tsx",
+      "components/tarneeb/progression-card.tsx",
       "components/ui/royal-screen-shell.tsx",
       "components/ui/section-card.tsx",
       "components/ui/royal-tab-bar.tsx",
       "components/ui/tab-icons.tsx",
       "lib/tarneeb/ui-art.ts",
     ];
-    const binaryBranchRe = /===\s*["'](?:emerald|sapphire)["']|!==\s*["']sapphire["']/;
+    const binaryBranchRe = /===\s*["'](?:emerald|sapphire|ishraqa)["']|!==\s*["'](?:emerald|sapphire|ishraqa)["']/;
     const violations: string[] = [];
 
     for (const rel of targets) {
@@ -369,5 +433,49 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
 
     const adminThemeSrc = readFileSync(join(ROOT, "admin-web/src/lib/admin-theme.ts"), "utf8");
     expect(adminThemeSrc).toContain("__TAR_NEEB_SERVER_THEME__");
+  });
+
+  it("Guard 6: لا توجد نصوص فاتحة ثابتة غير مغطاة برموز useAppTheme() في app/ وcomponents/", () => {
+    const files = [
+      ...collectTsxFiles(join(ROOT, "app")),
+      ...collectTsxFiles(join(ROOT, "components")),
+    ];
+    const leaks: string[] = [];
+
+    for (const absPath of files) {
+      const relPath = relative(ROOT, absPath).replace(/\\/g, "/");
+      if (EXCLUDED_FILES.has(relPath)) continue;
+
+      const src = readFileSync(absPath, "utf8");
+      const flaggedKeys = extractFlaggedLightTextStyleKeys(src);
+      if (flaggedKeys.size === 0) continue;
+
+      const allowFn = LIGHT_TEXT_ALLOWLIST[relPath];
+      const styleAttrRe = /\b(?:style|[A-Za-z_]\w*Style)\s*=\s*\{/g;
+      let attrMatch: RegExpExecArray | null;
+
+      while ((attrMatch = styleAttrRe.exec(src)) !== null) {
+        const openBrace = attrMatch.index + attrMatch[0].length - 1;
+        const closeBrace = findMatchingBrace(src, openBrace);
+        if (closeBrace < 0) continue;
+
+        const expr = src.slice(openBrace + 1, closeBrace);
+        const keyUseRe = /\bstyles\.([A-Za-z_]\w*)\b/g;
+        let keyMatch: RegExpExecArray | null;
+
+        while ((keyMatch = keyUseRe.exec(expr)) !== null) {
+          const usedKey = keyMatch[1];
+          if (!flaggedKeys.has(usedKey)) continue;
+          if (allowFn?.(usedKey)) continue;
+
+          if (!LIGHT_TEXT_OVERRIDE_HINT_RE.test(expr)) {
+            const line = lineNumberAt(src, attrMatch.index + keyMatch.index);
+            leaks.push(`${relPath}:${line} [${usedKey}]`);
+          }
+        }
+      }
+    }
+
+    expect(leaks, `تم رصد نصوص فاتحة ثابتة دون تغطية ديناميكية:\n${leaks.join("\n")}`).toEqual([]);
   });
 });

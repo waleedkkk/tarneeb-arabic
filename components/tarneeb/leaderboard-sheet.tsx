@@ -30,6 +30,8 @@ function rankBadgeText(rank: number): string {
 
 export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: LeaderboardSheetProps) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { state: progression } = useProgression();
   const { settings } = useGame();
   const [tab, setTab] = useState<"council" | "global">(initialTab);
@@ -74,15 +76,26 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
           style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
         />
-        <View style={[styles.sheet, { backgroundColor: appTheme.chrome.modalSheetBg }, WEB_MODAL_SHEET_FRAME]}>
-          <View style={styles.handle} />
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: appTheme.chrome.modalSheetBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+              borderWidth: isTactile ? 1.5 : 1,
+              borderBottomWidth: isTactile ? 4 : 1,
+            },
+            WEB_MODAL_SHEET_FRAME,
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.28)" }]} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>
               <View style={styles.titleRow}>
                 <RoyalBadgeArt source={getHubIconAsset("leaderboard")} fallback="🏅" size={22} />
-                <Text style={styles.title}>لوحة المتصدرين</Text>
+                <Text style={[styles.title, { color: accentText }]}>لوحة المتصدرين</Text>
               </View>
-              <Text style={styles.subtitle}>
+              <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>
                 تسلّق ترتيب المجلس أو نافس لاعبي طرنيب عالميًا بنقاط الخبرة (XP)
               </Text>
             </View>
@@ -91,9 +104,16 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
               accessibilityLabel="إغلاق"
               hitSlop={TOUCH_SLOP}
               onPress={onClose}
-              style={styles.closeButton}
+              style={[
+                styles.closeButton,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.12)",
+                  borderWidth: isTactile ? 1 : 0,
+                  borderColor: appTheme.surfaces.divider,
+                },
+              ]}
             >
-              <Text style={styles.closeText}>×</Text>
+              <Text style={[styles.closeText, { color: appTheme.colors.cream }]}>×</Text>
             </Pressable>
           </View>
 
@@ -102,9 +122,29 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
               accessibilityRole="button"
               accessibilityLabel="ترتيب المجلس المحلي"
               onPress={() => setTab("council")}
-              style={[styles.tabButton, tab === "council" && styles.tabButtonActive]}
+              style={[
+                styles.tabButton,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.06)",
+                  borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.16)",
+                },
+                tab === "council" && [
+                  styles.tabButtonActive,
+                  {
+                    backgroundColor: appTheme.surfaces.accentSoft,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                  },
+                ],
+              ]}
             >
-              <Text style={[styles.tabText, tab === "council" && styles.tabTextActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: appTheme.colors.mintPale },
+                  tab === "council" && [styles.tabTextActive, { color: accentText }],
+                ]}
+              >
                 ترتيب المجلس
               </Text>
             </Pressable>
@@ -112,38 +152,70 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
               accessibilityRole="button"
               accessibilityLabel="المتصدرون عالميًا"
               onPress={() => setTab("global")}
-              style={[styles.tabButton, tab === "global" && styles.tabButtonActive]}
+              style={[
+                styles.tabButton,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.06)",
+                  borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.16)",
+                },
+                tab === "global" && [
+                  styles.tabButtonActive,
+                  {
+                    backgroundColor: appTheme.surfaces.accentSoft,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                  },
+                ],
+              ]}
             >
-              <Text style={[styles.tabText, tab === "global" && styles.tabTextActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: appTheme.colors.mintPale },
+                  tab === "global" && [styles.tabTextActive, { color: accentText }],
+                ]}
+              >
                 المتصدرون عالميًا
               </Text>
             </Pressable>
           </View>
 
           {tab === "council" && (
-            <View style={styles.selfBanner}>
+            <View
+              style={[
+                styles.selfBanner,
+                {
+                  backgroundColor: appTheme.surfaces.accentSoft,
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                  borderWidth: isTactile ? 1.5 : 1,
+                  borderBottomWidth: isTactile ? 3 : 1,
+                },
+              ]}
+            >
               <View style={styles.selfBannerMeta}>
-                <Text style={styles.selfBannerTitle}>
+                <Text style={[styles.selfBannerTitle, { color: accentText }]}>
                   مركزك في المجلس: #{council.selfEntry.rank} من {council.entries.length}
                 </Text>
                 {council.nextRival ? (
-                  <Text style={styles.selfBannerHint}>
+                  <Text style={[styles.selfBannerHint, { color: appTheme.colors.cream }]}>
                     {`تبقّى ${council.xpToNextRival} XP لتجاوز ${council.nextRival.displayName} (المركز #${council.nextRival.rank})`}
                   </Text>
                 ) : (
                   <View style={styles.selfBannerHintRow}>
                     <RoyalBadgeArt source={VICTORY_CREST_ASSET} fallback="🏆" size={15} />
-                    <Text style={styles.selfBannerHint}>أنت في صدارة المجلس!</Text>
+                    <Text style={[styles.selfBannerHint, { color: appTheme.colors.cream }]}>أنت في صدارة المجلس!</Text>
                   </View>
                 )}
               </View>
-              <Text style={styles.selfBannerXp}>{council.selfEntry.totalXp} XP</Text>
+              <Text style={[styles.selfBannerXp, { color: appTheme.colors.night, backgroundColor: appTheme.colors.gold }]}>
+                {council.selfEntry.totalXp} XP
+              </Text>
             </View>
           )}
 
           {tab === "global" && (
             <View style={styles.globalTopBar}>
-              <Text style={styles.globalStatusText}>
+              <Text style={[styles.globalStatusText, { color: appTheme.colors.mintPale }]}>
                 {globalLoading
                   ? "جارٍ تحديث الترتيب العالمي…"
                   : globalData?.available
@@ -157,25 +229,40 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
                 accessibilityLabel="تحديث المتصدرين عالميًا"
                 disabled={globalLoading}
                 onPress={() => void loadGlobal()}
-                style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.refreshButton,
+                  {
+                    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.1)",
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                  },
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={styles.refreshText}>↻ تحديث</Text>
+                <Text style={[styles.refreshText, { color: accentText }]}>↻ تحديث</Text>
               </Pressable>
             </View>
           )}
 
           {tab === "global" && globalLoading ? (
             <View style={styles.loadingWrap}>
-              <ActivityIndicator color={APP_COLORS.gold} size="large" />
-              <Text style={styles.loadingText}>نحمّل لوحة المتصدرين العالمية…</Text>
+              <ActivityIndicator color={appTheme.colors.gold} size="large" />
+              <Text style={[styles.loadingText, { color: appTheme.colors.mint }]}>نحمّل لوحة المتصدرين العالمية…</Text>
             </View>
           ) : tab === "global" && (!globalData?.available || activeEntries.length === 0) ? (
-            <View style={styles.emptyGlobal}>
-              <RoyalSvgIcon name="globe" size={36} color={APP_COLORS.goldPale} />
-              <Text style={styles.emptyGlobalTitle}>
+            <View
+              style={[
+                styles.emptyGlobal,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.05)",
+                  borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.14)",
+                },
+              ]}
+            >
+              <RoyalSvgIcon name="globe" size={36} color={accentText} />
+              <Text style={[styles.emptyGlobalTitle, { color: appTheme.colors.cream }]}>
                 {globalData?.available ? "لا يوجد لاعبون مسجلون في اللوحة بعد" : "الترتيب العالمي غير متاح حاليًا"}
               </Text>
-              <Text style={styles.emptyGlobalText}>
+              <Text style={[styles.emptyGlobalText, { color: appTheme.colors.mint }]}>
                 {globalData?.available
                   ? "سجّل دخولك من تبويب «حسابي» وازد نقاط خبرتك لتكون أول المتصدرين عالميًا!"
                   : "يمكنك متابعة التنافس فورًا في «ترتيب المجلس» دون إنترنت، ثم التحديث لاحقًا."}
@@ -184,9 +271,16 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
                 accessibilityRole="button"
                 accessibilityLabel="الانتقال إلى ترتيب المجلس"
                 onPress={() => setTab("council")}
-                style={({ pressed }) => [styles.switchCouncilButton, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.switchCouncilButton,
+                  {
+                    backgroundColor: appTheme.colors.gold,
+                    ...(isTactile ? { borderWidth: 1.5, borderBottomWidth: 3, borderColor: appTheme.style.cardBorderColor } : null),
+                  },
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={styles.switchCouncilText}>عرض ترتيب المجلس</Text>
+                <Text style={[styles.switchCouncilText, { color: appTheme.colors.night }]}>عرض ترتيب المجلس</Text>
               </Pressable>
             </View>
           ) : (
@@ -201,9 +295,18 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
             accessibilityRole="button"
             accessibilityLabel="إغلاق لوحة المتصدرين"
             onPress={onClose}
-            style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.doneButton,
+              {
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.1)",
+                borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.2)",
+                borderWidth: isTactile ? 1.5 : 1,
+                borderBottomWidth: isTactile ? 3 : 1,
+              },
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.doneText}>العودة</Text>
+            <Text style={[styles.doneText, { color: appTheme.colors.cream }]}>العودة</Text>
           </Pressable>
         </View>
       </View>
@@ -213,11 +316,32 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
 
 function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const avatarSource = resolveAvatarSource({ avatarKey: entry.avatarKey });
   const isTop3 = entry.rank <= 3;
 
   return (
-    <View style={[styles.row, entry.isSelf && styles.rowSelf, isTop3 && styles.rowTop]}>
+    <View
+      style={[
+        styles.row,
+        {
+          backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.05)",
+          borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.12)",
+        },
+        isTop3 && [
+          styles.rowTop,
+          { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+        ],
+        entry.isSelf && [
+          styles.rowSelf,
+          {
+            backgroundColor: isTactile ? appTheme.chrome.homeCardSolvedBg : "rgba(16,185,129,0.16)",
+            borderColor: isTactile ? appTheme.chrome.memberActiveBorder : "#34D399",
+          },
+        ],
+      ]}
+    >
       <View style={styles.rankCol}>
         {isTop3 ? (
           <RoyalBadgeArt
@@ -227,7 +351,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
             fallbackStyle={styles.rankTextMedal}
           />
         ) : (
-          <Text style={styles.rankText}>{rankBadgeText(entry.rank)}</Text>
+          <Text style={[styles.rankText, { color: appTheme.colors.mintPale }]}>{rankBadgeText(entry.rank)}</Text>
         )}
       </View>
 
@@ -236,33 +360,40 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
           <Image source={avatarSource} style={styles.avatar} resizeMode="cover" />
         ) : (
           <View style={[styles.avatarFallback, { backgroundColor: appTheme.colors.pine }]}>
-            <Text style={styles.avatarFallbackText}>{entry.displayName.slice(0, 1)}</Text>
+            <Text style={[styles.avatarFallbackText, { color: accentText }]}>{entry.displayName.slice(0, 1)}</Text>
           </View>
         )}
       </AvatarFrameRing>
 
       <View style={styles.nameCol}>
-        <Text style={[styles.nameText, entry.isSelf && styles.nameTextSelf]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.nameText,
+            { color: appTheme.colors.cream },
+            entry.isSelf && [styles.nameTextSelf, { color: isTactile ? appTheme.colors.slate : "#6EE7B7" }],
+          ]}
+          numberOfLines={1}
+        >
           {entry.displayName} {entry.isSelf ? "(أنت)" : ""}
         </Text>
         <View style={styles.metaRow}>
-          <Text style={styles.metaText} numberOfLines={1}>
+          <Text style={[styles.metaText, { color: appTheme.colors.mint }]} numberOfLines={1}>
             المستوى {entry.level}
             {entry.subtitle ? ` · ${entry.subtitle}` : ""}
           </Text>
           {entry.streak > 0 && (
             <View style={styles.streakMeta}>
-              <Text style={styles.metaText}>·</Text>
+              <Text style={[styles.metaText, { color: appTheme.colors.mint }]}>·</Text>
               <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={12} />
-              <Text style={styles.metaText}>{entry.streak}</Text>
+              <Text style={[styles.metaText, { color: appTheme.colors.mint }]}>{entry.streak}</Text>
             </View>
           )}
         </View>
       </View>
 
       <View style={styles.xpCol}>
-        <Text style={styles.xpValue}>{entry.totalXp}</Text>
-        <Text style={styles.xpUnit}>XP</Text>
+        <Text style={[styles.xpValue, { color: accentText }]}>{entry.totalXp}</Text>
+        <Text style={[styles.xpUnit, { color: appTheme.colors.mint }]}>XP</Text>
       </View>
     </View>
   );
