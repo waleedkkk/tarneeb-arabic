@@ -67,7 +67,7 @@ export default function RootLayout() {
   const [reduceMotionSetting, setReduceMotionSetting] = useState(false);
   const [appThemeSetting, setAppThemeSetting] = useState<AppThemeId>(() => {
     if (Platform.OS === "web" && typeof document !== "undefined") {
-      return document.documentElement.getAttribute("data-app-theme") === "sapphire" ? "sapphire" : "emerald";
+      return resolveAppThemeId(document.documentElement.getAttribute("data-app-theme"));
     }
     return "emerald";
   });

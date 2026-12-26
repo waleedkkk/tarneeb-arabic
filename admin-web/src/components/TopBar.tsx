@@ -1,8 +1,3 @@
-import {
-  getAdminThemePreferenceLabel,
-  type AdminThemePreference,
-  type ResolvedAdminTheme,
-} from "../lib/admin-theme";
 import { AdminIcon } from "./Icons";
 
 export interface TopBarProps {
@@ -11,9 +6,6 @@ export interface TopBarProps {
   activeTabLabel: string;
   busy: boolean;
   isConfigDirty: boolean;
-  themePreference: AdminThemePreference;
-  resolvedTheme: ResolvedAdminTheme;
-  onCycleTheme: () => void;
   onOpenSections: () => void;
   onRefresh: () => void;
   onLogout: () => void;
@@ -25,14 +17,10 @@ export function TopBar({
   activeTabLabel,
   busy,
   isConfigDirty,
-  themePreference,
-  resolvedTheme,
-  onCycleTheme,
   onOpenSections,
   onRefresh,
   onLogout,
 }: TopBarProps) {
-  const themeLabel = `${getAdminThemePreferenceLabel(themePreference, resolvedTheme)} — اضغط للتبديل`;
   return (
     <header className="adm-topbar">
       <div className="adm-topbar-start">
@@ -64,19 +52,6 @@ export function TopBar({
       </div>
 
       <div className="adm-topbar-actions">
-        <button
-          type="button"
-          className="adm-icon-btn adm-theme-btn"
-          aria-label={themeLabel}
-          title={themeLabel}
-          onClick={onCycleTheme}
-        >
-          <AdminIcon name="palette" size={16} />
-          <span
-            className={`adm-theme-dot adm-theme-dot--${resolvedTheme}`}
-            aria-hidden="true"
-          />
-        </button>
         <button
           type="button"
           className="adm-icon-btn"

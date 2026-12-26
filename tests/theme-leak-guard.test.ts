@@ -1,0 +1,332 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../lib/tarneeb/game-context", () => ({
+  useOptionalGame: () => null,
+}));
+
+vi.mock("../lib/tarneeb/remote-config", () => ({
+  useRemoteGameConfig: () => null,
+}));
+
+import { APP_THEME_IDS, APP_THEMES } from "../lib/tarneeb/app-themes";
+
+const ROOT = process.cwd();
+const EXCLUDED_FILES = new Set([
+  "app/+html.tsx",
+  "app/admin.tsx",
+  "components/diagnostic-error-boundary.tsx",
+]);
+
+const ALLOWLIST: Record<string, (styleKey: string) => boolean> = {
+  // خلفيات ظهر الأوراق الفنية الثابتة وطبقة تعطيل الأوراق غير القابلة للعب
+  "components/tarneeb/card.tsx": (key) => /^back/.test(key) || key === "disabledOverlay",
+  // نبرة زمردية صريحة يختارها المشرف من لوحة التحكم
+  "components/tarneeb/announcement-banner.tsx": (key) => key === "toneEmerald",
+  // بطاقة ترويجية بنبرة زمردية صريحة يختارها المشرف
+  "app/(tabs)/index.tsx": (key) => key === "promoCardEmerald",
+  // حالة دلالية خضراء لتأكيد ضمان الطلب أثناء اللعب
+  "components/tarneeb/table.tsx": (key) => key === "contractMeterSecured",
+};
+
+const EMERALD_HEX_RE = /#(?:0D2F24|0C3126|134939|2A4D3F)\b/i;
+const EMERALD_TOKEN_RE =
+  /\b(?:APP_COLORS\.(?:ink|pine|moss|deepGreen)|APP_SURFACES\.(?:cardSurface|cardSurfaceElevated|cardSurfaceSubtle|segmentedTrack|screenVeil|headerSurface))\b/;
+const RGBA_RE = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)/gi;
+const OVERRIDE_HINT_RE =
+  /\b(?:appTheme|resolvedTheme|theme|pack)\.|backgroundColor\s*:|border(?:Top|Bottom|Left|Right)?Color\s*:/;
+
+function collectTsxFiles(dir: string): string[] {
+  const results: string[] = [];
+  if (!existsSync(dir)) return results;
+  for (const entry of readdirSync(dir)) {
+    const abs = join(dir, entry);
+    const st = statSync(abs);
+    if (st.isDirectory()) {
+      results.push(...collectTsxFiles(abs));
+    } else if (entry.endsWith(".tsx")) {
+      results.push(abs);
+    }
+  }
+  return results;
+}
+
+function isEmeraldRgba(value: string): boolean {
+  RGBA_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = RGBA_RE.exec(value)) !== null) {
+    const r = Number(match[1]);
+    const g = Number(match[2]);
+    const b = Number(match[3]);
+    if (g > b + 6 && g > r + 6 && g <= 105 && r <= 40) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function findMatchingBrace(src: string, openIndex: number): number {
+  let depth = 0;
+  let inString: string | null = null;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (let i = openIndex; i < src.length; i += 1) {
+    const ch = src[i];
+    const next = src[i + 1];
+
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") {
+        inBlockComment = false;
+        i += 1;
+      }
+      continue;
+    }
+    if (inString) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === inString) inString = null;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") {
+      inLineComment = true;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      inBlockComment = true;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      inString = ch;
+      continue;
+    }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function extractFlaggedEmeraldStyleKeys(src: string): Set<string> {
+  const flagged = new Set<string>();
+  const createRe = /StyleSheet\.create\s*\(\s*\{/g;
+  let createMatch: RegExpExecArray | null;
+
+  while ((createMatch = createRe.exec(src)) !== null) {
+    const openBrace = src.indexOf("{", createMatch.index);
+    const closeBrace = findMatchingBrace(src, openBrace);
+    if (closeBrace < 0) continue;
+
+    const body = src.slice(openBrace + 1, closeBrace);
+    let idx = 0;
+    while (idx < body.length) {
+      const keyMatch = /\b([A-Za-z_]\w*)\s*:\s*\{/g;
+      keyMatch.lastIndex = idx;
+      const m = keyMatch.exec(body);
+      if (!m) break;
+
+      const styleKey = m[1];
+      const entryOpen = m.index + m[0].length - 1;
+      const entryClose = findMatchingBrace(body, entryOpen);
+      if (entryClose < 0) break;
+
+      const entryText = body.slice(entryOpen + 1, entryClose);
+      idx = entryClose + 1;
+
+      if (/backgroundColor\s*:\s*["']transparent["']/.test(entryText)) {
+        continue;
+      }
+
+      const propRe = /\b(backgroundColor|border(?:Top|Bottom|Left|Right)?Color)\s*:\s*([^,\n}]+)/g;
+      let propMatch: RegExpExecArray | null;
+      while ((propMatch = propRe.exec(entryText)) !== null) {
+        const value = propMatch[2];
+        if (EMERALD_TOKEN_RE.test(value) || EMERALD_HEX_RE.test(value) || isEmeraldRgba(value)) {
+          flagged.add(styleKey);
+          break;
+        }
+      }
+    }
+  }
+  return flagged;
+}
+
+function lineNumberAt(src: string, offset: number): number {
+  let line = 1;
+  for (let i = 0; i < offset; i += 1) {
+    if (src.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace("#", "");
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function extractObjectBlock(src: string, constName: string): string {
+  const idx = src.indexOf(constName);
+  if (idx < 0) return "";
+  const eqIdx = src.indexOf("=", idx);
+  if (eqIdx < 0) return "";
+  const openIdx = src.indexOf("{", eqIdx);
+  if (openIdx < 0) return "";
+  const closeIdx = findMatchingBrace(src, openIdx);
+  if (closeIdx < 0) return "";
+  return src.slice(openIdx, closeIdx + 1);
+}
+
+describe("حارس منع تسرب ألوان الثيم الزمردي وضمان توافق الهويات المستقبلية", () => {
+  it("Guard 1: لا توجد أسطح زمردية ثابتة غير مغطاة برموز useAppTheme() في app/ وcomponents/", () => {
+    const files = [
+      ...collectTsxFiles(join(ROOT, "app")),
+      ...collectTsxFiles(join(ROOT, "components")),
+    ];
+    const leaks: string[] = [];
+
+    for (const absPath of files) {
+      const relPath = relative(ROOT, absPath).replace(/\\/g, "/");
+      if (EXCLUDED_FILES.has(relPath)) continue;
+
+      const src = readFileSync(absPath, "utf8");
+      const flaggedKeys = extractFlaggedEmeraldStyleKeys(src);
+      if (flaggedKeys.size === 0) continue;
+
+      const allowFn = ALLOWLIST[relPath];
+      const styleAttrRe = /\bstyle\s*=\s*\{/g;
+      let attrMatch: RegExpExecArray | null;
+
+      while ((attrMatch = styleAttrRe.exec(src)) !== null) {
+        const openBrace = attrMatch.index + attrMatch[0].length - 1;
+        const closeBrace = findMatchingBrace(src, openBrace);
+        if (closeBrace < 0) continue;
+
+        const expr = src.slice(openBrace + 1, closeBrace);
+        const keyUseRe = /\bstyles\.([A-Za-z_]\w*)\b/g;
+        let keyMatch: RegExpExecArray | null;
+
+        while ((keyMatch = keyUseRe.exec(expr)) !== null) {
+          const usedKey = keyMatch[1];
+          if (!flaggedKeys.has(usedKey)) continue;
+          if (allowFn?.(usedKey)) continue;
+
+          if (!OVERRIDE_HINT_RE.test(expr)) {
+            const line = lineNumberAt(src, attrMatch.index + keyMatch.index);
+            leaks.push(`${relPath}:${line} [${usedKey}]`);
+          }
+        }
+      }
+    }
+
+    expect(leaks, `تم رصد أسطح زمردية ثابتة دون تغطية ديناميكية:\n${leaks.join("\n")}`).toEqual([]);
+  });
+
+  it("Guard 2: تطابق كامل لمفاتيح الرموز وتباين WCAG AA (>= 4.5:1) لكل هوية في APP_THEME_IDS", () => {
+    const base = APP_THEMES.emerald;
+    const baseColorKeys = Object.keys(base.colors).sort();
+    const baseSurfaceKeys = Object.keys(base.surfaces).sort();
+    const baseChromeKeys = Object.keys(base.chrome).sort();
+
+    for (const id of APP_THEME_IDS) {
+      const theme = APP_THEMES[id];
+      expect(Object.keys(theme.colors).sort(), `${id}.colors`).toEqual(baseColorKeys);
+      expect(Object.keys(theme.surfaces).sort(), `${id}.surfaces`).toEqual(baseSurfaceKeys);
+      expect(Object.keys(theme.chrome).sort(), `${id}.chrome`).toEqual(baseChromeKeys);
+
+      if (id !== "emerald") {
+        expect(theme.colors.ink, `${id}.colors.ink`).not.toBe(base.colors.ink);
+        expect(theme.colors.pine, `${id}.colors.pine`).not.toBe(base.colors.pine);
+        expect(theme.surfaces.cardSurface, `${id}.surfaces.cardSurface`).not.toBe(base.surfaces.cardSurface);
+        expect(theme.surfaces.cardSurfaceElevated, `${id}.surfaces.cardSurfaceElevated`).not.toBe(base.surfaces.cardSurfaceElevated);
+        expect(theme.surfaces.cardSurfaceSubtle, `${id}.surfaces.cardSurfaceSubtle`).not.toBe(base.surfaces.cardSurfaceSubtle);
+        expect(theme.chrome.tabBarTop, `${id}.chrome.tabBarTop`).not.toBe(base.chrome.tabBarTop);
+        expect(theme.chrome.modalSheetBg, `${id}.chrome.modalSheetBg`).not.toBe(base.chrome.modalSheetBg);
+        expect(theme.chrome.switchTrackOff, `${id}.chrome.switchTrackOff`).not.toBe(base.chrome.switchTrackOff);
+        expect(theme.chrome.memberActiveBorder, `${id}.chrome.memberActiveBorder`).not.toBe(base.chrome.memberActiveBorder);
+      }
+
+      const c = theme.colors;
+      const pairs: [string, string, string][] = [
+        ["cream on ink", c.cream, c.ink],
+        ["goldPale on ink", c.goldPale, c.ink],
+        ["mint on ink", c.mint, c.ink],
+        ["mintPale on ink", c.mintPale, c.ink],
+        ["gold on ink", c.gold, c.ink],
+        ["night on gold", c.night, c.gold],
+        ["cream on deepGreen", c.cream, c.deepGreen],
+      ];
+      for (const [label, fg, bg] of pairs) {
+        expect(contrastRatio(fg, bg), `${id}: ${label}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("Guard 3: خلو الشاشات والمكوّنات المشتركة من شروط الثيم الثنائية", () => {
+    const targets = [
+      "app/(tabs)/account.tsx",
+      "app/(tabs)/stats.tsx",
+      "app/(tabs)/rules.tsx",
+      "app/(tabs)/settings.tsx",
+      "components/ui/royal-screen-shell.tsx",
+      "components/ui/section-card.tsx",
+      "components/ui/royal-tab-bar.tsx",
+      "components/ui/tab-icons.tsx",
+      "lib/tarneeb/ui-art.ts",
+    ];
+    const binaryBranchRe = /===\s*["'](?:emerald|sapphire)["']|!==\s*["']sapphire["']/;
+    const violations: string[] = [];
+
+    for (const rel of targets) {
+      const src = readFileSync(join(ROOT, rel), "utf8");
+      if (binaryBranchRe.test(src)) {
+        violations.push(rel);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("Guard 4: تكافؤ الصور وHTML الإقلاع وCSS لوحة الإدارة وبيانات التسمية لكل هوية", () => {
+    const uiArtSrc = readFileSync(join(ROOT, "lib/tarneeb/ui-art.ts"), "utf8");
+    const bgBlock = extractObjectBlock(uiArtSrc, "HOME_MAJLIS_BG_LOADERS");
+    const logoBlock = extractObjectBlock(uiArtSrc, "HOME_LOGO_LOADERS");
+    const adminCss = readFileSync(join(ROOT, "admin-web/src/styles/admin.css"), "utf8");
+    const uiBrandingSrc = readFileSync(join(ROOT, "admin-web/src/tabs/UiBrandingTab.tsx"), "utf8");
+    const metaBlock = extractObjectBlock(uiBrandingSrc, "APP_THEME_META");
+    const htmlSrc = readFileSync(join(ROOT, "app/+html.tsx"), "utf8");
+
+    for (const id of APP_THEME_IDS) {
+      expect(bgBlock, `HOME_MAJLIS_BG_LOADERS.${id}`).toContain(`${id}:`);
+      expect(logoBlock, `HOME_LOGO_LOADERS.${id}`).toContain(`${id}:`);
+      expect(adminCss, `admin.css .adm-preview-box--${id}`).toContain(`.adm-preview-box--${id}`);
+      expect(metaBlock, `APP_THEME_META.${id}`).toContain(`${id}:`);
+      if (id !== "emerald") {
+        expect(adminCss, `admin.css [data-admin-theme="${id}"]`).toContain(`[data-admin-theme="${id}"]`);
+        expect(htmlSrc, `+html.tsx html[data-app-theme="${id}"]`).toContain(`html[data-app-theme="${id}"]`);
+      }
+    }
+  });
+});

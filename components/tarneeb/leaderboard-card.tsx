@@ -77,13 +77,13 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
         </View>
         <View style={styles.rankBadge}>
           <Text style={styles.rankBadgeValue}>#{council.selfEntry.rank}</Text>
-          <Text style={styles.rankBadgeLabel}>في المجلس</Text>
+          <Text style={[styles.rankBadgeLabel, { color: appTheme.colors.mint }]}>في المجلس</Text>
         </View>
       </View>
 
       <View style={styles.topThreeRow}>
         {council.entries.slice(0, 3).map((entry) => (
-          <View key={entry.id} style={styles.podiumChip}>
+          <View key={entry.id} style={[styles.podiumChip, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
             <RoyalBadgeArt
               source={getRankMedalAsset(entry.rank)}
               fallback={entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : "🥉"}

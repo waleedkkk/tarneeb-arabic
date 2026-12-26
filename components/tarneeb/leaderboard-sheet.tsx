@@ -212,6 +212,7 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
 }
 
 function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
+  const appTheme = useAppTheme();
   const avatarSource = resolveAvatarSource({ avatarKey: entry.avatarKey });
   const isTop3 = entry.rank <= 3;
 
@@ -234,7 +235,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
         {avatarSource ? (
           <Image source={avatarSource} style={styles.avatar} resizeMode="cover" />
         ) : (
-          <View style={styles.avatarFallback}>
+          <View style={[styles.avatarFallback, { backgroundColor: appTheme.colors.pine }]}>
             <Text style={styles.avatarFallbackText}>{entry.displayName.slice(0, 1)}</Text>
           </View>
         )}

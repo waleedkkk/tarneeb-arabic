@@ -237,7 +237,7 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
                         .filter((card) => card.suit === suit)
                         .sort((a, b) => b.rank - a.rank);
                       return (
-                        <View key={suit} style={styles.suitRow}>
+                        <View key={suit} style={[styles.suitRow, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
                           <Text style={[styles.suitRowHead, isRedSuit(suit) && styles.redText]}>
                             {suitSymbol(suit)} ({cards.length})
                           </Text>

@@ -8,6 +8,7 @@ import {
   isAvatarFrameUnlocked,
   type AvatarFrameId,
 } from "@/lib/tarneeb/progression/cosmetics";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import type { RewardUnlockOverrides } from "@/shared/game-admin-config";
 
@@ -28,6 +29,7 @@ export function AvatarFramePicker({
   grantedRewardIds?: readonly string[];
   onSelect: (id: AvatarFrameId | null) => void;
 }) {
+  const appTheme = useAppTheme();
   return (
     <View style={styles.container}>
       <Text style={styles.title}>إطار الصورة</Text>
@@ -38,7 +40,7 @@ export function AvatarFramePicker({
           lockedLevel={null}
           onPress={() => onSelect(null)}
         >
-          <View style={styles.framePreview} />
+          <View style={[styles.framePreview, { backgroundColor: appTheme.colors.deepGreen }]} />
         </FrameOption>
         {AVATAR_FRAME_IDS.map((id) => {
           const def = AVATAR_FRAMES[id];
@@ -62,7 +64,7 @@ export function AvatarFramePicker({
           );
         })}
       </View>
-      <Text style={styles.hint}>
+      <Text style={[styles.hint, { color: appTheme.colors.mint }]}>
         يظهر الإطار حول صورتك في صفحة الحساب وبطاقة التقدّم الرئيسية.
       </Text>
     </View>
@@ -82,6 +84,7 @@ function FrameOption({
   onPress: () => void;
   children: React.ReactNode;
 }) {
+  const appTheme = useAppTheme();
   const locked = lockedLevel !== null;
   return (
     <TouchableOpacity
@@ -98,10 +101,10 @@ function FrameOption({
       ]}
     >
       {children}
-      <Text style={[styles.optionLabel, active && styles.optionLabelActive]} numberOfLines={1}>
+      <Text style={[styles.optionLabel, { color: appTheme.colors.mintPale }, active && styles.optionLabelActive]} numberOfLines={1}>
         {label}
       </Text>
-      {locked ? <Text style={styles.lockText}>{lockCopy(lockedLevel)}</Text> : null}
+      {locked ? <Text style={[styles.lockText, { color: appTheme.colors.mint }]}>{lockCopy(lockedLevel)}</Text> : null}
     </TouchableOpacity>
   );
 }

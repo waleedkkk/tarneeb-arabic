@@ -99,7 +99,7 @@ export function ProfileEditorSheet({
                 });
               }}
             />
-            <Text style={styles.localHint}>الصورة المخصصة تبقى على هذا الجهاز فقط، أما الصور المدمجة وإضافات الإدارة فتتزامن مع حسابك.</Text>
+            <Text style={[styles.localHint, { color: appTheme.colors.mint }]}>الصورة المخصصة تبقى على هذا الجهاز فقط، أما الصور المدمجة وإضافات الإدارة فتتزامن مع حسابك.</Text>
             <AvatarFramePicker
               selected={settings.avatarFrame}
               level={progressionLevelInfo.level}

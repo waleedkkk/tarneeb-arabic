@@ -98,11 +98,11 @@ export function TrickHistoryModal({
       <View style={styles.overlay}>
         <View style={[WEB_MODAL_SHEET_FRAME, styles.modalCard, { backgroundColor: appTheme.colors.ink }]}>
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[styles.header, { backgroundColor: appTheme.colors.deepGreen }]}>
             <View style={styles.headerTitles}>
               <Text style={styles.title}>سجل لطوش الجولة {currentRound}</Text>
               {trumpSuit && (
-                <Text style={styles.trumpSubtitle}>
+                <Text style={[styles.trumpSubtitle, { color: appTheme.colors.mintPale }]}>
                   الطرنيب:{" "}
                   <Text style={{ color: SUIT_COLORS[trumpSuit], fontWeight: "900" }}>
                     {SUIT_SYMBOLS[trumpSuit]} {SUIT_NAMES[trumpSuit]}
@@ -131,7 +131,7 @@ export function TrickHistoryModal({
               <View style={styles.emptyState}>
                 <Text style={styles.emptyIcon}>🃏</Text>
                 <Text style={styles.emptyTitle}>لا توجد لطوش مكتملة بعد</Text>
-                <Text style={styles.emptyText}>
+                <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>
                    ستظهر الأوراق الملعوبة وورقة الحسم وفائز اللطش بعد لعب أربع بطاقات في كل لطش.
                 </Text>
               </View>
@@ -221,7 +221,7 @@ export function TrickHistoryModal({
           </ScrollView>
 
           {/* Footer */}
-          <View style={styles.footer}>
+          <View style={[styles.footer, { backgroundColor: appTheme.colors.pine }]}>
             <TouchableOpacity
               activeOpacity={0.85}
               onPress={onClose}

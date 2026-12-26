@@ -263,7 +263,7 @@ export function UiBrandingTab({
       <section className="adm-card">
         <h2 className="adm-card-title">هوية التطبيق والتحكم بالثيم</h2>
         <div className="adm-field">
-          <span className="adm-sub-label">الهوية الافتراضية</span>
+          <span className="adm-sub-label">هوية التطبيق الافتراضية</span>
           <div className="adm-chip-row">
             {APP_THEME_IDS.map((id) => (
               <button
@@ -276,6 +276,9 @@ export function UiBrandingTab({
               </button>
             ))}
           </div>
+          <p className="adm-hint">
+            المكان الوحيد لاختيار هوية التطبيق — تُطبَّق على شاشات اللعبة فور الحفظ وتتبعها لوحة التحكم تلقائيًا.
+          </p>
         </div>
         <ToggleSwitch
           label="السماح للاعبين بتبديل هوية التطبيق"

@@ -41,7 +41,7 @@ export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }
                 <View style={styles.upperHalf}>
                   {point.isPositive ? (
                     <>
-                      <Text style={styles.deltaPos} numberOfLines={1}>
+                      <Text style={[styles.deltaPos, { color: appTheme.colors.mintPale }]} numberOfLines={1}>
                         {label}
                       </Text>
                       <View style={[styles.barPos, { height: barHeight }]} />
@@ -63,7 +63,7 @@ export function StatsTrendChart({ records }: { records: readonly RoundRecord[] }
           })}
         </View>
       </View>
-      <Text style={styles.caption}>من الأقدم (يسارًا) إلى الأحدث (يمينًا)</Text>
+      <Text style={[styles.caption, { color: appTheme.colors.mint }]}>من الأقدم (يسارًا) إلى الأحدث (يمينًا)</Text>
     </SectionCard>
   );
 }

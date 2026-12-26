@@ -184,7 +184,7 @@ export function ChatDrawer({
                             onPress={() => onTogglePlayerMute(entry.speakerSeat)}
                             accessibilityRole="button"
                             accessibilityLabel={isSeatMuted ? `إلغاء كتم ${entry.speakerName}` : `كتم ${entry.speakerName}`}
-                            style={[styles.playerMuteBtn, isSeatMuted && styles.playerMuteBtnActive]}
+                            style={[styles.playerMuteBtn, { backgroundColor: appTheme.colors.moss }, isSeatMuted && styles.playerMuteBtnActive]}
                           >
                             <Text style={styles.playerMuteBtnText}>{isSeatMuted ? "مكتوم" : "كتم"}</Text>
                           </TouchableOpacity>

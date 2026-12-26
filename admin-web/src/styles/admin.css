@@ -1845,26 +1845,33 @@ a {
 }
 
 
-.adm-theme-btn {
-  position: relative;
+.adm-theme-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(var(--ink-rgb), 0.42);
+  border: 1px solid var(--border-soft);
 }
 
-.adm-theme-dot {
-  position: absolute;
-  bottom: 5px;
-  left: 5px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1.5px solid var(--cream);
+.adm-theme-link-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
-.adm-theme-dot--emerald {
-  background: #16624a;
-}
-
-.adm-theme-dot--sapphire {
-  background: #1e4b8a;
+.adm-theme-link-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--cream);
 }
 
 .adm-preview-box--emerald {

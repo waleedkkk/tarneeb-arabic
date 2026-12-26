@@ -255,7 +255,7 @@ export function MembershipAuthSheet({
               </View>
 
               {mode !== "change-password" && (
-                <View style={styles.modeTabs}>
+                <View style={[styles.modeTabs, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
                   {registrationEnabled ? (
                     <TouchableOpacity
                       accessibilityRole="tab"
