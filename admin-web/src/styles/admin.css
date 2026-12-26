@@ -1,8 +1,8 @@
 :root {
   --bg: #09221b;
-  --bg-glow: var(--bg-glow);
-  --bg-deep: var(--bg-deep);
-  --drawer-top: var(--drawer-top);
+  --bg-glow: #114435;
+  --bg-deep: #061813;
+  --drawer-top: #104233;
   --surface: #0e3b2e;
   --surface-alt: #134a3a;
   --ink: #071b15;

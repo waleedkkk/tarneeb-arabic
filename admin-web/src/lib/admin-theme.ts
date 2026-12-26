@@ -30,8 +30,8 @@ export function getAdminThemePreferenceLabel(
   resolved: ResolvedAdminTheme,
 ): string {
   const resolvedLabel = resolved === "sapphire" ? "كحلي ملكي" : "زمردي";
-  if (preference === "auto") return `مظهر اللوحة: تلقائي (${resolvedLabel})`;
-  return `مظهر اللوحة: ${resolvedLabel}`;
+  if (preference === "auto") return `مظهر لوحة الإدارة فقط: تلقائي (${resolvedLabel})`;
+  return `مظهر لوحة الإدارة فقط: ${resolvedLabel}`;
 }
 
 export function readStoredAdminThemePreference(): AdminThemePreference {

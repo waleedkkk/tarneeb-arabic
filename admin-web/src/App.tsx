@@ -120,13 +120,6 @@ export function App() {
   useEffect(() => {
     applyAdminThemeToDocument(resolvedAdminTheme);
   }, [resolvedAdminTheme]);
-  const handleCycleAdminTheme = useCallback(() => {
-    setAdminThemePref((prev) => {
-      const next = cycleAdminThemePreference(prev);
-      persistAdminThemePreference(next);
-      return next;
-    });
-  }, []);
   const [savedConfigSnapshot, setSavedConfigSnapshot] = useState<GameAdminConfig | null>(null);
   const [configVersion, setConfigVersion] = useState(1);
   const [configUpdatedAt, setConfigUpdatedAt] = useState<Date | string | null>(null);
@@ -168,6 +161,16 @@ export function App() {
     setError(null);
     setNotice(message);
   }, [setNotice]);
+
+  const handleCycleAdminTheme = useCallback(() => {
+    const next = cycleAdminThemePreference(adminThemePref);
+    persistAdminThemePreference(next);
+    setAdminThemePref(next);
+    const nextResolved = resolveAdminTheme(next, config?.defaults.appTheme);
+    const themeName = nextResolved === "sapphire" ? "الكحلي الملكي" : "الزمرّد الملكي";
+    const modeLabel = next === "auto" ? `تلقائي (${themeName})` : themeName;
+    pushNotice(`مظهر لوحة الإدارة فقط: ${modeLabel} — لتغيير ثيم اللعبة استخدم «هوية التطبيق الافتراضية».`);
+  }, [adminThemePref, config?.defaults.appTheme, pushNotice]);
 
   const pushError = useCallback((message: string) => {
     setNotice(null);

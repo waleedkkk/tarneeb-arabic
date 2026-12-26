@@ -153,6 +153,8 @@ export interface GameSettings {
   activePartnerId: string | null;
   /** هوية التطبيق الشاملة (الألوان والخلفية والشعار والشريط السفلي). */
   appTheme: AppThemeId;
+  /** هل اختار اللاعب هوية التطبيق يدويًا من الإعدادات؛ عند false يتبع الافتراضي الإداري حيًا. */
+  appThemeCustomized?: boolean;
   /** حزمة الثيم الموحّدة — طاولة الطاولة ووجه البطاقة وظهرها تُشتق منها. */
   themePack: ThemePackId;
   /** لون وجه الورق فوق الحزمة: عاجي أو أبيض. */

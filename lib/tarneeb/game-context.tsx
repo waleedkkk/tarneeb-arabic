@@ -194,6 +194,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   // ونعطّل تفعيلها على الطاولة فقط أثناء وضع الضيف.
   const effectiveActivePartnerId = resolveEffectiveActivePartnerId(settings.activePartnerId, userRole);
   const [hydrated, setHydrated] = useState(false);
+  const shouldPersistSettingsRef = useRef(false);
   const [activeCampaignStageId, setActiveCampaignStageId] = useState<CampaignStageId | null>(null);
   const [lastCampaignOutcome, setLastCampaignOutcome] = useState<CampaignMatchOutcome | null>(null);
   const [quickTrainingState, setQuickTrainingState] = useState<QuickTrainingState | null>(null);
@@ -272,6 +273,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       loadCustomPersonasIntoRegistry(storedPartners);
       if (storedMatch) dispatch({ type: "HYDRATE", state: storedMatch });
       if (storedSettings) {
+        shouldPersistSettingsRef.current = true;
         const activePartnerId = storedSettings.activePartnerId && getCustomPersona(storedSettings.activePartnerId)
           ? storedSettings.activePartnerId
           : null;
@@ -303,7 +305,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [settings.chatDensity]);
 
   useEffect(() => {
-    if (!hydrated || persistencePausedRef.current) return;
+    if (!hydrated || persistencePausedRef.current || !shouldPersistSettingsRef.current) return;
     void saveStoredSettings(settings);
   }, [hydrated, settings]);
 
@@ -905,6 +907,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     evoShadowRef.current = null;
     evoTimingsRef.current = null;
     dispatch({ type: "EXIT" });
+    shouldPersistSettingsRef.current = false;
     setSettings({ ...DEFAULT_SETTINGS });
     setTimeout(() => {
       persistencePausedRef.current = false;
@@ -1037,6 +1040,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       },
        updateSettings: (patch) => {
          feedback();
+         shouldPersistSettingsRef.current = true;
          setSettings(patch);
        },
        resetLocalData,

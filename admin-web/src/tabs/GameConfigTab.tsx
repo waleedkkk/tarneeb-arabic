@@ -695,6 +695,29 @@ export function GameConfigTab({
             }))
           }
         />
+        <p className="adm-hint">
+          تُطبَّق على اللعبة فور الحفظ لجميع اللاعبين الجدد وكل من لم يختر هوية خاصة من إعداداته.
+          {config.defaults.appTheme === "sapphire" && config.defaults.themePack === "classic"
+            ? " نصيحة: اختر «منتصف الليل» في حزمة الثيم أدناه لتتناسق طاولة اللعب مع الكحلي الملكي."
+            : ""}
+        </p>
+        <ToggleSwitch
+          label="فرض هذه الهوية على جميع لاعبي اللعبة"
+          description="عند التفعيل، تُطبَّق الهوية المختارة أعلاه إجباريًا على كل اللاعبين (حتى من اختار سابقًا هوية أخرى) ويُخفى مبدّل الهوية من إعداداتهم."
+          checked={!config.ui.appThemePolicy.allowPlayerSwitch}
+          onChange={(forced) =>
+            onChangeConfig((cur) => ({
+              ...cur,
+              ui: {
+                ...cur.ui,
+                appThemePolicy: {
+                  ...cur.ui.appThemePolicy,
+                  allowPlayerSwitch: !forced,
+                },
+              },
+            }))
+          }
+        />
         <ChipGroup
           label="حزمة الثيم الافتراضية"
           options={THEME_PACKS}
