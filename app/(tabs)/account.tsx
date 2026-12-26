@@ -20,7 +20,7 @@ import { MembershipAuthSheet, type MembershipAuthMode } from "@/components/accou
 import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
 import { openAdminRoute } from "@/lib/admin-navigation";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
-import { SectionCard, useReduceMotion } from "@/components/ui/section-card";
+import { SectionCard, useReduceMotion, useTactilePress } from "@/components/ui/section-card";
 import { HomeCardCrestFinial } from "@/components/tarneeb/home-majlis-stage";
 import {
   useAccountController,
@@ -59,6 +59,7 @@ const sectionTextAlign = { textAlign: rtlTextAlign() };
 
 export default function AccountScreen() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const insets = useSafeAreaInsets();
   const controller = useAccountController();
   const playerLive = usePlayerAccountLive();
@@ -115,7 +116,7 @@ export default function AccountScreen() {
       <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
         <RoyalScreenBackdrop />
         <View style={styles.loading}>
-          <ActivityIndicator color={APP_COLORS.gold} size="large" />
+          <ActivityIndicator color={appTheme.colors.gold} size="large" />
           <Text style={[styles.loadingText, { color: appTheme.colors.mint }]}>نجهّز لوحة اللاعب…</Text>
         </View>
       </SafeAreaView>
@@ -126,15 +127,24 @@ export default function AccountScreen() {
       <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
         <RoyalScreenBackdrop />
         <View style={styles.loading}>
-          <Text style={styles.errorTitle}>تعذر فتح لوحة اللاعب</Text>
+          <Text style={[styles.errorTitle, { color: appTheme.colors.cream }]}>تعذر فتح لوحة اللاعب</Text>
           <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>بياناتك المحلية لم تتأثر. حاول قراءة الحساب مرة أخرى.</Text>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="إعادة تحميل الحساب"
             onPress={() => void controller.refresh()}
-            style={styles.primaryButton}
+            style={[
+              styles.primaryButton,
+              {
+                backgroundColor: appTheme.colors.gold,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                borderWidth: isTactile ? 1.5 : 0,
+                borderBottomWidth: isTactile ? 3 : 0,
+                borderBottomColor: appTheme.colors.goldDeep,
+              },
+            ]}
           >
-            <Text style={styles.primaryButtonText}>إعادة المحاولة</Text>
+            <Text style={[styles.primaryButtonText, { color: appTheme.colors.night }]}>إعادة المحاولة</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -153,9 +163,37 @@ export default function AccountScreen() {
           eyebrow="ديوان العضوية"
           title="حسابي"
           trailing={
-            <View style={[styles.accountStatePill, snapshot.user && styles.accountStatePillMember]}>
-              <View style={[styles.accountStateDot, !snapshot.user && { backgroundColor: appTheme.colors.mint }, snapshot.user && styles.accountStateDotMember]} />
-              <Text style={[styles.accountStateText, !snapshot.user && { color: appTheme.colors.mint }, snapshot.user && styles.accountStateTextMember]}>
+            <View
+              style={[
+                styles.accountStatePill,
+                {
+                  backgroundColor: appTheme.surfaces.pillSurface,
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+                  borderWidth: isTactile ? 1.5 : 1,
+                },
+                snapshot.user && [
+                  styles.accountStatePillMember,
+                  { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+                ],
+              ]}
+            >
+              <View
+                style={[
+                  styles.accountStateDot,
+                  !snapshot.user && { backgroundColor: appTheme.colors.mint },
+                  snapshot.user && [styles.accountStateDotMember, isTactile && { backgroundColor: appTheme.colors.slate }],
+                ]}
+              />
+              <Text
+                style={[
+                  styles.accountStateText,
+                  !snapshot.user && { color: appTheme.colors.mint },
+                  snapshot.user && [
+                    styles.accountStateTextMember,
+                    { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale },
+                  ],
+                ]}
+              >
                 {snapshot.user ? "عضو مسجّل" : "وضع الضيف"}
               </Text>
             </View>
@@ -216,8 +254,13 @@ export default function AccountScreen() {
         )}
 
         {controller.notice && (
-          <View style={styles.noticeBox}>
-            <Text accessibilityLiveRegion="polite" style={styles.notice}>{controller.notice}</Text>
+          <View
+            style={[
+              styles.noticeBox,
+              { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+            ]}
+          >
+            <Text accessibilityLiveRegion="polite" style={[styles.notice, { color: appTheme.colors.goldPale }]}>{controller.notice}</Text>
           </View>
         )}
 
@@ -240,6 +283,61 @@ export default function AccountScreen() {
   );
 }
 
+function GuestPerkRow({
+  perk,
+  onPress,
+}: {
+  perk: (typeof MEMBER_EXCLUSIVE_PERKS)[number];
+  onPress: () => void;
+}) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const press = useTactilePress(isTactile);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`فتح ميزة ${perk.title} بالتسجيل`}
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+    >
+      <Animated.View
+        style={[
+          styles.guestPerkRow,
+          {
+            backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+            borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+          },
+          press.animatedStyle,
+        ]}
+      >
+        <View
+          style={[
+            styles.guestPerkLockBadge,
+            { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+          ]}
+        >
+          <RoyalSvgIcon name="lock" size={16} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale} />
+        </View>
+        <View style={styles.guestPerkCopy}>
+          <Text style={[styles.guestPerkTitle, { color: appTheme.colors.cream }]}>{perk.title}</Text>
+          <Text style={[styles.guestPerkDescription, { color: appTheme.colors.mint }]}>{perk.description}</Text>
+        </View>
+        <View
+          style={[
+            styles.guestPerkTag,
+            { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+          ]}
+        >
+          <Text style={[styles.guestPerkTagText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
+            للأعضاء
+          </Text>
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 function GuestAccountShowcase({
   risk,
   registrationEnabled,
@@ -252,42 +350,93 @@ function GuestAccountShowcase({
   onOpenLogin: () => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
+  const accentLabelColor = isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
+  const primaryPress = useTactilePress(isTactile);
+  const secondaryPress = useTactilePress(isTactile);
   const handlePerkPress = registrationEnabled ? onOpenRegister : onOpenLogin;
   return (
     <>
       <View style={styles.heroWrap}>
         <HomeCardCrestFinial />
-        <View style={[styles.guestHeroCard, { backgroundColor: appTheme.surfaces.cardSurfaceElevated, shadowColor: appTheme.surfaces.cardShadow }]}>
-          <View pointerEvents="none" style={styles.heroGlowClip}>
-            <View style={styles.heroGlow} />
-          </View>
+        <View
+          style={[
+            styles.guestHeroCard,
+            {
+              backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+              borderRadius: appTheme.style.cardRadius,
+              borderWidth: appTheme.style.cardBorderWidth,
+              borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+              borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.cardBorderStrong,
+              shadowColor: appTheme.surfaces.cardShadow,
+              shadowOpacity: isTactile ? 0.14 : 0.38,
+            },
+          ]}
+        >
+          {appTheme.style.showTopSheen ? (
+            <View pointerEvents="none" style={styles.heroGlowClip}>
+              <View style={styles.heroGlow} />
+            </View>
+          ) : null}
           <View style={styles.guestHeroHeader}>
             <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={52} />
-            <Text style={styles.guestHeroTitle}>عضوية مجلس طرنيب المجانية</Text>
+            <Text style={[styles.guestHeroTitle, { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale }]}>
+              عضوية مجلس طرنيب المجانية
+            </Text>
             <Text style={[styles.guestHeroSubtitle, { color: appTheme.colors.mintPale }]}>
               احفظ مسيرتك سحابيًا وافتح مزايا الأعضاء الحصرية فور التسجيل.
             </Text>
           </View>
 
-        <View style={[styles.guestRiskCard, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
-          <Text style={styles.guestRiskLabel}>تقدّمك المحفوظ على هذا الجهاز فقط</Text>
+        <View
+          style={[
+            styles.guestRiskCard,
+            {
+              backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+              borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.guestRiskLabel, { color: accentLabelColor }]}>تقدّمك المحفوظ على هذا الجهاز فقط</Text>
           <View style={styles.guestRiskPills}>
-            <View style={styles.guestRiskPill}>
-              <Text style={styles.guestRiskPillText}>المستوى {risk.level}</Text>
+            <View
+              style={[
+                styles.guestRiskPill,
+                { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+              ]}
+            >
+              <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>المستوى {risk.level}</Text>
             </View>
-            <View style={styles.guestRiskPill}>
-              <Text style={styles.guestRiskPillText}>{risk.totalRounds} جولة</Text>
+            <View
+              style={[
+                styles.guestRiskPill,
+                { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+              ]}
+            >
+              <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>{risk.totalRounds} جولة</Text>
             </View>
-            <View style={styles.guestRiskPill}>
-              <Text style={styles.guestRiskPillText}>{risk.unlockedBadges} أوسمة</Text>
+            <View
+              style={[
+                styles.guestRiskPill,
+                { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+              ]}
+            >
+              <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>{risk.unlockedBadges} أوسمة</Text>
             </View>
             {risk.savedPartnersCount > 0 ? (
-              <View style={styles.guestRiskPill}>
-                <Text style={styles.guestRiskPillText}>{risk.savedPartnersCount} شريك محفوظ</Text>
+              <View
+                style={[
+                  styles.guestRiskPill,
+                  { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+                ]}
+              >
+                <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>{risk.savedPartnersCount} شريك محفوظ</Text>
               </View>
             ) : null}
           </View>
-          <Text style={styles.guestRiskWarning}>
+          <Text style={[styles.guestRiskWarning, { color: appTheme.colors.dangerSoft }]}>
             {risk.hasLocalProgress
               ? "تنبيه: هذا التقدّم معرّض للضياع عند مسح بيانات المتصفح أو تغيير الهاتف — يُحفظ في حسابك تلقائيًا فور التسجيل."
               : "تنبيه: أي تقدّم تحققه كضيف يبقى على هذا الجهاز فقط وقد يضيع عند مسح المتصفح أو تغيير الهاتف."}
@@ -296,31 +445,64 @@ function GuestAccountShowcase({
 
         <View style={styles.guestCtaCol}>
           {registrationEnabled ? (
-            <TouchableOpacity
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel="إنشاء حساب مجاني وحفظ تقدّمي"
-              activeOpacity={0.85}
               onPress={onOpenRegister}
-              style={styles.guestPrimaryBtn}
+              onPressIn={primaryPress.onPressIn}
+              onPressOut={primaryPress.onPressOut}
             >
-              <Text style={styles.guestPrimaryBtnText}>إنشاء حساب مجاني وحفظ تقدّمي</Text>
-            </TouchableOpacity>
+              <Animated.View
+                style={[
+                  styles.guestPrimaryBtn,
+                  {
+                    backgroundColor: appTheme.colors.gold,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                    borderWidth: isTactile ? 1.5 : 0,
+                    borderBottomWidth: isTactile ? 4 : 0,
+                    borderBottomColor: appTheme.colors.goldDeep,
+                  },
+                  primaryPress.animatedStyle,
+                ]}
+              >
+                <Text style={[styles.guestPrimaryBtnText, { color: appTheme.colors.night }]}>إنشاء حساب مجاني وحفظ تقدّمي</Text>
+              </Animated.View>
+            </Pressable>
           ) : (
-            <View style={styles.guestPauseNotice}>
-              <Text style={styles.guestPauseNoticeText}>
+            <View
+              style={[
+                styles.guestPauseNotice,
+                isLight && { backgroundColor: "rgba(185,28,28,0.08)", borderColor: "rgba(185,28,28,0.36)" },
+              ]}
+            >
+              <Text style={[styles.guestPauseNoticeText, { color: appTheme.colors.dangerSoft }]}>
                 التسجيل موقوف مؤقتًا من الإدارة — يمكنك تسجيل الدخول بحسابك الحالي.
               </Text>
             </View>
           )}
-          <TouchableOpacity
+          <Pressable
             accessibilityRole="button"
             accessibilityLabel="تسجيل الدخول"
-            activeOpacity={0.85}
             onPress={onOpenLogin}
-            style={styles.guestSecondaryBtn}
+            onPressIn={secondaryPress.onPressIn}
+            onPressOut={secondaryPress.onPressOut}
           >
-            <Text style={styles.guestSecondaryBtnText}>لدي حساب — تسجيل الدخول</Text>
-          </TouchableOpacity>
+            <Animated.View
+              style={[
+                styles.guestSecondaryBtn,
+                {
+                  backgroundColor: appTheme.surfaces.pillSurface,
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+                  borderWidth: isTactile ? 1.5 : 1,
+                  borderBottomWidth: isTactile ? 3 : 1,
+                  borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.pillBorder,
+                },
+                secondaryPress.animatedStyle,
+              ]}
+            >
+              <Text style={[styles.guestSecondaryBtnText, { color: appTheme.colors.cream }]}>لدي حساب — تسجيل الدخول</Text>
+            </Animated.View>
+          </Pressable>
         </View>
         </View>
       </View>
@@ -333,25 +515,7 @@ function GuestAccountShowcase({
       >
         <View style={styles.guestPerksList}>
           {MEMBER_EXCLUSIVE_PERKS.map((perk) => (
-            <TouchableOpacity
-              key={perk.id}
-              accessibilityRole="button"
-              accessibilityLabel={`فتح ميزة ${perk.title} بالتسجيل`}
-              activeOpacity={0.82}
-              onPress={handlePerkPress}
-              style={[styles.guestPerkRow, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
-            >
-              <View style={styles.guestPerkLockBadge}>
-                <RoyalSvgIcon name="lock" size={16} color={APP_COLORS.goldPale} />
-              </View>
-              <View style={styles.guestPerkCopy}>
-                <Text style={styles.guestPerkTitle}>{perk.title}</Text>
-                <Text style={[styles.guestPerkDescription, { color: appTheme.colors.mint }]}>{perk.description}</Text>
-              </View>
-              <View style={styles.guestPerkTag}>
-                <Text style={styles.guestPerkTagText}>للأعضاء</Text>
-              </View>
-            </TouchableOpacity>
+            <GuestPerkRow key={perk.id} perk={perk} onPress={handlePerkPress} />
           ))}
         </View>
       </SectionCard>
@@ -360,6 +524,8 @@ function GuestAccountShowcase({
 }
 
 function SyncStatus({ state, pendingAction }: { state: AccountSyncState; pendingAction: AccountPendingAction }) {
+  const appTheme = useAppTheme();
+  const isLight = appTheme.style.scheme === "light";
   if (state === "idle") return null;
   const action = pendingAction === "profile"
     ? "جارٍ حفظ البروفايل"
@@ -381,14 +547,24 @@ function SyncStatus({ state, pendingAction }: { state: AccountSyncState; pending
         : state === "error"
           ? "تعذر الاتصال · البيانات المحلية سليمة"
           : action ?? "جارٍ المزامنة";
+  const isIssue = state === "error" || state === "offline";
   return (
     <View
       accessibilityRole="text"
       accessibilityLiveRegion="polite"
-      style={[styles.syncStatus, (state === "error" || state === "offline") && styles.syncStatusError]}
+      style={[
+        styles.syncStatus,
+        {
+          backgroundColor: appTheme.surfaces.accentSoft,
+          borderColor: isLight ? appTheme.surfaces.accentBorder : appTheme.surfaces.cardBorder,
+        },
+        isIssue && (isLight
+          ? { backgroundColor: "rgba(185,28,28,0.08)", borderColor: "rgba(185,28,28,0.36)" }
+          : styles.syncStatusError),
+      ]}
     >
-      {state === "syncing" && <ActivityIndicator color={APP_COLORS.gold} size="small" />}
-      <Text style={styles.syncStatusText}>{text}</Text>
+      {state === "syncing" && <ActivityIndicator color={appTheme.colors.gold} size="small" />}
+      <Text style={[styles.syncStatusText, { color: isIssue ? appTheme.colors.dangerSoft : appTheme.colors.goldPale }]}>{text}</Text>
     </View>
   );
 }
@@ -415,14 +591,28 @@ function MembershipCard({
   onLogout: () => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
   const { snapshot, pendingAction } = controller;
   const user = snapshot.user;
 
   if (!user) {
     return (
-      <View style={[styles.membershipCard, { backgroundColor: appTheme.surfaces.cardSurface }]}>
+      <View
+        style={[
+          styles.membershipCard,
+          {
+            backgroundColor: appTheme.surfaces.cardSurface,
+            borderRadius: appTheme.style.cardRadius,
+            borderWidth: appTheme.style.cardBorderWidth,
+            borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+            borderColor: appTheme.style.cardBorderColor,
+            borderBottomColor: appTheme.style.cardLedgeColor,
+          },
+        ]}
+      >
         <View style={styles.membershipHeader}>
-          <Text style={styles.membershipTitle}>عضوية طرنيب</Text>
+          <Text style={[styles.membershipTitle, { color: appTheme.colors.cream }]}>عضوية طرنيب</Text>
           <Text style={[styles.membershipSubtitle, { color: appTheme.colors.mint }]}>
             {registrationEnabled
               ? "أنشئ حسابًا مجانيًا لحفظ تقدّمك وشركائك المخصصين، والمزامنة بين أجهزتك، والمنافسة في قائمة المتصدرين."
@@ -436,9 +626,9 @@ function MembershipCard({
               accessibilityLabel="إنشاء حساب جديد"
               activeOpacity={0.85}
               onPress={onOpenRegister}
-              style={styles.memberPrimaryBtn}
+              style={[styles.memberPrimaryBtn, { backgroundColor: appTheme.colors.gold }]}
             >
-              <Text style={styles.memberPrimaryBtnText}>إنشاء حساب</Text>
+              <Text style={[styles.memberPrimaryBtnText, { color: appTheme.colors.night }]}>إنشاء حساب</Text>
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
@@ -446,9 +636,15 @@ function MembershipCard({
             accessibilityLabel="تسجيل الدخول"
             activeOpacity={0.85}
             onPress={onOpenLogin}
-            style={styles.memberSecondaryBtn}
+            style={[
+              styles.memberSecondaryBtn,
+              {
+                backgroundColor: appTheme.surfaces.pillSurface,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+              },
+            ]}
           >
-            <Text style={styles.memberSecondaryBtnText}>تسجيل الدخول</Text>
+            <Text style={[styles.memberSecondaryBtnText, { color: appTheme.colors.cream }]}>تسجيل الدخول</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -462,14 +658,18 @@ function MembershipCard({
         styles.membershipCardActive,
         {
           backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+          borderRadius: appTheme.style.cardRadius,
+          borderWidth: appTheme.style.cardBorderWidth,
+          borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
           borderColor: appTheme.chrome.memberActiveBorder,
+          borderBottomColor: appTheme.chrome.memberActiveBorder,
         },
       ]}
     >
       <View style={styles.membershipHeader}>
         <View style={styles.memberIdentityRow}>
-          <Text style={styles.membershipTitle}>حسابك المسجّل</Text>
-          {user.username ? <Text style={styles.memberUsername}>@{user.username}</Text> : null}
+          <Text style={[styles.membershipTitle, { color: appTheme.colors.cream }]}>حسابك المسجّل</Text>
+          {user.username ? <Text style={[styles.memberUsername, { color: appTheme.colors.goldPale }]}>@{user.username}</Text> : null}
         </View>
         <View style={styles.memberMetaList}>
           {user.email ? <Text style={[styles.memberMetaItem, { color: appTheme.colors.mintPale }]}>{user.email}</Text> : null}
@@ -483,9 +683,15 @@ function MembershipCard({
             accessibilityLabel="تغيير كلمة المرور"
             activeOpacity={0.85}
             onPress={onOpenChangePassword}
-            style={styles.memberSecondaryBtn}
+            style={[
+              styles.memberSecondaryBtn,
+              {
+                backgroundColor: appTheme.surfaces.pillSurface,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+              },
+            ]}
           >
-            <Text style={styles.memberSecondaryBtnText}>كلمة المرور</Text>
+            <Text style={[styles.memberSecondaryBtnText, { color: appTheme.colors.cream }]}>كلمة المرور</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity
@@ -495,9 +701,12 @@ function MembershipCard({
           disabled={pendingAction === "logout"}
           activeOpacity={0.85}
           onPress={onLogout}
-          style={styles.memberLogoutBtn}
+          style={[
+            styles.memberLogoutBtn,
+            isLight && { backgroundColor: "rgba(185,28,28,0.08)", borderColor: "rgba(185,28,28,0.38)" },
+          ]}
         >
-          <Text style={styles.memberLogoutBtnText}>
+          <Text style={[styles.memberLogoutBtnText, { color: appTheme.colors.dangerSoft }]}>
             {pendingAction === "logout" ? "جارٍ الخروج…" : "تسجيل الخروج"}
           </Text>
         </TouchableOpacity>
@@ -508,9 +717,9 @@ function MembershipCard({
           accessibilityLabel="فتح لوحة التحكم الإدارية"
           activeOpacity={0.85}
           onPress={() => openAdminRoute(router)}
-          style={styles.memberPrimaryBtn}
+          style={[styles.memberPrimaryBtn, { backgroundColor: appTheme.colors.gold }]}
         >
-          <Text style={styles.memberPrimaryBtnText}>لوحة التحكم الإدارية</Text>
+          <Text style={[styles.memberPrimaryBtnText, { color: appTheme.colors.night }]}>لوحة التحكم الإدارية</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -539,6 +748,11 @@ function ProfileHero({
   onEdit: () => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentLabelColor = isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
+  const editPress = useTactilePress(isTactile);
+  const titlePress = useTactilePress(isTactile);
+  const inboxPress = useTactilePress(isTactile);
   const [titlePickerVisible, setTitlePickerVisible] = useState(false);
   const { snapshot } = controller;
   const profile = snapshot.profile;
@@ -552,6 +766,7 @@ function ProfileHero({
   const avatarFrame = useGame().settings.avatarFrame;
   const nextTitle = titles.find((title) => !title.unlocked);
   const titleProgress = nextTitle ? getTitleProgress(nextTitle.key, career, level) : 100;
+  const hasInboxHighlight = unclaimedGiftsCount > 0 || unreadCount > 0;
   const inboxBadgeLabel =
     unclaimedGiftsCount > 0
       ? `الرسائل (${unclaimedGiftsCount} هدية)`
@@ -562,20 +777,39 @@ function ProfileHero({
   return (
     <View style={styles.heroWrap}>
       <HomeCardCrestFinial />
-      <View style={[styles.heroCard, { backgroundColor: appTheme.surfaces.cardSurfaceElevated, shadowColor: appTheme.surfaces.cardShadow }]}>
-        <View pointerEvents="none" style={styles.heroGlowClip}>
-          <View style={styles.heroGlow} />
-        </View>
+      <View
+        style={[
+          styles.heroCard,
+          {
+            backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+            borderRadius: appTheme.style.cardRadius,
+            borderWidth: appTheme.style.cardBorderWidth,
+            borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+            borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.cardBorderStrong,
+            shadowColor: appTheme.surfaces.cardShadow,
+            shadowOpacity: isTactile ? 0.14 : 0.38,
+          },
+        ]}
+      >
+        {appTheme.style.showTopSheen ? (
+          <View pointerEvents="none" style={styles.heroGlowClip}>
+            <View style={styles.heroGlow} />
+          </View>
+        ) : null}
 
       <View style={styles.profileLine}>
-        <AvatarFrameRing frame={avatarFrame} style={styles.avatarFrame}>
+        <AvatarFrameRing
+          frame={avatarFrame}
+          style={[styles.avatarFrame, { borderColor: appTheme.surfaces.cardBorderStrong, backgroundColor: appTheme.surfaces.pillSurface }]}
+        >
           <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={[styles.profileAvatar, { backgroundColor: appTheme.colors.deepGreen }]} />
-          <View style={[styles.avatarBadge, { borderColor: appTheme.colors.pine }]}>
-            <Text style={styles.avatarBadgeText}>{level}</Text>
+          <View style={[styles.avatarBadge, { backgroundColor: appTheme.colors.gold, borderColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine }]}>
+            <Text style={[styles.avatarBadgeText, { color: appTheme.colors.night }]}>{level}</Text>
           </View>
         </AvatarFrameRing>
         <View style={styles.profileCopy}>
-          <Text style={styles.profileName} numberOfLines={1}>
+          <Text style={[styles.profileName, { color: appTheme.colors.cream }]} numberOfLines={1}>
             {profile?.name ?? "لاعب طرنيب"}
           </Text>
           <Text style={[styles.profileStatus, { color: appTheme.colors.mint }]} numberOfLines={1}>
@@ -586,53 +820,90 @@ function ProfileHero({
                 : "بياناتك محفوظة على هذا الجهاز"}
           </Text>
         </View>
-        <TouchableOpacity
+        <Pressable
           accessibilityRole="button"
           accessibilityLabel="تعديل البروفايل"
-          activeOpacity={0.82}
           onPress={onEdit}
-          style={styles.editButton}
+          onPressIn={editPress.onPressIn}
+          onPressOut={editPress.onPressOut}
         >
-          <Text style={styles.editButtonText}>تعديل</Text>
-        </TouchableOpacity>
+          <Animated.View
+            style={[
+              styles.editButton,
+              {
+                backgroundColor: appTheme.surfaces.pillSurface,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+                borderWidth: isTactile ? 1.5 : 1,
+                borderBottomWidth: isTactile ? 3 : 1,
+                borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.pillBorder,
+              },
+              editPress.animatedStyle,
+            ]}
+          >
+            <Text style={[styles.editButtonText, { color: appTheme.colors.cream }]}>تعديل</Text>
+          </Animated.View>
+        </Pressable>
       </View>
 
       {/* شارة اللقب واختصار الرسائل/الهدايا في صف مريح بلا أي تداخل */}
       <View style={styles.titleRow}>
-        <TouchableOpacity
+        <Pressable
           accessibilityRole="button"
           accessibilityLabel="اختيار لقب اللاعب"
-          activeOpacity={0.82}
           onPress={() => setTitlePickerVisible(true)}
-          style={styles.titlePill}
+          onPressIn={titlePress.onPressIn}
+          onPressOut={titlePress.onPressOut}
         >
-          <Text style={styles.titlePillText}>✦ {displayTitle.label} ▾</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+          <Animated.View
+            style={[
+              styles.titlePill,
+              { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.colors.gold },
+              titlePress.animatedStyle,
+            ]}
+          >
+            <Text style={[styles.titlePillText, { color: accentLabelColor }]}>✦ {displayTitle.label} ▾</Text>
+          </Animated.View>
+        </Pressable>
+        <Pressable
           accessibilityRole="button"
           accessibilityLabel="صندوق الرسائل والهدايا"
-          activeOpacity={0.82}
           onPress={onOpenInbox}
-          style={[
-            styles.titlePill,
-            unclaimedGiftsCount === 0 && unreadCount === 0 && styles.editButton,
-          ]}
+          onPressIn={inboxPress.onPressIn}
+          onPressOut={inboxPress.onPressOut}
         >
-          <Text style={styles.titlePillText}>{inboxBadgeLabel}</Text>
-        </TouchableOpacity>
+          <Animated.View
+            style={[
+              styles.titlePill,
+              hasInboxHighlight
+                ? { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.colors.gold }
+                : [
+                    styles.editButton,
+                    {
+                      backgroundColor: appTheme.surfaces.pillSurface,
+                      borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+                    },
+                  ],
+              inboxPress.animatedStyle,
+            ]}
+          >
+            <Text style={[styles.titlePillText, { color: hasInboxHighlight ? accentLabelColor : appTheme.colors.cream }]}>
+              {inboxBadgeLabel}
+            </Text>
+          </Animated.View>
+        </Pressable>
       </View>
 
-      <View style={styles.heroDivider} />
+      <View style={[styles.heroDivider, { backgroundColor: appTheme.surfaces.divider }]} />
 
       <View style={styles.progressHeading}>
         <View style={styles.progressHeadingCopy}>
           <Text style={[styles.progressLabel, { color: appTheme.colors.mint }]}>اللقب القادم</Text>
-          <Text style={styles.progressTitle}>{nextTitle?.label ?? "أسطورة المسيرة"}</Text>
+          <Text style={[styles.progressTitle, { color: appTheme.colors.cream }]}>{nextTitle?.label ?? "أسطورة المسيرة"}</Text>
         </View>
-        <Text style={styles.progressValue}>{titleProgress}%</Text>
+        <Text style={[styles.progressValue, { color: accentLabelColor }]}>{titleProgress}%</Text>
       </View>
       <View style={[styles.heroProgressTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
-        <View style={[styles.heroProgressFill, { width: `${titleProgress}%` }]} />
+        <View style={[styles.heroProgressFill, { backgroundColor: appTheme.colors.gold, width: `${titleProgress}%` }]} />
       </View>
       <Text style={[styles.progressHint, { color: appTheme.colors.mint }]}>
         {nextTitle ? nextTitle.description : "فتحت كل الألقاب المتاحة"}
@@ -640,11 +911,11 @@ function ProfileHero({
 
       <View style={styles.metricsRow}>
         <HeroMetric value={career.totalRounds} label="جولة" reduceMotion={reduceMotion} />
-        <View style={styles.metricDivider} />
+        <View style={[styles.metricDivider, { backgroundColor: appTheme.surfaces.divider }]} />
         <HeroMetric value={snapshot.partners.length} label="شركاء" reduceMotion={reduceMotion} />
-        <View style={styles.metricDivider} />
+        <View style={[styles.metricDivider, { backgroundColor: appTheme.surfaces.divider }]} />
         <HeroMetric value={unlockedBadges} label="أوسمة" reduceMotion={reduceMotion} />
-        <View style={styles.metricDivider} />
+        <View style={[styles.metricDivider, { backgroundColor: appTheme.surfaces.divider }]} />
         <HeroMetric value={maxGeneration} label="أعلى جيل" reduceMotion={reduceMotion} />
       </View>
 
@@ -690,12 +961,16 @@ function TitlePickerSheet({
   onSelect: (key: string) => void;
 }) {
   const appTheme = useAppTheme();
+  const isLight = appTheme.style.scheme === "light";
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetModal}>
         <Pressable accessibilityLabel="إغلاق اختيار اللقب" style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} onPress={onClose} />
-        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
-          <Text style={styles.sheetTitle}>اختر لقبك</Text>
+        <View
+          accessibilityViewIsModal
+          style={[styles.sheet, { backgroundColor: appTheme.chrome.modalSheetBg, borderColor: appTheme.colors.gold }, WEB_MODAL_SHEET_FRAME]}
+        >
+          <Text style={[styles.sheetTitle, { color: appTheme.colors.cream }]}>اختر لقبك</Text>
           <ScrollView contentContainerStyle={styles.sheetScroll}>
             {titles.map((title) => (
               <TouchableOpacity
@@ -706,24 +981,36 @@ function TitlePickerSheet({
                 onPress={() => onSelect(title.key)}
                 style={[
                   styles.titleOption,
-                  selected === title.key && styles.titleOptionSelected,
+                  {
+                    borderColor: isLight ? appTheme.surfaces.divider : "rgba(255,248,231,0.2)",
+                    backgroundColor: isLight ? appTheme.surfaces.cardSurface : "transparent",
+                  },
+                  selected === title.key && [
+                    styles.titleOptionSelected,
+                    { borderColor: appTheme.colors.gold, backgroundColor: appTheme.surfaces.accentSoft },
+                  ],
                   !title.unlocked && styles.titleOptionLocked,
                 ]}
               >
                 <View style={styles.titleOptionHeader}>
                   {title.unlocked ? (
-                    <Text style={styles.titleOptionStar}>✦</Text>
+                    <Text style={[styles.titleOptionStar, { color: appTheme.colors.gold }]}>✦</Text>
                   ) : (
                     <RoyalSvgIcon name="lock" size={14} color={appTheme.colors.mint} />
                   )}
-                  <Text style={styles.titleOptionLabel}>{title.label}</Text>
+                  <Text style={[styles.titleOptionLabel, { color: appTheme.colors.cream }]}>{title.label}</Text>
                 </View>
                 <Text style={[styles.titleOptionDescription, { color: appTheme.colors.mint }]}>{title.description}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق اختيار اللقب" onPress={onClose} style={styles.sheetClose}>
-            <Text style={styles.sheetCloseText}>إغلاق</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="إغلاق اختيار اللقب"
+            onPress={onClose}
+            style={[styles.sheetClose, { backgroundColor: appTheme.colors.gold }]}
+          >
+            <Text style={[styles.sheetCloseText, { color: appTheme.colors.night }]}>إغلاق</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -742,6 +1029,8 @@ function HeroMetric({ value, label, reduceMotion }: { value: number; label: stri
 }
 
 function AnimatedNumber({ value, reduceMotion }: { value: number; reduceMotion: boolean }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const [display, setDisplay] = useState(value);
   useEffect(() => {
     if (reduceMotion) {
@@ -757,7 +1046,7 @@ function AnimatedNumber({ value, reduceMotion }: { value: number; reduceMotion: 
     }, 45);
     return () => clearInterval(timer);
   }, [value, reduceMotion]);
-  return <Text style={styles.metricValue}>{display}</Text>;
+  return <Text style={[styles.metricValue, { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale }]}>{display}</Text>;
 }
 
 function CareerSection({ career }: { career: CareerSummary }) {
@@ -777,9 +1066,26 @@ function CareerSection({ career }: { career: CareerSummary }) {
 
 function CareerTile({ value, label, accent }: { value: string; label: string; accent: "gold" | "mint" }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
+  const isMint = accent === "mint";
+  const tileBg = isMint
+    ? isLight
+      ? "#EDF7F1"
+      : appTheme.surfaces.cardSurfaceSubtle
+    : appTheme.surfaces.accentSoft;
+  const tileBorder = isMint
+    ? isLight
+      ? "rgba(43,107,90,0.26)"
+      : appTheme.surfaces.pillBorder
+    : isTactile
+      ? appTheme.surfaces.accentBorder
+      : appTheme.surfaces.cardBorder;
+  const valueColor = isMint && isLight ? appTheme.colors.slate : isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
+
   return (
-    <View style={[styles.careerTile, accent === "mint" && [styles.careerTileMint, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]]}>
-      <Text style={styles.careerValue}>{value}</Text>
+    <View style={[styles.careerTile, isMint && styles.careerTileMint, { backgroundColor: tileBg, borderColor: tileBorder }]}>
+      <Text style={[styles.careerValue, { color: valueColor }]}>{value}</Text>
       <Text style={[styles.careerLabel, { color: appTheme.colors.mint }]}>{label}</Text>
     </View>
   );
@@ -787,6 +1093,7 @@ function CareerTile({ value, label, accent }: { value: string; label: string; ac
 
 function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; unlockedCount: number }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const [expanded, setExpanded] = useState(false);
   const eligible = badges.filter((badge) => badge.unlocked || (badge.target && badge.progress > 0));
   const visible = expanded ? badges : eligible.slice(0, 4);
@@ -802,9 +1109,17 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
           accessibilityRole="button"
           accessibilityLabel={expanded ? "طي الأوسمة" : "عرض جميع الأوسمة"}
           onPress={() => setExpanded((value) => !value)}
-          style={styles.sectionAction}
+          style={[
+            styles.sectionAction,
+            {
+              backgroundColor: appTheme.surfaces.pillSurface,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+            },
+          ]}
         >
-          <Text style={styles.sectionActionText}>{expanded ? "طي" : "عرض الكل"}</Text>
+          <Text style={[styles.sectionActionText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>
+            {expanded ? "طي" : "عرض الكل"}
+          </Text>
         </TouchableOpacity>
       }
     >
@@ -816,7 +1131,20 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
             <View
               key={badge.id}
               accessibilityLabel={`${badge.title}، ${badge.description}`}
-              style={[styles.badgeTile, !badge.unlocked && [styles.badgeTileLocked, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]]}
+              style={[
+                styles.badgeTile,
+                {
+                  backgroundColor: appTheme.surfaces.accentSoft,
+                  borderColor: appTheme.surfaces.cardBorderStrong,
+                },
+                !badge.unlocked && [
+                  styles.badgeTileLocked,
+                  {
+                    backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                    borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                  },
+                ],
+              ]}
             >
               <RoyalBadgeArt
                 source={getAchievementBadgeAsset(badge.id, badge.unlocked)}
@@ -824,10 +1152,12 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
                 size={42}
                 fallbackStyle={styles.badgeIcon}
               />
-              <Text style={styles.badgeTitle} numberOfLines={1}>{badge.title}</Text>
+              <Text style={[styles.badgeTitle, { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale }]} numberOfLines={1}>
+                {badge.title}
+              </Text>
               <Text style={[styles.badgeDescription, { color: appTheme.colors.mint }]} numberOfLines={2}>{badge.description}</Text>
               {!badge.unlocked && badge.target !== undefined && (
-                <Text style={styles.badgeProgress}>{badge.progress} / {badge.target}</Text>
+                <Text style={[styles.badgeProgress, { color: appTheme.colors.goldPale }]}>{badge.progress} / {badge.target}</Text>
               )}
             </View>
           ))}
@@ -839,6 +1169,7 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
 
 function EvolutionSection({ controller }: { controller: AccountController }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const [expanded, setExpanded] = useState(false);
   const records = controller.snapshot.evolvedPersonas;
   const reduceMotion = useReduceMotion();
@@ -856,9 +1187,17 @@ function EvolutionSection({ controller }: { controller: AccountController }) {
           accessibilityRole="button"
           accessibilityLabel={expanded ? "طي إحصاءات التطور" : "عرض إحصاءات التطور"}
           onPress={() => setExpanded((value) => !value)}
-          style={styles.sectionAction}
+          style={[
+            styles.sectionAction,
+            {
+              backgroundColor: appTheme.surfaces.pillSurface,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+            },
+          ]}
         >
-          <Text style={styles.sectionActionText}>{expanded ? "طي" : "الكل"}</Text>
+          <Text style={[styles.sectionActionText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>
+            {expanded ? "طي" : "الكل"}
+          </Text>
         </TouchableOpacity>
       }
     >
@@ -871,14 +1210,23 @@ function EvolutionSection({ controller }: { controller: AccountController }) {
             const summary = formatEvolutionSummary(record ?? null);
             const fitness = record ? Math.round(record.lastFitness * 100) : 0;
             return (
-              <View key={persona.id} style={[styles.evolutionCard, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
+              <View
+                key={persona.id}
+                style={[
+                  styles.evolutionCard,
+                  {
+                    backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                    borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                  },
+                ]}
+              >
                 <View style={styles.evolutionTopRow}>
                   <Image
                     source={getAiPersona(persona.id).avatarSource ?? { uri: persona.avatarUri }}
                     style={[styles.evolutionAvatar, { backgroundColor: appTheme.colors.deepGreen }]}
                   />
                   <View style={styles.evolutionCopy}>
-                    <Text style={styles.evolutionName} numberOfLines={1}>{persona.name}</Text>
+                    <Text style={[styles.evolutionName, { color: appTheme.colors.cream }]} numberOfLines={1}>{persona.name}</Text>
                     <Text style={[styles.evolutionMeta, { color: appTheme.colors.mint }]} numberOfLines={1}>{summary.generationLine}</Text>
                   </View>
                 </View>
@@ -894,6 +1242,7 @@ function EvolutionSection({ controller }: { controller: AccountController }) {
 
 function FitnessBar({ percent, reduceMotion }: { percent: number; reduceMotion: boolean }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const width = useSharedValue(0);
   useEffect(() => {
     width.value = reduceMotion ? percent : withTiming(percent, { duration: 500 });
@@ -901,7 +1250,7 @@ function FitnessBar({ percent, reduceMotion }: { percent: number; reduceMotion: 
   const animated = useAnimatedStyle(() => ({ width: `${width.value}%` }));
   return (
     <View style={[styles.barTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
-      <Animated.View style={[styles.barFill, animated]} />
+      <Animated.View style={[styles.barFill, { backgroundColor: isTactile ? appTheme.colors.slate : appTheme.colors.gold }, animated]} />
     </View>
   );
 }

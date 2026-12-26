@@ -59,10 +59,10 @@ export const maintenanceConfigSchema = z
   })
   .strict();
 
-export const APP_THEME_IDS = ["emerald", "sapphire"] as const;
+export const APP_THEME_IDS = ["emerald", "sapphire", "ishraqa"] as const;
 export type AppThemeId = (typeof APP_THEME_IDS)[number];
 
-export const BANNER_TONE_IDS = ["gold", "theme", "emerald", "sapphire", "warning"] as const;
+export const BANNER_TONE_IDS = ["gold", "theme", "emerald", "sapphire", "ishraqa", "warning"] as const;
 export type BannerToneId = (typeof BANNER_TONE_IDS)[number];
 
 export const announcementConfigSchema = z
@@ -150,8 +150,8 @@ export const gameAdminDefaultsSchema = z
     turnTimerSeconds: z.union([z.literal(0), z.literal(30), z.literal(45), z.literal(60)]),
     aiLevel: z.enum(["مبتدئ", "متوازن", "خبير"]),
     aiStyle: z.enum(["حذر", "متوازن", "مبادر"]),
-    appTheme: z.enum(["emerald", "sapphire"]),
-    themePack: z.enum(["classic", "cafe", "midnight", "majesty"]),
+    appTheme: z.enum(APP_THEME_IDS),
+    themePack: z.enum(["classic", "cafe", "midnight", "majesty", "ishraqa"]),
     cardFaceColor: z.enum(["ivory", "white"]),
     animationSpeed: z.enum(["هادئة", "متوازنة", "سريعة"]),
     reduceMotion: z.boolean(),
@@ -268,6 +268,7 @@ export const uiHomeThemeAssetsSchema = z
   .object({
     emerald: uiHomeThemeAssetOverrideSchema,
     sapphire: uiHomeThemeAssetOverrideSchema,
+    ishraqa: uiHomeThemeAssetOverrideSchema,
   })
   .strict();
 
@@ -378,7 +379,7 @@ export const uiTabsConfigSchema = z
 export const uiAppThemePolicySchema = z
   .object({
     allowPlayerSwitch: z.boolean(),
-    enabledThemes: z.array(z.enum(APP_THEME_IDS)).min(1).max(2),
+    enabledThemes: z.array(z.enum(APP_THEME_IDS)).min(1).max(APP_THEME_IDS.length),
   })
   .strict();
 
@@ -388,8 +389,12 @@ function normalizeEnabledThemesList(raw: unknown): AppThemeId[] {
   if (!Array.isArray(raw)) return [...APP_THEME_IDS];
   const unique: AppThemeId[] = [];
   for (const item of raw) {
-    if ((item === "emerald" || item === "sapphire") && !unique.includes(item)) {
-      unique.push(item);
+    if (
+      typeof item === "string" &&
+      (APP_THEME_IDS as readonly string[]).includes(item) &&
+      !unique.includes(item as AppThemeId)
+    ) {
+      unique.push(item as AppThemeId);
     }
   }
   return unique.length > 0 ? unique : [...APP_THEME_IDS];
@@ -408,8 +413,12 @@ export function resolveEffectiveAppThemeId(
   const enabled = normalizeEnabledThemesList(policy?.enabledThemes);
   const effectiveDefault = enabled.includes(defaultTheme) ? defaultTheme : enabled[0];
   if (policy && !policy.allowPlayerSwitch) return effectiveDefault;
-  if ((requestedTheme === "emerald" || requestedTheme === "sapphire") && enabled.includes(requestedTheme)) {
-    return requestedTheme;
+  if (
+    typeof requestedTheme === "string" &&
+    (APP_THEME_IDS as readonly string[]).includes(requestedTheme) &&
+    enabled.includes(requestedTheme as AppThemeId)
+  ) {
+    return requestedTheme as AppThemeId;
   }
   return effectiveDefault;
 }
@@ -421,6 +430,7 @@ export function resolveHomeCustomAssetsForTheme(
     themeAssets?: {
       emerald?: { customLogoUrl?: string | null; customBackdropUrl?: string | null };
       sapphire?: { customLogoUrl?: string | null; customBackdropUrl?: string | null };
+      ishraqa?: { customLogoUrl?: string | null; customBackdropUrl?: string | null };
     };
   },
   themeId: AppThemeId,
@@ -610,7 +620,7 @@ export type GameAdminAudioConfig = z.infer<typeof gameAdminAudioConfigSchema>;
 
 // REWARD_IDS يُستورد ويُعاد تصديره من ./reward-ids لتجنب سحب zod إلى حزم الواجهة.
 
-export const THEME_PACK_IDS = ["classic", "cafe", "midnight", "majesty", "desert", "andalus"] as const;
+export const THEME_PACK_IDS = ["classic", "cafe", "midnight", "majesty", "desert", "andalus", "ishraqa"] as const;
 
 export const CARD_BACK_IDS = [
   "royal",
@@ -621,6 +631,7 @@ export const CARD_BACK_IDS = [
   "arabesque",
   "sadu",
   "palace",
+  "ishraqa",
 ] as const;
 
 export const CAMPAIGN_STAGE_IDS_ADMIN = [
@@ -1052,6 +1063,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
       themeAssets: {
         emerald: { customLogoUrl: null, customBackdropUrl: null },
         sapphire: { customLogoUrl: null, customBackdropUrl: null },
+        ishraqa: { customLogoUrl: null, customBackdropUrl: null },
       },
       promoCard: {
         enabled: false,
@@ -1110,7 +1122,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     },
     appThemePolicy: {
       allowPlayerSwitch: true,
-      enabledThemes: ["emerald", "sapphire"],
+      enabledThemes: ["emerald", "sapphire", "ishraqa"],
     },
   },
   appVersion: {
@@ -1629,6 +1641,7 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const uiThemeAssets = isRecord(uiHome.themeAssets) ? uiHome.themeAssets : {};
   const uiThemeEmerald = isRecord(uiThemeAssets.emerald) ? uiThemeAssets.emerald : {};
   const uiThemeSapphire = isRecord(uiThemeAssets.sapphire) ? uiThemeAssets.sapphire : {};
+  const uiThemeIshraqa = isRecord(uiThemeAssets.ishraqa) ? uiThemeAssets.ishraqa : {};
   const uiPromo = isRecord(uiHome.promoCard) ? uiHome.promoCard : {};
   const uiBoot = isRecord(ui.bootSplash) ? ui.bootSplash : {};
   const uiWelcome = isRecord(ui.welcomeGate) ? ui.welcomeGate : {};
@@ -1664,6 +1677,21 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
     ? fallbackIsoRaw
     : defaults.ui.authPolicy.fallbackCountryIso;
 
+  const hadIshraqaAssetSlot = Object.prototype.hasOwnProperty.call(uiThemeAssets, "ishraqa");
+  const normalizedEnabled = normalizeEnabledThemesList(uiThemePolicy.enabledThemes);
+  const effectiveAllowSwitch = pickBoolean(
+    uiThemePolicy.allowPlayerSwitch,
+    defaults.ui.appThemePolicy.allowPlayerSwitch,
+  );
+  const upgradedEnabledThemes =
+    !hadIshraqaAssetSlot &&
+    effectiveAllowSwitch &&
+    normalizedEnabled.length === 2 &&
+    normalizedEnabled.includes("emerald") &&
+    normalizedEnabled.includes("sapphire")
+      ? [...normalizedEnabled, "ishraqa" as const]
+      : normalizedEnabled;
+
   return {
     maintenance: {
       enabled: pickBoolean(maintenance.enabled, defaults.maintenance.enabled),
@@ -1698,8 +1726,8 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       turnTimerSeconds: pickInt(d.turnTimerSeconds, [0, 30, 45, 60], 0) as 0 | 30 | 45 | 60,
       aiLevel: pickEnum(d.aiLevel, ["مبتدئ", "متوازن", "خبير"] as const, "متوازن"),
       aiStyle: pickEnum(d.aiStyle, ["حذر", "متوازن", "مبادر"] as const, "متوازن"),
-      appTheme: pickEnum(d.appTheme, ["emerald", "sapphire"] as const, "emerald"),
-      themePack: pickEnum(d.themePack, ["classic", "cafe", "midnight", "majesty"] as const, "classic"),
+      appTheme: pickEnum(d.appTheme, APP_THEME_IDS, "emerald"),
+      themePack: pickEnum(d.themePack, ["classic", "cafe", "midnight", "majesty", "ishraqa"] as const, "classic"),
       cardFaceColor: pickEnum(d.cardFaceColor, ["ivory", "white"] as const, "ivory"),
       animationSpeed: pickEnum(d.animationSpeed, ["هادئة", "متوازنة", "سريعة"] as const, "متوازنة"),
       reduceMotion: pickBoolean(d.reduceMotion, false),
@@ -1821,6 +1849,10 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
             customLogoUrl: pickNullableMediaUrl(uiThemeSapphire.customLogoUrl),
             customBackdropUrl: pickNullableMediaUrl(uiThemeSapphire.customBackdropUrl),
           },
+          ishraqa: {
+            customLogoUrl: pickNullableMediaUrl(uiThemeIshraqa.customLogoUrl),
+            customBackdropUrl: pickNullableMediaUrl(uiThemeIshraqa.customBackdropUrl),
+          },
         },
         promoCard: {
           enabled: pickBoolean(uiPromo.enabled, defaults.ui.home.promoCard.enabled),
@@ -1900,11 +1932,8 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
         showRulesTab: pickBoolean(uiTabs.showRulesTab, defaults.ui.tabs.showRulesTab),
       },
       appThemePolicy: {
-        allowPlayerSwitch: pickBoolean(
-          uiThemePolicy.allowPlayerSwitch,
-          defaults.ui.appThemePolicy.allowPlayerSwitch,
-        ),
-        enabledThemes: normalizeEnabledThemesList(uiThemePolicy.enabledThemes),
+        allowPlayerSwitch: effectiveAllowSwitch,
+        enabledThemes: upgradedEnabledThemes,
       },
     },
     appVersion: {

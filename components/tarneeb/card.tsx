@@ -4,13 +4,14 @@ import { getCardBackArtAsset, getCourtEmblemAsset } from "@/lib/tarneeb/card-art
 import { cardLabel, rankLabel, suitSymbol } from "@/lib/tarneeb/engine";
 import { resolveMediaAssetUri } from "@/lib/tarneeb/music";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
+import { useOptionalGame } from "@/lib/tarneeb/game-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { getCardEmblemStyle, getCardPipStyle, THEME_PACKS, type CardFacePalette, type CardSymbolSize } from "@/lib/tarneeb/themes";
 import { getOpponentDeckMetrics, getOpponentTopFanMetrics } from "@/lib/tarneeb/opponent-card-fan-layout";
 import type { AnimationSpeed, Card as CardType, CardBackPattern, OpponentCardDensity } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef } from "react";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 
 interface CardProps {
   card: CardType;
@@ -36,6 +37,8 @@ interface CardProps {
 
 export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, isTrump = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, pipSize = "medium", emblemSize = "medium", animationSpeed = "متوازنة" }: CardProps) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const reduceMotion = useOptionalGame()?.settings.reduceMotion ?? false;
   const red = card.suit === "hearts" || card.suit === "diamonds";
   const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
   const faceInk = red ? { color: facePalette.red } : { color: facePalette.black };
@@ -58,6 +61,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const liftTarget = selected ? -8 : disabled ? 4 : 0;
   const lift = useSharedValue(liftTarget);
   const edgeGlow = useSharedValue(0);
+  const auraPulse = useSharedValue(0);
 
   useEffect(() => {
     reveal.value = 0;
@@ -73,6 +77,25 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
     lift.value = withTiming(liftTarget, { duration: 150 * motion, easing: Easing.out(Easing.cubic) });
   }, [lift, liftTarget, motion]);
 
+  useEffect(() => {
+    if (isTactile && selected && !disabled && !reduceMotion) {
+      cancelAnimation(auraPulse);
+      auraPulse.value = 0.35;
+      auraPulse.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 780 * motion, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0.35, { duration: 780 * motion, easing: Easing.inOut(Easing.sin) }),
+        ),
+        -1,
+        false,
+      );
+    } else {
+      cancelAnimation(auraPulse);
+      auraPulse.value = selected && isTactile && !disabled ? 0.65 : 0;
+    }
+    return () => cancelAnimation(auraPulse);
+  }, [auraPulse, disabled, isTactile, motion, reduceMotion, selected]);
+
   const revealStyle = useAnimatedStyle(() => ({
     opacity: reveal.value,
     transform: [
@@ -83,6 +106,10 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const edgeGlowStyle = useAnimatedStyle(() => ({
     opacity: edgeGlow.value,
     transform: [{ scale: 1 + edgeGlow.value * 0.025 }],
+  }));
+  const selectedAuraStyle = useAnimatedStyle(() => ({
+    opacity: auraPulse.value,
+    transform: [{ scale: 1 + auraPulse.value * 0.04 }],
   }));
   const faceFlipStyle = useAnimatedStyle(() => ({
     transform: [{ perspective: 680 }, { rotateY: `${(1 - flip.value) * 180}deg` }],
@@ -111,7 +138,10 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
 
   const content = (
     <Animated.View style={[styles.cardStage, compact && styles.compactCardStage, revealStyle]}>
-      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: facePalette.bg, borderColor: facePalette.rim ?? styles.card.borderColor }, facePalette.rim ? styles.cardFaceRim : null, compact && styles.compactCard, selected && styles.selectedCard, faceFlipStyle]}>
+      {isTactile && selected && !disabled && (
+        <Animated.View pointerEvents="none" style={[styles.tactileSelectedAura, compact && styles.compactTactileSelectedAura, selectedAuraStyle]} />
+      )}
+      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: facePalette.bg, borderColor: facePalette.rim ?? styles.card.borderColor }, facePalette.rim ? styles.cardFaceRim : null, compact && styles.compactCard, selected && (isTactile ? styles.selectedCardTactile : styles.selectedCard), faceFlipStyle]}>
         {courtArt && (
           <View pointerEvents="none" style={[styles.courtArtClip, compact && styles.compactCourtArtClip]}>
             <View style={[styles.courtArtLayer, { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]}>
@@ -123,17 +153,19 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
             </View>
           </View>
         )}
-        {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, edgeGlowStyle]} />}
-        {isTrump && (
+        {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, isTactile && styles.edgeGlowTactile, edgeGlowStyle]} />}
+        {isTrump && (isTactile ? (
+          <View pointerEvents="none" style={[styles.trumpBadge, { backgroundColor: appTheme.colors.gold }]}>
+            <Text style={[styles.trumpBadgeText, { color: appTheme.colors.night }]}>★</Text>
+          </View>
+        ) : (
           <View pointerEvents="none" style={styles.trumpBadge}>
             <Text style={styles.trumpBadgeText}>★</Text>
           </View>
-        )}
-        {disabled && (appTheme.id === "emerald" ? (
-          <View pointerEvents="none" style={styles.disabledOverlay} />
-        ) : (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, { borderRadius: 10, backgroundColor: appTheme.chrome.disabledCardOverlay, zIndex: 10 }]} />
         ))}
+        {disabled && (
+          <View pointerEvents="none" style={[styles.disabledOverlay, { backgroundColor: appTheme.chrome.disabledCardOverlay }]} />
+        )}
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>
@@ -235,8 +267,8 @@ export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, p
         />
       ))}
       {showCountBadge && (
-        <View style={[styles.deckCountBadge, { backgroundColor: appTheme.chrome.hudStrongBg }]}>
-          <Text style={styles.deckCountText}>{count}</Text>
+        <View style={[styles.deckCountBadge, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: appTheme.colors.gold }]}>
+          <Text style={[styles.deckCountText, { color: appTheme.colors.cream }]}>{count}</Text>
         </View>
       )}
     </View>
@@ -257,8 +289,8 @@ export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern
         ))}
       </View>
       {showCountBadge && (
-        <View style={[styles.topFanBadge, { backgroundColor: appTheme.chrome.hudStrongBg }]}>
-          <Text style={styles.deckCountText}>{count}</Text>
+        <View style={[styles.topFanBadge, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: appTheme.colors.gold }]}>
+          <Text style={[styles.deckCountText, { color: appTheme.colors.cream }]}>{count}</Text>
         </View>
       )}
     </View>
@@ -309,9 +341,13 @@ const styles = StyleSheet.create({
   cardFaceRim: { borderWidth: 1.5 },
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
   edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: APP_COLORS.gold, borderWidth: 2 },
+  edgeGlowTactile: { backgroundColor: "rgba(224, 122, 53, 0.20)", borderColor: "#E07A35" },
+  tactileSelectedAura: { position: "absolute", top: -4, left: -4, right: -4, bottom: -4, borderRadius: 13, borderWidth: 2, borderColor: "#E07A35", backgroundColor: "rgba(224, 122, 53, 0.16)", shadowColor: "#E07A35", shadowOpacity: 0.55, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  compactTactileSelectedAura: { top: -3, left: -3, right: -3, bottom: -3, borderRadius: 10 },
   trumpBadge: { position: "absolute", left: 4, bottom: 5, width: 13, height: 13, borderRadius: 6.5, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
   trumpBadgeText: { color: APP_COLORS.deepGreen, fontSize: 8, fontWeight: "900", lineHeight: 10 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
+  selectedCardTactile: { borderWidth: 2.5, borderColor: "#E07A35", shadowColor: "#E07A35", shadowOpacity: 0.42, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(11, 44, 34, 0.42)", zIndex: 10 },
   rank: { fontSize: 20, fontWeight: "900", lineHeight: 22 },
   compactRank: { fontSize: 16, fontWeight: "900", lineHeight: 18 },
@@ -409,6 +445,12 @@ const styles = StyleSheet.create({
   palaceMedallion: { backgroundColor: "#2E1440", borderColor: "#F6E3A1" },
   palaceMedallionInner: { backgroundColor: "#5E2F7D", borderColor: "#E9C46A" },
   palaceMark: { color: "#FFF1C7" },
+  ishraqaFrame: { backgroundColor: "#FAF4E8", borderColor: "#332922" },
+  ishraqaInner: { backgroundColor: "#B83E25", borderColor: "#FAF4E8" },
+  ishraqaPattern: { backgroundColor: "#FAF4E8" },
+  ishraqaMedallion: { backgroundColor: "#842916", borderColor: "#FAF4E8" },
+  ishraqaMedallionInner: { backgroundColor: "#B83E25", borderColor: "#E9A432" },
+  ishraqaMark: { color: "#FFFDF9" },
 });
 
 const CARD_BACK_THEMES = {
@@ -420,4 +462,5 @@ const CARD_BACK_THEMES = {
   arabesque: { frame: styles.arabesqueFrame, inner: styles.arabesqueInner, pattern: styles.arabesquePattern, medallion: styles.arabesqueMedallion, medallionInner: styles.arabesqueMedallionInner, mark: styles.arabesqueMark },
   sadu: { frame: styles.saduFrame, inner: styles.saduInner, pattern: styles.saduPattern, medallion: styles.saduMedallion, medallionInner: styles.saduMedallionInner, mark: styles.saduMark },
   palace: { frame: styles.palaceFrame, inner: styles.palaceInner, pattern: styles.palacePattern, medallion: styles.palaceMedallion, medallionInner: styles.palaceMedallionInner, mark: styles.palaceMark },
+  ishraqa: { frame: styles.ishraqaFrame, inner: styles.ishraqaInner, pattern: styles.ishraqaPattern, medallion: styles.ishraqaMedallion, medallionInner: styles.ishraqaMedallionInner, mark: styles.ishraqaMark },
 } as const;

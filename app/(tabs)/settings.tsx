@@ -1,7 +1,8 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, canPlayerSwitchAppTheme, useAppTheme, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated from "react-native-reanimated";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
 import * as Clipboard from "expo-clipboard";
@@ -12,7 +13,7 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 import { CardBack } from "@/components/tarneeb/card";
 import { SettingsLivePreview } from "@/components/tarneeb/settings-live-preview";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
-import { SectionCard } from "@/components/ui/section-card";
+import { SectionCard, useTactilePress } from "@/components/ui/section-card";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
@@ -177,56 +178,68 @@ export default function SettingsScreen() {
     return subscribeWebAudioUnlock(() => setWebAudioUnlocked(true));
   }, [webAudioUnlocked]);
 
+  const isTactile = appTheme.style.styleFamily === "tactile";
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
       <RoyalScreenBackdrop />
-      <View style={[styles.header, { backgroundColor: appTheme.surfaces.headerSurface }]}>
-        <View style={styles.settingsAccent} />
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: appTheme.surfaces.headerSurface,
+            borderBottomColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.settingsAccent,
+            { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+          ]}
+        />
         <RoyalScreenHeader
           eyebrow="ديوان الإعدادات"
           title="الإعدادات"
           compact
           trailing={
             isSuperAdmin ? (
-              <View style={styles.adminStatusPill}>
-                <View style={styles.adminStatusDot} />
-                <Text style={styles.adminStatusText}>وضع المشرف · معاينة محلية</Text>
+              <View
+                style={[
+                  styles.adminStatusPill,
+                  { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+                ]}
+              >
+                <View style={[styles.adminStatusDot, { backgroundColor: appTheme.colors.gold }]} />
+                <Text style={[styles.adminStatusText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
+                  وضع المشرف · معاينة محلية
+                </Text>
               </View>
             ) : null
           }
         />
         <View style={styles.modeGrid} accessibilityRole="tablist">
-          {visibleTabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <TouchableOpacity
-                key={tab.id}
-                accessibilityRole="tab"
-                accessibilityLabel={`فتح قسم ${tab.label}`}
-                accessibilityState={{ selected: isActive }}
-                activeOpacity={0.82}
-                onPress={() => setActiveTab(tab.id)}
-                style={[
-                  styles.modeCard,
-                  { backgroundColor: appTheme.surfaces.cardSurfaceSubtle },
-                  isActive && styles.modeCardActive,
-                ]}
-              >
-                <View style={[styles.modeIcon, isActive && styles.modeIconActive]}>
-                  <TabIcon name={tab.icon} size={16} color={isActive ? appTheme.colors.night : APP_COLORS.goldPale} />
-                </View>
-                <Text numberOfLines={1} style={[styles.modeLabel, isActive && styles.modeLabelActive]}>
-                  {tab.label}
-                </Text>
-                {isActive && <View style={styles.modeActiveLine} />}
-              </TouchableOpacity>
-            );
-          })}
+          {visibleTabs.map((tab) => (
+            <SettingsModeTab
+              key={tab.id}
+              tab={tab}
+              isActive={activeTab === tab.id}
+              onPress={() => setActiveTab(tab.id)}
+            />
+          ))}
         </View>
       </View>
 
       {activeTab === "appearance" && (
-        <View style={[styles.pinnedPreviewWrap, { backgroundColor: appTheme.surfaces.headerSurface }]}>
+        <View
+          style={[
+            styles.pinnedPreviewWrap,
+            {
+              backgroundColor: appTheme.surfaces.headerSurface,
+              borderBottomColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+            },
+          ]}
+        >
           <SettingsLivePreview
             themePack={settings.themePack}
             cardBackOverride={settings.cardBackOverride}
@@ -317,7 +330,7 @@ export default function SettingsScreen() {
 
             {activePartner && (
               <Section title="شريكك النشط">
-                <Text style={styles.partnerSummaryTitle}>{activePartner.name}</Text>
+                <Text style={[styles.partnerSummaryTitle, { color: appTheme.colors.cream }]}>{activePartner.name}</Text>
                 <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>{getAiPersona(activePartner.id).description}</Text>
                 <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>يجلس شريكك مقابلك على الطاولة ويمكنك تعديله من تبويب «حسابي».</Text>
               </Section>
@@ -526,17 +539,44 @@ export default function SettingsScreen() {
             {shouldShowPlayerMusicControls(remoteConfig.config.audio, isSuperAdmin) && (
             <Section title="موسيقى الخلفية">
               {isSuperAdmin && remoteConfig.config.audio.hideMusicControlsForPlayers ? (
-                <Text style={styles.webInfoBanner}>
+                <Text
+                  style={[
+                    styles.webInfoBanner,
+                    {
+                      color: appTheme.colors.goldPale,
+                      backgroundColor: appTheme.surfaces.accentSoft,
+                      borderColor: appTheme.surfaces.accentBorder,
+                    },
+                  ]}
+                >
                   قسم موسيقى الخلفية مخفي حاليًا عن الأعضاء من لوحة التحكم (يظهر لك بصفتك المشرف العام فقط).
                 </Text>
               ) : null}
               {Platform.OS === "web" && !webAudioUnlocked && (
-                <Text style={styles.webInfoBanner}>
+                <Text
+                  style={[
+                    styles.webInfoBanner,
+                    {
+                      color: appTheme.colors.goldPale,
+                      backgroundColor: appTheme.surfaces.accentSoft,
+                      borderColor: appTheme.surfaces.accentBorder,
+                    },
+                  ]}
+                >
                   تبدأ موسيقى المقاهي العربية تلقائيًا فور أول لمسة داخل الصفحة التزامًا بقيود المتصفح، وتتوقف مؤقتًا عند تبديل التبويب.
                 </Text>
               )}
               {remoteConfig.config.audio.musicGlobalMute ? (
-                <Text style={styles.webInfoBanner}>
+                <Text
+                  style={[
+                    styles.webInfoBanner,
+                    {
+                      color: appTheme.colors.goldPale,
+                      backgroundColor: appTheme.surfaces.accentSoft,
+                      borderColor: appTheme.surfaces.accentBorder,
+                    },
+                  ]}
+                >
                   أُوقفت موسيقى الخلفية مؤقتًا من قِبل الإدارة — تبقى اختياراتك محفوظة وتعود فور رفع الكتم.
                 </Text>
               ) : null}
@@ -548,7 +588,7 @@ export default function SettingsScreen() {
               />
               <View style={!settings.musicEnabled && styles.subControlDisabled}>
                 <View style={styles.musicVolumeHeader}>
-                  <Text style={styles.subGroupLabelFlush}>مستوى صوت الموسيقى</Text>
+                  <Text style={[styles.subGroupLabelFlush, { color: appTheme.colors.goldPale }]}>مستوى صوت الموسيقى</Text>
                   <View style={styles.musicVolumeControls}>
                     <TouchableOpacity
                       accessibilityRole="button"
@@ -557,12 +597,20 @@ export default function SettingsScreen() {
                       activeOpacity={0.8}
                       disabled={!settings.musicEnabled}
                       onPress={() => updateSettings({ musicVolume: Math.max(0, settings.musicVolume - 5) })}
-                      style={[styles.musicStepButton, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
+                      style={[
+                        styles.musicStepButton,
+                        { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.accentBorder },
+                      ]}
                     >
-                      <Text style={styles.musicStepButtonText}>−</Text>
+                      <Text style={[styles.musicStepButtonText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>−</Text>
                     </TouchableOpacity>
-                    <View style={styles.musicVolumePill}>
-                      <Text style={styles.musicVolumePillText}>{settings.musicVolume}%</Text>
+                    <View
+                      style={[
+                        styles.musicVolumePill,
+                        { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+                      ]}
+                    >
+                      <Text style={[styles.musicVolumePillText, { color: appTheme.colors.cream }]}>{settings.musicVolume}%</Text>
                     </View>
                     <TouchableOpacity
                       accessibilityRole="button"
@@ -571,14 +619,17 @@ export default function SettingsScreen() {
                       activeOpacity={0.8}
                       disabled={!settings.musicEnabled}
                       onPress={() => updateSettings({ musicVolume: Math.min(100, settings.musicVolume + 5) })}
-                      style={[styles.musicStepButton, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
+                      style={[
+                        styles.musicStepButton,
+                        { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.accentBorder },
+                      ]}
                     >
-                      <Text style={styles.musicStepButtonText}>+</Text>
+                      <Text style={[styles.musicStepButtonText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>+</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
                 <View style={[styles.musicProgressTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
-                  <View style={[styles.musicProgressFill, { width: `${settings.musicVolume}%` }]} />
+                  <View style={[styles.musicProgressFill, { backgroundColor: appTheme.colors.gold, width: `${settings.musicVolume}%` }]} />
                 </View>
                 <View style={styles.choiceRow}>
                   {MUSIC_VOLUME_PRESETS.map((preset) => (
@@ -591,7 +642,7 @@ export default function SettingsScreen() {
                   ))}
                 </View>
 
-                <Text style={styles.subGroupLabel}>المقطوعة الموسيقية</Text>
+                <Text style={[styles.subGroupLabel, { color: appTheme.colors.goldPale }]}>المقطوعة الموسيقية</Text>
                 <View style={styles.musicTrackList}>
                   {(remoteConfig.musicCatalog.length > 0
                     ? remoteConfig.musicCatalog.filter((entry) => entry.enabled)
@@ -616,13 +667,28 @@ export default function SettingsScreen() {
                         onPress={() => updateSettings({ musicTrack: trackId })}
                         style={[
                           styles.musicTrackCard,
-                          { backgroundColor: appTheme.surfaces.cardSurfaceSubtle },
-                          selected && styles.musicTrackCardActive,
+                          {
+                            backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                            borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                          },
+                          selected && [
+                            styles.musicTrackCardActive,
+                            { borderColor: appTheme.colors.gold, backgroundColor: appTheme.surfaces.accentSoft },
+                          ],
                           locked && styles.subControlDisabled,
                         ]}
                       >
                         <View style={styles.musicTrackMeta}>
-                          <Text style={[styles.musicTrackTitle, selected && styles.musicTrackTitleActive]}>
+                          <Text
+                            style={[
+                              styles.musicTrackTitle,
+                              { color: appTheme.colors.cream },
+                              selected && [
+                                styles.musicTrackTitleActive,
+                                { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale },
+                              ],
+                            ]}
+                          >
                             {track.title}
                           </Text>
                           <Text style={[styles.musicTrackSubtitle, { color: appTheme.colors.mint }]}>
@@ -630,14 +696,14 @@ export default function SettingsScreen() {
                           </Text>
                         </View>
                         {locked ? (
-                          <View style={styles.musicPlayingPill}>
-                            <Text style={styles.musicPlayingPillText}>
+                          <View style={[styles.musicPlayingPill, { backgroundColor: appTheme.colors.gold }]}>
+                            <Text style={[styles.musicPlayingPillText, { color: appTheme.colors.night }]}>
                               مستوى {unlockLevel}
                             </Text>
                           </View>
                         ) : selected ? (
-                          <View style={styles.musicPlayingPill}>
-                            <Text style={styles.musicPlayingPillText}>
+                          <View style={[styles.musicPlayingPill, { backgroundColor: appTheme.colors.gold }]}>
+                            <Text style={[styles.musicPlayingPillText, { color: appTheme.colors.night }]}>
                               {settings.musicEnabled && !remoteConfig.config.audio.musicGlobalMute ? "قيد التشغيل" : "مختارة"}
                             </Text>
                           </View>
@@ -681,7 +747,7 @@ export default function SettingsScreen() {
                 onChange={(soundEnabled) => updateSettings({ soundEnabled })}
               />
               <View style={!settings.soundEnabled && styles.subControlDisabled}>
-                <Text style={styles.subGroupLabel}>شدة الصوت</Text>
+                <Text style={[styles.subGroupLabel, { color: appTheme.colors.goldPale }]}>شدة الصوت</Text>
                 <View style={styles.choiceRow}>
                   {SOUND_PROFILES.map((profile) => (
                     <Choice
@@ -716,7 +782,7 @@ export default function SettingsScreen() {
                       onChange={(contractHapticsEnabled) => updateSettings({ contractHapticsEnabled })}
                     />
                     <View style={!settings.contractHapticsEnabled && styles.subControlDisabled}>
-                      <Text style={styles.subGroupLabel}>قوة اهتزاز بطاقة الحسم</Text>
+                      <Text style={[styles.subGroupLabel, { color: appTheme.colors.goldPale }]}>قوة اهتزاز بطاقة الحسم</Text>
                       <View style={styles.choiceRow}>
                         {CONTRACT_HAPTICS_STRENGTHS.map((strength) => (
                           <Choice
@@ -765,7 +831,7 @@ export default function SettingsScreen() {
                 onChange={(chatMuted) => updateSettings({ chatMuted })}
               />
               <View style={settings.chatMuted && styles.subControlDisabled}>
-                <Text style={styles.subGroupLabel}>كثافة حوار الشخصيات</Text>
+                <Text style={[styles.subGroupLabel, { color: appTheme.colors.goldPale }]}>كثافة حوار الشخصيات</Text>
                 <View style={styles.choiceRow}>
                   {CHAT_DENSITIES.map((density) => (
                     <Choice
@@ -805,8 +871,8 @@ export default function SettingsScreen() {
                     أي تعديل تجريه على الخيارات المميزة بشارة «مشرف» يُطبَّق كمعاينة محلية على جهازك فقط. لتعميم التغييرات على جميع اللاعبين استخدم لوحة الإدارة.
                   </Text>
                   <View style={diagnosticStyles.actions}>
-                    <DiagnosticAction label="العودة لقيم الإدارة" onPress={syncFromAdminDefaults} />
-                    <DiagnosticAction label="فتح لوحة الإدارة /admin" onPress={() => openAdminRoute(router)} />
+                    <DiagnosticAction label="العودة لقيم الإدارة" inRow onPress={syncFromAdminDefaults} />
+                    <DiagnosticAction label="فتح لوحة الإدارة /admin" inRow onPress={() => openAdminRoute(router)} />
                   </View>
                   {adminNotice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{adminNotice}</Text>}
                 </Section>
@@ -914,18 +980,93 @@ function FontThemeSection({ adminOnly = false }: { adminOnly?: boolean }) {
   );
 }
 
-function AdminBadge() {
+function SettingsModeTab({
+  tab,
+  isActive,
+  onPress,
+}: {
+  tab: SettingsTabConfig;
+  isActive: boolean;
+  onPress: () => void;
+}) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const press = useTactilePress(isTactile);
   return (
-    <View style={styles.adminBadge}>
-      <Text style={styles.adminBadgeText}>مشرف</Text>
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={`فتح قسم ${tab.label}`}
+      accessibilityState={{ selected: isActive }}
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={styles.modeCardOuter}
+    >
+      <Animated.View
+        style={[
+          styles.modeCard,
+          {
+            backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+            borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+          },
+          isActive && [
+            styles.modeCardActive,
+            {
+              backgroundColor: appTheme.surfaces.accentSoft,
+              borderColor: appTheme.colors.gold,
+              borderWidth: appTheme.style.cardBorderWidth,
+              borderBottomWidth: isTactile ? 3 : 1,
+              borderBottomColor: appTheme.colors.gold,
+            },
+          ],
+          press.animatedStyle,
+        ]}
+      >
+        <View
+          style={[
+            styles.modeIcon,
+            { backgroundColor: appTheme.surfaces.accentSoft },
+            isActive && [styles.modeIconActive, { backgroundColor: appTheme.colors.gold }],
+          ]}
+        >
+          <TabIcon name={tab.icon} size={16} color={isActive ? appTheme.colors.night : appTheme.colors.goldPale} />
+        </View>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.modeLabel,
+            { color: appTheme.colors.cream },
+            isActive && [styles.modeLabelActive, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }],
+          ]}
+        >
+          {tab.label}
+        </Text>
+        {isActive && !isTactile && <View style={[styles.modeActiveLine, { backgroundColor: appTheme.colors.gold }]} />}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+function AdminBadge() {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  return (
+    <View
+      style={[
+        styles.adminBadge,
+        { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+      ]}
+    >
+      <Text style={[styles.adminBadgeText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>مشرف</Text>
     </View>
   );
 }
 
 function AdminInlineHeader({ label }: { label: string }) {
+  const appTheme = useAppTheme();
   return (
     <View style={styles.adminInlineHeader}>
-      <Text style={styles.adminInlineLabel}>{label}</Text>
+      <Text style={[styles.adminInlineLabel, { color: appTheme.colors.goldPale }]}>{label}</Text>
       <AdminBadge />
     </View>
   );
@@ -944,67 +1085,127 @@ function AppThemeCard({
   active: boolean;
   onPress: () => void;
 }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isCardLight = theme.style.scheme === "light";
+  const press = useTactilePress(isTactile);
   return (
-    <TouchableOpacity
+    <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected: active }}
       accessibilityLabel={`${theme.label} — ${theme.description}`}
-      activeOpacity={0.85}
       onPress={onPress}
-      style={[
-        styles.appThemeCard,
-        {
-          backgroundColor: theme.swatchPrimary,
-          borderColor: active ? APP_COLORS.gold : "rgba(255,248,231,0.2)",
-        },
-        active && styles.appThemeCardActive,
-      ]}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={styles.appThemeCardOuter}
     >
-      <View
+      <Animated.View
         style={[
-          styles.appThemeSwatch,
-          { backgroundColor: theme.swatchSecondary, borderColor: "rgba(245,216,137,0.45)" },
+          styles.appThemeCard,
+          {
+            backgroundColor: theme.swatchPrimary,
+            borderColor: active ? theme.colors.gold : isCardLight ? "rgba(51,41,34,0.28)" : "rgba(255,248,231,0.2)",
+            borderWidth: active ? 2.5 : isCardLight ? 1.5 : 2,
+            borderBottomWidth: isCardLight ? 4 : active ? 2.5 : 2,
+            borderBottomColor: active ? theme.colors.gold : isCardLight ? theme.style.cardLedgeColor : "rgba(255,248,231,0.2)",
+          },
+          active && [
+            styles.appThemeCardActive,
+            { borderColor: theme.colors.gold, shadowColor: theme.colors.gold },
+          ],
+          press.animatedStyle,
         ]}
       >
-        <View style={[styles.appThemeSwatchGlow, { backgroundColor: theme.swatchPrimary }]} />
-        <View style={[styles.appThemeSwatchBar, { backgroundColor: theme.swatchAccent }]} />
-        {active ? (
-          <View style={styles.appThemeActivePill}>
-            <Text style={styles.appThemeActivePillText}>مُفعّل ✓</Text>
-          </View>
-        ) : null}
-      </View>
-      <Text style={[styles.appThemeTitle, active && styles.themePackLabelActive]}>{theme.label}</Text>
-      <Text style={[styles.appThemeDesc, { color: theme.colors.mint }]} numberOfLines={2}>
-        {theme.description}
-      </Text>
-    </TouchableOpacity>
+        <View
+          style={[
+            styles.appThemeSwatch,
+            {
+              backgroundColor: theme.swatchSecondary,
+              borderColor: isCardLight ? "rgba(51,41,34,0.22)" : "rgba(245,216,137,0.45)",
+            },
+          ]}
+        >
+          <View style={[styles.appThemeSwatchGlow, { backgroundColor: theme.swatchPrimary }]} />
+          <View style={[styles.appThemeSwatchBar, { backgroundColor: theme.swatchAccent }]} />
+          {active ? (
+            <View style={[styles.appThemeActivePill, { backgroundColor: theme.colors.gold }]}>
+              <Text style={[styles.appThemeActivePillText, { color: theme.colors.night }]}>مُفعّل ✓</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={[styles.appThemeTitle, { color: theme.colors.cream }]}>{theme.label}</Text>
+        <Text style={[styles.appThemeDesc, { color: theme.colors.mint }]} numberOfLines={4}>
+          {theme.description}
+        </Text>
+      </Animated.View>
+    </Pressable>
   );
 }
 
 function Choice({ label, active, onPress, swatchColor }: { label: string; active: boolean; onPress: () => void; swatchColor?: string }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
+  const press = useTactilePress(isTactile);
   return (
-     <TouchableOpacity
-       accessibilityRole="radio"
-       accessibilityState={{ selected: active }}
-       accessibilityLabel={label}
-       activeOpacity={0.82}
-       onPress={onPress}
-       style={[styles.choice, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, active && styles.choiceActive]}
-     >
-      <View style={styles.choiceInner}>
-        {swatchColor ? (
-          <View
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={styles.choiceOuter}
+    >
+      <Animated.View
+        style={[
+          styles.choice,
+          {
+            backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+            borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+          },
+          active && [
+            styles.choiceActive,
+            {
+              backgroundColor: appTheme.colors.gold,
+              borderColor: appTheme.colors.gold,
+              borderBottomWidth: isTactile ? 3 : 1,
+              borderBottomColor: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold,
+            },
+          ],
+          press.animatedStyle,
+        ]}
+      >
+        <View style={styles.choiceInner}>
+          {swatchColor ? (
+            <View
+              style={[
+                styles.choiceSwatch,
+                {
+                  backgroundColor: swatchColor,
+                  borderColor: active
+                    ? isLight
+                      ? "rgba(255,253,249,0.75)"
+                      : "rgba(23,33,29,0.45)"
+                    : isLight
+                      ? "rgba(51,41,34,0.35)"
+                      : "rgba(255,248,231,0.55)",
+                },
+              ]}
+            />
+          ) : null}
+          <Text
             style={[
-              styles.choiceSwatch,
-              { backgroundColor: swatchColor, borderColor: active ? "rgba(23,33,29,0.45)" : "rgba(255,248,231,0.55)" },
+              styles.choiceText,
+              { color: appTheme.colors.mintPale },
+              active && [styles.choiceTextActive, { color: appTheme.colors.night }],
             ]}
-          />
-        ) : null}
-        <Text style={[styles.choiceText, { color: appTheme.colors.mintPale }, active && [styles.choiceTextActive, { color: appTheme.colors.night }]]}>{label}</Text>
-      </View>
-    </TouchableOpacity>
+          >
+            {label}
+          </Text>
+        </View>
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -1014,51 +1215,99 @@ function lockCopy(level: number) {
 
 function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack; active: boolean; lockedLevel: number | null; onPress: () => void }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const press = useTactilePress(isTactile && lockedLevel === null);
   const locked = lockedLevel !== null;
+  const isLightPack = pack.screenScheme === "light";
+  const labelColor = isLightPack ? "#1F2421" : APP_COLORS.mintPale;
+  const activeLabelColor = isLightPack ? "#1F2421" : APP_COLORS.cream;
+  const lockTextColor = isLightPack ? "#4B463F" : APP_COLORS.mint;
+  const inactiveBorderColor = isLightPack ? "rgba(51,41,34,0.28)" : "transparent";
+
   return (
-    <TouchableOpacity
+    <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected: active, disabled: locked }}
       accessibilityLabel={locked ? `الثيم ${pack.label}، يُفتح بالمستوى ${lockedLevel}` : `الثيم ${pack.label}`}
-      activeOpacity={0.82}
       disabled={locked}
       onPress={onPress}
-      style={[styles.themePackCard, { backgroundColor: pack.screen, borderColor: active ? pack.accent : "transparent" }, locked && styles.lockedOption]}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={styles.themePackCardOuter}
     >
-      <View style={[styles.themePackTable, { backgroundColor: pack.table, borderColor: pack.border }]}>
-        <View style={styles.themePackFaces}>
-          <View style={[styles.themePackFace, { backgroundColor: pack.cardFace.bg, borderColor: pack.cardFace.rim ?? "transparent" }]}>
-            <Text style={{ color: pack.cardFace.black, fontSize: 9, fontWeight: "900" }}>A</Text>
+      <Animated.View
+        style={[
+          styles.themePackCard,
+          {
+            backgroundColor: pack.screen,
+            borderColor: active ? pack.accent : inactiveBorderColor,
+            borderBottomWidth: isLightPack ? 4 : 2,
+            borderBottomColor: active ? pack.accent : isLightPack ? "#332922" : "transparent",
+          },
+          locked && styles.lockedOption,
+          press.animatedStyle,
+        ]}
+      >
+        <View style={[styles.themePackTable, { backgroundColor: pack.table, borderColor: pack.border }]}>
+          <View style={styles.themePackFaces}>
+            <View style={[styles.themePackFace, { backgroundColor: pack.cardFace.bg, borderColor: pack.cardFace.rim ?? "transparent" }]}>
+              <Text style={{ color: pack.cardFace.black, fontSize: 9, fontWeight: "900" }}>A</Text>
+            </View>
+            <View style={[styles.themePackFace, { backgroundColor: pack.cardFace.bg, borderColor: pack.cardFace.rim ?? "transparent" }]}>
+              <Text style={{ color: pack.cardFace.red, fontSize: 9, fontWeight: "900" }}>K</Text>
+            </View>
           </View>
-          <View style={[styles.themePackFace, { backgroundColor: pack.cardFace.bg, borderColor: pack.cardFace.rim ?? "transparent" }]}>
-            <Text style={{ color: pack.cardFace.red, fontSize: 9, fontWeight: "900" }}>K</Text>
-          </View>
+          <CardBack compact pattern={pack.cardBack.key} />
         </View>
-        <CardBack compact pattern={pack.cardBack.key} />
-      </View>
-      <Text style={[styles.themePackLabel, active && styles.themePackLabelActive]}>{pack.label}</Text>
-      {locked && <Text style={[styles.lockText, { color: appTheme.colors.mint }]}>{lockCopy(lockedLevel)}</Text>}
-    </TouchableOpacity>
+        <Text style={[styles.themePackLabel, { color: active ? activeLabelColor : labelColor }]}>{pack.label}</Text>
+        {locked && <Text style={[styles.lockText, { color: lockTextColor }]}>{lockCopy(lockedLevel)}</Text>}
+      </Animated.View>
+    </Pressable>
   );
 }
 
 function CosmeticOption({ label, active, lockedLevel, onPress, children }: { label: string; active: boolean; lockedLevel: number | null; onPress: () => void; children: React.ReactNode }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const locked = lockedLevel !== null;
+  const press = useTactilePress(isTactile && !locked);
   return (
-    <TouchableOpacity
+    <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected: active, disabled: locked }}
       accessibilityLabel={locked ? `${label}، يُفتح بالمستوى ${lockedLevel}` : label}
-      activeOpacity={0.82}
       disabled={locked}
       onPress={onPress}
-      style={[styles.cosmeticOption, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, active && styles.cosmeticOptionActive, locked && styles.lockedOption]}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={styles.cosmeticOptionOuter}
     >
-      {children}
-      <Text style={[styles.cosmeticLabel, { color: appTheme.colors.mintPale }, active && styles.themePackLabelActive]} numberOfLines={1}>{label}</Text>
-      {locked && <Text style={[styles.lockText, { color: appTheme.colors.mint }]}>{lockCopy(lockedLevel)}</Text>}
-    </TouchableOpacity>
+      <Animated.View
+        style={[
+          styles.cosmeticOption,
+          {
+            backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+            borderColor: isTactile ? appTheme.surfaces.divider : "transparent",
+          },
+          active && [styles.cosmeticOptionActive, { borderColor: appTheme.colors.gold }],
+          locked && styles.lockedOption,
+          press.animatedStyle,
+        ]}
+      >
+        {children}
+        <Text
+          style={[
+            styles.cosmeticLabel,
+            { color: appTheme.colors.mintPale },
+            active && [styles.themePackLabelActive, { color: isTactile ? appTheme.colors.gold : appTheme.colors.cream }],
+          ]}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
+        {locked && <Text style={[styles.lockText, { color: appTheme.colors.mint }]}>{lockCopy(lockedLevel)}</Text>}
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -1104,20 +1353,23 @@ function CardBackPicker({
 
 function ToggleRow({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: (value: boolean) => void }) {
   const appTheme = useAppTheme();
-  const webSwitchProps = Platform.OS === "web" ? ({ activeThumbColor: SWITCH_THUMB_COLOR } as Record<string, unknown>) : {};
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
+  const thumbColor = isLight ? appTheme.colors.night : SWITCH_THUMB_COLOR;
+  const webSwitchProps = Platform.OS === "web" ? ({ activeThumbColor: thumbColor } as Record<string, unknown>) : {};
   return (
-    <View style={styles.toggleRow}>
+    <View style={[styles.toggleRow, { borderBottomColor: appTheme.surfaces.divider }]}>
       <Switch
         accessibilityLabel={label}
         accessibilityHint={description}
         value={value}
         onValueChange={onChange}
-        trackColor={{ false: appTheme.chrome.switchTrackOff, true: "#C99A2E" }}
-        thumbColor={SWITCH_THUMB_COLOR}
+        trackColor={{ false: appTheme.chrome.switchTrackOff, true: isTactile ? appTheme.colors.gold : "#C99A2E" }}
+        thumbColor={thumbColor}
         {...webSwitchProps}
       />
       <View style={styles.toggleText}>
-        <Text style={styles.toggleLabel}>{label}</Text>
+        <Text style={[styles.toggleLabel, { color: appTheme.colors.cream }]}>{label}</Text>
         <Text style={[styles.toggleDescription, { color: appTheme.colors.mint }]}>{description}</Text>
       </View>
     </View>
@@ -1157,7 +1409,7 @@ function DiagnosticPanel({ adminOnly = false }: { adminOnly?: boolean }) {
         <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
           يحفظ هذا السجل الأخطاء وقياسات الأداء ومعلومات الإصدار والمنصة فقط. لا يتضمن أوراق اللاعبين أو رموز الغرفة أو مفاتيح الاتصال.
         </Text>
-      <Text style={diagnosticStyles.status}>
+      <Text style={[diagnosticStyles.status, { color: appTheme.colors.goldPale }]}>
         {entries.length === 0 ? "لا توجد سجلات محفوظة." : `${entries.length} سجل محفوظ`}
       </Text>
       {latest && (
@@ -1166,12 +1418,12 @@ function DiagnosticPanel({ adminOnly = false }: { adminOnly?: boolean }) {
         </Text>
       )}
       <View style={diagnosticStyles.actions}>
-        <DiagnosticAction label="تحديث" onPress={() => { void refresh(); }} />
-        <DiagnosticAction label="نسخ السجل" onPress={() => { void copy(); }} />
-        <DiagnosticAction label="مشاركة" onPress={() => { void share(); }} />
+        <DiagnosticAction label="تحديث" inRow onPress={() => { void refresh(); }} />
+        <DiagnosticAction label="نسخ السجل" inRow onPress={() => { void copy(); }} />
+        <DiagnosticAction label="مشاركة" inRow onPress={() => { void share(); }} />
       </View>
       {entries.length > 0 && (
-        <DiagnosticAction label="مسح السجل" destructive onPress={() => { void clear(); }} />
+        <DiagnosticAction label="مسح السجل" destructive outerStyle={styles.diagnosticActionSpacing} onPress={() => { void clear(); }} />
       )}
       {notice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{notice}</Text>}
     </Section>
@@ -1204,14 +1456,15 @@ function DataResetSection() {
         <>
           <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>متأكد؟ سيُحذف كل شيء من هذا الجهاز ولا يمكن التراجع. إذا كنت مسجّل الدخول، سيعود تقدّم حسابك من السيرفر عند الدخول.</Text>
           <View style={diagnosticStyles.actions}>
-            <DiagnosticAction label="إلغاء" onPress={() => setConfirming(false)} />
-            <DiagnosticAction label="تأكيد التصفير" destructive onPress={executeReset} />
+            <DiagnosticAction label="إلغاء" inRow onPress={() => setConfirming(false)} />
+            <DiagnosticAction label="تأكيد التصفير" destructive inRow onPress={executeReset} />
           </View>
         </>
       ) : (
         <DiagnosticAction
           label="تصفير بيانات اللعبة"
           destructive
+          outerStyle={styles.diagnosticActionSpacing}
           onPress={() => {
             setNotice(null);
             setConfirming(true);
@@ -1223,19 +1476,73 @@ function DataResetSection() {
   );
 }
 
-function DiagnosticAction({ label, destructive = false, disabled = false, onPress }: { label: string; destructive?: boolean; disabled?: boolean; onPress: () => void }) {
+function DiagnosticAction({
+  label,
+  destructive = false,
+  disabled = false,
+  inRow = false,
+  outerStyle,
+  onPress,
+}: {
+  label: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  inRow?: boolean;
+  outerStyle?: StyleProp<ViewStyle>;
+  onPress: () => void;
+}) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
+  const press = useTactilePress(isTactile && !disabled);
   return (
-    <TouchableOpacity
+    <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
-      activeOpacity={0.82}
       disabled={disabled}
       onPress={onPress}
-      style={[diagnosticStyles.action, destructive && diagnosticStyles.destructiveAction, disabled && diagnosticStyles.disabledAction]}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={[
+        inRow ? styles.diagnosticActionOuter : undefined,
+        destructive && !inRow ? styles.diagnosticActionDestructiveOuter : undefined,
+        outerStyle,
+      ]}
     >
-      <Text style={[diagnosticStyles.actionText, destructive && diagnosticStyles.destructiveText]}>{label}</Text>
-    </TouchableOpacity>
+      <Animated.View
+        style={[
+          diagnosticStyles.action,
+          {
+            backgroundColor: appTheme.surfaces.pillSurface,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+            borderWidth: appTheme.style.cardBorderWidth,
+            borderBottomWidth: isTactile ? 3 : 1,
+            borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.pillBorder,
+          },
+          destructive && [
+            diagnosticStyles.destructiveAction,
+            {
+              backgroundColor: isLight ? "rgba(185,28,28,0.08)" : appTheme.surfaces.pillSurface,
+              borderColor: isLight ? "rgba(185,28,28,0.48)" : "rgba(245,152,146,0.62)",
+              borderBottomColor: isLight ? appTheme.colors.danger : "rgba(245,152,146,0.62)",
+            },
+          ],
+          disabled && diagnosticStyles.disabledAction,
+          press.animatedStyle,
+        ]}
+      >
+        <Text
+          style={[
+            diagnosticStyles.actionText,
+            { color: appTheme.colors.cream },
+            destructive && [diagnosticStyles.destructiveText, { color: appTheme.colors.dangerSoft }],
+          ]}
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -1259,6 +1566,7 @@ const styles = StyleSheet.create({
   adminInlineHeader: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 12, marginBottom: 8 },
   adminInlineLabel: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
   modeGrid: { flexDirection: arabicRow(), gap: 6 },
+  modeCardOuter: { flex: 1, minWidth: 0 },
   modeCard: { flex: 1, minHeight: 58, paddingHorizontal: 4, paddingVertical: 7, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: APP_SURFACES.cardSurfaceSubtle, borderWidth: 1, borderColor: APP_SURFACES.pillBorder },
   modeCardActive: { backgroundColor: APP_SURFACES.accentSoft, borderColor: APP_COLORS.gold },
   modeIcon: { width: 26, height: 26, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: APP_SURFACES.accentSoft },
@@ -1299,6 +1607,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "800", fontFamily: APP_FONTS.bold, textAlign: "right", marginBottom: 13, writingDirection: "rtl" },
   choiceRow: { flexDirection: arabicRow(), gap: 8 },
   timerChoiceRow: { flexDirection: arabicRow(), gap: 7 },
+  choiceOuter: { flex: 1, minWidth: 0 },
   choice: { flex: 1, minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: APP_SURFACES.pillBorder, backgroundColor: APP_SURFACES.cardSurfaceSubtle, alignItems: "center", justifyContent: "center" },
   choiceInner: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 7 },
   choiceSwatch: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.5 },
@@ -1314,18 +1623,20 @@ const styles = StyleSheet.create({
   toggleDescription: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 17, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
   subControlDisabled: { opacity: 0.45 },
   webInfoBanner: { color: APP_COLORS.goldPale, fontSize: 11.5, lineHeight: 17, textAlign: "right", writingDirection: "rtl", backgroundColor: APP_SURFACES.accentSoft, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 6, borderWidth: 1, borderColor: APP_SURFACES.accentBorder },
-  appThemeGrid: { flexDirection: arabicRow(), gap: 10 },
-  appThemeCard: { flex: 1, minHeight: 118, borderRadius: 16, padding: 10, borderWidth: 2, gap: 6, alignItems: "stretch" },
+  appThemeGrid: { flexDirection: arabicRow(), gap: 8 },
+  appThemeCardOuter: { flex: 1, minWidth: 0 },
+  appThemeCard: { flex: 1, minHeight: 118, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 10, borderWidth: 2, gap: 6, alignItems: "stretch" },
   appThemeCardActive: { borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   appThemeSwatch: { height: 48, borderRadius: 11, borderWidth: 1, overflow: "hidden", justifyContent: "space-between", padding: 7 },
   appThemeSwatchGlow: { position: "absolute", top: -12, right: -10, width: 54, height: 54, borderRadius: 27, opacity: 0.65 },
   appThemeSwatchBar: { height: 4, width: "52%", borderRadius: 2, alignSelf: "flex-end" },
   appThemeActivePill: { alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: APP_COLORS.gold },
   appThemeActivePillText: { color: APP_COLORS.night, fontSize: 9.5, fontWeight: "900", writingDirection: "rtl" },
-  appThemeTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
-  appThemeDesc: { fontSize: 10.5, lineHeight: 15, textAlign: "right", writingDirection: "rtl" },
+  appThemeTitle: { color: APP_COLORS.cream, fontSize: 12.5, lineHeight: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  appThemeDesc: { fontSize: 10, lineHeight: 14, textAlign: "right", writingDirection: "rtl" },
   themePackGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
-  themePackCard: { width: "48%", borderRadius: 14, padding: 10, borderWidth: 2, alignItems: "center", gap: 8 },
+  themePackCardOuter: { width: "48%" },
+  themePackCard: { width: "100%", borderRadius: 14, padding: 10, borderWidth: 2, alignItems: "center", gap: 8 },
   themePackTable: { width: "100%", borderRadius: 22, borderWidth: 2, paddingVertical: 10, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-evenly" },
   themePackFaces: { flexDirection: "row", gap: 4 },
   themePackFace: { width: 16, height: 22, borderRadius: 3, borderWidth: 1, alignItems: "center", justifyContent: "center" },
@@ -1334,18 +1645,22 @@ const styles = StyleSheet.create({
   lockedOption: { opacity: 0.55 },
   lockText: { color: APP_COLORS.mint, fontSize: 10, fontWeight: "700", writingDirection: "rtl", textAlign: "center" },
   cosmeticGrid: { flexDirection: arabicRow(), flexWrap: "wrap", gap: 8, justifyContent: "flex-start" },
-  cosmeticOption: { width: "30.5%", minHeight: 92, borderRadius: 12, padding: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: APP_SURFACES.cardSurfaceSubtle, alignItems: "center", gap: 6 },
+  cosmeticOptionOuter: { width: "30.5%" },
+  cosmeticOption: { width: "100%", minHeight: 92, borderRadius: 12, padding: 8, borderWidth: 2, borderColor: "transparent", backgroundColor: APP_SURFACES.cardSurfaceSubtle, alignItems: "center", gap: 6 },
   cosmeticOptionActive: { borderColor: APP_COLORS.gold },
   cosmeticLabel: { color: APP_COLORS.mintPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
+  diagnosticActionOuter: { flex: 1 },
+  diagnosticActionDestructiveOuter: { alignSelf: "flex-end" },
+  diagnosticActionSpacing: { marginTop: 8 },
 });
 
 const diagnosticStyles = StyleSheet.create({
   status: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "800", textAlign: "right", marginTop: 12, writingDirection: "rtl" },
   latest: { color: APP_COLORS.mintPale, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 8, writingDirection: "rtl" },
   actions: { flexDirection: arabicRow(), gap: 8, marginTop: 12 },
-  action: { flex: 1, minHeight: 39, backgroundColor: APP_SURFACES.pillSurface, borderWidth: 1, borderColor: APP_SURFACES.pillBorder, borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  action: { flexGrow: 1, minHeight: 39, backgroundColor: APP_SURFACES.pillSurface, borderWidth: 1, borderColor: APP_SURFACES.pillBorder, borderRadius: 11, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
   actionText: { color: APP_COLORS.cream, fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
-  destructiveAction: { borderColor: "rgba(245,152,146,0.62)", marginTop: 8, alignSelf: "flex-end", paddingHorizontal: 16 },
+  destructiveAction: { borderColor: "rgba(245,152,146,0.62)", paddingHorizontal: 16 },
   destructiveText: { color: APP_COLORS.dangerSoft },
   disabledAction: { opacity: 0.45 },
   notice: { color: APP_COLORS.mint, fontSize: 11, lineHeight: 17, textAlign: "right", marginTop: 10, writingDirection: "rtl" },

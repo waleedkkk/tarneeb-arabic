@@ -14,14 +14,20 @@ type AnnouncementTone = GameAdminConfig["announcement"]["tone"];
 function resolveToneStyle(
   tone: AnnouncementTone,
   appTheme: ReturnType<typeof useAppTheme>,
-): { background: string; text: string } {
+): { background: string; text: string; border?: string } {
   switch (tone) {
     case "theme":
-      return { background: appTheme.colors.pine, text: appTheme.colors.cream };
+      return {
+        background: appTheme.colors.pine,
+        text: appTheme.colors.cream,
+        border: appTheme.style.styleFamily === "tactile" ? appTheme.style.cardBorderColor : undefined,
+      };
     case "emerald":
       return { background: APP_COLORS.pine, text: APP_COLORS.cream };
     case "sapphire":
       return { background: APP_THEMES.sapphire.colors.pine, text: APP_COLORS.cream };
+    case "ishraqa":
+      return { background: "#FFF8E6", text: "#1F2421", border: "#B83E25" };
     case "warning":
       return { background: APP_COLORS.danger, text: APP_COLORS.cream };
     case "gold":
@@ -103,7 +109,13 @@ export function AnnouncementBanner() {
   return (
     <View
       accessibilityRole="alert"
-      style={[styles.banner, { backgroundColor: tone.background }]}
+      style={[
+        styles.banner,
+        { backgroundColor: tone.background },
+        tone.border
+          ? { borderWidth: 1.5, borderBottomWidth: 3, borderColor: tone.border }
+          : null,
+      ]}
     >
       <View style={styles.textWrap}>
         {announcement.title.trim() ? (

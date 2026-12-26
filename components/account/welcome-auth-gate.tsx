@@ -22,6 +22,8 @@ interface WelcomeAuthGateProps {
 export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = true, registrationEnabled = true }: WelcomeAuthGateProps) {
   const { height } = useEffectiveViewportWidth();
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { config } = useRemoteGameConfig();
   const welcome = config.ui.welcomeGate;
   const logoSize = Math.min(168, Math.max(118, Math.round(height * 0.2)));
@@ -37,8 +39,8 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
         contentContainerStyle={styles.content}
       >
         <View style={styles.hero}>
-          <View style={styles.eyebrowPill}>
-            <Text style={styles.eyebrowText}>{welcome.eyebrow}</Text>
+          <View style={[styles.eyebrowPill, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+            <Text style={[styles.eyebrowText, { color: accentText }]}>{welcome.eyebrow}</Text>
           </View>
           <Image
             source={logoSource}
@@ -46,7 +48,7 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
             resizeMode="contain"
             accessibilityLabel="شعار طرنيب"
           />
-          <Text style={styles.title}>{welcome.title}</Text>
+          <Text style={[styles.title, { color: appTheme.colors.cream }]}>{welcome.title}</Text>
           {welcome.subtitle.trim().length > 0 ? (
             <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>{welcome.subtitle}</Text>
           ) : null}
@@ -55,16 +57,24 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
         <View
           style={[
             styles.benefitsCard,
-            { backgroundColor: appTheme.surfaces.cardSurfaceElevated, shadowColor: appTheme.surfaces.cardShadow },
+            {
+              backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+              borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
+              borderBottomWidth: isTactile ? appTheme.style.cardBottomLedgeWidth : 1,
+              borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.cardBorderStrong,
+              borderRadius: appTheme.style.cardRadius,
+              shadowColor: appTheme.surfaces.cardShadow,
+            },
           ]}
         >
-          <RoyalCardChrome borderRadius={20} />
+          <RoyalCardChrome borderRadius={appTheme.style.cardRadius} />
           {welcome.benefits.map((item, idx) => (
             <View key={`${idx}-${item.text}`} style={styles.benefitRow}>
-              <View style={styles.benefitIconBadge}>
-                <RoyalSvgIcon name={item.icon} size={15} color={APP_COLORS.goldBright} />
+              <View style={[styles.benefitIconBadge, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+                <RoyalSvgIcon name={item.icon} size={15} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldBright} />
               </View>
-              <Text style={styles.benefitText}>{item.text}</Text>
+              <Text style={[styles.benefitText, { color: appTheme.colors.cream }]}>{item.text}</Text>
             </View>
           ))}
         </View>
@@ -76,7 +86,11 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
               accessibilityLabel={welcome.registerBtnLabel || "إنشاء حساب جديد"}
               activeOpacity={0.85}
               onPress={() => onOpenAuth("register")}
-              style={styles.primaryButton}
+              style={[
+                styles.primaryButton,
+                { backgroundColor: appTheme.colors.gold },
+                isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor, shadowOpacity: 0.12 },
+              ]}
             >
               <Text style={[styles.primaryButtonText, { color: appTheme.colors.night }]}>{welcome.registerBtnLabel || "إنشاء حساب جديد"}</Text>
             </TouchableOpacity>
@@ -89,9 +103,16 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
             accessibilityLabel={welcome.loginBtnLabel || "تسجيل الدخول"}
             activeOpacity={0.85}
             onPress={() => onOpenAuth("login")}
-            style={[styles.secondaryButton, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
+            style={[
+              styles.secondaryButton,
+              {
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.surfaces.cardSurfaceSubtle,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                borderBottomWidth: isTactile ? 3.5 : 1.4,
+              },
+            ]}
           >
-            <Text style={styles.secondaryButtonText}>{welcome.loginBtnLabel || "تسجيل الدخول"}</Text>
+            <Text style={[styles.secondaryButtonText, { color: accentText }]}>{welcome.loginBtnLabel || "تسجيل الدخول"}</Text>
           </TouchableOpacity>
 
           {guestEnabled ? (
@@ -100,9 +121,15 @@ export function WelcomeAuthGate({ onOpenAuth, onContinueAsGuest, guestEnabled = 
               accessibilityLabel={welcome.guestBtnLabel || "الدخول كضيف"}
               activeOpacity={0.82}
               onPress={onContinueAsGuest}
-              style={[styles.guestButton, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
+              style={[
+                styles.guestButton,
+                {
+                  backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                  borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                },
+              ]}
             >
-              <Text style={styles.guestButtonText}>{welcome.guestBtnLabel || "الدخول كضيف"}</Text>
+              <Text style={[styles.guestButtonText, { color: appTheme.colors.cream }]}>{welcome.guestBtnLabel || "الدخول كضيف"}</Text>
               {welcome.guestBtnHint.trim().length > 0 ? (
                 <Text style={[styles.guestButtonHint, { color: appTheme.colors.mint }]}>{welcome.guestBtnHint}</Text>
               ) : null}

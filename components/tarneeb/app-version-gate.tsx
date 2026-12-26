@@ -21,6 +21,8 @@ const DISMISSED_VERSION_KEY = "tarneeb.dismissed_update_version.v1";
  */
 export function AppVersionGate({ children }: { children: ReactNode }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { config } = useRemoteGameConfig();
   const pathname = usePathname();
   const [isAdmin, setIsAdmin] = useState(false);
@@ -57,12 +59,31 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
     void Linking.openURL(config.appVersion.androidDownloadUrl).catch(() => undefined);
   };
 
+  const cardSurfaceStyle = {
+    backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+    borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
+    borderBottomWidth: isTactile ? appTheme.style.cardBottomLedgeWidth : 1,
+    borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.colors.gold,
+    borderRadius: appTheme.style.cardRadius,
+  };
+  const primaryBtnStyle = {
+    backgroundColor: appTheme.colors.gold,
+    ...(isTactile ? { borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: appTheme.style.cardBorderColor } : null),
+  };
+  const secondaryBtnStyle = {
+    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine,
+    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+    borderWidth: isTactile ? 1.5 : 1,
+    borderBottomWidth: isTactile ? 3 : 1,
+  };
+
   if (status === "force") {
     return (
       <View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
-        <View style={[styles.card, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
-          <Text style={styles.kicker}>إصدار {config.appVersion.latestVersion}</Text>
-          <Text style={styles.title}>يتوفر تحديث مطلوب للتطبيق</Text>
+        <View style={[styles.card, cardSurfaceStyle, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
+          <Text style={[styles.kicker, { color: accentText }]}>إصدار {config.appVersion.latestVersion}</Text>
+          <Text style={[styles.title, { color: appTheme.colors.cream }]}>يتوفر تحديث مطلوب للتطبيق</Text>
           <Text style={[styles.message, { color: appTheme.colors.mint }]}>
             {config.appVersion.releaseNotes.trim() ||
               `إصدارك الحالي (${currentVersion}) أقدم من الحد الأدنى المدعوم (${config.appVersion.minSupportedVersion}).`}
@@ -72,18 +93,22 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
               accessibilityRole="button"
               accessibilityLabel="تحميل أحدث إصدار"
               onPress={openDownload}
-              style={styles.primaryBtn}
+              style={[styles.primaryBtn, primaryBtnStyle]}
             >
-              <Text style={styles.primaryBtnText}>تحميل التحديث الآن</Text>
+              <Text style={[styles.primaryBtnText, { color: appTheme.colors.night }]}>تحميل التحديث الآن</Text>
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="الانتقال لإدارة التطبيق"
             onPress={() => openAdminRoute(router)}
-            style={[styles.secondaryBtn, { backgroundColor: appTheme.colors.pine }]}
+            style={[
+              styles.secondaryBtn,
+              secondaryBtnStyle,
+              { backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine },
+            ]}
           >
-            <Text style={styles.secondaryBtnText}>دخول المشرف</Text>
+            <Text style={[styles.secondaryBtnText, { color: accentText }]}>دخول المشرف</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -101,9 +126,9 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
       {showOptional ? (
         <Modal transparent visible animationType="fade">
           <View style={[styles.modalBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}>
-            <View style={[styles.card, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
-              <Text style={styles.kicker}>إصدار {config.appVersion.latestVersion}</Text>
-              <Text style={styles.title}>تحديث جديد متاح</Text>
+            <View style={[styles.card, cardSurfaceStyle, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
+              <Text style={[styles.kicker, { color: accentText }]}>إصدار {config.appVersion.latestVersion}</Text>
+              <Text style={[styles.title, { color: appTheme.colors.cream }]}>تحديث جديد متاح</Text>
               <Text style={[styles.message, { color: appTheme.colors.mint }]}>
                 {config.appVersion.releaseNotes.trim() ||
                   "أطلقنا تحسينات وإصلاحات جديدة. نوصي بالتحديث لأفضل تجربة."}
@@ -113,9 +138,9 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
                   accessibilityRole="button"
                   accessibilityLabel="تحميل التحديث الجديد"
                   onPress={openDownload}
-                  style={styles.primaryBtn}
+                  style={[styles.primaryBtn, primaryBtnStyle]}
                 >
-                  <Text style={styles.primaryBtnText}>تحميل التحديث</Text>
+                  <Text style={[styles.primaryBtnText, { color: appTheme.colors.night }]}>تحميل التحديث</Text>
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
@@ -125,9 +150,13 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
                   setDismissedVersion(config.appVersion.latestVersion);
                   void AsyncStorage.setItem(DISMISSED_VERSION_KEY, config.appVersion.latestVersion).catch(() => undefined);
                 }}
-                style={[styles.secondaryBtn, { backgroundColor: appTheme.colors.pine }]}
+                style={[
+                  styles.secondaryBtn,
+                  secondaryBtnStyle,
+                  { backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine },
+                ]}
               >
-                <Text style={styles.secondaryBtnText}>لاحقًا</Text>
+                <Text style={[styles.secondaryBtnText, { color: accentText }]}>لاحقًا</Text>
               </TouchableOpacity>
             </View>
           </View>

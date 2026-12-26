@@ -30,9 +30,10 @@ export function AvatarFramePicker({
   onSelect: (id: AvatarFrameId | null) => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>إطار الصورة</Text>
+    <View style={[styles.container, { borderTopColor: appTheme.surfaces.divider }]}>
+      <Text style={[styles.title, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>إطار الصورة</Text>
       <View style={styles.grid}>
         <FrameOption
           label="بلا إطار"
@@ -40,7 +41,7 @@ export function AvatarFramePicker({
           lockedLevel={null}
           onPress={() => onSelect(null)}
         >
-          <View style={[styles.framePreview, { backgroundColor: appTheme.colors.deepGreen }]} />
+          <View style={[styles.framePreview, { backgroundColor: appTheme.colors.deepGreen, borderColor: appTheme.surfaces.pillBorder }]} />
         </FrameOption>
         {AVATAR_FRAME_IDS.map((id) => {
           const def = AVATAR_FRAMES[id];
@@ -85,6 +86,7 @@ function FrameOption({
   children: React.ReactNode;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const locked = lockedLevel !== null;
   return (
     <TouchableOpacity
@@ -96,12 +98,30 @@ function FrameOption({
       onPress={onPress}
       style={[
         styles.option,
-        active && styles.optionActive,
+        {
+          backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(0,0,0,0.22)",
+          borderColor: isTactile ? appTheme.surfaces.divider : "transparent",
+        },
+        active && [
+          styles.optionActive,
+          {
+            borderColor: appTheme.colors.gold,
+            backgroundColor: appTheme.surfaces.accentSoft,
+            borderBottomWidth: isTactile ? 3 : 2,
+          },
+        ],
         locked && styles.optionLocked,
       ]}
     >
       {children}
-      <Text style={[styles.optionLabel, { color: appTheme.colors.mintPale }, active && styles.optionLabelActive]} numberOfLines={1}>
+      <Text
+        style={[
+          styles.optionLabel,
+          { color: appTheme.colors.mintPale },
+          active && [styles.optionLabelActive, { color: appTheme.colors.cream }],
+        ]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       {locked ? <Text style={[styles.lockText, { color: appTheme.colors.mint }]}>{lockCopy(lockedLevel)}</Text> : null}

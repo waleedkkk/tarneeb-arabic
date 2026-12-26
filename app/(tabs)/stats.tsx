@@ -3,12 +3,13 @@ import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useState } from "react";
-import { FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
-import { SectionCard } from "@/components/ui/section-card";
+import { SectionCard, useTactilePress } from "@/components/ui/section-card";
 import { ProgressionSection } from "@/components/tarneeb/progression-section";
 import { StatsTrendChart } from "@/components/tarneeb/stats-trend-chart";
 import { LeaderboardCard } from "@/components/tarneeb/leaderboard-card";
@@ -18,13 +19,69 @@ import { summarizeRoundRecords } from "@/lib/tarneeb/stats";
 import type { RoundRecord } from "@/lib/tarneeb/types";
 
 type StatsTabId = "progress" | "history";
+type MetricTone = "default" | "olive" | "warm" | "negative";
 
 function formatDate(timestamp: number) {
   return new Intl.DateTimeFormat("ar", { day: "numeric", month: "short" }).format(new Date(timestamp));
 }
 
+function StatsSubTab({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const press = useTactilePress(isTactile);
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+      style={styles.subTabOuter}
+    >
+      <Animated.View
+        style={[
+          styles.subTab,
+          active && [
+            styles.subTabActive,
+            {
+              backgroundColor: appTheme.colors.gold,
+              shadowColor: appTheme.colors.gold,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+              borderWidth: isTactile ? 1.5 : 0,
+              borderBottomWidth: isTactile ? 3 : 0,
+              borderBottomColor: appTheme.colors.goldDeep,
+              shadowOpacity: isTactile ? 0.14 : 0.28,
+            },
+          ],
+          press.animatedStyle,
+        ]}
+      >
+        <Text
+          style={[
+            styles.subTabText,
+            { color: appTheme.colors.mintPale },
+            active && [styles.subTabTextActive, { color: appTheme.colors.night }],
+          ]}
+        >
+          {label}
+        </Text>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 export default function StatsScreen() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const [records, setRecords] = useState<RoundRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [leaderboardVisible, setLeaderboardVisible] = useState(false);
@@ -57,31 +114,29 @@ export default function StatsScreen() {
           title="إحصاءاتك"
           subtitle="تقدّمك وملخص جولاتك على هذا الجهاز."
         />
-        <View style={[styles.subTabBar, { backgroundColor: appTheme.surfaces.segmentedTrack }]} accessibilityRole="tablist">
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityLabel="التقدّم والتحديات"
-            accessibilityState={{ selected: activeTab === "progress" }}
-            activeOpacity={0.82}
+        <View
+          style={[
+            styles.subTabBar,
+            {
+              backgroundColor: appTheme.surfaces.segmentedTrack,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorder,
+              borderWidth: appTheme.style.cardBorderWidth,
+              borderBottomWidth: isTactile ? 3 : 1,
+              borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.cardBorder,
+            },
+          ]}
+          accessibilityRole="tablist"
+        >
+          <StatsSubTab
+            label="التقدّم والتحديات"
+            active={activeTab === "progress"}
             onPress={() => setActiveTab("progress")}
-            style={[styles.subTab, activeTab === "progress" && styles.subTabActive]}
-          >
-            <Text style={[styles.subTabText, { color: appTheme.colors.mintPale }, activeTab === "progress" && [styles.subTabTextActive, { color: appTheme.colors.night }]]}>
-              التقدّم والتحديات
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityLabel={historyLabel}
-            accessibilityState={{ selected: activeTab === "history" }}
-            activeOpacity={0.82}
+          />
+          <StatsSubTab
+            label={historyLabel}
+            active={activeTab === "history"}
             onPress={() => setActiveTab("history")}
-            style={[styles.subTab, activeTab === "history" && styles.subTabActive]}
-          >
-            <Text style={[styles.subTabText, { color: appTheme.colors.mintPale }, activeTab === "history" && [styles.subTabTextActive, { color: appTheme.colors.night }]]}>
-              {historyLabel}
-            </Text>
-          </TouchableOpacity>
+          />
         </View>
         {activeTab === "progress" ? (
           <>
@@ -91,22 +146,40 @@ export default function StatsScreen() {
         ) : (
           <>
             <View style={styles.metricGrid}>
-              <Metric label="الجولات" value={String(summary.totalRounds)} />
+              <Metric label="الجولات" value={String(summary.totalRounds)} tone="default" />
               <Metric
                 label="نجاح طلباتك"
                 value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`}
                 detail={summary.ownContractAttempts === 0 ? "لم تطلب بعد" : `${summary.ownContractsMade} من ${summary.ownContractAttempts}`}
                 progressPct={ratePct}
+                tone="olive"
               />
-              <Metric label="لطوش فريقك" value={String(summary.tricksTeam0)} detail={`مقابل ${summary.tricksTeam1}`} />
-              <Metric label="صافي النقاط" value={`${summary.netScoreTeam0 >= 0 ? "+" : ""}${summary.netScoreTeam0}`} positive={summary.netScoreTeam0 >= 0} />
+              <Metric
+                label="لطوش فريقك"
+                value={String(summary.tricksTeam0)}
+                detail={`مقابل ${summary.tricksTeam1}`}
+                tone="warm"
+              />
+              <Metric
+                label="صافي النقاط"
+                value={`${summary.netScoreTeam0 >= 0 ? "+" : ""}${summary.netScoreTeam0}`}
+                positive={summary.netScoreTeam0 >= 0}
+                tone={summary.netScoreTeam0 >= 0 ? "olive" : "negative"}
+              />
             </View>
             {records.length >= 2 && <StatsTrendChart records={records} />}
             <View style={styles.historyHeader}>
-              <Text style={styles.historyTitle}>سجل الجولات</Text>
+              <Text style={[styles.historyTitle, { color: appTheme.colors.cream }]}>سجل الجولات</Text>
               {records.length > 0 ? (
-                <View style={styles.historyCountPill}>
-                  <Text style={styles.historyCountText}>{records.length} جولة</Text>
+                <View
+                  style={[
+                    styles.historyCountPill,
+                    { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+                  ]}
+                >
+                  <Text style={[styles.historyCountText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
+                    {records.length} جولة
+                  </Text>
                 </View>
               ) : null}
             </View>
@@ -116,8 +189,20 @@ export default function StatsScreen() {
       renderItem={({ item, index }) => <RoundHistoryCard record={item} index={index} />}
       ListEmptyComponent={
         activeTab === "history" ? (
-          <View style={[styles.empty, { backgroundColor: appTheme.surfaces.cardSurface }]}>
-            <Text style={styles.emptyTitle}>{loading ? "جارٍ تحميل الإحصاءات…" : "لا توجد جولات محفوظة بعد"}</Text>
+          <View
+            style={[
+              styles.empty,
+              {
+                backgroundColor: appTheme.surfaces.cardSurface,
+                borderRadius: appTheme.style.cardRadius,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+                borderColor: appTheme.style.cardBorderColor,
+                borderBottomColor: appTheme.style.cardLedgeColor,
+              },
+            ]}
+          >
+            <Text style={[styles.emptyTitle, { color: appTheme.colors.cream }]}>{loading ? "جارٍ تحميل الإحصاءات…" : "لا توجد جولات محفوظة بعد"}</Text>
             <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>{loading ? "" : "أكمل جولة لعب فردي لتظهر نتيجة الطلب واللطوش والنقاط هنا."}</Text>
           </View>
         ) : null
@@ -133,23 +218,63 @@ function Metric({
   detail,
   positive,
   progressPct,
+  tone = "default",
 }: {
   label: string;
   value: string;
   detail?: string;
   positive?: boolean;
   progressPct?: number;
+  tone?: MetricTone;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
   const safePct =
     typeof progressPct === "number" && Number.isFinite(progressPct)
       ? Math.min(100, Math.max(0, progressPct))
       : null;
+  const tileBg = !isTactile
+    ? appTheme.surfaces.cardSurface
+    : tone === "olive"
+      ? "#EDF7F1"
+      : tone === "warm"
+        ? appTheme.style.dailyPuzzleBg
+        : tone === "negative"
+          ? "#FEF2F2"
+          : appTheme.surfaces.cardSurface;
+  const positiveColor = isLight ? appTheme.colors.slate : "#9EE0C6";
+  const valueColor =
+    positive === false
+      ? appTheme.colors.dangerSoft
+      : positive === true
+        ? positiveColor
+        : isTactile && tone === "olive"
+          ? appTheme.colors.slate
+          : appTheme.colors.cream;
+  const labelColor = isTactile && tone === "olive" ? appTheme.colors.slate : appTheme.colors.goldPale;
+
   return (
-    <View style={[styles.metric, { backgroundColor: appTheme.surfaces.cardSurface, shadowColor: appTheme.surfaces.cardShadow }]}>
-      <View pointerEvents="none" style={styles.metricSheen} />
-      <Text style={[styles.metricValue, positive === false && styles.negative, positive === true && styles.positive]}>{value}</Text>
-      <Text style={styles.metricLabel}>{label}</Text>
+    <View
+      style={[
+        styles.metric,
+        {
+          backgroundColor: tileBg,
+          borderRadius: appTheme.style.cardRadius,
+          borderWidth: appTheme.style.cardBorderWidth,
+          borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+          borderColor: appTheme.style.cardBorderColor,
+          borderBottomColor: appTheme.style.cardLedgeColor,
+          shadowColor: appTheme.surfaces.cardShadow,
+          shadowOpacity: isTactile ? 0.12 : 0.3,
+        },
+      ]}
+    >
+      {appTheme.style.showTopSheen ? (
+        <View pointerEvents="none" style={[styles.metricSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }]} />
+      ) : null}
+      <Text style={[styles.metricValue, { color: valueColor }]}>{value}</Text>
+      <Text style={[styles.metricLabel, { color: labelColor }]}>{label}</Text>
       {detail && <Text style={[styles.metricDetail, { color: appTheme.colors.mint }]}>{detail}</Text>}
       {safePct !== null && (
         <View
@@ -159,7 +284,15 @@ function Metric({
           accessibilityValue={{ min: 0, max: 100, now: Math.round(safePct) }}
           style={[styles.rateBarTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}
         >
-          <View style={[styles.rateBarFill, { width: `${safePct}%` }]} />
+          <View
+            style={[
+              styles.rateBarFill,
+              {
+                width: `${safePct}%`,
+                backgroundColor: isTactile ? appTheme.colors.slate : appTheme.colors.gold,
+              },
+            ]}
+          />
         </View>
       )}
     </View>
@@ -168,15 +301,43 @@ function Metric({
 
 function RoundHistoryCard({ record, index }: { record: RoundRecord; index: number }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
   const score = record.scoreChange0;
   const total = record.tricksTeam0 + record.tricksTeam1 > 0 ? record.tricksTeam0 + record.tricksTeam1 : 13;
   const team0Raw = Number.isFinite(record.tricksTeam0) ? Math.round((record.tricksTeam0 / total) * 100) : 0;
   const team1Raw = Number.isFinite(record.tricksTeam1) ? Math.round((record.tricksTeam1 / total) * 100) : 0;
   const team0Pct = Math.min(100, Math.max(0, team0Raw));
   const team1Pct = Math.min(100 - team0Pct, Math.max(0, team1Raw));
+  const positiveColor = isLight ? appTheme.colors.slate : "#9EE0C6";
+  const badgeStyle = record.madeContract
+    ? isLight
+      ? { backgroundColor: "rgba(43,107,90,0.12)", borderColor: "rgba(43,107,90,0.36)" }
+      : styles.resultSuccess
+    : isLight
+      ? { backgroundColor: "rgba(185,28,28,0.10)", borderColor: "rgba(185,28,28,0.36)" }
+      : styles.resultFailed;
+  const badgeTextColor = isLight
+    ? record.madeContract
+      ? appTheme.colors.slate
+      : appTheme.colors.dangerSoft
+    : appTheme.colors.cream;
+
   return <SectionCard index={index}>
-    <View style={styles.cardTop}><View><Text style={styles.roundTitle}>الجولة {record.roundNumber}</Text><Text style={[styles.date, { color: appTheme.colors.mint }]}>{formatDate(record.timestamp)}</Text></View><View style={[styles.resultBadge, record.madeContract ? styles.resultSuccess : styles.resultFailed]}><Text style={styles.resultText}>{record.madeContract ? "التزم بالطلب" : "لم يلتزم بالطلب"}</Text></View></View>
-    <Text style={styles.contract}>{record.bidderName} طلب {record.bid} · {suitName(record.trump)} {suitSymbol(record.trump)}</Text>
+    <View style={styles.cardTop}>
+      <View>
+        <Text style={[styles.roundTitle, { color: appTheme.colors.cream }]}>الجولة {record.roundNumber}</Text>
+        <Text style={[styles.date, { color: appTheme.colors.mint }]}>{formatDate(record.timestamp)}</Text>
+      </View>
+      <View style={[styles.resultBadge, badgeStyle]}>
+        <Text style={[styles.resultText, { color: badgeTextColor }]}>
+          {record.madeContract ? "التزم بالطلب" : "لم يلتزم بالطلب"}
+        </Text>
+      </View>
+    </View>
+    <Text style={[styles.contract, { color: appTheme.colors.goldPale }]}>
+      {record.bidderName} طلب {record.bid} · {suitName(record.trump)} {suitSymbol(record.trump)}
+    </Text>
     <View
       accessible
       accessibilityRole="progressbar"
@@ -184,10 +345,35 @@ function RoundHistoryCard({ record, index }: { record: RoundRecord; index: numbe
       accessibilityValue={{ min: 0, max: 100, now: team0Pct }}
       style={[styles.tricksRatioBar, { backgroundColor: appTheme.surfaces.segmentedTrack }]}
     >
-      {team0Pct > 0 && <View style={[styles.tricksRatioTeam0, { width: `${team0Pct}%` }]} />}
-      {team1Pct > 0 && <View style={[styles.tricksRatioTeam1, { width: `${team1Pct}%` }]} />}
+      {team0Pct > 0 && (
+        <View
+          style={[
+            styles.tricksRatioTeam0,
+            { width: `${team0Pct}%`, backgroundColor: isTactile ? appTheme.colors.slate : "#4ADE80" },
+          ]}
+        />
+      )}
+      {team1Pct > 0 && (
+        <View
+          style={[
+            styles.tricksRatioTeam1,
+            { width: `${team1Pct}%`, backgroundColor: isTactile ? appTheme.colors.gold : "rgba(245,152,146,0.58)" },
+          ]}
+        />
+      )}
     </View>
-    <View style={styles.cardStats}><View><Text style={styles.cardStatValue}>{record.tricksTeam0}–{record.tricksTeam1}</Text><Text style={[styles.cardStatLabel, { color: appTheme.colors.mint }]}>اللطوش: فريقك / الخصم</Text></View><View><Text style={[styles.cardStatValue, score < 0 && styles.negative, score >= 0 && styles.positive]}>{score >= 0 ? "+" : ""}{score}</Text><Text style={[styles.cardStatLabel, { color: appTheme.colors.mint }]}>نقاط فريقك</Text></View></View>
+    <View style={[styles.cardStats, { borderTopColor: appTheme.surfaces.divider }]}>
+      <View>
+        <Text style={[styles.cardStatValue, { color: appTheme.colors.cream }]}>{record.tricksTeam0}–{record.tricksTeam1}</Text>
+        <Text style={[styles.cardStatLabel, { color: appTheme.colors.mint }]}>اللطوش: فريقك / الخصم</Text>
+      </View>
+      <View>
+        <Text style={[styles.cardStatValue, { color: score < 0 ? appTheme.colors.dangerSoft : positiveColor }]}>
+          {score >= 0 ? "+" : ""}{score}
+        </Text>
+        <Text style={[styles.cardStatLabel, { color: appTheme.colors.mint }]}>نقاط فريقك</Text>
+      </View>
+    </View>
   </SectionCard>;
 }
 
@@ -195,7 +381,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
   content: { padding: 18, paddingBottom: 34 },
   subTabBar: { flexDirection: arabicRow(), gap: 6, marginTop: 4, marginBottom: 6, padding: 4, borderRadius: 16, backgroundColor: APP_SURFACES.segmentedTrack, borderWidth: 1, borderColor: APP_SURFACES.cardBorder },
-  subTab: { flex: 1, minHeight: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  subTabOuter: { flex: 1 },
+  subTab: { minHeight: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
   subTabActive: { backgroundColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.28, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   subTabText: { color: APP_COLORS.mintPale, fontSize: 12.5, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
   subTabTextActive: { color: APP_COLORS.night, fontWeight: "900" },

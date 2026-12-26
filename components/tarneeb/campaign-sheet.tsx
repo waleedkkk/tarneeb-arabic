@@ -22,6 +22,8 @@ function renderStarsText(stars: CampaignStars): string {
 
 export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetProps) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { state, stages, summary, isUnlocked } = useCampaign();
 
   return (
@@ -33,12 +35,23 @@ export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetP
           style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
         />
-        <View style={[styles.sheet, { backgroundColor: appTheme.chrome.modalSheetBg }, WEB_MODAL_SHEET_FRAME]}>
-          <View style={styles.handle} />
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: appTheme.chrome.modalSheetBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+              borderWidth: isTactile ? 1.5 : 1,
+              borderBottomWidth: isTactile ? 4 : 1,
+            },
+            WEB_MODAL_SHEET_FRAME,
+          ]}
+        >
+          <View style={[styles.handle, { backgroundColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.28)" }]} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>
-              <Text style={styles.title}>رحلة المجلس</Text>
-              <Text style={styles.subtitle}>
+              <Text style={[styles.title, { color: accentText }]}>رحلة المجلس</Text>
+              <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>
                 واجه الشخصيات السبع وزعماء المجلس الثلاثة لتحصل على لقب «بطل المجلس»
               </Text>
             </View>
@@ -47,29 +60,70 @@ export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetP
               accessibilityLabel="إغلاق"
               hitSlop={TOUCH_SLOP}
               onPress={onClose}
-              style={styles.closeButton}
+              style={[
+                styles.closeButton,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.12)",
+                  borderWidth: isTactile ? 1 : 0,
+                  borderColor: appTheme.surfaces.divider,
+                },
+              ]}
             >
-              <Text style={styles.closeText}>×</Text>
+              <Text style={[styles.closeText, { color: appTheme.colors.cream }]}>×</Text>
             </Pressable>
           </View>
 
           <View style={styles.summaryBar}>
-            <View style={styles.summaryPill}>
-              <Text style={styles.summaryValue}>{summary.clearedStages}/{summary.totalStages}</Text>
-              <Text style={styles.summaryLabel}>مراحل مكتملة</Text>
+            <View
+              style={[
+                styles.summaryPill,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.06)",
+                  borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.14)",
+                },
+              ]}
+            >
+              <Text style={[styles.summaryValue, { color: accentText }]}>{summary.clearedStages}/{summary.totalStages}</Text>
+              <Text style={[styles.summaryLabel, { color: appTheme.colors.mint }]}>مراحل مكتملة</Text>
             </View>
-            <View style={styles.summaryPill}>
-              <Text style={styles.summaryValue}>★ {summary.totalStars}/{summary.maxStars}</Text>
-              <Text style={styles.summaryLabel}>مجموع النجوم</Text>
+            <View
+              style={[
+                styles.summaryPill,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.06)",
+                  borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.14)",
+                },
+              ]}
+            >
+              <Text style={[styles.summaryValue, { color: accentText }]}>★ {summary.totalStars}/{summary.maxStars}</Text>
+              <Text style={[styles.summaryLabel, { color: appTheme.colors.mint }]}>مجموع النجوم</Text>
             </View>
-            <View style={[styles.summaryPill, summary.completed && styles.summaryPillChampion]}>
+            <View
+              style={[
+                styles.summaryPill,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.06)",
+                  borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.14)",
+                },
+                summary.completed && [
+                  styles.summaryPillChampion,
+                  { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.colors.gold },
+                ],
+              ]}
+            >
               <View style={styles.summaryChampionRow}>
                 <RoyalBadgeArt source={getHubIconAsset(summary.completed ? "campaign" : "locked")} size={16} />
-                <Text style={[styles.summaryValue, summary.completed && styles.summaryChampionText]}>
+                <Text
+                  style={[
+                    styles.summaryValue,
+                    { color: accentText },
+                    summary.completed && [styles.summaryChampionText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold }],
+                  ]}
+                >
                   {summary.completed ? "مفتوح" : "مقفل"}
                 </Text>
               </View>
-              <Text style={styles.summaryLabel}>بطل المجلس</Text>
+              <Text style={[styles.summaryLabel, { color: appTheme.colors.mint }]}>بطل المجلس</Text>
             </View>
           </View>
 
@@ -95,9 +149,18 @@ export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetP
             accessibilityRole="button"
             accessibilityLabel="العودة للرئيسية"
             onPress={onClose}
-            style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.doneButton,
+              {
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.1)",
+                borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255,248,231,0.2)",
+                borderWidth: isTactile ? 1.5 : 1,
+                borderBottomWidth: isTactile ? 3 : 1,
+              },
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.doneText}>العودة</Text>
+            <Text style={[styles.doneText, { color: appTheme.colors.cream }]}>العودة</Text>
           </Pressable>
         </View>
       </View>
@@ -119,6 +182,8 @@ function StageCard({
   onPress: () => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const persona = getEffectivePersona(stage.featuredPersonaId);
   const avatarSource = persona.avatarSource ?? getPersonaAvatarSource(persona.avatarUri);
   const cleared = stars >= 1;
@@ -127,46 +192,67 @@ function StageCard({
     <View
       style={[
         styles.stageCard,
-        stage.boss && styles.stageCardBoss,
-        isCurrent && styles.stageCardCurrent,
+        {
+          backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.06)",
+          borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.15)",
+          borderWidth: isTactile ? 1.5 : 1,
+          borderBottomWidth: isTactile ? 3 : 1,
+        },
+        stage.boss && [
+          styles.stageCardBoss,
+          { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+        ],
+        isCurrent && [styles.stageCardCurrent, { borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold }],
         !unlocked && styles.stageCardLocked,
       ]}
     >
       <View style={styles.stageTopRow}>
         <View style={styles.avatarWrap}>
           {avatarSource ? (
-            <Image source={avatarSource} style={styles.avatar} resizeMode="cover" />
+            <Image source={avatarSource} style={[styles.avatar, { borderColor: appTheme.surfaces.accentBorder }]} resizeMode="cover" />
           ) : (
-            <View style={[styles.avatarFallback, { backgroundColor: appTheme.colors.pine }]}>
-              <Text style={styles.avatarFallbackText}>{persona.name.slice(0, 1)}</Text>
+            <View style={[styles.avatarFallback, { backgroundColor: appTheme.colors.pine, borderColor: appTheme.surfaces.accentBorder }]}>
+              <Text style={[styles.avatarFallbackText, { color: accentText }]}>{persona.name.slice(0, 1)}</Text>
             </View>
           )}
-          <View style={[styles.stageNumberBadge, { backgroundColor: appTheme.colors.ink }, stage.boss && styles.stageNumberBadgeBoss]}>
+          <View
+            style={[
+              styles.stageNumberBadge,
+              { backgroundColor: appTheme.colors.ink, borderColor: appTheme.colors.gold },
+              stage.boss && [styles.stageNumberBadgeBoss, { backgroundColor: appTheme.colors.gold }],
+            ]}
+          >
             {stage.boss ? (
               <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={15} />
             ) : (
-              <Text style={styles.stageNumberText}>{stage.index}</Text>
+              <Text style={[styles.stageNumberText, { color: accentText }]}>{stage.index}</Text>
             )}
           </View>
         </View>
 
         <View style={styles.stageInfo}>
           <View style={styles.stageTitleRow}>
-            <Text style={styles.stageTitle} numberOfLines={1}>
+            <Text style={[styles.stageTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
               {stage.index}. {stage.title}
             </Text>
             {unlocked ? (
-              <Text style={[styles.starsText, cleared && styles.starsTextEarned]}>
+              <Text
+                style={[
+                  styles.starsText,
+                  { color: isTactile ? "rgba(51,41,34,0.28)" : "rgba(255,248,231,0.45)" },
+                  cleared && [styles.starsTextEarned, { color: isTactile ? appTheme.colors.goldBright : appTheme.colors.gold }],
+                ]}
+              >
                 {renderStarsText(stars)}
               </Text>
             ) : (
               <RoyalSvgIcon name="lock" size={14} color={appTheme.colors.mint} />
             )}
           </View>
-          <Text style={styles.stageOpponents} numberOfLines={1}>
+          <Text style={[styles.stageOpponents, { color: accentText }]} numberOfLines={1}>
             الخصوم: {stage.opponentLabel}
           </Text>
-          <Text style={styles.stageTip} numberOfLines={2}>
+          <Text style={[styles.stageTip, { color: appTheme.colors.mint }]} numberOfLines={2}>
             {stage.tip}
           </Text>
         </View>
@@ -174,9 +260,35 @@ function StageCard({
 
       <View style={styles.stageBottomRow}>
         <View style={styles.metaPills}>
-          <Text style={styles.metaPill}>{stage.aiLevel}</Text>
-          <Text style={styles.metaPill}>هدف {stage.targetScore}</Text>
-          <Text style={[styles.metaPill, styles.metaPillXp]}>
+          <Text
+            style={[
+              styles.metaPill,
+              {
+                color: appTheme.colors.mintPale,
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
+              },
+            ]}
+          >
+            {stage.aiLevel}
+          </Text>
+          <Text
+            style={[
+              styles.metaPill,
+              {
+                color: appTheme.colors.mintPale,
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
+              },
+            ]}
+          >
+            هدف {stage.targetScore}
+          </Text>
+          <Text
+            style={[
+              styles.metaPill,
+              styles.metaPillXp,
+              { color: accentText, backgroundColor: appTheme.surfaces.accentSoft },
+            ]}
+          >
             {cleared ? (stars < 3 ? `+${stage.starBonusXp} XP/نجمة` : "مكتملة ✓") : `+${stage.firstClearXp} XP`}
           </Text>
         </View>
@@ -192,12 +304,29 @@ function StageCard({
           onPress={onPress}
           style={({ pressed }) => [
             styles.playButton,
-            cleared && styles.playButtonReplay,
-            !unlocked && styles.playButtonLocked,
+            { backgroundColor: appTheme.colors.gold },
+            isTactile && unlocked && !cleared && { borderWidth: 1.5, borderBottomWidth: 3, borderColor: appTheme.style.cardBorderColor },
+            cleared && [
+              styles.playButtonReplay,
+              { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.colors.gold },
+            ],
+            !unlocked && [
+              styles.playButtonLocked,
+              {
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
+                borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.16)",
+              },
+            ],
             pressed && unlocked && styles.pressed,
           ]}
         >
-          <Text style={[styles.playButtonText, !unlocked && styles.playButtonTextLocked]}>
+          <Text
+            style={[
+              styles.playButtonText,
+              { color: cleared ? accentText : appTheme.colors.night },
+              !unlocked && [styles.playButtonTextLocked, { color: appTheme.colors.mint }],
+            ]}
+          >
             {!unlocked ? "مغلقة" : cleared ? "إعادة" : "ابدأ"}
           </Text>
         </Pressable>

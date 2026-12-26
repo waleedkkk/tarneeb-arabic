@@ -1,15 +1,23 @@
-import { canPlayerSwitchAppTheme, resolveEffectiveAppThemeId } from "../../shared/game-admin-config";
+import {
+  APP_THEME_IDS,
+  canPlayerSwitchAppTheme,
+  resolveEffectiveAppThemeId,
+} from "../../shared/game-admin-config";
 import { useOptionalGame } from "./game-context";
 import { useRemoteGameConfig } from "./remote-config";
-import { TAB_BAR_SURFACE_BOTTOM, TAB_BAR_SURFACE_TOP } from "./tab-bar";
+import {
+  TAB_BAR_ACTIVE_TINT,
+  TAB_BAR_INACTIVE_TINT,
+  TAB_BAR_SURFACE_BOTTOM,
+  TAB_BAR_SURFACE_TOP,
+} from "./tab-bar";
 import { APP_COLORS, APP_SURFACES } from "./theme-tokens";
 import type { ThemePackId } from "./themes";
 import type { AppThemeId, GameSettings } from "./types";
 
-export { canPlayerSwitchAppTheme, resolveEffectiveAppThemeId };
+export { APP_THEME_IDS, canPlayerSwitchAppTheme, resolveEffectiveAppThemeId };
 export type { AppThemeId };
 
-export const APP_THEME_IDS = ["emerald", "sapphire"] as const;
 export const APP_THEME_WEB_CACHE_KEY = "tarneeb.app_theme.v1";
 export const APP_THEME_CUSTOMIZED_WEB_CACHE_KEY = "tarneeb.app_theme_customized.v1";
 
@@ -76,6 +84,28 @@ export interface AppThemeChrome {
   memberActiveBorder: string;
 }
 
+export interface AppThemeStyleGrammar {
+  scheme: "dark" | "light";
+  styleFamily: "royal" | "tactile";
+  cardRadius: number;
+  cardBorderWidth: number;
+  cardBottomLedgeWidth: number;
+  cardBorderColor: string;
+  cardLedgeColor: string;
+  dailyPuzzleBg: string;
+  showTopSheen: boolean;
+  showInnerRim: boolean;
+  showAmbientMotes: boolean;
+  showCardCrestFinial: boolean;
+  tabBarVariant: "docked" | "floating-capsule";
+  tabActivePillBg: string;
+  tabActiveTint: string;
+  tabInactiveTint: string;
+  ctaVariant: "royal-metallic" | "tactile-press";
+  logoStageVariant: "royal-halo" | "tactile-cards";
+  headerOrnament: "royal-diamond" | "tactile-pill";
+}
+
 export interface AppThemeDefinition {
   id: AppThemeId;
   label: string;
@@ -84,10 +114,11 @@ export interface AppThemeDefinition {
   swatchPrimary: string;
   swatchSecondary: string;
   swatchAccent: string;
-  recommendedTablePack: "classic" | "midnight";
+  recommendedTablePack: "classic" | "midnight" | "ishraqa";
   colors: AppThemeColors;
   surfaces: AppThemeSurfaces;
   chrome: AppThemeChrome;
+  style: AppThemeStyleGrammar;
 }
 
 export const APP_THEMES: Record<AppThemeId, AppThemeDefinition> = {
@@ -123,6 +154,27 @@ export const APP_THEMES: Record<AppThemeId, AppThemeDefinition> = {
       quickBtnBg: "rgba(9, 34, 27, 0.44)",
       switchTrackOff: "#2A4D3F",
       memberActiveBorder: "rgba(74, 222, 128, 0.42)",
+    },
+    style: {
+      scheme: "dark",
+      styleFamily: "royal",
+      cardRadius: 20,
+      cardBorderWidth: 1,
+      cardBottomLedgeWidth: 1,
+      cardBorderColor: APP_SURFACES.cardBorder,
+      cardLedgeColor: APP_SURFACES.cardBorder,
+      dailyPuzzleBg: "rgba(9, 44, 33, 0.84)",
+      showTopSheen: true,
+      showInnerRim: true,
+      showAmbientMotes: true,
+      showCardCrestFinial: true,
+      tabBarVariant: "docked",
+      tabActivePillBg: "transparent",
+      tabActiveTint: TAB_BAR_ACTIVE_TINT,
+      tabInactiveTint: TAB_BAR_INACTIVE_TINT,
+      ctaVariant: "royal-metallic",
+      logoStageVariant: "royal-halo",
+      headerOrnament: "royal-diamond",
     },
   },
   sapphire: {
@@ -177,6 +229,118 @@ export const APP_THEMES: Record<AppThemeId, AppThemeDefinition> = {
       quickBtnBg: "rgba(8, 21, 42, 0.48)",
       switchTrackOff: "#223B63",
       memberActiveBorder: "rgba(227, 179, 65, 0.58)",
+    },
+    style: {
+      scheme: "dark",
+      styleFamily: "royal",
+      cardRadius: 20,
+      cardBorderWidth: 1,
+      cardBottomLedgeWidth: 1,
+      cardBorderColor: APP_SURFACES.cardBorder,
+      cardLedgeColor: APP_SURFACES.cardBorder,
+      dailyPuzzleBg: "rgba(11, 27, 52, 0.84)",
+      showTopSheen: true,
+      showInnerRim: true,
+      showAmbientMotes: true,
+      showCardCrestFinial: true,
+      tabBarVariant: "docked",
+      tabActivePillBg: "transparent",
+      tabActiveTint: TAB_BAR_ACTIVE_TINT,
+      tabInactiveTint: TAB_BAR_INACTIVE_TINT,
+      ctaVariant: "royal-metallic",
+      logoStageVariant: "royal-halo",
+      headerOrnament: "royal-diamond",
+    },
+  },
+  ishraqa: {
+    id: "ishraqa",
+    label: "إشراقة",
+    shortLabel: "إشراقة",
+    description: "دفء مشمس وبطاقات ملموسة بروح عصرية مرحة",
+    swatchPrimary: "#FAF4E8",
+    swatchSecondary: "#2B6B5A",
+    swatchAccent: "#B83E25",
+    recommendedTablePack: "ishraqa",
+    colors: {
+      gold: "#B83E25",
+      goldDeep: "#842916",
+      goldPale: "#9E4A16",
+      goldBright: "#E9A432",
+      cream: "#1F2421",
+      parchment: "#2D2620",
+      ink: "#FAF4E8",
+      pine: "#EFE5D3",
+      moss: "#FFFDF9",
+      deepGreen: "#F2E7D3",
+      cardTable: "#2B6B5A",
+      mint: "#4B463F",
+      mintPale: "#3A352F",
+      slate: "#2B6B5A",
+      night: "#FFFDF9",
+      danger: "#B91C1C",
+      dangerSoft: "#991B1B",
+      info: "#1D5B9B",
+    },
+    surfaces: {
+      screenVeil: "rgba(250, 244, 232, 0.22)",
+      headerSurface: "rgba(255, 253, 249, 0.92)",
+      cardSurface: "#FFFDF9",
+      cardSurfaceElevated: "#FFFDF9",
+      cardSurfaceSubtle: "#F5EDE0",
+      cardBorder: "#332922",
+      cardBorderStrong: "#B83E25",
+      cardInnerRim: "transparent",
+      cardTopSheen: "transparent",
+      cardShadow: "#332922",
+      segmentedTrack: "#EFE6D6",
+      pillSurface: "#FFFDF9",
+      pillBorder: "#332922",
+      accentSoft: "rgba(184, 62, 37, 0.12)",
+      accentBorder: "rgba(184, 62, 37, 0.42)",
+      divider: "rgba(51, 41, 34, 0.14)",
+    },
+    chrome: {
+      tabBarTop: "#FFFDF9",
+      tabBarBottom: "#FFFDF9",
+      desktopBackdrop: "#EADEC9",
+      finialFill: "#FFFDF9",
+      homeCardBg: "#FFFDF9",
+      homeCardSolvedBg: "#EDF7F1",
+      homeCampaignBg: "#FFFDF9",
+      homeUtilityBg: "#FFFDF9",
+      homeRankBg: "#FFFDF9",
+      modalBackdrop: "rgba(31, 36, 33, 0.48)",
+      modalSheetBg: "#FAF4E8",
+      disabledCardOverlay: "rgba(242, 231, 211, 0.56)",
+      homeContrastVeil: "rgba(250, 244, 232, 0.04)",
+      hudPodBg: "#FFFDF9",
+      hudPillBg: "#FFFDF9",
+      hudStrongBg: "#FFFDF9",
+      barTrackBg: "#E6DDD0",
+      quickBtnBg: "#FFFDF9",
+      switchTrackOff: "#D8CCB8",
+      memberActiveBorder: "#2B6B5A",
+    },
+    style: {
+      scheme: "light",
+      styleFamily: "tactile",
+      cardRadius: 18,
+      cardBorderWidth: 1.5,
+      cardBottomLedgeWidth: 4,
+      cardBorderColor: "#332922",
+      cardLedgeColor: "#332922",
+      dailyPuzzleBg: "#FFF8E6",
+      showTopSheen: false,
+      showInnerRim: false,
+      showAmbientMotes: false,
+      showCardCrestFinial: false,
+      tabBarVariant: "floating-capsule",
+      tabActivePillBg: "#B83E25",
+      tabActiveTint: "#FFFDF9",
+      tabInactiveTint: "#5C554D",
+      ctaVariant: "tactile-press",
+      logoStageVariant: "tactile-cards",
+      headerOrnament: "tactile-pill",
     },
   },
 };

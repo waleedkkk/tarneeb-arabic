@@ -63,13 +63,17 @@ function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
       />
     </noscript>${cssLink}${preloadLinks}
     <script src="/api/boot-theme.js"></script>
-    <script>try{var m={emerald:"#0E3B2E",sapphire:"#0B1B34"};var srv=window.__TAR_NEEB_SERVER_THEME__;var s=srv&&typeof srv.defaultAppTheme==="string"&&m[srv.defaultAppTheme]?srv.defaultAppTheme:localStorage.getItem("tarneeb.admin_ui_theme_resolved.v1");var t=s&&m[s]?s:"emerald";document.documentElement.setAttribute("data-admin-theme",t);var mt=document.querySelector('meta[name="theme-color"]');if(mt){mt.setAttribute("content",m[t])}localStorage.setItem("tarneeb.admin_ui_theme_resolved.v1",t)}catch(e){}</script>
+    <script>try{var m={emerald:"#0E3B2E",sapphire:"#0B1B34",ishraqa:"#FAF4E8"};var srv=window.__TAR_NEEB_SERVER_THEME__;var s=srv&&typeof srv.defaultAppTheme==="string"&&m[srv.defaultAppTheme]?srv.defaultAppTheme:localStorage.getItem("tarneeb.admin_ui_theme_resolved.v1");var t=s&&m[s]?s:"emerald";document.documentElement.setAttribute("data-admin-theme",t);var mt=document.querySelector('meta[name="theme-color"]');if(mt){mt.setAttribute("content",m[t])}localStorage.setItem("tarneeb.admin_ui_theme_resolved.v1",t)}catch(e){}</script>
     <style>
       html,body{margin:0;background:#070B14;color:#FFF8E7;font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,sans-serif;direction:rtl}
       .adm-boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#070B14}
       html[data-admin-theme="emerald"],html[data-admin-theme="emerald"] body,html[data-admin-theme="emerald"] .adm-boot{background:#09221B}
       html[data-admin-theme="sapphire"],html[data-admin-theme="sapphire"] body,html[data-admin-theme="sapphire"] .adm-boot{background:#0B1B34}
+      html[data-admin-theme="ishraqa"],html[data-admin-theme="ishraqa"] body,html[data-admin-theme="ishraqa"] .adm-boot{background:#FAF4E8;color:#1F2421}
       .adm-boot-ring{width:34px;height:34px;border-radius:50%;border:3px solid rgba(227,179,65,.22);border-top-color:#E3B341;animation:adm-spin .8s linear infinite}
+      html[data-admin-theme="ishraqa"] .adm-boot-ring{border-color:rgba(184,62,37,.2);border-top-color:#B83E25}
+      .adm-boot-label{font-size:14px;font-weight:700;color:#F5D889}
+      html[data-admin-theme="ishraqa"] .adm-boot-label{color:#1F2421}
       @keyframes adm-spin{to{transform:rotate(360deg)}}
     </style>
   </head>
@@ -77,7 +81,7 @@ function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
     <div id="admin-root">
       <div class="adm-boot" role="status" aria-live="polite">
         <div class="adm-boot-ring" aria-hidden="true"></div>
-        <div style="font-size:14px;font-weight:700;color:#F5D889">جارٍ فتح لوحة إدارة طرنيب…</div>
+        <div class="adm-boot-label">جارٍ فتح لوحة إدارة طرنيب…</div>
       </div>
     </div>
     <script type="module" src="/admin/${escapeHtmlAttr(entryJs)}"></script>

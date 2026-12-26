@@ -26,7 +26,9 @@ import {
 import { loadStoredSettings, saveStoredSettings } from "../lib/tarneeb/storage";
 import {
   BANNER_TONE_IDS,
+  CARD_BACK_IDS,
   DEFAULT_GAME_ADMIN_CONFIG,
+  THEME_PACK_IDS,
   canPlayerSwitchAppTheme,
   gameAdminConfigSchema,
   normalizeGameAdminConfig,
@@ -70,13 +72,37 @@ function contrastRatio(hexA: string, hexB: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+const STYLE_GRAMMAR_KEYS = [
+  "scheme",
+  "styleFamily",
+  "cardRadius",
+  "cardBorderWidth",
+  "cardBottomLedgeWidth",
+  "cardBorderColor",
+  "cardLedgeColor",
+  "dailyPuzzleBg",
+  "showTopSheen",
+  "showInnerRim",
+  "showAmbientMotes",
+  "showCardCrestFinial",
+  "tabBarVariant",
+  "tabActivePillBg",
+  "tabActiveTint",
+  "tabInactiveTint",
+  "ctaVariant",
+  "logoStageVariant",
+  "headerOrnament",
+] as const;
+
 beforeEach(() => {
   store.clear();
 });
 
-describe("نظام هوية التطبيق (الزمرّد الملكي / الكحلي الملكي)", () => {
-  it("يعرّف هويتين كاملتين بالرموز والأسطح وعناصر الكروم", () => {
-    expect(APP_THEME_IDS).toEqual(["emerald", "sapphire"]);
+describe("نظام هوية التطبيق (الزمرّد الملكي / الكحلي الملكي / إشراقة)", () => {
+  it("يعرّف ثلاث هويات كاملة بالرموز والأسطح وعناصر الكروم وعائلات التصميم", () => {
+    expect(APP_THEME_IDS).toEqual(["emerald", "sapphire", "ishraqa"]);
+    expect(THEME_PACK_IDS).toContain("ishraqa");
+    expect(CARD_BACK_IDS).toContain("ishraqa");
     for (const id of APP_THEME_IDS) {
       const theme = APP_THEMES[id];
       expect(theme.id).toBe(id);
@@ -89,19 +115,28 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
       expect(theme.surfaces.cardSurface).toBeTruthy();
       expect(theme.chrome.tabBarTop).toBeTruthy();
       expect(theme.chrome.modalSheetBg).toBeTruthy();
+      expect(Object.keys(theme.style).sort()).toEqual([...STYLE_GRAMMAR_KEYS].sort());
     }
     expect(APP_THEMES.sapphire.colors.ink).not.toBe(APP_THEMES.emerald.colors.ink);
+    expect(APP_THEMES.ishraqa.colors.ink).not.toBe(APP_THEMES.emerald.colors.ink);
     expect(APP_THEMES.sapphire.recommendedTablePack).toBe("midnight");
     expect(APP_THEMES.emerald.recommendedTablePack).toBe("classic");
+    expect(APP_THEMES.ishraqa.recommendedTablePack).toBe("ishraqa");
+    expect(APP_THEMES.emerald.style.styleFamily).toBe("royal");
+    expect(APP_THEMES.sapphire.style.styleFamily).toBe("royal");
+    expect(APP_THEMES.ishraqa.style.styleFamily).toBe("tactile");
+    expect(APP_THEMES.ishraqa.style.scheme).toBe("light");
   });
 
-  it("يحوّل القيم المجهولة بأمان إلى الزمرّد الملكي ويحفظ الكحلي الملكي", () => {
+  it("يحوّل القيم المجهولة بأمان إلى الزمرّد الملكي ويحفظ الكحلي الملكي وإشراقة", () => {
     expect(resolveAppThemeId("sapphire")).toBe("sapphire");
     expect(resolveAppThemeId("emerald")).toBe("emerald");
+    expect(resolveAppThemeId("ishraqa")).toBe("ishraqa");
     expect(resolveAppThemeId("unknown")).toBe("emerald");
     expect(resolveAppThemeId(null)).toBe("emerald");
     expect(resolveAppThemeId(undefined)).toBe("emerald");
     expect(getAppTheme("sapphire").id).toBe("sapphire");
+    expect(getAppTheme("ishraqa").id).toBe("ishraqa");
     expect(getAppTheme("invalid").id).toBe("emerald");
   });
 
@@ -114,10 +149,41 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
       appTheme: "emerald",
       themePack: "classic",
     });
+    expect(buildAppThemePatch("ishraqa", "classic")).toEqual({
+      appTheme: "ishraqa",
+      themePack: "ishraqa",
+    });
+    expect(buildAppThemePatch("sapphire", "ishraqa")).toEqual({
+      appTheme: "sapphire",
+      themePack: "midnight",
+    });
+    expect(buildAppThemePatch("ishraqa", "cafe")).toEqual({ appTheme: "ishraqa" });
     expect(buildAppThemePatch("sapphire", "cafe")).toEqual({ appTheme: "sapphire" });
     expect(buildAppThemePatch("emerald", "majesty")).toEqual({ appTheme: "emerald" });
     expect(buildAppThemePatch("sapphire", "desert")).toEqual({ appTheme: "sapphire" });
     expect(buildAppThemePatch("emerald", "andalus")).toEqual({ appTheme: "emerald" });
+  });
+
+  it("يحقق تباين WCAG AA (>= 4.5:1) لكل أزواج النصوص الأساسية في إشراقة", () => {
+    const c = APP_THEMES.ishraqa.colors;
+    const ch = APP_THEMES.ishraqa.chrome;
+    const st = APP_THEMES.ishraqa.style;
+    const pairs: [string, string, string][] = [
+      ["cream on ink", c.cream, c.ink],
+      ["cream on deepGreen", c.cream, c.deepGreen],
+      ["cream on moss", c.cream, c.moss],
+      ["parchment on moss", c.parchment, c.moss],
+      ["mint on ink", c.mint, c.ink],
+      ["mintPale on ink", c.mintPale, c.ink],
+      ["gold on ink", c.gold, c.ink],
+      ["goldPale on ink", c.goldPale, c.ink],
+      ["night on gold", c.night, c.gold],
+      ["tabInactiveTint on tabBarTop", st.tabInactiveTint, ch.tabBarTop],
+      ["tabActiveTint on tabActivePillBg", st.tabActiveTint, st.tabActivePillBg],
+    ];
+    for (const [label, fg, bg] of pairs) {
+      expect(contrastRatio(fg, bg), label).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("يحقق تباين WCAG AA (>= 4.5:1) لكل أزواج النصوص الأساسية في الكحلي الملكي", () => {
@@ -203,10 +269,15 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(read("admin-web/src/tabs/GameConfigTab.tsx")).toContain("هوية التطبيق الافتراضية");
   });
 
-  it("يدعم سياسة فرض الهوية وتقييد الهويات المتاحة من لوحة الإدارة", () => {
+  it("يدعم سياسة فرض الهوية وتقييد الهويات المتاحة وترقية إشراقة تلقائيًا بدون مساس بالافتراضي", () => {
+    expect(DEFAULT_GAME_ADMIN_CONFIG.defaults.appTheme).toBe("emerald");
     expect(DEFAULT_GAME_ADMIN_CONFIG.ui.appThemePolicy).toEqual({
       allowPlayerSwitch: true,
-      enabledThemes: ["emerald", "sapphire"],
+      enabledThemes: ["emerald", "sapphire", "ishraqa"],
+    });
+    expect(DEFAULT_GAME_ADMIN_CONFIG.ui.home.themeAssets.ishraqa).toEqual({
+      customLogoUrl: null,
+      customBackdropUrl: null,
     });
     expect(canPlayerSwitchAppTheme({ allowPlayerSwitch: true, enabledThemes: ["emerald", "sapphire"] })).toBe(true);
     expect(canPlayerSwitchAppTheme({ allowPlayerSwitch: false, enabledThemes: ["emerald", "sapphire"] })).toBe(false);
@@ -230,6 +301,50 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
         enabledThemes: ["emerald", "sapphire"],
       }),
     ).toBe("sapphire");
+    expect(
+      resolveEffectiveAppThemeId("ishraqa", "sapphire", {
+        allowPlayerSwitch: true,
+        enabledThemes: ["emerald", "sapphire", "ishraqa"],
+      }),
+    ).toBe("ishraqa");
+
+    // ترقية تلقائية مرة واحدة لإعدادات ما قبل «إشراقة» مع إبقاء الافتراضي كما هو.
+    const legacyPayload = normalizeGameAdminConfig({
+      defaults: { appTheme: "sapphire" },
+      ui: {
+        home: { themeAssets: { emerald: {}, sapphire: {} } },
+        appThemePolicy: { allowPlayerSwitch: true, enabledThemes: ["emerald", "sapphire"] },
+      },
+    });
+    expect(legacyPayload.defaults.appTheme).toBe("sapphire");
+    expect(legacyPayload.ui.appThemePolicy.enabledThemes).toEqual(["emerald", "sapphire", "ishraqa"]);
+
+    // احترام قرار المشرف عند تعطيل «إشراقة» صراحةً (وجود خانة ishraqa في themeAssets).
+    const explicitOptOut = normalizeGameAdminConfig({
+      defaults: { appTheme: "sapphire" },
+      ui: {
+        home: { themeAssets: { emerald: {}, sapphire: {}, ishraqa: {} } },
+        appThemePolicy: { allowPlayerSwitch: true, enabledThemes: ["emerald", "sapphire"] },
+      },
+    });
+    expect(explicitOptOut.ui.appThemePolicy.enabledThemes).toEqual(["emerald", "sapphire"]);
+
+    // عدم إضافة «إشراقة» عند تقييد الهويات أو إيقاف التبديل للمشتركين.
+    const legacySingle = normalizeGameAdminConfig({
+      ui: {
+        home: { themeAssets: { emerald: {}, sapphire: {} } },
+        appThemePolicy: { allowPlayerSwitch: true, enabledThemes: ["sapphire"] },
+      },
+    });
+    expect(legacySingle.ui.appThemePolicy.enabledThemes).toEqual(["sapphire"]);
+
+    const legacyLocked = normalizeGameAdminConfig({
+      ui: {
+        home: { themeAssets: { emerald: {}, sapphire: {} } },
+        appThemePolicy: { allowPlayerSwitch: false, enabledThemes: ["emerald", "sapphire"] },
+      },
+    });
+    expect(legacyLocked.ui.appThemePolicy.enabledThemes).toEqual(["emerald", "sapphire"]);
 
     const normalized = normalizeGameAdminConfig({
       ui: {
@@ -246,7 +361,7 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     const fallbackEmpty = normalizeGameAdminConfig({
       ui: { appThemePolicy: { allowPlayerSwitch: true, enabledThemes: [] } },
     });
-    expect(fallbackEmpty.ui.appThemePolicy.enabledThemes).toEqual(["emerald", "sapphire"]);
+    expect(fallbackEmpty.ui.appThemePolicy.enabledThemes).toEqual(["emerald", "sapphire", "ishraqa"]);
     expect(
       gameAdminConfigSchema.safeParse({
         ...DEFAULT_GAME_ADMIN_CONFIG,
@@ -299,6 +414,10 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
               customLogoUrl: "javascript:alert(1)",
               customBackdropUrl: "http://insecure.example/bg.jpg",
             },
+            ishraqa: {
+              customLogoUrl: "javascript:alert(2)",
+              customBackdropUrl: "http://insecure.example/ishraqa.jpg",
+            },
           },
         },
       },
@@ -307,13 +426,17 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
       customLogoUrl: null,
       customBackdropUrl: null,
     });
+    expect(unsafe.ui.home.themeAssets.ishraqa).toEqual({
+      customLogoUrl: null,
+      customBackdropUrl: null,
+    });
     expect(read("server/admin-db.ts")).toContain("cfg.ui.home.themeAssets[themeId]");
     expect(read("app/(tabs)/index.tsx")).toContain("resolveHomeCustomAssetsForTheme");
   });
 
-  it("يدعم نبرتي theme وsapphire في الإعلان العام والبطاقة الترويجية", () => {
-    expect(BANNER_TONE_IDS).toEqual(["gold", "theme", "emerald", "sapphire", "warning"]);
-    for (const tone of ["theme", "sapphire"] as const) {
+  it("يدعم نبرتي theme وsapphire ونبرة ishraqa في الإعلان العام والبطاقة الترويجية", () => {
+    expect(BANNER_TONE_IDS).toEqual(["gold", "theme", "emerald", "sapphire", "ishraqa", "warning"]);
+    for (const tone of ["theme", "sapphire", "ishraqa"] as const) {
       const cfg = normalizeGameAdminConfig({
         announcement: { tone },
         ui: { home: { promoCard: { tone } } },
@@ -337,11 +460,27 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
 
     expect(resolveAdminTheme("sapphire")).toBe("sapphire");
     expect(resolveAdminTheme("emerald")).toBe("emerald");
+    expect(resolveAdminTheme("ishraqa")).toBe("ishraqa");
     expect(resolveAdminTheme("unknown")).toBe("emerald");
     expect(resolveAdminTheme(null)).toBe("emerald");
 
-    expect(read("admin-web/src/styles/admin.css")).toContain('[data-admin-theme="sapphire"]');
-    expect(read("admin-web/src/styles/admin.css")).toContain(".adm-theme-link-row");
+    const adminCss = read("admin-web/src/styles/admin.css");
+    expect(adminCss).toContain('[data-admin-theme="sapphire"]');
+    expect(adminCss).toContain('[data-admin-theme="ishraqa"]');
+    expect(adminCss).toContain(".adm-preview-box--ishraqa");
+    expect(adminCss).toContain('[data-admin-theme="ishraqa"] .adm-toast-error');
+    expect(adminCss).toContain('[data-admin-theme="ishraqa"] .adm-btn-danger-solid');
+    expect(adminCss).toContain('[data-admin-theme="ishraqa"] .adm-card-selected');
+    expect(adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-chip-danger')).toBeGreaterThan(
+      adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-chip,'),
+    );
+    expect(adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-mini-tile-gold')).toBeGreaterThan(
+      adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-mini-tile,'),
+    );
+    expect(adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-img-lib-item-active')).toBeGreaterThan(
+      adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-img-lib-item {'),
+    );
+    expect(adminCss).toContain(".adm-theme-link-row");
     expect(read("admin-web/src/components/TopBar.tsx")).not.toContain("adm-theme-btn");
     expect(read("admin-web/src/components/Icons.tsx")).not.toContain('case "palette"');
     expect(read("admin-web/src/App.tsx")).toContain("getPublicConfig");
@@ -349,7 +488,58 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("هوية التطبيق والتحكم بالثيم");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("هوية التطبيق الافتراضية");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("تخصيص صور مستقلة لكل هوية");
-    expect(read("scripts/build-admin-web.mjs")).toContain("tarneeb.admin_ui_theme_resolved.v1");
+    expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain('{ value: "ishraqa", label: "إشراقة" }');
+
+    const adminBuildSrc = read("scripts/build-admin-web.mjs");
+    expect(adminBuildSrc).toContain("tarneeb.admin_ui_theme_resolved.v1");
+    expect(adminBuildSrc).toContain('ishraqa:"#FAF4E8"');
+    expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"]');
+    expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"] .adm-boot-ring');
+    expect(adminBuildSrc).toContain(".adm-boot-label{font-size:14px;font-weight:700;color:#F5D889}");
+    expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"] .adm-boot-label{color:#1F2421}');
+    expect(adminBuildSrc).toContain('<div class="adm-boot-label">');
+    expect(adminBuildSrc).not.toContain('style="font-size:14px;font-weight:700;color:#F5D889"');
+
+    const gameConfigSrc = read("admin-web/src/tabs/GameConfigTab.tsx");
+    expect(gameConfigSrc).not.toMatch(/appTheme\s*===\s*"sapphire"\s*\?/);
+    expect(gameConfigSrc).toContain('{ value: "ishraqa", label: "إشراقة المشمسة" }');
+    expect(gameConfigSrc).toContain('{ value: "ishraqa", label: "إشراقة" }');
+    expect(gameConfigSrc).toContain('themePack !== "ishraqa"');
+  });
+
+  it("يدعم defaults.themePack: ishraqa في مخطط التحقق والتطبيع", () => {
+    const normalized = normalizeGameAdminConfig({ defaults: { themePack: "ishraqa" } });
+    expect(normalized.defaults.themePack).toBe("ishraqa");
+    expect(gameAdminConfigSchema.safeParse(normalized).success).toBe(true);
+    expect(
+      gameAdminConfigSchema.safeParse({
+        ...DEFAULT_GAME_ADMIN_CONFIG,
+        defaults: { ...DEFAULT_GAME_ADMIN_CONFIG.defaults, themePack: "ishraqa" },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("يهيّئ شاشة التحميل الباردة ومحمّلات الصور لهوية إشراقة بلا وميض وبلا backticks في سكربت الإقلاع", () => {
+    const htmlSrc = read("app/+html.tsx");
+    expect(htmlSrc).toContain('ishraqa:"#FAF4E8"');
+    expect(htmlSrc).toContain('enabled=["emerald","sapphire","ishraqa"]');
+    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"]');
+    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(odd) *{fill:#1F2421}');
+    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(even) *{fill:#B83E25}');
+    expect(htmlSrc).toMatch(
+      /@media \(forced-colors:active\)\{[\s\S]*html\[data-app-theme="ishraqa"\] #boot-loader progress\.boot-spinner:indeterminate\{[^}]*--spinner-color:CanvasText;--track-color:Canvas/,
+    );
+    expect(htmlSrc).toContain('APP_COLORS.ink');
+
+    const headScriptMatch = htmlSrc.match(
+      /<script src="\/api\/boot-theme\.js" \/>\s*<script\s+dangerouslySetInnerHTML=\{\{\s*__html:\s*'([\s\S]*?)',\s*\}\}\s*\/>/,
+    );
+    expect(headScriptMatch, "head boot script must remain a single-quoted string").toBeTruthy();
+    expect(headScriptMatch?.[1]).not.toContain("`");
+
+    const uiArtSrc = read("lib/tarneeb/ui-art.ts");
+    expect(uiArtSrc).toContain('require("../../assets/images/home-majlis-bg-ishraqa.jpg")');
+    expect(uiArtSrc).toContain('require("../../assets/images/tarneeb-home-logo-ishraqa.png")');
   });
 
   it("يتبع اللاعبون الذين لم يختاروا هوية يدويًا الافتراضي الإداري حيًا، ويُصلح متغيرات admin.css ووضوح الأزرار", async () => {

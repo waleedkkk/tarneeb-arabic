@@ -2,11 +2,12 @@ import { arabicRow } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useRouter } from "expo-router";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
-import { SectionCard } from "@/components/ui/section-card";
+import { SectionCard, useTactilePress } from "@/components/ui/section-card";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
 type DiagramKind = "rankLadder" | "trumpCutDemo" | "scoringDemo";
@@ -67,17 +68,23 @@ function RankLadderDiagram() {
     <View accessible style={styles.rankLadder} accessibilityLabel="ترتيب قوة الأوراق من الأقوى A إلى الأضعف 2">
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]} />
       <View style={styles.diagramHeader}>
-        <Text style={styles.diagramCueStrong}>الأقوى ←</Text>
+        <Text style={[styles.diagramCueStrong, { color: appTheme.colors.goldPale }]}>الأقوى ←</Text>
         <Text style={[styles.diagramCueWeak, { color: appTheme.colors.mint }]}>الأضعف</Text>
       </View>
       <View style={styles.rankLadderRow}>
         {RANK_LADDER_ITEMS.map((item) =>
           item.isEllipsis ? (
-            <Text key="ellipsis" style={styles.rankEllipsis}>
+            <Text key="ellipsis" style={[styles.rankEllipsis, { color: appTheme.colors.goldPale }]}>
               {item.label}
             </Text>
           ) : (
-            <View key={item.label} style={[styles.rankChip, item.isAce && styles.rankChipAce]}>
+            <View
+              key={item.label}
+              style={[
+                styles.rankChip,
+                item.isAce && [styles.rankChipAce, { borderColor: appTheme.colors.gold }],
+              ]}
+            >
               <Text style={[styles.ltrToken, styles.rankChipText, item.isRed ? styles.suitRed : styles.suitBlack]}>
                 {item.label}
               </Text>
@@ -96,14 +103,20 @@ function RankLadderDiagram() {
 
 function TrumpCutDiagram() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   return (
     <View accessible style={styles.trumpCutDemo} accessibilityLabel="مثال القطع بالطرنيب: ورقة 2 بستوني تفوز على آص كبة">
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]} />
       <View style={styles.diagramHeader}>
-        <Text style={styles.diagramCueStrong}>مثال القطع بالطرنيب</Text>
-        <View style={styles.trumpPill}>
-          <Text style={styles.trumpPillText}>الطرنيب</Text>
-          <Text style={[styles.ltrToken, styles.trumpPillSuit]}>♠</Text>
+        <Text style={[styles.diagramCueStrong, { color: appTheme.colors.goldPale }]}>مثال القطع بالطرنيب</Text>
+        <View
+          style={[
+            styles.trumpPill,
+            { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+          ]}
+        >
+          <Text style={[styles.trumpPillText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>الطرنيب</Text>
+          <Text style={[styles.ltrToken, styles.trumpPillSuit, { color: appTheme.colors.cream }]}>♠</Text>
         </View>
       </View>
       <View style={styles.trumpCutRow}>
@@ -114,20 +127,28 @@ function TrumpCutDiagram() {
           <Text style={[styles.cutRole, { color: appTheme.colors.mint }]}>مقاد</Text>
         </View>
 
-        <View style={styles.vsBadge}>
-          <Text style={styles.vsText}>←</Text>
+        <View
+          style={[
+            styles.vsBadge,
+            {
+              backgroundColor: appTheme.surfaces.pillSurface,
+              borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.vsText, { color: appTheme.colors.goldPale }]}>←</Text>
         </View>
 
         <View style={styles.cutSide}>
-          <View style={[styles.demoCard, styles.demoCardWinner]}>
+          <View style={[styles.demoCard, styles.demoCardWinner, { borderColor: isTactile ? appTheme.colors.slate : appTheme.colors.gold }]}>
             <Text style={[styles.ltrToken, styles.demoCardFace, styles.suitBlack]}>2♠</Text>
           </View>
           <View style={styles.cutTrumpRow}>
-            <Text style={styles.cutTrumpLabel}>طرنيب</Text>
-            <Text style={[styles.ltrToken, styles.cutTrumpSuit]}>♠</Text>
+            <Text style={[styles.cutTrumpLabel, { color: appTheme.colors.goldPale }]}>طرنيب</Text>
+            <Text style={[styles.ltrToken, styles.cutTrumpSuit, { color: appTheme.colors.goldPale }]}>♠</Text>
           </View>
-          <View style={styles.winnerBadge}>
-            <Text style={styles.winnerBadgeText}>يفوز ✓</Text>
+          <View style={[styles.winnerBadge, { backgroundColor: isTactile ? appTheme.colors.slate : appTheme.colors.gold }]}>
+            <Text style={[styles.winnerBadgeText, { color: appTheme.colors.night }]}>يفوز ✓</Text>
           </View>
         </View>
       </View>
@@ -137,34 +158,73 @@ function TrumpCutDiagram() {
 
 function ScoringDiagram() {
   const appTheme = useAppTheme();
+  const isLight = appTheme.style.scheme === "light";
+  const successAccent = isLight ? appTheme.colors.slate : "#9EE0C6";
+  const failAccent = appTheme.colors.dangerSoft;
   return (
     <View
       accessible
       style={styles.scoringDemo}
       accessibilityLabel="مثال حساب النقاط: نجاح طلب 8 بـ 9 لطوش يعطي +9، وإخفاق طلب 8 بـ 6 لطوش يخصم -8 ويحصل الخصم على +7"
     >
-      <View style={[styles.scoreOutcome, styles.scoreOutcomeSuccess, { backgroundColor: appTheme.chrome.hudPodBg }]}>
+      <View
+        style={[
+          styles.scoreOutcome,
+          styles.scoreOutcomeSuccess,
+          {
+            backgroundColor: isLight ? "#EDF7F1" : appTheme.chrome.hudPodBg,
+            borderColor: isLight ? "rgba(43,107,90,0.38)" : "rgba(158,224,198,0.38)",
+          },
+        ]}
+      >
         <View style={styles.scoreOutcomeTop}>
-          <Text style={styles.scoreOutcomeTitleSuccess}>نجاح الطلب</Text>
-          <View style={[styles.scoreDeltaPill, styles.scoreDeltaPillSuccess, { backgroundColor: appTheme.chrome.hudPillBg }]}>
-            <Text style={[styles.ltrToken, styles.scoreDeltaSuccessText]}>+9</Text>
+          <Text style={[styles.scoreOutcomeTitleSuccess, { color: successAccent }]}>نجاح الطلب</Text>
+          <View
+            style={[
+              styles.scoreDeltaPill,
+              styles.scoreDeltaPillSuccess,
+              {
+                backgroundColor: isLight ? "#FFFDF9" : appTheme.chrome.hudPillBg,
+                borderColor: isLight ? "rgba(43,107,90,0.42)" : "rgba(158,224,198,0.48)",
+              },
+            ]}
+          >
+            <Text style={[styles.ltrToken, styles.scoreDeltaSuccessText, { color: successAccent }]}>+9</Text>
           </View>
         </View>
-        <Text style={styles.scoreFormula}>طلب 8 ← 9 لطوش</Text>
+        <Text style={[styles.scoreFormula, { color: appTheme.colors.cream }]}>طلب 8 ← 9 لطوش</Text>
         <Text style={[styles.scoreSubnote, { color: appTheme.colors.mint }]}>تُضاف لطشاتك كاملة</Text>
       </View>
 
-      <View style={[styles.scoreOutcome, styles.scoreOutcomeFail, { backgroundColor: appTheme.chrome.hudPodBg }]}>
+      <View
+        style={[
+          styles.scoreOutcome,
+          styles.scoreOutcomeFail,
+          {
+            backgroundColor: isLight ? "#FEF2F2" : appTheme.chrome.hudPodBg,
+            borderColor: isLight ? "rgba(185,28,28,0.36)" : "rgba(245,152,146,0.38)",
+          },
+        ]}
+      >
         <View style={styles.scoreOutcomeTop}>
-          <Text style={styles.scoreOutcomeTitleFail}>إخفاق الطلب</Text>
-          <View style={[styles.scoreDeltaPill, styles.scoreDeltaPillFail, { backgroundColor: appTheme.chrome.hudPillBg }]}>
-            <Text style={[styles.ltrToken, styles.scoreDeltaFailText]}>-8</Text>
+          <Text style={[styles.scoreOutcomeTitleFail, { color: failAccent }]}>إخفاق الطلب</Text>
+          <View
+            style={[
+              styles.scoreDeltaPill,
+              styles.scoreDeltaPillFail,
+              {
+                backgroundColor: isLight ? "#FFFDF9" : appTheme.chrome.hudPillBg,
+                borderColor: isLight ? "rgba(185,28,28,0.42)" : "rgba(245,152,146,0.48)",
+              },
+            ]}
+          >
+            <Text style={[styles.ltrToken, styles.scoreDeltaFailText, { color: failAccent }]}>-8</Text>
           </View>
         </View>
-        <Text style={styles.scoreFormula}>طلب 8 ← 6 لطوش</Text>
+        <Text style={[styles.scoreFormula, { color: appTheme.colors.cream }]}>طلب 8 ← 6 لطوش</Text>
         <View style={styles.opponentNoteRow}>
           <Text style={[styles.scoreSubnote, { color: appTheme.colors.mint }]}>والخصم</Text>
-          <Text style={[styles.ltrToken, styles.opponentDeltaText]}>+7</Text>
+          <Text style={[styles.ltrToken, styles.opponentDeltaText, { color: successAccent }]}>+7</Text>
         </View>
       </View>
     </View>
@@ -180,6 +240,8 @@ function RuleDiagram({ kind }: { kind?: DiagramKind }) {
 
 export default function RulesScreen() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const backPress = useTactilePress(isTactile);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { config } = useRemoteGameConfig();
@@ -198,16 +260,30 @@ export default function RulesScreen() {
       >
         {showBackButton ? (
           <View style={styles.backRow}>
-            <TouchableOpacity
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel="العودة"
-              activeOpacity={0.8}
               hitSlop={TOUCH_SLOP}
               onPress={handleBack}
-              style={[styles.backButton, { backgroundColor: appTheme.surfaces.cardSurface }]}
+              onPressIn={backPress.onPressIn}
+              onPressOut={backPress.onPressOut}
             >
-              <Text style={styles.backButtonText}>رجوع ›</Text>
-            </TouchableOpacity>
+              <Animated.View
+                style={[
+                  styles.backButton,
+                  {
+                    backgroundColor: appTheme.surfaces.cardSurface,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                    borderWidth: appTheme.style.cardBorderWidth,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                    borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.accentBorder,
+                  },
+                  backPress.animatedStyle,
+                ]}
+              >
+                <Text style={[styles.backButtonText, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>رجوع ›</Text>
+              </Animated.View>
+            </Pressable>
           </View>
         ) : null}
         <RoyalScreenHeader
@@ -218,13 +294,18 @@ export default function RulesScreen() {
         {RULES.map((rule, index) => (
           <SectionCard key={rule.title} index={index}>
             <View style={styles.ruleInner}>
-              <View style={styles.ruleNumberRing}>
-                <View style={styles.ruleNumber}>
-                  <Text style={styles.ruleNumberText}>{index + 1}</Text>
+              <View
+                style={[
+                  styles.ruleNumberRing,
+                  { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.cardBorderStrong },
+                ]}
+              >
+                <View style={[styles.ruleNumber, { backgroundColor: appTheme.colors.gold }]}>
+                  <Text style={[styles.ruleNumberText, { color: appTheme.colors.night }]}>{index + 1}</Text>
                 </View>
               </View>
               <View style={styles.ruleCopy}>
-                <Text style={styles.ruleTitle}>{rule.title}</Text>
+                <Text style={[styles.ruleTitle, { color: appTheme.colors.cream }]}>{rule.title}</Text>
                 <Text style={[styles.ruleText, { color: appTheme.colors.mintPale }]}>{rule.text}</Text>
               </View>
             </View>
@@ -234,22 +315,41 @@ export default function RulesScreen() {
         {extraCards.map((card, extraIdx) => (
           <SectionCard key={card.id} index={RULES.length + extraIdx}>
             <View style={styles.ruleInner}>
-              <View style={styles.ruleNumberRing}>
-                <View style={styles.ruleNumber}>
-                  <Text style={styles.ruleNumberText}>{RULES.length + extraIdx + 1}</Text>
+              <View
+                style={[
+                  styles.ruleNumberRing,
+                  { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.cardBorderStrong },
+                ]}
+              >
+                <View style={[styles.ruleNumber, { backgroundColor: appTheme.colors.gold }]}>
+                  <Text style={[styles.ruleNumberText, { color: appTheme.colors.night }]}>{RULES.length + extraIdx + 1}</Text>
                 </View>
               </View>
               <View style={styles.ruleCopy}>
-                <Text style={styles.ruleTitle}>{card.title}</Text>
+                <Text style={[styles.ruleTitle, { color: appTheme.colors.cream }]}>{card.title}</Text>
                 <Text style={[styles.ruleText, { color: appTheme.colors.mintPale }]}>{card.text}</Text>
               </View>
             </View>
           </SectionCard>
         ))}
-        <View style={[styles.tip, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
-          <View pointerEvents="none" style={styles.tipSheen} />
-          <Text style={styles.tipTitle}>تلميح سريع</Text>
-          <Text style={styles.tipText}>راقب الأنواع التي خرجت، واحفظ أوراق الطرنيب القوية لانتزاع اللطوش الحاسمة في اللحظة المناسبة.</Text>
+        <View
+          style={[
+            styles.tip,
+            {
+              backgroundColor: isTactile ? appTheme.style.dailyPuzzleBg : appTheme.surfaces.cardSurfaceElevated,
+              borderRadius: appTheme.style.cardRadius,
+              borderWidth: appTheme.style.cardBorderWidth,
+              borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+              borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.cardBorderStrong,
+            },
+          ]}
+        >
+          {appTheme.style.showTopSheen ? (
+            <View pointerEvents="none" style={[styles.tipSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }]} />
+          ) : null}
+          <Text style={[styles.tipTitle, { color: isTactile ? appTheme.colors.gold : appTheme.colors.goldPale }]}>تلميح سريع</Text>
+          <Text style={[styles.tipText, { color: appTheme.colors.cream }]}>راقب الأنواع التي خرجت، واحفظ أوراق الطرنيب القوية لانتزاع اللطوش الحاسمة في اللحظة المناسبة.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -34,6 +34,7 @@ describe("خريطة أصول البطاقات الملكية (card-art.ts)", ()
     ["navy", "../../assets/images/cards/back-navy.jpg"],
     ["majesty", "../../assets/images/cards/back-majesty.jpg"],
     ["royal", "../../assets/images/cards/back-royal.jpg"],
+    ["ishraqa", "../../assets/images/cards/back-ishraqa.jpg"],
   ];
 
   const expectedFrameAssets = [
@@ -66,7 +67,7 @@ describe("خريطة أصول البطاقات الملكية (card-art.ts)", ()
     }
   });
 
-  it("getCardBackArtAsset يربط جميع ظهور البطاقات الثمانية بأصولها الثابتة الموجودة على القرص", () => {
+  it("getCardBackArtAsset يربط جميع ظهور البطاقات التسعة بأصولها الثابتة الموجودة على القرص", () => {
     const body = extractFunctionBody(cardArtSource(), "getCardBackArtAsset");
     expect(body).toMatch(/default:\s*\n\s*return null;/);
 
@@ -119,7 +120,7 @@ describe("عقد عرض البطاقات الملكية وظهور الورق ف
     const courtImageIdx = playingCardSrc.indexOf("source={courtArt}");
     const cornerIdx = playingCardSrc.indexOf("style={styles.cornerIndex}");
     const trumpBadgeIdx = playingCardSrc.indexOf("style={styles.trumpBadge}");
-    const disabledOverlayIdx = playingCardSrc.indexOf("style={styles.disabledOverlay}");
+    const disabledOverlayIdx = playingCardSrc.search(/style=\{\[?styles\.disabledOverlay\b/);
     const centerEmblemIdx = playingCardSrc.indexOf("styles.centerEmblem");
 
     expect(courtImageIdx).toBeGreaterThan(-1);

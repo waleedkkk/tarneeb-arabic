@@ -9,6 +9,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import type { AnimationSpeed } from "@/lib/tarneeb/types";
 
@@ -36,6 +37,13 @@ interface ParticleSpec {
 }
 
 const BURST_DURATION_MS = 1800;
+
+const TACTILE_PARTICLE_COLORS = {
+  terracotta: "#C84B31",
+  amber: "#E9A432",
+  sageMint: "#2B6B5A",
+  cobalt: "#1D5B9B",
+} as const;
 
 const PARTICLE_SPECS: readonly ParticleSpec[] = [
   { id: 0, glyph: "✦", angleDeg: -90, distance: 148, gravity: 58, size: 20, spinDeg: 140, delayFrac: 0, lifeFrac: 0.86 },
@@ -68,8 +76,33 @@ function spreadMultiplierOf(variant: CelebrationVariant): number {
   return 1;
 }
 
-function resolveParticleColor(variant: CelebrationVariant, glyph: ParticleGlyph, id: number): string {
+function resolveParticleColor(
+  variant: CelebrationVariant,
+  glyph: ParticleGlyph,
+  id: number,
+  isTactile: boolean,
+): string {
   const alt = id % 2 === 0;
+  if (isTactile) {
+    if (glyph === "✦") {
+      if (variant === "contract13") {
+        return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.terracotta;
+      }
+      return alt ? TACTILE_PARTICLE_COLORS.terracotta : TACTILE_PARTICLE_COLORS.amber;
+    }
+    if (glyph === "dot") {
+      if (variant === "levelUp") {
+        return alt ? TACTILE_PARTICLE_COLORS.sageMint : TACTILE_PARTICLE_COLORS.amber;
+      }
+      return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.terracotta;
+    }
+    if (glyph === "♥" || glyph === "♦") {
+      return TACTILE_PARTICLE_COLORS.terracotta;
+    }
+    if (variant === "levelUp") return TACTILE_PARTICLE_COLORS.sageMint;
+    if (variant === "contract13") return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.sageMint;
+    return alt ? TACTILE_PARTICLE_COLORS.sageMint : TACTILE_PARTICLE_COLORS.cobalt;
+  }
   if (glyph === "✦") {
     if (variant === "contract13") return alt ? APP_COLORS.goldBright : APP_COLORS.goldDeep;
     return alt ? APP_COLORS.goldBright : APP_COLORS.goldPale;
@@ -91,16 +124,18 @@ function ParticleItem({
   spec,
   progress,
   variant,
+  isTactile,
 }: {
   spec: ParticleSpec;
   progress: SharedValue<number>;
   variant: CelebrationVariant;
+  isTactile: boolean;
 }): JSX.Element {
   const spread = spreadMultiplierOf(variant);
   const angleRad = (spec.angleDeg * Math.PI) / 180;
   const vx = Math.cos(angleRad) * spec.distance * spread;
   const vy = Math.sin(angleRad) * spec.distance * spread;
-  const color = resolveParticleColor(variant, spec.glyph, spec.id);
+  const color = resolveParticleColor(variant, spec.glyph, spec.id, isTactile);
 
   const animatedStyle = useAnimatedStyle(() => {
     const raw = (progress.value - spec.delayFrac) / spec.lifeFrac;
@@ -160,6 +195,8 @@ export function CelebrationParticles({
   animationSpeed = "متوازنة",
   triggerKey,
 }: CelebrationParticlesProps): JSX.Element | null {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const [visible, setVisible] = useState(false);
   const progress = useSharedValue(0);
   const motion = motionScaleOf(animationSpeed);
@@ -201,7 +238,7 @@ export function CelebrationParticles({
       style={styles.overlay}
     >
       {PARTICLE_SPECS.map((spec) => (
-        <ParticleItem key={spec.id} spec={spec} progress={progress} variant={variant} />
+        <ParticleItem key={spec.id} spec={spec} progress={progress} variant={variant} isTactile={isTactile} />
       ))}
     </View>
   );

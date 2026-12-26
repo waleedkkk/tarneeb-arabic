@@ -48,7 +48,8 @@ describe("Wave C — Royal Majlis secondary screens harmonization", () => {
     const card = read("components/ui/section-card.tsx");
     expect(card).toContain("APP_SURFACES.cardSurface");
     expect(card).toContain("APP_SURFACES.cardBorder");
-    expect(card).toContain("APP_SURFACES.cardBorderStrong");
+    expect(card).toContain("appTheme.surfaces.cardSurfaceElevated");
+    expect(card).toContain("appTheme.surfaces.cardBorderStrong");
     expect(card).toContain("APP_SURFACES.cardTopSheen");
     expect(card).toContain("featured");
   });

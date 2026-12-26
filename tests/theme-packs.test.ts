@@ -7,8 +7,13 @@ import { CARD_BACK_KEYS, THEME_PACKS, getThemePack, resolveCardFace } from "../l
 const cardSource = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
 
 describe("حزم الثيم الموحّدة", () => {
-  it("تعرّف الحزم الست المعتمدة بالترتيب", () => {
-    expect(Object.keys(THEME_PACKS)).toEqual(["classic", "cafe", "midnight", "majesty", "desert", "andalus"]);
+  it("تعرّف الحزم السبع المعتمدة بالترتيب", () => {
+    expect(Object.keys(THEME_PACKS)).toEqual(["classic", "cafe", "midnight", "majesty", "desert", "andalus", "ishraqa"]);
+  });
+
+  it("حزمة إشراقة فاتحة ومجانية افتراضيًا", () => {
+    expect(THEME_PACKS.ishraqa.screenScheme).toBe("light");
+    expect(THEME_PACKS.ishraqa.rewardId).toBeUndefined();
   });
 
   it("كل حزمة مكتملة الحقول بدون قيم فارغة", () => {
@@ -108,3 +113,95 @@ describe("حزم الثيم الموحّدة", () => {
     }
   });
 });
+
+describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way cross-pairing) والفيزياء الشمسية", () => {
+  const root = process.cwd();
+  const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+
+  it("TableFeltSurface يعزز الإضاءة الدافئة ويخفف الظلال الجانبية لحزم screenScheme === 'light' دون تغيير الداكنة", () => {
+    const src = read("components/tarneeb/table-felt-surface.tsx");
+    expect(src).toContain('pack.screenScheme === "light"');
+    expect(src).toContain("0.24");
+    expect(src).toContain("0.16");
+    expect(src).toContain("0.34");
+    expect(src).toMatch(/isLight\w*\s*\?\s*0\.24\s*:\s*0\.16/);
+    expect(src).toMatch(/isLight\w*\s*\?\s*0\.16\s*:\s*0\.34/);
+  });
+
+  it("CARD_BACK_THEMES.ishraqa يملك مظهر طين محروق وكريم واضح عند غياب الصورة", () => {
+    expect(cardSource).toMatch(/ishraqaFrame:\s*\{[^}]*#FAF4E8/);
+    expect(cardSource).toMatch(/ishraqaInner:\s*\{[^}]*#B83E25/);
+    expect(cardSource).toMatch(/ishraqaPattern:\s*\{[^}]*#FAF4E8/);
+    expect(cardSource).toContain('ishraqa: { frame: styles.ishraqaFrame');
+  });
+
+  it("يدعم الربط المتقاطع العكسي (ثيم داكن + طاولة فاتحة) بخلفية داكنة عالية التباين في المزايدة والطاولة والأزرار العلوية", () => {
+    const biddingSrc = read("components/tarneeb/bidding-table-stage.tsx");
+    const tableSrc = read("components/tarneeb/table.tsx");
+    const indexSrc = read("app/(tabs)/index.tsx");
+
+    for (const [name, src] of [
+      ["bidding-table-stage.tsx", biddingSrc],
+      ["table.tsx", tableSrc],
+      ["app/(tabs)/index.tsx", indexSrc],
+    ] as const) {
+      expect(src, `${name} must inspect pack.screenScheme`).toContain('screenScheme === "light"');
+      expect(src, `${name} must guard dark appTheme`).toContain('appTheme.style.scheme === "dark"');
+      expect(src, `${name} must provide dark backing pill`).toContain("rgba(12, 24, 20, 0.86)");
+    }
+
+    // bidding-table-stage.tsx outer chrome elements
+    expect(biddingSrc).toMatch(/styles\.roundBadge[\s\S]*?reverse/i);
+    expect(biddingSrc).toMatch(/styles\.phasePill[\s\S]*?reverse/i);
+    expect(biddingSrc).toMatch(/styles\.biddingHand[\s\S]*?reverse/i);
+
+    // table.tsx outer chrome elements
+    expect(tableSrc).toMatch(/styles\.emoteButton[\s\S]*?reverse/i);
+    expect(tableSrc).toMatch(/styles\.timerBadge[\s\S]*?reverse/i);
+
+    // index.tsx match actions button + StatusBar override
+    expect(indexSrc).toMatch(/styles\.matchActionsButton[\s\S]*?reverse/i);
+    expect(indexSrc).toMatch(/const liveStatusBarStyle\s*=\s*activeTablePack\.screenScheme === "light"\s*\|\|\s*appTheme\.style\.scheme === "light"\s*\?\s*"dark"\s*:\s*"light"/);
+    expect(indexSrc).toContain("<StatusBar style={liveStatusBarStyle} />");
+  });
+
+  it("SpeechBubble يعتمد أسلوب البورسلين اللمسي مع نبضة spring متوازنة تحترم reduceMotion", () => {
+    const src = read("components/tarneeb/speech-bubble.tsx");
+    expect(src).toContain("useAppTheme");
+    expect(src).toContain('appTheme.style.styleFamily === "tactile"');
+    expect(src).toContain("appTheme.chrome.hudPillBg");
+    expect(src).toContain("appTheme.style.cardBorderColor");
+    expect(src).toContain("withSpring");
+    expect(src).toContain("reduceMotion");
+  });
+
+  it("CelebrationParticles يوائم ألوان الجسيمات في الوضع اللمسي مع لوحة إشراقة الشمسية", () => {
+    const src = read("components/tarneeb/celebration-particles.tsx");
+    expect(src).toContain("useAppTheme");
+    expect(src).toContain('appTheme.style.styleFamily === "tactile"');
+    expect(src).toContain("#C84B31");
+    expect(src).toContain("#E9A432");
+    expect(src).toContain("#2B6B5A");
+    expect(src).toContain("#1D5B9B");
+    expect(src).not.toContain("#FFFDF9");
+  });
+
+  it("ملفات Task 5 خالية من أي تفرع ثابت باسم الهوية (emerald/sapphire/ishraqa)", () => {
+    const files = [
+      "components/tarneeb/card.tsx",
+      "components/tarneeb/table-felt-surface.tsx",
+      "components/tarneeb/table.tsx",
+      "components/tarneeb/bidding-table-stage.tsx",
+      "components/tarneeb/speech-bubble.tsx",
+      "components/tarneeb/chat-drawer.tsx",
+      "components/tarneeb/trick-history-modal.tsx",
+      "components/tarneeb/celebration-particles.tsx",
+      "app/(tabs)/index.tsx",
+    ];
+    for (const rel of files) {
+      const src = read(rel);
+      expect(src, `${rel} must not branch on theme id`).not.toMatch(/(?:appTheme|resolvedTheme)\.id\s*[!=]==\s*["'](?:emerald|sapphire|ishraqa)["']/);
+    }
+  });
+});
+

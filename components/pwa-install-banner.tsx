@@ -2,7 +2,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { arabicRow } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
-import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
+import { APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
 
 /**
@@ -11,8 +11,21 @@ import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
  */
 export function PwaInstallBanner() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const { visible, mode, install, dismiss } = usePwaInstall();
   if (!visible) return null;
+
+  const primaryButtonStyle = [
+    styles.primary,
+    { backgroundColor: appTheme.colors.gold },
+    isTactile && {
+      borderWidth: 1.5,
+      borderBottomWidth: 3.5,
+      borderColor: appTheme.style.cardBorderColor,
+      borderBottomColor: appTheme.colors.goldDeep,
+    },
+  ];
+  const primaryTextStyle = [styles.primaryText, { color: appTheme.colors.night }];
 
   return (
     <View
@@ -20,7 +33,11 @@ export function PwaInstallBanner() {
         styles.card,
         {
           backgroundColor: appTheme.chrome.homeCardBg,
-          borderColor: appTheme.surfaces.cardBorderStrong,
+          borderRadius: appTheme.style.cardRadius,
+          borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
+          borderBottomWidth: isTactile ? appTheme.style.cardBottomLedgeWidth : 1,
+          borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+          borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.cardBorderStrong,
         },
       ]}
       accessibilityRole="alert"
@@ -31,7 +48,7 @@ export function PwaInstallBanner() {
           🎴
         </Text>
         <View style={styles.texts}>
-          <Text style={styles.title}>ثبّت طرنيب على هاتفك</Text>
+          <Text style={[styles.title, { color: appTheme.colors.cream }]}>ثبّت طرنيب على هاتفك</Text>
           {mode === "prompt" ? (
             <Text style={[styles.body, { color: appTheme.colors.mint }]}>افتح اللعبة بسرعة من الشاشة الرئيسية مثل أي تطبيق.</Text>
           ) : mode === "ios" ? (
@@ -52,9 +69,9 @@ export function PwaInstallBanner() {
             accessibilityLabel="تثبيت تطبيق طرنيب"
             activeOpacity={0.82}
             onPress={install}
-            style={styles.primary}
+            style={primaryButtonStyle}
           >
-            <Text style={styles.primaryText}>تثبيت</Text>
+            <Text style={primaryTextStyle}>تثبيت</Text>
           </TouchableOpacity>
         ) : mode === "ios" ? (
           <TouchableOpacity
@@ -62,9 +79,9 @@ export function PwaInstallBanner() {
             accessibilityLabel="فهمت، إغلاق"
             activeOpacity={0.82}
             onPress={dismiss}
-            style={styles.primary}
+            style={primaryButtonStyle}
           >
-            <Text style={styles.primaryText}>مشاركة ← إضافة للرئيسية</Text>
+            <Text style={primaryTextStyle}>مشاركة ← إضافة للرئيسية</Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
@@ -72,9 +89,9 @@ export function PwaInstallBanner() {
             accessibilityLabel="فهمت، إغلاق"
             activeOpacity={0.82}
             onPress={dismiss}
-            style={styles.primary}
+            style={primaryButtonStyle}
           >
-            <Text style={styles.primaryText}>⋮ ← تثبيت التطبيق</Text>
+            <Text style={primaryTextStyle}>⋮ ← تثبيت التطبيق</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity
@@ -82,9 +99,17 @@ export function PwaInstallBanner() {
           accessibilityLabel={mode === "prompt" ? "تأجيل التثبيت" : "فهمت، إغلاق"}
           activeOpacity={0.82}
           onPress={dismiss}
-          style={[styles.secondary, { backgroundColor: appTheme.surfaces.accentSoft }]}
+          style={[
+            styles.secondary,
+            {
+              backgroundColor: appTheme.surfaces.accentSoft,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+            },
+          ]}
         >
-          <Text style={styles.secondaryText}>{mode === "prompt" ? "لاحقًا" : "فهمت"}</Text>
+          <Text style={[styles.secondaryText, { color: appTheme.colors.goldPale }]}>
+            {mode === "prompt" ? "لاحقًا" : "فهمت"}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -96,8 +121,6 @@ const styles = StyleSheet.create({
     width: "100%",
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "rgba(227,179,65,0.45)",
-    backgroundColor: "rgba(22,98,74,0.45)",
     padding: SPACING.md,
     marginTop: SPACING.sm,
   },
@@ -105,7 +128,6 @@ const styles = StyleSheet.create({
   icon: { fontSize: 30 },
   texts: { flex: 1 },
   title: {
-    color: APP_COLORS.cream,
     fontSize: 16,
     fontWeight: "900",
     fontFamily: APP_FONTS.extraBold,
@@ -113,7 +135,6 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   body: {
-    color: APP_COLORS.mint,
     fontSize: 12,
     lineHeight: 19,
     marginTop: 3,
@@ -125,13 +146,11 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 48,
     borderRadius: 13,
-    backgroundColor: APP_COLORS.gold,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 16,
   },
   primaryText: {
-    color: APP_COLORS.night,
     fontSize: 15,
     fontWeight: "900",
     fontFamily: APP_FONTS.extraBold,
@@ -141,14 +160,11 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: APP_COLORS.gold,
-    backgroundColor: "rgba(227,179,65,0.18)",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 20,
   },
   secondaryText: {
-    color: APP_COLORS.goldPale,
     fontSize: 14,
     fontWeight: "900",
     writingDirection: "rtl",

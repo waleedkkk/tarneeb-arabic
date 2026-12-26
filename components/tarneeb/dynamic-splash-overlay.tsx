@@ -16,6 +16,8 @@ const DEFAULT_LOGO_ASSET = require("@/assets/images/tarneeb-home-logo.png");
  */
 export function DynamicSplashOverlay() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { config, loaded } = useRemoteGameConfig();
   const pathname = usePathname();
   const boot = config.ui.bootSplash;
@@ -49,12 +51,12 @@ export function DynamicSplashOverlay() {
 
   const useCustomLogo = Boolean(boot.customLogoUrl && boot.customLogoUrl !== failedLogoUrl);
   const defaultLogo = getHomeLogoAsset(appTheme.id) ?? DEFAULT_LOGO_ASSET;
-  const accent = boot.accentColor ?? APP_COLORS.gold;
+  const accent = boot.accentColor ?? appTheme.colors.gold;
 
   return (
     <View style={[styles.overlay, { backgroundColor: appTheme.colors.deepGreen }]} accessibilityRole="progressbar" accessibilityLabel={boot.statusTitle}>
       <View style={styles.stage}>
-        <View style={[styles.logoRing, { borderColor: accent, backgroundColor: appTheme.colors.ink }]}>
+        <View style={[styles.logoRing, { borderColor: isTactile ? appTheme.style.cardBorderColor : accent, backgroundColor: appTheme.colors.ink }]}>
           <Image
             source={useCustomLogo ? { uri: boot.customLogoUrl as string } : defaultLogo}
             style={styles.logo}
@@ -62,20 +64,40 @@ export function DynamicSplashOverlay() {
             onError={useCustomLogo ? () => setFailedLogoUrl(boot.customLogoUrl ?? null) : undefined}
           />
         </View>
-        <Text style={styles.brand}>{boot.brandTitle}</Text>
+        <Text style={[styles.brand, { color: appTheme.colors.cream }]}>{boot.brandTitle}</Text>
         {boot.tagline.trim().length > 0 ? <Text style={[styles.tagline, { color: appTheme.colors.mintPale }]}>{boot.tagline}</Text> : null}
-        <View style={[styles.statusBox, { borderColor: accent, backgroundColor: appTheme.colors.ink }]}>
+        <View
+          style={[
+            styles.statusBox,
+            {
+              borderColor: isTactile ? appTheme.style.cardBorderColor : accent,
+              backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.ink,
+              borderWidth: isTactile ? 1.5 : 1,
+              borderBottomWidth: isTactile ? 3 : 1,
+            },
+          ]}
+        >
           <ActivityIndicator size="small" color={accent} />
           <View style={styles.statusCopy}>
-            <Text style={styles.statusTitle}>{boot.statusTitle}</Text>
+            <Text style={[styles.statusTitle, { color: appTheme.colors.cream }]}>{boot.statusTitle}</Text>
             {boot.statusSubtitle.trim().length > 0 ? (
               <Text style={[styles.statusSubtitle, { color: appTheme.colors.mint }]}>{boot.statusSubtitle}</Text>
             ) : null}
           </View>
         </View>
         {selectedTip ? (
-          <View style={[styles.tipBox, { backgroundColor: appTheme.chrome.hudPodBg }]}>
-            <Text style={styles.tipLabel}>نصيحة المجلس</Text>
+          <View
+            style={[
+              styles.tipBox,
+              {
+                backgroundColor: appTheme.chrome.hudPodBg,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                borderWidth: isTactile ? 1.5 : 1,
+                borderBottomWidth: isTactile ? 3 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.tipLabel, { color: accentText }]}>نصيحة المجلس</Text>
             <Text style={[styles.tipText, { color: appTheme.colors.mintPale }]}>{selectedTip}</Text>
           </View>
         ) : null}

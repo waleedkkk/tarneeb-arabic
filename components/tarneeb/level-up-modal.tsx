@@ -31,6 +31,8 @@ export function getCelebrationAutoDismissMs(celebration: {
  */
 export function LevelUpModal() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { celebration, dismissCelebration } = useProgression();
   const { settings, state, playLevelUp } = useGame();
   const insets = useSafeAreaInsets();
@@ -122,7 +124,13 @@ export function LevelUpModal() {
         style={({ pressed }) => [
           WEB_MODAL_SHEET_FRAME,
           styles.card,
-          { backgroundColor: appTheme.chrome.hudStrongBg, shadowColor: appTheme.surfaces.cardShadow },
+          {
+            backgroundColor: appTheme.chrome.hudStrongBg,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+            borderBottomWidth: isTactile ? 4 : 1.5,
+            shadowColor: appTheme.surfaces.cardShadow,
+            shadowOpacity: isTactile ? 0.14 : 0.42,
+          },
           pressed && styles.pressed,
         ]}
       >
@@ -138,29 +146,57 @@ export function LevelUpModal() {
             />
           ) : null}
           <View style={styles.headerTextCol}>
-            <Text style={styles.title}>{heading}</Text>
-            <Text style={styles.dismissHint}>اضغط للإغلاق • يختفي تلقائياً</Text>
+            <Text style={[styles.title, { color: accentText }]}>{heading}</Text>
+            <Text style={[styles.dismissHint, { color: appTheme.colors.mintPale }]}>اضغط للإغلاق • يختفي تلقائياً</Text>
           </View>
-          <View style={styles.closePill} accessible={false} importantForAccessibility="no">
-            <Text style={styles.closeText}>✕</Text>
+          <View
+            style={[
+              styles.closePill,
+              {
+                backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.1)",
+                borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.accentBorder,
+              },
+            ]}
+            accessible={false}
+            importantForAccessibility="no"
+          >
+            <Text style={[styles.closeText, { color: appTheme.colors.cream }]}>✕</Text>
           </View>
         </View>
 
         {hasDetails ? (
           <View style={styles.list}>
             {celebration.unlockedRewards.map((reward) => (
-              <View key={reward.id} style={styles.itemRow}>
-                <Text style={styles.itemDot}>✦</Text>
-                <Text style={styles.itemText}>فتحت: {reward.label}</Text>
+              <View
+                key={reward.id}
+                style={[
+                  styles.itemRow,
+                  {
+                    backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
+                    borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.accentBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.itemDot, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold }]}>✦</Text>
+                <Text style={[styles.itemText, { color: appTheme.colors.cream }]}>فتحت: {reward.label}</Text>
               </View>
             ))}
 
             {celebration.completedChallengeIds.map((id) => {
               const title = getChallenge(id)?.title ?? id;
               return (
-                <View key={id} style={styles.itemRow}>
-                  <Text style={styles.itemDot}>✓</Text>
-                  <Text style={styles.itemText}>أكملت تحدي: {title}</Text>
+                <View
+                  key={id}
+                  style={[
+                    styles.itemRow,
+                    {
+                      backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
+                      borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.accentBorder,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.itemDot, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold }]}>✓</Text>
+                  <Text style={[styles.itemText, { color: appTheme.colors.cream }]}>أكملت تحدي: {title}</Text>
                 </View>
               );
             })}

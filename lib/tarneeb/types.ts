@@ -29,7 +29,7 @@ export type AiPersonaTendency = "تحفّظ" | "دعم" | "ضغط" | "استدر
 export type PersonaRef = AiPersonaId | string;
 export type OpponentSelectionMode = "random" | "custom";
 export type OpponentPersonaAssignments = Record<1 | 2 | 3, PersonaRef>;
-export type AppThemeId = "emerald" | "sapphire";
+export type AppThemeId = "emerald" | "sapphire" | "ishraqa";
 export type FontTheme = "plex-cairo" | "plex" | "noto";
 /** لون وجه الورق: عاجي (افتراضي الحزم) أو أبيض ناصع — يستبدل الخلفية فقط. */
 export type CardFaceColor = "ivory" | "white";

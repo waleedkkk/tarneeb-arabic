@@ -15,6 +15,7 @@ import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
 export function ProgressionSection() {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const { state, daily, weekly } = useProgression();
   const remoteConfig = useRemoteGameConfig();
   const { grantedRewardIds } = usePlayerAccountLive();
@@ -38,6 +39,7 @@ export function ProgressionSection() {
   ];
   const shownRewards = rewardsExpanded ? visibleRewards : previewRewards;
   const canToggleRewards = visibleRewards.length > previewRewards.length;
+  const accentLabelColor = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
 
   return (
     <View style={styles.container}>
@@ -45,24 +47,34 @@ export function ProgressionSection() {
         <HomeCardCrestFinial />
         <SectionCard index={0} featured>
           <View style={styles.levelHeader}>
-            <View style={styles.levelBadgeRing}>
-              <View style={styles.levelBadge}>
+            <View
+              style={[
+                styles.levelBadgeRing,
+                { borderColor: appTheme.surfaces.cardBorderStrong, backgroundColor: appTheme.surfaces.accentSoft },
+              ]}
+            >
+              <View style={[styles.levelBadge, { backgroundColor: appTheme.colors.gold }]}>
                 <Text style={[styles.levelBadgeText, { color: appTheme.colors.night }]}>{level.level}</Text>
               </View>
             </View>
             <View style={styles.levelTitles}>
-              <Text style={styles.levelTitle}>المستوى {level.level}</Text>
+              <Text style={[styles.levelTitle, { color: appTheme.colors.cream }]}>المستوى {level.level}</Text>
               <Text style={[styles.levelSub, { color: appTheme.colors.mint }]}>
                 {state.totalXp} XP إجمالي · {level.xpIntoLevel} / {level.xpForNext} للمستوى التالي
               </Text>
             </View>
-            <View style={styles.streakPill}>
+            <View
+              style={[
+                styles.streakPill,
+                { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+              ]}
+            >
               <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
-              <Text style={styles.streakText}>{state.streak} يوم</Text>
+              <Text style={[styles.streakText, { color: accentLabelColor }]}>{state.streak} يوم</Text>
             </View>
           </View>
           <View style={[styles.barTrack, { backgroundColor: appTheme.chrome.barTrackBg }]}>
-            <View style={[styles.barFill, { width: `${Math.round(ratio * 100)}%` }]} />
+            <View style={[styles.barFill, { backgroundColor: appTheme.colors.gold, width: `${Math.round(ratio * 100)}%` }]} />
           </View>
         </SectionCard>
       </View>
@@ -111,9 +123,12 @@ export function ProgressionSection() {
               accessibilityLabel={rewardsExpanded ? "طي قائمة المكافآت" : "عرض جميع المكافآت"}
               activeOpacity={0.8}
               onPress={() => setRewardsExpanded((prev) => !prev)}
-              style={styles.rewardsToggle}
+              style={[
+                styles.rewardsToggle,
+                { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+              ]}
             >
-              <Text style={styles.rewardsToggleText}>
+              <Text style={[styles.rewardsToggleText, { color: accentLabelColor }]}>
                 {rewardsExpanded ? "طي" : `عرض الكل (${visibleRewards.length})`}
               </Text>
             </TouchableOpacity>
@@ -125,16 +140,48 @@ export function ProgressionSection() {
             const granted = isRewardGranted(reward.id, grantedRewardIds);
             const unlocked = isRewardUnlocked(reward.id, level.level, rewardOverrides, grantedRewardIds);
             return (
-              <View key={reward.id} style={[styles.rewardRow, unlocked ? styles.rewardUnlocked : [styles.rewardLocked, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]]}>
+              <View
+                key={reward.id}
+                style={[
+                  styles.rewardRow,
+                  unlocked
+                    ? [
+                        styles.rewardUnlocked,
+                        { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+                      ]
+                    : [
+                        styles.rewardLocked,
+                        {
+                          backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                          borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                        },
+                      ],
+                ]}
+              >
                 <View style={styles.rewardIconWrap}>
                   <RoyalSvgIcon
                     name={unlocked ? "check" : "lock"}
                     size={15}
-                    color={unlocked ? APP_COLORS.goldPale : appTheme.colors.mint}
+                    color={unlocked ? accentLabelColor : appTheme.colors.mint}
                   />
                 </View>
-                <Text style={[styles.rewardLabel, !unlocked && [styles.rewardLabelLocked, { color: appTheme.colors.mint }]]}>{reward.label}</Text>
-                <Text style={[styles.rewardStatus, unlocked ? styles.rewardStatusOpen : [styles.rewardStatusLocked, { color: appTheme.colors.mint }]]}>
+                <Text
+                  style={[
+                    styles.rewardLabel,
+                    { color: appTheme.colors.cream },
+                    !unlocked && [styles.rewardLabelLocked, { color: appTheme.colors.mint }],
+                  ]}
+                >
+                  {reward.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.rewardStatus,
+                    unlocked
+                      ? [styles.rewardStatusOpen, { color: accentLabelColor }]
+                      : [styles.rewardStatusLocked, { color: appTheme.colors.mint }],
+                  ]}
+                >
                   {granted ? "ممنوح VIP" : unlocked ? "مفتوح" : `يُفتح بالمستوى ${reward.level}`}
                 </Text>
               </View>
@@ -162,21 +209,52 @@ function ChallengeItem({
   weekly?: boolean;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
   const ratio = target > 0 ? Math.min(1, Math.max(0, progress / target)) : 0;
+  const accentLabelColor = isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
+  const doneColor = isLight ? appTheme.colors.slate : appTheme.colors.mintPale;
+
   return (
-    <View style={[styles.challengeCard, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, weekly && styles.challengeWeekly, completed && styles.challengeDone]}>
+    <View
+      style={[
+        styles.challengeCard,
+        {
+          backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+          borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+        },
+        weekly && [
+          styles.challengeWeekly,
+          { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.cardBorderStrong },
+        ],
+        completed && [
+          styles.challengeDone,
+          {
+            backgroundColor: isLight ? "#EDF7F1" : appTheme.surfaces.cardSurfaceSubtle,
+            borderColor: isLight ? "rgba(43,107,90,0.42)" : "rgba(180,214,199,0.5)",
+          },
+        ],
+      ]}
+    >
       <View style={styles.challengeTop}>
-        <Text style={styles.challengeTitle}>
+        <Text style={[styles.challengeTitle, { color: appTheme.colors.cream }]}>
           {weekly ? "الأسبوعي: " : ""}
           {title}
         </Text>
-        <Text style={[styles.challengeBadge, completed && [styles.challengeBadgeDone, { color: appTheme.colors.mintPale }]]}>
+        <Text style={[styles.challengeBadge, { color: accentLabelColor }, completed && [styles.challengeBadgeDone, { color: doneColor }]]}>
           {completed ? "مكتمل ✓" : `+${xp} XP`}
         </Text>
       </View>
       <View style={styles.challengeProgressRow}>
         <View style={[styles.barTrackSmall, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
-          <View style={[styles.barFill, completed && [styles.barFillDone, { backgroundColor: appTheme.colors.mint }], { width: `${Math.round(ratio * 100)}%` }]} />
+          <View
+            style={[
+              styles.barFill,
+              { backgroundColor: appTheme.colors.gold },
+              completed && [styles.barFillDone, { backgroundColor: isLight ? appTheme.colors.slate : appTheme.colors.mint }],
+              { width: `${Math.round(ratio * 100)}%` },
+            ]}
+          />
         </View>
         <Text style={[styles.challengeCount, { color: appTheme.colors.mint }]}>
           {progress} / {target}
@@ -188,9 +266,18 @@ function ChallengeItem({
 
 function BestMetric({ label, value }: { label: string; value: string }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   return (
-    <View style={[styles.bestCard, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
-      <Text style={styles.bestValue}>{value}</Text>
+    <View
+      style={[
+        styles.bestCard,
+        {
+          backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+          borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+        },
+      ]}
+    >
+      <Text style={[styles.bestValue, { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale }]}>{value}</Text>
       <Text style={[styles.bestLabel, { color: appTheme.colors.mint }]}>{label}</Text>
     </View>
   );

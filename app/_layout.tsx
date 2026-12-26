@@ -250,7 +250,7 @@ export default function RootLayout() {
                       <Stack.Screen name="(tabs)" />
                       <Stack.Screen name="admin" />
                     </Stack>
-                    <StatusBar style="light" />
+                    <StatusBar style={activeAppTheme.style.scheme === "light" ? "dark" : "light"} />
                     <PwaStatusBanner />
                     </MaintenanceGate>
                     </AppVersionGate>

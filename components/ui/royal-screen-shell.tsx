@@ -59,20 +59,41 @@ export function RoyalScreenHeader({
   showOrnament = true,
 }: RoyalScreenHeaderProps) {
   const appTheme = useAppTheme();
+  const isTactilePill = appTheme.style.headerOrnament === "tactile-pill";
   return (
     <View style={[styles.headerRoot, compact && styles.headerRootCompact]}>
       <View style={styles.topRow}>
         <View style={styles.titleBlock}>
-          <Text style={styles.eyebrow} numberOfLines={1}>
-            {eyebrow}
-          </Text>
-          <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={1}>
+          {isTactilePill ? (
+            <View
+              style={[
+                styles.eyebrowPill,
+                {
+                  backgroundColor: appTheme.surfaces.accentSoft,
+                  borderColor: appTheme.surfaces.accentBorder,
+                },
+              ]}
+            >
+              <View style={[styles.eyebrowDot, { backgroundColor: appTheme.colors.gold }]} />
+              <Text style={[styles.eyebrow, { color: appTheme.colors.goldDeep }]} numberOfLines={1}>
+                {eyebrow}
+              </Text>
+            </View>
+          ) : (
+            <Text style={[styles.eyebrow, { color: appTheme.colors.goldPale }]} numberOfLines={1}>
+              {eyebrow}
+            </Text>
+          )}
+          <Text
+            style={[styles.title, compact && styles.titleCompact, { color: appTheme.colors.cream }]}
+            numberOfLines={1}
+          >
             {title}
           </Text>
         </View>
         {trailing ? <View style={styles.trailingWrap}>{trailing}</View> : null}
       </View>
-      {showOrnament ? (
+      {showOrnament && !isTactilePill ? (
         <View style={styles.ornamentRow}>
           <HomeEyebrowOrnament />
         </View>
@@ -87,15 +108,20 @@ export function RoyalScreenHeader({
  */
 export function RoyalCardChrome({ borderRadius = 20 }: { borderRadius?: number }) {
   const appTheme = useAppTheme();
+  if (!appTheme.style.showInnerRim && !appTheme.style.showTopSheen) return null;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View
-        style={[
-          styles.innerRim,
-          { borderRadius: Math.max(0, borderRadius - 4), borderColor: appTheme.surfaces.cardInnerRim },
-        ]}
-      />
-      <View style={[styles.topSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }]} />
+      {appTheme.style.showInnerRim ? (
+        <View
+          style={[
+            styles.innerRim,
+            { borderRadius: Math.max(0, borderRadius - 4), borderColor: appTheme.surfaces.cardInnerRim },
+          ]}
+        />
+      ) : null}
+      {appTheme.style.showTopSheen ? (
+        <View style={[styles.topSheen, { backgroundColor: appTheme.surfaces.cardTopSheen }]} />
+      ) : null}
     </View>
   );
 }
@@ -125,6 +151,21 @@ const styles = StyleSheet.create({
   },
   trailingWrap: {
     flexShrink: 0,
+  },
+  eyebrowPill: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+    marginBottom: 3,
+  },
+  eyebrowDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   eyebrow: {
     color: APP_COLORS.goldPale,

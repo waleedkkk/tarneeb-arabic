@@ -26,8 +26,8 @@ const KIND_META: Record<PlayerInboxItem["kind"], { label: string; bg: string; bo
   },
   warning: {
     label: "تحذير",
-    bg: "rgba(232, 108, 108, 0.16)",
-    border: "rgba(232, 108, 108, 0.55)",
+    bg: "#5F1D1D",
+    border: "rgba(245, 152, 146, 0.65)",
     text: APP_COLORS.dangerSoft,
   },
   gift: {
@@ -58,10 +58,33 @@ export function PlayerInboxSheet({
   onClose: () => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { inbox, loading, refresh, markRead, claimGift } = usePlayerAccountLive();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   useWebModalEscape(visible, onClose);
+
+  const kindMeta: Record<PlayerInboxItem["kind"], { label: string; bg: string; border: string; text: string }> = {
+    notice: {
+      label: KIND_META.notice.label,
+      bg: appTheme.surfaces.accentSoft,
+      border: appTheme.surfaces.accentBorder,
+      text: accentText,
+    },
+    warning: {
+      label: KIND_META.warning.label,
+      bg: isTactile ? "rgba(185, 28, 28, 0.12)" : KIND_META.warning.bg,
+      border: isTactile ? "rgba(185, 28, 28, 0.45)" : KIND_META.warning.border,
+      text: appTheme.colors.dangerSoft,
+    },
+    gift: {
+      label: KIND_META.gift.label,
+      bg: isTactile ? appTheme.chrome.homeCardSolvedBg : KIND_META.gift.bg,
+      border: isTactile ? appTheme.chrome.memberActiveBorder : KIND_META.gift.border,
+      text: isTactile ? appTheme.colors.slate : appTheme.colors.mintPale,
+    },
+  };
 
   const handleClaim = async (item: PlayerInboxItem) => {
     setBusyId(item.id);
@@ -84,9 +107,19 @@ export function PlayerInboxSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}>
-        <View style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: appTheme.chrome.modalSheetBg,
+              borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+              borderTopWidth: isTactile ? 2 : 1,
+            },
+            WEB_MODAL_SHEET_FRAME,
+          ]}
+        >
           <View style={styles.header}>
-            <Text style={styles.title}>صندوق الرسائل والهدايا</Text>
+            <Text style={[styles.title, { color: accentText }]}>صندوق الرسائل والهدايا</Text>
             <View style={styles.headerActions}>
               <TouchableOpacity
                 accessibilityRole="button"
@@ -95,31 +128,57 @@ export function PlayerInboxSheet({
                   setFeedback(null);
                   void refresh();
                 }}
-                style={[styles.refreshBtn, { backgroundColor: appTheme.colors.pine }]}
+                style={[
+                  styles.refreshBtn,
+                  {
+                    backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                  },
+                ]}
               >
-                <Text style={styles.refreshBtnText}>تحديث</Text>
+                <Text style={[styles.refreshBtnText, { color: accentText }]}>تحديث</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="إغلاق"
                 onPress={onClose}
-                style={styles.closeBtn}
+                style={[
+                  styles.closeBtn,
+                  {
+                    backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255, 248, 231, 0.1)",
+                    borderWidth: isTactile ? 1 : 0,
+                    borderColor: appTheme.surfaces.divider,
+                  },
+                ]}
               >
-                <Text style={styles.closeBtnText}>إغلاق</Text>
+                <Text style={[styles.closeBtnText, { color: appTheme.colors.cream }]}>إغلاق</Text>
               </TouchableOpacity>
             </View>
           </View>
 
           {feedback ? (
-            <View style={[styles.feedback, feedback.ok ? styles.feedbackOk : styles.feedbackErr]}>
-              <Text accessibilityLiveRegion="polite" style={styles.feedbackText}>{feedback.text}</Text>
+            <View
+              style={[
+                styles.feedback,
+                feedback.ok
+                  ? [
+                      styles.feedbackOk,
+                      isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.chrome.memberActiveBorder },
+                    ]
+                  : [
+                      styles.feedbackErr,
+                      isTactile && { backgroundColor: "rgba(185, 28, 28, 0.10)", borderColor: "rgba(185, 28, 28, 0.45)" },
+                    ],
+              ]}
+            >
+              <Text accessibilityLiveRegion="polite" style={[styles.feedbackText, { color: appTheme.colors.cream }]}>{feedback.text}</Text>
             </View>
           ) : null}
 
           <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
             {loading && inbox.length === 0 ? (
               <View style={styles.emptyWrap}>
-                <ActivityIndicator color={APP_COLORS.gold} />
+                <ActivityIndicator color={appTheme.colors.gold} />
                 <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>جارٍ تحميل الرسائل…</Text>
               </View>
             ) : inbox.length === 0 ? (
@@ -128,7 +187,7 @@ export function PlayerInboxSheet({
               </View>
             ) : (
               inbox.map((item) => {
-                const meta = KIND_META[item.kind];
+                const meta = kindMeta[item.kind];
                 const isExpired =
                   item.expiresAt !== null && new Date(item.expiresAt).getTime() <= Date.now();
                 const canClaim = item.kind === "gift" && !item.claimedAt && !isExpired;
@@ -137,9 +196,16 @@ export function PlayerInboxSheet({
                     key={item.id}
                     style={[
                       styles.card,
-                      { backgroundColor: appTheme.colors.pine },
-                      !item.readAt && styles.cardUnread,
-                      { borderColor: meta.border },
+                      {
+                        backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine,
+                        borderColor: meta.border,
+                        borderWidth: isTactile ? 1.5 : 1,
+                        borderBottomWidth: isTactile ? 3 : 1,
+                      },
+                      !item.readAt && [
+                        styles.cardUnread,
+                        { backgroundColor: appTheme.chrome.homeCardSolvedBg },
+                      ],
                     ]}
                   >
                     <View style={styles.cardTop}>
@@ -148,16 +214,16 @@ export function PlayerInboxSheet({
                       </View>
                       <Text style={[styles.dateText, { color: appTheme.colors.mint }]}>{formatDateAr(item.createdAt)}</Text>
                     </View>
-                    <Text style={styles.cardTitle}>{item.title}</Text>
+                    <Text style={[styles.cardTitle, { color: appTheme.colors.cream }]}>{item.title}</Text>
                     <Text style={[styles.cardBody, { color: appTheme.colors.mintPale }]}>{item.body}</Text>
 
                     {item.kind === "gift" ? (
                       <View style={styles.giftMeta}>
                         {item.giftXp > 0 ? (
-                          <Text style={styles.giftPill}>+{item.giftXp} XP</Text>
+                          <Text style={[styles.giftPill, { color: accentText, backgroundColor: appTheme.surfaces.accentSoft }]}>+{item.giftXp} XP</Text>
                         ) : null}
                         {item.giftRewardId ? (
-                          <Text style={styles.giftPill}>{rewardLabel(item.giftRewardId)}</Text>
+                          <Text style={[styles.giftPill, { color: accentText, backgroundColor: appTheme.surfaces.accentSoft }]}>{rewardLabel(item.giftRewardId)}</Text>
                         ) : null}
                       </View>
                     ) : null}
@@ -169,16 +235,20 @@ export function PlayerInboxSheet({
                           accessibilityLabel={`استلام هدية ${item.title}`}
                           disabled={busyId === item.id}
                           onPress={() => void handleClaim(item)}
-                          style={styles.claimBtn}
+                          style={[
+                            styles.claimBtn,
+                            { backgroundColor: appTheme.colors.gold },
+                            isTactile && { borderWidth: 1.5, borderBottomWidth: 3, borderColor: appTheme.style.cardBorderColor },
+                          ]}
                         >
-                          <Text style={styles.claimBtnText}>
+                          <Text style={[styles.claimBtnText, { color: appTheme.colors.night }]}>
                             {busyId === item.id ? "جارٍ الاستلام…" : "استلام الهدية"}
                           </Text>
                         </TouchableOpacity>
                       ) : item.kind === "gift" && item.claimedAt ? (
                         <Text style={[styles.statusMuted, { color: appTheme.colors.mint }]}>تم الاستلام</Text>
                       ) : item.kind === "gift" && isExpired ? (
-                        <Text style={styles.statusErr}>منتهية الصلاحية</Text>
+                        <Text style={[styles.statusErr, { color: appTheme.colors.dangerSoft }]}>منتهية الصلاحية</Text>
                       ) : null}
 
                       {!item.readAt && item.kind !== "gift" ? (
@@ -186,9 +256,15 @@ export function PlayerInboxSheet({
                           accessibilityRole="button"
                           accessibilityLabel="تحديد كمقروء"
                           onPress={() => void markRead(item.id)}
-                          style={styles.readBtn}
+                          style={[
+                            styles.readBtn,
+                            {
+                              borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(255, 248, 231, 0.25)",
+                              backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "transparent",
+                            },
+                          ]}
                         >
-                          <Text style={styles.readBtnText}>تمت القراءة</Text>
+                          <Text style={[styles.readBtnText, { color: appTheme.colors.cream }]}>تمت القراءة</Text>
                         </TouchableOpacity>
                       ) : null}
                     </View>

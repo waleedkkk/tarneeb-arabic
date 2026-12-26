@@ -18,6 +18,8 @@ export function OnboardingHintPill({
   onDismiss: (id: OnboardingHintDef["id"]) => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   if (!hint) return null;
 
   return (
@@ -25,14 +27,24 @@ export function OnboardingHintPill({
       <View
         accessibilityRole="text"
         accessibilityLabel={`${hint.title}: ${hint.body}`}
-        style={[styles.pill, { backgroundColor: appTheme.chrome.hudStrongBg }]}
+        style={[
+          styles.pill,
+          {
+            backgroundColor: appTheme.chrome.hudStrongBg,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+            borderWidth: isTactile ? 1.5 : 1,
+            borderBottomWidth: isTactile ? 3.5 : 1,
+            shadowColor: appTheme.surfaces.cardShadow,
+            shadowOpacity: isTactile ? 0.14 : 0.4,
+          },
+        ]}
       >
-        <View style={styles.iconWrap}>
-          <RoyalSvgIcon name="help" size={16} color={APP_COLORS.goldPale} />
+        <View style={[styles.iconWrap, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+          <RoyalSvgIcon name="help" size={16} color={accentText} />
         </View>
         <View style={styles.copy}>
-          <Text style={styles.title}>{hint.title}</Text>
-          <Text style={styles.body}>{hint.body}</Text>
+          <Text style={[styles.title, { color: accentText }]}>{hint.title}</Text>
+          <Text style={[styles.body, { color: appTheme.colors.cream }]}>{hint.body}</Text>
         </View>
         <TouchableOpacity
           accessibilityRole="button"
@@ -40,9 +52,13 @@ export function OnboardingHintPill({
           hitSlop={TOUCH_SLOP}
           activeOpacity={0.82}
           onPress={() => onDismiss(hint.id)}
-          style={styles.dismissBtn}
+          style={[
+            styles.dismissBtn,
+            { backgroundColor: appTheme.colors.gold },
+            isTactile && { borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: appTheme.style.cardBorderColor },
+          ]}
         >
-          <Text style={styles.dismissText}>فهمت</Text>
+          <Text style={[styles.dismissText, { color: appTheme.colors.night }]}>فهمت</Text>
         </TouchableOpacity>
       </View>
     </View>

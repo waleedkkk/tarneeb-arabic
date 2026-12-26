@@ -3,8 +3,7 @@ import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import {
-  TAB_BAR_ACTIVE_TINT,
-  TAB_BAR_INACTIVE_TINT,
+  TAB_BAR_CAPSULE_PADDING_HORIZONTAL,
   getRoyalTabBarStyle,
   getTabBarMetrics,
 } from "@/lib/tarneeb/tab-bar";
@@ -20,17 +19,19 @@ export default function TabLayout() {
   const tabs = config.ui.tabs;
   const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
   const metrics = getTabBarMetrics(bottomPadding);
+  const isFloatingCapsule = appTheme.style.tabBarVariant === "floating-capsule";
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: TAB_BAR_ACTIVE_TINT,
-        tabBarInactiveTintColor: TAB_BAR_INACTIVE_TINT,
+        tabBarActiveTintColor: appTheme.style.tabActiveTint,
+        tabBarInactiveTintColor: appTheme.style.tabInactiveTint,
         tabBarBackground: () => <RoyalTabBarBackground />,
         tabBarButton: (props) => <RoyalTabBarButton {...props} />,
         tabBarStyle: {
           ...getRoyalTabBarStyle(metrics),
-          backgroundColor: appTheme.colors.deepGreen,
+          backgroundColor: isFloatingCapsule ? appTheme.colors.ink : appTheme.colors.deepGreen,
+          ...(isFloatingCapsule ? { paddingHorizontal: TAB_BAR_CAPSULE_PADDING_HORIZONTAL } : null),
           direction: "rtl",
         },
         tabBarItemStyle: { paddingBottom: metrics.itemPaddingBottom },

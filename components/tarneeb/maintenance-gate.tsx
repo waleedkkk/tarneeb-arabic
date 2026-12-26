@@ -53,6 +53,8 @@ function AdminMaintenanceAuthModal({
  */
 export function MaintenanceGate({ children }: { children: ReactNode }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { config, refreshRemoteConfig } = useRemoteGameConfig();
   const pathname = usePathname();
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
@@ -88,7 +90,7 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
   if (pathname !== "/admin" && isAdmin === null) {
     return (
       <View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
-        <ActivityIndicator color={APP_COLORS.gold} size="large" />
+        <ActivityIndicator color={appTheme.colors.gold} size="large" />
       </View>
     );
   }
@@ -98,8 +100,8 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
     return (
       <View style={styles.passThrough}>
         {isAdmin ? (
-          <View style={styles.adminStrip}>
-            <Text style={styles.adminStripText}>وضع الصيانة مفعّل للمشتركين — أنت تتصفح بصلاحية المشرف</Text>
+          <View style={[styles.adminStrip, { backgroundColor: appTheme.colors.gold }]}>
+            <Text style={[styles.adminStripText, { color: appTheme.colors.night }]}>وضع الصيانة مفعّل للمشتركين — أنت تتصفح بصلاحية المشرف</Text>
           </View>
         ) : null}
         {children}
@@ -109,10 +111,22 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
 
   return (
     <View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
-      <View style={[styles.card, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
-        <Text style={styles.title}>اللعبة في وضع الصيانة</Text>
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+            borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
+            borderBottomWidth: isTactile ? appTheme.style.cardBottomLedgeWidth : 1,
+            borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.colors.gold,
+            borderRadius: appTheme.style.cardRadius,
+          },
+        ]}
+      >
+        <Text style={[styles.title, { color: accentText }]}>اللعبة في وضع الصيانة</Text>
         <Text style={[styles.message, { color: appTheme.colors.mint }]}>{config.maintenance.message}</Text>
-        {authError ? <Text style={styles.errorText}>{authError}</Text> : null}
+        {authError ? <Text style={[styles.errorText, { color: appTheme.colors.dangerSoft }]}>{authError}</Text> : null}
         <View style={styles.actions}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -122,9 +136,13 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
               void refreshRemoteConfig(true);
               void recheckAdmin();
             }}
-            style={styles.retryBtn}
+            style={[
+              styles.retryBtn,
+              { backgroundColor: appTheme.colors.gold },
+              isTactile && { borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: appTheme.style.cardBorderColor },
+            ]}
           >
-            <Text style={styles.retryBtnText}>إعادة المحاولة</Text>
+            <Text style={[styles.retryBtnText, { color: appTheme.colors.night }]}>إعادة المحاولة</Text>
           </TouchableOpacity>
           {Platform.OS !== "web" ? (
             <TouchableOpacity
@@ -134,9 +152,17 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
                 setAuthError(null);
                 setAuthOpen(true);
               }}
-              style={[styles.adminBtn, { backgroundColor: appTheme.colors.pine }]}
+              style={[
+                styles.adminBtn,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine,
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                  borderWidth: isTactile ? 1.5 : 1,
+                  borderBottomWidth: isTactile ? 3 : 1,
+                },
+              ]}
             >
-              <Text style={styles.adminBtnText}>دخول المشرف</Text>
+              <Text style={[styles.adminBtnText, { color: accentText }]}>دخول المشرف</Text>
             </TouchableOpacity>
           ) : null}
         </View>
