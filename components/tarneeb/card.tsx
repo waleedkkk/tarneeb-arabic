@@ -1,6 +1,7 @@
 import { Image, Pressable, StyleSheet, Text, type Insets, View } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
-import { getCardBackArtAsset, getCourtEmblemAsset } from "@/lib/tarneeb/card-art";
+import { getCardBackArtAsset, getCourtEmblemAsset, getIshraqaCourtArtAsset } from "@/lib/tarneeb/card-art";
+import { CLASSIC_PIP_LAYOUTS } from "@/lib/tarneeb/classic-card-pips";
 import { cardLabel, rankLabel, suitSymbol } from "@/lib/tarneeb/engine";
 import { resolveMediaAssetUri } from "@/lib/tarneeb/music";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
@@ -8,7 +9,7 @@ import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { getCardEmblemStyle, getCardPipStyle, THEME_PACKS, type CardFacePalette, type CardSymbolSize } from "@/lib/tarneeb/themes";
 import { getOpponentDeckMetrics, getOpponentTopFanMetrics } from "@/lib/tarneeb/opponent-card-fan-layout";
-import type { AnimationSpeed, Card as CardType, CardBackPattern, OpponentCardDensity } from "@/lib/tarneeb/types";
+import type { AnimationSpeed, Card as CardType, CardBackPattern, OpponentCardDensity, Suit } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 
@@ -34,17 +35,73 @@ interface CardProps {
   animationSpeed?: AnimationSpeed;
 }
 
+const ClassicPipField = memo(function ClassicPipField({
+  rank,
+  suit,
+  color,
+  compact,
+}: {
+  rank: number;
+  suit: Suit;
+  color: string;
+  compact: boolean;
+}) {
+  const coords = CLASSIC_PIP_LAYOUTS[rank];
+  if (!coords) return null;
+  const symbol = suitSymbol(suit);
+  const pipSize = compact ? (rank >= 9 ? 10 : 11.5) : (rank >= 9 ? 12 : 14);
+  const half = pipSize * 0.52;
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.classicPipField, compact && styles.compactClassicPipField]}
+    >
+      {coords.map((coord, idx) => (
+        <Text
+          key={idx}
+          style={[
+            styles.classicPip,
+            {
+              color,
+              fontSize: pipSize,
+              lineHeight: pipSize + 1,
+              left: `${coord.x * 100}%`,
+              top: `${coord.y * 100}%`,
+              marginLeft: -half,
+              marginTop: -half,
+              width: half * 2,
+              transform: coord.invert ? [{ rotate: "180deg" }] : undefined,
+            },
+          ]}
+        >
+          {symbol}
+        </Text>
+      ))}
+    </View>
+  );
+});
+
 export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, isTrump = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, pipSize = "medium", emblemSize = "medium", animationSpeed = "متوازنة" }: CardProps) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const red = card.suit === "hearts" || card.suit === "diamonds";
   const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
-  const faceInk = red ? { color: facePalette.red } : { color: facePalette.black };
+  const resolvedFaceBg =
+    isTactile && facePalette.bg === THEME_PACKS.ishraqa.cardFace.bg
+      ? "#FAF6EC"
+      : facePalette.bg;
+  const resolvedFaceBorder = isTactile ? "#332922" : (facePalette.rim ?? styles.card.borderColor);
+  const resolvedInkColor = isTactile
+    ? (red ? "#C82820" : "#1F2421")
+    : (red ? facePalette.red : facePalette.black);
+  const faceInk = { color: resolvedInkColor };
   const pipTextStyle = getCardPipStyle(pipSize, compact);
   const emblemTextStyle = getCardEmblemStyle(emblemSize, compact);
   // العملاق فقط يُدفع نحو الأسفل-اليمين؛ غيره يبقى على الإزاحة المعتمدة.
   const emblemShift = emblemSize === "large" ? { x: 6, y: 16 } : { x: 3, y: 4 };
   const courtArt = getCourtEmblemAsset(card.rank);
+  const ishraqaCourtArt = isTactile ? getIshraqaCourtArtAsset(card.rank) : null;
+  const isClassicPipCard = isTactile && card.rank >= 2 && card.rank <= 10;
   const isAceCourt = card.rank === 14;
   const courtArtSize = courtArt
     ? Math.min(
@@ -115,8 +172,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
       {isTactile && selected && !disabled && (
         <View pointerEvents="none" style={[styles.tactileSelectedAura, compact && styles.compactTactileSelectedAura]} />
       )}
-      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: facePalette.bg, borderColor: facePalette.rim ?? styles.card.borderColor }, facePalette.rim ? styles.cardFaceRim : null, compact && styles.compactCard, selected && (isTactile ? styles.selectedCardTactile : styles.selectedCard), faceFlipStyle]}>
-        {courtArt && (
+      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: resolvedFaceBg, borderColor: resolvedFaceBorder }, facePalette.rim && !isTactile ? styles.cardFaceRim : null, isTactile && styles.cardFaceTactile, compact && styles.compactCard, selected && (isTactile ? styles.selectedCardTactile : styles.selectedCard), faceFlipStyle]}>
+        {!isTactile && courtArt && (
           <View pointerEvents="none" style={[styles.courtArtClip, compact && styles.compactCourtArtClip]}>
             <View style={[styles.courtArtLayer, { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]}>
               <Image
@@ -127,9 +184,18 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
             </View>
           </View>
         )}
+        {isTactile && ishraqaCourtArt && (
+          <View pointerEvents="none" style={[styles.ishraqaCourtFrame, compact && styles.compactIshraqaCourtFrame]}>
+            <Image
+              source={ishraqaCourtArt}
+              resizeMode="cover"
+              style={styles.fullSizeImage}
+            />
+          </View>
+        )}
         {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, isTactile && styles.edgeGlowTactile, edgeGlowStyle]} />}
         {isTrump && (isTactile ? (
-          <View pointerEvents="none" style={[styles.trumpBadge, { backgroundColor: appTheme.colors.gold }]}>
+          <View pointerEvents="none" style={[styles.trumpBadge, { backgroundColor: appTheme.colors.gold, borderColor: "#332922", borderWidth: 1 }]}>
             <Text style={[styles.trumpBadgeText, { color: appTheme.colors.night }]}>★</Text>
           </View>
         ) : (
@@ -143,14 +209,26 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>
-          <Text style={[styles.rank, compact && styles.compactRank, faceInk]}>{rankLabel(card.rank)}</Text>
-          <Text style={[styles.suit, compact && styles.compactSuit, pipTextStyle, faceInk]}>{suitSymbol(card.suit)}</Text>
+          <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, isTactile && (compact ? styles.compactTactileRank : styles.tactileRank), isTactile && styles.tactileCornerText, faceInk]}>{rankLabel(card.rank)}</Text>
+          <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, isTactile ? (compact ? styles.compactTactileSuit : styles.tactileSuit) : pipTextStyle, isTactile && styles.tactileCornerText, faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
 
-        {/* Center: Large Crisp Suit Emblem */}
-        <View style={[styles.centerEmblem, { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]} pointerEvents="none">
-          <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, emblemTextStyle, faceInk]}>{suitSymbol(card.suit)}</Text>
-        </View>
+        {/* Center field: classic illustrated court frame, symmetrical pip array, or large Ace/default emblem */}
+        {isTactile && ishraqaCourtArt ? null : isClassicPipCard ? (
+          <ClassicPipField rank={card.rank} suit={card.suit} color={resolvedInkColor} compact={compact} />
+        ) : (
+          <View style={[styles.centerEmblem, isTactile && styles.tactileAceCenter, !isTactile && { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]} pointerEvents="none">
+            <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, !isTactile && emblemTextStyle, isTactile && (compact ? styles.compactTactileAceSuit : styles.tactileAceSuit), faceInk]}>{suitSymbol(card.suit)}</Text>
+          </View>
+        )}
+
+        {/* Inverted bottom-right corner index on classic tactile cards (clear of bottom-left trump star) */}
+        {isTactile && (
+          <View pointerEvents="none" style={styles.cornerIndexBottomRight}>
+            <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, compact ? styles.compactTactileRank : styles.tactileRank, styles.tactileCornerText, faceInk]}>{rankLabel(card.rank)}</Text>
+            <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, compact ? styles.compactTactileSuit : styles.tactileSuit, styles.tactileCornerText, faceInk]}>{suitSymbol(card.suit)}</Text>
+          </View>
+        )}
       </Animated.View>
       {dealFlip && <Animated.View pointerEvents="none" style={[styles.cardBackFace, backFlipStyle]}><CardBack compact={compact} pattern={cardBackPattern} size="card" /></Animated.View>}
     </Animated.View>
@@ -177,9 +255,11 @@ export const CardBack = memo(function CardBack({ compact = false, horizontal = f
   const customUri = customUrl ? resolveMediaAssetUri(customUrl, getApiBaseUrl()) : null;
   const theme = CARD_BACK_THEMES[pattern] ?? CARD_BACK_THEMES.emerald;
   const backArt = customUri ? { uri: customUri } : getCardBackArtAsset(pattern);
+  const showMedallion = pattern !== "ishraqa";
   return (
     <View style={[
       styles.back,
+      pattern === "ishraqa" && styles.ishraqaBackOuter,
       compact && styles.compactBack,
       horizontal && styles.horizontalBack,
       size === "card" && styles.fullCardBack,
@@ -192,28 +272,30 @@ export const CardBack = memo(function CardBack({ compact = false, horizontal = f
               <Image
                 source={backArt}
                 resizeMode="cover"
-                style={StyleSheet.absoluteFillObject}
+                style={[StyleSheet.absoluteFillObject, styles.fullSizeImage]}
               />
             </View>
           ) : (
             <BackPattern pattern={pattern} colorStyle={theme.pattern} />
           )}
-          {backArt && (
+          {showMedallion && backArt && (
             <View
               pointerEvents="none"
               style={[styles.backMedallionScrim, horizontal && styles.horizontalMedallionScrim]}
             />
           )}
-          <View style={[
-            styles.backMedallion,
-            theme.medallion,
-            backArt ? styles.backMedallionArtContrast : null,
-            horizontal && styles.horizontalMedallion,
-          ]}>
-            <View style={[styles.backMedallionInner, theme.medallionInner]}>
-              <Text style={[styles.backMark, theme.mark, compact && styles.compactBackMark]}>ط</Text>
+          {showMedallion && (
+            <View style={[
+              styles.backMedallion,
+              theme.medallion,
+              backArt ? styles.backMedallionArtContrast : null,
+              horizontal && styles.horizontalMedallion,
+            ]}>
+              <View style={[styles.backMedallionInner, theme.medallionInner]}>
+                <Text style={[styles.backMark, theme.mark, compact && styles.compactBackMark]}>ط</Text>
+              </View>
             </View>
-          </View>
+          )}
         </View>
       </View>
     </View>
@@ -249,18 +331,88 @@ export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, p
   );
 });
 
+export const OpponentSideFan = memo(function OpponentSideFan({
+  count = 13,
+  side,
+  pattern = "ishraqa",
+  density = "balanced",
+  accessibilityLabel,
+}: {
+  count?: number;
+  side: "left" | "right";
+  pattern?: CardBackPattern;
+  density?: OpponentCardDensity;
+  accessibilityLabel?: string;
+}) {
+  if (count <= 0) return null;
+  const maxVisible = density === "compact" ? 3 : density === "spacious" ? 6 : 5;
+  const visibleCount = Math.min(count, maxVisible);
+  const mid = (visibleCount - 1) / 2;
+  const dir = side === "left" ? 1 : -1;
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityRole={accessibilityLabel ? "text" : undefined}
+      accessibilityLabel={accessibilityLabel}
+      style={styles.sideFanHost}
+    >
+      {Array.from({ length: visibleCount }).map((_, i) => {
+        const offset = i - mid;
+        const spreadAngle = visibleCount === 1 ? 0 : offset * 12 * dir;
+        const shiftX = dir * (25 + Math.max(0, 1 - Math.abs(offset) * 0.42) * 10);
+        const shiftY = offset * 8;
+        return (
+          <View
+            key={i}
+            style={[
+              styles.sideFanCard,
+              {
+                zIndex: i,
+                transform: [
+                  { translateX: shiftX },
+                  { translateY: shiftY },
+                  { rotate: `${spreadAngle}deg` },
+                ],
+              },
+            ]}
+          >
+            <CardBack compact pattern={pattern} />
+          </View>
+        );
+      })}
+    </View>
+  );
+});
+
 export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false, accessibilityLabel }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean; /** تسمية توضح أن المروحة أوراق اليد المتبقية (حرف «ط» على ظهر كل ورقة). */ accessibilityLabel?: string }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   if (count <= 0) return null;
   const { displayCount, overlap } = getOpponentTopFanMetrics(count, density);
+  const mid = (displayCount - 1) / 2;
   return (
     <View style={styles.topFanContainer} accessibilityRole={accessibilityLabel ? "text" : undefined} accessibilityLabel={accessibilityLabel}>
       <View style={styles.topFanRow}>
-        {Array.from({ length: displayCount }).map((_, i) => (
-          <View key={i} style={[styles.topFanCard, { marginLeft: i === 0 ? 0 : overlap, zIndex: i }]}>
-            <CardBack compact pattern={pattern} />
-          </View>
-        ))}
+        {Array.from({ length: displayCount }).map((_, i) => {
+          const offset = i - mid;
+          return (
+            <View
+              key={i}
+              style={[
+                styles.topFanCard,
+                { marginLeft: i === 0 ? 0 : overlap, zIndex: i },
+                isTactile && {
+                  transform: [
+                    { translateY: Math.abs(offset) * 1.4 },
+                    { rotate: `${offset * 3.5}deg` },
+                  ],
+                },
+              ]}
+            >
+              <CardBack compact pattern={pattern} />
+            </View>
+          );
+        })}
       </View>
       {showCountBadge && (
         <View style={[styles.topFanBadge, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: appTheme.colors.gold }]}>
@@ -307,12 +459,22 @@ const styles = StyleSheet.create({
   card: { width: 68, height: 102, borderRadius: 10, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D5CFBF", padding: 5, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 4, elevation: 3, position: "relative" },
   compactCard: { width: 54, height: 78, borderRadius: 8, padding: 4 },
   cornerIndex: { position: "absolute", top: 1, left: 3, alignItems: "flex-start", minWidth: 14 },
+  tactileCornerText: { minWidth: 16, textAlign: "center" },
+  cornerIndexBottomRight: { position: "absolute", bottom: 1, right: 3, alignItems: "center", minWidth: 16, transform: [{ rotate: "180deg" }] },
+  fullSizeImage: { width: "100%", height: "100%" },
   courtArtClip: { ...StyleSheet.absoluteFillObject, borderRadius: 9, overflow: "hidden" },
   compactCourtArtClip: { borderRadius: 7 },
   courtArtLayer: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  ishraqaCourtFrame: { position: "absolute", top: 10, bottom: 10, left: 17, right: 17, borderRadius: 4, borderWidth: 1, borderColor: "#332922", overflow: "hidden", backgroundColor: "#FFFDF9" },
+  compactIshraqaCourtFrame: { top: 7, bottom: 7, left: 13, right: 13, borderRadius: 3 },
+  classicPipField: { position: "absolute", top: 10, bottom: 10, left: 17, right: 17 },
+  compactClassicPipField: { top: 7, bottom: 7, left: 13, right: 13 },
+  classicPip: { position: "absolute", textAlign: "center", fontWeight: "800" },
   centerEmblem: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", transform: [{ translateX: 3 }, { translateY: 4 }] },
+  tactileAceCenter: { transform: [{ translateX: 0 }, { translateY: 0 }] },
   cardFace: { position: "absolute", backfaceVisibility: "hidden" },
   cardFaceRim: { borderWidth: 1.5 },
+  cardFaceTactile: { borderWidth: 1.4, shadowOpacity: 0.14, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
   edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: APP_COLORS.gold, borderWidth: 2 },
   edgeGlowTactile: { backgroundColor: "rgba(224, 122, 53, 0.20)", borderColor: "#E07A35" },
@@ -325,11 +487,18 @@ const styles = StyleSheet.create({
   disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(11, 44, 34, 0.42)", zIndex: 10 },
   rank: { fontSize: 20, fontWeight: "900", lineHeight: 22 },
   compactRank: { fontSize: 16, fontWeight: "900", lineHeight: 18 },
+  tactileRank: { fontSize: 12.5, lineHeight: 13.5 },
+  compactTactileRank: { fontSize: 10.5, lineHeight: 11.5 },
   suit: { fontSize: 18, fontWeight: "700", lineHeight: 20 },
   compactSuit: { fontSize: 14, fontWeight: "700", lineHeight: 16 },
+  tactileSuit: { fontSize: 11, lineHeight: 12 },
+  compactTactileSuit: { fontSize: 9.5, lineHeight: 10.5 },
   centerSuit: { alignSelf: "center", fontSize: 33, fontWeight: "800", lineHeight: 37 },
   compactCenterSuit: { fontSize: 26, lineHeight: 30 },
+  tactileAceSuit: { fontSize: 34, lineHeight: 38 },
+  compactTactileAceSuit: { fontSize: 27, lineHeight: 31 },
   back: { width: 35, height: 50, padding: 2, borderRadius: 7, backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: "#D8CDAF", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, elevation: 2 },
+  ishraqaBackOuter: { backgroundColor: "#FFFDF9", borderColor: "#332922", borderWidth: 1.2, shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
   compactBack: { width: 27, height: 38, borderRadius: 6 },
   fullCardBack: { width: 68, height: 102, borderRadius: 11, padding: 4 },
   compactFullCardBack: { width: 54, height: 78, borderRadius: 9, padding: 3 },
@@ -379,6 +548,8 @@ const styles = StyleSheet.create({
   deckEdgeLayer: { position: "absolute", height: 1.8, backgroundColor: "#EDE8DB", borderRadius: 1, borderWidth: 0.5, borderColor: "#C2B79E" },
   deckCountBadge: { position: "absolute", bottom: -5, backgroundColor: "rgba(10, 38, 29, 0.92)", borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: APP_COLORS.gold, zIndex: 10 },
   deckCountText: { color: APP_COLORS.cream, fontSize: 9, fontWeight: "900", lineHeight: 11 },
+  sideFanHost: { position: "absolute", top: 0, alignSelf: "center", width: 66, height: 66, alignItems: "center", justifyContent: "center", zIndex: 5 },
+  sideFanCard: { position: "absolute" },
   topFanContainer: { alignItems: "center", justifyContent: "center", marginTop: 4 },
   topFanRow: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   topFanCard: { shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, elevation: 2 },

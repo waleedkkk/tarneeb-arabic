@@ -99,6 +99,21 @@ describe("أصول الصور مضغوطة بأبعاد مقصودة", () => {
     expect(total).toBeLessThanOrEqual(50 * 1024);
   });
 
+  it("صور أوراق الشخصيات الكلاسيكية لإشراقة (K/Q/J) ≤140×204px وكل منها ≤16KB والمجموع ≤45KB", () => {
+    const names = ["court-ishraqa-king.jpg", "court-ishraqa-queen.jpg", "court-ishraqa-jack.jpg"];
+    let total = 0;
+    for (const name of names) {
+      const file = join("assets/images/cards", name);
+      const { width, height } = jpegDimensions(file);
+      expect(width, name).toBeLessThanOrEqual(140);
+      expect(height, name).toBeLessThanOrEqual(204);
+      const size = statSync(join(process.cwd(), file)).size;
+      expect(size, name).toBeLessThanOrEqual(16 * 1024);
+      total += size;
+    }
+    expect(total).toBeLessThanOrEqual(45 * 1024);
+  });
+
   it("ظهور البطاقات الفنية التسعة ≤140×204px وكل منها ≤22KB والمجموع ≤160KB", () => {
     const names = [
       "back-emerald.jpg",

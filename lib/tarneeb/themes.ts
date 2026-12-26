@@ -116,12 +116,12 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
   ishraqa: {
     id: "ishraqa",
     label: "إشراقة المشمسة",
-    screen: "#EFE4D1",
+    screen: "#FAF4E8",
     screenScheme: "light",
-    table: "#2B6B5A",
-    border: "#A87643",
+    table: "#2F6E5D",
+    border: "#9E6636",
     accent: "#B83E25",
-    cardFace: { bg: "#F2E4C8", black: "#000000", red: "#C81E1E" },
+    cardFace: { bg: "#F2E4C8", black: "#000000", red: "#C81E1E", rim: "#332922" },
     cardBack: { key: "ishraqa" },
   },
 };

@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, canPlayerSwitchAppTheme, useAppTheme, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
+import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, canPlayerSwitchAppTheme, useAppTheme, useEffectiveThemePackId, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -108,6 +108,7 @@ const CHAT_DENSITIES: { value: ChatDensity; label: string }[] = [
 
 export default function SettingsScreen() {
   const appTheme = useAppTheme();
+  const effectiveThemePack = useEffectiveThemePackId();
   const { settings, updateSettings, state } = useGame();
   const progressionLevel = useProgression().level.level;
   const { grantedRewardIds, isSuperAdmin, userRole, refresh: refreshPlayerLive } = usePlayerAccountLive();
@@ -150,6 +151,7 @@ export default function SettingsScreen() {
       ...applyAdminLockedSettings(settings, remoteConfig.config.defaults, false),
       appTheme: remoteConfig.config.defaults.appTheme,
       appThemeCustomized: false,
+      themePackCustomized: false,
     };
     const fontChanged = settings.fontTheme !== synced.fontTheme;
     updateSettings(synced);
@@ -240,7 +242,7 @@ export default function SettingsScreen() {
           ]}
         >
           <SettingsLivePreview
-            themePack={settings.themePack}
+            themePack={effectiveThemePack}
             cardBackOverride={settings.cardBackOverride}
             cardFaceColor={settings.cardFaceColor}
             cardPipSize={settings.cardPipSize}
@@ -364,7 +366,7 @@ export default function SettingsScreen() {
                       key={themeId}
                       theme={APP_THEMES[themeId]}
                       active={appTheme.id === themeId}
-                      onPress={() => updateSettings({ ...buildAppThemePatch(themeId, settings.themePack), appThemeCustomized: true })}
+                      onPress={() => updateSettings({ ...buildAppThemePatch(themeId, effectiveThemePack), appThemeCustomized: true })}
                     />
                   ))}
                 </View>
@@ -393,9 +395,9 @@ export default function SettingsScreen() {
                     <ThemePackCard
                       key={pack.id}
                       pack={effectivePack}
-                      active={settings.themePack === pack.id}
+                      active={effectiveThemePack === pack.id}
                       lockedLevel={!unlocked ? unlockLevel : null}
-                      onPress={() => updateSettings({ themePack: pack.id })}
+                      onPress={() => updateSettings({ themePack: pack.id, themePackCustomized: true })}
                     />
                   );
                 })}
@@ -409,7 +411,7 @@ export default function SettingsScreen() {
               selected={settings.cardBackOverride}
               themeBack={effectiveCardBack(
                 getThemePack(
-                  settings.themePack,
+                  effectiveThemePack,
                   remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
                 ),
                 null,
@@ -425,7 +427,7 @@ export default function SettingsScreen() {
               <View style={styles.choiceRow}>
                 <Choice
                   label="عاجي"
-                  swatchColor={getThemePack(settings.themePack).cardFace.bg}
+                  swatchColor={getThemePack(effectiveThemePack).cardFace.bg}
                   active={settings.cardFaceColor !== "white"}
                   onPress={() => updateSettings({ cardFaceColor: "ivory" })}
                 />

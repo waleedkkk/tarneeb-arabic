@@ -131,7 +131,15 @@ export const CurvedCardHand = memo(function CurvedCardHand({
             key={card.id}
             accessible
             accessibilityLabel={`${cardLabel(card)}${trumpSuit && card.suit === trumpSuit ? "، طرنيب" : ""}`}
-            style={[styles.cardSlot, { left: layout[index].position.left, bottom: layout[index].position.bottom, zIndex: layout[index].position.zIndex }]}
+            style={[
+              styles.cardSlot,
+              {
+                left: layout[index].position.left,
+                bottom: layout[index].position.bottom,
+                zIndex: layout[index].position.zIndex,
+                transform: [{ rotate: `${layout[index].position.rotation}deg` }],
+              },
+            ]}
           >
             <PlayingCard
               card={card}

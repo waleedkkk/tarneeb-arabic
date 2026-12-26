@@ -30,6 +30,19 @@ export function getCourtEmblemAsset(rank: Rank): ImageSourcePropType | null {
   }
 }
 
+export function getIshraqaCourtArtAsset(rank: Rank): ImageSourcePropType | null {
+  switch (rank) {
+    case 13:
+      return loadStaticAsset(() => require("../../assets/images/cards/court-ishraqa-king.jpg"));
+    case 12:
+      return loadStaticAsset(() => require("../../assets/images/cards/court-ishraqa-queen.jpg"));
+    case 11:
+      return loadStaticAsset(() => require("../../assets/images/cards/court-ishraqa-jack.jpg"));
+    default:
+      return null;
+  }
+}
+
 export function getCardBackArtAsset(pattern: CardBackKey): ImageSourcePropType | null {
   switch (pattern) {
     case "emerald":

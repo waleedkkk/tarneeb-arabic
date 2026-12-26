@@ -29,14 +29,14 @@ describe("تلميع شاشة الإعدادات", () => {
 
   it("تبويب المظهر يبدأ بالثيم والأوراق مباشرة تحت المعاينة الحية ويحافظ على الوظائف", () => {
     expect(source).toContain("onPress={() => setActiveTab(tab.id)}");
-    expect(source).toContain("updateSettings({ themePack: pack.id })");
+    expect(source).toContain("updateSettings({ themePack: pack.id, themePackCustomized: true })");
     const appearanceSlice = source.slice(source.indexOf('activeTab === "appearance" &&'));
     expect(appearanceSlice.indexOf('title="الثيم"')).toBeLessThan(appearanceSlice.indexOf("<FontThemeSection"));
   });
 
   it("يُظهر عيّنة لونية لخيارَي لون وجه البطاقة (عاجي / أبيض)", () => {
     expect(source).toContain("swatchColor?: string");
-    expect(source).toContain("swatchColor={getThemePack(settings.themePack).cardFace.bg}");
+    expect(source).toContain("swatchColor={getThemePack(effectiveThemePack).cardFace.bg}");
     expect(source).toContain('swatchColor="#FFFFFF"');
   });
 

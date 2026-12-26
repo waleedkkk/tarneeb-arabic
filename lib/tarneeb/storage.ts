@@ -132,6 +132,10 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       typeof rawThemePack === "string" && Object.hasOwn(THEME_PACKS, rawThemePack)
         ? (rawThemePack as ThemePackId)
         : legacyTableTheme === "midnight" ? "midnight" : legacyTableTheme === "sand" ? "cafe" : "classic";
+    const themePackCustomized =
+      typeof parsed.themePackCustomized === "boolean"
+        ? parsed.themePackCustomized
+        : themePack !== "classic" && themePack !== "midnight" && themePack !== "ishraqa";
     const soundProfile = parsed.soundProfile === "هادئة" || parsed.soundProfile === "متوازنة" || parsed.soundProfile === "بارزة" ? parsed.soundProfile : "متوازنة";
     const animationSpeed = parsed.animationSpeed === "هادئة" || parsed.animationSpeed === "متوازنة" || parsed.animationSpeed === "سريعة" ? parsed.animationSpeed : "متوازنة";
     const reduceMotion = typeof parsed.reduceMotion === "boolean" ? parsed.reduceMotion : false;
@@ -179,6 +183,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       appTheme,
       appThemeCustomized,
       themePack,
+      themePackCustomized,
       targetScore,
       aiLevel,
       aiStyle,

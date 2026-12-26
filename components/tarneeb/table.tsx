@@ -1,6 +1,6 @@
 import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
-import { PlayingCard, OpponentDeckStack, OpponentTopFan } from "./card";
+import { PlayingCard, OpponentDeckStack, OpponentSideFan, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
@@ -721,7 +721,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       {contractMeter && <ContractProgressMeter meter={contractMeter} animationSpeed={animationSpeed} largeText={largeText} reduceMotion={reduceMotion} isReverseCrossPairing={isReverseCrossPairing} />}
 
       <View
-        style={styles.tableWoodFrame}
+        style={[styles.tableWoodFrame, isLightTableScreen && styles.tableWoodFrameLight]}
         onLayout={(event) => {
           const { x, y, width: w, height: h } = event.nativeEvent.layout;
           if (w > 0 && h > 0) {
@@ -780,11 +780,11 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             </Animated.View>
           </Animated.View>
         )}
-        <View pointerEvents="none" style={styles.tableWoodSheen} />
-        <View style={[styles.tableGoldTrim, { borderColor: pack.border }]}>
-          <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
+        <View pointerEvents="none" style={[styles.tableWoodSheen, isLightTableScreen && styles.tableWoodSheenLight]} />
+        <View style={[styles.tableGoldTrim, { borderColor: pack.border }, isLightTableScreen && styles.tableGoldTrimLight]}>
+          <View style={[styles.tableFelt, { backgroundColor: pack.table }, isLightTableScreen && styles.tableFeltLight]}>
             <TableFeltSurface pack={pack} borderRadius={166} showWatermark />
-            <View style={styles.feltOvalInlay} pointerEvents="none" />
+            <View style={[styles.feltOvalInlay, isLightTableScreen && styles.feltOvalInlayLight]} pointerEvents="none" />
 
             <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handlePartnerPress} />
             <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} isLeader={state.phase === "playing" && state.trick.leaderId === 3} isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
@@ -1068,7 +1068,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <TurnTimerBadge isReverseCrossPairing={isReverseCrossPairing} />
           </View>
         </View>
-        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} />
+        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={isTactile && fanCurve === "balanced" ? "deep" : fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} />
       </View>
       <View pointerEvents="none" style={styles.bubbleOverlayLayer}>
         {!isChatMuted && activeReaction && (
@@ -2173,17 +2173,29 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
 
   return (
     <View style={[styles.playerSeat, styles[position]]}>
+      {isSideSeat && isTactile && (
+        <OpponentSideFan
+          count={cards}
+          side={position}
+          pattern={cardBackPattern}
+          density={density}
+          accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`}
+        />
+      )}
       <View style={styles.avatarWrapper}>
         <Animated.View pointerEvents="none" style={[styles.hotStreakRing, hotStreakRingStyle]} />
         <View
           style={[
             styles.haloRing,
             active && styles.turnAuraRing,
+            isTactile && styles.tactileOuterAvatarRing,
             {
-              borderColor: isTactile && active ? "#E07A35" : accent,
-              shadowColor: isTactile && active ? "#E07A35" : accent,
+              borderColor: isTactile
+                ? (active ? "#E07A35" : "#332922")
+                : accent,
+              shadowColor: isTactile ? "transparent" : accent,
             },
-            isTactile && active && { backgroundColor: "rgba(224, 122, 53, 0.24)" },
+            isTactile && active && { backgroundColor: "#E07A35" },
           ]}
         />
         <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
@@ -2196,8 +2208,8 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           style={[
             styles.avatar,
             { backgroundColor: appTheme.colors.pine },
-            isTactile && { borderColor: appTheme.style.cardBorderColor },
-            active && [styles.avatarActive, isTactile && { borderColor: "#E07A35" }],
+            isTactile && styles.tactileAvatarRim,
+            active && [styles.avatarActive, isTactile && { borderColor: "#FFFDF9" }],
           ]}
         >
           {persona ? (
@@ -2271,9 +2283,11 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
       </View>
 
       {isSideSeat ? (
-        // حرف «ط» على ظهر كل ورقة مقلوبة هو شعار الطرنيب، وتسمية الوصول
-        // توضّح عدد الأوراق المتبقية دون شارات عددية بصرية مزدحمة.
-        <OpponentDeckStack count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
+        isTactile ? null : (
+          // حرف «ط» على ظهر كل ورقة مقلوبة هو شعار الطرنيب، وتسمية الوصول
+          // توضّح عدد الأوراق المتبقية دون شارات عددية بصرية مزدحمة.
+          <OpponentDeckStack count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
+        )
       ) : (
         <Animated.View style={position === "top" && partnerHandLossStyle}>
           <OpponentTopFan count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
@@ -2672,10 +2686,15 @@ const styles = StyleSheet.create({
   contractMeterCount: { fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "ltr" },
   contractMeterCountLarge: { fontSize: 12.5 },
   tableWoodFrame: { flex: 1, borderRadius: 180, backgroundColor: "#1D130C", borderWidth: 8, borderColor: "#2E1D13", padding: 3, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12, marginTop: 4, marginBottom: 2 },
+  tableWoodFrameLight: { borderRadius: 56, backgroundColor: "#B9804A", borderWidth: 2, borderColor: "#332922", padding: 7, shadowColor: "#332922", shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   tableWoodSheen: { ...StyleSheet.absoluteFillObject, borderRadius: 172, borderWidth: 1.5, borderTopColor: "rgba(255,232,190,0.20)", borderLeftColor: "rgba(255,222,168,0.10)", borderRightColor: "rgba(255,222,168,0.10)", borderBottomColor: "rgba(0,0,0,0.32)" },
+  tableWoodSheenLight: { borderRadius: 50, borderTopColor: "rgba(255,244,218,0.52)", borderLeftColor: "rgba(255,236,196,0.30)", borderRightColor: "rgba(122,76,36,0.22)", borderBottomColor: "rgba(88,52,22,0.35)" },
   tableGoldTrim: { flex: 1, borderRadius: 172, borderWidth: 3, borderColor: APP_COLORS.gold, padding: 2.5, backgroundColor: "#A6802E" },
+  tableGoldTrimLight: { borderRadius: 48, borderWidth: 2, borderColor: "#7A4C24", backgroundColor: "#8C582B", padding: 1.5 },
   tableFelt: { flex: 1, borderRadius: 166, overflow: "visible", position: "relative" },
+  tableFeltLight: { borderRadius: 46 },
   feltOvalInlay: { position: "absolute", top: 8, bottom: 8, left: 8, right: 8, borderRadius: 158, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.22)" },
+  feltOvalInlayLight: { borderRadius: 40, borderColor: "rgba(255, 250, 236, 0.24)" },
   playerSeat: { position: "absolute", alignItems: "center", zIndex: 20 },
   bubbleOverlayLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 900, elevation: 60 },
   top: { top: 0, alignSelf: "center", flexDirection: "column" },
@@ -2684,9 +2703,11 @@ const styles = StyleSheet.create({
   avatarWrapper: { alignItems: "center", justifyContent: "center", width: 66, height: 66, zIndex: 30 },
   hotStreakRing: { position: "absolute", width: 74, height: 74, borderRadius: 37, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(249, 115, 22, 0.22)", shadowColor: "#F97316", shadowOpacity: 0.78, shadowRadius: 12 },
   haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8 },
+  tactileOuterAvatarRing: { width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: "#332922", backgroundColor: "#B83E25", shadowOpacity: 0, shadowRadius: 0 },
   turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12 },
   trickWinnerRing: { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.95, shadowRadius: 14 },
   avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream, zIndex: 10 },
+  tactileAvatarRim: { borderWidth: 2, borderColor: "#FFFDF9" },
   avatarActive: { borderColor: APP_COLORS.cream, borderWidth: 2.5 },
   avatarPressed: { opacity: 0.76, transform: [{ scale: 0.92 }] },
   avatarImage: { width: "100%", height: "100%" },

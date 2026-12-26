@@ -17,6 +17,7 @@ import {
   buildAppThemePatch,
   getAppTheme,
   resolveAppThemeId,
+  resolveEffectiveThemePackId,
 } from "../lib/tarneeb/app-themes";
 import { DEFAULT_SETTINGS } from "../lib/tarneeb/engine";
 import {
@@ -144,18 +145,22 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(buildAppThemePatch("sapphire", "classic")).toEqual({
       appTheme: "sapphire",
       themePack: "midnight",
+      themePackCustomized: false,
     });
     expect(buildAppThemePatch("emerald", "midnight")).toEqual({
       appTheme: "emerald",
       themePack: "classic",
+      themePackCustomized: false,
     });
     expect(buildAppThemePatch("ishraqa", "classic")).toEqual({
       appTheme: "ishraqa",
       themePack: "ishraqa",
+      themePackCustomized: false,
     });
     expect(buildAppThemePatch("sapphire", "ishraqa")).toEqual({
       appTheme: "sapphire",
       themePack: "midnight",
+      themePackCustomized: false,
     });
     expect(buildAppThemePatch("ishraqa", "cafe")).toEqual({ appTheme: "ishraqa" });
     expect(buildAppThemePatch("sapphire", "cafe")).toEqual({ appTheme: "sapphire" });
@@ -577,5 +582,29 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(gameConfigTab).toContain("adm-theme-link-row");
     expect(gameConfigTab).toContain("تعديل من تبويب «الواجهات»");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("المكان الوحيد لاختيار هوية التطبيق");
+  });
+
+  it("يزامن طاولة اللعب الافتراضية تلقائيًا مع هوية التطبيق ويحترم اختيار اللاعب المخصّص", async () => {
+    expect(resolveEffectiveThemePackId("classic", false, "ishraqa")).toBe("ishraqa");
+    expect(resolveEffectiveThemePackId("midnight", undefined, "ishraqa")).toBe("ishraqa");
+    expect(resolveEffectiveThemePackId("ishraqa", false, "emerald")).toBe("classic");
+    expect(resolveEffectiveThemePackId("ishraqa", false, "sapphire")).toBe("midnight");
+    expect(resolveEffectiveThemePackId("classic", true, "ishraqa")).toBe("classic");
+    expect(resolveEffectiveThemePackId("cafe", false, "ishraqa")).toBe("cafe");
+    expect(resolveEffectiveThemePackId("majesty", undefined, "ishraqa")).toBe("majesty");
+
+    store.set("tarneeb.settings.v1", JSON.stringify({ targetScore: 31, themePack: "classic" }));
+    expect((await loadStoredSettings())?.themePackCustomized).toBe(false);
+
+    store.set("tarneeb.settings.v1", JSON.stringify({ targetScore: 31, themePack: "cafe" }));
+    expect((await loadStoredSettings())?.themePackCustomized).toBe(true);
+
+    store.set(
+      "tarneeb.settings.v1",
+      JSON.stringify({ targetScore: 31, themePack: "classic", themePackCustomized: true }),
+    );
+    expect((await loadStoredSettings())?.themePackCustomized).toBe(true);
+
+    expect(read("admin-web/src/App.tsx")).toContain("onChangeDefaultAppTheme");
   });
 });

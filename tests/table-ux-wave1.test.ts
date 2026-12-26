@@ -121,7 +121,7 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
 
     const hudIdx = src.indexOf("style={styles.topHudContainer}");
     const meterIdx = src.indexOf("<ContractProgressMeter");
-    const woodIdx = src.indexOf("style={styles.tableWoodFrame}");
+    const woodIdx = src.indexOf("style={[styles.tableWoodFrame, isLightTableScreen && styles.tableWoodFrameLight]}");
     expect(hudIdx).toBeGreaterThan(-1);
     expect(meterIdx).toBeGreaterThan(hudIdx);
     expect(woodIdx).toBeGreaterThan(meterIdx);

@@ -27,7 +27,7 @@ describe("قسم الثيم في الإعدادات", () => {
   });
 
   it("المعاينة السريعة تعمل بمعرّف الحزمة", () => {
-    expect(source).toContain("themePack={settings.themePack}");
+    expect(source).toContain("themePack={effectiveThemePack}");
     expect(source).not.toContain("cardFaceTheme={");
   });
 });

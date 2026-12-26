@@ -286,12 +286,12 @@ export function BiddingTableStage({
       </View>
 
       {/* بساط الطاولة البيضاوي المتّصل مع المقاعد الثلاثة والميدالية الوسطى */}
-      <View style={styles.tableWoodFrame}>
-        <View pointerEvents="none" style={styles.tableWoodSheen} />
-        <View style={[styles.tableGoldTrim, { borderColor: pack.border }]}>
-          <View style={[styles.tableFelt, { backgroundColor: pack.table }]}>
+      <View style={[styles.tableWoodFrame, isLightTableScreen && styles.tableWoodFrameLight]}>
+        <View pointerEvents="none" style={[styles.tableWoodSheen, isLightTableScreen && styles.tableWoodSheenLight]} />
+        <View style={[styles.tableGoldTrim, { borderColor: pack.border }, isLightTableScreen && styles.tableGoldTrimLight]}>
+          <View style={[styles.tableFelt, { backgroundColor: pack.table }, isLightTableScreen && styles.tableFeltLight]}>
             <TableFeltSurface pack={pack} borderRadius={156} showWatermark={false} />
-            <View style={styles.feltOvalInlay} pointerEvents="none" />
+            <View style={[styles.feltOvalInlay, isLightTableScreen && styles.feltOvalInlayLight]} pointerEvents="none" />
 
             <BiddingSeatNode
               name={state.players[2].name}
@@ -726,7 +726,7 @@ export function BiddingTableStage({
             cards={humanHand}
             compactLayout
             interactive={false}
-            curveStrength={cardFanCurve}
+            curveStrength={isTactile && cardFanCurve === "balanced" ? "deep" : cardFanCurve}
             cardBackPattern={resolvedCardBack}
             cardFace={resolvedCardFace}
             pipSize={cardPipSize}
@@ -782,19 +782,22 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
           style={[
             styles.haloRing,
             badge.isActive && styles.turnAuraRing,
+            isTactile && styles.tactileOuterAvatarRing,
             {
-              borderColor: badge.isActive ? (isTactile ? "#E07A35" : APP_COLORS.goldBright) : accent,
-              shadowColor: badge.isActive && isTactile ? "#E07A35" : accent,
+              borderColor: badge.isActive
+                ? (isTactile ? "#E07A35" : APP_COLORS.goldBright)
+                : (isTactile ? "#332922" : accent),
+              shadowColor: isTactile ? "transparent" : (badge.isActive ? APP_COLORS.goldBright : accent),
             },
-            badge.isActive && isTactile && { backgroundColor: "rgba(224, 122, 53, 0.25)" },
+            badge.isActive && isTactile && { backgroundColor: "#E07A35" },
           ]}
         />
         <View
           style={[
             styles.avatar,
             { backgroundColor: appTheme.colors.pine },
-            isTactile && { borderColor: appTheme.style.cardBorderColor },
-            badge.isActive && [styles.avatarActive, isTactile && { borderColor: "#E07A35" }],
+            isTactile && styles.tactileAvatarRim,
+            badge.isActive && [styles.avatarActive, isTactile && { borderColor: "#FFFDF9" }],
           ]}
         >
           {persona ? (
@@ -1126,6 +1129,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 8,
   },
+  tableWoodFrameLight: {
+    borderRadius: 56,
+    backgroundColor: "#B9804A",
+    borderWidth: 2,
+    borderColor: "#332922",
+    padding: 7,
+    shadowColor: "#332922",
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
   tableWoodSheen: {
     ...StyleSheet.absoluteFillObject,
     borderRadius: 161,
@@ -1135,6 +1150,13 @@ const styles = StyleSheet.create({
     borderRightColor: "rgba(255,222,168,0.10)",
     borderBottomColor: "rgba(0,0,0,0.32)",
   },
+  tableWoodSheenLight: {
+    borderRadius: 50,
+    borderTopColor: "rgba(255,244,218,0.52)",
+    borderLeftColor: "rgba(255,236,196,0.30)",
+    borderRightColor: "rgba(122,76,36,0.22)",
+    borderBottomColor: "rgba(88,52,22,0.35)",
+  },
   tableGoldTrim: {
     flex: 1,
     borderRadius: 160,
@@ -1143,6 +1165,13 @@ const styles = StyleSheet.create({
     padding: 2,
     backgroundColor: "#A6802E",
   },
+  tableGoldTrimLight: {
+    borderRadius: 48,
+    borderWidth: 2,
+    borderColor: "#7A4C24",
+    backgroundColor: "#8C582B",
+    padding: 1.5,
+  },
   tableFelt: {
     flex: 1,
     borderRadius: 156,
@@ -1150,6 +1179,9 @@ const styles = StyleSheet.create({
     position: "relative",
     alignItems: "center",
     justifyContent: "center",
+  },
+  tableFeltLight: {
+    borderRadius: 46,
   },
   feltOvalInlay: {
     position: "absolute",
@@ -1160,6 +1192,10 @@ const styles = StyleSheet.create({
     borderRadius: 148,
     borderWidth: 1,
     borderColor: "rgba(227, 179, 65, 0.22)",
+  },
+  feltOvalInlayLight: {
+    borderRadius: 40,
+    borderColor: "rgba(255, 250, 236, 0.24)",
   },
 
   // المقاعد الثلاثة على حواف البساط (بلا elevation على الحلقات لضمان الترتيب على Android)
@@ -1203,6 +1239,16 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.65,
     shadowRadius: 7,
   },
+  tactileOuterAvatarRing: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 2,
+    borderColor: "#332922",
+    backgroundColor: "#B83E25",
+    shadowOpacity: 0,
+    shadowRadius: 0,
+  },
   turnAuraRing: {
     position: "absolute",
     width: 54,
@@ -1226,6 +1272,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: APP_COLORS.cream,
     zIndex: 10,
+  },
+  tactileAvatarRim: {
+    borderWidth: 2,
+    borderColor: "#FFFDF9",
   },
   avatarActive: {
     borderColor: APP_COLORS.goldPale,
