@@ -1,4 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
+import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, resolveAppThemeId, useAppTheme, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -106,6 +107,7 @@ const CHAT_DENSITIES: { value: ChatDensity; label: string }[] = [
 ];
 
 export default function SettingsScreen() {
+  const appTheme = useAppTheme();
   const { settings, updateSettings, state } = useGame();
   const progressionLevel = useProgression().level.level;
   const { grantedRewardIds, isSuperAdmin, userRole, refresh: refreshPlayerLive } = usePlayerAccountLive();
@@ -172,9 +174,9 @@ export default function SettingsScreen() {
   }, [webAudioUnlocked]);
 
   return (
-    <SafeAreaView style={styles.safe} edges={TAB_SCREEN_SAFE_EDGES}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
       <RoyalScreenBackdrop />
-      <View style={styles.header}>
+      <View style={[styles.header, { backgroundColor: appTheme.surfaces.headerSurface }]}>
         <View style={styles.settingsAccent} />
         <RoyalScreenHeader
           eyebrow="ديوان الإعدادات"
@@ -200,10 +202,14 @@ export default function SettingsScreen() {
                 accessibilityState={{ selected: isActive }}
                 activeOpacity={0.82}
                 onPress={() => setActiveTab(tab.id)}
-                style={[styles.modeCard, isActive && styles.modeCardActive]}
+                style={[
+                  styles.modeCard,
+                  { backgroundColor: appTheme.surfaces.cardSurfaceSubtle },
+                  isActive && styles.modeCardActive,
+                ]}
               >
                 <View style={[styles.modeIcon, isActive && styles.modeIconActive]}>
-                  <TabIcon name={tab.icon} size={16} color={isActive ? APP_COLORS.night : APP_COLORS.goldPale} />
+                  <TabIcon name={tab.icon} size={16} color={isActive ? appTheme.colors.night : APP_COLORS.goldPale} />
                 </View>
                 <Text numberOfLines={1} style={[styles.modeLabel, isActive && styles.modeLabelActive]}>
                   {tab.label}
@@ -216,7 +222,7 @@ export default function SettingsScreen() {
       </View>
 
       {activeTab === "appearance" && (
-        <View style={styles.pinnedPreviewWrap}>
+        <View style={[styles.pinnedPreviewWrap, { backgroundColor: appTheme.surfaces.headerSurface }]}>
           <SettingsLivePreview
             themePack={settings.themePack}
             cardBackOverride={settings.cardBackOverride}
@@ -330,6 +336,22 @@ export default function SettingsScreen() {
         {/* تبويب 2: المظهر (الخيارات المؤثرة على المعاينة الحية أولاً) */}
         {activeTab === "appearance" && (
           <>
+            <Section title="هوية التطبيق">
+              <View style={styles.appThemeGrid}>
+                {APP_THEME_IDS.map((themeId) => (
+                  <AppThemeCard
+                    key={themeId}
+                    theme={APP_THEMES[themeId]}
+                    active={resolveAppThemeId(settings.appTheme) === themeId}
+                    onPress={() => updateSettings(buildAppThemePatch(themeId, settings.themePack))}
+                  />
+                ))}
+              </View>
+              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
+                تغيير فوري لألوان التطبيق والخلفية والشعار والشريط السفلي. يزامن الطاولة الافتراضية تلقائيًا دون المساس بأي طاولة خاصة اخترتها.
+              </Text>
+            </Section>
+
             <Section title="الثيم">
               <View style={styles.themePackGrid}>
                 {Object.values(THEME_PACKS).map((pack) => {
@@ -886,7 +908,55 @@ function Section({ title, adminOnly = false, children }: { title: string; adminO
   return <SectionCard title={title} action={adminOnly ? <AdminBadge /> : undefined}>{children}</SectionCard>;
 }
 
+function AppThemeCard({
+  theme,
+  active,
+  onPress,
+}: {
+  theme: AppThemeDefinition;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      accessibilityRole="radio"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={`${theme.label} — ${theme.description}`}
+      activeOpacity={0.85}
+      onPress={onPress}
+      style={[
+        styles.appThemeCard,
+        {
+          backgroundColor: theme.swatchPrimary,
+          borderColor: active ? APP_COLORS.gold : "rgba(255,248,231,0.2)",
+        },
+        active && styles.appThemeCardActive,
+      ]}
+    >
+      <View
+        style={[
+          styles.appThemeSwatch,
+          { backgroundColor: theme.swatchSecondary, borderColor: "rgba(245,216,137,0.45)" },
+        ]}
+      >
+        <View style={[styles.appThemeSwatchGlow, { backgroundColor: theme.swatchPrimary }]} />
+        <View style={[styles.appThemeSwatchBar, { backgroundColor: theme.swatchAccent }]} />
+        {active ? (
+          <View style={styles.appThemeActivePill}>
+            <Text style={styles.appThemeActivePillText}>مُفعّل ✓</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text style={[styles.appThemeTitle, active && styles.themePackLabelActive]}>{theme.label}</Text>
+      <Text style={[styles.appThemeDesc, { color: theme.colors.mint }]} numberOfLines={2}>
+        {theme.description}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
 function Choice({ label, active, onPress, swatchColor }: { label: string; active: boolean; onPress: () => void; swatchColor?: string }) {
+  const appTheme = useAppTheme();
   return (
      <TouchableOpacity
        accessibilityRole="radio"
@@ -894,7 +964,7 @@ function Choice({ label, active, onPress, swatchColor }: { label: string; active
        accessibilityLabel={label}
        activeOpacity={0.82}
        onPress={onPress}
-       style={[styles.choice, active && styles.choiceActive]}
+       style={[styles.choice, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, active && styles.choiceActive]}
      >
       <View style={styles.choiceInner}>
         {swatchColor ? (
@@ -905,7 +975,7 @@ function Choice({ label, active, onPress, swatchColor }: { label: string; active
             ]}
           />
         ) : null}
-        <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{label}</Text>
+        <Text style={[styles.choiceText, { color: appTheme.colors.mintPale }, active && [styles.choiceTextActive, { color: appTheme.colors.night }]]}>{label}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -945,6 +1015,7 @@ function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack
 }
 
 function CosmeticOption({ label, active, lockedLevel, onPress, children }: { label: string; active: boolean; lockedLevel: number | null; onPress: () => void; children: React.ReactNode }) {
+  const appTheme = useAppTheme();
   const locked = lockedLevel !== null;
   return (
     <TouchableOpacity
@@ -954,10 +1025,10 @@ function CosmeticOption({ label, active, lockedLevel, onPress, children }: { lab
       activeOpacity={0.82}
       disabled={locked}
       onPress={onPress}
-      style={[styles.cosmeticOption, active && styles.cosmeticOptionActive, locked && styles.lockedOption]}
+      style={[styles.cosmeticOption, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, active && styles.cosmeticOptionActive, locked && styles.lockedOption]}
     >
       {children}
-      <Text style={[styles.cosmeticLabel, active && styles.themePackLabelActive]} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.cosmeticLabel, { color: appTheme.colors.mintPale }, active && styles.themePackLabelActive]} numberOfLines={1}>{label}</Text>
       {locked && <Text style={styles.lockText}>{lockCopy(lockedLevel)}</Text>}
     </TouchableOpacity>
   );
@@ -1211,6 +1282,16 @@ const styles = StyleSheet.create({
   toggleDescription: { color: APP_COLORS.mint, fontSize: 11.5, lineHeight: 17, textAlign: "right", marginTop: 2, writingDirection: "rtl" },
   subControlDisabled: { opacity: 0.45 },
   webInfoBanner: { color: APP_COLORS.goldPale, fontSize: 11.5, lineHeight: 17, textAlign: "right", writingDirection: "rtl", backgroundColor: APP_SURFACES.accentSoft, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8, marginBottom: 6, borderWidth: 1, borderColor: APP_SURFACES.accentBorder },
+  appThemeGrid: { flexDirection: arabicRow(), gap: 10 },
+  appThemeCard: { flex: 1, minHeight: 118, borderRadius: 16, padding: 10, borderWidth: 2, gap: 6, alignItems: "stretch" },
+  appThemeCardActive: { borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.28, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
+  appThemeSwatch: { height: 48, borderRadius: 11, borderWidth: 1, overflow: "hidden", justifyContent: "space-between", padding: 7 },
+  appThemeSwatchGlow: { position: "absolute", top: -12, right: -10, width: 54, height: 54, borderRadius: 27, opacity: 0.65 },
+  appThemeSwatchBar: { height: 4, width: "52%", borderRadius: 2, alignSelf: "flex-end" },
+  appThemeActivePill: { alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: APP_COLORS.gold },
+  appThemeActivePillText: { color: APP_COLORS.night, fontSize: 9.5, fontWeight: "900", writingDirection: "rtl" },
+  appThemeTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  appThemeDesc: { fontSize: 10.5, lineHeight: 15, textAlign: "right", writingDirection: "rtl" },
   themePackGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
   themePackCard: { width: "48%", borderRadius: 14, padding: 10, borderWidth: 2, alignItems: "center", gap: 8 },
   themePackTable: { width: "100%", borderRadius: 22, borderWidth: 2, paddingVertical: 10, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-evenly" },

@@ -17,6 +17,7 @@ import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useOptionalGame, useTurnTimer } from "@/lib/tarneeb/game-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -48,6 +49,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
 }
 
 export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
+  const appTheme = useAppTheme();
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
@@ -784,7 +786,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             exiting={reduceMotion ? undefined : FadeOut.duration(120)}
             pointerEvents="none"
             accessibilityLiveRegion="polite"
-            style={styles.playHintPill}
+            style={[styles.playHintPill, { backgroundColor: appTheme.chrome.hudStrongBg }]}
           >
             <Text style={styles.playHintText}>{`اضغط مجددًا لرمي ${cardLabel(selectedHandCard)}`}</Text>
           </Animated.View>
@@ -797,13 +799,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             pointerEvents="none"
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            style={styles.playHintPill}
+            style={[styles.playHintPill, { backgroundColor: appTheme.chrome.hudStrongBg }]}
           >
             <Text style={styles.playHintText}>{illegalHint.text}</Text>
           </Animated.View>
         )}
         {showEmotePicker && (
-          <View style={styles.emotePickerWrap}>
+          <View style={[styles.emotePickerWrap, { backgroundColor: appTheme.chrome.hudStrongBg }]}>
             <View style={styles.emotePickerHeader}>
               <Text style={styles.emotePickerTitle}>ردود سريعة</Text>
               <TouchableOpacity
@@ -1024,7 +1026,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                   placeholderTextColor="rgba(217, 238, 228, 0.52)"
                   returnKeyType="send"
                   accessibilityLabel={isNetworkMatch ? "رسالة قصيرة للأصدقاء" : "رسالة قصيرة"}
-                  style={styles.friendInput}
+                  style={[styles.friendInput, { backgroundColor: appTheme.chrome.hudPodBg }]}
                 />
                 <TouchableOpacity
                   activeOpacity={0.82}
@@ -1156,8 +1158,9 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
 }
 
 function TeamScorePod({ label, score, largeText }: { label: string; score: number; largeText: boolean }) {
+  const appTheme = useAppTheme();
   return (
-    <View style={styles.scorePod} accessible accessibilityLabel={`${label}: ${score}`}>
+    <View style={[styles.scorePod, { backgroundColor: appTheme.chrome.hudPodBg }]} accessible accessibilityLabel={`${label}: ${score}`}>
       <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodLabel, largeText && styles.scorePodLabelLarge]}>{label}</Text>
       <View style={styles.scorePodBox}>
         <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodScore, largeText && styles.scorePodScoreLarge]}>{score}</Text>
@@ -1177,6 +1180,7 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
   largeText?: boolean;
   reduceMotion?: boolean;
 }) {
+  const appTheme = useAppTheme();
   const pulse = useSharedValue(1);
   const meterShake = useSharedValue(0);
   const currentTricks = meter.current;
@@ -1224,6 +1228,7 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
     <Animated.View
       style={[
         styles.contractMeterPill,
+        { backgroundColor: appTheme.chrome.hudPillBg },
         largeText && styles.contractMeterPillLarge,
         meter.status === "one-away" && styles.contractMeterOneAway,
         meter.status === "secured" && styles.contractMeterSecured,
@@ -1280,6 +1285,7 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
   enabled: boolean;
   animationSpeed: AnimationSpeed;
 }) {
+  const appTheme = useAppTheme();
   const [visible, setVisible] = useState(false);
   const progress = useSharedValue(0);
   const lastRevealKeyRef = useRef<string | null>(null);
@@ -1338,7 +1344,7 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
       {TRUMP_REVEAL_SPARKS.map((spark) => (
         <TrumpRevealSpark key={spark.id} dx={spark.dx} dy={spark.dy} progress={progress} />
       ))}
-      <Animated.View pointerEvents="none" style={[styles.trumpRevealMedallion, medallionStyle]}>
+      <Animated.View pointerEvents="none" style={[styles.trumpRevealMedallion, { backgroundColor: appTheme.chrome.hudStrongBg }, medallionStyle]}>
         <Text style={[styles.trumpRevealSymbol, isRed && styles.crestSuitRed]}>
           {suitSymbol(suit)}
         </Text>

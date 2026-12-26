@@ -1,4 +1,5 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import type { CampaignStageDef, CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import type { CampaignStars } from "@/lib/tarneeb/campaign/state";
@@ -20,6 +21,7 @@ function renderStarsText(stars: CampaignStars): string {
 }
 
 export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetProps) {
+  const appTheme = useAppTheme();
   const { state, stages, summary, isUnlocked } = useCampaign();
 
   return (
@@ -28,10 +30,10 @@ export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetP
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="إغلاق رحلة المجلس"
-          style={styles.backdrop}
+          style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
         />
-        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+        <View style={[styles.sheet, { backgroundColor: appTheme.chrome.modalSheetBg }, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>

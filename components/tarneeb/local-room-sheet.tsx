@@ -1,4 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { CameraView, type BarcodeScanningResult, useCameraPermissions } from "expo-camera";
@@ -35,6 +36,7 @@ function isWssDescriptor(value: string): boolean {
 type PendingRoomAction = { kind: "create" } | { kind: "createWss" } | { kind: "createManual" } | { kind: "join"; data: string };
 
 export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const appTheme = useAppTheme();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const usingRtc = !room.nativeSupported && rtc.supported && !room.secureRoom;
@@ -324,8 +326,8 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => void closeOrLeave()}>
-      <View style={styles.modalBackdrop}>
-      <SafeAreaView style={[styles.page, WEB_MODAL_SHEET_FRAME]} edges={["top", "left", "right", "bottom"]}>
+      <View style={[styles.modalBackdrop, { backgroundColor: appTheme.chrome.desktopBackdrop }]}>
+      <SafeAreaView style={[styles.page, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]} edges={["top", "left", "right", "bottom"]}>
         <View style={styles.header}>
           <View><Text style={styles.title}>العب مع أصدقائك</Text><Text style={styles.subtitle}>غرفة خاصة أونلاين برمز قصير أو على شبكة Wi‑Fi</Text></View>
           <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="إغلاق الغرفة المحلية" style={styles.close} onPress={() => void closeOrLeave()}><Text style={styles.closeText}>×</Text></TouchableOpacity>
@@ -348,7 +350,8 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
 }
 
 function Menu({ onCreate, onJoin, disabled }: { onCreate: () => void; onJoin: () => void; disabled: boolean }) {
-  return <View style={styles.content}><View style={styles.hero}><Text style={styles.heroIcon}>⌁</Text><Text style={styles.heroTitle}>لعب مع أصدقائك قريبًا</Text><Text style={styles.heroText}>أنشئ الغرفة من جهاز واحد، ثم يقرأ اللاعبون رمز الدعوة من هواتفهم.</Text></View><View style={styles.networkReady}><View style={styles.networkDot} /><Text style={styles.networkReadyText}>الخطوة الأولى: اتصلوا بالشبكة المحلية نفسها</Text></View><Action label="إنشاء غرفة" hint="للمضيف: اعرض رمز الدعوة للاعبين" onPress={onCreate} disabled={disabled} primary /><Action label="انضمام إلى غرفة" hint="للاعب: امسح رمز QR من جهاز المضيف" onPress={onJoin} disabled={disabled} /><View style={styles.note}><Text style={styles.noteTitle}>كيف تعمل الغرفة؟</Text><Text style={styles.noteText}>١. ينشئ لاعب غرفة. ٢. ينضم لاعب واحد على الأقل. ٣. يبدأ المضيف المباراة فتُوزَّع البوتات عشوائيًا، ولكل لاعب خيار إشراك شريكه المخصص.</Text></View></View>;
+  const appTheme = useAppTheme();
+  return <View style={styles.content}><View style={[styles.hero, { backgroundColor: appTheme.colors.pine }]}><Text style={styles.heroIcon}>⌁</Text><Text style={styles.heroTitle}>لعب مع أصدقائك قريبًا</Text><Text style={styles.heroText}>أنشئ الغرفة من جهاز واحد، ثم يقرأ اللاعبون رمز الدعوة من هواتفهم.</Text></View><View style={styles.networkReady}><View style={styles.networkDot} /><Text style={styles.networkReadyText}>الخطوة الأولى: اتصلوا بالشبكة المحلية نفسها</Text></View><Action label="إنشاء غرفة" hint="للمضيف: اعرض رمز الدعوة للاعبين" onPress={onCreate} disabled={disabled} primary /><Action label="انضمام إلى غرفة" hint="للاعب: امسح رمز QR من جهاز المضيف" onPress={onJoin} disabled={disabled} /><View style={styles.note}><Text style={styles.noteTitle}>كيف تعمل الغرفة؟</Text><Text style={styles.noteText}>١. ينشئ لاعب غرفة. ٢. ينضم لاعب واحد على الأقل. ٣. يبدأ المضيف المباراة فتُوزَّع البوتات عشوائيًا، ولكل لاعب خيار إشراك شريكه المخصص.</Text></View></View>;
 }
 
 function CreateForm({ name, onNameChange, onBack, onCreate, onCreateManual, onCreateWss, busy }: { name: string; onNameChange: (value: string) => void; onBack: () => void; onCreate: () => void; onCreateManual?: () => void; onCreateWss?: () => void; busy: boolean }) {
@@ -398,6 +401,7 @@ function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onSc
 }
 
 function Scanner({ onBack, onScanned }: { onBack: () => void; onScanned: (result: BarcodeScanningResult) => void }) {
+  const appTheme = useAppTheme();
   const [ready, setReady] = useState(false);
   const [reading, setReading] = useState(false);
   const handleScanned = (result: BarcodeScanningResult) => {
@@ -406,7 +410,7 @@ function Scanner({ onBack, onScanned }: { onBack: () => void; onScanned: (result
     onScanned(result);
   };
   const statusLabel = reading ? "نتحقق من رمز الدعوة…" : ready ? "الكاميرا جاهزة للمسح" : "نجهز الكاميرا…";
-  return <View style={styles.scannerPage}><CameraView style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onCameraReady={() => setReady(true)} onBarcodeScanned={ready && !reading ? handleScanned : undefined} /><View style={styles.scannerShade}><View style={styles.scannerHeaderCopy}><Text style={styles.scannerEyebrow}>انضمام إلى الغرفة</Text><Text style={styles.scannerTitle}>{reading ? "جارٍ قراءة الرمز…" : "وجّه الكاميرا إلى رمز المضيف"}</Text><Text style={styles.scannerHint}>ضع رمز QR كاملًا داخل الإطار. لا تحتاج إلى الضغط على أي زر للمسح.</Text></View><View style={styles.scanBox} accessibilityLabel="إطار مسح رمز QR"><View style={[styles.scanCorner, styles.scanCornerTopRight]} /><View style={[styles.scanCorner, styles.scanCornerTopLeft]} /><View style={[styles.scanCorner, styles.scanCornerBottomRight]} /><View style={[styles.scanCorner, styles.scanCornerBottomLeft]} />{!ready || reading ? <View style={styles.scannerLoading}><ActivityIndicator color={APP_COLORS.gold} /><Text style={styles.scannerLoadingText}>{reading ? "نتحقق من الرمز" : "نجهز الكاميرا"}</Text></View> : null}</View><View style={[styles.scannerStatus, ready && !reading && styles.scannerStatusReady]}><View style={[styles.scannerStatusDot, ready && !reading && styles.scannerStatusDotReady]} />{!ready || reading ? <ActivityIndicator size="small" color={APP_COLORS.goldPale} /> : null}<Text style={styles.scannerStatusText}>{statusLabel}</Text></View><Text style={styles.scannerHelp}>إن تعذر المسح، ارجع وأدخل رمز الدعوة يدويًا.</Text><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="العودة لإدخال رمز الغرفة يدويًا" onPress={onBack} style={styles.scannerBack}><Text style={styles.scannerBackText}>إدخال الرمز يدويًا</Text></TouchableOpacity></View></View>;
+  return <View style={styles.scannerPage}><CameraView style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onCameraReady={() => setReady(true)} onBarcodeScanned={ready && !reading ? handleScanned : undefined} /><View style={styles.scannerShade}><View style={styles.scannerHeaderCopy}><Text style={styles.scannerEyebrow}>انضمام إلى الغرفة</Text><Text style={styles.scannerTitle}>{reading ? "جارٍ قراءة الرمز…" : "وجّه الكاميرا إلى رمز المضيف"}</Text><Text style={styles.scannerHint}>ضع رمز QR كاملًا داخل الإطار. لا تحتاج إلى الضغط على أي زر للمسح.</Text></View><View style={styles.scanBox} accessibilityLabel="إطار مسح رمز QR"><View style={[styles.scanCorner, styles.scanCornerTopRight]} /><View style={[styles.scanCorner, styles.scanCornerTopLeft]} /><View style={[styles.scanCorner, styles.scanCornerBottomRight]} /><View style={[styles.scanCorner, styles.scanCornerBottomLeft]} />{!ready || reading ? <View style={[styles.scannerLoading, { backgroundColor: appTheme.chrome.hudPillBg }]}><ActivityIndicator color={APP_COLORS.gold} /><Text style={styles.scannerLoadingText}>{reading ? "نتحقق من الرمز" : "نجهز الكاميرا"}</Text></View> : null}</View><View style={[styles.scannerStatus, { backgroundColor: appTheme.chrome.hudPillBg }, ready && !reading && styles.scannerStatusReady]}><View style={[styles.scannerStatusDot, ready && !reading && styles.scannerStatusDotReady]} />{!ready || reading ? <ActivityIndicator size="small" color={APP_COLORS.goldPale} /> : null}<Text style={styles.scannerStatusText}>{statusLabel}</Text></View><Text style={styles.scannerHelp}>إن تعذر المسح، ارجع وأدخل رمز الدعوة يدويًا.</Text><TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="العودة لإدخال رمز الغرفة يدويًا" onPress={onBack} style={styles.scannerBack}><Text style={styles.scannerBackText}>إدخال الرمز يدويًا</Text></TouchableOpacity></View></View>;
 }
 
 function ErrorCard({ message, actionLabel, onAction }: { message: string; actionLabel?: string; onAction?: () => void }) { return <View accessibilityRole="alert" style={styles.error}><Text style={styles.errorTitle}>تعذر المتابعة</Text><Text style={styles.errorText}>{message}</Text>{actionLabel && onAction ? <TouchableOpacity activeOpacity={0.82} accessibilityRole="button" accessibilityLabel={actionLabel} onPress={onAction} style={styles.errorAction}><Text style={styles.errorActionText}>{actionLabel}</Text></TouchableOpacity> : null}</View>; }

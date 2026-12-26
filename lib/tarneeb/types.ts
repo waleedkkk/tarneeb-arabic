@@ -29,6 +29,7 @@ export type AiPersonaTendency = "تحفّظ" | "دعم" | "ضغط" | "استدر
 export type PersonaRef = AiPersonaId | string;
 export type OpponentSelectionMode = "random" | "custom";
 export type OpponentPersonaAssignments = Record<1 | 2 | 3, PersonaRef>;
+export type AppThemeId = "emerald" | "sapphire";
 export type FontTheme = "plex-cairo" | "plex" | "noto";
 /** لون وجه الورق: عاجي (افتراضي الحزم) أو أبيض ناصع — يستبدل الخلفية فقط. */
 export type CardFaceColor = "ivory" | "white";
@@ -150,6 +151,8 @@ export interface GameSettings {
   opponentPersonas: OpponentPersonaAssignments;
   /** معرف الشريك المخصص النشط للمقعد 2 (solo فقط) — null يعني شخصية الإعدادات. */
   activePartnerId: string | null;
+  /** هوية التطبيق الشاملة (الألوان والخلفية والشعار والشريط السفلي). */
+  appTheme: AppThemeId;
   /** حزمة الثيم الموحّدة — طاولة الطاولة ووجه البطاقة وظهرها تُشتق منها. */
   themePack: ThemePackId;
   /** لون وجه الورق فوق الحزمة: عاجي أو أبيض. */

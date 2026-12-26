@@ -1,5 +1,6 @@
 import { haptic } from "@/lib/haptics";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getChallenge } from "@/lib/tarneeb/progression/challenges";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -29,6 +30,7 @@ export function getCelebrationAutoDismissMs(celebration: {
  * الأزرار بخلفية معتمة؛ يختفي تلقائيًا بعد 4.2–5.2 ثوانٍ أو بالنقر.
  */
 export function LevelUpModal() {
+  const appTheme = useAppTheme();
   const { celebration, dismissCelebration } = useProgression();
   const { settings, state, playLevelUp } = useGame();
   const insets = useSafeAreaInsets();
@@ -117,7 +119,12 @@ export function LevelUpModal() {
         accessibilityRole="button"
         accessibilityLabel="إغلاق إشعار التقدّم"
         onPress={dismissCelebration}
-        style={({ pressed }) => [WEB_MODAL_SHEET_FRAME, styles.card, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          WEB_MODAL_SHEET_FRAME,
+          styles.card,
+          { backgroundColor: appTheme.chrome.hudStrongBg, shadowColor: appTheme.surfaces.cardShadow },
+          pressed && styles.pressed,
+        ]}
       >
         <View style={styles.headerRow}>
           {VICTORY_CREST_ASSET ? (

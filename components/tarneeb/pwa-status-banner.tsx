@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { arabicRow } from "@/lib/rtl-style";
 import { resolvePwaStatusBannerKind, usePwaStatus } from "@/lib/pwa/use-pwa-status";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useOptionalGame } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 
@@ -14,6 +15,7 @@ import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
  * 3) شارة هادئة لوضع الأوفلاين خارج طور اللعب الفعلي
  */
 export function PwaStatusBanner() {
+  const appTheme = useAppTheme();
   const pathname = usePathname();
   const { updateStatus, isOffline, dismissedUpdate, activateUpdate, dismissUpdate } = usePwaStatus();
   const game = useOptionalGame();
@@ -38,7 +40,7 @@ export function PwaStatusBanner() {
       {kind === "update" ? (
         <View
           accessibilityRole="alert"
-          style={[styles.banner, styles.updateBanner]}
+          style={[styles.banner, styles.updateBanner, { backgroundColor: appTheme.colors.deepGreen }]}
         >
           <View style={styles.updateDot} />
           <Text style={styles.updateText} numberOfLines={1}>
@@ -68,7 +70,7 @@ export function PwaStatusBanner() {
         <View
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
-          style={[styles.banner, styles.updateBanner]}
+          style={[styles.banner, styles.updateBanner, { backgroundColor: appTheme.colors.deepGreen }]}
         >
           <Text style={styles.updateText}>جارٍ تطبيق التحديث…</Text>
         </View>
@@ -76,10 +78,10 @@ export function PwaStatusBanner() {
         <View
           accessibilityRole="text"
           accessibilityLiveRegion="polite"
-          style={styles.offlinePill}
+          style={[styles.offlinePill, { backgroundColor: appTheme.chrome.hudStrongBg }]}
         >
-          <View style={styles.offlineDot} />
-          <Text style={styles.offlineText}>وضع الأوفلاين · لعبك محفوظ محليًا</Text>
+          <View style={[styles.offlineDot, { backgroundColor: appTheme.colors.mint }]} />
+          <Text style={[styles.offlineText, { color: appTheme.colors.mintPale }]}>وضع الأوفلاين · لعبك محفوظ محليًا</Text>
         </View>
       )}
     </View>

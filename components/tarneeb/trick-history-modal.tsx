@@ -1,4 +1,5 @@
 import React from "react";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import {
@@ -86,6 +87,7 @@ export function TrickHistoryModal({
   currentRound,
 }: TrickHistoryModalProps) {
   useWebModalEscape(visible, onClose);
+  const appTheme = useAppTheme();
   return (
     <Modal
       visible={visible}
@@ -94,7 +96,7 @@ export function TrickHistoryModal({
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
-        <View style={[WEB_MODAL_SHEET_FRAME, styles.modalCard]}>
+        <View style={[WEB_MODAL_SHEET_FRAME, styles.modalCard, { backgroundColor: appTheme.colors.ink }]}>
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTitles}>

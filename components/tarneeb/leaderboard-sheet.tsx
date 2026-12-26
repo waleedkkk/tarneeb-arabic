@@ -1,4 +1,5 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { fetchDefaultGlobalLeaderboard, type GlobalLeaderboardFetchResult } from "@/lib/tarneeb/leaderboard/client";
 import { buildCouncilLeaderboard, type LeaderboardEntry } from "@/lib/tarneeb/leaderboard/council";
@@ -28,6 +29,7 @@ function rankBadgeText(rank: number): string {
 }
 
 export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: LeaderboardSheetProps) {
+  const appTheme = useAppTheme();
   const { state: progression } = useProgression();
   const { settings } = useGame();
   const [tab, setTab] = useState<"council" | "global">(initialTab);
@@ -69,10 +71,10 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="إغلاق لوحة المتصدرين"
-          style={styles.backdrop}
+          style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
         />
-        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+        <View style={[styles.sheet, { backgroundColor: appTheme.chrome.modalSheetBg }, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerTitles}>

@@ -1,4 +1,5 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
@@ -7,6 +8,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { RoyalBadgeArt } from "./royal-icons";
 
 export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const appTheme = useAppTheme();
   const { daily, weekly, state } = useProgression();
 
   return (
@@ -15,7 +17,7 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="إغلاق ورقة التحديات"
-          style={styles.backdrop}
+          style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
         />
         <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>

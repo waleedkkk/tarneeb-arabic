@@ -1,4 +1,5 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
@@ -83,6 +84,7 @@ const MAX_MATCH_CHAT_HISTORY_ENTRIES = 80;
 
 export default function GameScreen() {
   const game = useGame();
+  const appTheme = useAppTheme();
   const remoteConfig = useRemoteGameConfig();
   const { isChatMutedByAdmin } = usePlayerAccountLive();
   const features = remoteConfig.config.features;
@@ -153,8 +155,11 @@ export default function GameScreen() {
   const tabBarHidden = isGamePhase(state.phase) || (state.phase === "home" && welcomeGateState !== "done");
   const tabBarVisibleStyle = useMemo<BottomTabNavigationOptions["tabBarStyle"]>(() => {
     const metrics = getTabBarMetrics(Platform.OS === "web" ? 10 : Math.max(screenInsets.bottom, 8));
-    return getRoyalTabBarStyle(metrics);
-  }, [screenInsets.bottom]);
+    return {
+      ...getRoyalTabBarStyle(metrics),
+      backgroundColor: appTheme.colors.deepGreen,
+    };
+  }, [appTheme.colors.deepGreen, screenInsets.bottom]);
   useEffect(() => {
     navigation.setOptions({ tabBarStyle: tabBarHidden ? { display: "none" } : tabBarVisibleStyle });
   }, [navigation, tabBarHidden, tabBarVisibleStyle]);
@@ -282,7 +287,7 @@ export default function GameScreen() {
   if (!hasPlayableSeats) return <StateRecoveryScreen />;
   if (state.phase === "home") {
     if (welcomeGateState === "checking") {
-      return <View style={styles.homeSafe} />;
+      return <View style={[styles.homeSafe, { backgroundColor: appTheme.colors.ink }]} />;
     }
     if (welcomeGateState === "show") {
       return (
@@ -367,7 +372,7 @@ export default function GameScreen() {
   }
 
   return (
-    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.safe}>
+    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
       <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={game.settings.themePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
       <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
     </SafeAreaView>
@@ -375,7 +380,8 @@ export default function GameScreen() {
 }
 
 function StateRecoveryScreen() {
-  return <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={[styles.safe, styles.recoveryScreen]}><Text style={styles.recoveryText}>نعيد تجهيز المباراة…</Text></SafeAreaView>;
+  const appTheme = useAppTheme();
+  return <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={[styles.safe, styles.recoveryScreen, { backgroundColor: appTheme.colors.ink }]}><Text style={styles.recoveryText}>نعيد تجهيز المباراة…</Text></SafeAreaView>;
 }
 
 function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: MatchState; onNext: () => void; canAdvance: boolean; enabled: boolean }): string | null {
@@ -446,6 +452,7 @@ function Home({
   onOpenRules?: () => void;
 }) {
   const { settings } = useGame();
+  const appTheme = useAppTheme();
   const remoteConfig = useRemoteGameConfig();
   const features = remoteConfig.config.features;
   const homeUi = remoteConfig.config.ui.home;
@@ -511,12 +518,14 @@ function Home({
   };
   return (
     <>
+    <View style={{ flex: 1, backgroundColor: appTheme.colors.ink }}>
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.homeSafe}>
       <HomeMajlisBackdrop
         shouldAnimate={timings.shouldAnimate}
         allowAmbientMotion={timings.allowAmbientMotion && homeUi.enableAmbientMotes}
         backdropDurationMs={timings.backdropDurationMs}
         customBackdropUrl={homeUi.customBackdropUrl}
+        appThemeId={appTheme.id}
       />
       <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={styles.formScroll} contentContainerStyle={styles.homeContent}>
         {/* القسم العلوي: الشعار والسطر التعريفي */}
@@ -534,7 +543,7 @@ function Home({
                   activeOpacity={0.82}
                   hitSlop={TOUCH_SLOP}
                   onPress={() => onOpenAuth("login")}
-                  style={[styles.homeUtilityButton, styles.homeRankButton]}
+                  style={[styles.homeUtilityButton, styles.homeRankButton, { backgroundColor: appTheme.chrome.homeRankBg }]}
                 >
                   <TabIcon name="profile" size={14} color={APP_COLORS.goldPale} />
                   <Text style={styles.homeUtilityText}>تسجيل / دخول</Text>
@@ -547,7 +556,7 @@ function Home({
                   activeOpacity={0.82}
                   hitSlop={TOUCH_SLOP}
                   onPress={onOpenRules}
-                  style={[styles.homeUtilityButton, styles.homeRankButton]}
+                  style={[styles.homeUtilityButton, styles.homeRankButton, { backgroundColor: appTheme.chrome.homeUtilityBg }]}
                 >
                   <RoyalSvgIcon name="help" size={16} color={APP_COLORS.goldPale} />
                 </TouchableOpacity>
@@ -560,7 +569,12 @@ function Home({
                   hitSlop={TOUCH_SLOP}
                   disabled={!features.leaderboardEnabled}
                   onPress={() => setLeaderboardVisible(true)}
-                  style={[styles.homeUtilityButton, styles.homeRankButton, !features.leaderboardEnabled && styles.disabledAction]}
+                  style={[
+                    styles.homeUtilityButton,
+                    styles.homeRankButton,
+                    { backgroundColor: appTheme.chrome.homeRankBg },
+                    !features.leaderboardEnabled && styles.disabledAction,
+                  ]}
                 >
                   <RoyalBadgeArt
                     source={getHubIconAsset("leaderboard")}
@@ -644,7 +658,12 @@ function Home({
                 activeOpacity={0.84}
                 disabled={!features.dailyPuzzlesEnabled}
                 onPress={() => setPuzzleVisible(true)}
-                style={[styles.dailyPuzzleBanner, puzzleSummary.dailySolved && styles.dailyPuzzleBannerSolved, !features.dailyPuzzlesEnabled && styles.disabledAction]}
+                style={[
+                  styles.dailyPuzzleBanner,
+                  { backgroundColor: appTheme.chrome.homeCardBg, shadowColor: appTheme.surfaces.cardShadow },
+                  puzzleSummary.dailySolved && [styles.dailyPuzzleBannerSolved, { backgroundColor: appTheme.chrome.homeCardSolvedBg }],
+                  !features.dailyPuzzlesEnabled && styles.disabledAction,
+                ]}
               >
                 <View pointerEvents="none" style={styles.glassCardInnerRim} />
                 <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={28} />
@@ -653,11 +672,11 @@ function Home({
                     لغز اليوم · {dailyPuzzle.title}
                   </Text>
                   <View style={styles.dailyPuzzleHintRow}>
-                    <Text style={styles.dailyPuzzleHint} numberOfLines={1}>
+                    <Text style={[styles.dailyPuzzleHint, { color: appTheme.colors.mint }]} numberOfLines={1}>
                       {puzzleSummary.solvedCount}/{puzzleSummary.totalPuzzles} محلول ·
                     </Text>
                     <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={13} />
-                    <Text style={styles.dailyPuzzleHint}>{puzzleSummary.streak} يوم</Text>
+                    <Text style={[styles.dailyPuzzleHint, { color: appTheme.colors.mint }]}>{puzzleSummary.streak} يوم</Text>
                   </View>
                 </View>
                 <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
@@ -687,14 +706,20 @@ function Home({
                   activeOpacity={0.82}
                   disabled={!features.campaignEnabled}
                   onPress={onCampaign}
-                  style={[styles.localMatchButton, styles.secondaryActionCard, styles.campaignButton, !features.campaignEnabled && styles.disabledAction]}
+                  style={[
+                    styles.localMatchButton,
+                    styles.secondaryActionCard,
+                    styles.campaignButton,
+                    { backgroundColor: appTheme.chrome.homeCampaignBg, shadowColor: appTheme.surfaces.cardShadow },
+                    !features.campaignEnabled && styles.disabledAction,
+                  ]}
                 >
                   <View pointerEvents="none" style={styles.glassCardInnerRim} />
                   <View style={styles.campaignButtonTitleRow}>
                     <RoyalBadgeArt source={getHubIconAsset("campaign")} fallback="🏆" size={21} />
                     <Text style={styles.localMatchButtonText}>رحلة المجلس</Text>
                   </View>
-                  <Text style={styles.localMatchButtonHint}>
+                  <Text style={[styles.localMatchButtonHint, { color: appTheme.colors.mint }]}>
                     {!features.campaignEnabled
                       ? "موقوفة مؤقتًا من الإدارة"
                       : `${campaignSummary.clearedStages}/${campaignSummary.totalStages} · ★ ${campaignSummary.totalStars}`}
@@ -708,24 +733,30 @@ function Home({
                   activeOpacity={0.82}
                   disabled={!features.networkRoomsEnabled}
                   onPress={onLocal}
-                  style={[styles.localMatchButton, styles.secondaryActionCard, !features.networkRoomsEnabled && styles.disabledAction]}
+                  style={[
+                    styles.localMatchButton,
+                    styles.secondaryActionCard,
+                    { backgroundColor: appTheme.chrome.homeCardBg, shadowColor: appTheme.surfaces.cardShadow },
+                    !features.networkRoomsEnabled && styles.disabledAction,
+                  ]}
                 >
                   <View pointerEvents="none" style={styles.glassCardInnerRim} />
                   <View style={styles.campaignButtonTitleRow}>
                     <RoyalSvgIcon name="devices" size={19} color={APP_COLORS.goldPale} />
                     <Text style={styles.localMatchButtonText}>العب مع أصدقائك</Text>
                   </View>
-                  <Text style={styles.localMatchButtonHint}>{!features.networkRoomsEnabled ? "موقوف مؤقتًا من الإدارة" : "غرفة خاصة · أونلاين أو محلي"}</Text>
+                  <Text style={[styles.localMatchButtonHint, { color: appTheme.colors.mint }]}>{!features.networkRoomsEnabled ? "موقوف مؤقتًا من الإدارة" : "غرفة خاصة · أونلاين أو محلي"}</Text>
                 </TouchableOpacity>
               ) : null}
             </Animated.View>
           ) : null}
           {homeUi.footnote.trim().length > 0 ? (
-            <Animated.Text style={[styles.homeFootnote, footnoteStyle]}>{homeUi.footnote}</Animated.Text>
+            <Animated.Text style={[styles.homeFootnote, { color: appTheme.colors.mint }, footnoteStyle]}>{homeUi.footnote}</Animated.Text>
           ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
+    </View>
     <ChallengesSheet visible={challengesVisible} onClose={() => setChallengesVisible(false)} />
     <DailyPuzzleSheet visible={puzzleVisible} onClose={() => setPuzzleVisible(false)} />
     <LeaderboardSheet visible={leaderboardVisible} onClose={() => setLeaderboardVisible(false)} />
@@ -734,11 +765,13 @@ function Home({
 }
 
 function ConnectionLostScreen({ message, onReturn }: { message: string; onReturn: () => void }) {
-  return <SafeAreaView edges={["top", "left", "right"]} style={styles.safe}><View style={styles.centerPage}><Text style={styles.connectionKicker}>الغرفة المحلية</Text><Text style={styles.pageTitle}>انقطع الاتصال</Text><Text style={styles.connectionMessage}>{message}</Text><PrimaryButton label="العودة للرئيسية" onPress={onReturn} /></View></SafeAreaView>;
+  const appTheme = useAppTheme();
+  return <SafeAreaView edges={["top", "left", "right"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}><View style={styles.centerPage}><Text style={styles.connectionKicker}>الغرفة المحلية</Text><Text style={styles.pageTitle}>انقطع الاتصال</Text><Text style={[styles.connectionMessage, { color: appTheme.colors.mint }]}>{message}</Text><PrimaryButton label="العودة للرئيسية" onPress={onReturn} /></View></SafeAreaView>;
 }
 
 function QuickMusicButton() {
   const game = useGame();
+  const appTheme = useAppTheme();
   const musicEnabled = game.settings.musicEnabled;
   return (
     <TouchableOpacity
@@ -747,12 +780,16 @@ function QuickMusicButton() {
       hitSlop={TOUCH_SLOP}
       activeOpacity={0.82}
       onPress={() => game.updateSettings({ musicEnabled: !musicEnabled })}
-      style={[styles.quickMusicButton, musicEnabled && styles.quickMusicButtonActive]}
+      style={[
+        styles.quickMusicButton,
+        { backgroundColor: appTheme.chrome.quickBtnBg },
+        musicEnabled && styles.quickMusicButtonActive,
+      ]}
     >
       <RoyalSvgIcon
         name={musicEnabled ? "music-on" : "music-off"}
         size={17}
-        color={musicEnabled ? APP_COLORS.goldPale : APP_COLORS.mint}
+        color={musicEnabled ? APP_COLORS.goldPale : appTheme.colors.mint}
       />
     </TouchableOpacity>
   );
@@ -760,6 +797,7 @@ function QuickMusicButton() {
 
 function MatchActions() {
   const game = useGame();
+  const appTheme = useAppTheme();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const [visible, setVisible] = useState(false);
@@ -819,16 +857,16 @@ function MatchActions() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="إغلاق خيارات المباراة"
-            style={styles.gameMenuBackdrop}
+            style={[styles.gameMenuBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
             onPress={() => (confirmation ? setConfirmation(null) : close())}
           />
           {confirmation ? (
-            <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
+            <View style={[[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME], { backgroundColor: appTheme.chrome.modalSheetBg }]}>
               <View style={styles.gameMenuHandle} />
               <Text style={styles.gameMenuTitle}>
                 {isRestartConfirmation ? "بدء مباراة جديدة؟" : "إنهاء المباراة؟"}
               </Text>
-              <Text style={styles.gameMenuDescription}>
+              <Text style={[styles.gameMenuDescription, { color: appTheme.colors.mint }]}>
                 {isRestartConfirmation
                   ? isRoomMatch
                     ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر."
@@ -855,10 +893,10 @@ function MatchActions() {
               </View>
             </View>
           ) : (
-            <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
+            <View style={[[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME], { backgroundColor: appTheme.chrome.modalSheetBg }]}>
               <View style={styles.gameMenuHandle} />
               <Text style={styles.gameMenuTitle}>خيارات المباراة</Text>
-              <Text style={styles.gameMenuDescription}>تحكم سريع في جلستك دون مغادرة الطاولة.</Text>
+              <Text style={[styles.gameMenuDescription, { color: appTheme.colors.mint }]}>تحكم سريع في جلستك دون مغادرة الطاولة.</Text>
 
               <TouchableOpacity
                 accessibilityRole="button"
@@ -1153,6 +1191,7 @@ function TrumpSelection() {
 
 function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: () => void; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void }) {
   const game = useGame();
+  const appTheme = useAppTheme();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const { celebration } = useProgression();
@@ -1331,6 +1370,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
     game.exitMatch();
   };
   return (
+    <View style={{ flex: 1, backgroundColor: appTheme.colors.ink }}>
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
       <ScrollView
         style={styles.formScroll}
@@ -1442,7 +1482,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
         </View>
 
         {lastGrant && lastGrant.totalXp > 0 && (
-          <View style={styles.roundXpCard}>
+          <View style={[styles.roundXpCard, { backgroundColor: appTheme.chrome.hudPodBg }]}>
             <View style={styles.roundXpTop}>
               <View style={styles.roundXpBadgeRow}>
                 <View style={styles.roundXpPill}>
@@ -1454,7 +1494,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                   </View>
                 ) : null}
               </View>
-              <Text style={styles.roundXpLabel}>مكافأة الجولة</Text>
+              <Text style={[styles.roundXpLabel, { color: appTheme.colors.mintPale }]}>مكافأة الجولة</Text>
             </View>
             {closestChallenge ? (
               <View style={styles.roundChallengeWrap}>
@@ -1577,11 +1617,11 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
 
       <Modal transparent visible={restartConfirmationVisible} animationType="fade" onRequestClose={() => setRestartConfirmationVisible(false)}>
         <View style={styles.gameMenuModal}>
-          <Pressable accessibilityRole="button" accessibilityLabel="تراجع عن بدء مباراة جديدة" style={styles.gameMenuBackdrop} onPress={() => setRestartConfirmationVisible(false)} />
-          <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="تراجع عن بدء مباراة جديدة" style={[styles.gameMenuBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} onPress={() => setRestartConfirmationVisible(false)} />
+          <View style={[[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME], { backgroundColor: appTheme.chrome.modalSheetBg }]}>
             <View style={styles.gameMenuHandle} />
             <Text style={styles.gameMenuTitle}>بدء مباراة جديدة؟</Text>
-            <Text style={styles.gameMenuDescription}>
+            <Text style={[styles.gameMenuDescription, { color: appTheme.colors.mint }]}>
               {isRoomMatch
                 ? "ستبدأ مباراة جديدة لجميع لاعبي الغرفة وستعود النقاط إلى الصفر."
                 : "ستُصفّر نقاط المباراة الحالية وتبدأ من الجولة الأولى."}
@@ -1600,11 +1640,11 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
 
       <Modal transparent visible={exitConfirmationVisible} animationType="fade" onRequestClose={() => setExitConfirmationVisible(false)}>
         <View style={styles.gameMenuModal}>
-          <Pressable accessibilityRole="button" accessibilityLabel="إلغاء الخروج" style={styles.gameMenuBackdrop} onPress={() => setExitConfirmationVisible(false)} />
-          <View style={[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="إلغاء الخروج" style={[styles.gameMenuBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} onPress={() => setExitConfirmationVisible(false)} />
+          <View style={[[styles.gameMenuSheet, WEB_MODAL_SHEET_FRAME], { backgroundColor: appTheme.chrome.modalSheetBg }]}>
             <View style={styles.gameMenuHandle} />
             <Text style={styles.gameMenuTitle}>إنهاء المباراة؟</Text>
-            <Text style={styles.gameMenuDescription}>
+            <Text style={[styles.gameMenuDescription, { color: appTheme.colors.mint }]}>
               {isRoomMatch
                 ? "ستغادر الغرفة المحلية ولن تستطيع متابعة هذه المباراة من هذا الجهاز."
                 : "ستنهي المباراة الحالية وسيُحذف التقدم المحفوظ لهذه المباراة."}
@@ -1627,6 +1667,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
         triggerKey={resultAnimKey}
       />
     </SafeAreaView>
+    </View>
   );
 }
 
@@ -1745,8 +1786,8 @@ function StrengthInfoButton() {
 const styles = StyleSheet.create({
   recoveryScreen: { alignItems: "center", justifyContent: "center" },
   recoveryText: { color: APP_COLORS.cream, fontSize: 17, fontWeight: "700", writingDirection: "rtl" },
-  safe: { flex: 1, backgroundColor: APP_COLORS.ink, direction: "ltr" },
-  homeSafe: { flex: 1, backgroundColor: APP_COLORS.ink, overflow: "hidden", direction: "ltr" },
+  safe: { flex: 1, backgroundColor: "transparent", direction: "ltr" },
+  homeSafe: { flex: 1, backgroundColor: "transparent", overflow: "hidden", direction: "ltr" },
   homeContent: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 14, paddingBottom: 12, alignItems: "center", justifyContent: "space-between" },
   homeTop: { width: "100%", alignItems: "center" },
   homeUtilityRow: { width: "100%", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 4 },

@@ -118,6 +118,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const aiStyle = parsed.aiStyle === "حذر" || parsed.aiStyle === "متوازن" || parsed.aiStyle === "مبادر"
       ? parsed.aiStyle
       : legacyStyle ?? "متوازن";
+    const appTheme = parsed.appTheme === "sapphire" ? "sapphire" : "emerald";
     const rawThemePack = rest.themePack;
     const themePack: ThemePackId =
       typeof rawThemePack === "string" && Object.hasOwn(THEME_PACKS, rawThemePack)
@@ -167,6 +168,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const cardEmblemSize = parsed.cardEmblemSize === "small" || parsed.cardEmblemSize === "large" ? parsed.cardEmblemSize : "medium";
     return {
       ...rest,
+      appTheme,
       themePack,
       targetScore,
       aiLevel,

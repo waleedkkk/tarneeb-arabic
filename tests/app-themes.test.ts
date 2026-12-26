@@ -1,0 +1,196 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../lib/tarneeb/game-context", () => ({
+  useOptionalGame: () => null,
+}));
+
+import {
+  APP_THEME_IDS,
+  APP_THEMES,
+  buildAppThemePatch,
+  getAppTheme,
+  resolveAppThemeId,
+} from "../lib/tarneeb/app-themes";
+import { DEFAULT_SETTINGS } from "../lib/tarneeb/engine";
+import {
+  ADMIN_LOCKED_SETTING_KEYS,
+  mergeRemoteDefaultsIntoSettings,
+} from "../lib/tarneeb/remote-config-store";
+import { loadStoredSettings, saveStoredSettings } from "../lib/tarneeb/storage";
+import {
+  DEFAULT_GAME_ADMIN_CONFIG,
+  gameAdminConfigSchema,
+  normalizeGameAdminConfig,
+} from "../shared/game-admin-config";
+
+const store = new Map<string, string>();
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: vi.fn(async (key: string) => store.get(key) ?? null),
+    setItem: vi.fn(async (key: string, value: string) => {
+      store.set(key, value);
+    }),
+    removeItem: vi.fn(async (key: string) => {
+      store.delete(key);
+    }),
+    multiRemove: vi.fn(async (keys: string[]) => {
+      for (const key of keys) store.delete(key);
+    }),
+  },
+}));
+
+const root = process.cwd();
+const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace("#", "");
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+beforeEach(() => {
+  store.clear();
+});
+
+describe("نظام هوية التطبيق (الزمرّد الملكي / الكحلي الملكي)", () => {
+  it("يعرّف هويتين كاملتين بالرموز والأسطح وعناصر الكروم", () => {
+    expect(APP_THEME_IDS).toEqual(["emerald", "sapphire"]);
+    for (const id of APP_THEME_IDS) {
+      const theme = APP_THEMES[id];
+      expect(theme.id).toBe(id);
+      expect(theme.label.trim().length).toBeGreaterThan(0);
+      expect(theme.description.trim().length).toBeGreaterThan(0);
+      expect(theme.swatchPrimary).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      expect(theme.swatchSecondary).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      expect(theme.swatchAccent).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      expect(theme.colors.ink).toBeTruthy();
+      expect(theme.surfaces.cardSurface).toBeTruthy();
+      expect(theme.chrome.tabBarTop).toBeTruthy();
+      expect(theme.chrome.modalSheetBg).toBeTruthy();
+    }
+    expect(APP_THEMES.sapphire.colors.ink).not.toBe(APP_THEMES.emerald.colors.ink);
+    expect(APP_THEMES.sapphire.recommendedTablePack).toBe("midnight");
+    expect(APP_THEMES.emerald.recommendedTablePack).toBe("classic");
+  });
+
+  it("يحوّل القيم المجهولة بأمان إلى الزمرّد الملكي ويحفظ الكحلي الملكي", () => {
+    expect(resolveAppThemeId("sapphire")).toBe("sapphire");
+    expect(resolveAppThemeId("emerald")).toBe("emerald");
+    expect(resolveAppThemeId("unknown")).toBe("emerald");
+    expect(resolveAppThemeId(null)).toBe("emerald");
+    expect(resolveAppThemeId(undefined)).toBe("emerald");
+    expect(getAppTheme("sapphire").id).toBe("sapphire");
+    expect(getAppTheme("invalid").id).toBe("emerald");
+  });
+
+  it("يزامن طاولة اللعب الافتراضية بذكاء ويحفظ الطاولات المخصصة", () => {
+    expect(buildAppThemePatch("sapphire", "classic")).toEqual({
+      appTheme: "sapphire",
+      themePack: "midnight",
+    });
+    expect(buildAppThemePatch("emerald", "midnight")).toEqual({
+      appTheme: "emerald",
+      themePack: "classic",
+    });
+    expect(buildAppThemePatch("sapphire", "cafe")).toEqual({ appTheme: "sapphire" });
+    expect(buildAppThemePatch("emerald", "majesty")).toEqual({ appTheme: "emerald" });
+    expect(buildAppThemePatch("sapphire", "desert")).toEqual({ appTheme: "sapphire" });
+    expect(buildAppThemePatch("emerald", "andalus")).toEqual({ appTheme: "emerald" });
+  });
+
+  it("يحقق تباين WCAG AA (>= 4.5:1) لكل أزواج النصوص الأساسية في الكحلي الملكي", () => {
+    const c = APP_THEMES.sapphire.colors;
+    const pairs: [string, string, string][] = [
+      ["cream on ink", c.cream, c.ink],
+      ["goldPale on ink", c.goldPale, c.ink],
+      ["mint on ink", c.mint, c.ink],
+      ["mintPale on ink", c.mintPale, c.ink],
+      ["gold on ink", c.gold, c.ink],
+      ["night on gold", c.night, c.gold],
+      ["cream on deepGreen", c.cream, c.deepGreen],
+    ];
+    for (const [label, fg, bg] of pairs) {
+      expect(contrastRatio(fg, bg), label).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("يشحن صور الكحلي الملكي ضمن الميزانية الخفيفة (< 120 KB)", () => {
+    for (const rel of [
+      "assets/images/home-majlis-bg-sapphire.jpg",
+      "assets/images/tarneeb-home-logo-sapphire.png",
+    ]) {
+      const abs = join(root, rel);
+      expect(existsSync(abs), rel).toBe(true);
+      const size = statSync(abs).size;
+      expect(size, rel).toBeGreaterThan(1024);
+      expect(size, rel).toBeLessThan(120 * 1024);
+    }
+  });
+
+  it("يحفظ appTheme في التخزين المحلي ويعود بأمان للزمردي عند القيم التالفة", async () => {
+    await saveStoredSettings({ ...DEFAULT_SETTINGS, appTheme: "sapphire" });
+    const loaded = await loadStoredSettings();
+    expect(loaded?.appTheme).toBe("sapphire");
+
+    store.set("tarneeb.settings.v1", JSON.stringify({ appTheme: "ruby" }));
+    const fallback = await loadStoredSettings();
+    expect(fallback?.appTheme).toBe("emerald");
+  });
+
+  it("يدعم appTheme كإعداد افتراضي من الإدارة دون قفله عن اللاعبين", () => {
+    expect(DEFAULT_SETTINGS.appTheme).toBe("emerald");
+    expect(DEFAULT_GAME_ADMIN_CONFIG.defaults.appTheme).toBe("emerald");
+    expect(gameAdminConfigSchema.safeParse(DEFAULT_GAME_ADMIN_CONFIG).success).toBe(true);
+
+    const normalized = normalizeGameAdminConfig({ defaults: { appTheme: "sapphire" } });
+    expect(normalized.defaults.appTheme).toBe("sapphire");
+    expect(gameAdminConfigSchema.safeParse(normalized).success).toBe(true);
+
+    const invalid = normalizeGameAdminConfig({ defaults: { appTheme: "purple" } });
+    expect(invalid.defaults.appTheme).toBe("emerald");
+
+    const firstRun = mergeRemoteDefaultsIntoSettings(
+      DEFAULT_SETTINGS,
+      { ...DEFAULT_GAME_ADMIN_CONFIG.defaults, appTheme: "sapphire" },
+      false,
+    );
+    expect(firstRun.appTheme).toBe("sapphire");
+
+    const existing = mergeRemoteDefaultsIntoSettings(
+      { ...DEFAULT_SETTINGS, appTheme: "emerald" },
+      { ...DEFAULT_GAME_ADMIN_CONFIG.defaults, appTheme: "sapphire" },
+      true,
+    );
+    expect(existing.appTheme).toBe("emerald");
+
+    expect(ADMIN_LOCKED_SETTING_KEYS).toHaveLength(14);
+    expect(ADMIN_LOCKED_SETTING_KEYS).not.toContain("appTheme");
+  });
+
+  it("يربط المبدّل التفاعلي في الإعدادات والشريط السفلي والغلاف ولوحة الإدارة", () => {
+    const settingsSrc = read("app/(tabs)/settings.tsx");
+    expect(settingsSrc).toContain('title="هوية التطبيق"');
+    expect(settingsSrc).toContain("buildAppThemePatch");
+    expect(settingsSrc).toContain("APP_THEME_IDS");
+
+    expect(read("components/ui/royal-tab-bar.tsx")).toContain("useAppTheme");
+    expect(read("components/ui/royal-screen-shell.tsx")).toContain("useAppTheme");
+    expect(read("components/ui/section-card.tsx")).toContain("useAppTheme");
+    expect(read("components/tarneeb/home-majlis-stage.tsx")).toContain("useAppTheme");
+    expect(read("app/_layout.tsx")).toContain("AppThemeBridge");
+    expect(read("admin-web/src/tabs/GameConfigTab.tsx")).toContain("هوية التطبيق الافتراضية");
+  });
+});

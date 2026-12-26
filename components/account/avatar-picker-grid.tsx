@@ -8,6 +8,7 @@ import {
   getRemoteCustomAvatars,
   type AvatarCategory,
 } from "@/lib/tarneeb/personas";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 
@@ -38,6 +39,7 @@ export function AvatarPickerGrid({
   onSelectKey,
   onPickLocalPhoto,
 }: AvatarPickerGridProps) {
+  const appTheme = useAppTheme();
   const { config } = useRemoteGameConfig();
   const [filter, setFilter] = useState<FilterId>("all");
 
@@ -94,9 +96,9 @@ export function AvatarPickerGrid({
               accessibilityState={{ selected: active }}
               activeOpacity={0.82}
               onPress={() => setFilter(entry.id)}
-              style={[styles.filterChip, active && styles.filterChipActive]}
+              style={[styles.filterChip, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, active && styles.filterChipActive]}
             >
-              <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+              <Text style={[styles.filterChipText, { color: appTheme.colors.mintPale }, active && [styles.filterChipTextActive, { color: appTheme.colors.night }]]}>
                 {entry.label}
               </Text>
             </TouchableOpacity>
@@ -110,7 +112,7 @@ export function AvatarPickerGrid({
           accessibilityLabel={uploadAccessibilityLabel}
           activeOpacity={0.82}
           onPress={onPickLocalPhoto}
-          style={[styles.cell, customUri ? styles.cellActive : styles.uploadCell]}
+          style={[styles.cell, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, customUri ? styles.cellActive : styles.uploadCell]}
         >
           {customUri ? (
             <Image source={{ uri: customUri }} style={styles.image} />
@@ -132,7 +134,7 @@ export function AvatarPickerGrid({
               accessibilityLabel={`صورة ${item.label}`}
               activeOpacity={0.82}
               onPress={() => onSelectKey(item.key, item.defaultGender)}
-              style={[styles.cell, selected && styles.cellActive]}
+              style={[styles.cell, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, selected && styles.cellActive]}
             >
               {item.source ? (
                 <Image source={item.source} style={styles.image} />

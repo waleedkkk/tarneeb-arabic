@@ -3,6 +3,7 @@ import { getApiBaseUrl } from "@/constants/oauth";
 import { getCardBackArtAsset, getCourtEmblemAsset } from "@/lib/tarneeb/card-art";
 import { cardLabel, rankLabel, suitSymbol } from "@/lib/tarneeb/engine";
 import { resolveMediaAssetUri } from "@/lib/tarneeb/music";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import { getCardEmblemStyle, getCardPipStyle, THEME_PACKS, type CardFacePalette, type CardSymbolSize } from "@/lib/tarneeb/themes";
@@ -34,6 +35,7 @@ interface CardProps {
 }
 
 export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, isTrump = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, pipSize = "medium", emblemSize = "medium", animationSpeed = "متوازنة" }: CardProps) {
+  const appTheme = useAppTheme();
   const red = card.suit === "hearts" || card.suit === "diamonds";
   const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
   const faceInk = red ? { color: facePalette.red } : { color: facePalette.black };
@@ -127,7 +129,11 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
             <Text style={styles.trumpBadgeText}>★</Text>
           </View>
         )}
-        {disabled && <View pointerEvents="none" style={styles.disabledOverlay} />}
+        {disabled && (appTheme.id === "emerald" ? (
+          <View pointerEvents="none" style={styles.disabledOverlay} />
+        ) : (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, { borderRadius: 10, backgroundColor: appTheme.chrome.disabledCardOverlay, zIndex: 10 }]} />
+        ))}
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>

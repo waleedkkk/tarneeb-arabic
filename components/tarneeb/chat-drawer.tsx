@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { stripTrailingEmoji } from "@/lib/tarneeb/chat";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -60,6 +61,7 @@ export function ChatDrawer({
   footer,
 }: ChatDrawerProps) {
   useWebModalEscape(visible, onClose);
+  const appTheme = useAppTheme();
   const scrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
@@ -79,11 +81,11 @@ export function ChatDrawer({
     >
       <View style={styles.overlay}>
         <Pressable
-          style={styles.backdrop}
+          style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
           onPress={onClose}
           accessibilityLabel="إغلاق سجل الحوار"
         />
-        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+        <View style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.header}>
             <View style={styles.headerTitles}>
               <Text style={styles.title}>حوار المجلس</Text>

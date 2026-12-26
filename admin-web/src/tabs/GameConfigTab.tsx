@@ -29,6 +29,10 @@ const TARGET_SCORES: (31 | 41 | 61)[] = [31, 41, 61];
 const TURN_TIMERS: (0 | 30 | 45 | 60)[] = [0, 30, 45, 60];
 const AI_LEVELS: GameAdminConfig["defaults"]["aiLevel"][] = ["مبتدئ", "متوازن", "خبير"];
 const AI_STYLES: GameAdminConfig["defaults"]["aiStyle"][] = ["حذر", "متوازن", "مبادر"];
+const APP_THEME_OPTIONS: { value: GameAdminConfig["defaults"]["appTheme"]; label: string }[] = [
+  { value: "emerald", label: "الزمرّد الملكي" },
+  { value: "sapphire", label: "الكحلي الملكي" },
+];
 const THEME_PACKS: { value: GameAdminConfig["defaults"]["themePack"]; label: string }[] = [
   { value: "classic", label: "كلاسيكي" },
   { value: "cafe", label: "مقهى" },
@@ -668,6 +672,12 @@ export function GameConfigTab({
           options={AI_STYLES.map((s) => ({ value: s, label: s }))}
           value={config.defaults.aiStyle}
           onChange={(v) => updateDefault("aiStyle", v)}
+        />
+        <ChipGroup
+          label="هوية التطبيق الافتراضية"
+          options={APP_THEME_OPTIONS}
+          value={config.defaults.appTheme}
+          onChange={(v) => updateDefault("appTheme", v)}
         />
         <ChipGroup
           label="حزمة الثيم الافتراضية"

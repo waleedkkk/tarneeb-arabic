@@ -31,6 +31,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { loadAsync as loadThemeFontsAsync } from "expo-font";
 import { loadStoredSettings } from "@/lib/tarneeb/storage";
 import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/tarneeb/font-theme";
+import { getAppTheme, resolveAppThemeId, type AppThemeId } from "@/lib/tarneeb/app-themes";
 import { THEME_FONT_FILES } from "@/lib/tarneeb/theme-font-files";
 import { waitForThemeFontsWithBudget, withSwapFontDisplay } from "@/lib/tarneeb/boot-fonts";
 import { DESKTOP_FRAME_MAX_WIDTH, useEffectiveViewportWidth, WEB_DOCUMENT_TITLE } from "@/lib/tarneeb/viewport-width";
@@ -50,17 +51,29 @@ function MotionSettingsBridge({ onReduceMotionChange }: { onReduceMotionChange: 
   return null;
 }
 
+function AppThemeBridge({ onAppThemeChange }: { onAppThemeChange: (value: AppThemeId) => void }) {
+  const { settings } = useGame();
+  useEffect(() => {
+    onAppThemeChange(resolveAppThemeId(settings.appTheme));
+  }, [onAppThemeChange, settings.appTheme]);
+  return null;
+}
+
 export default function RootLayout() {
   // تُحمَّل خطوط الثيمة النشطة فقط (لا الكل): التبديل من الإعدادات يعيد
   // التشغيل فيحمّل الجديد. الفشل يكمل بخط النظام ولا يعلق البداية أبدًا.
   const [storedFontTheme, setStoredFontTheme] = useState<AppFontTheme | null>(null);
   const [themeFontsReady, setThemeFontsReady] = useState(false);
   const [reduceMotionSetting, setReduceMotionSetting] = useState(false);
+  const [appThemeSetting, setAppThemeSetting] = useState<AppThemeId>("emerald");
   useEffect(() => {
     let mounted = true;
     void loadStoredSettings()
       .then((stored) => {
-        if (mounted) setReduceMotionSetting(Boolean(stored?.reduceMotion));
+        if (mounted) {
+          setReduceMotionSetting(Boolean(stored?.reduceMotion));
+          setAppThemeSetting(resolveAppThemeId(stored?.appTheme));
+        }
         return resolveAppFontTheme(stored?.fontTheme);
       })
       .catch(() => "plex-cairo" as const)
@@ -80,6 +93,16 @@ export default function RootLayout() {
       mounted = false;
     };
   }, []);
+  const activeAppTheme = getAppTheme(appThemeSetting);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    document.documentElement.style.backgroundColor = activeAppTheme.chrome.desktopBackdrop;
+    document.body.style.backgroundColor = activeAppTheme.colors.ink;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute("content", activeAppTheme.colors.ink);
+    }
+  }, [activeAppTheme]);
   // بوابة hydration للويب: أول رندر للعميل يطابق HTML التصدير الفارغ،
   // ثم تُبنى الشجرة بعد التركيب — يمنع خطأ React #419. الأصلي غير معني.
   const [webMounted, setWebMounted] = useState(Platform.OS !== "web");
@@ -156,8 +179,20 @@ export default function RootLayout() {
     <>
       <ReducedMotionConfig mode={reduceMotionSetting ? ReduceMotion.Always : ReduceMotion.Never} />
       {isBootBlocked ? null : (
-        <GestureHandlerRootView style={[styles.gestureRoot, isDesktopFramed && styles.desktopBackdrop]}>
-          <View style={isDesktopFramed ? [styles.desktopFrame, isAdminRoute && styles.desktopFrameWide] : styles.appShell}>
+        <GestureHandlerRootView
+          style={[
+            styles.gestureRoot,
+            { backgroundColor: isDesktopFramed ? activeAppTheme.chrome.desktopBackdrop : activeAppTheme.colors.ink },
+            isDesktopFramed && styles.desktopBackdrop,
+            isDesktopFramed && { backgroundColor: activeAppTheme.chrome.desktopBackdrop },
+          ]}
+        >
+          <View
+            style={[
+              isDesktopFramed ? [styles.desktopFrame, isAdminRoute && styles.desktopFrameWide] : styles.appShell,
+              { backgroundColor: activeAppTheme.colors.ink },
+            ]}
+          >
             <DiagnosticErrorBoundary><SafeAreaProvider>
               <RemoteGameConfigProvider>
               <ThemeProvider>
@@ -167,6 +202,7 @@ export default function RootLayout() {
                  <CampaignProvider>
                  <GameProvider>
                    <MotionSettingsBridge onReduceMotionChange={setReduceMotionSetting} />
+                   <AppThemeBridge onAppThemeChange={setAppThemeSetting} />
                    <RemoteDefaultsBridge />
                    <CosmeticsGuard />
                    <ProgressionSyncBridge />

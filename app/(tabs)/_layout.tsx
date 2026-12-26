@@ -10,10 +10,12 @@ import {
 } from "@/lib/tarneeb/tab-bar";
 import { RoyalTabBarBackground, RoyalTabBarButton } from "@/components/ui/royal-tab-bar";
 import { TabIcon } from "@/components/ui/tab-icons";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const appTheme = useAppTheme();
   const { config } = useRemoteGameConfig();
   const tabs = config.ui.tabs;
   const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
@@ -28,6 +30,7 @@ export default function TabLayout() {
         tabBarButton: (props) => <RoyalTabBarButton {...props} />,
         tabBarStyle: {
           ...getRoyalTabBarStyle(metrics),
+          backgroundColor: appTheme.colors.deepGreen,
           direction: "rtl",
         },
         tabBarItemStyle: { paddingBottom: metrics.itemPaddingBottom },

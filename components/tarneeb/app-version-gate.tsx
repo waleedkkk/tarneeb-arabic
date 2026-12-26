@@ -6,6 +6,7 @@ import { Linking, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } fr
 
 import { getUserInfo } from "@/lib/_core/auth";
 import { openAdminRoute } from "@/lib/admin-navigation";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { isStaffRole } from "@/shared/admin-rbac";
@@ -19,6 +20,7 @@ const DISMISSED_VERSION_KEY = "tarneeb.dismissed_update_version.v1";
  * - تتجاوز مسار `/admin` والمشرفين المسجلين حتى لا يُحبس المشرف.
  */
 export function AppVersionGate({ children }: { children: ReactNode }) {
+  const appTheme = useAppTheme();
   const { config } = useRemoteGameConfig();
   const pathname = usePathname();
   const [isAdmin, setIsAdmin] = useState(false);
@@ -57,11 +59,11 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
 
   if (status === "force") {
     return (
-      <View style={styles.safe}>
-        <View style={styles.card}>
+      <View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
+        <View style={[styles.card, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
           <Text style={styles.kicker}>إصدار {config.appVersion.latestVersion}</Text>
           <Text style={styles.title}>يتوفر تحديث مطلوب للتطبيق</Text>
-          <Text style={styles.message}>
+          <Text style={[styles.message, { color: appTheme.colors.mint }]}>
             {config.appVersion.releaseNotes.trim() ||
               `إصدارك الحالي (${currentVersion}) أقدم من الحد الأدنى المدعوم (${config.appVersion.minSupportedVersion}).`}
           </Text>
@@ -98,11 +100,11 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
       {children}
       {showOptional ? (
         <Modal transparent visible animationType="fade">
-          <View style={styles.modalBackdrop}>
-            <View style={styles.card}>
+          <View style={[styles.modalBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}>
+            <View style={[styles.card, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
               <Text style={styles.kicker}>إصدار {config.appVersion.latestVersion}</Text>
               <Text style={styles.title}>تحديث جديد متاح</Text>
-              <Text style={styles.message}>
+              <Text style={[styles.message, { color: appTheme.colors.mint }]}>
                 {config.appVersion.releaseNotes.trim() ||
                   "أطلقنا تحسينات وإصلاحات جديدة. نوصي بالتحديث لأفضل تجربة."}
               </Text>

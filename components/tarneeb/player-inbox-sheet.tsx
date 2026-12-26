@@ -10,6 +10,7 @@ import {
 } from "react-native";
 
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { usePlayerAccountLive, type PlayerInboxItem } from "@/lib/tarneeb/player-account-live";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -56,6 +57,7 @@ export function PlayerInboxSheet({
   visible: boolean;
   onClose: () => void;
 }) {
+  const appTheme = useAppTheme();
   const { inbox, loading, refresh, markRead, claimGift } = usePlayerAccountLive();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -81,8 +83,8 @@ export function PlayerInboxSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+      <View style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}>
+        <View style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
           <View style={styles.header}>
             <Text style={styles.title}>صندوق الرسائل والهدايا</Text>
             <View style={styles.headerActions}>
