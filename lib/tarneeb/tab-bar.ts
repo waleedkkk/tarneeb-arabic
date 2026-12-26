@@ -68,6 +68,14 @@ export function getTabBarMetrics(insetsBottom: number): TabBarMetrics {
   };
 }
 
+export const TAB_BAR_CAPSULE_SIDE_INSET = 12;
+export const TAB_BAR_CAPSULE_PADDING_HORIZONTAL = 14;
+
+/** يحسب المسافة السفلية للكبسولة العائمة دون قص تسميات التبويب العربية. */
+export function getFloatingCapsuleBottomInset(safeBottom: number): number {
+  return Math.max(4, safeBottom - 2);
+}
+
 /**
  * النمط المشترك لشريط المجلس الملكي المدمج (يُستخدم في `_layout.tsx`
  * وعند الاستعادة في `index.tsx` لمنع رجوع الألوان القديمة).

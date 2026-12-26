@@ -1,10 +1,10 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
-import { useAppTheme } from "@/lib/tarneeb/app-themes";
+import { APP_THEMES, useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigation, useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
@@ -34,7 +34,7 @@ import * as Clipboard from "expo-clipboard";
 import { exportTranscript, isTranscriptEnabled, recordTranscriptBubble, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
 import { emitRoundMomentBubble } from "@/lib/tarneeb/chat";
 import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
-import { getRoyalTabBarStyle, getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
+import { TAB_BAR_CAPSULE_PADDING_HORIZONTAL, getRoyalTabBarStyle, getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 import { getMusicTrackMeta } from "@/lib/tarneeb/music";
 import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
 import { formatScoreChange } from "@/lib/tarneeb/score-display";
@@ -156,11 +156,13 @@ export default function GameScreen() {
   const tabBarHidden = isGamePhase(state.phase) || (state.phase === "home" && welcomeGateState !== "done");
   const tabBarVisibleStyle = useMemo<BottomTabNavigationOptions["tabBarStyle"]>(() => {
     const metrics = getTabBarMetrics(Platform.OS === "web" ? 10 : Math.max(screenInsets.bottom, 8));
+    const isFloatingCapsule = appTheme.style.tabBarVariant === "floating-capsule";
     return {
       ...getRoyalTabBarStyle(metrics),
-      backgroundColor: appTheme.colors.deepGreen,
+      backgroundColor: isFloatingCapsule ? appTheme.colors.ink : appTheme.colors.deepGreen,
+      ...(isFloatingCapsule ? { paddingHorizontal: TAB_BAR_CAPSULE_PADDING_HORIZONTAL } : null),
     };
-  }, [appTheme.colors.deepGreen, screenInsets.bottom]);
+  }, [appTheme.colors.deepGreen, appTheme.colors.ink, appTheme.style.tabBarVariant, screenInsets.bottom]);
   useEffect(() => {
     navigation.setOptions({ tabBarStyle: tabBarHidden ? { display: "none" } : tabBarVisibleStyle });
   }, [navigation, tabBarHidden, tabBarVisibleStyle]);
@@ -382,7 +384,7 @@ export default function GameScreen() {
 
 function StateRecoveryScreen() {
   const appTheme = useAppTheme();
-  return <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={[styles.safe, styles.recoveryScreen, { backgroundColor: appTheme.colors.ink }]}><Text style={styles.recoveryText}>نعيد تجهيز المباراة…</Text></SafeAreaView>;
+  return <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={[styles.safe, styles.recoveryScreen, { backgroundColor: appTheme.colors.ink }]}><Text style={[styles.recoveryText, { color: appTheme.colors.cream }]}>نعيد تجهيز المباراة…</Text></SafeAreaView>;
 }
 
 function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: MatchState; onNext: () => void; canAdvance: boolean; enabled: boolean }): string | null {
@@ -433,6 +435,60 @@ function useHomeEntranceStyle(enabled: boolean, delayMs: number, durationMs: num
     opacity: progress.value,
     transform: [{ translateY: (1 - progress.value) * offsetY }],
   }));
+}
+
+function HomeInteractiveCard({
+  accessibilityLabel,
+  disabled = false,
+  onPress,
+  outerStyle,
+  style,
+  isTactile,
+  reduceMotion,
+  children,
+}: {
+  accessibilityLabel: string;
+  disabled?: boolean;
+  onPress: () => void;
+  outerStyle?: StyleProp<ViewStyle>;
+  style?: StyleProp<ViewStyle>;
+  isTactile: boolean;
+  reduceMotion: boolean;
+  children: ReactNode;
+}) {
+  const pressProgress = useSharedValue(0);
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: pressProgress.value * (isTactile ? 1.5 : 0) },
+      { scale: 1 - pressProgress.value * 0.015 },
+    ],
+  }));
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      onPress={onPress}
+      onPressIn={() => {
+        if (disabled) return;
+        if (reduceMotion) {
+          pressProgress.value = 1;
+          return;
+        }
+        pressProgress.value = withTiming(1, { duration: 95, easing: Easing.out(Easing.quad) });
+      }}
+      onPressOut={() => {
+        if (reduceMotion) {
+          pressProgress.value = 0;
+          return;
+        }
+        pressProgress.value = withSpring(0, { damping: 14, stiffness: 280, mass: 0.75 });
+      }}
+      style={outerStyle}
+    >
+      <Animated.View style={[style, animStyle]}>{children}</Animated.View>
+    </Pressable>
+  );
 }
 
 function Home({
@@ -518,6 +574,88 @@ function Home({
     }
   };
   const homeCustomAssets = resolveHomeCustomAssetsForTheme(homeUi, appTheme.id);
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const tactileCardFrame = isTactile
+    ? {
+        borderRadius: appTheme.style.cardRadius,
+        borderWidth: appTheme.style.cardBorderWidth,
+        borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+        borderColor: appTheme.style.cardBorderColor,
+        borderBottomColor: appTheme.style.cardLedgeColor,
+        shadowOpacity: 0.12,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 2,
+      }
+    : null;
+  const tactilePillFrame = isTactile
+    ? {
+        borderRadius: 14,
+        borderWidth: 1.5,
+        borderBottomWidth: 3,
+        borderColor: appTheme.style.cardBorderColor,
+        borderBottomColor: appTheme.style.cardLedgeColor,
+        shadowOpacity: 0.08,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: 1,
+      }
+    : null;
+
+  const isDarkPromoTone = promo.tone === "emerald" || promo.tone === "sapphire";
+  const promoContainerStyle =
+    promo.tone === "ishraqa"
+      ? styles.promoCardIshraqa
+      : promo.tone === "warning"
+        ? [
+            styles.promoCardWarning,
+            isTactile && { borderWidth: 1.5, borderBottomWidth: 3 },
+          ]
+        : promo.tone === "sapphire"
+          ? [
+              styles.promoCardSapphire,
+              appTheme.style.scheme === "light" && { backgroundColor: APP_THEMES.sapphire.colors.pine },
+            ]
+          : promo.tone === "emerald"
+            ? [
+                styles.promoCardEmerald,
+                appTheme.style.scheme === "light" && { backgroundColor: APP_THEMES.emerald.colors.pine },
+              ]
+            : promo.tone === "theme"
+              ? {
+                  backgroundColor: appTheme.chrome.homeCardBg,
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.cardBorderStrong,
+                  ...(isTactile ? { borderWidth: 1.5, borderBottomWidth: 3.5, borderBottomColor: appTheme.style.cardLedgeColor } : null),
+                }
+              : [
+                  styles.promoCardGold,
+                  isTactile && { borderWidth: 1.5, borderBottomWidth: 3 },
+                ];
+  const promoTitleColor =
+    promo.tone === "ishraqa"
+      ? "#1F2421"
+      : isDarkPromoTone
+        ? APP_COLORS.goldPale
+        : appTheme.colors.goldPale;
+  const promoBodyColor =
+    promo.tone === "ishraqa"
+      ? "#3A352F"
+      : isDarkPromoTone
+        ? APP_COLORS.cream
+        : appTheme.colors.cream;
+  const promoCtaBg =
+    promo.tone === "ishraqa"
+      ? "#B83E25"
+      : isDarkPromoTone
+        ? APP_COLORS.gold
+        : appTheme.colors.gold;
+  const promoCtaTextColor =
+    promo.tone === "ishraqa"
+      ? "#FFFDF9"
+      : isDarkPromoTone
+        ? APP_COLORS.night
+        : appTheme.colors.night;
+
   return (
     <>
     <View style={{ flex: 1, backgroundColor: appTheme.colors.ink }}>
@@ -533,8 +671,20 @@ function Home({
         {/* القسم العلوي: الشعار والسطر التعريفي */}
         <View style={styles.homeTop}>
           <Animated.View style={[styles.homeUtilityRow, topBarStyle]}>
-            <View style={styles.homeEyebrowBlock}>
-              <Text style={styles.homeEyebrow}>{homeUi.eyebrow || "مجلس طرنيب"}</Text>
+            <View
+              style={[
+                styles.homeEyebrowBlock,
+                appTheme.style.headerOrnament === "tactile-pill" && [
+                  styles.homeEyebrowPill,
+                  {
+                    backgroundColor: appTheme.surfaces.cardSurface,
+                    borderColor: appTheme.style.cardBorderColor,
+                    borderBottomColor: appTheme.style.cardLedgeColor,
+                  },
+                ],
+              ]}
+            >
+              <Text style={[styles.homeEyebrow, { color: appTheme.colors.goldPale }]}>{homeUi.eyebrow || "مجلس طرنيب"}</Text>
               <HomeEyebrowOrnament />
             </View>
             <View style={styles.homeUtilityActions}>
@@ -545,10 +695,15 @@ function Home({
                   activeOpacity={0.82}
                   hitSlop={TOUCH_SLOP}
                   onPress={() => onOpenAuth("login")}
-                  style={[styles.homeUtilityButton, styles.homeRankButton, { backgroundColor: appTheme.chrome.homeRankBg }]}
+                  style={[
+                    styles.homeUtilityButton,
+                    styles.homeRankButton,
+                    { backgroundColor: appTheme.chrome.homeRankBg, shadowColor: appTheme.surfaces.cardShadow },
+                    tactilePillFrame,
+                  ]}
                 >
-                  <TabIcon name="profile" size={14} color={APP_COLORS.goldPale} />
-                  <Text style={styles.homeUtilityText}>تسجيل / دخول</Text>
+                  <TabIcon name="profile" size={14} color={appTheme.colors.goldPale} />
+                  <Text style={[styles.homeUtilityText, { color: appTheme.colors.goldPale }]}>تسجيل / دخول</Text>
                 </TouchableOpacity>
               )}
               {onOpenRules && (
@@ -558,9 +713,14 @@ function Home({
                   activeOpacity={0.82}
                   hitSlop={TOUCH_SLOP}
                   onPress={onOpenRules}
-                  style={[styles.homeUtilityButton, styles.homeRankButton, { backgroundColor: appTheme.chrome.homeUtilityBg }]}
+                  style={[
+                    styles.homeUtilityButton,
+                    styles.homeRankButton,
+                    { backgroundColor: appTheme.chrome.homeUtilityBg, shadowColor: appTheme.surfaces.cardShadow },
+                    tactilePillFrame,
+                  ]}
                 >
-                  <RoyalSvgIcon name="help" size={16} color={APP_COLORS.goldPale} />
+                  <RoyalSvgIcon name="help" size={16} color={appTheme.colors.goldPale} />
                 </TouchableOpacity>
               )}
               {homeUi.showRankBadge && (
@@ -574,7 +734,8 @@ function Home({
                   style={[
                     styles.homeUtilityButton,
                     styles.homeRankButton,
-                    { backgroundColor: appTheme.chrome.homeRankBg },
+                    { backgroundColor: appTheme.chrome.homeRankBg, shadowColor: appTheme.surfaces.cardShadow },
+                    tactilePillFrame,
                     !features.leaderboardEnabled && styles.disabledAction,
                   ]}
                 >
@@ -582,9 +743,9 @@ function Home({
                     source={getHubIconAsset("leaderboard")}
                     fallback="🏅"
                     size={19}
-                    fallbackStyle={styles.homeUtilityIcon}
+                    fallbackStyle={[styles.homeUtilityIcon, { color: appTheme.colors.gold }]}
                   />
-                  <Text style={styles.homeUtilityText}>#{councilRank}</Text>
+                  <Text style={[styles.homeUtilityText, { color: appTheme.colors.goldPale }]}>#{councilRank}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -600,9 +761,9 @@ function Home({
             customLogoUrl={homeCustomAssets.logoUrl}
           />
           <Animated.View style={[styles.homeCopyBlock, copyStyle]}>
-            <Text style={styles.homeWelcome}>{homeUi.welcomeTitle}</Text>
+            <Text style={[styles.homeWelcome, { color: appTheme.colors.goldPale }]}>{homeUi.welcomeTitle}</Text>
             {homeUi.subtitle.trim().length > 0 ? (
-              <Text style={styles.subtitle}>{homeUi.subtitle}</Text>
+              <Text style={[styles.subtitle, { color: appTheme.colors.cream }]}>{homeUi.subtitle}</Text>
             ) : null}
           </Animated.View>
         </View>
@@ -610,29 +771,13 @@ function Home({
         {activeBanner === "announcement" ? <AnnouncementBanner /> : null}
 
         {activeBanner === "promo" ? (
-          <View
-            style={[
-              styles.promoCard,
-              promo.tone === "warning"
-                ? styles.promoCardWarning
-                : promo.tone === "sapphire"
-                  ? styles.promoCardSapphire
-                  : promo.tone === "emerald"
-                    ? styles.promoCardEmerald
-                    : promo.tone === "theme"
-                      ? {
-                          backgroundColor: appTheme.chrome.homeCardBg,
-                          borderColor: appTheme.surfaces.cardBorderStrong,
-                        }
-                      : styles.promoCardGold,
-            ]}
-          >
+          <View style={[styles.promoCard, promoContainerStyle]}>
             <View style={styles.promoCopy}>
               {promo.title.trim().length > 0 ? (
-                <Text style={styles.promoTitle}>{promo.title}</Text>
+                <Text style={[styles.promoTitle, { color: promoTitleColor }]}>{promo.title}</Text>
               ) : null}
               {promo.body.trim().length > 0 ? (
-                <Text style={styles.promoBody}>{promo.body}</Text>
+                <Text style={[styles.promoBody, { color: promoBodyColor }]}>{promo.body}</Text>
               ) : null}
             </View>
             {promo.actionType !== "none" && promo.ctaLabel.trim().length > 0 ? (
@@ -640,9 +785,9 @@ function Home({
                 accessibilityRole="button"
                 accessibilityLabel={promo.ctaLabel}
                 onPress={handlePromoPress}
-                style={styles.promoCta}
+                style={[styles.promoCta, { backgroundColor: promoCtaBg }]}
               >
-                <Text style={styles.promoCtaText}>{promo.ctaLabel}</Text>
+                <Text style={[styles.promoCtaText, { color: promoCtaTextColor }]}>{promo.ctaLabel}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -661,23 +806,30 @@ function Home({
           ) : null}
           {homeUi.showDailyPuzzleBanner ? (
             <Animated.View style={[styles.homeCardReveal, puzzleStyle]}>
-              <TouchableOpacity
-                accessibilityRole="button"
+              <HomeInteractiveCard
                 accessibilityLabel={`فتح لغز اليوم: ${dailyPuzzle.title}`}
-                activeOpacity={0.84}
                 disabled={!features.dailyPuzzlesEnabled}
                 onPress={() => setPuzzleVisible(true)}
+                isTactile={isTactile}
+                reduceMotion={reduceMotion}
+                outerStyle={styles.dailyPuzzleOuter}
                 style={[
                   styles.dailyPuzzleBanner,
-                  { backgroundColor: appTheme.chrome.homeCardBg, shadowColor: appTheme.surfaces.cardShadow },
-                  puzzleSummary.dailySolved && [styles.dailyPuzzleBannerSolved, { backgroundColor: appTheme.chrome.homeCardSolvedBg }],
+                  {
+                    backgroundColor: puzzleSummary.dailySolved
+                      ? appTheme.chrome.homeCardSolvedBg
+                      : appTheme.style.dailyPuzzleBg,
+                    shadowColor: appTheme.surfaces.cardShadow,
+                  },
+                  puzzleSummary.dailySolved && !isTactile && styles.dailyPuzzleBannerSolved,
+                  tactileCardFrame,
                   !features.dailyPuzzlesEnabled && styles.disabledAction,
                 ]}
               >
-                <View pointerEvents="none" style={styles.glassCardInnerRim} />
+                {appTheme.style.showInnerRim ? <View pointerEvents="none" style={styles.glassCardInnerRim} /> : null}
                 <RoyalBadgeArt source={getHubIconAsset("puzzle")} fallback="🧩" size={28} />
                 <View style={styles.dailyPuzzleInfo}>
-                  <Text style={styles.dailyPuzzleTitle} numberOfLines={1}>
+                  <Text style={[styles.dailyPuzzleTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
                     لغز اليوم · {dailyPuzzle.title}
                   </Text>
                   <View style={styles.dailyPuzzleHintRow}>
@@ -688,10 +840,27 @@ function Home({
                     <Text style={[styles.dailyPuzzleHint, { color: appTheme.colors.mint }]}>{puzzleSummary.streak} يوم</Text>
                   </View>
                 </View>
-                <Text style={[styles.dailyPuzzleBadge, puzzleSummary.dailySolved ? styles.dailyPuzzleBadgeSolved : styles.dailyPuzzleBadgeXp]}>
+                <Text
+                  style={[
+                    styles.dailyPuzzleBadge,
+                    puzzleSummary.dailySolved
+                      ? [
+                          styles.dailyPuzzleBadgeSolved,
+                          isTactile && { borderColor: appTheme.colors.slate },
+                        ]
+                      : [
+                          styles.dailyPuzzleBadgeXp,
+                          isTactile && {
+                            backgroundColor: appTheme.colors.goldBright,
+                            borderColor: appTheme.style.cardBorderColor,
+                            color: appTheme.colors.cream,
+                          },
+                        ],
+                  ]}
+                >
                   {!features.dailyPuzzlesEnabled ? "موقوف مؤقتاً" : puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
                 </Text>
-              </TouchableOpacity>
+              </HomeInteractiveCard>
             </Animated.View>
           ) : null}
         </View>
@@ -709,53 +878,57 @@ function Home({
           {homeUi.showCampaignButton || homeUi.showLocalRoomButton ? (
             <Animated.View style={[styles.secondaryActionRow, secondaryStyle]}>
               {homeUi.showCampaignButton ? (
-                <TouchableOpacity
-                  accessibilityRole="button"
+                <HomeInteractiveCard
                   accessibilityLabel="فتح رحلة المجلس طور الحملة"
-                  activeOpacity={0.82}
                   disabled={!features.campaignEnabled}
                   onPress={onCampaign}
+                  isTactile={isTactile}
+                  reduceMotion={reduceMotion}
+                  outerStyle={styles.secondaryActionOuter}
                   style={[
                     styles.localMatchButton,
                     styles.secondaryActionCard,
                     styles.campaignButton,
                     { backgroundColor: appTheme.chrome.homeCampaignBg, shadowColor: appTheme.surfaces.cardShadow },
+                    tactileCardFrame,
                     !features.campaignEnabled && styles.disabledAction,
                   ]}
                 >
-                  <View pointerEvents="none" style={styles.glassCardInnerRim} />
+                  {appTheme.style.showInnerRim ? <View pointerEvents="none" style={styles.glassCardInnerRim} /> : null}
                   <View style={styles.campaignButtonTitleRow}>
                     <RoyalBadgeArt source={getHubIconAsset("campaign")} fallback="🏆" size={21} />
-                    <Text style={styles.localMatchButtonText}>رحلة المجلس</Text>
+                    <Text style={[styles.localMatchButtonText, { color: appTheme.colors.goldPale }]}>رحلة المجلس</Text>
                   </View>
                   <Text style={[styles.localMatchButtonHint, { color: appTheme.colors.mint }]}>
                     {!features.campaignEnabled
                       ? "موقوفة مؤقتًا من الإدارة"
                       : `${campaignSummary.clearedStages}/${campaignSummary.totalStages} · ★ ${campaignSummary.totalStars}`}
                   </Text>
-                </TouchableOpacity>
+                </HomeInteractiveCard>
               ) : null}
               {homeUi.showLocalRoomButton ? (
-                <TouchableOpacity
-                  accessibilityRole="button"
+                <HomeInteractiveCard
                   accessibilityLabel="العب مع أصدقائك في غرفة خاصة"
-                  activeOpacity={0.82}
                   disabled={!features.networkRoomsEnabled}
                   onPress={onLocal}
+                  isTactile={isTactile}
+                  reduceMotion={reduceMotion}
+                  outerStyle={styles.secondaryActionOuter}
                   style={[
                     styles.localMatchButton,
                     styles.secondaryActionCard,
                     { backgroundColor: appTheme.chrome.homeCardBg, shadowColor: appTheme.surfaces.cardShadow },
+                    tactileCardFrame,
                     !features.networkRoomsEnabled && styles.disabledAction,
                   ]}
                 >
-                  <View pointerEvents="none" style={styles.glassCardInnerRim} />
+                  {appTheme.style.showInnerRim ? <View pointerEvents="none" style={styles.glassCardInnerRim} /> : null}
                   <View style={styles.campaignButtonTitleRow}>
-                    <RoyalSvgIcon name="devices" size={19} color={APP_COLORS.goldPale} />
-                    <Text style={styles.localMatchButtonText}>العب مع أصدقائك</Text>
+                    <RoyalSvgIcon name="devices" size={19} color={appTheme.colors.goldPale} />
+                    <Text style={[styles.localMatchButtonText, { color: appTheme.colors.goldPale }]}>العب مع أصدقائك</Text>
                   </View>
                   <Text style={[styles.localMatchButtonHint, { color: appTheme.colors.mint }]}>{!features.networkRoomsEnabled ? "موقوف مؤقتًا من الإدارة" : "غرفة خاصة · أونلاين أو محلي"}</Text>
-                </TouchableOpacity>
+                </HomeInteractiveCard>
               ) : null}
             </Animated.View>
           ) : null}
@@ -775,7 +948,7 @@ function Home({
 
 function ConnectionLostScreen({ message, onReturn }: { message: string; onReturn: () => void }) {
   const appTheme = useAppTheme();
-  return <SafeAreaView edges={["top", "left", "right"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}><View style={styles.centerPage}><Text style={styles.connectionKicker}>الغرفة المحلية</Text><Text style={styles.pageTitle}>انقطع الاتصال</Text><Text style={[styles.connectionMessage, { color: appTheme.colors.mint }]}>{message}</Text><PrimaryButton label="العودة للرئيسية" onPress={onReturn} /></View></SafeAreaView>;
+  return <SafeAreaView edges={["top", "left", "right"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}><View style={styles.centerPage}><Text style={[styles.connectionKicker, { color: appTheme.colors.gold }]}>الغرفة المحلية</Text><Text style={[styles.pageTitle, { color: appTheme.colors.cream }]}>انقطع الاتصال</Text><Text style={[styles.connectionMessage, { color: appTheme.colors.mint }]}>{message}</Text><PrimaryButton label="العودة للرئيسية" onPress={onReturn} /></View></SafeAreaView>;
 }
 
 function QuickMusicButton() {
@@ -1400,7 +1573,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               source={getHubIconAsset(activeStage.boss ? "crown" : "campaign")}
               size={17}
             />
-            <Text style={styles.campaignStagePillText}>
+            <Text style={[styles.campaignStagePillText, { color: appTheme.colors.goldPale }]}>
               رحلة المجلس · المرحلة {activeStage.index}: {activeStage.title}
             </Text>
           </View>
@@ -1420,10 +1593,10 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
         ) : null}
 
         <View style={styles.resultTopRow}>
-          <Text style={styles.kicker}>نهاية الجولة {state.round}</Text>
-          <Animated.View style={[styles.resultBadge, outcome.isWin ? styles.resultBadgeWin : styles.resultBadgeLose, badgeAnimStyle]}>
+          <Text style={[styles.kicker, { color: appTheme.colors.gold }]}>نهاية الجولة {state.round}</Text>
+          <Animated.View style={[styles.resultBadge, outcome.isWin ? [styles.resultBadgeWin, { borderColor: appTheme.colors.gold }] : styles.resultBadgeLose, badgeAnimStyle]}>
             {isMatchVictory && (
-              <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
+              <Text style={[styles.resultBadgeFlare, { color: appTheme.colors.goldBright }]} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
             )}
             <RoyalBadgeArt
               source={outcomeArt}
@@ -1431,41 +1604,47 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               size={20}
               fallbackStyle={styles.resultBadgeIcon}
             />
-            <Text style={[styles.resultBadgeLabel, outcome.isWin ? styles.resultBadgeLabelWin : styles.resultBadgeLabelLose]}>{outcome.badgeText}</Text>
+            <Text style={[styles.resultBadgeLabel, outcome.isWin ? [styles.resultBadgeLabelWin, { color: appTheme.colors.goldPale }] : [styles.resultBadgeLabelLose, { color: appTheme.colors.dangerSoft }]]}>{outcome.badgeText}</Text>
             {isMatchVictory && (
-              <Text style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
+              <Text style={[styles.resultBadgeFlare, { color: appTheme.colors.goldBright }]} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
             )}
           </Animated.View>
         </View>
 
-        <Text style={styles.pageTitle}>{outcome.title}</Text>
-        <Text style={styles.pageSubtitle}>{outcome.subtitle}</Text>
+        <Text style={[styles.pageTitle, { color: appTheme.colors.cream }]}>{outcome.title}</Text>
+        <Text style={[styles.pageSubtitle, { color: appTheme.colors.mint }]}>{outcome.subtitle}</Text>
 
         <View
-          style={styles.roundContractRecap}
+          style={[
+            styles.roundContractRecap,
+            appTheme.style.styleFamily === "tactile" && {
+              backgroundColor: appTheme.surfaces.cardSurface,
+              borderColor: appTheme.style.cardBorderColor,
+            },
+          ]}
           accessible
           accessibilityRole="text"
           accessibilityLabel={`${contractLead} ${summary.bid}${trumpSpoken}، اللطوش لفريقك ${summary.roundTricks[0]} مقابل ${summary.roundTricks[1]} للخصم`}
         >
-          <Text style={styles.roundContractRecapText}>
+          <Text style={[styles.roundContractRecapText, { color: appTheme.colors.goldPale }]}>
             {contractLead} {summary.bid}{trumpDisplay} · لطوشك {summary.roundTricks[0]} · الخصم {summary.roundTricks[1]}
           </Text>
         </View>
 
         {matchWinner && campaignOutcome && (
           <View style={[styles.campaignOutcomeCard, campaignOutcome.won && styles.campaignOutcomeCardWin]}>
-            <Text style={styles.campaignStarsDisplay}>
+            <Text style={[styles.campaignStarsDisplay, { color: appTheme.colors.gold }]}>
               {"★".repeat(campaignOutcome.starsEarned)}{"☆".repeat(3 - campaignOutcome.starsEarned)}
             </Text>
             {campaignOutcome.completedCampaignNow ? (
               <View style={styles.campaignOutcomeTitleRow}>
                 <RoyalBadgeArt source={getHubIconAsset("campaign")} size={20} />
-                <Text style={styles.campaignOutcomeTitle}>
+                <Text style={[styles.campaignOutcomeTitle, { color: appTheme.colors.cream }]}>
                   أتممت رحلة المجلس وفتحت لقب «بطل المجلس»!
                 </Text>
               </View>
             ) : (
-              <Text style={styles.campaignOutcomeTitle}>
+              <Text style={[styles.campaignOutcomeTitle, { color: appTheme.colors.cream }]}>
                 {campaignOutcome.won
                   ? campaignOutcome.unlockedNextStageId
                     ? "تم فتح المرحلة التالية في رحلة المجلس!"
@@ -1474,12 +1653,21 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               </Text>
             )}
             {campaignOutcome.xpAwarded > 0 && (
-              <Text style={styles.campaignXpBadge}>+{campaignOutcome.xpAwarded} XP مكافأة المرحلة</Text>
+              <Text style={[styles.campaignXpBadge, { backgroundColor: appTheme.colors.gold, color: appTheme.colors.night }]}>+{campaignOutcome.xpAwarded} XP مكافأة المرحلة</Text>
             )}
           </View>
         )}
 
-        <View style={[styles.finalScore, outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose]}>
+        <View
+          style={[
+            styles.finalScore,
+            outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose,
+            appTheme.style.styleFamily === "tactile" && {
+              backgroundColor: appTheme.surfaces.cardSurface,
+              borderColor: outcome.isWin ? appTheme.colors.gold : appTheme.colors.danger,
+            },
+          ]}
+        >
           <ScoreBlock
             label="فريقك"
             score={state.scores[0]}
@@ -1488,7 +1676,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             animationSpeed={game.settings.animationSpeed}
             accent="self"
           />
-          <View style={styles.scoreDivider} />
+          <View style={[styles.scoreDivider, appTheme.style.styleFamily === "tactile" && { backgroundColor: appTheme.surfaces.divider }]} />
           <ScoreBlock
             label="الخصم"
             score={state.scores[1]}
@@ -1500,15 +1688,15 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
         </View>
 
         {lastGrant && lastGrant.totalXp > 0 && (
-          <View style={[styles.roundXpCard, { backgroundColor: appTheme.chrome.hudPodBg }]}>
+          <View style={[styles.roundXpCard, { backgroundColor: appTheme.chrome.hudPodBg, borderColor: appTheme.style.styleFamily === "tactile" ? appTheme.style.cardBorderColor : "rgba(227,179,65,0.42)" }]}>
             <View style={styles.roundXpTop}>
               <View style={styles.roundXpBadgeRow}>
-                <View style={styles.roundXpPill}>
-                  <Text style={styles.roundXpPillText}>+{lastGrant.totalXp} XP</Text>
+                <View style={[styles.roundXpPill, { backgroundColor: appTheme.colors.gold }]}>
+                  <Text style={[styles.roundXpPillText, { color: appTheme.colors.night }]}>+{lastGrant.totalXp} XP</Text>
                 </View>
                 {xpEvent.active && xpEvent.multiplier > 1 ? (
                   <View style={styles.roundXpEventPill}>
-                    <Text style={styles.roundXpEventText}>×{xpEvent.multiplier}</Text>
+                    <Text style={[styles.roundXpEventText, { color: appTheme.colors.goldPale }]}>×{xpEvent.multiplier}</Text>
                   </View>
                 ) : null}
               </View>
@@ -1517,19 +1705,20 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             {closestChallenge ? (
               <View style={styles.roundChallengeWrap}>
                 <View style={styles.roundChallengeTop}>
-                  <Text style={styles.roundChallengeTitle} numberOfLines={1}>
+                  <Text style={[styles.roundChallengeTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
                     {completedChallengeThisGrant ? "أنجزت تحديًا: " : ""}
                     {closestChallenge.def.title}
                   </Text>
-                  <Text style={styles.roundChallengeCount}>
+                  <Text style={[styles.roundChallengeCount, { color: appTheme.colors.goldPale }]}>
                     {closestChallenge.progress}/{closestChallenge.def.target}
                   </Text>
                 </View>
-                <View style={styles.roundChallengeTrack}>
+                <View style={[styles.roundChallengeTrack, { backgroundColor: appTheme.chrome.barTrackBg }]}>
                   <View
                     style={[
                       styles.roundChallengeFill,
                       {
+                        backgroundColor: appTheme.style.styleFamily === "tactile" ? appTheme.colors.slate : appTheme.colors.gold,
                         width: `${Math.min(100, Math.max(0, Math.round((closestChallenge.progress / Math.max(1, closestChallenge.def.target)) * 100)))}%`,
                       },
                     ]}
@@ -1555,7 +1744,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             onPress={onOpenCampaign}
             style={styles.campaignMapButton}
           >
-            <Text style={styles.campaignMapButtonText}>خريطة رحلة المجلس</Text>
+            <Text style={[styles.campaignMapButtonText, { color: appTheme.colors.goldPale }]}>خريطة رحلة المجلس</Text>
           </TouchableOpacity>
         )}
 
@@ -1563,10 +1752,10 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
           canRestart ? (
             <PrimaryButton label={activeStage ? "إعادة هذه المرحلة" : "مباراة جديدة"} onPress={restart} />
           ) : (
-            <Text style={styles.collectionWait}>بانتظار المضيف لبدء مباراة جديدة</Text>
+            <Text style={[styles.collectionWait, { color: appTheme.colors.mintPale }]}>بانتظار المضيف لبدء مباراة جديدة</Text>
           )
         ) : isRoomMatch && (rtcIsRoomMatch ? rtc.role !== "host" : room.role !== "host") ? (
-          <Text style={styles.collectionWait}>بانتظار المضيف للمتابعة</Text>
+          <Text style={[styles.collectionWait, { color: appTheme.colors.mintPale }]}>بانتظار المضيف للمتابعة</Text>
         ) : (
           <PrimaryButton label="الجولة التالية" onPress={rtcIsRoomMatch ? rtc.requestNextRound : isRoomMatch ? room.requestNextRound : game.nextRound} />
         )}
@@ -1577,10 +1766,10 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             accessibilityLabel={isKabwaWin ? "مشاركة الكبوة" : "مشاركة الفوز"}
             activeOpacity={0.84}
             onPress={handleShareResult}
-            style={styles.roundShareHeroButton}
+            style={[styles.roundShareHeroButton, { borderColor: appTheme.colors.gold }]}
           >
-            <RoyalSvgIcon name="share" size={16} color={APP_COLORS.goldPale} />
-            <Text style={styles.roundShareHeroText}>
+            <RoyalSvgIcon name="share" size={16} color={appTheme.colors.goldPale} />
+            <Text style={[styles.roundShareHeroText, { color: appTheme.colors.goldPale }]}>
               {isKabwaWin ? "مشاركة الكبوة!" : "مشاركة الفوز"}
             </Text>
           </TouchableOpacity>
@@ -1595,8 +1784,8 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               onPress={handleShareResult}
               style={[styles.roundShortcut, styles.roundShortcutReplay]}
             >
-              <RoyalSvgIcon name="share" size={15} color={APP_COLORS.goldPale} />
-              <Text style={styles.roundShortcutTitle} numberOfLines={1}>مشاركة</Text>
+              <RoyalSvgIcon name="share" size={15} color={appTheme.colors.goldPale} />
+              <Text style={[styles.roundShortcutTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>مشاركة</Text>
             </TouchableOpacity>
           )}
           {!matchWinner && (
@@ -1608,8 +1797,8 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               onPress={handleNewMatchPress}
               style={[styles.roundShortcut, styles.roundShortcutReplay, !canRestart && styles.roundShortcutDisabled]}
             >
-              <Text style={styles.roundShortcutIcon}>↻</Text>
-              <Text style={styles.roundShortcutTitle} numberOfLines={1}>
+              <Text style={[styles.roundShortcutIcon, { color: appTheme.colors.goldPale }]}>↻</Text>
+              <Text style={[styles.roundShortcutTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
                 {activeStage ? "إعادة المرحلة" : "مباراة جديدة"}
               </Text>
             </TouchableOpacity>
@@ -1621,12 +1810,12 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             onPress={() => (matchWinner ? exit() : setExitConfirmationVisible(true))}
             style={[styles.roundShortcut, styles.roundShortcutExit]}
           >
-            <Text style={styles.roundShortcutIcon}>⌂</Text>
-            <Text style={styles.roundShortcutTitle} numberOfLines={1}>خروج سريع</Text>
+            <Text style={[styles.roundShortcutIcon, { color: appTheme.colors.goldPale }]}>⌂</Text>
+            <Text style={[styles.roundShortcutTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>خروج سريع</Text>
           </TouchableOpacity>
         </View>
         {shareFeedback ? (
-          <Text accessibilityLiveRegion="polite" style={styles.shareFeedbackText}>
+          <Text accessibilityLiveRegion="polite" style={[styles.shareFeedbackText, { color: appTheme.colors.mintPale }]}>
             {shareFeedback}
           </Text>
         ) : null}
@@ -1744,6 +1933,8 @@ function ScoreBlock({
   animationSpeed: AnimationSpeed;
   accent: "self" | "opponent";
 }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const formattedChange = formatScoreChange(change);
   const progressPercent = Math.min(
     100,
@@ -1762,15 +1953,23 @@ function ScoreBlock({
   }));
   return (
     <View style={styles.scoreBlock}>
-      <Text style={styles.scoreBlockLabel}>{label}</Text>
-      <Text style={styles.scoreBlockValue}>{score}</Text>
+      <Text style={[styles.scoreBlockLabel, { color: appTheme.colors.mint }]}>{label}</Text>
+      <Text style={[styles.scoreBlockValue, { color: appTheme.colors.cream }]}>{score}</Text>
       {formattedChange !== null ? (
-        <Text style={[styles.scoreChange, change < 0 && styles.negativeChange]}>{formattedChange}</Text>
+        <Text
+          style={[
+            styles.scoreChange,
+            isTactile && { color: appTheme.colors.slate },
+            change < 0 && { color: appTheme.colors.dangerSoft },
+          ]}
+        >
+          {formattedChange}
+        </Text>
       ) : (
         <Text style={[styles.scoreChange, styles.hiddenChange]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>{"\u00A0"}</Text>
       )}
       <View
-        style={styles.roundProgressTrack}
+        style={[styles.roundProgressTrack, isTactile && { backgroundColor: appTheme.chrome.barTrackBg }]}
         accessible
         accessibilityRole="progressbar"
         accessibilityLabel={`${label}: ${score} من ${targetScore}`}
@@ -1779,12 +1978,14 @@ function ScoreBlock({
         <Animated.View
           style={[
             styles.roundProgressFill,
-            accent === "self" ? styles.roundProgressFillSelf : styles.roundProgressFillOpponent,
+            accent === "self"
+              ? { backgroundColor: appTheme.colors.gold }
+              : { backgroundColor: isTactile ? appTheme.colors.slate : appTheme.colors.mint },
             fillAnimatedStyle,
           ]}
         />
       </View>
-      <Text style={styles.roundProgressMeta}>
+      <Text style={[styles.roundProgressMeta, { color: appTheme.colors.mintPale }]}>
         {score} / {targetScore}
       </Text>
     </View>
@@ -1792,7 +1993,29 @@ function ScoreBlock({
 }
 
 function PrimaryButton({ label, onPress, large = false }: { label: string; onPress: () => void; large?: boolean }) {
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} activeOpacity={0.82} onPress={onPress} style={[styles.primaryButton, large && styles.primaryButtonLarge]}><Text style={styles.primaryButtonText}>{label}</Text></TouchableOpacity>;
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      activeOpacity={0.82}
+      onPress={onPress}
+      style={[
+        styles.primaryButton,
+        { backgroundColor: appTheme.colors.gold },
+        isTactile && {
+          borderWidth: 1.5,
+          borderBottomWidth: 4,
+          borderColor: appTheme.style.cardBorderColor,
+          borderBottomColor: appTheme.colors.goldDeep,
+        },
+        large && styles.primaryButtonLarge,
+      ]}
+    >
+      <Text style={[styles.primaryButtonText, { color: appTheme.colors.night }]}>{label}</Text>
+    </TouchableOpacity>
+  );
 }
 
 function StrengthInfoButton() {
@@ -1811,6 +2034,7 @@ const styles = StyleSheet.create({
   homeTop: { width: "100%", alignItems: "center" },
   homeUtilityRow: { width: "100%", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 4 },
   homeEyebrowBlock: { alignItems: "flex-end", gap: 2 },
+  homeEyebrowPill: { alignItems: "center", justifyContent: "center", borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 3, paddingHorizontal: 12, paddingVertical: 5 },
   homeEyebrow: { color: APP_COLORS.goldPale, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "right" },
   homeUtilityActions: { flexDirection: arabicRow(), gap: 7 },
   homeUtilityButton: { minHeight: 36, flexDirection: arabicRow(), alignItems: "center", gap: 5, paddingHorizontal: 10, borderRadius: 12, backgroundColor: "rgba(9, 44, 33, 0.8)", borderWidth: 1, borderColor: "rgba(246, 217, 134, 0.42)" },
@@ -1898,6 +2122,7 @@ const styles = StyleSheet.create({
   localMatchButton: { width: "100%", marginTop: 12, minHeight: 60, borderRadius: 17, borderWidth: 1.2, borderColor: "rgba(227,179,65,0.58)", backgroundColor: "rgba(9, 44, 33, 0.84)", alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: "#02120C", shadowOpacity: 0.36, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   disabledAction: { opacity: 0.55 },
   secondaryActionRow: { flexDirection: arabicRow(), gap: 10, width: "100%", marginTop: 11 },
+  secondaryActionOuter: { flex: 1 },
   secondaryActionCard: { flex: 1, width: undefined, marginTop: 0, paddingHorizontal: 8 },
   campaignButton: { backgroundColor: "rgba(18, 56, 40, 0.88)", borderColor: "rgba(246, 217, 134, 0.72)" },
   campaignButtonTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6 },
@@ -1912,6 +2137,7 @@ const styles = StyleSheet.create({
   campaignNextRow: { width: "100%", maxWidth: 360, marginBottom: 8 },
   campaignMapButton: { minHeight: 40, paddingHorizontal: 18, borderRadius: 13, borderWidth: 1, borderColor: "rgba(227,179,65,0.6)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 6 },
   campaignMapButtonText: { color: APP_COLORS.goldPale, fontSize: 13, fontWeight: "900", writingDirection: "rtl" },
+  dailyPuzzleOuter: { width: "100%", maxWidth: 336 },
   dailyPuzzleBanner: { width: "100%", maxWidth: 336, minHeight: 54, borderRadius: 17, paddingHorizontal: 13, paddingVertical: 9, flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 9, backgroundColor: "rgba(9, 44, 33, 0.84)", borderWidth: 1.2, borderColor: "rgba(227, 179, 65, 0.54)", overflow: "hidden", shadowColor: "#02120C", shadowOpacity: 0.36, shadowRadius: 9, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   dailyPuzzleBannerSolved: { backgroundColor: "rgba(10, 60, 44, 0.86)", borderColor: "rgba(110, 231, 183, 0.56)" },
   dailyPuzzleInfo: { flex: 1, alignItems: "stretch" },
@@ -2005,6 +2231,7 @@ const styles = StyleSheet.create({
   promoCardGold: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.55)" },
   promoCardEmerald: { backgroundColor: "rgba(22,98,74,0.34)", borderColor: "rgba(180,214,199,0.42)" },
   promoCardSapphire: { backgroundColor: "rgba(22,53,99,0.44)", borderColor: "rgba(182,204,228,0.46)" },
+  promoCardIshraqa: { backgroundColor: "#FFF8E6", borderColor: "#B83E25", borderWidth: 1.5, borderBottomWidth: 3.5 },
   promoCardWarning: { backgroundColor: "rgba(211,47,47,0.18)", borderColor: "rgba(245,152,146,0.5)" },
   promoCopy: { flex: 1, gap: 2, alignItems: "flex-end" },
   promoTitle: { color: APP_COLORS.goldPale, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },

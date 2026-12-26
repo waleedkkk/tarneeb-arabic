@@ -42,6 +42,10 @@ const GEAR_OUTER_PATH = buildGearOuterPath();
 // على الويب البطيء (fontfaceobserver timeout) وتمنع فتح اللعبة.
 export const TabIcon = memo(function TabIcon({ name, color, size = 23, focused = false }: TabIconProps) {
   const appTheme = useAppTheme();
+  const focusedCutoutColor =
+    focused && appTheme.style.tabBarVariant === "floating-capsule"
+      ? appTheme.style.tabActivePillBg
+      : appTheme.colors.deepGreen;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
       {name === "cards" && (
@@ -70,7 +74,7 @@ export const TabIcon = memo(function TabIcon({ name, color, size = 23, focused =
             />
             <Path
               d="M9.9 8.6c-.9 1.6-3.1 2.7-3.1 4.4 0 1 .75 1.75 1.7 1.75.6 0 1.05-.3 1.4-.78-.12.9-.38 1.58-.86 2.13h1.72c-.48-.55-.74-1.23-.86-2.13.35.48.8.78 1.4.78.95 0 1.7-.75 1.7-1.75 0-1.7-2.2-2.8-3.1-4.4Z"
-              fill={focused ? appTheme.colors.deepGreen : color}
+              fill={focused ? focusedCutoutColor : color}
               stroke="none"
             />
           </G>
@@ -124,12 +128,12 @@ export const TabIcon = memo(function TabIcon({ name, color, size = 23, focused =
             y1="6.2"
             x2="12"
             y2="20.1"
-            stroke={focused ? appTheme.colors.deepGreen : color}
+            stroke={focused ? focusedCutoutColor : color}
             strokeWidth={focused ? 1.6 : 1.55}
           />
           <Path
             d="M6.6 9.5c1.3-.1 2.4.1 3.3.6M17.4 9.5c-1.3-.1-2.4.1-3.3.6"
-            stroke={focused ? appTheme.colors.deepGreen : color}
+            stroke={focused ? focusedCutoutColor : color}
             strokeOpacity={focused ? 0.65 : 0.55}
             strokeWidth={1.3}
           />
@@ -149,8 +153,8 @@ export const TabIcon = memo(function TabIcon({ name, color, size = 23, focused =
             cx="12"
             cy="12"
             r="2.9"
-            fill={focused ? appTheme.colors.deepGreen : "none"}
-            stroke={focused ? appTheme.colors.deepGreen : color}
+            fill={focused ? focusedCutoutColor : "none"}
+            stroke={focused ? focusedCutoutColor : color}
             strokeWidth={focused ? 0.8 : 1.7}
           />
         </G>
