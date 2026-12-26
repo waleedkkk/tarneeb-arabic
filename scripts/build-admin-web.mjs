@@ -72,6 +72,8 @@ function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
       html[data-admin-theme="ishraqa"],html[data-admin-theme="ishraqa"] body,html[data-admin-theme="ishraqa"] .adm-boot{background:#FAF4E8;color:#1F2421}
       .adm-boot-ring{width:34px;height:34px;border-radius:50%;border:3px solid rgba(227,179,65,.22);border-top-color:#E3B341;animation:adm-spin .8s linear infinite}
       html[data-admin-theme="ishraqa"] .adm-boot-ring{border-color:rgba(184,62,37,.2);border-top-color:#B83E25}
+      .adm-boot-label{font-size:14px;font-weight:700;color:#F5D889}
+      html[data-admin-theme="ishraqa"] .adm-boot-label{color:#1F2421}
       @keyframes adm-spin{to{transform:rotate(360deg)}}
     </style>
   </head>
@@ -79,7 +81,7 @@ function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
     <div id="admin-root">
       <div class="adm-boot" role="status" aria-live="polite">
         <div class="adm-boot-ring" aria-hidden="true"></div>
-        <div style="font-size:14px;font-weight:700;color:#F5D889">جارٍ فتح لوحة إدارة طرنيب…</div>
+        <div class="adm-boot-label">جارٍ فتح لوحة إدارة طرنيب…</div>
       </div>
     </div>
     <script type="module" src="/admin/${escapeHtmlAttr(entryJs)}"></script>

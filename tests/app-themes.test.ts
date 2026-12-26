@@ -470,6 +470,16 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(adminCss).toContain(".adm-preview-box--ishraqa");
     expect(adminCss).toContain('[data-admin-theme="ishraqa"] .adm-toast-error');
     expect(adminCss).toContain('[data-admin-theme="ishraqa"] .adm-btn-danger-solid');
+    expect(adminCss).toContain('[data-admin-theme="ishraqa"] .adm-card-selected');
+    expect(adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-chip-danger')).toBeGreaterThan(
+      adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-chip,'),
+    );
+    expect(adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-mini-tile-gold')).toBeGreaterThan(
+      adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-mini-tile,'),
+    );
+    expect(adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-img-lib-item-active')).toBeGreaterThan(
+      adminCss.indexOf('[data-admin-theme="ishraqa"] .adm-img-lib-item {'),
+    );
     expect(adminCss).toContain(".adm-theme-link-row");
     expect(read("admin-web/src/components/TopBar.tsx")).not.toContain("adm-theme-btn");
     expect(read("admin-web/src/components/Icons.tsx")).not.toContain('case "palette"');
@@ -485,6 +495,10 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(adminBuildSrc).toContain('ishraqa:"#FAF4E8"');
     expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"]');
     expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"] .adm-boot-ring');
+    expect(adminBuildSrc).toContain(".adm-boot-label{font-size:14px;font-weight:700;color:#F5D889}");
+    expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"] .adm-boot-label{color:#1F2421}');
+    expect(adminBuildSrc).toContain('<div class="adm-boot-label">');
+    expect(adminBuildSrc).not.toContain('style="font-size:14px;font-weight:700;color:#F5D889"');
 
     const gameConfigSrc = read("admin-web/src/tabs/GameConfigTab.tsx");
     expect(gameConfigSrc).not.toMatch(/appTheme\s*===\s*"sapphire"\s*\?/);

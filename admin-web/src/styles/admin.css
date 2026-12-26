@@ -1941,6 +1941,10 @@ a {
   border-color: var(--border-soft);
 }
 
+[data-admin-theme="ishraqa"] .adm-card-selected {
+  border-color: var(--gold);
+}
+
 [data-admin-theme="ishraqa"] .adm-dirty-dot,
 [data-admin-theme="ishraqa"] .adm-count-pill,
 [data-admin-theme="ishraqa"] .adm-badge-gold,
@@ -1948,7 +1952,6 @@ a {
 [data-admin-theme="ishraqa"] .adm-filter-summary,
 [data-admin-theme="ishraqa"] .adm-btn-warn,
 [data-admin-theme="ishraqa"] .adm-btn-playing,
-[data-admin-theme="ishraqa"] .adm-img-lib-item-active,
 [data-admin-theme="ishraqa"] .adm-section-tile-active {
   background: rgba(184, 62, 37, 0.1);
   border-color: rgba(184, 62, 37, 0.38);
@@ -1985,8 +1988,7 @@ a {
 [data-admin-theme="ishraqa"] .adm-btn-danger,
 [data-admin-theme="ishraqa"] .adm-badge-danger,
 [data-admin-theme="ishraqa"] .adm-banner-error,
-[data-admin-theme="ishraqa"] .adm-suspension-note,
-[data-admin-theme="ishraqa"] .adm-chip-danger {
+[data-admin-theme="ishraqa"] .adm-suspension-note {
   background: rgba(185, 28, 28, 0.1);
   border-color: rgba(185, 28, 28, 0.4);
   color: #991b1b;
@@ -2029,6 +2031,12 @@ a {
   color: #fffdf9;
 }
 
+[data-admin-theme="ishraqa"] .adm-chip-danger {
+  background: rgba(185, 28, 28, 0.1);
+  border-color: rgba(185, 28, 28, 0.4);
+  color: #991b1b;
+}
+
 [data-admin-theme="ishraqa"] .adm-input,
 [data-admin-theme="ishraqa"] .adm-textarea,
 [data-admin-theme="ishraqa"] .adm-select {
@@ -2063,8 +2071,7 @@ a {
   border-color: var(--border-soft);
 }
 
-[data-admin-theme="ishraqa"] .adm-kpi-tile-gold,
-[data-admin-theme="ishraqa"] .adm-mini-tile-gold {
+[data-admin-theme="ishraqa"] .adm-kpi-tile-gold {
   background: rgba(184, 62, 37, 0.08);
   border-color: rgba(184, 62, 37, 0.36);
 }
@@ -2078,6 +2085,17 @@ a {
 [data-admin-theme="ishraqa"] .adm-img-lib-item {
   background: #fffdf9;
   border-color: var(--border-soft);
+}
+
+[data-admin-theme="ishraqa"] .adm-mini-tile-gold {
+  background: rgba(184, 62, 37, 0.08);
+  border-color: rgba(184, 62, 37, 0.36);
+}
+
+[data-admin-theme="ishraqa"] .adm-img-lib-item-active {
+  background: rgba(184, 62, 37, 0.1);
+  border-color: rgba(184, 62, 37, 0.38);
+  color: #8c2e19;
 }
 
 [data-admin-theme="ishraqa"] .adm-checkbox {
