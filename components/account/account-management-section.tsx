@@ -46,6 +46,9 @@ interface PartnerEditorState {
 
 export function AccountManagementSection({ controller }: { controller: AccountController }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
+  const accentLabelColor = isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
   const { snapshot, pendingAction, setActivePartner, setNotice, refresh } = controller;
   const { state: gameState, quickTrainingState, evolutionRevision, startQuickTrainPartner } = useGame();
   const [editor, setEditor] = useState<PartnerEditorState | null>(null);
@@ -127,8 +130,16 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
   return (
     <SectionCard title="شريكك في الطاولة" hint="اختر شريكك النشط أو أنشئ شريكًا مخصصًا بأسلوبك." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}>
       {partners.length === 0 ? (
-        <View style={[styles.emptyState, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
-          <Text style={styles.emptyTitle}>لا يوجد شريك مخصص بعد</Text>
+        <View
+          style={[
+            styles.emptyState,
+            {
+              backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+              borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.emptyTitle, { color: accentLabelColor }]}>لا يوجد شريك مخصص بعد</Text>
           <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>أنشئ شريكًا بالاسم والأسلوب، أو اترك الاختيار عشوائيًا في كل مباراة.</Text>
         </View>
       ) : partners.map((partner) => {
@@ -140,15 +151,31 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
           ? Math.min(100, Math.max(0, Math.round(partner.lastFitness * 100)))
           : null;
         return (
-          <View key={partner.id} style={[styles.partnerRow, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, active && styles.partnerRowActive]}>
+          <View
+            key={partner.id}
+            style={[
+              styles.partnerRow,
+              {
+                backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+              },
+              active && [
+                styles.partnerRowActive,
+                { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.cardBorderStrong },
+              ],
+            ]}
+          >
             <View style={styles.partnerHeaderRow}>
-              <Image source={resolveAvatarSource(partner)} style={[styles.avatar, { backgroundColor: appTheme.colors.pine }]} />
+              <Image
+                source={resolveAvatarSource(partner)}
+                style={[styles.avatar, { backgroundColor: appTheme.colors.pine, borderColor: appTheme.surfaces.accentBorder }]}
+              />
               <View style={styles.partnerCopy}>
                 <View style={styles.partnerNameLine}>
-                  <Text style={styles.partnerName} numberOfLines={1}>{partner.name}</Text>
+                  <Text style={[styles.partnerName, { color: appTheme.colors.cream }]} numberOfLines={1}>{partner.name}</Text>
                   {active && (
-                    <View style={styles.activePill}>
-                      <Text style={styles.activePillText}>شريكك النشط</Text>
+                    <View style={[styles.activePill, { backgroundColor: appTheme.colors.gold }]}>
+                      <Text style={[styles.activePillText, { color: appTheme.colors.night }]}>شريكك النشط</Text>
                     </View>
                   )}
                 </View>
@@ -158,7 +185,7 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                   {partner.lastTrainedAt ? " · تدرّب على أسلوبك" : " · بانتظار أول تدريب"}
                 </Text>
                 {partner.lastNote ? (
-                  <Text style={styles.partnerNote} numberOfLines={2}>{partner.lastNote}</Text>
+                  <Text style={[styles.partnerNote, { color: appTheme.colors.goldPale }]} numberOfLines={2}>{partner.lastNote}</Text>
                 ) : null}
               </View>
             </View>
@@ -168,11 +195,14 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                   <View
                     style={[
                       styles.quickTrainFill,
-                      { width: `${Math.min(100, Math.max(0, quickTrainingState.percent))}%` },
+                      {
+                        backgroundColor: appTheme.colors.gold,
+                        width: `${Math.min(100, Math.max(0, quickTrainingState.percent))}%`,
+                      },
                     ]}
                   />
                 </View>
-                <Text style={styles.quickTrainProgressText}>
+                <Text style={[styles.quickTrainProgressText, { color: appTheme.colors.goldPale }]}>
                   جارٍ التدريب السريع… {quickTrainingState.percent}% ({quickTrainingState.completedSteps}/{quickTrainingState.totalSteps})
                 </Text>
               </View>
@@ -183,9 +213,18 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                 accessibilityLabel={active ? `إيقاف ${partner.name}` : `تفعيل ${partner.name} كشريك`}
                 accessibilityState={{ selected: active, busy: false }}
                 onPress={() => setActivePartner(active ? null : partner.id)}
-                style={[styles.compactButton, active && styles.compactButtonActive]}
+                style={[
+                  styles.compactButton,
+                  {
+                    backgroundColor: appTheme.surfaces.pillSurface,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+                  },
+                  active && [styles.compactButtonActive, { backgroundColor: appTheme.colors.gold, borderColor: appTheme.colors.gold }],
+                ]}
               >
-                <Text style={[styles.compactButtonText, active && styles.compactButtonTextActive]}>{active ? "إيقاف" : "تفعيل"}</Text>
+                <Text style={[styles.compactButtonText, { color: appTheme.colors.cream }, active && [styles.compactButtonTextActive, { color: appTheme.colors.night }]]}>
+                  {active ? "إيقاف" : "تفعيل"}
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
@@ -193,30 +232,52 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                 accessibilityState={{ busy: isTrainingThis || startingTrainId === partner.id, disabled: trainBusy }}
                 disabled={trainBusy}
                 onPress={() => void handleQuickTrain(partner)}
-                style={[styles.compactButton, styles.quickTrainButton, trainBusy && styles.disabledButton]}
+                style={[
+                  styles.compactButton,
+                  styles.quickTrainButton,
+                  { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.cardBorderStrong },
+                  trainBusy && styles.disabledButton,
+                ]}
               >
-                <Text style={styles.quickTrainButtonText}>{isTrainingThis ? "يتدرّب…" : "تدريب سريع"}</Text>
+                <Text style={[styles.quickTrainButtonText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
+                  {isTrainingThis ? "يتدرّب…" : "تدريب سريع"}
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`إعادة تسمية ${partner.name}`}
                 onPress={() => openRename(partner)}
-                style={styles.compactButton}
+                style={[
+                  styles.compactButton,
+                  {
+                    backgroundColor: appTheme.surfaces.pillSurface,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+                  },
+                ]}
               >
-                <Text style={styles.compactButtonText}>تسمية</Text>
+                <Text style={[styles.compactButtonText, { color: appTheme.colors.cream }]}>تسمية</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`حذف ${partner.name}`}
                 onPress={() => setDeleteId(deleting ? null : partner.id)}
-                style={[styles.compactButton, styles.deleteButton]}
+                style={[
+                  styles.compactButton,
+                  styles.deleteButton,
+                  isLight && { backgroundColor: "rgba(185,28,28,0.08)", borderColor: "rgba(185,28,28,0.42)" },
+                ]}
               >
-                <Text style={styles.deleteButtonText}>{deleting ? "إلغاء" : "حذف"}</Text>
+                <Text style={[styles.deleteButtonText, { color: appTheme.colors.dangerSoft }]}>{deleting ? "إلغاء" : "حذف"}</Text>
               </TouchableOpacity>
             </View>
             {deleting && (
-              <View style={styles.confirmRow}>
-                <Text style={styles.confirmText}>هل تريد حذف {partner.name} نهائيًا؟</Text>
+              <View
+                style={[
+                  styles.confirmRow,
+                  isLight && { backgroundColor: "rgba(185,28,28,0.08)", borderColor: "rgba(185,28,28,0.35)" },
+                ]}
+              >
+                <Text style={[styles.confirmText, { color: appTheme.colors.cream }]}>هل تريد حذف {partner.name} نهائيًا؟</Text>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={`تأكيد حذف ${partner.name}`}
@@ -227,9 +288,9 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
                       if (deleted) setDeleteId(null);
                     });
                   }}
-                  style={styles.confirmDeleteBtn}
+                  style={[styles.confirmDeleteBtn, { backgroundColor: appTheme.colors.danger }]}
                 >
-                  <Text style={styles.confirmDeleteBtnText}>تأكيد الحذف</Text>
+                  <Text style={[styles.confirmDeleteBtnText, { color: isLight ? appTheme.colors.night : APP_COLORS.cream }]}>تأكيد الحذف</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -241,9 +302,18 @@ export function AccountManagementSection({ controller }: { controller: AccountCo
         accessibilityRole="button"
         accessibilityLabel="إنشاء شريك مخصص"
         onPress={openCreate}
-        style={styles.createButton}
+        style={[
+          styles.createButton,
+          {
+            backgroundColor: appTheme.colors.gold,
+            borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+            borderWidth: isTactile ? 1.5 : 0,
+            borderBottomWidth: isTactile ? 4 : 0,
+            borderBottomColor: appTheme.colors.goldDeep,
+          },
+        ]}
       >
-        <Text style={styles.createButtonText}>＋ إنشاء شريك مخصص</Text>
+        <Text style={[styles.createButtonText, { color: appTheme.colors.night }]}>＋ إنشاء شريك مخصص</Text>
       </TouchableOpacity>
 
       <PartnerEditorSheet
@@ -288,25 +358,41 @@ function PartnerEditorSheetContent({
   onSave: () => void;
 }) {
   const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const isLight = appTheme.style.scheme === "light";
   return (
     <Modal transparent visible animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
         <Pressable accessibilityLabel="إغلاق محرر الشريك" onPress={onClose} style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} />
-        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
-          <View style={styles.sheetHandle} />
-          <Text style={styles.sheetTitle}>{editor.mode === "create" ? "إنشاء شريك" : "تعديل الشريك"}</Text>
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            { backgroundColor: appTheme.chrome.modalSheetBg, borderColor: appTheme.colors.gold },
+            WEB_MODAL_SHEET_FRAME,
+          ]}
+        >
+          <View style={[styles.sheetHandle, { backgroundColor: appTheme.colors.gold }]} />
+          <Text style={[styles.sheetTitle, { color: appTheme.colors.cream }]}>{editor.mode === "create" ? "إنشاء شريك" : "تعديل الشريك"}</Text>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
-            <Text style={styles.fieldLabel}>الاسم</Text>
+            <Text style={[styles.fieldLabel, { color: appTheme.colors.goldPale }]}>الاسم</Text>
             <TextInput
               accessibilityLabel={editor.mode === "create" ? "اسم الشريك الجديد" : "الاسم الجديد"}
               value={editor.name}
               onChangeText={(name) => onChange({ ...editor, name })}
               maxLength={30}
               placeholder="اسم الشريك"
-              placeholderTextColor="rgba(180,214,199,0.58)"
-              style={styles.input}
+              placeholderTextColor={isLight ? "rgba(75,70,63,0.68)" : "rgba(180,214,199,0.58)"}
+              style={[
+                styles.input,
+                {
+                  color: appTheme.colors.cream,
+                  backgroundColor: appTheme.surfaces.pillSurface,
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+                },
+              ]}
             />
-            <Text style={styles.fieldLabel}>جنس الشريك</Text>
+            <Text style={[styles.fieldLabel, { color: appTheme.colors.goldPale }]}>جنس الشريك</Text>
             <View style={styles.genderRow}>
               {([
                 { value: "male" as const, label: "ذكر" },
@@ -320,9 +406,22 @@ function PartnerEditorSheetContent({
                     accessibilityState={{ selected }}
                     accessibilityLabel={`جنس الشريك ${option.label}`}
                     onPress={() => onChange({ ...editor, gender: option.value })}
-                    style={[styles.genderButton, selected && styles.genderButtonActive]}
+                    style={[
+                      styles.genderButton,
+                      {
+                        backgroundColor: appTheme.surfaces.pillSurface,
+                        borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                      },
+                      selected && [styles.genderButtonActive, { backgroundColor: appTheme.colors.gold, borderColor: appTheme.colors.gold }],
+                    ]}
                   >
-                    <Text style={[styles.genderButtonText, { color: appTheme.colors.mintPale }, selected && styles.genderButtonTextActive]}>
+                    <Text
+                      style={[
+                        styles.genderButtonText,
+                        { color: appTheme.colors.mintPale },
+                        selected && [styles.genderButtonTextActive, { color: appTheme.colors.night }],
+                      ]}
+                    >
                       {option.label}
                     </Text>
                   </TouchableOpacity>
@@ -330,7 +429,7 @@ function PartnerEditorSheetContent({
               })}
             </View>
             <Text style={[styles.genderHint, { color: appTheme.colors.mint }]}>يحدد صيغة حديث الشريك في الدردشة وأثناء المزايدة.</Text>
-            <Text style={styles.fieldLabel}>الصورة الرمزية</Text>
+            <Text style={[styles.fieldLabel, { color: appTheme.colors.goldPale }]}>الصورة الرمزية</Text>
             <AvatarPickerGrid
               audience="partner"
               selectedKey={editor.avatarKey}
@@ -352,7 +451,7 @@ function PartnerEditorSheetContent({
             />
             {editor.mode === "create" && (
               <>
-                <Text style={styles.fieldLabel}>أسلوب البداية</Text>
+                <Text style={[styles.fieldLabel, { color: appTheme.colors.goldPale }]}>أسلوب البداية</Text>
                 <View style={styles.tendencyGrid}>
                   {AVAILABLE_AI_PERSONAS.map((persona) => (
                     <TouchableOpacity
@@ -361,18 +460,47 @@ function PartnerEditorSheetContent({
                       accessibilityState={{ selected: editor.templateId === persona.id }}
                       accessibilityLabel={`أسلوب ${persona.tendency}`}
                       onPress={() => onChange({ ...editor, templateId: persona.id })}
-                      style={[styles.tendencyButton, editor.templateId === persona.id && styles.tendencyButtonActive]}
+                      style={[
+                        styles.tendencyButton,
+                        {
+                          backgroundColor: appTheme.surfaces.pillSurface,
+                          borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                        },
+                        editor.templateId === persona.id && [
+                          styles.tendencyButtonActive,
+                          { backgroundColor: appTheme.colors.gold, borderColor: appTheme.colors.gold },
+                        ],
+                      ]}
                     >
-                      <Text style={[styles.tendencyText, { color: appTheme.colors.mintPale }, editor.templateId === persona.id && styles.tendencyTextActive]}>{persona.tendency}</Text>
+                      <Text
+                        style={[
+                          styles.tendencyText,
+                          { color: appTheme.colors.mintPale },
+                          editor.templateId === persona.id && [styles.tendencyTextActive, { color: appTheme.colors.night }],
+                        ]}
+                      >
+                        {persona.tendency}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
               </>
             )}
           </ScrollView>
-          <View style={styles.sheetActions}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="إلغاء" onPress={onClose} style={styles.secondaryButton}>
-              <Text style={styles.secondaryButtonText}>إلغاء</Text>
+          <View style={[styles.sheetActions, { borderTopColor: appTheme.surfaces.divider }]}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="إلغاء"
+              onPress={onClose}
+              style={[
+                styles.secondaryButton,
+                {
+                  backgroundColor: appTheme.surfaces.pillSurface,
+                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.pillBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.secondaryButtonText, { color: appTheme.colors.cream }]}>إلغاء</Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
@@ -380,9 +508,9 @@ function PartnerEditorSheetContent({
               accessibilityState={{ busy, disabled: busy }}
               disabled={busy}
               onPress={onSave}
-              style={[styles.primaryButton, busy && styles.disabledButton]}
+              style={[styles.primaryButton, { backgroundColor: appTheme.colors.gold }, busy && styles.disabledButton]}
             >
-              <Text style={styles.primaryButtonText}>{busy ? "جارٍ الحفظ…" : "حفظ"}</Text>
+              <Text style={[styles.primaryButtonText, { color: appTheme.colors.night }]}>{busy ? "جارٍ الحفظ…" : "حفظ"}</Text>
             </TouchableOpacity>
           </View>
         </View>
