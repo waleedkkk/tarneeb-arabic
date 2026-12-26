@@ -4,6 +4,7 @@ import { CARD_BACK_KEYS, THEME_PACKS, type ThemePackId } from "./themes";
 import { isAvatarFrameId } from "./progression/cosmetics";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
+import { APP_THEME_IDS, type AppThemeId } from "../../shared/game-admin-config";
 import { ONBOARDING_HINTS_KEY } from "./onboarding-hints";
 import type { WelcomeGateChoice } from "./welcome-gate";
 import {
@@ -118,11 +119,14 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const aiStyle = parsed.aiStyle === "حذر" || parsed.aiStyle === "متوازن" || parsed.aiStyle === "مبادر"
       ? parsed.aiStyle
       : legacyStyle ?? "متوازن";
-    const appTheme = parsed.appTheme === "sapphire" ? "sapphire" : "emerald";
+    const appTheme: AppThemeId =
+      typeof parsed.appTheme === "string" && (APP_THEME_IDS as readonly string[]).includes(parsed.appTheme)
+        ? (parsed.appTheme as AppThemeId)
+        : "emerald";
     const appThemeCustomized =
       typeof parsed.appThemeCustomized === "boolean"
         ? parsed.appThemeCustomized
-        : parsed.appTheme === "sapphire";
+        : appTheme !== "emerald";
     const rawThemePack = rest.themePack;
     const themePack: ThemePackId =
       typeof rawThemePack === "string" && Object.hasOwn(THEME_PACKS, rawThemePack)

@@ -118,6 +118,7 @@ function StageCard({
   isCurrent: boolean;
   onPress: () => void;
 }) {
+  const appTheme = useAppTheme();
   const persona = getEffectivePersona(stage.featuredPersonaId);
   const avatarSource = persona.avatarSource ?? getPersonaAvatarSource(persona.avatarUri);
   const cleared = stars >= 1;
@@ -136,11 +137,11 @@ function StageCard({
           {avatarSource ? (
             <Image source={avatarSource} style={styles.avatar} resizeMode="cover" />
           ) : (
-            <View style={styles.avatarFallback}>
+            <View style={[styles.avatarFallback, { backgroundColor: appTheme.colors.pine }]}>
               <Text style={styles.avatarFallbackText}>{persona.name.slice(0, 1)}</Text>
             </View>
           )}
-          <View style={[styles.stageNumberBadge, stage.boss && styles.stageNumberBadgeBoss]}>
+          <View style={[styles.stageNumberBadge, { backgroundColor: appTheme.colors.ink }, stage.boss && styles.stageNumberBadgeBoss]}>
             {stage.boss ? (
               <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={15} />
             ) : (
@@ -159,7 +160,7 @@ function StageCard({
                 {renderStarsText(stars)}
               </Text>
             ) : (
-              <RoyalSvgIcon name="lock" size={14} color={APP_COLORS.mint} />
+              <RoyalSvgIcon name="lock" size={14} color={appTheme.colors.mint} />
             )}
           </View>
           <Text style={styles.stageOpponents} numberOfLines={1}>

@@ -134,7 +134,7 @@ export function MaintenanceGate({ children }: { children: ReactNode }) {
                 setAuthError(null);
                 setAuthOpen(true);
               }}
-              style={styles.adminBtn}
+              style={[styles.adminBtn, { backgroundColor: appTheme.colors.pine }]}
             >
               <Text style={styles.adminBtnText}>دخول المشرف</Text>
             </TouchableOpacity>

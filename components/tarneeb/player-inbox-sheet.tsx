@@ -95,7 +95,7 @@ export function PlayerInboxSheet({
                   setFeedback(null);
                   void refresh();
                 }}
-                style={styles.refreshBtn}
+                style={[styles.refreshBtn, { backgroundColor: appTheme.colors.pine }]}
               >
                 <Text style={styles.refreshBtnText}>تحديث</Text>
               </TouchableOpacity>
@@ -120,11 +120,11 @@ export function PlayerInboxSheet({
             {loading && inbox.length === 0 ? (
               <View style={styles.emptyWrap}>
                 <ActivityIndicator color={APP_COLORS.gold} />
-                <Text style={styles.emptyText}>جارٍ تحميل الرسائل…</Text>
+                <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>جارٍ تحميل الرسائل…</Text>
               </View>
             ) : inbox.length === 0 ? (
               <View style={styles.emptyWrap}>
-                <Text style={styles.emptyText}>لا توجد رسائل أو هدايا من الإدارة حاليًا.</Text>
+                <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>لا توجد رسائل أو هدايا من الإدارة حاليًا.</Text>
               </View>
             ) : (
               inbox.map((item) => {
@@ -137,6 +137,7 @@ export function PlayerInboxSheet({
                     key={item.id}
                     style={[
                       styles.card,
+                      { backgroundColor: appTheme.colors.pine },
                       !item.readAt && styles.cardUnread,
                       { borderColor: meta.border },
                     ]}
@@ -145,10 +146,10 @@ export function PlayerInboxSheet({
                       <View style={[styles.badge, { backgroundColor: meta.bg, borderColor: meta.border }]}>
                         <Text style={[styles.badgeText, { color: meta.text }]}>{meta.label}</Text>
                       </View>
-                      <Text style={styles.dateText}>{formatDateAr(item.createdAt)}</Text>
+                      <Text style={[styles.dateText, { color: appTheme.colors.mint }]}>{formatDateAr(item.createdAt)}</Text>
                     </View>
                     <Text style={styles.cardTitle}>{item.title}</Text>
-                    <Text style={styles.cardBody}>{item.body}</Text>
+                    <Text style={[styles.cardBody, { color: appTheme.colors.mintPale }]}>{item.body}</Text>
 
                     {item.kind === "gift" ? (
                       <View style={styles.giftMeta}>
@@ -175,7 +176,7 @@ export function PlayerInboxSheet({
                           </Text>
                         </TouchableOpacity>
                       ) : item.kind === "gift" && item.claimedAt ? (
-                        <Text style={styles.statusMuted}>تم الاستلام</Text>
+                        <Text style={[styles.statusMuted, { color: appTheme.colors.mint }]}>تم الاستلام</Text>
                       ) : item.kind === "gift" && isExpired ? (
                         <Text style={styles.statusErr}>منتهية الصلاحية</Text>
                       ) : null}

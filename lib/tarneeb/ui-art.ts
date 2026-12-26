@@ -1,6 +1,7 @@
 import type { ImageSourcePropType } from "react-native";
 import { VICTORY_CREST_ASSET } from "./card-art";
 import type { EmotePackId } from "./chat/emote-packs";
+import type { AppThemeId } from "./types";
 
 /**
  * يستدعي `require()` الثابت بأمان: في Metro/Expo/esbuild يعود معرّف الأصل،
@@ -141,18 +142,22 @@ export function getEmotePackArtAsset(packId: EmotePackId): ImageSourcePropType |
   }
 }
 
-export function getHomeMajlisBgAsset(appTheme: "emerald" | "sapphire" = "emerald"): ImageSourcePropType | null {
-  if (appTheme === "sapphire") {
-    return loadStaticAsset(() => require("../../assets/images/home-majlis-bg-sapphire.jpg"));
-  }
-  return loadStaticAsset(() => require("../../assets/images/home-majlis-bg.jpg"));
+const HOME_MAJLIS_BG_LOADERS: Record<AppThemeId, () => ImageSourcePropType | null> = {
+  emerald: () => loadStaticAsset(() => require("../../assets/images/home-majlis-bg.jpg")),
+  sapphire: () => loadStaticAsset(() => require("../../assets/images/home-majlis-bg-sapphire.jpg")),
+};
+
+const HOME_LOGO_LOADERS: Record<AppThemeId, () => ImageSourcePropType | null> = {
+  emerald: () => loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo.png")),
+  sapphire: () => loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo-sapphire.png")),
+};
+
+export function getHomeMajlisBgAsset(appTheme: AppThemeId = "emerald"): ImageSourcePropType | null {
+  return (HOME_MAJLIS_BG_LOADERS[appTheme] ?? HOME_MAJLIS_BG_LOADERS.emerald)();
 }
 
-export function getHomeLogoAsset(appTheme: "emerald" | "sapphire" = "emerald"): ImageSourcePropType | null {
-  if (appTheme === "sapphire") {
-    return loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo-sapphire.png"));
-  }
-  return loadStaticAsset(() => require("../../assets/images/tarneeb-home-logo.png"));
+export function getHomeLogoAsset(appTheme: AppThemeId = "emerald"): ImageSourcePropType | null {
+  return (HOME_LOGO_LOADERS[appTheme] ?? HOME_LOGO_LOADERS.emerald)();
 }
 
 export function getHomeLogoHaloAsset(): ImageSourcePropType | null {

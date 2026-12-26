@@ -62,11 +62,13 @@ const RANK_LADDER_ITEMS: readonly RankChip[] = [
 ];
 
 function RankLadderDiagram() {
+  const appTheme = useAppTheme();
   return (
     <View accessible style={styles.rankLadder} accessibilityLabel="ترتيب قوة الأوراق من الأقوى A إلى الأضعف 2">
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]} />
       <View style={styles.diagramHeader}>
         <Text style={styles.diagramCueStrong}>الأقوى ←</Text>
-        <Text style={styles.diagramCueWeak}>الأضعف</Text>
+        <Text style={[styles.diagramCueWeak, { color: appTheme.colors.mint }]}>الأضعف</Text>
       </View>
       <View style={styles.rankLadderRow}>
         {RANK_LADDER_ITEMS.map((item) =>
@@ -93,8 +95,10 @@ function RankLadderDiagram() {
 }
 
 function TrumpCutDiagram() {
+  const appTheme = useAppTheme();
   return (
     <View accessible style={styles.trumpCutDemo} accessibilityLabel="مثال القطع بالطرنيب: ورقة 2 بستوني تفوز على آص كبة">
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]} />
       <View style={styles.diagramHeader}>
         <Text style={styles.diagramCueStrong}>مثال القطع بالطرنيب</Text>
         <View style={styles.trumpPill}>
@@ -107,7 +111,7 @@ function TrumpCutDiagram() {
           <View style={styles.demoCard}>
             <Text style={[styles.ltrToken, styles.demoCardFace, styles.suitRed]}>A♥</Text>
           </View>
-          <Text style={styles.cutRole}>مقاد</Text>
+          <Text style={[styles.cutRole, { color: appTheme.colors.mint }]}>مقاد</Text>
         </View>
 
         <View style={styles.vsBadge}>
@@ -147,7 +151,7 @@ function ScoringDiagram() {
           </View>
         </View>
         <Text style={styles.scoreFormula}>طلب 8 ← 9 لطوش</Text>
-        <Text style={styles.scoreSubnote}>تُضاف لطشاتك كاملة</Text>
+        <Text style={[styles.scoreSubnote, { color: appTheme.colors.mint }]}>تُضاف لطشاتك كاملة</Text>
       </View>
 
       <View style={[styles.scoreOutcome, styles.scoreOutcomeFail, { backgroundColor: appTheme.chrome.hudPodBg }]}>
@@ -159,7 +163,7 @@ function ScoringDiagram() {
         </View>
         <Text style={styles.scoreFormula}>طلب 8 ← 6 لطوش</Text>
         <View style={styles.opponentNoteRow}>
-          <Text style={styles.scoreSubnote}>والخصم</Text>
+          <Text style={[styles.scoreSubnote, { color: appTheme.colors.mint }]}>والخصم</Text>
           <Text style={[styles.ltrToken, styles.opponentDeltaText]}>+7</Text>
         </View>
       </View>
@@ -200,7 +204,7 @@ export default function RulesScreen() {
               activeOpacity={0.8}
               hitSlop={TOUCH_SLOP}
               onPress={handleBack}
-              style={styles.backButton}
+              style={[styles.backButton, { backgroundColor: appTheme.surfaces.cardSurface }]}
             >
               <Text style={styles.backButtonText}>رجوع ›</Text>
             </TouchableOpacity>
@@ -221,7 +225,7 @@ export default function RulesScreen() {
               </View>
               <View style={styles.ruleCopy}>
                 <Text style={styles.ruleTitle}>{rule.title}</Text>
-                <Text style={styles.ruleText}>{rule.text}</Text>
+                <Text style={[styles.ruleText, { color: appTheme.colors.mintPale }]}>{rule.text}</Text>
               </View>
             </View>
             <RuleDiagram kind={rule.diagram} />
@@ -237,12 +241,12 @@ export default function RulesScreen() {
               </View>
               <View style={styles.ruleCopy}>
                 <Text style={styles.ruleTitle}>{card.title}</Text>
-                <Text style={styles.ruleText}>{card.text}</Text>
+                <Text style={[styles.ruleText, { color: appTheme.colors.mintPale }]}>{card.text}</Text>
               </View>
             </View>
           </SectionCard>
         ))}
-        <View style={styles.tip}>
+        <View style={[styles.tip, { backgroundColor: appTheme.surfaces.cardSurfaceElevated }]}>
           <View pointerEvents="none" style={styles.tipSheen} />
           <Text style={styles.tipTitle}>تلميح سريع</Text>
           <Text style={styles.tipText}>راقب الأنواع التي خرجت، واحفظ أوراق الطرنيب القوية لانتزاع اللطوش الحاسمة في اللحظة المناسبة.</Text>
@@ -271,7 +275,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
+    backgroundColor: "transparent",
+    overflow: "hidden",
     borderWidth: 1,
     borderColor: APP_SURFACES.cardBorder,
   },
@@ -298,7 +303,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: APP_SURFACES.cardSurfaceSubtle,
+    backgroundColor: "transparent",
+    overflow: "hidden",
     borderWidth: 1,
     borderColor: APP_SURFACES.cardBorder,
   },

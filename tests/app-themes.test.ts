@@ -10,11 +10,7 @@ vi.mock("../lib/tarneeb/remote-config", () => ({
   useRemoteGameConfig: () => ({ config: DEFAULT_GAME_ADMIN_CONFIG }),
 }));
 
-import {
-  cycleAdminThemePreference,
-  getAdminThemePreferenceLabel,
-  resolveAdminTheme,
-} from "../admin-web/src/lib/admin-theme";
+import { resolveAdminTheme } from "../admin-web/src/lib/admin-theme";
 import {
   APP_THEME_IDS,
   APP_THEMES,
@@ -339,19 +335,19 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(htmlSrc).toContain("tarneeb.app_theme.v1");
     expect(read("lib/tarneeb/remote-config.tsx")).toContain("defaultAppTheme: config.defaults.appTheme");
 
-    expect(resolveAdminTheme("auto", "sapphire")).toBe("sapphire");
-    expect(resolveAdminTheme("auto", "emerald")).toBe("emerald");
-    expect(resolveAdminTheme("emerald", "sapphire")).toBe("emerald");
-    expect(resolveAdminTheme("sapphire", "emerald")).toBe("sapphire");
-    expect(cycleAdminThemePreference("auto")).toBe("sapphire");
-    expect(cycleAdminThemePreference("sapphire")).toBe("emerald");
-    expect(cycleAdminThemePreference("emerald")).toBe("auto");
-    expect(getAdminThemePreferenceLabel("auto", "sapphire")).toContain("كحلي ملكي");
+    expect(resolveAdminTheme("sapphire")).toBe("sapphire");
+    expect(resolveAdminTheme("emerald")).toBe("emerald");
+    expect(resolveAdminTheme("unknown")).toBe("emerald");
+    expect(resolveAdminTheme(null)).toBe("emerald");
 
     expect(read("admin-web/src/styles/admin.css")).toContain('[data-admin-theme="sapphire"]');
-    expect(read("admin-web/src/components/TopBar.tsx")).toContain("adm-theme-btn");
+    expect(read("admin-web/src/styles/admin.css")).toContain(".adm-theme-link-row");
+    expect(read("admin-web/src/components/TopBar.tsx")).not.toContain("adm-theme-btn");
+    expect(read("admin-web/src/components/Icons.tsx")).not.toContain('case "palette"');
+    expect(read("admin-web/src/App.tsx")).toContain("getPublicConfig");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("adm-preview-box--");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("هوية التطبيق والتحكم بالثيم");
+    expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("هوية التطبيق الافتراضية");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("تخصيص صور مستقلة لكل هوية");
     expect(read("scripts/build-admin-web.mjs")).toContain("tarneeb.admin_ui_theme_resolved.v1");
   });
@@ -386,7 +382,10 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(adminCss).not.toContain("--bg-deep: var(--bg-deep);");
     expect(adminCss).not.toContain("--drawer-top: var(--drawer-top);");
 
-    expect(read("admin-web/src/tabs/GameConfigTab.tsx")).toContain("فرض هذه الهوية على جميع لاعبي اللعبة");
-    expect(read("admin-web/src/lib/admin-theme.ts")).toContain("مظهر لوحة الإدارة فقط");
+    const gameConfigTab = read("admin-web/src/tabs/GameConfigTab.tsx");
+    expect(gameConfigTab).not.toContain("فرض هذه الهوية على جميع لاعبي اللعبة");
+    expect(gameConfigTab).toContain("adm-theme-link-row");
+    expect(gameConfigTab).toContain("تعديل من تبويب «الواجهات»");
+    expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("المكان الوحيد لاختيار هوية التطبيق");
   });
 });

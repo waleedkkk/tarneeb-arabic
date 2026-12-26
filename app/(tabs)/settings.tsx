@@ -259,7 +259,7 @@ export default function SettingsScreen() {
                 ))}
               </View>
               {state.phase !== "home" && (
-                <Text style={styles.curveDescription}>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                   التغيير يُطبّق على المباراة التالية؛ هدف المباراة الحالية يبقى {state.targetScore}.
                 </Text>
               )}
@@ -276,7 +276,7 @@ export default function SettingsScreen() {
                   />
                 ))}
               </View>
-              <Text style={styles.curveDescription}>
+              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                 المبتدئ يتبع القواعد الأساسية، والمتوازن يدير المخاطرة، والخبير يقرأ الأوراق المكشوفة ويحافظ على أوراقه الرابحة.
               </Text>
             </Section>
@@ -293,7 +293,7 @@ export default function SettingsScreen() {
                     />
                   ))}
                 </View>
-                <Text style={styles.curveDescription}>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                   الحذر يقلّل المزايدات والمخاطرة، والمتوازن مناسب للتعلّم، والمبادر يضغط لحصد اللطوش عندما تكون يده قوية.
                 </Text>
               </Section>
@@ -310,7 +310,7 @@ export default function SettingsScreen() {
                   />
                 ))}
               </View>
-              <Text style={styles.curveDescription}>
+              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                 يظهر في دورك فقط خلال اللعب الفردي وينبّه صوتيًا قبل آخر خمس ثوانٍ. لا يمنعك انتهاء الوقت من إكمال الحركة.
               </Text>
             </Section>
@@ -318,17 +318,17 @@ export default function SettingsScreen() {
             {activePartner && (
               <Section title="شريكك النشط">
                 <Text style={styles.partnerSummaryTitle}>{activePartner.name}</Text>
-                <Text style={styles.curveDescription}>{getAiPersona(activePartner.id).description}</Text>
-                <Text style={styles.curveDescription}>يجلس شريكك مقابلك على الطاولة ويمكنك تعديله من تبويب «حسابي».</Text>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>{getAiPersona(activePartner.id).description}</Text>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>يجلس شريكك مقابلك على الطاولة ويمكنك تعديله من تبويب «حسابي».</Text>
               </Section>
             )}
 
             {!isSuperAdmin && (
               <>
                 <Section title="استعادة الإعدادات">
-                  <Text style={styles.curveDescription}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
+                  <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
                   <DiagnosticAction label="استعادة الإعدادات الافتراضية" onPress={resetSettings} />
-                  {resetNotice && <Text style={diagnosticStyles.notice}>{resetNotice}</Text>}
+                  {resetNotice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{resetNotice}</Text>}
                 </Section>
 
                 <DataResetSection />
@@ -388,7 +388,7 @@ export default function SettingsScreen() {
                   );
                 })}
               </View>
-              <Text style={styles.curveDescription}>
+              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                 كل ثيم يوحّد سطح الطاولة ووجه الأوراق وظهرها. يُطبّق التغيير فورًا ويُحفظ على جهازك.
               </Text>
             </Section>
@@ -424,7 +424,7 @@ export default function SettingsScreen() {
                   onPress={() => updateSettings({ cardFaceColor: "white" })}
                 />
               </View>
-              <Text style={styles.curveDescription}>
+              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                 العاجي يمنح الأوراق دفئًا كلاسيكيًا مريحًا للعين، والأبيض الناصع يعطي تباينًا حديثًا حادًا.
               </Text>
             </Section>
@@ -442,7 +442,7 @@ export default function SettingsScreen() {
                       />
                     ))}
                   </View>
-                  <Text style={styles.curveDescription}>
+                  <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                     اختر ارتفاع القوس وميل الأوراق في يدك.
                   </Text>
                 </Section>
@@ -458,7 +458,7 @@ export default function SettingsScreen() {
                       />
                     ))}
                   </View>
-                  <Text style={styles.curveDescription}>
+                  <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                     حجم رمز الفهرس تحت الرقم في زاوية البطاقة.
                   </Text>
                 </Section>
@@ -474,7 +474,7 @@ export default function SettingsScreen() {
                       />
                     ))}
                   </View>
-                  <Text style={styles.curveDescription}>
+                  <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                     حجم الشعار الأوسط للبطاقة على اليد والطاولة.
                   </Text>
                 </Section>
@@ -492,7 +492,7 @@ export default function SettingsScreen() {
                   />
                 ))}
               </View>
-              <Text style={styles.curveDescription}>
+              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                 يكبّر أسماء اللاعبين والنتائج وبيانات الطرنيب داخل الطاولة لتسهيل القراءة.
               </Text>
             </Section>
@@ -509,7 +509,7 @@ export default function SettingsScreen() {
                     />
                   ))}
                 </View>
-                <Text style={styles.curveDescription}>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                   يتحكم في تباعد أوراق الخصوم على الطاولة. اختر المتقارب للشاشات الصغيرة أو المتباعد لتمييز الأوراق أكثر.
                 </Text>
               </Section>
@@ -551,7 +551,7 @@ export default function SettingsScreen() {
                       activeOpacity={0.8}
                       disabled={!settings.musicEnabled}
                       onPress={() => updateSettings({ musicVolume: Math.max(0, settings.musicVolume - 5) })}
-                      style={styles.musicStepButton}
+                      style={[styles.musicStepButton, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
                     >
                       <Text style={styles.musicStepButtonText}>−</Text>
                     </TouchableOpacity>
@@ -565,13 +565,13 @@ export default function SettingsScreen() {
                       activeOpacity={0.8}
                       disabled={!settings.musicEnabled}
                       onPress={() => updateSettings({ musicVolume: Math.min(100, settings.musicVolume + 5) })}
-                      style={styles.musicStepButton}
+                      style={[styles.musicStepButton, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
                     >
                       <Text style={styles.musicStepButtonText}>+</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
-                <View style={styles.musicProgressTrack}>
+                <View style={[styles.musicProgressTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
                   <View style={[styles.musicProgressFill, { width: `${settings.musicVolume}%` }]} />
                 </View>
                 <View style={styles.choiceRow}>
@@ -610,6 +610,7 @@ export default function SettingsScreen() {
                         onPress={() => updateSettings({ musicTrack: trackId })}
                         style={[
                           styles.musicTrackCard,
+                          { backgroundColor: appTheme.surfaces.cardSurfaceSubtle },
                           selected && styles.musicTrackCardActive,
                           locked && styles.subControlDisabled,
                         ]}
@@ -618,7 +619,7 @@ export default function SettingsScreen() {
                           <Text style={[styles.musicTrackTitle, selected && styles.musicTrackTitleActive]}>
                             {track.title}
                           </Text>
-                          <Text style={styles.musicTrackSubtitle}>
+                          <Text style={[styles.musicTrackSubtitle, { color: appTheme.colors.mint }]}>
                             {track.maqam}{track.subtitle ? ` · ${track.subtitle}` : ""}
                           </Text>
                         </View>
@@ -684,7 +685,7 @@ export default function SettingsScreen() {
                     />
                   ))}
                 </View>
-                <Text style={styles.curveDescription}>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                   يتحكم في مستوى المؤثرات مع بقاء مفتاح التشغيل بالأعلى للتحكم العام.
                 </Text>
               </View>
@@ -743,7 +744,7 @@ export default function SettingsScreen() {
                     />
                   ))}
                 </View>
-                <Text style={styles.curveDescription}>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                   تطبّق على توزيع الأوراق والسحب والرمي وجمع اللطشة.
                 </Text>
               </View>
@@ -768,7 +769,7 @@ export default function SettingsScreen() {
                     />
                   ))}
                 </View>
-                <Text style={styles.curveDescription}>
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                   «هادئ» للحظات الحاسمة فقط، «متوازن» لإيقاع طبيعي مريح، و«حيوي» لتعليقات وردود أكثر داخل المجلس.
                 </Text>
                 {isSuperAdmin && (
@@ -793,14 +794,14 @@ export default function SettingsScreen() {
             {isSuperAdmin && (
               <>
                 <Section title="أدوات المشرف والمعاينة" adminOnly>
-                  <Text style={styles.curveDescription}>
+                  <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                     أي تعديل تجريه على الخيارات المميزة بشارة «مشرف» يُطبَّق كمعاينة محلية على جهازك فقط. لتعميم التغييرات على جميع اللاعبين استخدم لوحة الإدارة.
                   </Text>
                   <View style={diagnosticStyles.actions}>
                     <DiagnosticAction label="العودة لقيم الإدارة" onPress={syncFromAdminDefaults} />
                     <DiagnosticAction label="فتح لوحة الإدارة /admin" onPress={() => openAdminRoute(router)} />
                   </View>
-                  {adminNotice && <Text style={diagnosticStyles.notice}>{adminNotice}</Text>}
+                  {adminNotice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{adminNotice}</Text>}
                 </Section>
 
                 <Section title="للاعبين المتقدمين" adminOnly>
@@ -835,9 +836,9 @@ export default function SettingsScreen() {
             )}
 
             <Section title="استعادة الإعدادات">
-              <Text style={styles.curveDescription}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
+              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
               <DiagnosticAction label="استعادة الإعدادات الافتراضية" onPress={resetSettings} />
-              {resetNotice && <Text style={diagnosticStyles.notice}>{resetNotice}</Text>}
+              {resetNotice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{resetNotice}</Text>}
             </Section>
 
             <DataResetSection />
@@ -864,6 +865,7 @@ function restartForFontChange() {
 }
 
 function FontThemeSection({ adminOnly = false }: { adminOnly?: boolean }) {
+  const appTheme = useAppTheme();
   const { settings, updateSettings } = useGame();
   const [draft, setDraft] = useState<AppFontTheme>(settings.fontTheme);
   const [applying, setApplying] = useState(false);
@@ -898,9 +900,9 @@ function FontThemeSection({ adminOnly = false }: { adminOnly?: boolean }) {
           <Choice key={theme.value} label={theme.label} active={draft === theme.value} onPress={() => setDraft(theme.value)} />
         ))}
       </View>
-      <Text style={styles.curveDescription}>تطبيق الخط يعيد تشغيل التطبيق مرة واحدة حتى تُبنى كل الشاشات بالخط الجديد.</Text>
+      <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>تطبيق الخط يعيد تشغيل التطبيق مرة واحدة حتى تُبنى كل الشاشات بالخط الجديد.</Text>
       <DiagnosticAction label={applying ? "جارٍ التطبيق…" : draft === settings.fontTheme ? "الخط الحالي مطبق" : "تطبيق الخط وإعادة التشغيل"} disabled={applying || draft === settings.fontTheme} onPress={apply} />
-      {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
+      {notice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{notice}</Text>}
     </SectionCard>
   );
 }
@@ -1004,6 +1006,7 @@ function lockCopy(level: number) {
 }
 
 function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack; active: boolean; lockedLevel: number | null; onPress: () => void }) {
+  const appTheme = useAppTheme();
   const locked = lockedLevel !== null;
   return (
     <TouchableOpacity
@@ -1027,7 +1030,7 @@ function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack
         <CardBack compact pattern={pack.cardBack.key} />
       </View>
       <Text style={[styles.themePackLabel, active && styles.themePackLabelActive]}>{pack.label}</Text>
-      {locked && <Text style={styles.lockText}>{lockCopy(lockedLevel)}</Text>}
+      {locked && <Text style={[styles.lockText, { color: appTheme.colors.mint }]}>{lockCopy(lockedLevel)}</Text>}
     </TouchableOpacity>
   );
 }
@@ -1047,7 +1050,7 @@ function CosmeticOption({ label, active, lockedLevel, onPress, children }: { lab
     >
       {children}
       <Text style={[styles.cosmeticLabel, { color: appTheme.colors.mintPale }, active && styles.themePackLabelActive]} numberOfLines={1}>{label}</Text>
-      {locked && <Text style={styles.lockText}>{lockCopy(lockedLevel)}</Text>}
+      {locked && <Text style={[styles.lockText, { color: appTheme.colors.mint }]}>{lockCopy(lockedLevel)}</Text>}
     </TouchableOpacity>
   );
 }
@@ -1069,6 +1072,7 @@ function CardBackPicker({
   cardBackArtOverrides?: CardBackArtOverrides;
   onSelect: (key: CardBackKey | null) => void;
 }) {
+  const appTheme = useAppTheme();
   return (
     <Section title="ظهر الورق">
       <View style={styles.cosmeticGrid}>
@@ -1086,12 +1090,13 @@ function CardBackPicker({
           );
         })}
       </View>
-      <Text style={styles.curveDescription}>ظهور جديدة تُفتح مع تقدّم مستواك. «حسب الثيم» يتبع ظهر الثيم المختار.</Text>
+      <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>ظهور جديدة تُفتح مع تقدّم مستواك. «حسب الثيم» يتبع ظهر الثيم المختار.</Text>
     </Section>
   );
 }
 
 function ToggleRow({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: (value: boolean) => void }) {
+  const appTheme = useAppTheme();
   const webSwitchProps = Platform.OS === "web" ? ({ activeThumbColor: SWITCH_THUMB_COLOR } as Record<string, unknown>) : {};
   return (
     <View style={styles.toggleRow}>
@@ -1100,19 +1105,20 @@ function ToggleRow({ label, description, value, onChange }: { label: string; des
         accessibilityHint={description}
         value={value}
         onValueChange={onChange}
-        trackColor={{ false: "#2A4D3F", true: "#C99A2E" }}
+        trackColor={{ false: appTheme.chrome.switchTrackOff, true: "#C99A2E" }}
         thumbColor={SWITCH_THUMB_COLOR}
         {...webSwitchProps}
       />
       <View style={styles.toggleText}>
         <Text style={styles.toggleLabel}>{label}</Text>
-        <Text style={styles.toggleDescription}>{description}</Text>
+        <Text style={[styles.toggleDescription, { color: appTheme.colors.mint }]}>{description}</Text>
       </View>
     </View>
   );
 }
 
 function DiagnosticPanel({ adminOnly = false }: { adminOnly?: boolean }) {
+  const appTheme = useAppTheme();
   const [entries, setEntries] = useState<DiagnosticEntry[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = async () => setEntries(await readDiagnostics());
@@ -1141,14 +1147,14 @@ function DiagnosticPanel({ adminOnly = false }: { adminOnly?: boolean }) {
   };
   return (
     <Section title="التشخيص" adminOnly={adminOnly}>
-        <Text style={styles.curveDescription}>
+        <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
           يحفظ هذا السجل الأخطاء وقياسات الأداء ومعلومات الإصدار والمنصة فقط. لا يتضمن أوراق اللاعبين أو رموز الغرفة أو مفاتيح الاتصال.
         </Text>
       <Text style={diagnosticStyles.status}>
         {entries.length === 0 ? "لا توجد سجلات محفوظة." : `${entries.length} سجل محفوظ`}
       </Text>
       {latest && (
-        <Text selectable style={diagnosticStyles.latest}>
+        <Text selectable style={[diagnosticStyles.latest, { color: appTheme.colors.mintPale }]}>
           {latest.at} · {latest.kind}{"\n"}{latest.message}
         </Text>
       )}
@@ -1160,12 +1166,13 @@ function DiagnosticPanel({ adminOnly = false }: { adminOnly?: boolean }) {
       {entries.length > 0 && (
         <DiagnosticAction label="مسح السجل" destructive onPress={() => { void clear(); }} />
       )}
-      {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
+      {notice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{notice}</Text>}
     </Section>
   );
 }
 
 function DataResetSection() {
+  const appTheme = useAppTheme();
   const { resetLocalData } = useGame();
   const [notice, setNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -1183,12 +1190,12 @@ function DataResetSection() {
   };
   return (
     <Section title="تصفير البيانات">
-      <Text style={styles.curveDescription}>
+      <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
          يحذف المباراة والإعدادات والإحصاءات والتقدّم وتطور الشخصيات والتشخيص وذاكرة الأسلوب وسجل الشراكة والشركاء المخصصين من هذا الجهاز. لا يحذف الحساب أو البيانات السحابية.
       </Text>
       {confirming ? (
         <>
-          <Text style={styles.curveDescription}>متأكد؟ سيُحذف كل شيء من هذا الجهاز ولا يمكن التراجع. إذا كنت مسجّل الدخول، سيعود تقدّم حسابك من السيرفر عند الدخول.</Text>
+          <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>متأكد؟ سيُحذف كل شيء من هذا الجهاز ولا يمكن التراجع. إذا كنت مسجّل الدخول، سيعود تقدّم حسابك من السيرفر عند الدخول.</Text>
           <View style={diagnosticStyles.actions}>
             <DiagnosticAction label="إلغاء" onPress={() => setConfirming(false)} />
             <DiagnosticAction label="تأكيد التصفير" destructive onPress={executeReset} />
@@ -1204,7 +1211,7 @@ function DataResetSection() {
           }}
         />
       )}
-      {notice && <Text style={diagnosticStyles.notice}>{notice}</Text>}
+      {notice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{notice}</Text>}
     </Section>
   );
 }

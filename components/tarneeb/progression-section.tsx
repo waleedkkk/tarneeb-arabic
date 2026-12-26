@@ -125,16 +125,16 @@ export function ProgressionSection() {
             const granted = isRewardGranted(reward.id, grantedRewardIds);
             const unlocked = isRewardUnlocked(reward.id, level.level, rewardOverrides, grantedRewardIds);
             return (
-              <View key={reward.id} style={[styles.rewardRow, unlocked ? styles.rewardUnlocked : styles.rewardLocked]}>
+              <View key={reward.id} style={[styles.rewardRow, unlocked ? styles.rewardUnlocked : [styles.rewardLocked, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]]}>
                 <View style={styles.rewardIconWrap}>
                   <RoyalSvgIcon
                     name={unlocked ? "check" : "lock"}
                     size={15}
-                    color={unlocked ? APP_COLORS.goldPale : APP_COLORS.mint}
+                    color={unlocked ? APP_COLORS.goldPale : appTheme.colors.mint}
                   />
                 </View>
-                <Text style={[styles.rewardLabel, !unlocked && styles.rewardLabelLocked]}>{reward.label}</Text>
-                <Text style={[styles.rewardStatus, unlocked ? styles.rewardStatusOpen : styles.rewardStatusLocked]}>
+                <Text style={[styles.rewardLabel, !unlocked && [styles.rewardLabelLocked, { color: appTheme.colors.mint }]]}>{reward.label}</Text>
+                <Text style={[styles.rewardStatus, unlocked ? styles.rewardStatusOpen : [styles.rewardStatusLocked, { color: appTheme.colors.mint }]]}>
                   {granted ? "ممنوح VIP" : unlocked ? "مفتوح" : `يُفتح بالمستوى ${reward.level}`}
                 </Text>
               </View>
@@ -161,23 +161,24 @@ function ChallengeItem({
   completed: boolean;
   weekly?: boolean;
 }) {
+  const appTheme = useAppTheme();
   const ratio = target > 0 ? Math.min(1, Math.max(0, progress / target)) : 0;
   return (
-    <View style={[styles.challengeCard, weekly && styles.challengeWeekly, completed && styles.challengeDone]}>
+    <View style={[styles.challengeCard, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, weekly && styles.challengeWeekly, completed && styles.challengeDone]}>
       <View style={styles.challengeTop}>
         <Text style={styles.challengeTitle}>
           {weekly ? "الأسبوعي: " : ""}
           {title}
         </Text>
-        <Text style={[styles.challengeBadge, completed && styles.challengeBadgeDone]}>
+        <Text style={[styles.challengeBadge, completed && [styles.challengeBadgeDone, { color: appTheme.colors.mintPale }]]}>
           {completed ? "مكتمل ✓" : `+${xp} XP`}
         </Text>
       </View>
       <View style={styles.challengeProgressRow}>
-        <View style={styles.barTrackSmall}>
-          <View style={[styles.barFill, completed && styles.barFillDone, { width: `${Math.round(ratio * 100)}%` }]} />
+        <View style={[styles.barTrackSmall, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
+          <View style={[styles.barFill, completed && [styles.barFillDone, { backgroundColor: appTheme.colors.mint }], { width: `${Math.round(ratio * 100)}%` }]} />
         </View>
-        <Text style={styles.challengeCount}>
+        <Text style={[styles.challengeCount, { color: appTheme.colors.mint }]}>
           {progress} / {target}
         </Text>
       </View>
@@ -186,10 +187,11 @@ function ChallengeItem({
 }
 
 function BestMetric({ label, value }: { label: string; value: string }) {
+  const appTheme = useAppTheme();
   return (
-    <View style={styles.bestCard}>
+    <View style={[styles.bestCard, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
       <Text style={styles.bestValue}>{value}</Text>
-      <Text style={styles.bestLabel}>{label}</Text>
+      <Text style={[styles.bestLabel, { color: appTheme.colors.mint }]}>{label}</Text>
     </View>
   );
 }

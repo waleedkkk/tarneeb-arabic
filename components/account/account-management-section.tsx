@@ -322,14 +322,14 @@ function PartnerEditorSheetContent({
                     onPress={() => onChange({ ...editor, gender: option.value })}
                     style={[styles.genderButton, selected && styles.genderButtonActive]}
                   >
-                    <Text style={[styles.genderButtonText, selected && styles.genderButtonTextActive]}>
+                    <Text style={[styles.genderButtonText, { color: appTheme.colors.mintPale }, selected && styles.genderButtonTextActive]}>
                       {option.label}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            <Text style={styles.genderHint}>يحدد صيغة حديث الشريك في الدردشة وأثناء المزايدة.</Text>
+            <Text style={[styles.genderHint, { color: appTheme.colors.mint }]}>يحدد صيغة حديث الشريك في الدردشة وأثناء المزايدة.</Text>
             <Text style={styles.fieldLabel}>الصورة الرمزية</Text>
             <AvatarPickerGrid
               audience="partner"
@@ -363,7 +363,7 @@ function PartnerEditorSheetContent({
                       onPress={() => onChange({ ...editor, templateId: persona.id })}
                       style={[styles.tendencyButton, editor.templateId === persona.id && styles.tendencyButtonActive]}
                     >
-                      <Text style={[styles.tendencyText, editor.templateId === persona.id && styles.tendencyTextActive]}>{persona.tendency}</Text>
+                      <Text style={[styles.tendencyText, { color: appTheme.colors.mintPale }, editor.templateId === persona.id && styles.tendencyTextActive]}>{persona.tendency}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>

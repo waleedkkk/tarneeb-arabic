@@ -115,11 +115,11 @@ export function AvatarPickerGrid({
           style={[styles.cell, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, customUri ? styles.cellActive : styles.uploadCell]}
         >
           {customUri ? (
-            <Image source={{ uri: customUri }} style={styles.image} />
+            <Image source={{ uri: customUri }} style={[styles.image, { backgroundColor: appTheme.colors.ink }]} />
           ) : (
             <Text style={styles.uploadPlus}>＋</Text>
           )}
-          <Text style={styles.cellLabel} numberOfLines={1}>
+          <Text style={[styles.cellLabel, { color: appTheme.colors.mint }]} numberOfLines={1}>
             {customUri ? "صورتك" : "من الجهاز"}
           </Text>
         </TouchableOpacity>
@@ -137,11 +137,11 @@ export function AvatarPickerGrid({
               style={[styles.cell, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }, selected && styles.cellActive]}
             >
               {item.source ? (
-                <Image source={item.source} style={styles.image} />
+                <Image source={item.source} style={[styles.image, { backgroundColor: appTheme.colors.ink }]} />
               ) : (
-                <View style={styles.fallbackCircle} />
+                <View style={[styles.fallbackCircle, { backgroundColor: appTheme.colors.pine }]} />
               )}
-              <Text style={[styles.cellLabel, selected && styles.cellLabelActive]} numberOfLines={1}>
+              <Text style={[styles.cellLabel, { color: appTheme.colors.mint }, selected && styles.cellLabelActive]} numberOfLines={1}>
                 {item.label}
               </Text>
             </TouchableOpacity>

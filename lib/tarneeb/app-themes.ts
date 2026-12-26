@@ -71,6 +71,8 @@ export interface AppThemeChrome {
   hudStrongBg: string;
   barTrackBg: string;
   quickBtnBg: string;
+  switchTrackOff: string;
+  memberActiveBorder: string;
 }
 
 export interface AppThemeDefinition {
@@ -118,6 +120,8 @@ export const APP_THEMES: Record<AppThemeId, AppThemeDefinition> = {
       hudStrongBg: "rgba(9, 34, 27, 0.94)",
       barTrackBg: "rgba(6, 27, 21, 0.72)",
       quickBtnBg: "rgba(9, 34, 27, 0.44)",
+      switchTrackOff: "#2A4D3F",
+      memberActiveBorder: "rgba(74, 222, 128, 0.42)",
     },
   },
   sapphire: {
@@ -170,12 +174,16 @@ export const APP_THEMES: Record<AppThemeId, AppThemeDefinition> = {
       hudStrongBg: "rgba(8, 21, 42, 0.95)",
       barTrackBg: "rgba(5, 14, 29, 0.76)",
       quickBtnBg: "rgba(8, 21, 42, 0.48)",
+      switchTrackOff: "#223B63",
+      memberActiveBorder: "rgba(227, 179, 65, 0.58)",
     },
   },
 };
 
 export function resolveAppThemeId(value: unknown): AppThemeId {
-  return value === "sapphire" ? "sapphire" : "emerald";
+  return typeof value === "string" && (APP_THEME_IDS as readonly string[]).includes(value)
+    ? (value as AppThemeId)
+    : "emerald";
 }
 
 export function getAppTheme(id: string | null | undefined): AppThemeDefinition {
@@ -184,17 +192,19 @@ export function getAppTheme(id: string | null | undefined): AppThemeDefinition {
 
 /**
  * يغيّر هوية التطبيق مع مزامنة ذكية لطاولة اللعب الافتراضية فقط:
- * الزمردي ↔ الكلاسيكية، والكحلي الملكي ↔ منتصف الليل، مع احترام أي طاولة أخرى اختارها اللاعب.
+ * إذا كان اللاعب على إحدى الطاولات الافتراضية لهوية أخرى تُزامَن للطاولة المقترحة للهوية الجديدة،
+ * مع احترام أي طاولة أخرى اختارها اللاعب يدويًا.
  */
 export function buildAppThemePatch(
   nextTheme: AppThemeId,
   currentThemePack: ThemePackId,
 ): Partial<Pick<GameSettings, "appTheme" | "themePack">> {
-  if (nextTheme === "sapphire" && currentThemePack === "classic") {
-    return { appTheme: "sapphire", themePack: "midnight" };
-  }
-  if (nextTheme === "emerald" && currentThemePack === "midnight") {
-    return { appTheme: "emerald", themePack: "classic" };
+  const recommendedPacks = new Set<ThemePackId>(
+    APP_THEME_IDS.map((id) => APP_THEMES[id].recommendedTablePack),
+  );
+  const targetPack = APP_THEMES[nextTheme].recommendedTablePack;
+  if (recommendedPacks.has(currentThemePack) && currentThemePack !== targetPack) {
+    return { appTheme: nextTheme, themePack: targetPack };
   }
   return { appTheme: nextTheme };
 }

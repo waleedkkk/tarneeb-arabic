@@ -19,11 +19,9 @@ import { DesktopSidebar, MobileTabStrip } from "./components/TabStrip";
 import { TopBar } from "./components/TopBar";
 import {
   applyAdminThemeToDocument,
-  cycleAdminThemePreference,
-  readStoredAdminThemePreference,
-  persistAdminThemePreference,
+  readStoredResolvedAdminTheme,
   resolveAdminTheme,
-  type AdminThemePreference,
+  type ResolvedAdminTheme,
 } from "./lib/admin-theme";
 import { logoutAdmin } from "./lib/auth-api";
 import { errorMessage } from "./lib/format";
@@ -113,13 +111,34 @@ export function App() {
 
   // Shared LiveOps config state (schema loaded lazily to keep zod out of initial bundle).
   const [config, setConfig] = useState<GameAdminConfig | null>(null);
-  const [adminThemePref, setAdminThemePref] = useState<AdminThemePreference>(() =>
-    readStoredAdminThemePreference(),
+  const configLoadedRef = useRef(false);
+  const [adminTheme, setAdminTheme] = useState<ResolvedAdminTheme>(() =>
+    readStoredResolvedAdminTheme(),
   );
-  const resolvedAdminTheme = resolveAdminTheme(adminThemePref, config?.defaults.appTheme);
   useEffect(() => {
-    applyAdminThemeToDocument(resolvedAdminTheme);
-  }, [resolvedAdminTheme]);
+    let cancelled = false;
+    void adminApi.tarneeb.getPublicConfig
+      .query()
+      .then((res) => {
+        if (cancelled || configLoadedRef.current) return;
+        const remoteTheme = res?.defaults?.appTheme;
+        if (typeof remoteTheme === "string") {
+          setAdminTheme(resolveAdminTheme(remoteTheme));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (!config) return;
+    configLoadedRef.current = true;
+    setAdminTheme(resolveAdminTheme(config.defaults.appTheme));
+  }, [config]);
+  useEffect(() => {
+    applyAdminThemeToDocument(adminTheme);
+  }, [adminTheme]);
   const [savedConfigSnapshot, setSavedConfigSnapshot] = useState<GameAdminConfig | null>(null);
   const [configVersion, setConfigVersion] = useState(1);
   const [configUpdatedAt, setConfigUpdatedAt] = useState<Date | string | null>(null);
@@ -161,16 +180,6 @@ export function App() {
     setError(null);
     setNotice(message);
   }, [setNotice]);
-
-  const handleCycleAdminTheme = useCallback(() => {
-    const next = cycleAdminThemePreference(adminThemePref);
-    persistAdminThemePreference(next);
-    setAdminThemePref(next);
-    const nextResolved = resolveAdminTheme(next, config?.defaults.appTheme);
-    const themeName = nextResolved === "sapphire" ? "الكحلي الملكي" : "الزمرّد الملكي";
-    const modeLabel = next === "auto" ? `تلقائي (${themeName})` : themeName;
-    pushNotice(`مظهر لوحة الإدارة فقط: ${modeLabel} — لتغيير ثيم اللعبة استخدم «هوية التطبيق الافتراضية».`);
-  }, [adminThemePref, config?.defaults.appTheme, pushNotice]);
 
   const pushError = useCallback((message: string) => {
     setNotice(null);
@@ -689,9 +698,6 @@ export function App() {
         activeTabLabel={activeTabMeta.label}
         busy={busy || tabLoading}
         isConfigDirty={isSuperAdmin && isConfigDirty}
-        themePreference={adminThemePref}
-        resolvedTheme={resolvedAdminTheme}
-        onCycleTheme={handleCycleAdminTheme}
         onOpenSections={() => setSectionsOpen(true)}
         onRefresh={() => void refreshActiveTab()}
         onLogout={() => void handleLogout()}
@@ -822,6 +828,7 @@ export function App() {
                   onChangeChatMinIntervalDraft={setChatMinIntervalDraft}
                   onChangeChatMaxWindowDraft={setChatMaxWindowDraft}
                   onSave={() => void saveConfig()}
+                  onOpenUiBranding={() => handleSelectTab("ui")}
                   onStartSeason={async (name) => {
                     await runAction(
                       "تم بدء الموسم الجديد وأرشفة المتصدرين.",

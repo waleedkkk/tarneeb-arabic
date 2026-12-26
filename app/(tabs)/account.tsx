@@ -116,7 +116,7 @@ export default function AccountScreen() {
         <RoyalScreenBackdrop />
         <View style={styles.loading}>
           <ActivityIndicator color={APP_COLORS.gold} size="large" />
-          <Text style={styles.loadingText}>نجهّز لوحة اللاعب…</Text>
+          <Text style={[styles.loadingText, { color: appTheme.colors.mint }]}>نجهّز لوحة اللاعب…</Text>
         </View>
       </SafeAreaView>
     );
@@ -154,8 +154,8 @@ export default function AccountScreen() {
           title="حسابي"
           trailing={
             <View style={[styles.accountStatePill, snapshot.user && styles.accountStatePillMember]}>
-              <View style={[styles.accountStateDot, snapshot.user && styles.accountStateDotMember]} />
-              <Text style={[styles.accountStateText, snapshot.user && styles.accountStateTextMember]}>
+              <View style={[styles.accountStateDot, !snapshot.user && { backgroundColor: appTheme.colors.mint }, snapshot.user && styles.accountStateDotMember]} />
+              <Text style={[styles.accountStateText, !snapshot.user && { color: appTheme.colors.mint }, snapshot.user && styles.accountStateTextMember]}>
                 {snapshot.user ? "عضو مسجّل" : "وضع الضيف"}
               </Text>
             </View>
@@ -251,24 +251,25 @@ function GuestAccountShowcase({
   onOpenRegister: () => void;
   onOpenLogin: () => void;
 }) {
+  const appTheme = useAppTheme();
   const handlePerkPress = registrationEnabled ? onOpenRegister : onOpenLogin;
   return (
     <>
       <View style={styles.heroWrap}>
         <HomeCardCrestFinial />
-        <View style={styles.guestHeroCard}>
+        <View style={[styles.guestHeroCard, { backgroundColor: appTheme.surfaces.cardSurfaceElevated, shadowColor: appTheme.surfaces.cardShadow }]}>
           <View pointerEvents="none" style={styles.heroGlowClip}>
             <View style={styles.heroGlow} />
           </View>
           <View style={styles.guestHeroHeader}>
             <RoyalBadgeArt source={getHubIconAsset("crown")} fallback="👑" size={52} />
             <Text style={styles.guestHeroTitle}>عضوية مجلس طرنيب المجانية</Text>
-            <Text style={styles.guestHeroSubtitle}>
+            <Text style={[styles.guestHeroSubtitle, { color: appTheme.colors.mintPale }]}>
               احفظ مسيرتك سحابيًا وافتح مزايا الأعضاء الحصرية فور التسجيل.
             </Text>
           </View>
 
-        <View style={styles.guestRiskCard}>
+        <View style={[styles.guestRiskCard, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
           <Text style={styles.guestRiskLabel}>تقدّمك المحفوظ على هذا الجهاز فقط</Text>
           <View style={styles.guestRiskPills}>
             <View style={styles.guestRiskPill}>
@@ -338,14 +339,14 @@ function GuestAccountShowcase({
               accessibilityLabel={`فتح ميزة ${perk.title} بالتسجيل`}
               activeOpacity={0.82}
               onPress={handlePerkPress}
-              style={styles.guestPerkRow}
+              style={[styles.guestPerkRow, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}
             >
               <View style={styles.guestPerkLockBadge}>
                 <RoyalSvgIcon name="lock" size={16} color={APP_COLORS.goldPale} />
               </View>
               <View style={styles.guestPerkCopy}>
                 <Text style={styles.guestPerkTitle}>{perk.title}</Text>
-                <Text style={styles.guestPerkDescription}>{perk.description}</Text>
+                <Text style={[styles.guestPerkDescription, { color: appTheme.colors.mint }]}>{perk.description}</Text>
               </View>
               <View style={styles.guestPerkTag}>
                 <Text style={styles.guestPerkTagText}>للأعضاء</Text>
@@ -413,15 +414,16 @@ function MembershipCard({
   onOpenChangePassword: () => void;
   onLogout: () => void;
 }) {
+  const appTheme = useAppTheme();
   const { snapshot, pendingAction } = controller;
   const user = snapshot.user;
 
   if (!user) {
     return (
-      <View style={styles.membershipCard}>
+      <View style={[styles.membershipCard, { backgroundColor: appTheme.surfaces.cardSurface }]}>
         <View style={styles.membershipHeader}>
           <Text style={styles.membershipTitle}>عضوية طرنيب</Text>
-          <Text style={styles.membershipSubtitle}>
+          <Text style={[styles.membershipSubtitle, { color: appTheme.colors.mint }]}>
             {registrationEnabled
               ? "أنشئ حسابًا مجانيًا لحفظ تقدّمك وشركائك المخصصين، والمزامنة بين أجهزتك، والمنافسة في قائمة المتصدرين."
               : "التسجيل موقوف مؤقتًا من الإدارة — يمكنك تسجيل الدخول بحسابك الحالي."}
@@ -454,15 +456,24 @@ function MembershipCard({
   }
 
   return (
-    <View style={[styles.membershipCard, styles.membershipCardActive]}>
+    <View
+      style={[
+        styles.membershipCard,
+        styles.membershipCardActive,
+        {
+          backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+          borderColor: appTheme.chrome.memberActiveBorder,
+        },
+      ]}
+    >
       <View style={styles.membershipHeader}>
         <View style={styles.memberIdentityRow}>
           <Text style={styles.membershipTitle}>حسابك المسجّل</Text>
           {user.username ? <Text style={styles.memberUsername}>@{user.username}</Text> : null}
         </View>
         <View style={styles.memberMetaList}>
-          {user.email ? <Text style={styles.memberMetaItem}>{user.email}</Text> : null}
-          {user.phone ? <Text style={styles.memberMetaItem}>{user.phone}</Text> : null}
+          {user.email ? <Text style={[styles.memberMetaItem, { color: appTheme.colors.mintPale }]}>{user.email}</Text> : null}
+          {user.phone ? <Text style={[styles.memberMetaItem, { color: appTheme.colors.mintPale }]}>{user.phone}</Text> : null}
         </View>
       </View>
       <View style={styles.membershipButtons}>
@@ -527,6 +538,7 @@ function ProfileHero({
   onOpenInbox: () => void;
   onEdit: () => void;
 }) {
+  const appTheme = useAppTheme();
   const [titlePickerVisible, setTitlePickerVisible] = useState(false);
   const { snapshot } = controller;
   const profile = snapshot.profile;
@@ -550,15 +562,15 @@ function ProfileHero({
   return (
     <View style={styles.heroWrap}>
       <HomeCardCrestFinial />
-      <View style={styles.heroCard}>
+      <View style={[styles.heroCard, { backgroundColor: appTheme.surfaces.cardSurfaceElevated, shadowColor: appTheme.surfaces.cardShadow }]}>
         <View pointerEvents="none" style={styles.heroGlowClip}>
           <View style={styles.heroGlow} />
         </View>
 
       <View style={styles.profileLine}>
         <AvatarFrameRing frame={avatarFrame} style={styles.avatarFrame}>
-          <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={styles.profileAvatar} />
-          <View style={styles.avatarBadge}>
+          <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={[styles.profileAvatar, { backgroundColor: appTheme.colors.deepGreen }]} />
+          <View style={[styles.avatarBadge, { borderColor: appTheme.colors.pine }]}>
             <Text style={styles.avatarBadgeText}>{level}</Text>
           </View>
         </AvatarFrameRing>
@@ -566,7 +578,7 @@ function ProfileHero({
           <Text style={styles.profileName} numberOfLines={1}>
             {profile?.name ?? "لاعب طرنيب"}
           </Text>
-          <Text style={styles.profileStatus} numberOfLines={1}>
+          <Text style={[styles.profileStatus, { color: appTheme.colors.mint }]} numberOfLines={1}>
             {snapshot.user?.username
               ? `@${snapshot.user.username} · متزامن سحابيًا`
               : snapshot.user
@@ -614,15 +626,15 @@ function ProfileHero({
 
       <View style={styles.progressHeading}>
         <View style={styles.progressHeadingCopy}>
-          <Text style={styles.progressLabel}>اللقب القادم</Text>
+          <Text style={[styles.progressLabel, { color: appTheme.colors.mint }]}>اللقب القادم</Text>
           <Text style={styles.progressTitle}>{nextTitle?.label ?? "أسطورة المسيرة"}</Text>
         </View>
         <Text style={styles.progressValue}>{titleProgress}%</Text>
       </View>
-      <View style={styles.heroProgressTrack}>
+      <View style={[styles.heroProgressTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}>
         <View style={[styles.heroProgressFill, { width: `${titleProgress}%` }]} />
       </View>
-      <Text style={styles.progressHint}>
+      <Text style={[styles.progressHint, { color: appTheme.colors.mint }]}>
         {nextTitle ? nextTitle.description : "فتحت كل الألقاب المتاحة"}
       </Text>
 
@@ -677,11 +689,12 @@ function TitlePickerSheet({
   onClose: () => void;
   onSelect: (key: string) => void;
 }) {
+  const appTheme = useAppTheme();
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetModal}>
-        <Pressable accessibilityLabel="إغلاق اختيار اللقب" style={styles.backdrop} onPress={onClose} />
-        <View accessibilityViewIsModal style={[styles.sheet, WEB_MODAL_SHEET_FRAME]}>
+        <Pressable accessibilityLabel="إغلاق اختيار اللقب" style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} onPress={onClose} />
+        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]}>
           <Text style={styles.sheetTitle}>اختر لقبك</Text>
           <ScrollView contentContainerStyle={styles.sheetScroll}>
             {titles.map((title) => (
@@ -701,11 +714,11 @@ function TitlePickerSheet({
                   {title.unlocked ? (
                     <Text style={styles.titleOptionStar}>✦</Text>
                   ) : (
-                    <RoyalSvgIcon name="lock" size={14} color={APP_COLORS.mint} />
+                    <RoyalSvgIcon name="lock" size={14} color={appTheme.colors.mint} />
                   )}
                   <Text style={styles.titleOptionLabel}>{title.label}</Text>
                 </View>
-                <Text style={styles.titleOptionDescription}>{title.description}</Text>
+                <Text style={[styles.titleOptionDescription, { color: appTheme.colors.mint }]}>{title.description}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -719,10 +732,11 @@ function TitlePickerSheet({
 }
 
 function HeroMetric({ value, label, reduceMotion }: { value: number; label: string; reduceMotion: boolean }) {
+  const appTheme = useAppTheme();
   return (
     <View style={styles.metric}>
       <AnimatedNumber value={value} reduceMotion={reduceMotion} />
-      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={[styles.metricLabel, { color: appTheme.colors.mint }]}>{label}</Text>
     </View>
   );
 }
@@ -762,15 +776,17 @@ function CareerSection({ career }: { career: CareerSummary }) {
 }
 
 function CareerTile({ value, label, accent }: { value: string; label: string; accent: "gold" | "mint" }) {
+  const appTheme = useAppTheme();
   return (
-    <View style={[styles.careerTile, accent === "mint" && styles.careerTileMint]}>
+    <View style={[styles.careerTile, accent === "mint" && [styles.careerTileMint, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]]}>
       <Text style={styles.careerValue}>{value}</Text>
-      <Text style={styles.careerLabel}>{label}</Text>
+      <Text style={[styles.careerLabel, { color: appTheme.colors.mint }]}>{label}</Text>
     </View>
   );
 }
 
 function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; unlockedCount: number }) {
+  const appTheme = useAppTheme();
   const [expanded, setExpanded] = useState(false);
   const eligible = badges.filter((badge) => badge.unlocked || (badge.target && badge.progress > 0));
   const visible = expanded ? badges : eligible.slice(0, 4);
@@ -793,14 +809,14 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
       }
     >
       {visible.length === 0 ? (
-        <Text style={styles.emptyText}>أكمل أول جولة لتبدأ هذه المجموعة.</Text>
+        <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>أكمل أول جولة لتبدأ هذه المجموعة.</Text>
       ) : (
         <View style={styles.twoColGrid}>
           {visible.map((badge) => (
             <View
               key={badge.id}
               accessibilityLabel={`${badge.title}، ${badge.description}`}
-              style={[styles.badgeTile, !badge.unlocked && styles.badgeTileLocked]}
+              style={[styles.badgeTile, !badge.unlocked && [styles.badgeTileLocked, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]]}
             >
               <RoyalBadgeArt
                 source={getAchievementBadgeAsset(badge.id, badge.unlocked)}
@@ -809,7 +825,7 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
                 fallbackStyle={styles.badgeIcon}
               />
               <Text style={styles.badgeTitle} numberOfLines={1}>{badge.title}</Text>
-              <Text style={styles.badgeDescription} numberOfLines={2}>{badge.description}</Text>
+              <Text style={[styles.badgeDescription, { color: appTheme.colors.mint }]} numberOfLines={2}>{badge.description}</Text>
               {!badge.unlocked && badge.target !== undefined && (
                 <Text style={styles.badgeProgress}>{badge.progress} / {badge.target}</Text>
               )}
@@ -822,6 +838,7 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
 }
 
 function EvolutionSection({ controller }: { controller: AccountController }) {
+  const appTheme = useAppTheme();
   const [expanded, setExpanded] = useState(false);
   const records = controller.snapshot.evolvedPersonas;
   const reduceMotion = useReduceMotion();
@@ -846,7 +863,7 @@ function EvolutionSection({ controller }: { controller: AccountController }) {
       }
     >
       {visible.length === 0 ? (
-        <Text style={styles.emptyText}>العب مباراة ليبدأ سجل التطور.</Text>
+        <Text style={[styles.emptyText, { color: appTheme.colors.mint }]}>العب مباراة ليبدأ سجل التطور.</Text>
       ) : (
         <View style={styles.twoColGrid}>
           {visible.map((persona) => {
@@ -854,15 +871,15 @@ function EvolutionSection({ controller }: { controller: AccountController }) {
             const summary = formatEvolutionSummary(record ?? null);
             const fitness = record ? Math.round(record.lastFitness * 100) : 0;
             return (
-              <View key={persona.id} style={styles.evolutionCard}>
+              <View key={persona.id} style={[styles.evolutionCard, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
                 <View style={styles.evolutionTopRow}>
                   <Image
                     source={getAiPersona(persona.id).avatarSource ?? { uri: persona.avatarUri }}
-                    style={styles.evolutionAvatar}
+                    style={[styles.evolutionAvatar, { backgroundColor: appTheme.colors.deepGreen }]}
                   />
                   <View style={styles.evolutionCopy}>
                     <Text style={styles.evolutionName} numberOfLines={1}>{persona.name}</Text>
-                    <Text style={styles.evolutionMeta} numberOfLines={1}>{summary.generationLine}</Text>
+                    <Text style={[styles.evolutionMeta, { color: appTheme.colors.mint }]} numberOfLines={1}>{summary.generationLine}</Text>
                   </View>
                 </View>
                 {record && <FitnessBar percent={fitness} reduceMotion={reduceMotion} />}
@@ -876,13 +893,14 @@ function EvolutionSection({ controller }: { controller: AccountController }) {
 }
 
 function FitnessBar({ percent, reduceMotion }: { percent: number; reduceMotion: boolean }) {
+  const appTheme = useAppTheme();
   const width = useSharedValue(0);
   useEffect(() => {
     width.value = reduceMotion ? percent : withTiming(percent, { duration: 500 });
   }, [percent, reduceMotion, width]);
   const animated = useAnimatedStyle(() => ({ width: `${width.value}%` }));
   return (
-    <View style={styles.barTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
+    <View style={[styles.barTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
       <Animated.View style={[styles.barFill, animated]} />
     </View>
   );

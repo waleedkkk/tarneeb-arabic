@@ -215,6 +215,7 @@ export const CardBack = memo(function CardBack({ compact = false, horizontal = f
 });
 
 export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false, accessibilityLabel }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean; /** تسمية توضح أن الرزمة أوراق اليد المتبقية (حرف «ط» على ظهر كل ورقة). */ accessibilityLabel?: string }) {
+  const appTheme = useAppTheme();
   if (count <= 0) return null;
   const { layers, layerStep, stackHeight } = getOpponentDeckMetrics(count, density);
   return (
@@ -234,7 +235,7 @@ export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, p
         />
       ))}
       {showCountBadge && (
-        <View style={styles.deckCountBadge}>
+        <View style={[styles.deckCountBadge, { backgroundColor: appTheme.chrome.hudStrongBg }]}>
           <Text style={styles.deckCountText}>{count}</Text>
         </View>
       )}
@@ -243,6 +244,7 @@ export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, p
 });
 
 export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false, accessibilityLabel }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean; /** تسمية توضح أن المروحة أوراق اليد المتبقية (حرف «ط» على ظهر كل ورقة). */ accessibilityLabel?: string }) {
+  const appTheme = useAppTheme();
   if (count <= 0) return null;
   const { displayCount, overlap } = getOpponentTopFanMetrics(count, density);
   return (
@@ -255,7 +257,7 @@ export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern
         ))}
       </View>
       {showCountBadge && (
-        <View style={styles.topFanBadge}>
+        <View style={[styles.topFanBadge, { backgroundColor: appTheme.chrome.hudStrongBg }]}>
           <Text style={styles.deckCountText}>{count}</Text>
         </View>
       )}

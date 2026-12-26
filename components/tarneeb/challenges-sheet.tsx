@@ -72,7 +72,7 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
             accessibilityRole="button"
             accessibilityLabel="إغلاق والعودة للرئيسية"
             onPress={onClose}
-            style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.doneButton, { backgroundColor: appTheme.colors.ink }, pressed && styles.pressed]}
           >
             <Text style={styles.doneText}>حسناً</Text>
           </Pressable>
@@ -97,6 +97,7 @@ function ChallengeRow({
   completed: boolean;
   weekly?: boolean;
 }) {
+  const appTheme = useAppTheme();
   const ratio = target > 0 ? Math.min(1, Math.max(0, progress / target)) : 0;
   return (
     <View style={[styles.rowCard, weekly && styles.rowCardWeekly, completed && styles.rowCardDone]}>
@@ -108,7 +109,7 @@ function ChallengeRow({
       </View>
       <View style={styles.rowProgressWrap}>
         <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, completed && styles.progressFillDone, { width: `${Math.round(ratio * 100)}%` }]} />
+          <View style={[styles.progressFill, completed && [styles.progressFillDone, { backgroundColor: appTheme.colors.pine }], { width: `${Math.round(ratio * 100)}%` }]} />
         </View>
         <Text style={styles.progressText}>
           {progress} / {target}
@@ -184,7 +185,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "rgba(14,59,46,0.08)",
+    backgroundColor: "rgba(23,33,29,0.08)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -212,7 +213,7 @@ const styles = StyleSheet.create({
     padding: 12,
     backgroundColor: APP_COLORS.parchment,
     borderWidth: 1,
-    borderColor: "rgba(14,59,46,0.14)",
+    borderColor: "rgba(23,33,29,0.14)",
     gap: 8,
   },
   rowCardWeekly: {
@@ -257,7 +258,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 7,
     borderRadius: 999,
-    backgroundColor: "rgba(14,59,46,0.1)",
+    backgroundColor: "rgba(23,33,29,0.10)",
     overflow: "hidden",
     flexDirection: arabicRow(),
   },

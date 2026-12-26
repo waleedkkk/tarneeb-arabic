@@ -1,7 +1,5 @@
-export type AdminThemePreference = "auto" | "emerald" | "sapphire";
 export type ResolvedAdminTheme = "emerald" | "sapphire";
 
-export const ADMIN_THEME_STORAGE_KEY = "tarneeb.admin_ui_theme.v1";
 export const ADMIN_RESOLVED_THEME_STORAGE_KEY = "tarneeb.admin_ui_theme_resolved.v1";
 
 const ADMIN_THEME_COLOR_META: Record<ResolvedAdminTheme, string> = {
@@ -9,55 +7,22 @@ const ADMIN_THEME_COLOR_META: Record<ResolvedAdminTheme, string> = {
   sapphire: "#0B1B34",
 };
 
-export function resolveAdminTheme(
-  preference: AdminThemePreference,
-  gameDefaultTheme?: string | null,
-): ResolvedAdminTheme {
-  if (preference === "emerald" || preference === "sapphire") {
-    return preference;
-  }
+export function resolveAdminTheme(gameDefaultTheme?: string | null): ResolvedAdminTheme {
   return gameDefaultTheme === "sapphire" ? "sapphire" : "emerald";
 }
 
-export function cycleAdminThemePreference(current: AdminThemePreference): AdminThemePreference {
-  if (current === "auto") return "sapphire";
-  if (current === "sapphire") return "emerald";
-  return "auto";
-}
-
-export function getAdminThemePreferenceLabel(
-  preference: AdminThemePreference,
-  resolved: ResolvedAdminTheme,
-): string {
-  const resolvedLabel = resolved === "sapphire" ? "كحلي ملكي" : "زمردي";
-  if (preference === "auto") return `مظهر لوحة الإدارة فقط: تلقائي (${resolvedLabel})`;
-  return `مظهر لوحة الإدارة فقط: ${resolvedLabel}`;
-}
-
-export function readStoredAdminThemePreference(): AdminThemePreference {
+export function readStoredResolvedAdminTheme(): ResolvedAdminTheme {
   if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
-    return "auto";
+    return "emerald";
   }
   try {
-    const raw = window.localStorage.getItem(ADMIN_THEME_STORAGE_KEY);
-    if (raw === "emerald" || raw === "sapphire" || raw === "auto") {
-      return raw;
-    }
+    return window.localStorage.getItem(ADMIN_RESOLVED_THEME_STORAGE_KEY) === "sapphire"
+      ? "sapphire"
+      : "emerald";
   } catch {
-    // وضع التصفح الخفي — نعود للوضع التلقائي.
+    // وضع التصفح الخفي — نعود للزمردي افتراضيًا.
   }
-  return "auto";
-}
-
-export function persistAdminThemePreference(preference: AdminThemePreference): void {
-  if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
-    return;
-  }
-  try {
-    window.localStorage.setItem(ADMIN_THEME_STORAGE_KEY, preference);
-  } catch {
-    // تجاهل أخطاء التخزين بأمان.
-  }
+  return "emerald";
 }
 
 export function applyAdminThemeToDocument(resolved: ResolvedAdminTheme): void {

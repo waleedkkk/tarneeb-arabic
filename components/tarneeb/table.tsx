@@ -682,13 +682,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
               activeOpacity={0.8}
               onPress={() => setShowTrickHistory(true)}
               hitSlop={TOUCH_SLOP}
-              style={styles.trickHistoryBtn}
+              style={[styles.trickHistoryBtn, { backgroundColor: appTheme.chrome.hudPodBg }]}
               accessibilityRole="button"
               accessibilityLabel={`فتح سجل اللطوش المكتملة، الجولة ${state.round}، عدد اللطوش ${state.matchLog?.tricks?.length ?? 0}`}
             >
               <Text style={styles.trickHistoryBtnIcon}>🃏</Text>
               {(state.matchLog?.tricks?.length ?? 0) > 0 && (
-                <View style={styles.trickHistoryCountBadge}>
+                <View style={[styles.trickHistoryCountBadge, { borderColor: appTheme.colors.ink }]}>
                   <Text style={styles.trickHistoryCountText}>{state.matchLog.tricks.length}</Text>
                 </View>
               )}
@@ -728,7 +728,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <Animated.View
               style={[
                 styles.milestoneBanner,
-                visibleMilestone.isGood ? styles.milestoneGood : styles.milestoneBad,
+                visibleMilestone.isGood ? [styles.milestoneGood, { backgroundColor: appTheme.chrome.hudStrongBg }] : styles.milestoneBad,
                 milestonePopStyle,
               ]}
             >
@@ -758,10 +758,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
                 <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
                 {state.trick.plays.length === 0 && humanTurn && (
-                  <Text accessibilityLiveRegion="polite" style={[styles.turnHintFar, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>
+                  <Text accessibilityLiveRegion="polite" style={[styles.turnHintFar, { backgroundColor: appTheme.chrome.hudPillBg }, largeText && styles.tableHintLarge]}>دورك في اللعب</Text>
                 )}
                 {bottomNoticeText ? (
-                  <Text accessibilityLiveRegion="polite" style={[styles.trickAdvanceNotice, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text>
+                  <Text accessibilityLiveRegion="polite" style={[styles.trickAdvanceNotice, { backgroundColor: appTheme.chrome.hudPillBg }, largeText && styles.tableHintLarge]}>{bottomNoticeText}</Text>
                 ) : null}
               </Animated.View>
             </View>
@@ -842,6 +842,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                     }}
                     style={[
                       styles.emotePackTab,
+                      { backgroundColor: appTheme.chrome.hudPillBg },
                       selected && styles.emotePackTabActive,
                       !unlocked && styles.emotePackTabLocked,
                     ]}
@@ -889,7 +890,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                   accessibilityLabel={`إرسال رد: ${chip.label}`}
                   accessibilityState={{ disabled: emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled) }}
                   onPress={() => triggerHumanEmote(chip.text, chip.emoji)}
-                  style={[styles.emoteChip, (emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)) && styles.emoteChipDisabled]}
+                  style={[styles.emoteChip, { backgroundColor: appTheme.chrome.hudPillBg }, (emoteCoolingDown || isChatMuted || (isNetworkMatch && !roomChatEnabled)) && styles.emoteChipDisabled]}
                 >
                   <Text style={styles.emoteChipText}>{chip.emoji} {chip.label}</Text>
                 </TouchableOpacity>
@@ -917,7 +918,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             >
               <RoyalSvgIcon name="scroll" size={15} color={APP_COLORS.goldPale} />
               {unreadChatCount > 0 && (
-                <View style={styles.chatUnreadBadge}>
+                <View style={[styles.chatUnreadBadge, { borderColor: appTheme.colors.ink }]}>
                   <Text style={styles.chatUnreadBadgeText}>{unreadChatCount > 9 ? "9+" : unreadChatCount}</Text>
                 </View>
               )}
@@ -944,7 +945,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 color={isChatMuted ? APP_COLORS.dangerSoft : APP_COLORS.goldPale}
               />
             </TouchableOpacity>
-            <View style={[styles.cardCountPill, styles.humanTricksPill, isHumanTrickWinner && styles.humanTricksPillWin]}>
+            <View style={[styles.cardCountPill, styles.humanTricksPill, { borderColor: appTheme.chrome.hudPodBg }, isHumanTrickWinner && styles.humanTricksPillWin]}>
               <Text maxFontSizeMultiplier={1.35} style={[styles.cardCountText, largeText && styles.cardCountTextLarge]}>لطوشك {tricksBySeat[0]}</Text>
             </View>
             <TurnTimerBadge />
@@ -1124,6 +1125,7 @@ function TrumpSuitCrestEmblem({ suit, bid }: { suit: Suit | null; bid: number | 
 }
 
 function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, crestScaleStyle }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean; crestFlashStyle?: AnimatedStyle<ViewStyle>; crestScaleStyle?: AnimatedStyle<ViewStyle> }) {
+  const appTheme = useAppTheme();
   const bidderLabel = bidderName ?? (trump ? "طرنيب" : "المزايدة");
   const a11yLabel = trump
     ? `الطرنيب ${suitName(trump)}${bid ? `، الطلب ${bid}` : ""}${bidderName ? `، صاحب الطلب ${bidderName}` : ""}`
@@ -1141,7 +1143,7 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
           fallbackStyle={styles.crestCrownText}
         />
       </View>
-      <Animated.View style={[styles.crestBody, trump && styles.crestBodyActive, crestScaleStyle]}>
+      <Animated.View style={[styles.crestBody, { backgroundColor: appTheme.chrome.hudPillBg }, trump && styles.crestBodyActive, crestScaleStyle]}>
         <TrumpSuitCrestEmblem suit={trump} bid={bid} />
         <Text
           maxFontSizeMultiplier={1.35}
@@ -1162,7 +1164,7 @@ function TeamScorePod({ label, score, largeText }: { label: string; score: numbe
   return (
     <View style={[styles.scorePod, { backgroundColor: appTheme.chrome.hudPodBg }]} accessible accessibilityLabel={`${label}: ${score}`}>
       <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodLabel, largeText && styles.scorePodLabelLarge]}>{label}</Text>
-      <View style={styles.scorePodBox}>
+      <View style={[styles.scorePodBox, { backgroundColor: appTheme.chrome.barTrackBg }]}>
         <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodScore, largeText && styles.scorePodScoreLarge]}>{score}</Text>
       </View>
     </View>
@@ -1756,6 +1758,7 @@ function currentSeat(state: MatchState) {
 }
 
 const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
+  const appTheme = useAppTheme();
   const isSideSeat = position !== "top";
   const previousCards = useRef(cards);
   const handPulse = useSharedValue(0);
@@ -1834,7 +1837,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           accessibilityLabel={persona && showProfileCard ? `عرض بطاقة ${persona.name}` : `الصورة الرمزية للاعب ${name}`}
           disabled={!persona || !showProfileCard}
           onPress={() => persona && showProfileCard && onPersonaPress(persona)}
-          style={[styles.avatar, active && styles.avatarActive]}
+          style={[styles.avatar, { backgroundColor: appTheme.colors.pine }, active && styles.avatarActive]}
         >
           {persona ? (
             <Image source={persona.avatarSource ?? { uri: persona.avatarUri }} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`} />
@@ -1847,6 +1850,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             pointerEvents="none"
             style={[
               styles.leaderChip,
+              { backgroundColor: appTheme.colors.deepGreen },
               position === "left" ? styles.leaderChipLeft : styles.leaderChipRight,
             ]}
           >
@@ -1859,6 +1863,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             style={[
               styles.cardCountPill,
               styles.sideAvatarBadge,
+              { borderColor: appTheme.colors.ink },
               position === "left" ? styles.sideAvatarBadgeLeft : styles.sideAvatarBadgeRight,
             ]}
           >
@@ -1868,7 +1873,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
       </View>
 
       <View style={styles.seatInfoRow}>
-        <View style={[styles.nameRow, isSideSeat && styles.nameRowSide, isSideSeat && largeText && styles.nameRowSideLarge]}>
+        <View style={[styles.nameRow, { backgroundColor: appTheme.chrome.hudPillBg }, isSideSeat && styles.nameRowSide, isSideSeat && largeText && styles.nameRowSideLarge]}>
           <Text style={[styles.playerName, largeText && styles.playerNameLarge]} numberOfLines={1}>
             {name}
           </Text>
@@ -1912,6 +1917,7 @@ function PersonaInfoCard({
   onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>;
   onClose: () => void;
 }) {
+  const appTheme = useAppTheme();
   const [evolutionView, setEvolutionView] = useState<PersonaEvolutionView | null>(null);
   const [partnership, setPartnership] = useState<PartnershipRecord | null>(null);
   const [quickTrainNotice, setQuickTrainNotice] = useState<string | null>(null);
@@ -2017,13 +2023,13 @@ function PersonaInfoCard({
   return (
     <Modal visible={persona !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.personaModal}>
-        <Pressable accessibilityRole="button" accessibilityLabel={closeA11yLabel} onPress={onClose} style={styles.personaBackdrop} />
+        <Pressable accessibilityRole="button" accessibilityLabel={closeA11yLabel} onPress={onClose} style={[styles.personaBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} />
         {persona && (
-          <View accessibilityViewIsModal style={[styles.personaCard, WEB_MODAL_SHEET_FRAME]}>
+          <View accessibilityViewIsModal style={[[styles.personaCard, WEB_MODAL_SHEET_FRAME], { backgroundColor: appTheme.chrome.modalSheetBg }]}>
             <View style={styles.personaCardHeader}>
               <Image
                 source={persona.avatarSource ?? { uri: persona.avatarUri }}
-                style={[styles.personaCardAvatar, isCustomPartner && styles.personaCardAvatarGold]}
+                style={[styles.personaCardAvatar, { backgroundColor: appTheme.colors.pine }, isCustomPartner && styles.personaCardAvatarGold]}
                 accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`}
               />
               <View style={styles.personaCardTitleGroup}>
@@ -2075,11 +2081,11 @@ function PersonaInfoCard({
             </View>
 
             {effectiveEvolutionView && (
-              <View style={styles.evolutionSection}>
+              <View style={[styles.evolutionSection, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.cardBorder }]}>
                 <View style={styles.evolutionHeaderRow}>
                   <Text style={styles.evolutionTitle}>التطور الذاتي</Text>
                   <View style={[styles.evolutionStatusPill, statusBadgeStyle]}>
-                    <Text style={[styles.evolutionStatusText, statusTextStyle]}>{effectiveEvolutionView.statusLabel}</Text>
+                    <Text style={[styles.evolutionStatusText, statusTextStyle, (!effectiveEvolutionView.statusTone || effectiveEvolutionView.statusTone === "idle") && { color: appTheme.colors.mintPale }]}>{effectiveEvolutionView.statusLabel}</Text>
                   </View>
                 </View>
 
@@ -2107,10 +2113,10 @@ function PersonaInfoCard({
                 )}
 
                 {effectiveEvolutionView.noteLine && (
-                  <Text style={styles.evolutionNote}>{effectiveEvolutionView.noteLine}</Text>
+                  <Text style={[styles.evolutionNote, { color: appTheme.colors.mintPale }]}>{effectiveEvolutionView.noteLine}</Text>
                 )}
                 {effectiveEvolutionView.hintLine && (
-                  <Text style={styles.evolutionHint}>{effectiveEvolutionView.hintLine}</Text>
+                  <Text style={[styles.evolutionHint, { color: appTheme.colors.mint }]}>{effectiveEvolutionView.hintLine}</Text>
                 )}
                 {isCustomPartner && onQuickTrainPartner && (
                   canQuickTrain ? (
@@ -2131,7 +2137,7 @@ function PersonaInfoCard({
                       </Text>
                     </TouchableOpacity>
                   ) : (
-                    <Text style={styles.evolutionHint}>التدريب السريع متاح بين الجولات أو من شاشة حسابي.</Text>
+                    <Text style={[styles.evolutionHint, { color: appTheme.colors.mint }]}>التدريب السريع متاح بين الجولات أو من شاشة حسابي.</Text>
                   )
                 )}
                 {quickTrainNotice && (
@@ -2140,7 +2146,7 @@ function PersonaInfoCard({
               </View>
             )}
 
-            <Text style={styles.personaCardDescription}>{persona.description}</Text>
+            <Text style={[styles.personaCardDescription, { color: appTheme.colors.mintPale }]}>{persona.description}</Text>
 
             <TouchableOpacity
               activeOpacity={0.84}

@@ -262,7 +262,7 @@ export function BiddingTableStage({
 
             <View style={styles.centerStage}>
               {phase === "bidding" ? (
-                <View style={[styles.centerMedallion, { borderColor: pack.accent }]}>
+                <View style={[styles.centerMedallion, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: pack.accent }]}>
                   <Text style={styles.medallionEyebrow}>العرض الأعلى</Text>
                   <Text maxFontSizeMultiplier={1.35} style={styles.medallionBidNumber}>{highest ?? "—"}</Text>
                   <Text maxFontSizeMultiplier={1.35} style={styles.medallionOwner} numberOfLines={1}>
@@ -291,7 +291,7 @@ export function BiddingTableStage({
                   bidKickerStyle={bidKickerStyle}
                 />
               ) : (
-                <View style={[styles.centerMedallion, styles.centerTrumpMedallion, { borderColor: pack.accent }]}>
+                <View style={[styles.centerMedallion, styles.centerTrumpMedallion, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: pack.accent }]}>
                   <Text style={[styles.trumpBidKicker, bidKickerStyle]}>الطلب {highest}</Text>
                   <Text style={styles.trumpStageTitle} numberOfLines={2}>
                     {resolvedTrumpTitle}
@@ -312,7 +312,7 @@ export function BiddingTableStage({
           <Animated.View
             entering={reduceMotion ? undefined : FadeIn.duration(Math.round(140 * motion))}
             exiting={reduceMotion ? undefined : FadeOut.duration(Math.round(110 * motion))}
-            style={styles.strengthPopover}
+            style={[styles.strengthPopover, { backgroundColor: appTheme.colors.deepGreen }]}
             accessibilityLabel="مؤشر قوة أنواع أوراقك"
           >
             <View style={styles.strengthHeader}>
@@ -527,8 +527,15 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
   position: "top" | "left" | "right";
   accent: string;
 }) {
+  const appTheme = useAppTheme();
   const isPassed = badge.kind === "passed";
   const isTopSeat = position === "top";
+  const badgeThemeStyle =
+    badge.kind === "passed"
+      ? { backgroundColor: appTheme.chrome.hudPodBg }
+      : badge.kind === "waiting"
+        ? { backgroundColor: appTheme.chrome.hudPillBg }
+        : null;
   return (
     <View style={[styles.playerSeat, styles[position], isPassed && styles.seatPassed]}>
       <View style={styles.avatarWrapper}>
@@ -539,7 +546,7 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
             { borderColor: badge.isActive ? APP_COLORS.goldBright : accent, shadowColor: accent },
           ]}
         />
-        <View style={[styles.avatar, badge.isActive && styles.avatarActive]}>
+        <View style={[styles.avatar, { backgroundColor: appTheme.colors.pine }, badge.isActive && styles.avatarActive]}>
           {persona ? (
             <Image
               source={persona.avatarSource ?? { uri: persona.avatarUri }}
@@ -554,12 +561,12 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
 
       {isTopSeat ? (
         <View style={styles.topSeatInfoRow}>
-          <View style={[styles.namePill, styles.topSeatNamePill]}>
+          <View style={[styles.namePill, styles.topSeatNamePill, { backgroundColor: appTheme.chrome.hudPillBg }]}>
             <Text style={styles.playerName} numberOfLines={1}>
               {name}
             </Text>
           </View>
-          <View style={[styles.seatBadgePill, styles.topSeatBadgePill, badgeStyleForKind(badge.kind)]}>
+          <View style={[styles.seatBadgePill, styles.topSeatBadgePill, badgeStyleForKind(badge.kind), badgeThemeStyle]}>
             <Text style={[styles.seatBadgeText, badgeTextStyleForKind(badge.kind)]} numberOfLines={1}>
               {badge.text}
             </Text>
@@ -567,12 +574,12 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
         </View>
       ) : (
         <>
-          <View style={[styles.namePill, styles.namePillSide]}>
+          <View style={[styles.namePill, styles.namePillSide, { backgroundColor: appTheme.chrome.hudPillBg }]}>
             <Text style={styles.playerName} numberOfLines={1}>
               {name}
             </Text>
           </View>
-          <View style={[styles.seatBadgePill, badgeStyleForKind(badge.kind)]}>
+          <View style={[styles.seatBadgePill, badgeStyleForKind(badge.kind), badgeThemeStyle]}>
             <Text style={[styles.seatBadgeText, badgeTextStyleForKind(badge.kind)]} numberOfLines={1}>
               {badge.text}
             </Text>

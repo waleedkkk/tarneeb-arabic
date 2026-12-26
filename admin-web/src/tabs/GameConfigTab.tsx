@@ -29,10 +29,6 @@ const TARGET_SCORES: (31 | 41 | 61)[] = [31, 41, 61];
 const TURN_TIMERS: (0 | 30 | 45 | 60)[] = [0, 30, 45, 60];
 const AI_LEVELS: GameAdminConfig["defaults"]["aiLevel"][] = ["مبتدئ", "متوازن", "خبير"];
 const AI_STYLES: GameAdminConfig["defaults"]["aiStyle"][] = ["حذر", "متوازن", "مبادر"];
-const APP_THEME_OPTIONS: { value: GameAdminConfig["defaults"]["appTheme"]; label: string }[] = [
-  { value: "emerald", label: "الزمرّد الملكي" },
-  { value: "sapphire", label: "الكحلي الملكي" },
-];
 const THEME_PACKS: { value: GameAdminConfig["defaults"]["themePack"]; label: string }[] = [
   { value: "classic", label: "كلاسيكي" },
   { value: "cafe", label: "مقهى" },
@@ -108,6 +104,7 @@ export interface GameConfigTabProps {
   onChangeChatMaxWindowDraft: (next: string) => void;
   onSave: () => void;
   onStartSeason: (name: string) => Promise<void>;
+  onOpenUiBranding: () => void;
 }
 
 export function GameConfigTab({
@@ -130,6 +127,7 @@ export function GameConfigTab({
   onChangeChatMaxWindowDraft,
   onSave,
   onStartSeason,
+  onOpenUiBranding,
 }: GameConfigTabProps) {
   const [seasonName, setSeasonName] = useState("");
   const [seasonConfirmOpen, setSeasonConfirmOpen] = useState(false);
@@ -675,55 +673,38 @@ export function GameConfigTab({
           value={config.defaults.aiStyle}
           onChange={(v) => updateDefault("aiStyle", v)}
         />
-        <ChipGroup
-          label="هوية التطبيق الافتراضية"
-          options={APP_THEME_OPTIONS}
-          value={config.defaults.appTheme}
-          onChange={(v) =>
-            onChangeConfig((cur) => ({
-              ...cur,
-              defaults: { ...cur.defaults, appTheme: v },
-              ui: {
-                ...cur.ui,
-                appThemePolicy: cur.ui.appThemePolicy.enabledThemes.includes(v)
-                  ? cur.ui.appThemePolicy
-                  : {
-                      ...cur.ui.appThemePolicy,
-                      enabledThemes: [...cur.ui.appThemePolicy.enabledThemes, v],
-                    },
-              },
-            }))
-          }
-        />
-        <p className="adm-hint">
-          تُطبَّق على اللعبة فور الحفظ لجميع اللاعبين الجدد وكل من لم يختر هوية خاصة من إعداداته.
-          {config.defaults.appTheme === "sapphire" && config.defaults.themePack === "classic"
-            ? " نصيحة: اختر «منتصف الليل» في حزمة الثيم أدناه لتتناسق طاولة اللعب مع الكحلي الملكي."
-            : ""}
-        </p>
-        <ToggleSwitch
-          label="فرض هذه الهوية على جميع لاعبي اللعبة"
-          description="عند التفعيل، تُطبَّق الهوية المختارة أعلاه إجباريًا على كل اللاعبين (حتى من اختار سابقًا هوية أخرى) ويُخفى مبدّل الهوية من إعداداتهم."
-          checked={!config.ui.appThemePolicy.allowPlayerSwitch}
-          onChange={(forced) =>
-            onChangeConfig((cur) => ({
-              ...cur,
-              ui: {
-                ...cur.ui,
-                appThemePolicy: {
-                  ...cur.ui.appThemePolicy,
-                  allowPlayerSwitch: !forced,
-                },
-              },
-            }))
-          }
-        />
+        <div className="adm-theme-link-row">
+          <div className="adm-theme-link-info">
+            <span className="adm-sub-label">هوية التطبيق الافتراضية</span>
+            <div className="adm-theme-link-value">
+              <span>{config.defaults.appTheme === "sapphire" ? "الكحلي الملكي" : "الزمرّد الملكي"}</span>
+              <span className="adm-badge adm-badge-gold">
+                {!config.ui.appThemePolicy.allowPlayerSwitch
+                  ? "مفروضة على جميع اللاعبين"
+                  : "يسمح للاعبين بالتبديل"}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="adm-btn adm-btn-secondary adm-btn-sm"
+            onClick={onOpenUiBranding}
+          >
+            تعديل من تبويب «الواجهات»
+          </button>
+        </div>
         <ChipGroup
           label="حزمة الثيم الافتراضية"
           options={THEME_PACKS}
           value={config.defaults.themePack}
           onChange={(v) => updateDefault("themePack", v)}
         />
+        <p className="adm-hint">
+          تتحكم بشكل طاولة اللعب والأوراق داخل المباراة فقط (لتغيير لون التطبيق كاملًا استخدم تبويب «الواجهات»).
+          {config.defaults.appTheme === "sapphire" && config.defaults.themePack === "classic"
+            ? " نصيحة: اختر «منتصف الليل» لتتناسق طاولة اللعب مع الكحلي الملكي."
+            : ""}
+        </p>
         <ChipGroup
           label="لون وجه الورق الافتراضي"
           options={CARD_FACE_COLORS}

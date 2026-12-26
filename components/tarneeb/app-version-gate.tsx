@@ -81,7 +81,7 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
             accessibilityRole="button"
             accessibilityLabel="الانتقال لإدارة التطبيق"
             onPress={() => openAdminRoute(router)}
-            style={styles.secondaryBtn}
+            style={[styles.secondaryBtn, { backgroundColor: appTheme.colors.pine }]}
           >
             <Text style={styles.secondaryBtnText}>دخول المشرف</Text>
           </TouchableOpacity>
@@ -125,7 +125,7 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
                   setDismissedVersion(config.appVersion.latestVersion);
                   void AsyncStorage.setItem(DISMISSED_VERSION_KEY, config.appVersion.latestVersion).catch(() => undefined);
                 }}
-                style={styles.secondaryBtn}
+                style={[styles.secondaryBtn, { backgroundColor: appTheme.colors.pine }]}
               >
                 <Text style={styles.secondaryBtnText}>لاحقًا</Text>
               </TouchableOpacity>
