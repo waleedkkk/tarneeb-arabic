@@ -409,6 +409,12 @@ const styles = StyleSheet.create({
   palaceMedallion: { backgroundColor: "#2E1440", borderColor: "#F6E3A1" },
   palaceMedallionInner: { backgroundColor: "#5E2F7D", borderColor: "#E9C46A" },
   palaceMark: { color: "#FFF1C7" },
+  ishraqaFrame: { backgroundColor: "#FAF4E8", borderColor: "#332922" },
+  ishraqaInner: { backgroundColor: "#B83E25", borderColor: "#FAF4E8" },
+  ishraqaPattern: { backgroundColor: "#FAF4E8" },
+  ishraqaMedallion: { backgroundColor: "#842916", borderColor: "#FAF4E8" },
+  ishraqaMedallionInner: { backgroundColor: "#B83E25", borderColor: "#E9A432" },
+  ishraqaMark: { color: "#FFFDF9" },
 });
 
 const CARD_BACK_THEMES = {
@@ -420,4 +426,5 @@ const CARD_BACK_THEMES = {
   arabesque: { frame: styles.arabesqueFrame, inner: styles.arabesqueInner, pattern: styles.arabesquePattern, medallion: styles.arabesqueMedallion, medallionInner: styles.arabesqueMedallionInner, mark: styles.arabesqueMark },
   sadu: { frame: styles.saduFrame, inner: styles.saduInner, pattern: styles.saduPattern, medallion: styles.saduMedallion, medallionInner: styles.saduMedallionInner, mark: styles.saduMark },
   palace: { frame: styles.palaceFrame, inner: styles.palaceInner, pattern: styles.palacePattern, medallion: styles.palaceMedallion, medallionInner: styles.palaceMedallionInner, mark: styles.palaceMark },
+  ishraqa: { frame: styles.ishraqaFrame, inner: styles.ishraqaInner, pattern: styles.ishraqaPattern, medallion: styles.ishraqaMedallion, medallionInner: styles.ishraqaMedallionInner, mark: styles.ishraqaMark },
 } as const;

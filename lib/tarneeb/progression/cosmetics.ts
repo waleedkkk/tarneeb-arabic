@@ -41,6 +41,7 @@ export const CARD_BACK_LABELS: Record<CardBackKey, string> = {
   arabesque: "نقشة عربية",
   sadu: "سدو",
   palace: "القصر",
+  ishraqa: "بلاط إشراقة",
 };
 
 function rewardLevel(rewardId: string | undefined, overrides?: RewardUnlockOverrides): number {

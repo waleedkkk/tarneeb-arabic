@@ -7,8 +7,13 @@ import { CARD_BACK_KEYS, THEME_PACKS, getThemePack, resolveCardFace } from "../l
 const cardSource = readFileSync(join(process.cwd(), "components/tarneeb/card.tsx"), "utf8");
 
 describe("حزم الثيم الموحّدة", () => {
-  it("تعرّف الحزم الست المعتمدة بالترتيب", () => {
-    expect(Object.keys(THEME_PACKS)).toEqual(["classic", "cafe", "midnight", "majesty", "desert", "andalus"]);
+  it("تعرّف الحزم السبع المعتمدة بالترتيب", () => {
+    expect(Object.keys(THEME_PACKS)).toEqual(["classic", "cafe", "midnight", "majesty", "desert", "andalus", "ishraqa"]);
+  });
+
+  it("حزمة إشراقة فاتحة ومجانية افتراضيًا", () => {
+    expect(THEME_PACKS.ishraqa.screenScheme).toBe("light");
+    expect(THEME_PACKS.ishraqa.rewardId).toBeUndefined();
   });
 
   it("كل حزمة مكتملة الحقول بدون قيم فارغة", () => {

@@ -16,6 +16,7 @@ import type { AdminMediaAssetItem } from "../lib/trpc";
 const APP_THEME_META: Record<AppThemeId, { label: string; shortLabel: string; swatch: string }> = {
   emerald: { label: "الزمرّد الملكي", shortLabel: "زمردي", swatch: "#16624a" },
   sapphire: { label: "الكحلي الملكي", shortLabel: "كحلي ملكي", swatch: "#163563" },
+  ishraqa: { label: "إشراقة", shortLabel: "إشراقة", swatch: "#FAF4E8" },
 };
 
 const PROMO_TONES: { value: GameAdminConfig["ui"]["home"]["promoCard"]["tone"]; label: string }[] = [

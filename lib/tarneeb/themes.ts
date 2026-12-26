@@ -7,10 +7,10 @@
 import { HEX_COLOR_RE, type ThemePackOverrides } from "../../shared/game-admin-config";
 import { APP_COLORS } from "./theme-tokens";
 
-export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty" | "desert" | "andalus";
+export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty" | "desert" | "andalus" | "ishraqa";
 
 /** مفاتيح مجموعات أنماط ظهر البطاقة المتاحة — يطابق مفاتيح CARD_BACK_THEMES في components/tarneeb/card.tsx. */
-export const CARD_BACK_KEYS = ["royal", "navy", "emerald", "walnut", "majesty", "arabesque", "sadu", "palace"] as const;
+export const CARD_BACK_KEYS = ["royal", "navy", "emerald", "walnut", "majesty", "arabesque", "sadu", "palace", "ishraqa"] as const;
 export type CardBackKey = (typeof CARD_BACK_KEYS)[number];
 
 export interface CardFacePalette {
@@ -36,6 +36,8 @@ export interface ThemePack {
   label: string;
   /** خلفية الشاشة خلف الطاولة. */
   screen: string;
+  /** قطبية خلفية الشاشة الخارجية للطاولة (افتراضيًا داكنة). */
+  screenScheme?: "dark" | "light";
   /** لون لباد الطاولة. */
   table: string;
   /** حواف الطاولة. */
@@ -110,6 +112,17 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     cardFace: { bg: "#F1E2C2", black: "#000000", red: "#C81E1E", rim: "#D9A35B" },
     cardBack: { key: "sadu" },
     rewardId: "theme-second",
+  },
+  ishraqa: {
+    id: "ishraqa",
+    label: "إشراقة المشمسة",
+    screen: "#EFE4D1",
+    screenScheme: "light",
+    table: "#2B6B5A",
+    border: "#A87643",
+    accent: "#B83E25",
+    cardFace: { bg: "#F2E4C8", black: "#000000", red: "#C81E1E" },
+    cardBack: { key: "ishraqa" },
   },
 };
 
