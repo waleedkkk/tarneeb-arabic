@@ -148,7 +148,7 @@ export function useAccountController(): AccountController {
   const { mergeRemote: mergeRemoteCampaign } = useCampaign();
   const { mergeRemote: mergeRemotePuzzles } = usePuzzles();
   const remoteConfig = useRemoteGameConfig();
-  const { grantedRewardIds } = usePlayerAccountLive();
+  const { grantedRewardIds, refresh: refreshPlayerLive } = usePlayerAccountLive();
   const avatarFrameRef = useRef(settings.avatarFrame);
   avatarFrameRef.current = settings.avatarFrame;
   const rewardOverridesRef = useRef(remoteConfig.config.progression.unlockMatrix.rewardOverrides);
@@ -556,6 +556,7 @@ export function useAccountController(): AccountController {
       await setUserInfo(user);
       void saveWelcomeGateChoice("member");
       await refresh();
+      await refreshPlayerLive().catch(() => undefined);
       await ensureDefaultProfileIfMissing(Platform.OS === "web" ? null : sessionToken, user);
       setNotice(`مرحبًا ${user.name ?? user.username ?? "بك"}! تم إنشاء حسابك وحفظ تقدّمك سحابيًا.`);
       return { ok: true };
@@ -565,7 +566,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [ensureDefaultProfileIfMissing, refresh]);
+  }, [ensureDefaultProfileIfMissing, refresh, refreshPlayerLive]);
 
   const loginWithCredentials = useCallback(async (input: Api.LoginAccountPayload): Promise<AuthActionResult> => {
     setPendingAction("login");
@@ -578,6 +579,7 @@ export function useAccountController(): AccountController {
       await setUserInfo(user);
       void saveWelcomeGateChoice("member");
       await refresh();
+      await refreshPlayerLive().catch(() => undefined);
       await ensureDefaultProfileIfMissing(Platform.OS === "web" ? null : sessionToken, user);
       setNotice(`أهلًا بعودتك ${user.name ?? user.username ?? ""}! تمت مزامنة حسابك.`);
       return { ok: true };
@@ -587,7 +589,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [ensureDefaultProfileIfMissing, refresh]);
+  }, [ensureDefaultProfileIfMissing, refresh, refreshPlayerLive]);
 
   const changePassword = useCallback(async (input: { currentPassword: string; newPassword: string }): Promise<AuthActionResult> => {
     setPendingAction("password");
@@ -627,6 +629,7 @@ export function useAccountController(): AccountController {
       await removeSessionToken();
       void saveWelcomeGateChoice("guest");
       setSnapshot((state) => ({ ...state, user: null }));
+      await refreshPlayerLive().catch(() => undefined);
       setSyncState("idle");
       setNotice("تم تسجيل الخروج. البيانات المحلية باقية على هذا الجهاز.");
     } catch {
@@ -635,7 +638,7 @@ export function useAccountController(): AccountController {
     } finally {
       setPendingAction(null);
     }
-  }, [transport]);
+  }, [refreshPlayerLive, transport]);
 
   return {
     snapshot,

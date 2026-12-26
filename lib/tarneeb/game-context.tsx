@@ -33,6 +33,8 @@ import { useProgression } from "./progression/progression-context";
 import { usePuzzles } from "./puzzles/puzzle-context";
 import { useCampaign } from "./campaign/campaign-context";
 import { useRemoteGameConfig } from "./remote-config";
+import { usePlayerAccountLive } from "./player-account-live";
+import { resolveEffectiveActivePartnerId } from "./member-perks";
 import { getEffectiveCampaignStage, type CampaignStageId } from "./campaign/stages";
 import type { CampaignMatchOutcome } from "./campaign/state";
 import { setChatDensity } from "./chat";
@@ -180,6 +182,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const { reset: resetPuzzles } = usePuzzles();
   const { recordStageMatch, reset: resetCampaign } = useCampaign();
   const remoteConfig = useRemoteGameConfig();
+  const { userRole } = usePlayerAccountLive();
   const remoteConfigRef = useRef(remoteConfig);
   remoteConfigRef.current = remoteConfig;
   const [state, dispatch] = useReducer(reducer, undefined, createHomeState);
@@ -187,6 +190,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     (current: GameSettings, patch: Partial<GameSettings>) => ({ ...current, ...patch }),
     DEFAULT_SETTINGS,
   );
+  // الشريك المخصص ميزة حصرية للأعضاء المسجّلين: نحتفظ بالقيمة المحفوظة محليًا
+  // ونعطّل تفعيلها على الطاولة فقط أثناء وضع الضيف.
+  const effectiveActivePartnerId = resolveEffectiveActivePartnerId(settings.activePartnerId, userRole);
   const [hydrated, setHydrated] = useState(false);
   const [activeCampaignStageId, setActiveCampaignStageId] = useState<CampaignStageId | null>(null);
   const [lastCampaignOutcome, setLastCampaignOutcome] = useState<CampaignMatchOutcome | null>(null);
@@ -336,7 +342,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setLastCampaignOutcome(outcome);
       }
     };
-    const customPartnerId = customPartnerUsedByState(state, settings.activePartnerId);
+    const customPartnerId = customPartnerUsedByState(state, effectiveActivePartnerId);
     if (state.matchMode === "localRoom") {
       recordProgressionEvents();
       if (customPartnerId && customTrainingRoundRef.current !== recordKey) {
@@ -405,7 +411,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       }
       drainEvolutionQueueRef.current();
     })();
-  }, [activeCampaignStage, effectiveAiLevel, getSyncTransport, hydrated, recordMatch, recordRound, recordStageMatch, settings.activePartnerId, state]);
+  }, [activeCampaignStage, effectiveAiLevel, getSyncTransport, hydrated, recordMatch, recordRound, recordStageMatch, effectiveActivePartnerId, state]);
 
   const ensureEvoShadow = useCallback(async (round: number, matchId: string): Promise<PersonaGenome | null> => {
     const key = `${matchId}:${round}`;
@@ -475,7 +481,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
               .map((seat) => toStrictPersonaId(st.players.find((p) => p.id === seat)?.personaId))
               .filter((id): id is AiPersonaId => id !== undefined)
             : [];
-          const customPartnerId = progress?.partnerId ?? customPartnerUsedByState(st, settings.activePartnerId);
+          const customPartnerId = progress?.partnerId ?? customPartnerUsedByState(st, effectiveActivePartnerId);
           const shadow = (tableIds.length > 0 || customPartnerId)
             ? (progress?.shadow ?? await ensureEvoShadow(st.round, st.matchId))
             : null;
@@ -666,7 +672,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         }
       }
     })();
-  }, [ensureEvoShadow, finishEvolutionTimings, getSyncTransport, settings.activePartnerId]);
+  }, [ensureEvoShadow, finishEvolutionTimings, getSyncTransport, effectiveActivePartnerId]);
   drainEvolutionQueueRef.current = drainEvolutionQueue;
 
   const startQuickTrainPartner = useCallback(async (partnerId: string): Promise<QuickTrainResult> => {
@@ -707,13 +713,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       await flushPlayStyleMemory();
       const progress = await loadCustomPartnerTrainingProgress();
-      const completedRoundUsedPartner = customPartnerUsedByState(state, settings.activePartnerId);
+      const completedRoundUsedPartner = customPartnerUsedByState(state, effectiveActivePartnerId);
       if (!cancelled && (progress || completedRoundUsedPartner)) {
         drainEvolutionQueueRef.current();
       }
     })();
     return () => { cancelled = true; };
-  }, [hydrated, settings.activePartnerId, state]);
+  }, [hydrated, effectiveActivePartnerId, state]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
@@ -979,7 +985,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const personas = selectSoloPersonas(
           "random",
           randomizeOpponentPersonas(),
-          settings.activePartnerId,
+          effectiveActivePartnerId,
         );
          dispatch({ type: "START_MATCH", personas, targetScore: settings.targetScore });
       },
@@ -1075,7 +1081,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
        },
 
     }),
-    [activeCampaignStage, activeCampaignStageId, clearContractTimer, evolutionRevision, feedback, hydrated, lastCampaignOutcome, pendingTrump, quickTrainingState, remoteConfig.config.content.campaign, resetLocalData, settings, sounds, startQuickTrainPartner, state],
+    [activeCampaignStage, activeCampaignStageId, clearContractTimer, effectiveActivePartnerId, evolutionRevision, feedback, hydrated, lastCampaignOutcome, pendingTrump, quickTrainingState, remoteConfig.config.content.campaign, resetLocalData, settings, sounds, startQuickTrainPartner, state],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;

@@ -27,6 +27,8 @@ import { isShortCode, resolveShortCode } from "./network/short-code";
 import { createNativeLanHostTransport } from "./network/native-lan-host-transport";
 import { createRoomSession, type RoomSession } from "./network/room-session";
 import { useRemoteGameConfig } from "./remote-config";
+import { usePlayerAccountLive } from "./player-account-live";
+import { resolveEffectiveActivePartnerId } from "./member-perks";
 import { parseRoomDescriptor, serializeRoomDescriptor, type RoomDescriptor } from "./network/room-descriptor";
 import { LAN_ROOM_GATEWAY_PATH } from "./network/protocol-v2";
 import type { RoomTransport } from "./network/room-transport";
@@ -174,8 +176,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const socketToSeatRef = useRef(new Map<Socket, Seat>());
   /** اختيارات الشركاء المخصصين المحسومة على المضيف (المفتاح: مقعد البشري) — تُطبَّق لحظة البدء. */
   const partnerChoicesRef = useRef(new Map<Seat, CustomBotAssignment>());
+  const { userRole } = usePlayerAccountLive();
+  const effectiveActivePartnerId = resolveEffectiveActivePartnerId(game.settings.activePartnerId, userRole);
   const [partnerChoice, setPartnerChoiceState] = useState<"custom" | "random">("random");
-  const customPartnerName = getCustomPersona(game.settings.activePartnerId)?.name ?? null;
+  const customPartnerName = getCustomPersona(effectiveActivePartnerId)?.name ?? null;
   const sessionCredentialsRef = useRef<{ playerId: string; reconnectToken: string; seat: Seat } | null>(null);
   const membersRef = useRef<RoomMember[]>([]);
   const roomRef = useRef<RoomConnectionDetails | null>(null);
@@ -914,7 +918,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
    */
   const setPartnerChoice = useCallback((useCustom: boolean) => {
     if (game.state.phase !== "home") return;
-    const partner = useCustom ? getCustomPersona(game.settings.activePartnerId) : undefined;
+    const partner = useCustom ? getCustomPersona(effectiveActivePartnerId) : undefined;
     const payload = partner
       ? { type: "partnerChoice" as const, useCustom: true, partnerId: partner.id, name: partner.name, genome: partner.genome }
       : { type: "partnerChoice" as const, useCustom: false };
@@ -938,7 +942,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
       sendIntent({ type: "intent", requestId: randomToken(8), intent: payload });
       setPartnerChoiceState(partner ? "custom" : "random");
     }
-  }, [game.settings.activePartnerId, game.state.phase, localSeat, role, sendIntent]);
+  }, [effectiveActivePartnerId, game.state.phase, localSeat, role, sendIntent]);
 
   const virtualTurn = useMemo(() => {
     if (role !== "host" || game.state.matchMode !== "localRoom" || game.state.phase === "home") return null;
