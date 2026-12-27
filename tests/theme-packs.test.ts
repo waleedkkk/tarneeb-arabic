@@ -139,7 +139,7 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(cardSource).toContain('ishraqa: { frame: styles.ishraqaFrame');
   });
 
-  it("يدعم الربط المتقاطع العكسي (ثيم داكن + طاولة فاتحة) بخلفية داكنة عالية التباين في المزايدة والطاولة والأزرار العلوية", () => {
+  it("يبقي الخلفية الخارجية داكنة متناغمة مع الثيم الداكن عند اختيار طاولة فاتحة دون قلب الأزرار العلوية", () => {
     const biddingSrc = read("components/tarneeb/bidding-table-stage.tsx");
     const tableSrc = read("components/tarneeb/table.tsx");
     const indexSrc = read("app/(tabs)/index.tsx");
@@ -151,21 +151,11 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     ] as const) {
       expect(src, `${name} must inspect pack.screenScheme`).toContain('screenScheme === "light"');
       expect(src, `${name} must guard dark appTheme`).toContain('appTheme.style.scheme === "dark"');
-      expect(src, `${name} must provide dark backing pill`).toContain("rgba(12, 24, 20, 0.86)");
+      expect(src, `${name} must use appTheme.colors.ink for dark outer screen`).toContain("appTheme.colors.ink");
+      expect(src, `${name} must disable reverse cross-pairing overrides`).toContain("const isReverseCrossPairing = false;");
     }
 
-    // bidding-table-stage.tsx outer chrome elements
-    expect(biddingSrc).toMatch(/styles\.roundBadge[\s\S]*?reverse/i);
-    expect(biddingSrc).toMatch(/styles\.phasePill[\s\S]*?reverse/i);
-    expect(biddingSrc).toMatch(/styles\.biddingHand[\s\S]*?reverse/i);
-
-    // table.tsx outer chrome elements
-    expect(tableSrc).toMatch(/styles\.emoteButton[\s\S]*?reverse/i);
-    expect(tableSrc).toMatch(/styles\.timerBadge[\s\S]*?reverse/i);
-
-    // index.tsx match actions button + StatusBar override
-    expect(indexSrc).toMatch(/styles\.matchActionsButton[\s\S]*?reverse/i);
-    expect(indexSrc).toMatch(/const liveStatusBarStyle\s*=\s*activeTablePack\.screenScheme === "light"\s*\|\|\s*appTheme\.style\.scheme === "light"\s*\?\s*"dark"\s*:\s*"light"/);
+    expect(indexSrc).toMatch(/const liveStatusBarStyle\s*=\s*appTheme\.style\.scheme === "light"\s*\?\s*"dark"\s*:\s*"light"/);
     expect(indexSrc).toContain("<StatusBar style={liveStatusBarStyle} />");
   });
 
@@ -208,7 +198,7 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     }
   });
 
-  it("مخطط نقاط الورق الكلاسيكية يغطي الرتب 2..10 بدقة وظهر إشراقة نظيف بلا شارة ط", async () => {
+  it("مخطط نقاط الورق الكلاسيكية يغطي الرتب 2..10 بدقة وظهر إشراقة نظيف بلا شارة ط مع توحيد مراوح وشارات المقاعد", async () => {
     const { CLASSIC_PIP_LAYOUTS } = await import("../lib/tarneeb/classic-card-pips");
     for (let rank = 2; rank <= 10; rank += 1) {
       const pips = CLASSIC_PIP_LAYOUTS[rank];
@@ -223,8 +213,16 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(cardSource).toContain('const showMedallion = pattern !== "ishraqa";');
     expect(cardSource).toContain("export const OpponentSideFan =");
     expect(cardSource).toContain("cornerIndexBottomRight");
-    expect(read("components/tarneeb/table.tsx")).toContain("tableWoodFrameLight");
-    expect(read("components/tarneeb/table.tsx")).toContain("<OpponentSideFan");
+    expect(cardSource).toContain("isIllustratedCardFace(cardFaceStyle, isTactile)");
+    const cardFanSrc = read("components/tarneeb/card-fan.tsx");
+    const playingCardCalls = [...cardFanSrc.matchAll(/<PlayingCard[^]*?\/>/g)].map((m) => m[0]);
+    expect(playingCardCalls).toHaveLength(2);
+    for (const call of playingCardCalls) {
+      expect(call).toContain("cardFaceStyle={cardFaceStyle}");
+    }
+    const tableSrc = read("components/tarneeb/table.tsx");
+    expect(tableSrc).toContain("tableWoodFrameLight");
+    expect(tableSrc).toContain("<OpponentSideFan");
     expect(read("components/tarneeb/bidding-table-stage.tsx")).toContain("tableWoodFrameLight");
     expect(cardSource).toMatch(/classicPip:\s*\{[^}]*fontWeight:\s*"400"/);
     expect(cardSource).toMatch(/tactileSuit:\s*\{[^}]*fontWeight:\s*"400"/);
@@ -238,8 +236,11 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     const topFanSlice = cardSource.slice(cardSource.indexOf("export const OpponentTopFan"), cardSource.indexOf("function BackPattern"));
     expect(topFanSlice).toContain("const radius = 36;");
     expect(topFanSlice).toContain("<CardBack compact pattern={pattern} />");
-    expect(read("components/tarneeb/table.tsx")).toContain("styles.topRadialFanWrap");
-    expect(read("components/tarneeb/table.tsx")).toContain("styles.seatInfoRowTopTactile");
+    expect(tableSrc).toContain("styles.topRadialFanWrap");
+    expect(tableSrc).toContain("styles.topAvatarBadge");
+    expect(tableSrc).toContain("styles.seatInfoRowTop");
+    expect(tableSrc).not.toContain("styles.seatInfoRowTopTactile");
+    expect(tableSrc).toContain('position="bottom"');
   });
 });
 

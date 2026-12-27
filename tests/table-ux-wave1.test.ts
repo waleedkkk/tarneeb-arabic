@@ -158,12 +158,17 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
     expect(src).toContain("playBottom: { bottom: 18, left: 75 }");
   });
 
-  it("يعرض شارة لطوشك وتلميح الرمي الطافي ويمرر trumpSuit وonSelectedCardChange لمروحة الأوراق", () => {
+  it("يعرض مقعد اللاعب البشري السفلي ويزيل شارة لطوشك المكررة ويوسّط دورك في اللعب ويمرر trumpSuit وonSelectedCardChange لمروحة الأوراق", () => {
     const src = tableSource();
-    expect(src).toContain("لطوشك {tricksBySeat[0]}");
-    expect(src).toContain("humanTricksPill");
+    expect(src).not.toContain("لطوشك {tricksBySeat[0]}");
+    expect(src).toContain('position="bottom"');
+    expect(src).toContain("avatarSource={humanAvatarSource}");
     expect(src).toContain("humanTricksPillWin");
     expect(src).toContain("cardCountText: { color: APP_COLORS.moss, fontSize: 12,");
+    expect(src).toMatch(/turnHintFar:\s*\{[^}]*zIndex:\s*40/);
+    expect(src).not.toMatch(/turnHintFar:\s*\{[^}]*bottom:\s*8/);
+    expect(src).toMatch(/turnHintFarPill:\s*\{[^}]*zIndex:\s*40/);
+    expect(src).not.toMatch(/turnHintFarPill:\s*\{[^}]*bottom:\s*8/);
 
     expect(src).toContain("selectedHandCard");
     expect(src).toContain("setSelectedHandCard");
@@ -190,6 +195,7 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
     expect(src).toContain("isTrickWinner={state.phase === \"trickResult\" && state.lastTrick?.winnerId === 2}");
     expect(src).toContain("isTrickWinner={state.phase === \"trickResult\" && state.lastTrick?.winnerId === 3}");
     expect(src).toContain("isTrickWinner={state.phase === \"trickResult\" && state.lastTrick?.winnerId === 1}");
+    expect(src).toContain("isTrickWinner={isHumanTrickWinner}");
 
     // بانر حسم العقد بنبضة تكبير 0.78 -> 1.04 -> 1 عبر withSequence
     expect(src).toContain("milestoneBanner");
@@ -203,7 +209,7 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
 
     // 1. تمرير animationSpeed إلى PlayerSeat وضرب مدد trickWinnerPulse في motion
     const seatCalls = [...src.matchAll(/<PlayerSeat\b[^>]*\/>/g)].map((m) => m[0]);
-    expect(seatCalls).toHaveLength(3);
+    expect(seatCalls).toHaveLength(4);
     for (const call of seatCalls) {
       expect(call).toContain("animationSpeed={animationSpeed}");
     }

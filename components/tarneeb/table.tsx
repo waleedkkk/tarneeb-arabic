@@ -1,6 +1,6 @@
-import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
-import { PlayingCard, OpponentDeckStack, OpponentSideFan, OpponentTopFan } from "./card";
+import { PlayingCard, OpponentSideFan, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
@@ -8,13 +8,13 @@ import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarne
 import { getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
-import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
+import { getAiPersona, getCustomPersona, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
 import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
-import { loadPlayerProfile } from "@/lib/tarneeb/storage";
+import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
@@ -29,7 +29,7 @@ import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
 import { TableFeltSurface } from "./table-felt-surface";
 import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 import { getEmotePackArtAsset, getHubIconAsset } from "@/lib/tarneeb/ui-art";
-import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
+import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFaceStyle, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
 import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
@@ -48,7 +48,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
   return "bottom";
 }
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, fanCurve, themePack, cardFaceColor, cardFaceStyle = "auto", cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardFaceStyle?: CardFaceStyle; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
   const appTheme = useAppTheme();
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
@@ -156,7 +156,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const cardFace = resolveCardFace(pack, cardFaceColor);
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isLightTableScreen = pack.screenScheme === "light";
-  const isReverseCrossPairing = isLightTableScreen && appTheme.style.scheme === "dark";
+  const isDarkAppWithLightTable = isLightTableScreen && appTheme.style.scheme === "dark";
+  const resolvedScreenBg = isDarkAppWithLightTable ? appTheme.colors.ink : pack.screen;
+  const isReverseCrossPairing = false;
   const tactileBorderStyle = isTactile
     ? {
         borderColor: appTheme.style.cardBorderColor,
@@ -164,12 +166,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         borderBottomWidth: 3,
       }
     : null;
-  const reverseBackdropStyle = isReverseCrossPairing
-    ? {
-        backgroundColor: "rgba(12, 24, 20, 0.86)",
-        borderColor: pack.accent,
-      }
-    : null;
+  const reverseBackdropStyle = null;
 
   useEffect(() => {
     if (!showOpponentProfileCards) setSelectedSeatProfile(null);
@@ -340,19 +337,25 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
       setActiveReaction(null);
     }
   }, [isChatMuted, clearPendingChatTimers]);
-  // اسم حساب البشري للمخاطبة (يُحمّل مرة واحدة، وديناميكي دائمًا — لا ثابت).
-  const [profileName, setProfileName] = useState<string | null>(null);
+  // ملف حساب البشري للمخاطبة ومقعد اللاعب السفلي (يُحمّل مرة واحدة، وديناميكي دائمًا — لا ثابت).
+  const [playerProfile, setPlayerProfile] = useState<PlayerProfileData | null>(null);
   useEffect(() => {
     let cancelled = false;
     loadPlayerProfile()
       .then((profile) => {
-        if (!cancelled) setProfileName(profile?.name?.trim() ? profile.name.trim() : null);
+        if (!cancelled) setPlayerProfile(profile ?? null);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, []);
+  const profileName = playerProfile?.name?.trim() ? playerProfile.name.trim() : null;
+  const humanDisplayName = profileName ?? state.players[0]?.name ?? "أنت";
+  const humanAvatarSource = useMemo(
+    () => resolveAvatarSource(playerProfile ?? { avatarKey: "male" }),
+    [playerProfile],
+  );
   // البوابة المركزية الوحيدة لفقاعات البوت: توثيق + خيط + عرض + رد متابعة.
   // فقاعة اللاعب نفسه (إيموجي المستخدم) خارجها — فعل مستخدم لا قرار بوت.
   const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number; isSocialReply?: boolean }) => {
@@ -682,7 +685,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
     <View onLayout={(event) => {
       const measuredHeight = Math.round(event.nativeEvent.layout.height);
       if (measuredHeight > 0 && measuredHeight !== contentHeight) setContentHeight(measuredHeight);
-    }} style={[styles.screen, { backgroundColor: pack.screen, paddingHorizontal: nativeLayout.horizontalPadding, paddingTop: nativeLayout.topSafeFallback }]}> 
+    }} style={[styles.screen, { backgroundColor: resolvedScreenBg, paddingHorizontal: nativeLayout.horizontalPadding, paddingTop: nativeLayout.topSafeFallback }]}> 
       <View style={styles.topHudContainer}>
         <View style={styles.topHudActionSlot}>
           {action}
@@ -789,14 +792,15 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
             <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handlePartnerPress} />
             <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} isLeader={state.phase === "playing" && state.trick.leaderId === 3} isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
             <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} isLeader={state.phase === "playing" && state.trick.leaderId === 1} isHotStreak={Boolean(trickStreak?.isHot && teamOf(1) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
+            <PlayerSeat name={humanDisplayName} avatarSource={humanAvatarSource} tricksWon={tricksBySeat[0]} cards={hand.length} position="bottom" active={humanTurn} isTrickWinner={isHumanTrickWinner} isLeader={state.phase === "playing" && state.trick.leaderId === 0} isHotStreak={Boolean(trickStreak?.isHot && teamOf(0) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={false} onPersonaPress={handlePartnerPress} />
 
             <View style={styles.trickArea}>
               <Animated.View style={[styles.trickAreaMotion, trickAreaThumpStyle]}>
                 <DropTarget visible={humanTurn} progress={dragProgress} />
-                {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 2} contractDecisiveTone={contractDecisiveTone} />}
-                {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 3} contractDecisiveTone={contractDecisiveTone} />}
-                {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} contractDecisiveTone={contractDecisiveTone} />}
-                {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
+                {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 2} contractDecisiveTone={contractDecisiveTone} />}
+                {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 3} contractDecisiveTone={contractDecisiveTone} />}
+                {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} contractDecisiveTone={contractDecisiveTone} />}
+                {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
                 <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
                 {state.trick.plays.length === 0 && humanTurn && (
                   <ActiveTurnPill
@@ -1042,33 +1046,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
                 color={isChatMuted ? (isTactile ? appTheme.colors.danger : appTheme.colors.dangerSoft) : isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale}
               />
             </TactileIconButton>
-            <View
-              style={[
-                styles.cardCountPill,
-                styles.humanTricksPill,
-                { borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.chrome.hudPodBg },
-                isTactile && { backgroundColor: appTheme.colors.gold, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 3 },
-                isHumanTrickWinner && [
-                  styles.humanTricksPillWin,
-                  isTactile && { backgroundColor: appTheme.colors.goldBright, borderColor: appTheme.style.cardBorderColor },
-                ],
-              ]}
-            >
-              <Text
-                maxFontSizeMultiplier={1.35}
-                style={[
-                  styles.cardCountText,
-                  { color: isTactile ? (isHumanTrickWinner ? "#1F2421" : appTheme.colors.night) : appTheme.colors.moss },
-                  largeText && styles.cardCountTextLarge,
-                ]}
-              >
-                لطوشك {tricksBySeat[0]}
-              </Text>
-            </View>
             <TurnTimerBadge isReverseCrossPairing={isReverseCrossPairing} />
           </View>
         </View>
-        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={isTactile && fanCurve === "balanced" ? "deep" : fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} />
+        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={isTactile && fanCurve === "balanced" ? "deep" : fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} />
       </View>
       <View pointerEvents="none" style={styles.bubbleOverlayLayer}>
         {!isChatMuted && activeReaction && (
@@ -1899,7 +1880,7 @@ const FloatingTrickGain = memo(function FloatingTrickGain({
   );
 });
 
-const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emblemSize, accent, animationSpeed, reduceMotion = false, isTrumpCut = false, collectingWinner, contractDecisive = false, contractDecisiveTone = "good" }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFace: CardFacePalette; pipSize: CardSymbolSize; emblemSize: CardSymbolSize; accent: string; animationSpeed: AnimationSpeed; /** تقليل الحركة: بلا سحب وبلا تلاشٍ عند الحسم. */ reduceMotion?: boolean; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null; contractDecisive?: boolean; contractDecisiveTone?: "good" | "broken" }) {
+const TrickCard = memo(function TrickCard({ card, seat, cardFace, cardFaceStyle = "auto", pipSize, emblemSize, accent, animationSpeed, reduceMotion = false, isTrumpCut = false, collectingWinner, contractDecisive = false, contractDecisiveTone = "good" }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFace: CardFacePalette; cardFaceStyle?: CardFaceStyle; pipSize: CardSymbolSize; emblemSize: CardSymbolSize; accent: string; animationSpeed: AnimationSpeed; /** تقليل الحركة: بلا سحب وبلا تلاشٍ عند الحسم. */ reduceMotion?: boolean; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null; contractDecisive?: boolean; contractDecisiveTone?: "good" | "broken" }) {
   const progress = useSharedValue(0);
   const gather = useSharedValue(0);
   const sweep = useSharedValue(0);
@@ -2047,7 +2028,7 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, pipSize, emble
   return (
     <Animated.View style={[styles.playSlot, styles[travel.slot], travelStyle]}>
       <Animated.View style={liftStyle}>
-        <PlayingCard card={card} compact cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} />
+        <PlayingCard card={card} compact cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} />
         {isWinnerCard && (
           <Animated.View pointerEvents="none" style={[styles.winnerGlow, { borderColor: accent, shadowColor: accent }, glowStyle]} />
         )}
@@ -2102,10 +2083,12 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; tricksWon: number; cards: number; position: "top" | "left" | "right"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; avatarSource?: ImageSourcePropType; tricksWon: number; cards: number; position: "top" | "left" | "right" | "bottom"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
-  const isSideSeat = position !== "top";
+  const isSideSeat = position === "left" || position === "right";
+  const isTopSeat = position === "top";
+  const isBottomSeat = position === "bottom";
   const previousCards = useRef(cards);
   const handPulse = useSharedValue(0);
   const trickWinnerPulse = useSharedValue(0);
@@ -2113,7 +2096,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
   const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
 
   useEffect(() => {
-    if (position === "top" && cards < previousCards.current) {
+    if (isTopSeat && cards < previousCards.current) {
       handPulse.value = 0;
       handPulse.value = withSequence(
         withTiming(1, { duration: 130, easing: Easing.out(Easing.cubic) }),
@@ -2121,7 +2104,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
       );
     }
     previousCards.current = cards;
-  }, [cards, handPulse, position]);
+  }, [cards, handPulse, isTopSeat]);
 
   useEffect(() => {
     if (isTrickWinner) {
@@ -2173,7 +2156,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
 
   return (
     <View style={[styles.playerSeat, styles[position]]}>
-      {isSideSeat && isTactile && (
+      {isSideSeat && (
         <OpponentSideFan
           count={cards}
           side={position}
@@ -2182,8 +2165,8 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`}
         />
       )}
-      {!isSideSeat && isTactile && (
-        <Animated.View pointerEvents="none" style={[styles.topRadialFanWrap, position === "top" && partnerHandLossStyle]}>
+      {isTopSeat && (
+        <Animated.View pointerEvents="none" style={[styles.topRadialFanWrap, partnerHandLossStyle]}>
           <OpponentTopFan count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
         </Animated.View>
       )}
@@ -2219,6 +2202,8 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
         >
           {persona ? (
             <Image source={persona.avatarSource ?? { uri: persona.avatarUri }} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`} />
+          ) : avatarSource ? (
+            <Image source={avatarSource} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${name}`} />
           ) : (
             <Text style={[styles.avatarText, { color: appTheme.colors.cream }]}>{name.slice(0, 1)}</Text>
           )}
@@ -2230,29 +2215,40 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
               styles.leaderChip,
               { backgroundColor: isTactile ? appTheme.colors.gold : appTheme.colors.deepGreen },
               isTactile && { borderColor: appTheme.style.cardBorderColor },
-              position === "left" ? styles.leaderChipLeft : styles.leaderChipRight,
+              position === "left" || isTopSeat || isBottomSeat ? styles.leaderChipLeft : styles.leaderChipRight,
             ]}
           >
             <Text style={[styles.leaderChipText, isTactile && { color: appTheme.colors.night }]}>◈</Text>
           </View>
         )}
-        {isSideSeat && (
-          <View
-            pointerEvents="none"
+        <View
+          pointerEvents="none"
+          style={[
+            styles.cardCountPill,
+            isTopSeat ? styles.topAvatarBadge : styles.sideAvatarBadge,
+            { borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.ink },
+            isTactile && { backgroundColor: appTheme.colors.gold, borderWidth: 1.5 },
+            !isTopSeat && (position === "left" ? styles.sideAvatarBadgeLeft : styles.sideAvatarBadgeRight),
+            isBottomSeat && isTrickWinner && [
+              styles.humanTricksPillWin,
+              isTactile && { backgroundColor: appTheme.colors.goldBright, borderColor: appTheme.style.cardBorderColor },
+            ],
+          ]}
+        >
+          <Text
+            maxFontSizeMultiplier={1.35}
             style={[
-              styles.cardCountPill,
-              styles.sideAvatarBadge,
-              { borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.ink },
-              isTactile && { backgroundColor: appTheme.colors.gold, borderWidth: 1.5 },
-              position === "left" ? styles.sideAvatarBadgeLeft : styles.sideAvatarBadgeRight,
+              styles.cardCountText,
+              { color: isTactile ? (isBottomSeat && isTrickWinner ? "#1F2421" : appTheme.colors.night) : appTheme.colors.moss },
+              largeText && styles.cardCountTextLarge,
             ]}
           >
-            <Text style={[styles.cardCountText, isTactile && { color: appTheme.colors.night }, largeText && styles.cardCountTextLarge]}>{tricksWon}</Text>
-          </View>
-        )}
+            {tricksWon}
+          </Text>
+        </View>
       </View>
 
-      <View style={[styles.seatInfoRow, !isSideSeat && isTactile && styles.seatInfoRowTopTactile]}>
+      <View style={[styles.seatInfoRow, isTopSeat && styles.seatInfoRowTop]}>
         <View
           style={[
             styles.nameRow,
@@ -2264,42 +2260,17 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             },
             isSideSeat && styles.nameRowSide,
             isSideSeat && largeText && styles.nameRowSideLarge,
-            !isSideSeat && isTactile && styles.nameRowTopTactile,
-            !isSideSeat && isTactile && largeText && styles.nameRowTopTactileLarge,
+            isTopSeat && styles.nameRowTop,
+            isTopSeat && largeText && styles.nameRowTopLarge,
+            isBottomSeat && styles.nameRowBottom,
+            isBottomSeat && largeText && styles.nameRowBottomLarge,
           ]}
         >
           <Text style={[styles.playerName, { color: appTheme.colors.cream }, largeText && styles.playerNameLarge]} numberOfLines={1}>
             {name}
           </Text>
         </View>
-        {!isSideSeat && (
-          <View
-            style={[
-              styles.cardCountPill,
-              isTactile && {
-                backgroundColor: appTheme.colors.gold,
-                borderColor: appTheme.style.cardBorderColor,
-                borderWidth: 1.5,
-                borderBottomWidth: 2,
-              },
-            ]}
-          >
-            <Text style={[styles.cardCountText, isTactile && { color: appTheme.colors.night }, largeText && styles.cardCountTextLarge]}>{tricksWon}</Text>
-          </View>
-        )}
       </View>
-
-      {isSideSeat ? (
-        isTactile ? null : (
-          // حرف «ط» على ظهر كل ورقة مقلوبة هو شعار الطرنيب، وتسمية الوصول
-          // توضّح عدد الأوراق المتبقية دون شارات عددية بصرية مزدحمة.
-          <OpponentDeckStack count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
-        )
-      ) : isTactile ? null : (
-        <Animated.View style={position === "top" && partnerHandLossStyle}>
-          <OpponentTopFan count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
-        </Animated.View>
-      )}
     </View>
   );
 });
@@ -2705,6 +2676,7 @@ const styles = StyleSheet.create({
   playerSeat: { position: "absolute", alignItems: "center", zIndex: 20 },
   bubbleOverlayLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 900, elevation: 60 },
   top: { top: 0, alignSelf: "center", flexDirection: "column" },
+  bottom: { bottom: 2, alignSelf: "center", flexDirection: "column", alignItems: "center" },
   left: { left: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   right: { right: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   avatarWrapper: { alignItems: "center", justifyContent: "center", width: 66, height: 66, zIndex: 30 },
@@ -2727,13 +2699,16 @@ const styles = StyleSheet.create({
   sideAvatarBadge: { position: "absolute", bottom: -2, minWidth: 20, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 8, borderWidth: 1.5, borderColor: APP_COLORS.ink, zIndex: 35, elevation: 8 },
   sideAvatarBadgeLeft: { left: -2 },
   sideAvatarBadgeRight: { right: -2 },
+  topAvatarBadge: { position: "absolute", top: -2, right: -2, minWidth: 20, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 8, borderWidth: 1.5, borderColor: APP_COLORS.ink, zIndex: 35, elevation: 8 },
   seatInfoRow: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2, marginBottom: 2, zIndex: 25 },
-  seatInfoRowTopTactile: { position: "absolute", left: 72, top: 0, height: 66, marginTop: 0, marginBottom: 0, gap: 4, alignItems: "center", justifyContent: "flex-start" },
+  seatInfoRowTop: { position: "absolute", right: 66, bottom: 6, marginTop: 0, marginBottom: 0, zIndex: 32, alignItems: "center", justifyContent: "flex-end" },
   nameRow: { alignItems: "center", justifyContent: "center", paddingHorizontal: 7, paddingVertical: 1.5, backgroundColor: "rgba(10, 38, 29, 0.9)", borderRadius: 8, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   nameRowSide: { maxWidth: 66 },
   nameRowSideLarge: { maxWidth: 78 },
-  nameRowTopTactile: { maxWidth: 74 },
-  nameRowTopTactileLarge: { maxWidth: 84 },
+  nameRowTop: { maxWidth: 80 },
+  nameRowTopLarge: { maxWidth: 92 },
+  nameRowBottom: { maxWidth: 96 },
+  nameRowBottomLarge: { maxWidth: 112 },
   playerName: { color: APP_COLORS.cream, fontWeight: "800", fontSize: 10, writingDirection: "rtl", textAlign: "center" },
   playerNameLarge: { fontSize: 12.5 },
   cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: APP_COLORS.gold, borderRadius: 7, alignItems: "center", justifyContent: "center" },
@@ -2785,8 +2760,8 @@ const styles = StyleSheet.create({
   crestSuitGold: { color: APP_COLORS.goldPale },
   tableHint: { alignSelf: "center", marginTop: 92, color: APP_COLORS.mintPale, fontSize: 13, writingDirection: "rtl" },
   tableHintLarge: { fontSize: 16 },
-  turnHintFar: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
-  turnHintFarPill: { position: "absolute", bottom: 8, alignSelf: "center", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1 },
+  turnHintFar: { position: "absolute", alignSelf: "center", zIndex: 40, color: APP_COLORS.goldPale, fontSize: 14, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.5)" },
+  turnHintFarPill: { position: "absolute", alignSelf: "center", zIndex: 40, paddingHorizontal: 14, paddingVertical: 4, borderRadius: 10, borderWidth: 1 },
   tactileIconPressed: { transform: [{ scale: 0.92 }] },
   trickAdvanceNotice: { position: "absolute", bottom: 8, alignSelf: "center", color: APP_COLORS.cream, fontSize: 12, fontWeight: "800", writingDirection: "rtl", textAlign: "center", backgroundColor: "rgba(10, 38, 29, 0.85)", paddingHorizontal: 14, paddingVertical: 5, borderRadius: 10, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   handArea: { height: 134, marginTop: 4, paddingBottom: 4, alignItems: "center", zIndex: 100, elevation: 30, overflow: "visible" },

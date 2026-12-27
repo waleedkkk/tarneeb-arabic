@@ -45,6 +45,11 @@ const CARD_FACE_COLORS: { value: GameAdminConfig["defaults"]["cardFaceColor"]; l
   { value: "ivory", label: "عاجي" },
   { value: "white", label: "أبيض" },
 ];
+const CARD_FACE_STYLES: { value: GameAdminConfig["defaults"]["cardFaceStyle"]; label: string }[] = [
+  { value: "auto", label: "تلقائي (حسب الهوية)" },
+  { value: "majlis", label: "مجلس (الرمز الكبير)" },
+  { value: "illustrated", label: "كلاسيكي مرسوم (إشراقة)" },
+];
 const ANIMATION_SPEEDS: GameAdminConfig["defaults"]["animationSpeed"][] = ["هادئة", "متوازنة", "سريعة"];
 const MUSIC_TRACKS_FALLBACK: { value: GameAdminConfig["defaults"]["musicTrack"]; label: string }[] = [
   { value: "cafe-nights", label: "ليالي المقهى" },
@@ -719,6 +724,12 @@ export function GameConfigTab({
           options={CARD_FACE_COLORS}
           value={config.defaults.cardFaceColor}
           onChange={(v) => updateDefault("cardFaceColor", v)}
+        />
+        <ChipGroup
+          label="نمط وجه الورق الافتراضي"
+          options={CARD_FACE_STYLES}
+          value={config.defaults.cardFaceStyle}
+          onChange={(v) => updateDefault("cardFaceStyle", v)}
         />
         <ChipGroup
           label="سرعة الحركات الافتراضية"

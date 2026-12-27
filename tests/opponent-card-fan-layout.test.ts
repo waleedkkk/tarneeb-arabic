@@ -55,10 +55,12 @@ describe("مروحة أوراق الخصوم", () => {
     expect(getOpponentTopFanMetrics(0, "spacious").displayCount).toBe(0);
   });
 
-  it("يمرّر خاصية density من PlayerSeat في table.tsx إلى مكونات أوراق الخصوم والشريك", () => {
+  it("يمرّر خاصية density من PlayerSeat في table.tsx إلى مكونات أوراق الخصوم والشريك الموحّدة", () => {
     const tableSrc = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
-    expect(tableSrc).toContain("<OpponentDeckStack count={cards} pattern={cardBackPattern} density={density}");
+    expect(tableSrc).toContain("<OpponentSideFan");
+    expect(tableSrc).toContain("density={density}");
     expect(tableSrc).toContain("<OpponentTopFan count={cards} pattern={cardBackPattern} density={density}");
+    expect(tableSrc).not.toContain("<OpponentDeckStack");
   });
 
   it("رزمتا الخصم تحتفظان بتسمية الوصول «أوراق … المتبقية» دون شارات عددية مرئية مزدحمة", () => {

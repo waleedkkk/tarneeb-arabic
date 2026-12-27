@@ -7,7 +7,7 @@ import { resolveMediaAssetUri } from "@/lib/tarneeb/music";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
-import { getCardEmblemStyle, getCardPipStyle, THEME_PACKS, type CardFacePalette, type CardSymbolSize } from "@/lib/tarneeb/themes";
+import { getCardEmblemStyle, getCardPipStyle, isIllustratedCardFace, THEME_PACKS, type CardFacePalette, type CardFaceStyle, type CardSymbolSize } from "@/lib/tarneeb/themes";
 import { getOpponentDeckMetrics, getOpponentTopFanMetrics } from "@/lib/tarneeb/opponent-card-fan-layout";
 import type { AnimationSpeed, Card as CardType, CardBackPattern, OpponentCardDensity, Suit } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef } from "react";
@@ -29,6 +29,8 @@ interface CardProps {
   cardBackPattern?: CardBackPattern;
   /** لوحة وجه البطاقة من حزمة الثيم → انظر lib/tarneeb/themes.ts. */
   cardFace?: CardFacePalette;
+  /** نمط رسم وجه البطاقة: تلقائي حسب الهوية، مجلس، أو كلاسيكي مرسوم. */
+  cardFaceStyle?: CardFaceStyle;
   /** حجم الرمز الصغير (الفهرس) والرمز الكبير (الأوسط) من الإعدادات. */
   pipSize?: CardSymbolSize;
   emblemSize?: CardSymbolSize;
@@ -83,17 +85,18 @@ const ClassicPipField = memo(function ClassicPipField({
   );
 });
 
-export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, isTrump = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, pipSize = "medium", emblemSize = "medium", animationSpeed = "متوازنة" }: CardProps) {
+export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSignal, disabled = false, selected = false, isTrump = false, compact = false, hitSlop, edgeFeedback = false, entranceDelay = 0, dealFlip = false, cardBackPattern = "royal", cardFace, cardFaceStyle = "auto", pipSize = "medium", emblemSize = "medium", animationSpeed = "متوازنة" }: CardProps) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
+  const isIllustrated = isIllustratedCardFace(cardFaceStyle, isTactile);
   const red = card.suit === "hearts" || card.suit === "diamonds";
   const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
   const resolvedFaceBg =
-    isTactile && facePalette.bg === THEME_PACKS.ishraqa.cardFace.bg
+    isIllustrated && facePalette.bg === THEME_PACKS.ishraqa.cardFace.bg
       ? "#FAF6EC"
       : facePalette.bg;
-  const resolvedFaceBorder = isTactile ? "#332922" : (facePalette.rim ?? styles.card.borderColor);
-  const resolvedInkColor = isTactile
+  const resolvedFaceBorder = isIllustrated ? "#332922" : (facePalette.rim ?? styles.card.borderColor);
+  const resolvedInkColor = isIllustrated
     ? (red ? "#C82820" : "#1F2421")
     : (red ? facePalette.red : facePalette.black);
   const faceInk = { color: resolvedInkColor };
@@ -102,8 +105,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   // العملاق فقط يُدفع نحو الأسفل-اليمين؛ غيره يبقى على الإزاحة المعتمدة.
   const emblemShift = emblemSize === "large" ? { x: 6, y: 16 } : { x: 3, y: 4 };
   const courtArt = getCourtEmblemAsset(card.rank);
-  const ishraqaCourtArt = isTactile ? getIshraqaCourtArtAsset(card.rank) : null;
-  const isClassicPipCard = isTactile && card.rank >= 2 && card.rank <= 10;
+  const ishraqaCourtArt = isIllustrated ? getIshraqaCourtArtAsset(card.rank) : null;
+  const isClassicPipCard = isIllustrated && card.rank >= 2 && card.rank <= 10;
   const isTen = card.rank === 10;
   const isAceCourt = card.rank === 14;
   const courtArtSize = courtArt
@@ -175,8 +178,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
       {isTactile && selected && !disabled && (
         <View pointerEvents="none" style={[styles.tactileSelectedAura, compact && styles.compactTactileSelectedAura]} />
       )}
-      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: resolvedFaceBg, borderColor: resolvedFaceBorder }, facePalette.rim && !isTactile ? styles.cardFaceRim : null, isTactile && styles.cardFaceTactile, compact && styles.compactCard, selected && (isTactile ? styles.selectedCardTactile : styles.selectedCard), faceFlipStyle]}>
-        {!isTactile && courtArt && (
+      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: resolvedFaceBg, borderColor: resolvedFaceBorder }, facePalette.rim && !isIllustrated ? styles.cardFaceRim : null, isIllustrated && styles.cardFaceTactile, compact && styles.compactCard, selected && (isTactile ? styles.selectedCardTactile : styles.selectedCard), faceFlipStyle]}>
+        {!isIllustrated && courtArt && (
           <View pointerEvents="none" style={[styles.courtArtClip, compact && styles.compactCourtArtClip]}>
             <View style={[styles.courtArtLayer, { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]}>
               <Image
@@ -187,7 +190,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
             </View>
           </View>
         )}
-        {isTactile && ishraqaCourtArt && (
+        {isIllustrated && ishraqaCourtArt && (
           <View pointerEvents="none" style={[styles.ishraqaCourtFrame, compact && styles.compactIshraqaCourtFrame]}>
             <Image
               source={ishraqaCourtArt}
@@ -201,6 +204,10 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
           <View pointerEvents="none" style={[styles.trumpBadge, styles.tactileTrumpBadge, { backgroundColor: appTheme.colors.gold, borderColor: "#332922", borderWidth: 1 }]}>
             <Text style={[styles.trumpBadgeText, styles.tactileTrumpBadgeText, { color: appTheme.colors.night }]}>★</Text>
           </View>
+        ) : isIllustrated ? (
+          <View pointerEvents="none" style={[styles.trumpBadge, styles.tactileTrumpBadge]}>
+            <Text style={[styles.trumpBadgeText, styles.tactileTrumpBadgeText]}>★</Text>
+          </View>
         ) : (
           <View pointerEvents="none" style={styles.trumpBadge}>
             <Text style={styles.trumpBadgeText}>★</Text>
@@ -212,21 +219,21 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>
-          <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, isTactile && (compact ? styles.compactTactileRank : styles.tactileRank), isTactile && isTen && styles.tactileRankTen, isTactile && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{rankLabel(card.rank)}</Text>
-          <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, isTactile ? (compact ? styles.compactTactileSuit : styles.tactileSuit) : pipTextStyle, isTactile && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{suitSymbol(card.suit)}</Text>
+          <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, isIllustrated && (compact ? styles.compactTactileRank : styles.tactileRank), isIllustrated && isTen && styles.tactileRankTen, isIllustrated && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{rankLabel(card.rank)}</Text>
+          <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, isIllustrated ? (compact ? styles.compactTactileSuit : styles.tactileSuit) : pipTextStyle, isIllustrated && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
 
         {/* Center field: classic illustrated court frame, symmetrical pip array, or large Ace/default emblem */}
-        {isTactile && ishraqaCourtArt ? null : isClassicPipCard ? (
+        {isIllustrated && ishraqaCourtArt ? null : isClassicPipCard ? (
           <ClassicPipField rank={card.rank} suit={card.suit} color={resolvedInkColor} compact={compact} />
         ) : (
-          <View style={[styles.centerEmblem, isTactile && styles.tactileAceCenter, !isTactile && { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]} pointerEvents="none">
-            <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, !isTactile && emblemTextStyle, isTactile && (compact ? styles.compactTactileAceSuit : styles.tactileAceSuit), faceInk]}>{suitSymbol(card.suit)}</Text>
+          <View style={[styles.centerEmblem, isIllustrated && styles.tactileAceCenter, !isIllustrated && { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]} pointerEvents="none">
+            <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, !isIllustrated && emblemTextStyle, isIllustrated && (compact ? styles.compactTactileAceSuit : styles.tactileAceSuit), faceInk]}>{suitSymbol(card.suit)}</Text>
           </View>
         )}
 
-        {/* Inverted bottom-right corner index on classic tactile cards (clear of bottom-left trump star) */}
-        {isTactile && (
+        {/* Inverted bottom-right corner index on classic illustrated cards (clear of bottom-left trump star) */}
+        {isIllustrated && (
           <View pointerEvents="none" style={[styles.cornerIndexBottomRight, compact && styles.compactCornerIndexBottomRight]}>
             <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, compact ? styles.compactTactileRank : styles.tactileRank, isTen && styles.tactileRankTen, styles.tactileCornerBottomText, faceInk]}>{rankLabel(card.rank)}</Text>
             <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, compact ? styles.compactTactileSuit : styles.tactileSuit, styles.tactileCornerBottomText, faceInk]}>{suitSymbol(card.suit)}</Text>
@@ -391,71 +398,45 @@ export const OpponentSideFan = memo(function OpponentSideFan({
   );
 });
 
-export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", density = "balanced", showCountBadge = false, accessibilityLabel }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean; /** تسمية توضح أن المروحة أوراق اليد المتبقية (حرف «ط» على ظهر كل ورقة). */ accessibilityLabel?: string }) {
-  const appTheme = useAppTheme();
-  const isTactile = appTheme.style.styleFamily === "tactile";
+export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern = "emerald", density = "balanced", accessibilityLabel }: { count?: number; pattern?: CardBackPattern; density?: OpponentCardDensity; showCountBadge?: boolean; /** تسمية توضح أن المروحة أوراق اليد المتبقية (حرف «ط» على ظهر كل ورقة). */ accessibilityLabel?: string }) {
   if (count <= 0) return null;
-  const { displayCount, overlap } = getOpponentTopFanMetrics(count, density);
+  const { displayCount } = getOpponentTopFanMetrics(count, density);
   const mid = (displayCount - 1) / 2;
-  if (isTactile) {
-    const stepDeg = displayCount >= 6 ? 14 : 17;
-    const radius = 36;
-    return (
-      <View
-        pointerEvents="none"
-        style={styles.topRadialFanHost}
-        accessibilityRole={accessibilityLabel ? "text" : undefined}
-        accessibilityLabel={accessibilityLabel}
-      >
-        {Array.from({ length: displayCount }).map((_, i) => {
-          const offset = i - mid;
-          const fanAngle = displayCount === 1 ? 0 : offset * stepDeg;
-          const rad = (fanAngle * Math.PI) / 180;
-          const shiftX = Math.sin(rad) * radius;
-          const shiftY = Math.cos(rad) * radius;
-          const cardRotate = -fanAngle;
-          return (
-            <View
-              key={i}
-              style={[
-                styles.topRadialFanCard,
-                {
-                  zIndex: i,
-                  transform: [
-                    { translateX: shiftX },
-                    { translateY: shiftY },
-                    { rotate: `${cardRotate}deg` },
-                  ],
-                },
-              ]}
-            >
-              <CardBack compact pattern={pattern} />
-            </View>
-          );
-        })}
-      </View>
-    );
-  }
+  const stepDeg = displayCount >= 6 ? 14 : 17;
+  const radius = 36;
   return (
-    <View style={styles.topFanContainer} accessibilityRole={accessibilityLabel ? "text" : undefined} accessibilityLabel={accessibilityLabel}>
-      <View style={styles.topFanRow}>
-        {Array.from({ length: displayCount }).map((_, i) => (
+    <View
+      pointerEvents="none"
+      style={styles.topRadialFanHost}
+      accessibilityRole={accessibilityLabel ? "text" : undefined}
+      accessibilityLabel={accessibilityLabel}
+    >
+      {Array.from({ length: displayCount }).map((_, i) => {
+        const offset = i - mid;
+        const fanAngle = displayCount === 1 ? 0 : offset * stepDeg;
+        const rad = (fanAngle * Math.PI) / 180;
+        const shiftX = Math.sin(rad) * radius;
+        const shiftY = Math.cos(rad) * radius;
+        const cardRotate = -fanAngle;
+        return (
           <View
             key={i}
             style={[
-              styles.topFanCard,
-              { marginLeft: i === 0 ? 0 : overlap, zIndex: i },
+              styles.topRadialFanCard,
+              {
+                zIndex: i,
+                transform: [
+                  { translateX: shiftX },
+                  { translateY: shiftY },
+                  { rotate: `${cardRotate}deg` },
+                ],
+              },
             ]}
           >
             <CardBack compact pattern={pattern} />
           </View>
-        ))}
-      </View>
-      {showCountBadge && (
-        <View style={[styles.topFanBadge, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: appTheme.colors.gold }]}>
-          <Text style={[styles.deckCountText, { color: appTheme.colors.cream }]}>{count}</Text>
-        </View>
-      )}
+        );
+      })}
     </View>
   );
 });
@@ -532,11 +513,11 @@ const styles = StyleSheet.create({
   tactileRank: { fontSize: 15.5, lineHeight: 16.5 },
   compactTactileRank: { fontSize: 13, lineHeight: 14 },
   tactileRankTen: { letterSpacing: -1 },
-  suit: { fontSize: 18, fontWeight: "700", lineHeight: 20 },
-  compactSuit: { fontSize: 14, fontWeight: "700", lineHeight: 16 },
+  suit: { fontSize: 18, fontWeight: "400", lineHeight: 20 },
+  compactSuit: { fontSize: 14, fontWeight: "400", lineHeight: 16 },
   tactileSuit: { fontSize: 16.5, fontWeight: "400", lineHeight: 17 },
   compactTactileSuit: { fontSize: 13.5, fontWeight: "400", lineHeight: 14 },
-  centerSuit: { alignSelf: "center", fontSize: 33, fontWeight: "800", lineHeight: 37 },
+  centerSuit: { alignSelf: "center", fontSize: 33, fontWeight: "400", lineHeight: 37 },
   compactCenterSuit: { fontSize: 26, lineHeight: 30 },
   tactileAceSuit: { fontSize: 38, fontWeight: "400", lineHeight: 42 },
   compactTactileAceSuit: { fontSize: 31, fontWeight: "400", lineHeight: 35 },

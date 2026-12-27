@@ -281,8 +281,8 @@ describe("Table dramatic VFX wave 2 contracts", () => {
     expect(src).toContain("getActiveTrickStreak(state.matchLog?.tricks ?? [])");
 
     const seatCalls = [...src.matchAll(/<PlayerSeat\b[^>]*\/>/g)].map((m) => m[0]);
-    expect(seatCalls).toHaveLength(3);
-    for (const [idx, seat] of ([2, 3, 1] as const).entries()) {
+    expect(seatCalls).toHaveLength(4);
+    for (const [idx, seat] of ([2, 3, 1, 0] as const).entries()) {
       expect(seatCalls[idx]).toContain(`isLeader={state.phase === "playing" && state.trick.leaderId === ${seat}}`);
       expect(seatCalls[idx]).toContain(`isHotStreak={Boolean(trickStreak?.isHot && teamOf(${seat}) === trickStreak.team)}`);
     }

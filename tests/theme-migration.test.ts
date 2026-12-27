@@ -92,4 +92,30 @@ describe("هجرة إعدادات الثيم إلى themePack", () => {
     const settings = await loadStoredSettings();
     expect(settings?.cardFaceColor).toBe("ivory");
   });
+
+  it("نمط وجه الورق الافتراضي تلقائي ويحفظ الخيارين الآخرين ويسقط عند قيمة مجهولة", async () => {
+    await seed({});
+    expect((await loadStoredSettings())?.cardFaceStyle).toBe("auto");
+
+    await seed({ cardFaceStyle: "illustrated" });
+    expect((await loadStoredSettings())?.cardFaceStyle).toBe("illustrated");
+
+    await seed({ cardFaceStyle: "majlis" });
+    expect((await loadStoredSettings())?.cardFaceStyle).toBe("majlis");
+
+    await seed({ cardFaceStyle: "unknown" });
+    expect((await loadStoredSettings())?.cardFaceStyle).toBe("auto");
+  });
+
+  it("isIllustratedCardFace يفصل نمط الوجه عن كون الثيم لمسيًا", async () => {
+    const { isIllustratedCardFace } = await import("../lib/tarneeb/themes");
+    expect(isIllustratedCardFace("auto", true)).toBe(true);
+    expect(isIllustratedCardFace("auto", false)).toBe(false);
+    expect(isIllustratedCardFace("illustrated", false)).toBe(true);
+    expect(isIllustratedCardFace("illustrated", true)).toBe(true);
+    expect(isIllustratedCardFace("majlis", true)).toBe(false);
+    expect(isIllustratedCardFace("majlis", false)).toBe(false);
+    expect(isIllustratedCardFace(undefined, false)).toBe(false);
+    expect(isIllustratedCardFace(undefined, true)).toBe(true);
+  });
 });
