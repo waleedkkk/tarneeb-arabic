@@ -182,4 +182,105 @@ describe("analyzeFreeTextMessage", () => {
       expect(res.addressee, msg).toEqual({ kind: "opponents" });
     }
   });
+
+  it("recognizes expanded Levantine/Palestinian vocabulary across praise, focus, taunt, apology, hurry, laugh, and tactical", () => {
+    for (const msg of ["ملك والله", "يا برنس", "دكتور باللعب", "حريييف", "يسعد قلبك", "بيضت الوجه", "ذيب"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("praise");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+
+    for (const msg of ["وين مخك", "مالك اليوم", "شكلك نايم", "عد الورق", "عمهلك شوي", "بلاش تسرع", "ليش قصيت"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("focus");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+
+    for (const msg of ["استسلموا", "انسحبوا احسن", "روحوا ناموا", "صفر عالشمال", "اكلتوها", "مسحنا الطاولة", "مبتدئين"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("taunt");
+      expect(res.addressee, msg).toEqual({ kind: "opponents" });
+    }
+
+    for (const msg of ["انجبرت ارميها", "ما كان معي غيرها", "خربطت بالورقة", "العتب عالنظر", "سهيت شوي"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("apology");
+    }
+
+    for (const msg of ["ارمي عاد", "نمنا يا جماعة", "زهقنا يلا", "طولتوا كثير"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("hurry");
+    }
+
+    for (const msg of ["متت ضحك", "يقطع شرك", "lol", "hahaha"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("laugh");
+    }
+
+    for (const msg of ["لا تقص", "ارمي صغير", "عيد النوع", "وفر الطرنيب"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("tactical");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+  });
+
+  it("classifies luck complaints and distinguishes own bad hand from accusing opponents of luck", () => {
+    for (const msg of ["ورقي ميت", "حظي زفت", "ما معي ورق", "معيش ولا آص", "شو هالحظ", "التوزيعة ظالمة"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("luck");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+
+    for (const msg of ["حظكم نار", "ماشية معكم بالحظ", "محظوظين والله", "الورق كله معكم"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("luck");
+      expect(res.addressee, msg).toEqual({ kind: "opponents" });
+    }
+  });
+
+  it("classifies shock/disbelief, team cheers, hospitality, and good_game farewells", () => {
+    for (const msg of ["أوف!", "مستحيييل!", "مش معقول", "كيف قصها؟!", "يا ساتر", "انقصت الأكة", "🤯"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("shock");
+    }
+
+    for (const msg of ["كسرناهم", "طار طلبهم", "جبناها", "الجولة إلنا", "ولعت الطاولة", "مسيطرين"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("cheer");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+
+    for (const msg of ["وين القهوة", "بدنا كاسة شاي", "صب القهوة", "أحلى سهرة"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("hospitality");
+    }
+
+    for (const msg of ["لعبة حلوة", "فرصة سعيدة", "تصبحوا على خير", "شكرا عاللعب", "gg"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("good_game");
+    }
+  });
+
+  it("classifies live round questions (trump, contract, score) without colliding with tactical nouns", () => {
+    for (const msg of ["شو الطرنيب؟", "ايش الحكم؟", "الطرنيب شو", "شو نوع الحكم"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("game_query");
+      expect(res.queryTopic, msg).toBe("trump");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+
+    for (const msg of ["كم الطلب؟", "قديش الطلب", "مين طالب؟", "على مين الطلب"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("game_query");
+      expect(res.queryTopic, msg).toBe("contract");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+
+    for (const msg of ["كم النتيجة؟", "قديش السكور", "كم لطشة معنا", "كم أكلنا"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("game_query");
+      expect(res.queryTopic, msg).toBe("score");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+  });
 });

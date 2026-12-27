@@ -126,12 +126,15 @@ export {
   type FreeTextAddressee,
   type FreeTextAnalysis,
   type FreeTextIntent,
+  type FreeTextQueryTopic,
 } from "./free-text";
 export {
   FREE_TEXT_REPLIES,
   selectFreeTextReply,
   type FreeTextAudience,
+  type FreeTextQueryVariant,
   type FreeTextReplyLine,
+  type FreeTextRoundFacts,
   type FreeTextScoreContext,
   type SelectFreeTextReplyInput,
 } from "./free-text-replies";
