@@ -53,7 +53,17 @@ export type RoyalSvgIconName =
   | "globe"
   | "devices"
   | "help"
-  | "share";
+  | "share"
+  | "trophy"
+  | "crown"
+  | "sparkle"
+  | "flame"
+  | "shield"
+  | "shield-crack"
+  | "replay"
+  | "home"
+  | "star-filled"
+  | "star-outline";
 
 export interface RoyalSvgIconProps {
   name: RoyalSvgIconName;
@@ -174,6 +184,62 @@ export function RoyalSvgIcon({
           <Line x1={8.2} y1={13.2} x2={15.8} y2={17.8} />
           <Line x1={15.8} y1={6.2} x2={8.2} y2={10.8} />
         </>
+      )}
+      {name === "trophy" && (
+        <>
+          <Path d="M6 4h12v5a6 6 0 0 1-12 0V4Z" />
+          <Path d="M6 6H4a2 2 0 0 0 2 4" />
+          <Path d="M18 6h2a2 2 0 0 1-2 4" />
+          <Line x1={12} y1={15} x2={12} y2={20} />
+          <Line x1={8} y1={20} x2={16} y2={20} />
+        </>
+      )}
+      {name === "crown" && (
+        <>
+          <Path d="M3 17.5L4.5 7.5L9.5 12L12 5L14.5 12L19.5 7.5L21 17.5H3Z" />
+          <Line x1={4} y1={20.5} x2={20} y2={20.5} />
+        </>
+      )}
+      {name === "sparkle" && (
+        <Path
+          d="M12 2L14.7 9.3L22 12L14.7 14.7L12 22L9.3 14.7L2 12L9.3 9.3L12 2Z"
+          fill={color}
+          stroke="none"
+        />
+      )}
+      {name === "flame" && (
+        <Path d="M12 2.5c.8 3.6 4.8 5.4 5.7 9.6A6 6 0 1 1 6.3 12c0-2.6 1.3-4.6 2.7-6.1-.1 1.7.8 2.9 1.9 3.2-.1-2.2.5-4.6 1.1-6.6Z" />
+      )}
+      {name === "shield" && (
+        <Path d="M12 3l7.5 3v5.5c0 5-3.2 8.4-7.5 9.8-4.3-1.4-7.5-4.8-7.5-9.8V6L12 3Z" />
+      )}
+      {name === "shield-crack" && (
+        <>
+          <Path d="M12 3l7.5 3v5.5c0 5-3.2 8.4-7.5 9.8-4.3-1.4-7.5-4.8-7.5-9.8V6L12 3Z" />
+          <Polyline points="12.6 5.2 10.4 10.1 13.8 12.4 11.2 17.6" />
+        </>
+      )}
+      {name === "replay" && (
+        <>
+          <Path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5" />
+          <Polyline points="3.5 3.5 3.5 8.5 8.5 8.5" />
+        </>
+      )}
+      {name === "home" && (
+        <>
+          <Path d="M3 10.5L12 3l9 7.5" />
+          <Path d="M5.5 9.5V20h13V9.5" />
+          <Path d="M9.5 20v-5.5h5V20" />
+        </>
+      )}
+      {name === "star-filled" && (
+        <Path
+          d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.5Z"
+          fill={color}
+        />
+      )}
+      {name === "star-outline" && (
+        <Path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.5Z" />
       )}
     </Svg>
   );

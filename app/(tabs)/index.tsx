@@ -47,9 +47,10 @@ import { DailyPuzzleSheet } from "@/components/tarneeb/daily-puzzle-sheet";
 import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
 import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
+import { ResultAtmosphere } from "@/components/tarneeb/result-atmosphere";
 import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
-import { getHubIconAsset, getRoundOutcomeArtAsset, resolveRoundOutcomeArtKey } from "@/lib/tarneeb/ui-art";
+import { getHubIconAsset, getRoundOutcomeArtAsset, resolveResultBackdropMood, resolveRoundOutcomeArtKey } from "@/lib/tarneeb/ui-art";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { resolveHomeCustomAssetsForTheme, shouldShowPlayerMusicControls } from "@/shared/game-admin-config";
@@ -1751,13 +1752,20 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   }, [completedChallengeThisGrant, daily]);
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isRedTrump = trumpSuit === "hearts" || trumpSuit === "diamonds";
+  const isMatchEnd = matchWinner !== null;
+  const backdropMood = resolveResultBackdropMood({
+    isWin: outcome.isWin,
+    isMatchEnd,
+  });
   const reduceMotion = game.settings.reduceMotion;
   const resultAnimKey = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
   const badgeScale = useSharedValue(0.76);
   const badgeOpacity = useSharedValue(0);
   const heroScale = useSharedValue(0.82);
+  const heroShakeX = useSharedValue(0);
   const cardOpacity = useSharedValue(0);
   const cardTranslateY = useSharedValue(12);
+  const cardSheenProgress = useSharedValue(0);
 
   // فقاعة نهاية الجولة/المباراة: مرة واحدة لكل جولة (مفتاح matchId-round).
   // تعيش هنا لا في GameTable — GameTable يُفكّ عند الانتقال إلى طور
@@ -1812,38 +1820,66 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
       badgeOpacity.value = 1;
       badgeScale.value = 1;
       heroScale.value = 1;
+      heroShakeX.value = 0;
       cardOpacity.value = 1;
       cardTranslateY.value = 0;
+      cardSheenProgress.value = 1;
       return;
     }
     badgeScale.value = 0.76;
     badgeOpacity.value = 0;
     heroScale.value = 0.82;
+    heroShakeX.value = 0;
     cardOpacity.value = 0;
     cardTranslateY.value = 12;
+    cardSheenProgress.value = 0;
     badgeOpacity.value = withTiming(1, { duration: 160 * motion, easing: Easing.out(Easing.cubic) });
     badgeScale.value = withSequence(
       withTiming(isMatchVictory ? 1.12 : 1.06, { duration: 220 * motion, easing: Easing.out(Easing.cubic) }),
       withTiming(1, { duration: 170 * motion, easing: Easing.inOut(Easing.cubic) }),
     );
     heroScale.value = withSequence(
-      withTiming(1.06, { duration: 240 * motion, easing: Easing.out(Easing.cubic) }),
+      withTiming(isMatchEnd && outcome.isWin ? 1.12 : 1.06, { duration: 240 * motion, easing: Easing.out(Easing.cubic) }),
       withTiming(1, { duration: 180 * motion, easing: Easing.inOut(Easing.cubic) }),
     );
+    if (!outcome.isWin) {
+      heroShakeX.value = withDelay(
+        180 * motion,
+        withSequence(
+          withTiming(-5, { duration: 55 * motion, easing: Easing.out(Easing.cubic) }),
+          withTiming(4, { duration: 55 * motion, easing: Easing.out(Easing.cubic) }),
+          withTiming(-2, { duration: 50 * motion, easing: Easing.out(Easing.cubic) }),
+          withTiming(0, { duration: 55 * motion, easing: Easing.out(Easing.cubic) }),
+        ),
+      );
+    }
     cardOpacity.value = withDelay(70 * motion, withTiming(1, { duration: 220 * motion, easing: Easing.out(Easing.cubic) }));
     cardTranslateY.value = withDelay(70 * motion, withTiming(0, { duration: 240 * motion, easing: Easing.out(Easing.cubic) }));
-  }, [badgeOpacity, badgeScale, cardOpacity, cardTranslateY, heroScale, isMatchVictory, motion, reduceMotion, resultAnimKey]);
+    if (outcome.isWin) {
+      cardSheenProgress.value = withDelay(
+        340 * motion,
+        withTiming(1, { duration: 680 * motion, easing: Easing.inOut(Easing.cubic) }),
+      );
+    }
+  }, [badgeOpacity, badgeScale, cardOpacity, cardSheenProgress, cardTranslateY, heroScale, heroShakeX, isMatchEnd, isMatchVictory, motion, outcome.isWin, reduceMotion, resultAnimKey]);
 
   const badgeAnimStyle = useAnimatedStyle(() => ({
     opacity: badgeOpacity.value,
     transform: [{ scale: badgeScale.value }],
   }));
   const heroAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: heroScale.value }],
+    transform: [{ translateX: heroShakeX.value }, { scale: heroScale.value }],
   }));
   const cardAnimStyle = useAnimatedStyle(() => ({
     opacity: cardOpacity.value,
     transform: [{ translateY: cardTranslateY.value }],
+  }));
+  const cardSheenStyle = useAnimatedStyle(() => ({
+    opacity: cardSheenProgress.value <= 0 || cardSheenProgress.value >= 1 ? 0 : 0.75,
+    transform: [
+      { translateX: -140 + cardSheenProgress.value * 560 },
+      { skewX: "-18deg" },
+    ],
   }));
 
   const restart = () => {
@@ -1873,11 +1909,19 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   };
   return (
     <View style={{ flex: 1, backgroundColor: appTheme.colors.ink }}>
-    <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
-      <ScrollView
-        style={styles.formScroll}
-        contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}
-      >
+      <ResultAtmosphere
+        mood={backdropMood}
+        isWin={outcome.isWin}
+        isMatchEnd={isMatchEnd}
+        animationSpeed={game.settings.animationSpeed}
+        reduceMotion={reduceMotion}
+        triggerKey={resultAnimKey}
+      />
+      <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
+        <ScrollView
+          style={styles.formScroll}
+          contentContainerStyle={[styles.resultContent, { paddingBottom: getTabScreenBottomPadding(insets.bottom, 24) }]}
+        >
         {activeStage && (
           <View style={styles.campaignStagePill}>
             <RoyalBadgeArt
@@ -1908,20 +1952,21 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
           <MatchLogButton pillLabel="السجل" />
         </View>
 
-        <Animated.View style={[styles.resultHeroStage, heroAnimStyle]}>
+        <Animated.View style={[styles.resultHeroStage, isMatchEnd && styles.resultHeroStageMatch, heroAnimStyle]}>
           {outcome.isWin && (
-            <Text
+            <View
               pointerEvents="none"
-              style={[styles.resultHeroSparkle, styles.resultHeroSparkleLeft, { color: appTheme.colors.goldBright }]}
+              style={[styles.resultHeroSparkle, styles.resultHeroSparkleLeft]}
               importantForAccessibility="no"
               accessibilityElementsHidden
             >
-              ✦
-            </Text>
+              <RoyalSvgIcon name="sparkle" size={isMatchEnd ? 20 : 16} color={appTheme.colors.goldBright} />
+            </View>
           )}
           <View
             style={[
               styles.resultHeroAura,
+              isMatchEnd && styles.resultHeroAuraMatch,
               outcome.isWin
                 ? [
                     styles.resultHeroAuraWin,
@@ -1943,24 +1988,28 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               <Image
                 source={VICTORY_CREST_ASSET}
                 resizeMode="contain"
-                style={styles.victoryCrest}
+                style={[styles.victoryCrest, isMatchEnd && styles.victoryCrestMatch]}
                 accessible={false}
                 importantForAccessibility="no"
                 accessibilityElementsHidden
               />
             ) : outcomeArt ? (
-              <RoyalBadgeArt source={outcomeArt} size={74} style={styles.victoryCrest} />
+              <RoyalBadgeArt
+                source={outcomeArt}
+                size={isMatchEnd ? 102 : 76}
+                style={[styles.victoryCrest, isMatchEnd && styles.victoryCrestMatch]}
+              />
             ) : null}
           </View>
           {outcome.isWin && (
-            <Text
+            <View
               pointerEvents="none"
-              style={[styles.resultHeroSparkle, styles.resultHeroSparkleRight, { color: appTheme.colors.goldBright }]}
+              style={[styles.resultHeroSparkle, styles.resultHeroSparkleRight]}
               importantForAccessibility="no"
               accessibilityElementsHidden
             >
-              ✦
-            </Text>
+              <RoyalSvgIcon name="sparkle" size={isMatchEnd ? 20 : 16} color={appTheme.colors.goldBright} />
+            </View>
           )}
         </Animated.View>
 
@@ -1982,10 +2031,24 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             ]}
           >
             {isMatchVictory && (
-              <Text style={[styles.resultBadgeFlare, { color: appTheme.colors.goldBright }]} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
+              <View style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>
+                <RoyalSvgIcon name="sparkle" size={13} color={appTheme.colors.goldBright} />
+              </View>
             )}
             {!isMatchVictory && (
-              <Text style={styles.resultBadgeIcon} importantForAccessibility="no" accessibilityElementsHidden>{outcome.badge}</Text>
+              <RoyalSvgIcon
+                name={outcome.iconName}
+                size={14}
+                color={
+                  outcome.isWin
+                    ? isTactile
+                      ? appTheme.colors.goldDeep
+                      : appTheme.colors.goldPale
+                    : isTactile
+                      ? appTheme.colors.danger
+                      : appTheme.colors.dangerSoft
+                }
+              />
             )}
             <Text
               style={[
@@ -1998,7 +2061,9 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               {outcome.badgeText}
             </Text>
             {isMatchVictory && (
-              <Text style={[styles.resultBadgeFlare, { color: appTheme.colors.goldBright }]} importantForAccessibility="no" accessibilityElementsHidden>✦</Text>
+              <View style={styles.resultBadgeFlare} importantForAccessibility="no" accessibilityElementsHidden>
+                <RoyalSvgIcon name="sparkle" size={13} color={appTheme.colors.goldBright} />
+              </View>
             )}
           </Animated.View>
         </View>
@@ -2019,9 +2084,20 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               },
             ]}
           >
-            <Text style={[styles.campaignStarsDisplay, { color: appTheme.colors.gold }]}>
-              {"★".repeat(campaignOutcome.starsEarned)}{"☆".repeat(3 - campaignOutcome.starsEarned)}
-            </Text>
+            <View
+              style={styles.campaignStarsRow}
+              accessible
+              accessibilityLabel={`${campaignOutcome.starsEarned} من 3 نجوم`}
+            >
+              {[0, 1, 2].map((starIndex) => (
+                <RoyalSvgIcon
+                  key={starIndex}
+                  name={starIndex < campaignOutcome.starsEarned ? "star-filled" : "star-outline"}
+                  size={24}
+                  color={appTheme.colors.gold}
+                />
+              ))}
+            </View>
             {campaignOutcome.completedCampaignNow ? (
               <View style={styles.campaignOutcomeTitleRow}>
                 <RoyalBadgeArt source={getHubIconAsset("campaign")} size={20} />
@@ -2099,6 +2175,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               targetScore={state.targetScore}
               animationSpeed={game.settings.animationSpeed}
               accent="self"
+              isMatchWinner={matchWinner === "فريقك"}
             />
             <View style={[styles.scoreDivider, isTactile && { backgroundColor: appTheme.surfaces.divider }]} />
             <ScoreBlock
@@ -2108,8 +2185,18 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               targetScore={state.targetScore}
               animationSpeed={game.settings.animationSpeed}
               accent="opponent"
+              isMatchWinner={matchWinner === "الفريق المنافس"}
             />
           </View>
+
+          {outcome.isWin && !reduceMotion && (
+            <Animated.View
+              pointerEvents="none"
+              style={[styles.cardSheenBeam, cardSheenStyle]}
+              importantForAccessibility="no"
+              accessibilityElementsHidden
+            />
+          )}
         </Animated.View>
 
         {lastGrant && lastGrant.totalXp > 0 && (
@@ -2138,10 +2225,18 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             {closestChallenge ? (
               <View style={styles.roundChallengeWrap}>
                 <View style={styles.roundChallengeTop}>
-                  <Text style={[styles.roundChallengeTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
-                    {completedChallengeThisGrant ? "✓ " : ""}
-                    {closestChallenge.def.title}
-                  </Text>
+                  <View style={styles.roundChallengeTitleRow}>
+                    {completedChallengeThisGrant ? (
+                      <RoyalSvgIcon
+                        name="check"
+                        size={12}
+                        color={isTactile ? appTheme.colors.slate : appTheme.colors.goldBright}
+                      />
+                    ) : null}
+                    <Text style={[styles.roundChallengeTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
+                      {closestChallenge.def.title}
+                    </Text>
+                  </View>
                   <Text style={[styles.roundChallengeCount, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
                     {closestChallenge.progress}/{closestChallenge.def.target}
                   </Text>
@@ -2211,7 +2306,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                 !canRestart && styles.roundShortcutDisabled,
               ]}
             >
-              <Text style={[styles.roundShortcutIcon, { color: appTheme.colors.goldPale }]}>↻</Text>
+              <RoyalSvgIcon name="replay" size={16} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale} />
               <Text style={[styles.roundShortcutTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
                 {activeStage ? "إعادة المرحلة" : "مباراة جديدة"}
               </Text>
@@ -2234,7 +2329,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               },
             ]}
           >
-            <Text style={[styles.roundShortcutIcon, { color: appTheme.colors.goldPale }]}>⌂</Text>
+            <RoyalSvgIcon name="home" size={16} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale} />
             <Text style={[styles.roundShortcutTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>خروج سريع</Text>
           </TouchableOpacity>
         </View>
@@ -2355,6 +2450,7 @@ function ScoreBlock({
   targetScore,
   animationSpeed,
   accent,
+  isMatchWinner = false,
 }: {
   label: string;
   score: number;
@@ -2362,6 +2458,7 @@ function ScoreBlock({
   targetScore: number;
   animationSpeed: AnimationSpeed;
   accent: "self" | "opponent";
+  isMatchWinner?: boolean;
 }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
@@ -2383,7 +2480,12 @@ function ScoreBlock({
   }));
   return (
     <View style={styles.scoreBlock}>
-      <Text style={[styles.scoreBlockLabel, { color: appTheme.colors.mint }]}>{label}</Text>
+      <View style={styles.scoreBlockLabelRow}>
+        {isMatchWinner && (
+          <RoyalSvgIcon name="crown" size={15} color={appTheme.colors.goldBright} />
+        )}
+        <Text style={[styles.scoreBlockLabel, { color: isMatchWinner ? (isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale) : appTheme.colors.mint }]}>{label}</Text>
+      </View>
       <Text style={[styles.scoreBlockValue, { color: appTheme.colors.cream }]}>{score}</Text>
       {formattedChange !== null ? (
         <View
@@ -2656,27 +2758,31 @@ const styles = StyleSheet.create({
   resultHeaderBar: { width: "100%", maxWidth: 340, flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", marginBottom: 4 },
   roundNumberPill: { minHeight: 34, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: "rgba(227,179,65,0.42)", backgroundColor: "rgba(227,179,65,0.12)", alignItems: "center", justifyContent: "center" },
   roundNumberPillText: { fontSize: 12.5, fontWeight: "900", writingDirection: "rtl" },
-  resultHeroStage: { width: 140, height: 96, alignItems: "center", justifyContent: "center", marginBottom: 6, position: "relative" },
-  resultHeroAura: { width: 92, height: 92, borderRadius: 46, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  resultHeroStage: { width: 148, height: 100, alignItems: "center", justifyContent: "center", marginBottom: 6, position: "relative" },
+  resultHeroStageMatch: { width: 176, height: 128, marginBottom: 8 },
+  resultHeroAura: { width: 96, height: 96, borderRadius: 48, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  resultHeroAuraMatch: { width: 118, height: 118, borderRadius: 59, borderWidth: 2.5 },
   resultHeroAuraWin: { backgroundColor: "rgba(227,179,65,0.16)", borderColor: "rgba(246,217,134,0.55)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.45, shadowRadius: 18, elevation: 6 },
   resultHeroAuraLose: { backgroundColor: "rgba(211,47,47,0.14)", borderColor: "rgba(248,113,113,0.48)", shadowColor: "#EF4444", shadowOpacity: 0.3, shadowRadius: 14, elevation: 4 },
-  resultHeroSparkle: { position: "absolute", fontSize: 16, fontWeight: "900" },
-  resultHeroSparkleLeft: { left: 10, top: 18 },
-  resultHeroSparkleRight: { right: 10, bottom: 16 },
-  victoryCrest: { width: 74, height: 74, alignSelf: "center" },
+  resultHeroSparkle: { position: "absolute", alignItems: "center", justifyContent: "center" },
+  resultHeroSparkleLeft: { left: 8, top: 18 },
+  resultHeroSparkleRight: { right: 8, bottom: 16 },
+  victoryCrest: { width: 76, height: 76, alignSelf: "center" },
+  victoryCrestMatch: { width: 102, height: 102 },
   resultTopRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 8 },
   kicker: { color: APP_COLORS.gold, fontSize: 13, fontWeight: "800", writingDirection: "rtl" },
   trumpBidKicker: { color: APP_COLORS.gold, fontSize: 22, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   pageTitle: { color: APP_COLORS.cream, fontSize: 24, lineHeight: 32, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 8, textAlign: "center", writingDirection: "rtl" },
   pageSubtitle: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 19, textAlign: "center", marginTop: 5, maxWidth: 320, writingDirection: "rtl" },
-  resultHeroCard: { width: "100%", maxWidth: 340, minWidth: 270, borderRadius: 24, overflow: "hidden", marginTop: 14, marginBottom: 12, borderWidth: 2, backgroundColor: "rgba(255,248,231,0.08)" },
+  resultHeroCard: { width: "100%", maxWidth: 340, minWidth: 270, borderRadius: 24, overflow: "hidden", marginTop: 14, marginBottom: 12, borderWidth: 2, backgroundColor: "rgba(255,248,231,0.08)", position: "relative" },
+  cardSheenBeam: { position: "absolute", top: -40, bottom: -40, width: 72, backgroundColor: "rgba(255, 240, 190, 0.22)" },
   finalScore: { flexDirection: arabicRow(), alignItems: "center", gap: 14, width: "100%", paddingHorizontal: 14, paddingVertical: 14 },
   finalScoreWin: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.75)" },
   finalScoreLose: { backgroundColor: "rgba(211,47,47,0.10)", borderColor: "rgba(211,47,47,0.45)" },
   resultBadge: { flexDirection: arabicRow(), alignItems: "center", gap: 6, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 14, borderWidth: 1.5 },
   resultBadgeWin: { backgroundColor: "rgba(227,179,65,0.20)", borderColor: APP_COLORS.gold },
   resultBadgeLose: { backgroundColor: "rgba(211,47,47,0.14)", borderColor: "rgba(211,47,47,0.6)" },
-  resultBadgeFlare: { color: APP_COLORS.goldBright, fontSize: 14, fontWeight: "900" },
+  resultBadgeFlare: { alignItems: "center", justifyContent: "center" },
   resultBadgeIcon: { fontSize: 14 },
   resultBadgeLabel: { fontSize: 12.5, fontWeight: "900", writingDirection: "rtl" },
   resultBadgeLabelWin: { color: APP_COLORS.goldPale },
@@ -2685,6 +2791,7 @@ const styles = StyleSheet.create({
   roundContractRecapText: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "900", writingDirection: "rtl" },
   roundContractTricksText: { fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
   scoreBlock: { flex: 1, alignItems: "center" },
+  scoreBlockLabelRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 4 },
   scoreBlockLabel: { color: APP_COLORS.mint, fontSize: 12.5, fontWeight: "800", writingDirection: "rtl" },
   scoreBlockValue: { color: APP_COLORS.cream, fontSize: 38, lineHeight: 44, fontWeight: "900", fontFamily: APP_FONTS.extraBold, marginTop: 2 },
   scoreDeltaPill: { minWidth: 42, paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, borderWidth: 1, marginTop: 2, alignItems: "center", justifyContent: "center" },
@@ -2716,7 +2823,7 @@ const styles = StyleSheet.create({
   campaignStagePillText: { color: APP_COLORS.goldPale, fontSize: 12, fontWeight: "900", writingDirection: "rtl", textAlign: "center" },
   campaignOutcomeCard: { width: "100%", maxWidth: 340, borderRadius: 18, padding: 12, marginTop: 10, backgroundColor: "rgba(255,248,231,0.08)", borderWidth: 1, borderColor: "rgba(255,248,231,0.22)", alignItems: "center", gap: 5 },
   campaignOutcomeCardWin: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.65)" },
-  campaignStarsDisplay: { color: APP_COLORS.gold, fontSize: 26, letterSpacing: 4, fontWeight: "900" },
+  campaignStarsRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 8 },
   campaignOutcomeTitleRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6 },
   campaignOutcomeTitle: { color: APP_COLORS.cream, fontSize: 13.5, fontWeight: "900", textAlign: "center", writingDirection: "rtl" },
   campaignXpBadge: { color: APP_COLORS.night, backgroundColor: APP_COLORS.gold, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 3, fontSize: 12, fontWeight: "900", writingDirection: "rtl" },
@@ -2834,6 +2941,7 @@ const styles = StyleSheet.create({
   roundXpEventText: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "900", writingDirection: "ltr" },
   roundChallengeWrap: { flex: 1, gap: 4 },
   roundChallengeTop: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 6 },
+  roundChallengeTitleRow: { flex: 1, flexDirection: arabicRow(), alignItems: "center", gap: 4 },
   roundChallengeTitle: { flex: 1, color: APP_COLORS.cream, fontSize: 11.5, fontWeight: "800", textAlign: rtlTextAlign(), writingDirection: "rtl" },
   roundChallengeCount: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "ltr" },
   roundChallengeTrack: { width: "100%", height: 4, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", flexDirection: arabicRow() },

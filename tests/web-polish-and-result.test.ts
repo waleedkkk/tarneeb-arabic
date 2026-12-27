@@ -224,7 +224,7 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     expect(resultSection).toContain("styles.resultBadge");
     expect(resultSection).toContain("game.settings.animationSpeed");
     expect(resultSection).toContain('matchWinner === "فريقك"');
-    expect(resultSection).toContain("✦");
+    expect(resultSection).toContain('name="sparkle"');
     expect(indexSrc).toContain("resultBadgeFlare");
   });
 
@@ -286,6 +286,21 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
       indexSrc.indexOf("function PrimaryButton("),
     );
     expect(scoreBlockSection).toContain("styles.scoreDeltaPill");
+    expect(scoreBlockSection).toContain('name="crown"');
+
+    expect(resultSection).toContain("<ResultAtmosphere");
+    expect(resultSection).toContain("resolveResultBackdropMood");
+    expect(resultSection).toContain('name="replay"');
+    expect(resultSection).toContain('name="home"');
+    expect(resultSection).toContain('"star-filled"');
+    expect(resultSection).toContain('"star-outline"');
+    expect(resultSection).not.toMatch(/[🎉👏💔🎯🏆✨⚠️🛡🔥★☆↻⌂]/u);
+
+    const atmosphereSrc = read("components/tarneeb/result-atmosphere.tsx");
+    expect(atmosphereSrc).not.toContain("withRepeat");
+    expect(atmosphereSrc).not.toContain("Math.random");
+    expect(atmosphereSrc).toContain('pointerEvents="none"');
+    expect(atmosphereSrc).toContain("cancelAnimation");
   });
 
   it("TrumpSuitCrestEmblem يرسم الديناري بشكل معيّن أوراق اللعب الممدود والمقوّس (لا مربع مدوّر)", () => {
