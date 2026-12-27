@@ -8,6 +8,8 @@ import {
   type PublicMusicTrack,
   type SfxCueId,
 } from "../../../shared/game-admin-config";
+import { ScopeBadge, type SettingScope } from "../components/ScopeBadge";
+import { SubTabBar } from "../components/SubTabBar";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import {
   PREVIEW_SFX_PROFILE_VOLUMES,
@@ -27,7 +29,32 @@ import {
   uploadAdminMedia,
   type AdminMediaCategory,
 } from "../lib/media-client";
+import type { AdminJumpRequest } from "../lib/quick-search";
 import type { AdminMediaAssetItem } from "../lib/trpc";
+
+export type AudioSubTab = "controls" | "tracks" | "sfxMedia";
+
+const AUDIO_SUB_TABS: readonly { id: AudioSubTab; label: string }[] = [
+  { id: "controls", label: "التحكم والافتراضيات" },
+  { id: "tracks", label: "مكتبة المقطوعات" },
+  { id: "sfxMedia", label: "المؤثرات والوسائط" },
+];
+
+function isAudioSubTab(value?: string): value is AudioSubTab {
+  return value === "controls" || value === "tracks" || value === "sfxMedia";
+}
+
+const MUSIC_TRACKS_FALLBACK: { value: GameAdminConfig["defaults"]["musicTrack"]; label: string }[] = [
+  { value: "cafe-nights", label: "ليالي المقهى" },
+  { value: "tarab-evening", label: "أمسية طرب" },
+  { value: "oud-taqasim", label: "تقاسيم عود" },
+];
+
+const MUSIC_PLACEMENTS: { value: GameAdminConfig["defaults"]["musicPlacement"]; label: string }[] = [
+  { value: "always", label: "دائمًا" },
+  { value: "homeOnly", label: "البداية فقط" },
+  { value: "matchOnly", label: "أثناء اللعب فقط" },
+];
 
 export interface AudioMediaTabProps {
   audio: GameAdminConfig["audio"];
@@ -36,7 +63,11 @@ export interface AudioMediaTabProps {
   mediaAssets: AdminMediaAssetItem[];
   mediaTotalBytes: number;
   busy: boolean;
+  jumpRequest?: AdminJumpRequest | null;
   onChangeAudio: (updater: (current: GameAdminConfig["audio"]) => GameAdminConfig["audio"]) => void;
+  onChangeDefaults: (
+    updater: (current: GameAdminConfig["defaults"]) => GameAdminConfig["defaults"],
+  ) => void;
   onAssignImageTarget: (target: "homeLogo" | "homeBackdrop" | "bootLogo", url: string) => void;
   onSaveConfig: () => void;
   onRefreshData: () => Promise<void>;
@@ -113,7 +144,9 @@ export function AudioMediaTab({
   mediaAssets,
   mediaTotalBytes,
   busy,
+  jumpRequest,
   onChangeAudio,
+  onChangeDefaults,
   onAssignImageTarget,
   onSaveConfig,
   onRefreshData,
@@ -124,10 +157,35 @@ export function AudioMediaTab({
   onNotify,
   onError,
 }: AudioMediaTabProps) {
+  const [subTab, setSubTab] = useState<AudioSubTab>(() =>
+    isAudioSubTab(jumpRequest?.subTab) ? jumpRequest.subTab : "controls",
+  );
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [musicPlayingMode, setMusicPlayingMode] = useState<null | "studio" | string>(null);
   const [activeSfxKey, setActiveSfxKey] = useState<string | null>(null);
   const [isDuckingForSfx, setIsDuckingForSfx] = useState(false);
+
+  useEffect(() => {
+    if (!jumpRequest) return;
+    if (isAudioSubTab(jumpRequest.subTab)) {
+      setSubTab(jumpRequest.subTab);
+    }
+    if (!jumpRequest.sectionId) return;
+    const targetId = jumpRequest.sectionId;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(targetId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.add("adm-jump-highlight");
+      window.setTimeout(() => el.classList.remove("adm-jump-highlight"), 1800);
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [jumpRequest]);
+
+  const updateDefault = <K extends keyof GameAdminConfig["defaults"]>(
+    key: K,
+    value: GameAdminConfig["defaults"][K],
+  ) => onChangeDefaults((current) => ({ ...current, [key]: value }));
 
   const [previewStage, setPreviewStage] = useState<PreviewStage>("home");
   const [simPlayerVolume, setSimPlayerVolume] = useState<number>(defaults.musicVolume);
@@ -619,10 +677,23 @@ export function AudioMediaTab({
     DUCK_INTENSITIES.find((item) => item.value === audio.musicAutoDuckIntensity)?.label ?? "متوازن";
   const hasAnyPreviewPlaying = musicPlayingMode !== null || activeSfxKey !== null;
   const meterPercent = Math.round(Math.min(100, (liveMusicState.volume / 0.52) * 100));
+  const enabledTrackOptions =
+    enabledTracks.length > 0
+      ? enabledTracks.map((t) => ({ value: t.id, label: t.title }))
+      : MUSIC_TRACKS_FALLBACK;
 
   return (
     <div className="adm-stack">
+      <SubTabBar
+        items={AUDIO_SUB_TABS}
+        activeId={subTab}
+        onSelect={(id) => setSubTab(id as AudioSubTab)}
+        ariaLabel="أقسام الصوت والوسائط"
+      />
+
       {/* 0. استوديو معاينة الصوت الحي بالإعدادات المخصصة */}
+      {subTab === "controls" ? (
+      <>
       <section className="adm-card">
         <h2 className="adm-card-title">استوديو معاينة الصوت الحي</h2>
         <p className="adm-hint">
@@ -794,17 +865,19 @@ export function AudioMediaTab({
       </section>
 
       {/* 1. التحكم العام بالموسيقى وتوجيه المراحل */}
-      <section className="adm-card">
+      <section id="sec-audio-global" className="adm-card">
         <h2 className="adm-card-title">التحكم العام بالموسيقى وتوجيه المراحل</h2>
         <ToggleSwitch
           label="كتم الموسيقى لجميع اللاعبين فورًا"
           description="يُوقف موسيقى الخلفية مركزيًا دون حذف تفضيلات اللاعبين."
+          scopeBadge="live"
           checked={audio.musicGlobalMute}
           onChange={(musicGlobalMute) => onChangeAudio((current) => ({ ...current, musicGlobalMute }))}
         />
         <ToggleSwitch
           label="إخفاء خيارات موسيقى الخلفية عن الأعضاء"
           description="يُخفي قسم «موسيقى الخلفية» من الإعدادات وزر الموسيقى السريع وقائمة المباراة عن جميع اللاعبين غير المشرف العام."
+          scopeBadge="live"
           checked={audio.hideMusicControlsForPlayers}
           onChange={(hideMusicControlsForPlayers) =>
             onChangeAudio((current) => ({ ...current, hideMusicControlsForPlayers }))
@@ -924,8 +997,103 @@ export function AudioMediaTab({
         </div>
       </section>
 
+      {/* 1.5 الإعدادات الافتراضية للصوت والموسيقى (منقولة من إعدادات اللعبة) */}
+      <section id="sec-audio-defaults" className="adm-card">
+        <h2 className="adm-card-title">الإعدادات الافتراضية للصوت والموسيقى</h2>
+        <p className="adm-hint">
+          مُجمّعة هنا بدل «إعدادات اللعبة» لتكون كل خيارات الصوت والموسيقى في مكان واحد.
+        </p>
+        <ToggleSwitch
+          label="تشغيل الموسيقى"
+          description="موسيقى الخلفية مفعّلة افتراضيًا للاعبين الجدد."
+          scopeBadge="default"
+          checked={defaults.musicEnabled}
+          onChange={(v) => updateDefault("musicEnabled", v)}
+        />
+        <AudioChipGroup
+          label="المقطوعة الموسيقية الافتراضية"
+          scopeBadge="default"
+          options={enabledTrackOptions}
+          value={defaults.musicTrack}
+          onChange={(v) => updateDefault("musicTrack", v)}
+        />
+        <div className="adm-field">
+          <div className="adm-label-with-badge">
+            <span className="adm-sub-label">مستوى صوت الموسيقى الافتراضي</span>
+            <ScopeBadge scope="default" />
+          </div>
+          <div className="adm-volume-row">
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary adm-btn-sm"
+              aria-label="خفض مستوى الصوت"
+              onClick={() => updateDefault("musicVolume", Math.max(0, defaults.musicVolume - 5))}
+            >
+              −
+            </button>
+            <span className="adm-volume-value">{defaults.musicVolume}%</span>
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary adm-btn-sm"
+              aria-label="رفع مستوى الصوت"
+              onClick={() => updateDefault("musicVolume", Math.min(100, defaults.musicVolume + 5))}
+            >
+              +
+            </button>
+          </div>
+        </div>
+        <AudioChipGroup
+          label="موضع تشغيل الموسيقى"
+          scopeBadge="live"
+          options={MUSIC_PLACEMENTS}
+          value={defaults.musicPlacement}
+          onChange={(v) => updateDefault("musicPlacement", v)}
+        />
+        <ToggleSwitch
+          label="خفض الموسيقى الذكي"
+          description="يخفض الموسيقى تلقائيًا أثناء اللعب والمؤثرات الكبرى لجميع اللاعبين العاديين."
+          scopeBadge="live"
+          checked={defaults.musicAutoDuck}
+          onChange={(v) => updateDefault("musicAutoDuck", v)}
+        />
+        <ToggleSwitch
+          label="تفعيل المؤثرات الصوتية افتراضيًا"
+          description="أصوات توزيع الورق ولعبه وحسم اللطشة للاعبين الجدد."
+          scopeBadge="default"
+          checked={defaults.soundEnabled}
+          onChange={(v) => updateDefault("soundEnabled", v)}
+        />
+        <AudioChipGroup
+          label="شدة المؤثرات الصوتية الافتراضية"
+          scopeBadge="default"
+          options={SOUND_PROFILES.map((p) => ({ value: p, label: p }))}
+          value={defaults.soundProfile}
+          onChange={(v) => updateDefault("soundProfile", v)}
+        />
+        <ToggleSwitch
+          label="أجواء المجلس الخلفية افتراضيًا"
+          description="صوت المجلس الهادئ عند إيقاف الموسيقى للاعبين الجدد."
+          scopeBadge="default"
+          checked={defaults.ambientAudioEnabled}
+          onChange={(v) => updateDefault("ambientAudioEnabled", v)}
+        />
+        <div>
+          <button
+            type="button"
+            className="adm-btn adm-btn-primary"
+            disabled={actionDisabled}
+            onClick={onSaveConfig}
+          >
+            {busy ? "جارٍ الحفظ…" : "حفظ افتراضيات الصوت"}
+          </button>
+        </div>
+      </section>
+      </>
+      ) : null}
+
       {/* 2. مكتبة المقطوعات الموسيقية */}
-      <section className="adm-card">
+      {subTab === "tracks" ? (
+      <section id="sec-music-tracks" className="adm-card">
         <h2 className="adm-card-title">مكتبة المقطوعات الموسيقية ({musicTracks.length})</h2>
         <p className="adm-hint">
           المقطوعات المدمجة قابلة لإعادة التسمية والتعطيل والترتيب دون حذف. المقطوعات المضافة أو المرفوعة قابلة للحذف الكامل.
@@ -1231,13 +1399,17 @@ export function AudioMediaTab({
           </div>
         </div>
       </section>
+      ) : null}
 
       {/* 3. المؤثرات الصوتية (17 مؤثرًا) */}
-      <section className="adm-card">
+      {subTab === "sfxMedia" ? (
+      <>
+      <section id="sec-sfx-studio" className="adm-card">
         <h2 className="adm-card-title">استوديو المؤثرات الصوتية ({SFX_CUE_IDS.length})</h2>
         <ToggleSwitch
           label="تفعيل المؤثرات الصوتية عالميًا"
           description="عند الإيقاف تُكتم كل مؤثرات اللعب مؤقتًا لجميع اللاعبين."
+          scopeBadge="live"
           checked={audio.sfxGlobalEnabled}
           onChange={(sfxGlobalEnabled) => onChangeAudio((current) => ({ ...current, sfxGlobalEnabled }))}
         />
@@ -1341,7 +1513,7 @@ export function AudioMediaTab({
       </section>
 
       {/* 4. مكتبة الوسائط المرفوعة */}
-      <section className="adm-card">
+      <section id="sec-media-library" className="adm-card">
         <h2 className="adm-card-title">
           مكتبة الوسائط ({mediaAssets.length} · {formatBytesArabic(mediaTotalBytes)})
         </h2>
@@ -1460,6 +1632,43 @@ export function AudioMediaTab({
           </div>
         )}
       </section>
+      </>
+      ) : null}
+    </div>
+  );
+}
+
+function AudioChipGroup<T extends string | number>({
+  label,
+  options,
+  value,
+  scopeBadge,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  scopeBadge?: SettingScope;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="adm-field">
+      <div className="adm-label-with-badge">
+        <span className="adm-sub-label">{label}</span>
+        {scopeBadge ? <ScopeBadge scope={scopeBadge} /> : null}
+      </div>
+      <div className="adm-chip-row">
+        {options.map((opt) => (
+          <button
+            key={String(opt.value)}
+            type="button"
+            className={`adm-chip${value === opt.value ? " adm-chip-active" : ""}`}
+            onClick={() => onChange(opt.value)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
