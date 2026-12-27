@@ -18,7 +18,7 @@ import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { effectiveCardBack, getThemePack } from "@/lib/tarneeb/themes";
-import { isFemalePlayer } from "@/lib/tarneeb/personas";
+import { GUEST_DEFAULT_AVATAR_KEY, isFemalePlayer } from "@/lib/tarneeb/personas";
 import { loadWelcomeGateChoice, saveWelcomeGateChoice } from "@/lib/tarneeb/storage";
 import { shouldShowWelcomeGate } from "@/lib/tarneeb/welcome-gate";
 import type { AnimationSpeed, MatchState, Suit } from "@/lib/tarneeb/types";
@@ -559,7 +559,7 @@ function Home({
     () =>
       buildCouncilLeaderboard({
         displayName: "أنت",
-        avatarKey: "male",
+        avatarKey: GUEST_DEFAULT_AVATAR_KEY,
         avatarFrame: progressionState.avatarFrame,
         totalXp: progressionState.totalXp,
         streak: progressionState.streak,

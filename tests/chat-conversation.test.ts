@@ -10,6 +10,7 @@ import {
   evaluateBidMoment,
   evaluateEmojiMoment,
   evaluateTrickMoment,
+  extractSpokenFirstName,
   openerIntentFor,
   registerSpokenTurn,
   revalidateBanterTicket,
@@ -336,6 +337,44 @@ describe("مخاطبة اللاعب بالاسم", () => {
     expect(second.shouldSpeak).toBe(true);
     expect(second.text).toContain("كريم");
     expect(second.text).not.toBe(first.text);
+  });
+
+  it("extractSpokenFirstName ينادي بالاسم الأول فقط ويحفظ الكنى والأسماء المركّبة الشائعة", () => {
+    expect(extractSpokenFirstName("وليد خالد")).toBe("وليد");
+    expect(extractSpokenFirstName("وليد خالد قيطه")).toBe("وليد");
+    expect(extractSpokenFirstName("سارة علي")).toBe("سارة");
+    expect(extractSpokenFirstName("Waleed Khaled")).toBe("Waleed");
+    expect(extractSpokenFirstName("أبو خالد قيطه")).toBe("أبو خالد");
+    expect(extractSpokenFirstName("أم أحمد علي")).toBe("أم أحمد");
+    expect(extractSpokenFirstName("عبد الله أحمد")).toBe("عبد الله");
+    expect(extractSpokenFirstName("عبد الرحمن محمود")).toBe("عبد الرحمن");
+    expect(extractSpokenFirstName("نور الدين خالد")).toBe("نور الدين");
+    expect(extractSpokenFirstName("أنت")).toBeNull();
+    expect(extractSpokenFirstName("لاعب طرنيب")).toBeNull();
+    expect(extractSpokenFirstName("   ")).toBeNull();
+    expect(extractSpokenFirstName(undefined)).toBeNull();
+  });
+
+  it("رد البوت على اسم كامل ينادي اللاعب باسمه الأول فقط", () => {
+    const state = baseState({
+      bidding: {
+        currentPlayer: 0 as Seat, highestBid: 7, highestBidder: 1 as Seat,
+        activeSeats: { 0: true, 1: false, 2: true, 3: false },
+        bids: [], trumpSuit: "hearts",
+      },
+      tricksWon: { 0: 0, 1: 7 },
+      matchLog: { bids: [], tricks: Array.from({ length: 10 }, (_, k) => trickEntry(k + 1, 1 as Seat)) },
+      lastTrick: lastTrick(1 as Seat, [
+        { playerId: 1 as Seat, card: card("z1", "spades", 5) },
+        { playerId: 3 as Seat, card: card("z2", "spades", 9) },
+      ], "spades"),
+    });
+    state.players[2].personaId = "humam";
+    const result = evaluateEmojiMoment({ state, emoji: "😂", senderId: 0 as Seat, humanName: "وليد خالد" }, seq([0.1, 0]));
+    expect(result.shouldSpeak).toBe(true);
+    expect(result.text).toContain("وليد");
+    expect(result.text).not.toContain("وليد خالد");
+    expect(result.text).not.toContain("خالد");
   });
 
   it("لا اسم ثابت في كود الحوار", () => {

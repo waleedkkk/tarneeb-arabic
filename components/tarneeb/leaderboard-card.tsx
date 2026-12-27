@@ -2,6 +2,7 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
+import { GUEST_DEFAULT_AVATAR_KEY } from "@/lib/tarneeb/personas";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
@@ -19,7 +20,7 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
   const { settings } = useGame();
   const [profile, setProfile] = useState<{ name: string; avatarKey: string }>({
     name: "أنت",
-    avatarKey: "male",
+    avatarKey: GUEST_DEFAULT_AVATAR_KEY,
   });
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
       if (!active || !loaded) return;
       setProfile({
         name: loaded.name?.trim() || "أنت",
-        avatarKey: loaded.avatarKey || "male",
+        avatarKey: loaded.avatarKey || GUEST_DEFAULT_AVATAR_KEY,
       });
     });
     return () => {

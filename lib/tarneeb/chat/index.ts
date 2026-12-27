@@ -49,6 +49,7 @@ export {
   deriveReplyIntent,
   deriveReplyIntents,
   eligibleSpeakerName,
+  extractSpokenFirstName,
   linePassesRoundFacts,
   openerIntentFor,
   REPLY_CATEGORY_MAP,

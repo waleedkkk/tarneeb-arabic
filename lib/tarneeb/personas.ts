@@ -7,6 +7,7 @@ import {
   BUILTIN_SELECTABLE_AVATARS,
   DEFAULT_OPPONENT_PERSONAS,
   DEFAULT_PROFILE_AVATARS,
+  GUEST_DEFAULT_AVATAR_KEY,
   PROFILE_AVATAR_KEYS,
   SELECTABLE_AVATAR_KEYS,
   getSelectableAvatarMeta,
@@ -25,6 +26,7 @@ export {
   BUILTIN_SELECTABLE_AVATARS,
   DEFAULT_OPPONENT_PERSONAS,
   DEFAULT_PROFILE_AVATARS,
+  GUEST_DEFAULT_AVATAR_KEY,
   PROFILE_AVATAR_KEYS,
   SELECTABLE_AVATAR_KEYS,
   getSelectableAvatarMeta,
@@ -86,6 +88,8 @@ export function getPersonaAvatarSource(avatarUri: string): any {
         return require("../../assets/images/avatars/walid.jpg");
       case "humam.jpg":
         return require("../../assets/images/avatars/humam.jpg");
+      case "default-guest.jpg":
+        return require("../../assets/images/avatars/default-guest.jpg");
       case "default-man.jpg":
         return require("../../assets/images/avatars/default-man.jpg");
       case "default-woman.jpg":
@@ -192,10 +196,11 @@ export function isValidAvatarKey(value: unknown): value is string {
 }
 
 export function isDefaultAvatarKey(value: unknown): value is DefaultProfileAvatar {
-  return value === "male" || value === "female";
+  return value === GUEST_DEFAULT_AVATAR_KEY || value === "male" || value === "female";
 }
 
 export function avatarUriForKey(key: string): string {
+  if (key === GUEST_DEFAULT_AVATAR_KEY) return "default-guest.jpg";
   if (key === "male") return "default-man.jpg";
   if (key === "female") return "default-woman.jpg";
   const meta = getSelectableAvatarMeta(key);

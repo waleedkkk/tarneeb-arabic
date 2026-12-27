@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 
 import {
+  GUEST_DEFAULT_AVATAR_KEY,
   avatarUriForKey,
   isDefaultAvatarKey,
   isValidAvatarKey,
@@ -26,13 +27,21 @@ const genome = {
 
 describe("صور البروفايل والشريك: افتراضية ومخصصة", () => {
   it("مفاتيح الصور الافتراضية الجديدة والمفاتيح القديمة للتوافق", () => {
+    expect(GUEST_DEFAULT_AVATAR_KEY).toBe("guest");
+    expect(avatarUriForKey("guest")).toBe("default-guest.jpg");
+    expect(existsSync(join(root, "assets", "images", "avatars", "default-guest.jpg"))).toBe(true);
     expect(avatarUriForKey("male")).toBe("default-man.jpg");
     expect(avatarUriForKey("female")).toBe("default-woman.jpg");
     expect(avatarUriForKey("walid")).toBe("walid.jpg");
     expect(avatarUriForKey("unknown")).toBe("default-man.jpg");
+    expect(isDefaultAvatarKey("guest")).toBe(true);
     expect(isDefaultAvatarKey("male")).toBe(true);
     expect(isDefaultAvatarKey("walid")).toBe(false);
+    expect(isValidAvatarKey("guest")).toBe(true);
     expect(isValidAvatarKey("walid")).toBe(true);
+    expect(source("components/tarneeb/table.tsx")).toContain("GUEST_DEFAULT_AVATAR_KEY");
+    expect(source("app/(tabs)/account.tsx")).toContain("GUEST_DEFAULT_AVATAR_KEY");
+    expect(source("components/account/profile-editor-sheet.tsx")).toContain("GUEST_DEFAULT_AVATAR_KEY");
   });
 
   it("روابط الصور المخصصة تُقبل بشروط وتُرفض العشوائية", () => {

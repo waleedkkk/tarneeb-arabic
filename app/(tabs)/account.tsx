@@ -42,7 +42,7 @@ import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievement
 import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { suitSymbol } from "@/lib/tarneeb/engine";
-import { resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/tarneeb/personas";
+import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/tarneeb/personas";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { getAchievementBadgeAsset, getHubIconAsset } from "@/lib/tarneeb/ui-art";
@@ -803,7 +803,7 @@ function ProfileHero({
           frame={avatarFrame}
           style={[styles.avatarFrame, { borderColor: appTheme.surfaces.cardBorderStrong, backgroundColor: appTheme.surfaces.pillSurface }]}
         >
-          <Image source={resolveAvatarSource(profile ?? { avatarKey: "male" })} style={[styles.profileAvatar, { backgroundColor: appTheme.colors.deepGreen }]} />
+          <Image source={resolveAvatarSource(profile ?? { avatarKey: GUEST_DEFAULT_AVATAR_KEY })} style={[styles.profileAvatar, { backgroundColor: appTheme.colors.deepGreen }]} />
           <View style={[styles.avatarBadge, { backgroundColor: appTheme.colors.gold, borderColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine }]}>
             <Text style={[styles.avatarBadgeText, { color: appTheme.colors.night }]}>{level}</Text>
           </View>

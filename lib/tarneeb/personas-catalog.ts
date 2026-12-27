@@ -110,8 +110,9 @@ export const AVAILABLE_AI_PERSONAS: AiPersona[] = AVAILABLE_AI_PERSONA_IDS.map((
 export const PROFILE_AVATAR_KEYS = ["layaan", "rania", "hassan", "jihad", "abdulsalam", "walid", "humam"] as const;
 export type ProfileAvatarKey = (typeof PROFILE_AVATAR_KEYS)[number];
 
-/** الصورتان الافتراضيتان الجديدتان (رجل/امرأة) — بديل وجوه الخصوم. */
-export const DEFAULT_PROFILE_AVATARS = ["male", "female"] as const;
+/** الصورتان الافتراضيتان للرجل والمرأة مع المفتاح المحايد الافتراضي للضيف. */
+export const GUEST_DEFAULT_AVATAR_KEY = "guest" as const;
+export const DEFAULT_PROFILE_AVATARS = [GUEST_DEFAULT_AVATAR_KEY, "male", "female"] as const;
 export type DefaultProfileAvatar = (typeof DEFAULT_PROFILE_AVATARS)[number];
 
 export type AvatarCategory = "male" | "female" | "symbolic" | "funny";

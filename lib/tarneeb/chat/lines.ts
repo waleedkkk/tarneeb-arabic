@@ -176,10 +176,11 @@ export function selectDialogueLine(selection: LineSelection): DialogueLine | nul
     stanceCtx = null,
   } = selection;
   const profile = getPersonalityProfile(personaId);
+  const normalizedSpeakerName = extractSpokenFirstName(speakerName);
   // التحقق من تبريد الاسم قبل التصفية يمنع تسرّب "{name}" خامًا عند اختيار سطر اسم أثناء التبريد.
   const effectiveName =
-    speakerName !== null && memory.clock - memory.lastNamedClock >= CHAT_TUNING.nameCooldownClocks
-      ? speakerName
+    normalizedSpeakerName !== null && memory.clock - memory.lastNamedClock >= CHAT_TUNING.nameCooldownClocks
+      ? normalizedSpeakerName
       : null;
   const lineAllowsName = (line: DialogueLine): boolean => {
     if (!line.text.includes("{name}")) return true;
@@ -394,6 +395,30 @@ export function deriveReplyIntents(
   }
 }
 
+const SPOKEN_NAME_PLACEHOLDERS = new Set(["أنت", "لاعب طرنيب", "ضيف"]);
+const ARABIC_KUNYA_PREFIXES = new Set(["أبو", "ابو", "أبي", "ابي", "أم", "ام"]);
+
+/** يستخلص اسم المناداة الأول من اسم اللاعب (مثل «وليد خالد» ← «وليد») مع الحفاظ على الكنى والأسماء المركّبة الشائعة. */
+export function extractSpokenFirstName(rawName: string | undefined | null): string | null {
+  const trimmed = rawName?.trim();
+  if (!trimmed || SPOKEN_NAME_PLACEHOLDERS.has(trimmed)) return null;
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return null;
+  const first = parts[0];
+  if (SPOKEN_NAME_PLACEHOLDERS.has(first)) return null;
+  if (parts.length >= 2) {
+    const second = parts[1];
+    if (
+      ARABIC_KUNYA_PREFIXES.has(first) ||
+      (first === "عبد" && /^(?:الله|ال.+)$/.test(second)) ||
+      second === "الدين"
+    ) {
+      return `${first} ${second}`;
+    }
+  }
+  return first;
+}
+
 /**
  * اسم المخاطَب للتعويض: بشري + اسم حساب حقيقي + مهلة + فرصة — وإلا null
  * (فيُستبعد أي سطر يحتاج اسمًا بدل كسره). لا أسماء ثابتة هنا أبدًا.
@@ -404,7 +429,7 @@ export function eligibleSpeakerName(
   rng: DirectorRng,
   chance: number,
 ): string | null {
-  const name = humanName?.trim();
+  const name = extractSpokenFirstName(humanName);
   if (!isTargetHuman || !name) return null;
   if (memory.clock - memory.lastNamedClock < CHAT_TUNING.nameCooldownClocks) return null;
   return rng() < chance ? name : null;
