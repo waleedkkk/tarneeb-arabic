@@ -119,3 +119,19 @@ export {
   type EmotePackDef,
   type EmotePackId,
 } from "./emote-packs";
+export {
+  analyzeFreeTextMessage,
+  extractEmbeddedEmoji,
+  normalizeArabicChatInput,
+  type FreeTextAddressee,
+  type FreeTextAnalysis,
+  type FreeTextIntent,
+} from "./free-text";
+export {
+  FREE_TEXT_REPLIES,
+  selectFreeTextReply,
+  type FreeTextAudience,
+  type FreeTextReplyLine,
+  type FreeTextScoreContext,
+  type SelectFreeTextReplyInput,
+} from "./free-text-replies";

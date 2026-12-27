@@ -19,6 +19,8 @@ import {
 import { pickMoodFor, recencyPenaltyFor, type SpeakerCandidate } from "./speakers";
 import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./lines";
 import { contractStanceOf } from "./context";
+import { analyzeFreeTextMessage, type FreeTextIntent } from "./free-text";
+import { selectFreeTextReply } from "./free-text-replies";
 import { isCallbackActive } from "./moments";
 
 export interface EmojiMomentInput {
@@ -27,6 +29,30 @@ export interface EmojiMomentInput {
   text?: string;
   senderId: Seat;
   humanName?: string;
+  /** رسالة نصية حرة كتبها اللاعب في درج الدردشة (تتجاوز طيّ الإيموجي وعتبة الشخصيات المتحفظة). */
+  isCustomText?: boolean;
+}
+
+function categoryForFreeTextIntent(intent: FreeTextIntent, isPartner: boolean): DialogueCategory {
+  switch (intent) {
+    case "praise":
+      return isPartner ? "partner" : "social";
+    case "focus":
+    case "tactical":
+      return "contract";
+    case "taunt":
+      return "teasing";
+    case "apology":
+      return "partner";
+    case "greeting":
+      return "greeting";
+    case "laugh":
+      return "humor";
+    case "hurry":
+    case "fallback":
+    default:
+      return "social";
+  }
 }
 
 /** سياق الإيموجي: حقيقة اللعبة الحالية + كتلة اجتماعية مستقلة عن اللمّة. */
@@ -148,6 +174,126 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     intent: null,
     text: null,
   });
+
+  const isCustom = Boolean(
+    (input.isCustomText === true || input.emoji === "💬") &&
+      typeof input.text === "string" &&
+      input.text.trim().length > 0,
+  );
+
+  if (isCustom) {
+    memory.clock += 1;
+    const ctx = buildEmojiContext(input.state, input.emoji, input.senderId);
+    const importance = Math.max(calculateEmojiImportance(ctx), 44);
+    const recentGame = memory.lastGameEvent;
+    if (recentGame.importance >= 90 && memory.clock - recentGame.clock <= 1) {
+      return silent(importance);
+    }
+
+    const senderSeat = input.senderId;
+    const senderTeam = teamOf(senderSeat) as 0 | 1;
+    const partnerSeat = ((senderSeat + 2) % 4) as Seat;
+    const analysis = analyzeFreeTextMessage(input.text!, input.state, senderSeat);
+    const isAiSeat = (seat: number): seat is Seat =>
+      seat >= 0 &&
+      seat < (input.state.players?.length ?? 0) &&
+      seat !== senderSeat &&
+      !input.state.players[seat]?.isHuman;
+
+    let eligibleSeats: Seat[];
+    if (analysis.addressee.kind === "seat") {
+      eligibleSeats = isAiSeat(analysis.addressee.seat) ? [analysis.addressee.seat] : [];
+    } else if (analysis.addressee.kind === "partner") {
+      eligibleSeats = isAiSeat(partnerSeat) ? [partnerSeat] : [];
+    } else if (analysis.addressee.kind === "opponents") {
+      eligibleSeats = ([0, 1, 2, 3] as const).filter(
+        (seat) => isAiSeat(seat) && (teamOf(seat) as 0 | 1) !== senderTeam,
+      );
+    } else {
+      eligibleSeats = ([0, 1, 2, 3] as const).filter((seat) => isAiSeat(seat));
+    }
+
+    if (eligibleSeats.length === 0) {
+      return silent(importance);
+    }
+
+    const currentTurnSeat: Seat | null =
+      input.state.phase === "playing" && (input.state.trick?.plays?.length ?? 0) < 4
+        ? (((input.state.trick.leaderId + input.state.trick.plays.length) % 4) as Seat)
+        : null;
+
+    const scoredCustom = eligibleSeats
+      .map((seat) => {
+        const profile = getPersonalityProfile(playerPersonaOf(input.state, seat));
+        const speakerCool = memory.clock - (memory.lastSpeakerEvent[seat] ?? -1000);
+        const isPartner = seat === partnerSeat;
+        const thread = memory.thread;
+        const continuesThread =
+          thread !== null &&
+          thread.targetSeat === senderSeat &&
+          seat === thread.lastSpeaker;
+        const score =
+          analysis.addressee.kind === "opponents" || analysis.intent === "taunt"
+            ? profile.chatFrequency +
+              profile.teasing * 0.5 +
+              profile.excitement * 0.3 +
+              (continuesThread ? 2 : 0) -
+              recencyPenaltyFor(speakerCool)
+            : profile.chatFrequency +
+              (isPartner ? 3 : 0) +
+              (continuesThread ? 2 : 0) +
+              (currentTurnSeat === seat && analysis.intent === "hurry" ? 2.5 : 0) +
+              profile.humor * 0.2 -
+              recencyPenaltyFor(speakerCool);
+        return { seat, isPartner, score };
+      })
+      .sort((a, b) => b.score - a.score || a.seat - b.seat);
+
+    const chosenCustom = scoredCustom[0];
+    if (!chosenCustom) return silent(importance);
+
+    const responderTeam = teamOf(chosenCustom.seat) as 0 | 1;
+    const senderScore = input.state.scores[senderTeam] ?? 0;
+    const responderScore = input.state.scores[responderTeam] ?? 0;
+    const senderTricks = input.state.tricksWon[senderTeam] ?? 0;
+    const responderTricks = input.state.tricksWon[responderTeam] ?? 0;
+    const responderAhead =
+      responderScore > senderScore ||
+      (responderScore === senderScore && responderTricks > senderTricks);
+
+    const isTargetHuman = input.state.players[senderSeat]?.isHuman === true;
+    const rawHumanName = input.humanName ?? input.state.players[senderSeat]?.name;
+    const speakerName = eligibleSpeakerName(isTargetHuman, rawHumanName, rng, 0.55);
+    const personaId = playerPersonaOf(input.state, chosenCustom.seat);
+    const reply = selectFreeTextReply({
+      personaId,
+      intent: analysis.intent,
+      isPartner: chosenCustom.isPartner,
+      responderAhead,
+      speakerName,
+      recentTexts: memory.recentTexts,
+      rng,
+    });
+    if (!reply) return silent(importance);
+
+    if (speakerName !== null && reply.text.includes(speakerName)) {
+      memory.lastNamedClock = memory.clock;
+    }
+
+    const category = categoryForFreeTextIntent(analysis.intent, chosenCustom.isPartner);
+    return {
+      shouldSpeak: true,
+      importance,
+      level: levelForImportance(importance),
+      category,
+      mood: reply.mood,
+      speaker: chosenCustom.seat,
+      target: senderSeat,
+      intent: openerIntentFor(category),
+      text: reply.text,
+      emoji: reply.emoji,
+    };
+  }
 
   // انهيار الاندفاع: بلا حدث لعب بين الإيموجي وسابقه = نفس الدفقة → يُطوى.
   // لا يستهلك ساعة (حدث غير مستقل)، والأحدث دائمًا هو المرشح.
