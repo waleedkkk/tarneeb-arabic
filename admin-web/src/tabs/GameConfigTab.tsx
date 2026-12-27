@@ -34,12 +34,29 @@ const APP_THEME_LABELS: Record<GameAdminConfig["defaults"]["appTheme"], string> 
   sapphire: "الكحلي الملكي",
   ishraqa: "إشراقة",
 };
+const RECOMMENDED_TABLE_PACK_BY_THEME: Record<
+  GameAdminConfig["defaults"]["appTheme"],
+  GameAdminConfig["defaults"]["themePack"]
+> = {
+  emerald: "classic",
+  sapphire: "midnight",
+  ishraqa: "ishraqa",
+};
 const THEME_PACKS: { value: GameAdminConfig["defaults"]["themePack"]; label: string }[] = [
   { value: "classic", label: "كلاسيكي" },
   { value: "cafe", label: "مقهى" },
   { value: "midnight", label: "منتصف الليل" },
   { value: "majesty", label: "ملكي" },
   { value: "ishraqa", label: "إشراقة المشمسة" },
+];
+const CARD_BACK_OVERRIDES: { value: GameAdminConfig["defaults"]["cardBackOverride"]; label: string }[] = [
+  { value: "auto", label: "حسب الطاولة" },
+  { value: "ishraqa", label: "بلاط إشراقة" },
+  { value: "emerald", label: "زمرّدي" },
+  { value: "navy", label: "كحلي" },
+  { value: "walnut", label: "جوزي" },
+  { value: "majesty", label: "فخامة" },
+  { value: "royal", label: "ملكي" },
 ];
 const CARD_FACE_COLORS: { value: GameAdminConfig["defaults"]["cardFaceColor"]; label: string }[] = [
   { value: "ivory", label: "عاجي" },
@@ -709,15 +726,42 @@ export function GameConfigTab({
           label="حزمة الثيم الافتراضية"
           options={THEME_PACKS}
           value={config.defaults.themePack}
-          onChange={(v) => updateDefault("themePack", v)}
+          onChange={(v) =>
+            onChangeConfig((current) => {
+              const recommended = RECOMMENDED_TABLE_PACK_BY_THEME[current.defaults.appTheme];
+              return {
+                ...current,
+                defaults: {
+                  ...current.defaults,
+                  themePack: v,
+                  ...(v !== recommended ? { unifyTablePackAcrossThemes: true } : null),
+                },
+              };
+            })
+          }
+        />
+        <ToggleSwitch
+          label="تطبيق الطاولة المختارة على جميع الثيمات"
+          description="عند التفعيل، تبقى الطاولة المختارة افتراضية عبر الزمرّد والكحلي وإشراقة بدل تبديلها تلقائيًا مع هوية التطبيق، مع بقاء حرية التغيير للاعب."
+          checked={config.defaults.unifyTablePackAcrossThemes}
+          onChange={(v) => updateDefault("unifyTablePackAcrossThemes", v)}
         />
         <p className="adm-hint">
           تتحكم بشكل طاولة اللعب والأوراق داخل المباراة فقط (لتغيير لون التطبيق كاملًا استخدم تبويب «الواجهات»).
-          {config.defaults.appTheme === "sapphire" && config.defaults.themePack === "classic"
+          {!config.defaults.unifyTablePackAcrossThemes && config.defaults.appTheme === "sapphire" && config.defaults.themePack === "classic"
             ? " نصيحة: اختر «منتصف الليل» لتتناسق طاولة اللعب مع الكحلي الملكي."
-            : config.defaults.appTheme === "ishraqa" && config.defaults.themePack !== "ishraqa"
+            : !config.defaults.unifyTablePackAcrossThemes && config.defaults.appTheme === "ishraqa" && config.defaults.themePack !== "ishraqa"
               ? " نصيحة: اختر «إشراقة المشمسة» لتتناسق طاولة اللعب مع هوية إشراقة."
               : ""}
+        </p>
+        <ChipGroup
+          label="ظهر الورق الافتراضي"
+          options={CARD_BACK_OVERRIDES}
+          value={config.defaults.cardBackOverride}
+          onChange={(v) => updateDefault("cardBackOverride", v)}
+        />
+        <p className="adm-hint">
+          اختيار ظهر محدد (مثل «بلاط إشراقة») يُطبَّق افتراضيًا على جميع الثيمات للاعبين الجدد، بينما «حسب الطاولة» يتبع ظهر الطاولة الفعّالة.
         </p>
         <ChipGroup
           label="لون وجه الورق الافتراضي"

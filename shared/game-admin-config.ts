@@ -144,6 +144,18 @@ export const SFX_CUE_LABELS: Record<SfxCueId, string> = {
   majlisAmbience: "أجواء المجلس الخلفية",
 };
 
+/** ظهور الورق المجانية المتاحة كافتراضي من لوحة الإدارة ("auto" يتبع الطاولة). */
+export const ADMIN_DEFAULT_CARD_BACK_OPTIONS = [
+  "auto",
+  "ishraqa",
+  "emerald",
+  "navy",
+  "walnut",
+  "majesty",
+  "royal",
+] as const;
+export type AdminDefaultCardBackOption = (typeof ADMIN_DEFAULT_CARD_BACK_OPTIONS)[number];
+
 export const gameAdminDefaultsSchema = z
   .object({
     targetScore: z.union([z.literal(31), z.literal(41), z.literal(61)]),
@@ -152,6 +164,8 @@ export const gameAdminDefaultsSchema = z
     aiStyle: z.enum(["حذر", "متوازن", "مبادر"]),
     appTheme: z.enum(APP_THEME_IDS),
     themePack: z.enum(["classic", "cafe", "midnight", "majesty", "ishraqa"]),
+    unifyTablePackAcrossThemes: z.boolean().default(false),
+    cardBackOverride: z.enum(ADMIN_DEFAULT_CARD_BACK_OPTIONS).default("auto"),
     cardFaceColor: z.enum(["ivory", "white"]),
     cardFaceStyle: z.enum(["auto", "majlis", "illustrated"]).default("auto"),
     animationSpeed: z.enum(["هادئة", "متوازنة", "سريعة"]),
@@ -934,6 +948,8 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     aiStyle: "متوازن",
     appTheme: "emerald",
     themePack: "classic",
+    unifyTablePackAcrossThemes: false,
+    cardBackOverride: "auto",
     cardFaceColor: "ivory",
     cardFaceStyle: "auto",
     animationSpeed: "متوازنة",
@@ -1730,6 +1746,8 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       aiStyle: pickEnum(d.aiStyle, ["حذر", "متوازن", "مبادر"] as const, "متوازن"),
       appTheme: pickEnum(d.appTheme, APP_THEME_IDS, "emerald"),
       themePack: pickEnum(d.themePack, ["classic", "cafe", "midnight", "majesty", "ishraqa"] as const, "classic"),
+      unifyTablePackAcrossThemes: pickBoolean(d.unifyTablePackAcrossThemes, false),
+      cardBackOverride: pickEnum(d.cardBackOverride, ADMIN_DEFAULT_CARD_BACK_OPTIONS, "auto"),
       cardFaceColor: pickEnum(d.cardFaceColor, ["ivory", "white"] as const, "ivory"),
       cardFaceStyle: pickEnum(d.cardFaceStyle, ["auto", "majlis", "illustrated"] as const, "auto"),
       animationSpeed: pickEnum(d.animationSpeed, ["هادئة", "متوازنة", "سريعة"] as const, "متوازنة"),

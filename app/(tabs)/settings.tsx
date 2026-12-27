@@ -1,5 +1,5 @@
 import { arabicRow } from "@/lib/rtl-style";
-import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, canPlayerSwitchAppTheme, useAppTheme, useEffectiveThemePackId, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
+import { APP_THEMES, APP_THEME_IDS, buildAppThemePatch, canPlayerSwitchAppTheme, resolveAdminUnifiedTablePack, useAppTheme, useEffectiveThemePackId, type AppThemeDefinition } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -146,12 +146,19 @@ export default function SettingsScreen() {
     }
   };
 
+  const adminUnifiedTablePack = resolveAdminUnifiedTablePack(remoteConfig.config.defaults);
+
   const syncFromAdminDefaults = () => {
+    const d = remoteConfig.config.defaults;
     const synced = {
-      ...applyAdminLockedSettings(settings, remoteConfig.config.defaults, false),
-      appTheme: remoteConfig.config.defaults.appTheme,
+      ...applyAdminLockedSettings(settings, d, false),
+      appTheme: d.appTheme,
       appThemeCustomized: false,
+      themePack: d.themePack,
       themePackCustomized: false,
+      cardBackOverride: d.cardBackOverride === "auto" ? null : d.cardBackOverride,
+      cardFaceColor: d.cardFaceColor,
+      cardFaceStyle: d.cardFaceStyle,
     };
     const fontChanged = settings.fontTheme !== synced.fontTheme;
     updateSettings(synced);
@@ -367,7 +374,7 @@ export default function SettingsScreen() {
                       key={themeId}
                       theme={APP_THEMES[themeId]}
                       active={appTheme.id === themeId}
-                      onPress={() => updateSettings({ ...buildAppThemePatch(themeId, effectiveThemePack), appThemeCustomized: true })}
+                      onPress={() => updateSettings({ ...buildAppThemePatch(themeId, effectiveThemePack, adminUnifiedTablePack), appThemeCustomized: true })}
                     />
                   ))}
                 </View>

@@ -16,6 +16,7 @@ import {
   APP_THEMES,
   buildAppThemePatch,
   getAppTheme,
+  resolveAdminUnifiedTablePack,
   resolveAppThemeId,
   resolveEffectiveThemePackId,
 } from "../lib/tarneeb/app-themes";
@@ -606,5 +607,79 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect((await loadStoredSettings())?.themePackCustomized).toBe(true);
 
     expect(read("admin-web/src/App.tsx")).toContain("onChangeDefaultAppTheme");
+  });
+
+  it("يطبّق طاولة وظهر الورق الافتراضيين من الإدارة على جميع الثيمات دون سلب حرية اللاعب", () => {
+    const baseNormalized = normalizeGameAdminConfig({});
+    expect(baseNormalized.defaults.unifyTablePackAcrossThemes).toBe(false);
+    expect(baseNormalized.defaults.cardBackOverride).toBe("auto");
+
+    const customNormalized = normalizeGameAdminConfig({
+      defaults: {
+        appTheme: "emerald",
+        themePack: "ishraqa",
+        unifyTablePackAcrossThemes: true,
+        cardBackOverride: "ishraqa",
+      },
+    });
+    expect(customNormalized.defaults.unifyTablePackAcrossThemes).toBe(true);
+    expect(customNormalized.defaults.cardBackOverride).toBe("ishraqa");
+
+    const invalidBackNormalized = normalizeGameAdminConfig({
+      defaults: { cardBackOverride: "arabesque" },
+    });
+    expect(invalidBackNormalized.defaults.cardBackOverride).toBe("auto");
+
+    expect(
+      gameAdminConfigSchema.safeParse({
+        ...DEFAULT_GAME_ADMIN_CONFIG,
+        defaults: {
+          ...DEFAULT_GAME_ADMIN_CONFIG.defaults,
+          unifyTablePackAcrossThemes: true,
+          cardBackOverride: "ishraqa",
+        },
+      }).success,
+    ).toBe(true);
+
+    // Non-unified recommended pairing returns null
+    expect(
+      resolveAdminUnifiedTablePack({
+        appTheme: "emerald",
+        themePack: "classic",
+        unifyTablePackAcrossThemes: false,
+      }),
+    ).toBeNull();
+
+    // Cross-theme or explicitly unified admin default returns the table pack
+    expect(
+      resolveAdminUnifiedTablePack({
+        appTheme: "emerald",
+        themePack: "ishraqa",
+        unifyTablePackAcrossThemes: false,
+      }),
+    ).toBe("ishraqa");
+    expect(
+      resolveAdminUnifiedTablePack({
+        appTheme: "ishraqa",
+        themePack: "ishraqa",
+        unifyTablePackAcrossThemes: true,
+      }),
+    ).toBe("ishraqa");
+
+    // Effective pack respects admin unified pack across all themes when player hasn't customized
+    expect(resolveEffectiveThemePackId("classic", false, "emerald", "ishraqa")).toBe("ishraqa");
+    expect(resolveEffectiveThemePackId("midnight", false, "sapphire", "ishraqa")).toBe("ishraqa");
+    expect(resolveEffectiveThemePackId("classic", undefined, "ishraqa", "ishraqa")).toBe("ishraqa");
+    // Player custom table choice always wins
+    expect(resolveEffectiveThemePackId("cafe", true, "emerald", "ishraqa")).toBe("cafe");
+    expect(resolveEffectiveThemePackId("classic", true, "ishraqa", "ishraqa")).toBe("classic");
+
+    // Switching app theme keeps the admin unified pack instead of swapping it out
+    expect(buildAppThemePatch("sapphire", "ishraqa", "ishraqa")).toEqual({ appTheme: "sapphire" });
+    expect(buildAppThemePatch("emerald", "ishraqa", "ishraqa")).toEqual({ appTheme: "emerald" });
+
+    const gameConfigTab = read("admin-web/src/tabs/GameConfigTab.tsx");
+    expect(gameConfigTab).toContain("تطبيق الطاولة المختارة على جميع الثيمات");
+    expect(gameConfigTab).toContain("ظهر الورق الافتراضي");
   });
 });
