@@ -270,6 +270,24 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     expect(resultSection).toContain("getTabScreenBottomPadding(insets.bottom, 24)");
   });
 
+  it("RoundResult مبسّطة وحيوية: شريط علوي بالسجل، هالة للشارة، بطاقة نتيجة وعقد موحّدة، وحذف النصوص المكررة", () => {
+    expect(resultSection).toContain("styles.resultHeaderBar");
+    expect(resultSection).toContain('<MatchLogButton pillLabel="السجل" />');
+    expect(resultSection).toContain("الجولة {state.round}");
+    expect(resultSection).toContain("styles.resultHeroStage");
+    expect(resultSection).toContain("styles.resultHeroAura");
+    expect(resultSection).toContain("styles.resultHeroCard");
+    expect(resultSection).not.toContain("outcome.subtitle");
+    expect(resultSection).not.toContain("مكافأة الجولة");
+    expect(resultSection).not.toContain("styles.roundLogRow");
+
+    const scoreBlockSection = indexSrc.slice(
+      indexSrc.indexOf("function ScoreBlock("),
+      indexSrc.indexOf("function PrimaryButton("),
+    );
+    expect(scoreBlockSection).toContain("styles.scoreDeltaPill");
+  });
+
   it("TrumpSuitCrestEmblem يرسم الديناري بشكل معيّن أوراق اللعب الممدود والمقوّس (لا مربع مدوّر)", () => {
     const tableSrc = read("components/tarneeb/table.tsx");
     const emblemStart = tableSrc.indexOf("function TrumpSuitCrestEmblem");

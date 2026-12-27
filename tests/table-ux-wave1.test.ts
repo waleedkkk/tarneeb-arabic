@@ -197,11 +197,17 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
     expect(src).toContain("isTrickWinner={state.phase === \"trickResult\" && state.lastTrick?.winnerId === 1}");
     expect(src).toContain("isTrickWinner={isHumanTrickWinner}");
 
-    // بانر حسم العقد بنبضة تكبير 0.78 -> 1.04 -> 1 عبر withSequence
+    // بانر حسم العقد بنبضة تكبير 0.78 -> 1.04 -> 1 عبر withSequence وموسَّط فوق الطاولة
     expect(src).toContain("milestoneBanner");
     expect(src).toContain("0.78");
     expect(src).toContain("1.04");
     expect(src).toMatch(/milestoneScale\.value\s*=\s*withSequence\(/);
+    const milestoneHostStyle = src.match(/milestoneBannerHost:\s*\{[^}]+\}/)?.[0] ?? "";
+    expect(milestoneHostStyle).toContain("top: 0");
+    expect(milestoneHostStyle).toContain("bottom: 0");
+    expect(milestoneHostStyle).toContain('alignItems: "center"');
+    expect(milestoneHostStyle).toContain('justifyContent: "center"');
+    expect(milestoneHostStyle).not.toContain("bottom: 18");
   });
 
   it("يحكم سرعة نبضة الفائز واستقرار تأثير بانر العقد وترتيب elevation على Android", () => {
