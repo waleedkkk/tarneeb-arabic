@@ -1,33 +1,38 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { CARD_BACK_LABELS } from "../../../lib/tarneeb/progression/cosmetics";
 import { CHALLENGES } from "../../../lib/tarneeb/progression/challenges";
 import { REWARDS } from "../../../lib/tarneeb/progression/rewards";
 import { xpForNextLevel } from "../../../lib/tarneeb/progression/xp";
-import { THEME_PACKS } from "../../../lib/tarneeb/themes";
-import {
-  CARD_BACK_IDS,
-  HEX_COLOR_RE,
-  THEME_PACK_IDS,
-  type GameAdminConfig,
-  type RewardUnlockOverrides,
+import type {
+  GameAdminConfig,
+  RewardUnlockOverrides,
 } from "../../../shared/game-admin-config";
-import { AdminImageField } from "../components/AdminImageField";
+import { SubTabBar } from "../components/SubTabBar";
 import { ToggleSwitch } from "../components/ToggleSwitch";
-import type { AdminMediaAssetItem } from "../lib/trpc";
+import type { AdminJumpRequest } from "../lib/quick-search";
+
+export type ProgressionSubTab = "xp" | "rewards" | "challenges";
+
+const PROGRESSION_SUB_TABS: readonly { id: ProgressionSubTab; label: string }[] = [
+  { id: "xp", label: "اقتصاد الخبرة" },
+  { id: "rewards", label: "فتح المكافآت" },
+  { id: "challenges", label: "التحديات" },
+];
+
+function isProgressionSubTab(value?: string): value is ProgressionSubTab {
+  return value === "xp" || value === "rewards" || value === "challenges";
+}
 
 const XP_SCALES = [0.75, 1, 1.25, 1.5, 2, 3] as const;
 
 export interface ProgressionTabProps {
   progression: GameAdminConfig["progression"];
-  mediaAssets: AdminMediaAssetItem[];
   busy: boolean;
+  jumpRequest?: AdminJumpRequest | null;
   onChangeProgression: (
     updater: (current: GameAdminConfig["progression"]) => GameAdminConfig["progression"],
   ) => void;
-  onRefreshMedia: () => Promise<void>;
-  onNotify: (message: string) => void;
-  onError: (message: string) => void;
+  onOpenTableCards: () => void;
   onSave: () => void;
 }
 
@@ -45,23 +50,37 @@ function parseFloatField(text: string, min: number, max: number, fallback: numbe
 
 export function ProgressionTab({
   progression,
-  mediaAssets,
   busy,
+  jumpRequest,
   onChangeProgression,
-  onRefreshMedia,
-  onNotify,
-  onError,
+  onOpenTableCards,
   onSave,
 }: ProgressionTabProps) {
-  const [expandedThemeId, setExpandedThemeId] = useState<string | null>(null);
-  const [expandedBackId, setExpandedBackId] = useState<string | null>(null);
+  const [subTab, setSubTab] = useState<ProgressionSubTab>(() =>
+    isProgressionSubTab(jumpRequest?.subTab) ? jumpRequest.subTab : "xp",
+  );
   const [expandedChallengeId, setExpandedChallengeId] = useState<string | null>(null);
   const [showAllRewards, setShowAllRewards] = useState(false);
 
+  useEffect(() => {
+    if (!jumpRequest) return;
+    if (isProgressionSubTab(jumpRequest.subTab)) {
+      setSubTab(jumpRequest.subTab);
+    }
+    if (!jumpRequest.sectionId) return;
+    const targetId = jumpRequest.sectionId;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(targetId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.add("adm-jump-highlight");
+      window.setTimeout(() => el.classList.remove("adm-jump-highlight"), 1800);
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [jumpRequest]);
+
   const xp = progression.xpEconomy;
   const rewardOverrides = progression.unlockMatrix.rewardOverrides;
-  const themeOverrides = progression.cosmeticCustomization.themePackOverrides;
-  const backOverrides = progression.cosmeticCustomization.cardBackArtOverrides;
   const challengesCfg = progression.challenges;
 
   const updateXp = (patch: Partial<GameAdminConfig["progression"]["xpEconomy"]>) => {
@@ -92,56 +111,6 @@ export function ProgressionTab({
         };
       }
       return { ...cur, unlockMatrix: { rewardOverrides: next } };
-    });
-  };
-
-  const updateThemeOverride = (
-    id: (typeof THEME_PACK_IDS)[number],
-    field: "label" | "screen" | "table" | "border" | "accent",
-    raw: string,
-  ) => {
-    onChangeProgression((cur) => {
-      const next = { ...cur.cosmeticCustomization.themePackOverrides };
-      const trimmed = raw.trim();
-      const prev = { ...(next[id] ?? {}) };
-      if (!trimmed) delete prev[field];
-      else prev[field] = trimmed;
-      if (Object.keys(prev).length === 0) delete next[id];
-      else next[id] = prev;
-      return {
-        ...cur,
-        cosmeticCustomization: { ...cur.cosmeticCustomization, themePackOverrides: next },
-      };
-    });
-  };
-
-  const resetThemeOverride = (id: (typeof THEME_PACK_IDS)[number]) => {
-    onChangeProgression((cur) => {
-      const next = { ...cur.cosmeticCustomization.themePackOverrides };
-      delete next[id];
-      return {
-        ...cur,
-        cosmeticCustomization: { ...cur.cosmeticCustomization, themePackOverrides: next },
-      };
-    });
-  };
-
-  const updateBackOverride = (
-    id: (typeof CARD_BACK_IDS)[number],
-    patch: { label?: string; customImageUrl?: string | null } | null,
-  ) => {
-    onChangeProgression((cur) => {
-      const next = { ...cur.cosmeticCustomization.cardBackArtOverrides };
-      if (patch === null) {
-        delete next[id];
-      } else {
-        const prev = next[id] ?? { customImageUrl: null };
-        next[id] = { ...prev, ...patch };
-      }
-      return {
-        ...cur,
-        cosmeticCustomization: { ...cur.cosmeticCustomization, cardBackArtOverrides: next },
-      };
     });
   };
 
@@ -183,8 +152,16 @@ export function ProgressionTab({
 
   return (
     <div className="adm-stack">
+      <SubTabBar
+        items={PROGRESSION_SUB_TABS}
+        activeId={subTab}
+        onSelect={(id) => setSubTab(id as ProgressionSubTab)}
+        ariaLabel="أقسام التقدّم والمكافآت"
+      />
+
       {/* 1. اقتصاد الخبرة */}
-      <section className="adm-card">
+      {subTab === "xp" ? (
+      <section id="sec-xp-economy" className="adm-card">
         <h2 className="adm-card-title">اقتصاد الخبرة والترقية (XP Economy)</h2>
         <p className="adm-hint">
           يتحكم بمكافآت الجولات والمباريات ومضاعفات الصعوبة وسلسلة الأيام ومنحنى المستويات.
@@ -296,9 +273,11 @@ export function ProgressionTab({
           </div>
         </div>
       </section>
+      ) : null}
 
       {/* 2. مصفوفة فتح المكافآت */}
-      <section className="adm-card">
+      {subTab === "rewards" ? (
+      <section id="sec-unlock-matrix" className="adm-card">
         <h2 className="adm-card-title">مصفوفة فتح المكافآت ({REWARDS.length} مكافأة)</h2>
         <p className="adm-hint">
           عدّل مستوى الفتح، اجعل المكافأة مجانية للجميع، أو عطّلها مؤقتًا من الواجهة.
@@ -372,126 +351,27 @@ export function ProgressionTab({
             {showAllRewards ? "عرض أول 6 مكافآت فقط" : `عرض جميع المكافآت (${REWARDS.length})`}
           </button>
         </div>
-      </section>
-
-      {/* 3. تخصيص الثيمات وظهور الورق */}
-      <section className="adm-card">
-        <h2 className="adm-card-title">تخصيص الثيمات وظهور الورق</h2>
-        <span className="adm-sub-label">حزم الثيم ({THEME_PACK_IDS.length} حزم)</span>
-        <div className="adm-stack">
-          {THEME_PACK_IDS.map((id) => {
-            const base = THEME_PACKS[id];
-            const ov = themeOverrides[id];
-            const open = expandedThemeId === id;
-            const swatchColor = ov?.table && HEX_COLOR_RE.test(ov.table) ? ov.table : base.table;
-            const borderColor = ov?.border && HEX_COLOR_RE.test(ov.border) ? ov.border : base.border;
-            return (
-              <div key={id} className="adm-item-box">
-                <button
-                  type="button"
-                  className="adm-accordion-head"
-                  aria-expanded={open}
-                  onClick={() => setExpandedThemeId(open ? null : id)}
-                >
-                  <span className="adm-accordion-title">
-                    <span className="adm-swatch" style={{ background: swatchColor, borderColor }} />
-                    <span>{ov?.label || base.label}</span>
-                  </span>
-                  <span className="adm-hint">{open ? "إخفاء ▲" : "تعديل ▼"}</span>
-                </button>
-                {open ? (
-                  <div className="adm-stack">
-                    <input
-                      className="adm-input"
-                      placeholder={`الاسم الافتراضي: ${base.label}`}
-                      value={ov?.label ?? ""}
-                      onChange={(e) => updateThemeOverride(id, "label", e.target.value)}
-                    />
-                    <div className="adm-grid-auto">
-                      <ColorField label="خلفية الشاشة" value={ov?.screen ?? ""} placeholder={base.screen} onChange={(t) => updateThemeOverride(id, "screen", t)} />
-                      <ColorField label="لباد الطاولة" value={ov?.table ?? ""} placeholder={base.table} onChange={(t) => updateThemeOverride(id, "table", t)} />
-                      <ColorField label="الإطار" value={ov?.border ?? ""} placeholder={base.border} onChange={(t) => updateThemeOverride(id, "border", t)} />
-                      <ColorField label="اللون المميز" value={ov?.accent ?? ""} placeholder={base.accent} onChange={(t) => updateThemeOverride(id, "accent", t)} />
-                    </div>
-                    {ov ? (
-                      <div>
-                        <button
-                          type="button"
-                          className="adm-btn adm-btn-danger adm-btn-sm"
-                          onClick={() => resetThemeOverride(id)}
-                        >
-                          إعادة ألوان الحزمة الأصلية
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="adm-divider" />
-        <span className="adm-sub-label">ظهور البطاقات ({CARD_BACK_IDS.length} تصاميم)</span>
-        <div className="adm-stack">
-          {CARD_BACK_IDS.map((id) => {
-            const ov = backOverrides[id];
-            const open = expandedBackId === id;
-            return (
-              <div key={id} className="adm-item-box">
-                <button
-                  type="button"
-                  className="adm-accordion-head"
-                  aria-expanded={open}
-                  onClick={() => setExpandedBackId(open ? null : id)}
-                >
-                  <span className="adm-accordion-title">{ov?.label || CARD_BACK_LABELS[id]}</span>
-                  <span className="adm-hint">
-                    {ov?.customImageUrl ? "صورة مخصّصة · " : ""}
-                    {open ? "إخفاء ▲" : "تعديل ▼"}
-                  </span>
-                </button>
-                {open ? (
-                  <div className="adm-stack">
-                    <input
-                      className="adm-input"
-                      placeholder={`الاسم الافتراضي: ${CARD_BACK_LABELS[id]}`}
-                      value={ov?.label ?? ""}
-                      onChange={(e) => updateBackOverride(id, { label: e.target.value })}
-                    />
-                    <AdminImageField
-                      label="صورة ظهر الورقة المخصّصة (اختياري)"
-                      value={ov?.customImageUrl ?? null}
-                      placeholder="https://... أو /api/media/..."
-                      mediaAssets={mediaAssets}
-                      busy={busy}
-                      clearLabel="استعادة التصميم الأصلي"
-                      onChange={(url) => updateBackOverride(id, { customImageUrl: url })}
-                      onRefreshMedia={onRefreshMedia}
-                      onNotify={onNotify}
-                      onError={onError}
-                    />
-                    {ov ? (
-                      <div>
-                        <button
-                          type="button"
-                          className="adm-btn adm-btn-danger adm-btn-sm"
-                          onClick={() => updateBackOverride(id, null)}
-                        >
-                          مسح التخصيص
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
+        <div className="adm-theme-link-row">
+          <div className="adm-theme-link-info">
+            <span className="adm-sub-label">تخصيص ألوان الطاولات وصور ظهور الورق</span>
+            <p className="adm-hint">
+              نُقلت إلى تبويب «الواجهات والمظهر ← الطاولة والبطاقات» لتكون كل إعدادات المظهر في مكان واحد.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="adm-btn adm-btn-secondary adm-btn-sm"
+            onClick={onOpenTableCards}
+          >
+            فتح «الطاولة والبطاقات»
+          </button>
         </div>
       </section>
+      ) : null}
 
-      {/* 4. التحديات اليومية والأسبوعية */}
-      <section className="adm-card">
+      {/* 3. التحديات اليومية والأسبوعية */}
+      {subTab === "challenges" ? (
+      <section id="sec-challenges" className="adm-card">
         <h2 className="adm-card-title">التحديات اليومية والأسبوعية</h2>
         <div className="adm-field">
           <span className="adm-sub-label">مضاعف XP للتحديات: ×{challengesCfg.xpScale}</span>
@@ -615,10 +495,11 @@ export function ProgressionTab({
           })}
         </div>
       </section>
+      ) : null}
 
       <div>
         <button type="button" className="adm-btn adm-btn-primary" disabled={busy} onClick={onSave}>
-          حفظ إعدادات التقدّم والمظاهر
+          حفظ إعدادات التقدّم والمكافآت
         </button>
       </div>
     </div>
@@ -640,31 +521,6 @@ function NumberField({
       <input
         className="adm-input adm-ltr"
         inputMode="decimal"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </label>
-  );
-}
-
-function ColorField({
-  label,
-  value,
-  placeholder,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  placeholder: string;
-  onChange: (value: string) => void;
-}) {
-  const valid = value.length === 0 || HEX_COLOR_RE.test(value.trim());
-  return (
-    <label className="adm-field">
-      <span className="adm-hint">{label}</span>
-      <input
-        className={`adm-input adm-ltr${!valid ? " adm-input-invalid" : ""}`}
-        placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

@@ -13,10 +13,12 @@ import { ROLE_LABELS, isStaffRole, isSuperAdminRole, type UserRole } from "../..
 import type { GameAdminConfig, PublicMusicTrack } from "../../shared/game-admin-config";
 import { AdminIcon } from "./components/Icons";
 import { LoginGate } from "./components/LoginGate";
+import { QuickSearchModal } from "./components/QuickSearchModal";
 import { SectionsDrawer } from "./components/SectionsDrawer";
 import { StickySaveBar } from "./components/StickySaveBar";
 import { DesktopSidebar, MobileTabStrip } from "./components/TabStrip";
 import { TopBar } from "./components/TopBar";
+import type { AdminJumpRequest, AdminQuickSearchItem } from "./lib/quick-search";
 import {
   applyAdminThemeToDocument,
   readStoredResolvedAdminTheme,
@@ -85,6 +87,9 @@ export function App() {
 
   const [tabLoading, setTabLoading] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [jumpTarget, setJumpTarget] = useState<({ tab: AdminTabId } & AdminJumpRequest) | null>(null);
+  const jumpSeqRef = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [noticeItem, setNoticeItem] = useState<{ id: number; text: string } | null>(null);
@@ -174,6 +179,18 @@ export function App() {
     }, 3500);
     return () => window.clearTimeout(timer);
   }, [noticeItem]);
+
+  useEffect(() => {
+    if (screenState !== "ready") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setQuickSearchOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [screenState]);
 
   const pushNotice = useCallback((message: string) => {
     customNoticeRef.current = true;
@@ -423,10 +440,12 @@ export function App() {
       if (!isSuperAdminRole(currentAdmin?.role) && getAdminTabMeta(nextTab).superAdminOnly) {
         syncBrowserPath("users", true);
         activeTabRef.current = "users";
+        setJumpTarget(null);
         setActiveTab("users");
         return;
       }
       activeTabRef.current = nextTab;
+      setJumpTarget(null);
       setActiveTab(nextTab);
       if (bootstrappedRef.current) {
         void loadScopes(getAdminTabScopes(nextTab), { force: false, showInlineLoader: true });
@@ -438,11 +457,27 @@ export function App() {
 
   const handleSelectTab = (nextTab: AdminTabId) => {
     activeTabRef.current = nextTab;
+    setJumpTarget(null);
     setActiveTab(nextTab);
     setSectionsOpen(false);
     syncBrowserPath(nextTab);
     window.scrollTo({ top: 0, behavior: "smooth" });
     void loadScopes(getAdminTabScopes(nextTab), { force: false, showInlineLoader: true });
+  };
+
+  const handleJumpTo = (target: { tab: AdminTabId; subTab?: string; sectionId?: string }) => {
+    jumpSeqRef.current += 1;
+    handleSelectTab(target.tab);
+    setJumpTarget({
+      tab: target.tab,
+      subTab: target.subTab,
+      sectionId: target.sectionId,
+      nonce: jumpSeqRef.current,
+    });
+  };
+
+  const handleQuickSearchSelect = (item: AdminQuickSearchItem) => {
+    handleJumpTo({ tab: item.tab, subTab: item.subTab, sectionId: item.sectionId });
   };
 
   const refreshActiveTab = async () => {
@@ -699,6 +734,7 @@ export function App() {
         busy={busy || tabLoading}
         isConfigDirty={isSuperAdmin && isConfigDirty}
         onOpenSections={() => setSectionsOpen(true)}
+        onOpenQuickSearch={() => setQuickSearchOpen(true)}
         onRefresh={() => void refreshActiveTab()}
         onLogout={() => void handleLogout()}
       />
@@ -812,13 +848,13 @@ export function App() {
                   configVersion={configVersion}
                   configUpdatedAt={configUpdatedAt}
                   seasons={seasons}
-                  musicTracks={musicTracks}
                   blockedWordsDraft={blockedWordsDraft}
                   maxRoomsDraft={maxRoomsDraft}
                   shortCodeTtlDraft={shortCodeTtlDraft}
                   chatMinIntervalDraft={chatMinIntervalDraft}
                   chatMaxWindowDraft={chatMaxWindowDraft}
                   busy={busy || tabLoading}
+                  jumpRequest={jumpTarget?.tab === "config" ? jumpTarget : null}
                   onChangeConfig={(updater) =>
                     setConfig((current) => (current ? updater(current) : current))
                   }
@@ -828,7 +864,16 @@ export function App() {
                   onChangeChatMinIntervalDraft={setChatMinIntervalDraft}
                   onChangeChatMaxWindowDraft={setChatMaxWindowDraft}
                   onSave={() => void saveConfig()}
-                  onOpenUiBranding={() => handleSelectTab("ui")}
+                  onOpenUiBranding={(subTab) =>
+                    handleJumpTo({ tab: "ui", subTab: subTab ?? "identity" })
+                  }
+                  onOpenAudioDefaults={() =>
+                    handleJumpTo({
+                      tab: "audio",
+                      subTab: "controls",
+                      sectionId: "sec-audio-defaults",
+                    })
+                  }
                   onStartSeason={async (name) => {
                     await runAction(
                       "تم بدء الموسم الجديد وأرشفة المتصدرين.",
@@ -849,12 +894,43 @@ export function App() {
                 <UiBrandingTab
                   ui={config.ui}
                   defaultAppTheme={config.defaults.appTheme}
+                  defaults={config.defaults}
+                  features={config.features}
+                  cosmetics={config.progression.cosmeticCustomization}
                   mediaAssets={mediaAssets}
                   bootTipsDraft={bootTipsDraft}
                   bootOverlayMsDraft={bootOverlayMsDraft}
                   busy={busy || tabLoading}
+                  jumpRequest={jumpTarget?.tab === "ui" ? jumpTarget : null}
                   onChangeUi={(updater) =>
                     setConfig((current) => (current ? { ...current, ui: updater(current.ui) } : current))
+                  }
+                  onChangeDefaults={(updater) =>
+                    setConfig((current) =>
+                      current ? { ...current, defaults: updater(current.defaults) } : current,
+                    )
+                  }
+                  onChangeFeature={(key, value) =>
+                    setConfig((current) =>
+                      current
+                        ? { ...current, features: { ...current.features, [key]: value } }
+                        : current,
+                    )
+                  }
+                  onChangeCosmetics={(updater) =>
+                    setConfig((current) =>
+                      current
+                        ? {
+                            ...current,
+                            progression: {
+                              ...current.progression,
+                              cosmeticCustomization: updater(
+                                current.progression.cosmeticCustomization,
+                              ),
+                            },
+                          }
+                        : current,
+                    )
                   }
                   onChangeDefaultAppTheme={(nextTheme) =>
                     setConfig((current) => {
@@ -906,8 +982,14 @@ export function App() {
                   mediaAssets={mediaAssets}
                   mediaTotalBytes={mediaTotalBytes}
                   busy={busy || tabLoading}
+                  jumpRequest={jumpTarget?.tab === "audio" ? jumpTarget : null}
                   onChangeAudio={(updater) =>
                     setConfig((current) => (current ? { ...current, audio: updater(current.audio) } : current))
+                  }
+                  onChangeDefaults={(updater) =>
+                    setConfig((current) =>
+                      current ? { ...current, defaults: updater(current.defaults) } : current,
+                    )
                   }
                   onAssignImageTarget={(target, url) => {
                     setConfig((current) => {
@@ -969,19 +1051,20 @@ export function App() {
               <Suspense fallback={<TabSuspenseFallback />}>
                 <ProgressionTab
                   progression={config.progression}
-                  mediaAssets={mediaAssets}
                   busy={busy || tabLoading}
+                  jumpRequest={jumpTarget?.tab === "progression" ? jumpTarget : null}
                   onChangeProgression={(updater) =>
                     setConfig((current) =>
                       current ? { ...current, progression: updater(current.progression) } : current,
                     )
                   }
-                  onRefreshMedia={async () => {
-                    loadedScopesRef.current.delete("audit");
-                    await loadScopes(["media"], { force: true });
-                  }}
-                  onNotify={pushNotice}
-                  onError={pushError}
+                  onOpenTableCards={() =>
+                    handleJumpTo({
+                      tab: "ui",
+                      subTab: "tableCards",
+                      sectionId: "sec-cosmetics-custom",
+                    })
+                  }
                   onSave={() => void saveConfig()}
                 />
               </Suspense>
@@ -1051,6 +1134,13 @@ export function App() {
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onClose={() => setSectionsOpen(false)}
+      />
+
+      <QuickSearchModal
+        open={quickSearchOpen}
+        isSuperAdmin={isSuperAdmin}
+        onSelect={handleQuickSearchSelect}
+        onClose={() => setQuickSearchOpen(false)}
       />
 
       {detailUserId !== null ? (

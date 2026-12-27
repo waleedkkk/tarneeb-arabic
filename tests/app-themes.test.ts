@@ -507,10 +507,12 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(adminBuildSrc).not.toContain('style="font-size:14px;font-weight:700;color:#F5D889"');
 
     const gameConfigSrc = read("admin-web/src/tabs/GameConfigTab.tsx");
+    const uiBrandingSrc = read("admin-web/src/tabs/UiBrandingTab.tsx");
     expect(gameConfigSrc).not.toMatch(/appTheme\s*===\s*"sapphire"\s*\?/);
-    expect(gameConfigSrc).toContain('{ value: "ishraqa", label: "إشراقة المشمسة" }');
+    expect(uiBrandingSrc).not.toMatch(/appTheme\s*===\s*"sapphire"\s*\?/);
+    expect(uiBrandingSrc).toContain('{ value: "ishraqa", label: "إشراقة المشمسة" }');
     expect(gameConfigSrc).toContain('{ value: "ishraqa", label: "إشراقة" }');
-    expect(gameConfigSrc).toContain('themePack !== "ishraqa"');
+    expect(uiBrandingSrc).toContain('themePack !== "ishraqa"');
   });
 
   it("يدعم defaults.themePack: ishraqa في مخطط التحقق والتطبيع", () => {
@@ -581,7 +583,7 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     const gameConfigTab = read("admin-web/src/tabs/GameConfigTab.tsx");
     expect(gameConfigTab).not.toContain("فرض هذه الهوية على جميع لاعبي اللعبة");
     expect(gameConfigTab).toContain("adm-theme-link-row");
-    expect(gameConfigTab).toContain("تعديل من تبويب «الواجهات»");
+    expect(gameConfigTab).toContain("تعديل من تبويب «الواجهات والمظهر»");
     expect(read("admin-web/src/tabs/UiBrandingTab.tsx")).toContain("المكان الوحيد لاختيار هوية التطبيق");
   });
 
@@ -678,8 +680,8 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(buildAppThemePatch("sapphire", "ishraqa", "ishraqa")).toEqual({ appTheme: "sapphire" });
     expect(buildAppThemePatch("emerald", "ishraqa", "ishraqa")).toEqual({ appTheme: "emerald" });
 
-    const gameConfigTab = read("admin-web/src/tabs/GameConfigTab.tsx");
-    expect(gameConfigTab).toContain("تطبيق الطاولة المختارة على جميع الثيمات");
-    expect(gameConfigTab).toContain("ظهر الورق الافتراضي");
+    const uiBrandingTab = read("admin-web/src/tabs/UiBrandingTab.tsx");
+    expect(uiBrandingTab).toContain("تطبيق الطاولة المختارة على جميع الثيمات");
+    expect(uiBrandingTab).toContain("ظهر الورق الافتراضي");
   });
 });

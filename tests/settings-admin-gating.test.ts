@@ -191,6 +191,11 @@ describe("Admin-only settings gating and live enforcement", () => {
     expect(bridgeSrc).toContain("playerLive.isSuperAdmin");
 
     const gameConfigTabSrc = read("admin-web/src/tabs/GameConfigTab.tsx");
+    const uiBrandingTabSrc = read("admin-web/src/tabs/UiBrandingTab.tsx");
+    const audioMediaTabSrc = read("admin-web/src/tabs/AudioMediaTab.tsx");
     expect(gameConfigTabSrc).toContain("الخيارات الـ14 المخفية عن اللاعبين العاديين");
+    expect(gameConfigTabSrc).toContain('scopeBadge="live"');
+    expect(uiBrandingTabSrc).toContain('scopeBadge="live"');
+    expect(audioMediaTabSrc).toContain('scopeBadge="live"');
   });
 });

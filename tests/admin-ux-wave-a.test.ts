@@ -21,8 +21,8 @@ describe("Admin UX Wave A — image upload fields and floating auto-dismissing t
     expect(contentTab).toContain("updatePersona(id, { customAvatarUrl: url })");
 
     const progTab = readRepo("admin-web/src/tabs/ProgressionTab.tsx");
-    expect(progTab).toContain("<AdminImageField");
-    expect(progTab).toContain("updateBackOverride(id, { customImageUrl: url })");
+    expect(progTab).not.toContain("<AdminImageField");
+    expect(uiTab).toContain("updateBackOverride(id, { customImageUrl: url })");
   });
 
   it("renders floating top toast notifications with auto-dismiss in App.tsx and PlayerDetailDrawer", () => {

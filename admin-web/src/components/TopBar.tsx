@@ -7,6 +7,7 @@ export interface TopBarProps {
   busy: boolean;
   isConfigDirty: boolean;
   onOpenSections: () => void;
+  onOpenQuickSearch: () => void;
   onRefresh: () => void;
   onLogout: () => void;
 }
@@ -18,6 +19,7 @@ export function TopBar({
   busy,
   isConfigDirty,
   onOpenSections,
+  onOpenQuickSearch,
   onRefresh,
   onLogout,
 }: TopBarProps) {
@@ -52,6 +54,17 @@ export function TopBar({
       </div>
 
       <div className="adm-topbar-actions">
+        <button
+          type="button"
+          className="adm-btn adm-btn-secondary adm-btn-sm adm-search-trigger"
+          aria-label="بحث سريع في الإعدادات"
+          title="بحث سريع (Ctrl+K)"
+          onClick={onOpenQuickSearch}
+        >
+          <AdminIcon name="search" size={15} />
+          <span className="adm-desktop-label">بحث</span>
+          <kbd className="adm-kbd adm-desktop-label">⌘K</kbd>
+        </button>
         <button
           type="button"
           className="adm-icon-btn"
