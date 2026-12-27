@@ -398,8 +398,8 @@ export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern
   const { displayCount, overlap } = getOpponentTopFanMetrics(count, density);
   const mid = (displayCount - 1) / 2;
   if (isTactile) {
-    const stepDeg = displayCount >= 6 ? 14.5 : 17.5;
-    const radius = 49;
+    const stepDeg = displayCount >= 6 ? 14 : 17;
+    const radius = 36;
     return (
       <View
         pointerEvents="none"
@@ -429,7 +429,7 @@ export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern
                 },
               ]}
             >
-              <CardBack pattern={pattern} />
+              <CardBack compact pattern={pattern} />
             </View>
           );
         })}

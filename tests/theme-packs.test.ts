@@ -235,7 +235,11 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(cardSource).toContain("topRadialFanHost");
     expect(cardSource).toContain("topRadialFanCard");
     expect(cardSource).toContain("const cardRotate = -fanAngle;");
+    const topFanSlice = cardSource.slice(cardSource.indexOf("export const OpponentTopFan"), cardSource.indexOf("function BackPattern"));
+    expect(topFanSlice).toContain("const radius = 36;");
+    expect(topFanSlice).toContain("<CardBack compact pattern={pattern} />");
     expect(read("components/tarneeb/table.tsx")).toContain("styles.topRadialFanWrap");
+    expect(read("components/tarneeb/table.tsx")).toContain("styles.seatInfoRowTopTactile");
   });
 });
 
