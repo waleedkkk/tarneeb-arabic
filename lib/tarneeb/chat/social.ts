@@ -39,16 +39,25 @@ function categoryForFreeTextIntent(intent: FreeTextIntent, isPartner: boolean): 
       return isPartner ? "partner" : "social";
     case "focus":
     case "tactical":
+    case "game_query":
       return "contract";
     case "taunt":
       return "teasing";
     case "apology":
       return "partner";
+    case "luck":
+      return isPartner ? "partner" : "teasing";
+    case "shock":
+      return "surprise";
+    case "cheer":
+      return isPartner ? "success" : "teasing";
     case "greeting":
       return "greeting";
     case "laugh":
       return "humor";
     case "hurry":
+    case "hospitality":
+    case "good_game":
     case "fallback":
     default:
       return "social";
@@ -222,6 +231,8 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
         ? (((input.state.trick.leaderId + input.state.trick.plays.length) % 4) as Seat)
         : null;
 
+    const lastTrickWinner = input.state.lastTrick?.winnerId ?? null;
+
     const scoredCustom = eligibleSeats
       .map((seat) => {
         const profile = getPersonalityProfile(playerPersonaOf(input.state, seat));
@@ -232,6 +243,8 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
           thread !== null &&
           thread.targetSeat === senderSeat &&
           seat === thread.lastSpeaker;
+        const shockOpponentWinnerBonus =
+          analysis.intent === "shock" && !isPartner && lastTrickWinner === seat ? 3.5 : 0;
         const score =
           analysis.addressee.kind === "opponents" || analysis.intent === "taunt"
             ? profile.chatFrequency +
@@ -243,6 +256,7 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
               (isPartner ? 3 : 0) +
               (continuesThread ? 2 : 0) +
               (currentTurnSeat === seat && analysis.intent === "hurry" ? 2.5 : 0) +
+              shockOpponentWinnerBonus +
               profile.humor * 0.2 -
               recencyPenaltyFor(speakerCool);
         return { seat, isPartner, score };
@@ -253,6 +267,7 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     if (!chosenCustom) return silent(importance);
 
     const responderTeam = teamOf(chosenCustom.seat) as 0 | 1;
+    const otherTeam = (responderTeam === 0 ? 1 : 0) as 0 | 1;
     const senderScore = input.state.scores[senderTeam] ?? 0;
     const responderScore = input.state.scores[responderTeam] ?? 0;
     const senderTricks = input.state.tricksWon[senderTeam] ?? 0;
@@ -260,6 +275,9 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     const responderAhead =
       responderScore > senderScore ||
       (responderScore === senderScore && responderTricks > senderTricks);
+    const bidderSeat = input.state.bidding.highestBidder;
+    const bidderIsResponderTeam =
+      bidderSeat !== null && (teamOf(bidderSeat) as 0 | 1) === responderTeam;
 
     const isTargetHuman = input.state.players[senderSeat]?.isHuman === true;
     const rawHumanName = input.humanName ?? input.state.players[senderSeat]?.name;
@@ -268,6 +286,15 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     const reply = selectFreeTextReply({
       personaId,
       intent: analysis.intent,
+      queryTopic: analysis.queryTopic,
+      roundFacts: {
+        trumpSuit: input.state.bidding.trumpSuit,
+        highestBid: input.state.bidding.highestBid,
+        bidderIsResponderTeam,
+        responderScore,
+        otherScore: input.state.scores[otherTeam] ?? 0,
+        responderTricks,
+      },
       isPartner: chosenCustom.isPartner,
       responderAhead,
       speakerName,

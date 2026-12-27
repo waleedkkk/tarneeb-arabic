@@ -1,5 +1,5 @@
 /**
- * محلل الرسائل الحرة العربية (Free-Text Intent & Addressee Engine).
+ * محلل الرسائل الحرة العربية الموسّع (Free-Text Intent & Addressee Engine).
  * يعمل محليًا بالكامل في O(1) (< 1ms) بلا اتصال شبكي وبلا تأثير على قرارات اللعب.
  */
 import { getAiPersona } from "../personas";
@@ -15,7 +15,15 @@ export type FreeTextIntent =
   | "hurry"
   | "laugh"
   | "tactical"
+  | "luck"
+  | "shock"
+  | "cheer"
+  | "game_query"
+  | "hospitality"
+  | "good_game"
   | "fallback";
+
+export type FreeTextQueryTopic = "trump" | "contract" | "score";
 
 export type FreeTextAddressee =
   | { kind: "seat"; seat: Seat }
@@ -27,12 +35,16 @@ export interface FreeTextAnalysis {
   normalized: string;
   intent: FreeTextIntent;
   addressee: FreeTextAddressee;
+  /** موضوع السؤال المباشر عن حالة الجولة عند intent === "game_query". */
+  queryTopic?: FreeTextQueryTopic;
   /** درجة الثقة (0..1) — تتيح ربط طبقة هجينة مستقبلاً عند الثقة المنخفضة دون إعادة هيكلة. */
   confidence: number;
   embeddedEmoji: string | null;
 }
 
 const PRESERVED_WA_ENDINGS = new Set(["عفوا", "ايوا", "اهوا"]);
+
+const ARABIC_INDIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 
 const EMOJI_EXTRACT_RE =
   /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{2764}]/u;
@@ -46,8 +58,9 @@ export function extractEmbeddedEmoji(raw: string): string | null {
 
 /**
  * تطبيع النص العربي الحر للدردشة:
- * - إزالة التشكيل والتطويل وتوحيد الهمزات والتاء المربوطة والألف المقصورة
- * - طيّ الضحك المتكرر (هههههه ← هه)
+ * - إزالة التشكيل والتطويل وعلامات الترقيم العربية (؟ ، ؛) وتوحيد الهمزات والتاء المربوطة والألف المقصورة
+ * - توحيد الحروف المستعارة والأرقام الهندية (ڤ→ف، گ→ك، پ→ب، چ→ج، ٠-٩→0-9)
+ * - طيّ الضحك المتكرر العربي واللاتيني (هههههه ← هه، hahahahaha ← hahaha، loooool ← lol)
  * - طيّ مدّ الحروف البشري (لعيييب ← لعيب، انتووو ضعاااف ← انتو ضعاف)
  *   دون إفساد الحروف المشددة الطبيعية في كلمات مثل (اللعب، والله، ممتاز)
  * - توحيد واو الجماعة المنتهية بألف التفريق (تعلموا ← تعلمو، بتعرفوا ← بتعرفو)
@@ -61,17 +74,24 @@ export function normalizeArabicChatInput(raw: string): string {
     .replace(/ى/g, "ي")
     .replace(/ؤ/g, "و")
     .replace(/ئ/g, "ي")
+    .replace(/ڤ/g, "ف")
+    .replace(/پ/g, "ب")
+    .replace(/گ/g, "ك")
+    .replace(/چ/g, "ج")
+    .replace(/[٠-٩]/g, (d) => String(ARABIC_INDIC_DIGITS.indexOf(d)))
     .toLowerCase()
-    .replace(/[^a-z0-9\u0600-\u06FF]+/g, " ")
+    .replace(/[^a-z0-9\u0621-\u063A\u0641-\u064A]+/g, " ")
     .trim();
 
   if (!base) return "";
 
   const normalizedTokens = base.split(/\s+/).filter(Boolean).map((token) => {
     if (/^ه{2,}$/.test(token)) return "هه";
+    if (/^(?:ha){2,}h?$/.test(token)) return "hahaha";
+    if (/^lo+l$/.test(token)) return "lol";
     // 1) أي حرف مكرر 3 مرات فأكثر يُطوى لحرف واحد (لعيييب -> لعيب، معلممم -> معلم)
     let word = token.replace(/(.)\1{2,}/g, "$1");
-    // 2) حروف المد (ا، و، ي) المكررة مرتين فأكثر تُطوى (فناان -> فنان، ضعااف -> ضعاف)
+    // 2) حروف المد العربية (ا، و، ي) المكررة مرتين فأكثر تُطوى (فناان -> فنان، ضعااف -> ضعاف)
     // بينما الحروف الصحيحة المزدوجة طبيعيًا (لل في اللعب/والله، مم في ممتاز) تبقى سليمة
     word = word.replace(/([اوي])\1+/g, "$1");
     // 3) توحيد ألف التفريق بعد واو الجماعة في الكلمات الطويلة (تعلموا -> تعلمو، انتوا -> انتو)
@@ -84,10 +104,28 @@ export function normalizeArabicChatInput(raw: string): string {
   return normalizedTokens.join(" ");
 }
 
-const NEGATION_TOKENS = new Set(["ما", "مش", "مو", "لا", "بلاش", "بدون", "بطلت", "بطلتو"]);
+function normSet(items: Iterable<string>): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const item of items) {
+    const n = normalizeArabicChatInput(item);
+    if (n) out.add(n);
+  }
+  return out;
+}
+
+function normPhrases(items: readonly string[]): readonly string[] {
+  const out: string[] = [];
+  for (const item of items) {
+    const n = normalizeArabicChatInput(item);
+    if (n) out.push(n);
+  }
+  return out;
+}
+
+const NEGATION_TOKENS = normSet(["ما", "مش", "مو", "لا", "بلاش", "بدون", "بطلت", "بطلتو"]);
 
 /** عبارات مدح عربية أصيلة تحتوي «ما» أو «لا» غير النافية للمهارة — تُستثنى قبل فحص النفي. */
-const NON_NEGATING_PRAISE_IDIOMS = [
+const NON_NEGATING_PRAISE_IDIOMS = normPhrases([
   "ما شاء الله",
   "ماشاء الله",
   "ما شالله",
@@ -98,13 +136,16 @@ const NON_NEGATING_PRAISE_IDIOMS = [
   "لا يعلي عليك",
   "لا يعلي عليكي",
   "لا قوه الا بالله",
+  "ما في مثلك",
+  "ما في زيك",
+  "لا كلام بعدك",
   "بلا شك",
-];
+]);
 
 /** النفي الفعلي الفلسطيني بلاحقة «-ش» (بتعرفش، مبتعرفش، بتعرفوش، بتلعبوش، بتفهمش...). */
-const PALESTINIAN_SH_SKILL_RE = /^(?:ما)?م?ب?[تني]?(?:عرف|فهم|لعب|قدر|شوف)(?:ي|و)?ش$/;
+const PALESTINIAN_SH_SKILL_RE = /^(?:ما)?م?ب?[تني]?(?:عرف|فهم|لعب|قدر|شوف|فلح)(?:ي|و)?ش$/;
 
-const PARTNER_CUE_TOKENS = new Set([
+const PARTNER_CUE_TOKENS = normSet([
   "شريك",
   "شريكي",
   "شريكتي",
@@ -113,9 +154,10 @@ const PARTNER_CUE_TOKENS = new Set([
   "صاحبي",
   "خوي",
   "اخوي",
+  "رفيقي",
 ]);
 
-const OPPONENT_CUE_TOKENS = new Set([
+const OPPONENT_CUE_TOKENS = normSet([
   "انتو",
   "انتم",
   "انتن",
@@ -128,7 +170,7 @@ const OPPONENT_CUE_TOKENS = new Set([
   "فريقكو",
 ]);
 
-const PLURAL_OPPONENT_VERB_TOKENS = new Set([
+const PLURAL_OPPONENT_VERB_TOKENS = normSet([
   "انتو",
   "انتم",
   "بتعرفو",
@@ -140,15 +182,81 @@ const PLURAL_OPPONENT_VERB_TOKENS = new Set([
   "تعلمو",
   "عملتو",
   "سويتو",
+  "استسلمو",
+  "انسحبو",
   "ضعاف",
   "غشم",
   "سهلين",
   "خسرانين",
   "فاشلين",
   "مساكين",
+  "مبتدئين",
+  "محظوظين",
 ]);
 
-const TACTICAL_CARD_NOUNS = new Set([
+const GAME_QUERY_TRUMP_PHRASES = normPhrases([
+  "شو الطرنيب",
+  "ايش الطرنيب",
+  "شو هو الطرنيب",
+  "الطرنيب شو",
+  "الطرنيب ايش",
+  "شو الحكم",
+  "ايش الحكم",
+  "الحكم شو",
+  "الحكم ايش",
+  "شو نوع الطرنيب",
+  "شو نوع الحكم",
+  "ايش نوع الحكم",
+  "نسيت الطرنيب",
+  "نسيت الحكم",
+  "ذكرني بالطرنيب",
+  "ذكرني بالحكم",
+]);
+
+const GAME_QUERY_CONTRACT_PHRASES = normPhrases([
+  "كم الطلب",
+  "قديش الطلب",
+  "شو الطلب",
+  "ايش الطلب",
+  "الطلب كم",
+  "الطلب قديش",
+  "مين طالب",
+  "مين الطالب",
+  "مين اللي طلب",
+  "علي مين الطلب",
+  "عمين الطلب",
+  "ع مين الطلب",
+  "كم طالبين",
+  "قديش طالبين",
+  "كم العقد",
+  "قديش العقد",
+  "شو العقد",
+  "علي مين العقد",
+]);
+
+const GAME_QUERY_SCORE_PHRASES = normPhrases([
+  "كم النتيجه",
+  "قديش النتيجه",
+  "شو النتيجه",
+  "النتيجه كم",
+  "كم السكور",
+  "قديش السكور",
+  "شو السكور",
+  "السكور كم",
+  "كم النقاط",
+  "قديش النقاط",
+  "كم لطشه معنا",
+  "كم لمه معنا",
+  "كم لطشه النا",
+  "كم لمه النا",
+  "كم اكلنا",
+  "قديش اكلنا",
+  "كم صرنا",
+  "قديش صرنا",
+  "كم مجموعنا",
+]);
+
+const TACTICAL_CARD_NOUNS = normSet([
   "بستوني",
   "البستوني",
   "كبه",
@@ -175,7 +283,32 @@ const TACTICAL_CARD_NOUNS = new Set([
   "الولد",
 ]);
 
-const TACTICAL_VERBS = new Set([
+const TACTICAL_PHRASES = normPhrases([
+  "لا تقص",
+  "اوعي تقص",
+  "بلاش تقص",
+  "ارمي صغير",
+  "ارمي واطي",
+  "ارمي عالي",
+  "عيد النوع",
+  "ارجع لنوعي",
+  "شوف نوعي",
+  "وفر الطرنيب",
+  "خلي الطرنيب",
+  "نظف الطرنيب",
+  "احرق الطرنيب",
+  "اسحب حكم",
+  "اسحب الطرنيب",
+  "شيل الاكه",
+  "انزل بالاص",
+  "شوف شو فتحت",
+  "قاطع كبه",
+  "قاطع بستوني",
+  "قاطع سباتي",
+  "قاطع ديناري",
+]);
+
+const TACTICAL_VERBS = normSet([
   "العب",
   "العبي",
   "تلعب",
@@ -206,18 +339,90 @@ const TACTICAL_VERBS = new Set([
   "هات",
   "هاتي",
   "خلي",
+  "وفر",
+  "وفري",
+  "نظف",
+  "شحط",
   "معي",
   "معاي",
   "عندي",
+  "قاطع",
+  "مقطوع",
 ]);
 
-const GREETING_PHRASES = [
+const GOOD_GAME_PHRASES = normPhrases([
+  "لعبه حلوه",
+  "جوله حلوه",
+  "مباراه حلوه",
+  "جيم حلو",
+  "شكرا عاللعب",
+  "يسلمو عاللعب",
+  "شكرا علي اللعب",
+  "فرصه سعيده",
+  "تصبحو علي خير",
+  "تصبحو عخير",
+  "مع السلامه",
+  "استمتعت معكم",
+  "استمتعت معكو",
+  "تشرفنا فيكم",
+  "تشرفنا فيكو",
+  "نلعب كمان جوله",
+  "جوله ثانيه",
+  "good game",
+  "well played",
+]);
+
+const GOOD_GAME_TOKENS = normSet([
+  "تشرفنا",
+  "استمتعت",
+  "استمتعنا",
+  "وداعا",
+  "gg",
+  "wp",
+]);
+
+const HOSPITALITY_PHRASES = normPhrases([
+  "وين القهوه",
+  "بدنا قهوه",
+  "فنجان قهوه",
+  "صب القهوه",
+  "صبو القهوه",
+  "وين الشاي",
+  "بدنا شاي",
+  "كاسه شاي",
+  "بدنا كاسه شاي",
+  "كاس شاي",
+  "شو الضيافه",
+  "وين الضيافه",
+  "احلي سهره",
+  "احلي قعده",
+  "قعده رايقه",
+  "سهره حلوه",
+]);
+
+const HOSPITALITY_TOKENS = normSet([
+  "قهوه",
+  "القهوه",
+  "شاي",
+  "الشاي",
+  "ضيفونا",
+  "الضيافه",
+  "اركيله",
+  "نرجيله",
+]);
+
+const GREETING_PHRASES = normPhrases([
   "السلام عليكم",
   "سلام عليكم",
   "وعليكم السلام",
   "صباح الخير",
+  "صباح الورد",
+  "صباح النور",
   "مساء الخير",
   "مسا الخير",
+  "مساء الورد",
+  "مسا الورد",
+  "مساء النور",
   "يسعد صباح",
   "يسعد صباحك",
   "يسعد صباحكم",
@@ -228,13 +433,21 @@ const GREETING_PHRASES = [
   "يسعد مساكو",
   "يسعد اوقاتكم",
   "يسعد اوقاتكو",
+  "يسعد هالوجوه",
   "يعطيكم العافيه",
   "يعطيكو العافيه",
   "حي الله",
   "شو الاخبار",
-];
+  "كيف الحال",
+  "كيف الشباب",
+  "كيف الصبايا",
+  "طمنوني عنكم",
+  "طمنوني عنكو",
+  "يا ميه هلا",
+  "ميه ورده",
+]);
 
-const GREETING_TOKENS = new Set([
+const GREETING_TOKENS = normSet([
   "مرحبا",
   "مراحب",
   "اهلا",
@@ -245,9 +458,76 @@ const GREETING_TOKENS = new Set([
   "منورين",
   "كيفكم",
   "كيفكو",
+  "شلونكم",
+  "شلونكو",
+  "تحياتي",
+  "سلامات",
 ]);
 
-const TAUNT_PHRASES = [
+const LUCK_SELF_PHRASES = normPhrases([
+  "ورقي ميت",
+  "ورق ميت",
+  "ورقي زفت",
+  "ورقي تعبان",
+  "ورقي ضعيف",
+  "ورقي سيئ",
+  "ما معي ورق",
+  "معيش ورق",
+  "ولا ورقه معي",
+  "ما معي ولا",
+  "معيش ولا",
+  "شو هالحظ",
+  "حظي زفت",
+  "حظي تعبان",
+  "حظي سيئ",
+  "حظي عاثر",
+  "ما في حظ",
+  "مفيش حظ",
+  "الورق معاند",
+  "التوزيعه ظالمه",
+  "شو هالتوزيعه",
+  "شو هالورق",
+]);
+
+const LUCK_OPPONENT_PHRASES = normPhrases([
+  "حظكم نار",
+  "حظكو نار",
+  "حظكم قوي",
+  "حظكو قوي",
+  "حظكم حلو",
+  "حظكو حلو",
+  "ماشيه معكم",
+  "ماشيه معكو",
+  "بالحظ فايزين",
+  "فايزين بالحظ",
+  "الورق كله معكم",
+  "الورق كله معكو",
+  "التوزيعه معكم",
+  "التوزيعه معكو",
+]);
+
+const LUCK_TOKENS = normSet([
+  "حظي",
+  "نحس",
+  "منحوس",
+  "منحوسه",
+  "حظكم",
+  "حظكو",
+  "محظوظ",
+  "محظوظين",
+  "بالحظ",
+]);
+
+const LUCK_OPPONENT_MARKERS = normSet([
+  "حظكم",
+  "حظكو",
+  "محظوظين",
+  "بالحظ",
+  "معكم",
+  "معكو",
+]);
+
+const TAUNT_PHRASES = normPhrases([
   "ما بتعرفو",
   "ما تعرفو",
   "مش عارفين",
@@ -261,6 +541,8 @@ const TAUNT_PHRASES = [
   "حرام عليكو",
   "راحت عليكم",
   "راحت عليكو",
+  "خلصت عليكم",
+  "خلصت عليكو",
   "ولا اشي",
   "علي الفاضي",
   "عالفاضي",
@@ -268,9 +550,23 @@ const TAUNT_PHRASES = [
   "جهزو حالكو",
   "ما الكم امل",
   "ما الكو امل",
-];
+  "روحو نامو",
+  "نامو احسن",
+  "صفر عالشمال",
+  "ولا لطشه",
+  "جبنا خبركم",
+  "جبنا خبركو",
+  "شو هالمستوي",
+  "مستواكم ضعيف",
+  "مستواكو ضعيف",
+  "مسحنا الطاوله",
+  "سلمو الورق",
+  "ارمو الورق",
+  "ما في مهرب",
+  "باي باي",
+]);
 
-const TAUNT_TOKENS = new Set([
+const TAUNT_TOKENS = normSet([
   "ضعاف",
   "غشم",
   "غشيم",
@@ -279,6 +575,18 @@ const TAUNT_TOKENS = new Set([
   "مهزومين",
   "فاشلين",
   "مساكين",
+  "مبتدئين",
+  "هواه",
+  "استسلمو",
+  "انسحبو",
+  "عالبيت",
+  "اكلتوها",
+  "بلعتوها",
+  "شطبناكم",
+  "شطبناكو",
+  "جايينكم",
+  "جايينكو",
+  "كبوت",
   "بنكسركم",
   "بنكسركو",
   "نكسركم",
@@ -301,16 +609,67 @@ const TAUNT_TOKENS = new Set([
   "بتتحدو",
 ]);
 
-const FOCUS_PHRASES = [
+const CHEER_PHRASES = normPhrases([
+  "طار الطلب",
+  "طار طلبهم",
+  "انكسر الطلب",
+  "الجوله النا",
+  "المباراه النا",
+  "الطاوله النا",
+  "مبروك علينا",
+  "ولعت الطاوله",
+  "نار الطاوله",
+  "هيك اللعب",
+  "ايوا هيك",
+  "يا سلام",
+  "الله اكبر",
+  "شدو الهمه",
+  "قربنا نفوز",
+]);
+
+const CHEER_TOKENS = normSet([
+  "كسرناهم",
+  "انكسرو",
+  "جبناها",
+  "حسمناها",
+  "ولعت",
+  "شعللت",
+  "مسيطرين",
+  "دعس",
+  "فوزنا",
+]);
+
+const FOCUS_PHRASES = normPhrases([
   "ركز معي",
   "ركزي معي",
+  "خليك معي",
+  "خليكي معي",
+  "اصحي معي",
+  "اصحا معي",
   "صحصح معي",
   "صحصحي معي",
   "فتح عينك",
   "فتحي عينك",
   "شد حيلك",
   "شدي حيلك",
+  "شد الهمه",
   "هدي اللعب",
+  "هدي شوي",
+  "شوي شوي",
+  "علي مهلك",
+  "بلاش تسرع",
+  "لا تتسرع",
+  "عد الورق",
+  "احسب الورق",
+  "عد الطرنيب",
+  "فكر شوي",
+  "فكر قبل",
+  "وين مخك",
+  "وين عقلك",
+  "وين رايح",
+  "مالك اليوم",
+  "شو مالك",
+  "شكلك نايم",
   "شو بتلعب",
   "شو بتلعبي",
   "شو هاللعب",
@@ -319,13 +678,20 @@ const FOCUS_PHRASES = [
   "شو سويت",
   "شو سويتي",
   "ليش هيك",
+  "ليش قصيت",
+  "ليش قصيتي",
+  "ليش رميت",
+  "ليش رميتي",
+  "ليش ما قصيت",
+  "خربت اللطشه",
+  "راح الطلب",
   "حرام عليك",
   "ما بتعرف تلعب",
   "ما بتعرفي تلعبي",
   "مش عارف تلعب",
-];
+]);
 
-const FOCUS_TOKENS = new Set([
+const FOCUS_TOKENS = normSet([
   "ركز",
   "ركزي",
   "صحصح",
@@ -334,6 +700,12 @@ const FOCUS_TOKENS = new Set([
   "انتبهي",
   "اصحي",
   "اصحا",
+  "نايم",
+  "نايمه",
+  "نعسان",
+  "عمهلك",
+  "روق",
+  "روقي",
   "تسرعت",
   "تسرعتي",
   "ضيعنا",
@@ -342,16 +714,31 @@ const FOCUS_TOKENS = new Set([
   "غلطتيش",
 ]);
 
-const PRAISE_PHRASES = [
+const PRAISE_PHRASES = normPhrases([
   "صح عليك",
   "صح عليكي",
   "برافو عليك",
   "الله عليك",
+  "الله محييك",
   "يسلم ايديك",
   "تسلم ايدك",
+  "تسلم ايديك",
+  "عاشت ايدك",
+  "يسعد قلبك",
+  "يسعد دينك",
+  "يسعد روحك",
+  "بيضت الوجه",
+  "رفعت راسنا",
+  "قدها وقدود",
+  "وحش الطاوله",
+  "سيد الطاوله",
+  "كفو عليك",
+  "كفو عليكم",
+  "كفو عليكو",
   "يا عيني عليك",
   "شغل نظيف",
   "شغل معلمين",
+  "شغل مرتب",
   "ما شاء الله",
   "ماشاء الله",
   "ما شالله",
@@ -360,9 +747,9 @@ const PRAISE_PHRASES = [
   "ما قصرتو",
   "لا يعلي عليك",
   "لا يعلي عليكي",
-];
+]);
 
-const PRAISE_TOKENS = new Set([
+const PRAISE_TOKENS = normSet([
   "لعيب",
   "لعيبه",
   "فنان",
@@ -379,6 +766,33 @@ const PRAISE_TOKENS = new Set([
   "بطل",
   "بطله",
   "ابطال",
+  "ملك",
+  "ملكه",
+  "ملوك",
+  "برنس",
+  "دكتور",
+  "دكتوره",
+  "حريف",
+  "حريفه",
+  "حريفين",
+  "عالمي",
+  "عالميه",
+  "عبقري",
+  "عبقريه",
+  "سبع",
+  "ذيب",
+  "ديب",
+  "صقر",
+  "حوت",
+  "كينج",
+  "رايق",
+  "رايقه",
+  "قدها",
+  "مرتب",
+  "نجم",
+  "نجوم",
+  "بيضتها",
+  "عشت",
   "ممتاز",
   "ممتازه",
   "رهيب",
@@ -412,7 +826,7 @@ const PRAISE_TOKENS = new Set([
   "ماشالله",
 ]);
 
-const SKILL_WORDS_SENSITIVE_TO_NEGATION = new Set([
+const SKILL_WORDS_SENSITIVE_TO_NEGATION = normSet([
   ...PRAISE_TOKENS,
   "بتعرف",
   "تعرف",
@@ -423,16 +837,25 @@ const SKILL_WORDS_SENSITIVE_TO_NEGATION = new Set([
   "بتفهمو",
 ]);
 
-const APOLOGY_PHRASES = [
+const APOLOGY_PHRASES = normPhrases([
   "راحت علي",
   "راحت مني",
+  "راحت من ايدي",
   "ما انتبهت",
   "غصب عني",
   "حقك علي",
+  "حقكم علي",
+  "حقكو علي",
   "لا تواخذني",
-];
+  "لا تواخذوني",
+  "ما كان معي غيرها",
+  "ما كان عندي غيرها",
+  "ما معي غيرها",
+  "العتب عالنظر",
+  "ما عديت الورق",
+]);
 
-const APOLOGY_TOKENS = new Set([
+const APOLOGY_TOKENS = normSet([
   "اسف",
   "اسفه",
   "اعتذر",
@@ -441,17 +864,69 @@ const APOLOGY_TOKENS = new Set([
   "ذنبي",
   "سامحني",
   "سامحيني",
+  "سامحوني",
   "عفوا",
   "معليش",
   "معلش",
   "بسيطه",
   "نسيت",
   "تورطت",
+  "انجبرت",
+  "مضطر",
+  "مضطره",
+  "خربطت",
+  "تلخبطت",
+  "سهيت",
 ]);
 
-const HURRY_PHRASES = ["شو صاير", "ليش التاخير", "خلصونا عاد"];
+const SHOCK_PHRASES = normPhrases([
+  "مش معقول",
+  "مو معقول",
+  "غير معقول",
+  "شو هاد",
+  "ايش هاد",
+  "كيف هيك",
+  "كيف قصها",
+  "كيف قصيتها",
+  "كيف انقصت",
+  "انقصت الاكه",
+  "راحت الاكه",
+  "من وين جبتها",
+  "من وين طلعت",
+  "من وين طلع",
+  "يا ساتر",
+  "يا لطيف",
+  "يا ويلي",
+  "نهار ابيض",
+]);
 
-const HURRY_TOKENS = new Set([
+const SHOCK_TOKENS = normSet([
+  "اوف",
+  "اف",
+  "مستحيل",
+  "معقول",
+  "صدمه",
+  "مصدوم",
+  "انقصت",
+  "بلعناها",
+  "ول",
+  "احا",
+  "واو",
+]);
+
+const HURRY_PHRASES = normPhrases([
+  "شو صاير",
+  "ليش التاخير",
+  "خلصونا عاد",
+  "ارمي عاد",
+  "نزل ورقه",
+  "دور مين",
+  "دورك العب",
+  "سنه بترمي",
+  "مشان الله العب",
+]);
+
+const HURRY_TOKENS = normSet([
   "يلا",
   "يللا",
   "العب",
@@ -473,9 +948,25 @@ const HURRY_TOKENS = new Set([
   "نمتي",
   "نمتو",
   "نامو",
+  "نمنا",
+  "زهقنا",
+  "ملينا",
+  "طولت",
+  "طولتي",
+  "طولتو",
 ]);
 
-const LAUGH_TOKENS = new Set([
+const LAUGH_PHRASES = normPhrases([
+  "متت ضحك",
+  "فرطت ضحك",
+  "فطست ضحك",
+  "يقطع شرك",
+  "يقطع شركم",
+  "يقطع شركو",
+  "دمك خفيف",
+]);
+
+const LAUGH_TOKENS = normSet([
   "هه",
   "هاها",
   "هيهي",
@@ -485,6 +976,14 @@ const LAUGH_TOKENS = new Set([
   "حلوه",
   "نكته",
   "فرطت",
+  "فطست",
+  "نهفه",
+  "مسخره",
+  "لوول",
+  "lol",
+  "lmao",
+  "haha",
+  "hahaha",
 ]);
 
 function hasAnyToken(tokens: readonly string[], set: ReadonlySet<string>): boolean {
@@ -516,6 +1015,13 @@ function hasTacticalCardNoun(tokens: readonly string[]): boolean {
     }
   }
   return false;
+}
+
+function detectGameQueryTopic(padded: string): FreeTextQueryTopic | null {
+  if (hasAnyPhrase(padded, GAME_QUERY_TRUMP_PHRASES)) return "trump";
+  if (hasAnyPhrase(padded, GAME_QUERY_CONTRACT_PHRASES)) return "contract";
+  if (hasAnyPhrase(padded, GAME_QUERY_SCORE_PHRASES)) return "score";
+  return null;
 }
 
 /** إزالة عبارات المدح الاصطلاحية التي تحتوي «ما/لا» قبل فحص رموز النفي. */
@@ -571,7 +1077,7 @@ function detectNamedSeat(padded: string, state: MatchState, senderId: Seat): Sea
   return bestSeat;
 }
 
-/** تحليل رسالة اللاعب الحرة إلى (نية + مخاطَب + درجة ثقة + إيموجي مضمّن). */
+/** تحليل رسالة اللاعب الحرة إلى (نية + مخاطَب + موضوع سؤال إن وجد + درجة ثقة + إيموجي مضمّن). */
 export function analyzeFreeTextMessage(
   raw: string,
   state: MatchState,
@@ -613,10 +1119,33 @@ export function analyzeFreeTextMessage(
     return { kind: "table" };
   };
 
-  // 1) التوجيه التكتيكي بالورق والأنواع (يفحص قبل الاستعجال حتى لا تلتبس «العب كبة» مع «العب»)
+  // 1) أسئلة حالة الجولة المباشرة (الطرنيب / الطلب / النتيجة) — تفحص قبل التكتيك
+  const queryTopic = detectGameQueryTopic(padded);
+  if (queryTopic !== null) {
+    return {
+      normalized,
+      intent: "game_query",
+      queryTopic,
+      addressee: namedSeat !== null ? { kind: "seat", seat: namedSeat } : { kind: "partner" },
+      confidence: 0.95,
+      embeddedEmoji,
+    };
+  }
+
+  const hasShockCue =
+    hasAnyPhrase(padded, SHOCK_PHRASES) || hasAnyToken(tokens, SHOCK_TOKENS);
+  const hasLuckCue =
+    hasAnyPhrase(padded, LUCK_SELF_PHRASES) ||
+    hasAnyPhrase(padded, LUCK_OPPONENT_PHRASES) ||
+    hasAnyToken(tokens, LUCK_TOKENS);
+
+  // 2) التوجيه التكتيكي بالورق والأنواع (يفحص قبل الاستعجال، مع استثناء صرخات الصدمة وشكاوى الحظ)
   const hasTacticalNoun = hasTacticalCardNoun(tokens);
   const hasTacticalVerb = hasAnyToken(tokens, TACTICAL_VERBS);
-  if (hasTacticalNoun && (hasTacticalVerb || tokens.length <= 3)) {
+  if (
+    hasAnyPhrase(padded, TACTICAL_PHRASES) ||
+    (hasTacticalNoun && !hasShockCue && !hasLuckCue && (hasTacticalVerb || tokens.length <= 2))
+  ) {
     return {
       normalized,
       intent: "tactical",
@@ -626,7 +1155,29 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 2) التحية والسلام
+  // 3) الروح الرياضية والختام والوداع (لعبة حلوة، فرصة سعيدة، تصبحوا على خير، gg)
+  if (hasAnyPhrase(padded, GOOD_GAME_PHRASES) || hasAnyToken(tokens, GOOD_GAME_TOKENS)) {
+    return {
+      normalized,
+      intent: "good_game",
+      addressee: resolveAddressee("table"),
+      confidence: 0.92,
+      embeddedEmoji,
+    };
+  }
+
+  // 4) أجواء المجلس والضيافة (قهوة، شاي، سهرة)
+  if (hasAnyPhrase(padded, HOSPITALITY_PHRASES) || hasAnyToken(tokens, HOSPITALITY_TOKENS)) {
+    return {
+      normalized,
+      intent: "hospitality",
+      addressee: resolveAddressee("table"),
+      confidence: 0.9,
+      embeddedEmoji,
+    };
+  }
+
+  // 5) التحية والسلام
   if (isGreeting && !hasAnyPhrase(padded, TAUNT_PHRASES) && !hasAnyToken(tokens, TAUNT_TOKENS)) {
     return {
       normalized,
@@ -637,7 +1188,27 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 3) مدح منفي أو نفي مهارة بلاحقة -ش (مثل «مش لعيب»، «بتعرفش تلعب»، «بتعرفوش تلعبوا») — Review Focus #1
+  // 6) الشكوى من الحظ/الورق الميت أو اتهام الخصوم بالحظ
+  if (hasLuckCue) {
+    const isOpponentLuck =
+      hasAnyPhrase(padded, LUCK_OPPONENT_PHRASES) ||
+      hasAnyToken(tokens, LUCK_OPPONENT_MARKERS) ||
+      (hasOpponentCue && !hasAnyPhrase(padded, LUCK_SELF_PHRASES));
+    return {
+      normalized,
+      intent: "luck",
+      addressee:
+        namedSeat !== null
+          ? { kind: "seat", seat: namedSeat }
+          : isOpponentLuck && !hasPartnerCue
+            ? { kind: "opponents" }
+            : { kind: "partner" },
+      confidence: 0.9,
+      embeddedEmoji,
+    };
+  }
+
+  // 7) مدح منفي أو نفي مهارة بلاحقة -ش (مثل «مش لعيب»، «بتعرفش تلعب»، «بتعرفوش تلعبوا»)
   if (
     hasNegation &&
     (hasShSkillNegation || hasAnyToken(tokens, SKILL_WORDS_SENSITIVE_TO_NEGATION))
@@ -664,7 +1235,7 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 4) استفزاز وتحدّي الخصوم
+  // 8) استفزاز وتحدّي الخصوم
   if (hasAnyPhrase(padded, TAUNT_PHRASES) || hasAnyToken(tokens, TAUNT_TOKENS)) {
     const partnerSeat = ((senderId + 2) % 4) as Seat;
     if (namedSeat === partnerSeat || hasPartnerCue) {
@@ -685,7 +1256,18 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 5) طلب التركيز أو معاتبة الشريك (وإن اقترن بضمير جمع/خصوم بلا شريك يتجه للاستفزاز)
+  // 9) حماس الفريق والاحتفال بكسر الطلب أو السيطرة (كسرناهم، جبناها، الجولة إلنا، ولعت)
+  if (hasAnyPhrase(padded, CHEER_PHRASES) || hasAnyToken(tokens, CHEER_TOKENS)) {
+    return {
+      normalized,
+      intent: "cheer",
+      addressee: resolveAddressee("partner"),
+      confidence: 0.9,
+      embeddedEmoji,
+    };
+  }
+
+  // 10) طلب التركيز أو معاتبة الشريك (وإن اقترن بضمير جمع/خصوم بلا شريك يتجه للاستفزاز)
   if (hasAnyPhrase(padded, FOCUS_PHRASES) || hasAnyToken(tokens, FOCUS_TOKENS)) {
     if (hasOpponentCue && !hasPartnerCue && namedSeat === null) {
       return {
@@ -705,7 +1287,7 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 6) المدح والإشادة (فقط بلا نفي)
+  // 11) المدح والإشادة (فقط بلا نفي)
   if (!hasNegation && (hasAnyPhrase(padded, PRAISE_PHRASES) || hasAnyToken(tokens, PRAISE_TOKENS))) {
     return {
       normalized,
@@ -716,7 +1298,7 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 7) الاعتذار والتحسّر
+  // 12) الاعتذار والتحسّر
   if (hasAnyPhrase(padded, APOLOGY_PHRASES) || hasAnyToken(tokens, APOLOGY_TOKENS)) {
     return {
       normalized,
@@ -727,7 +1309,21 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 8) الاستعجال
+  // 13) الصدمة والذهول والتعجب من حركة أو قصّة
+  if (
+    hasShockCue ||
+    (embeddedEmoji !== null && ["😱", "🤯", "😳", "😮"].includes(embeddedEmoji))
+  ) {
+    return {
+      normalized,
+      intent: "shock",
+      addressee: resolveAddressee("table"),
+      confidence: 0.88,
+      embeddedEmoji,
+    };
+  }
+
+  // 14) الاستعجال
   if (hasAnyPhrase(padded, HURRY_PHRASES) || hasAnyToken(tokens, HURRY_TOKENS)) {
     return {
       normalized,
@@ -738,8 +1334,9 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 9) الضحك والمزاح
+  // 15) الضحك والمزاح
   if (
+    hasAnyPhrase(padded, LAUGH_PHRASES) ||
     hasAnyToken(tokens, LAUGH_TOKENS) ||
     (embeddedEmoji !== null && ["😂", "🤣", "😹", "😆"].includes(embeddedEmoji))
   ) {
@@ -752,8 +1349,17 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 10) استنتاج احتياطي من الإيموجي المضمّن إن لم يطابق النص أي معجم
+  // 16) استنتاج احتياطي من الإيموجي المضمّن إن لم يطابق النص أي معجم
   if (embeddedEmoji !== null) {
+    if (embeddedEmoji === "☕") {
+      return {
+        normalized,
+        intent: "hospitality",
+        addressee: resolveAddressee("table"),
+        confidence: 0.8,
+        embeddedEmoji,
+      };
+    }
     if (["👏", "🔥", "💪", "👑", "🏆", "🌟", "🎯", "👍", "✨", "💎"].includes(embeddedEmoji)) {
       return {
         normalized,
