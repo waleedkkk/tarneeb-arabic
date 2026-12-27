@@ -136,3 +136,41 @@ export function getTrumpRevealMode(
   }
   return "full-burst";
 }
+
+/** ارتفاع منطقة الأوراق المرمية وسط البساط بالبكسل. */
+export const TRICK_AREA_HEIGHT = 230;
+/** الهامش الآمن أعلى منطقة الأوراق لتفادي صورة الشريك ومروحته العلوية. */
+export const TRICK_SAFE_TOP = 98;
+/** المساحة المحجوزة أسفل البساط لمقعد اللاعب (صورة + اسم + هامش أمان). */
+export const TRICK_SAFE_BOTTOM_RESERVE = 102;
+/** الارتفاع البصري لأوراق اللمّة الأربع (من playTop: 34 حتى 230 - playBottom: 18). */
+export const TRICK_CARDS_VISUAL_HEIGHT = 178;
+/** إزاحة مركز أوراق اللمّة الأربع عن منتصف منطقة اللمّة (115px) بالبكسل. */
+const TRICK_CARDS_CENTER_OFFSET = 8;
+
+/**
+ * يحسب إزاحة عمودية ومقياسًا لطيفًا لمنطقة اللمّة حتى تبقى متوسّطة
+ * بين مروحة الشريك العلوي وصورة اللاعب السفلي على الشاشات القصيرة
+ * (مثل المتصفحات ذات شريط التنقل السفلي).
+ */
+export function computeTrickAreaVerticalFit(feltHeight: number): {
+  translateY: number;
+  scale: number;
+} {
+  if (!Number.isFinite(feltHeight) || feltHeight <= 0) {
+    return { translateY: 0, scale: 1 };
+  }
+  const corridorTop = TRICK_SAFE_TOP;
+  const corridorBottom = feltHeight - TRICK_SAFE_BOTTOM_RESERVE;
+  const corridorHeight = Math.max(0, corridorBottom - corridorTop);
+  const corridorCenter = (corridorTop + corridorBottom) / 2;
+  const scale =
+    corridorHeight >= TRICK_CARDS_VISUAL_HEIGHT
+      ? 1
+      : Math.max(0.72, Math.round((corridorHeight / TRICK_CARDS_VISUAL_HEIGHT) * 1000) / 1000);
+  const naturalScaledCenter =
+    feltHeight * 0.27 + TRICK_AREA_HEIGHT / 2 + TRICK_CARDS_CENTER_OFFSET * scale;
+  const translateY = Math.round(corridorCenter - naturalScaledCenter);
+  return { translateY, scale };
+}
+

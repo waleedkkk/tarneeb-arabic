@@ -12,6 +12,13 @@ import {
   SUIT_GRID_GAP,
 } from "../lib/tarneeb/responsive-layout";
 import { ANDROID_TEST_VIEWPORTS } from "../lib/tarneeb/native-ui-layout";
+import {
+  computeTrickAreaVerticalFit,
+  TRICK_AREA_HEIGHT,
+  TRICK_CARDS_VISUAL_HEIGHT,
+  TRICK_SAFE_BOTTOM_RESERVE,
+  TRICK_SAFE_TOP,
+} from "../lib/tarneeb/table-ux";
 
 /**
  * اختبارات انحدار لتجاوب شاشتي المزايدة والطاولة على مقاسات الهواتف المستهدفة:
@@ -103,9 +110,45 @@ describe("ربط التجاوب بالمكونات", () => {
     expect(stageSrc).toMatch(/strengthGrid:\s*\{[^}]*flexDirection:\s*"row"[^}]*flexWrap:\s*"wrap"[^}]*gap:\s*8/);
   });
 
-  it("شريط الطاولة يسمح بالانكماش على الشاشات الضيقة", () => {
+  it("شريط الطاولة يسمح بالانكماش على الشاشات الضيقة ولا يقص زر الموسيقى خلف النقاط", () => {
     expect(tableSrc).toContain("topHudScoreGroup: { flex: 1, flexShrink: 1, flexDirection: \"row\", alignItems: \"center\", justifyContent: \"center\", gap: 6 }");
     expect(tableSrc).toContain("flexShrink: 1");
+    expect(tableSrc).toContain("topHudActionSlot: { minWidth: 44, flexShrink: 0, alignItems: \"flex-start\", justifyContent: \"center\" }");
+    expect(tableSrc).not.toContain("topHudActionSlot: { width: 44,");
     expect(tableSrc).toContain("topHudActionSlotPlaceholder: { width: 44, alignItems: \"flex-end\", justifyContent: \"center\" }");
+    expect(tableSrc).toContain("computeTrickAreaVerticalFit");
+    expect(tableSrc).toContain("trickAreaFitStyle");
+  });
+
+  it("يحسب computeTrickAreaVerticalFit إزاحة ومقياس منطقة اللمّة لتفادي التصادم على الشاشات القصيرة", () => {
+    expect(computeTrickAreaVerticalFit(0)).toEqual({ translateY: 0, scale: 1 });
+    expect(computeTrickAreaVerticalFit(-10)).toEqual({ translateY: 0, scale: 1 });
+
+    // Brave-like short felt height (~395px)
+    const braveFit = computeTrickAreaVerticalFit(395);
+    expect(braveFit.scale).toBe(1);
+    expect(braveFit.translateY).toBeLessThan(-25);
+    const braveCenter = 395 * 0.27 + TRICK_AREA_HEIGHT / 2 + 8 * braveFit.scale + braveFit.translateY;
+    const braveTopEdge = braveCenter - (TRICK_CARDS_VISUAL_HEIGHT / 2) * braveFit.scale;
+    const braveBottomEdge = braveCenter + (TRICK_CARDS_VISUAL_HEIGHT / 2) * braveFit.scale;
+    expect(braveTopEdge).toBeGreaterThanOrEqual(88 + 10);
+    expect(395 - 90 - braveBottomEdge).toBeGreaterThanOrEqual(12);
+
+    // Chrome-like tall felt height (~455px)
+    const chromeFit = computeTrickAreaVerticalFit(455);
+    expect(chromeFit.scale).toBe(1);
+    const chromeCorridorCenter = (TRICK_SAFE_TOP + (455 - TRICK_SAFE_BOTTOM_RESERVE)) / 2;
+    const chromeCenter = 455 * 0.27 + TRICK_AREA_HEIGHT / 2 + 8 * chromeFit.scale + chromeFit.translateY;
+    expect(Math.abs(chromeCenter - chromeCorridorCenter)).toBeLessThanOrEqual(1);
+
+    // Ultra-compact felt height (~330px)
+    const tinyFit = computeTrickAreaVerticalFit(330);
+    expect(tinyFit.scale).toBeGreaterThanOrEqual(0.72);
+    expect(tinyFit.scale).toBeLessThan(1);
+    const tinyCenter = 330 * 0.27 + TRICK_AREA_HEIGHT / 2 + 8 * tinyFit.scale + tinyFit.translateY;
+    const tinyTopEdge = tinyCenter - (TRICK_CARDS_VISUAL_HEIGHT / 2) * tinyFit.scale;
+    const tinyBottomEdge = tinyCenter + (TRICK_CARDS_VISUAL_HEIGHT / 2) * tinyFit.scale;
+    expect(tinyTopEdge).toBeGreaterThanOrEqual(88 + 9);
+    expect(330 - 90 - tinyBottomEdge).toBeGreaterThanOrEqual(11);
   });
 });
