@@ -611,7 +611,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
       ? `${state.matchId}-${state.round}-${completedTricksCount}-${state.lastTrick.winnerId}-${state.lastTrick.plays.map((play) => play.card.id).join("-")}`
       : null;
 
-  const triggerHumanEmote = (text: string, emoji: string, options?: { bypassCooldown?: boolean }) => {
+  const triggerHumanEmote = (text: string, emoji: string, options?: { bypassCooldown?: boolean; isCustomText?: boolean }) => {
     // الكتم يمنع الإرسال لا العرض فقط: لا فقاعة ولا شبكة ولا رد شريك —
     // المستخدم المكتوم لا يرسل رسائل للآخرين دون أن يراها هو.
     if (isChatMutedRef.current) return;
@@ -651,7 +651,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     // تأخير قصير (~1200ms، أقل من تقدّم اللمّة التلقائي 1250ms) فقط
     // إن بقي صالحًا (لا فقاعة أحدث/جولة جديدة/خروج من طور اللعب —
     // تقدّم لمّة أثناء الانتظار لم يعد يُلغي الرد الاجتماعي).
-    const ticket = scheduleEmojiReaction({ state, emoji, text, senderId: 0, humanName: profileName ?? undefined });
+    const ticket = scheduleEmojiReaction({ state, emoji, text, senderId: 0, humanName: profileName ?? undefined, isCustomText: options?.isCustomText });
     if (!ticket) return;
     if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
     partnerResponseTimer.current = setTimeout(() => {
@@ -688,7 +688,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     }
     setFriendChatNotice(null);
     setFriendDraft("");
-    triggerHumanEmote(clean, "💬", { bypassCooldown: true });
+    triggerHumanEmote(clean, "💬", { bypassCooldown: true, isCustomText: true });
   };
 
   return (

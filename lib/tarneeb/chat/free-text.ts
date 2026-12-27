@@ -2,7 +2,7 @@
  * محلل الرسائل الحرة العربية (Free-Text Intent & Addressee Engine).
  * يعمل محليًا بالكامل في O(1) (< 1ms) بلا اتصال شبكي وبلا تأثير على قرارات اللعب.
  */
-import { getPersona } from "../personas";
+import { getAiPersona } from "../personas";
 import type { MatchState, Seat } from "../types";
 import { extractSpokenFirstName } from "./lines";
 
@@ -456,7 +456,7 @@ function detectNamedSeat(padded: string, state: MatchState, senderId: Seat): Sea
     }
     if (player.personaId) {
       try {
-        const personaName = normalizeArabicChatInput(getPersona(player.personaId)?.name ?? "");
+        const personaName = normalizeArabicChatInput(getAiPersona(player.personaId)?.name ?? "");
         if (personaName.length >= 2 && !genericNames.has(personaName)) {
           candidates.add(personaName);
         }

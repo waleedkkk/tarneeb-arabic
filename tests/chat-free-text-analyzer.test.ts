@@ -72,6 +72,13 @@ describe("analyzeFreeTextMessage", () => {
     const toFemaleOpponent = analyzeFreeTextMessage("مرحبا يا رانيا", state, 0 as Seat);
     expect(toFemaleOpponent.intent).toBe("greeting");
     expect(toFemaleOpponent.addressee).toEqual({ kind: "seat", seat: 3 });
+
+    const genericNamedState: MatchState = {
+      ...state,
+      players: state.players.map((p) => (p.seat === 1 ? { ...p, name: "p1", personaId: "humam" } : p)),
+    };
+    const viaPersonaId = analyzeFreeTextMessage("لعيب يا همام", genericNamedState, 0 as Seat);
+    expect(viaPersonaId.addressee).toEqual({ kind: "seat", seat: 1 });
   });
 
   it("classifies partner focus requests", () => {
