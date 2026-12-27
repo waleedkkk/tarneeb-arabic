@@ -207,4 +207,30 @@ describe("موسيقى المقاهي العربية والتخت الشرقي",
     expect(icons).toContain('"music-on"');
     expect(icons).toContain('"music-off"');
   });
+
+  it("ينقل زر الموسيقى السريع من الشريط العلوي إلى صف الأزرار الدائرية فوق الأوراق", () => {
+    const index = read("app/(tabs)/index.tsx");
+    const tableActionStart = index.indexOf("const tableAction");
+    const handMusicStart = index.indexOf("const handMusicAction");
+    expect(tableActionStart).toBeGreaterThan(-1);
+    expect(handMusicStart).toBeGreaterThan(tableActionStart);
+    const tableActionSlice = index.slice(tableActionStart, handMusicStart);
+    expect(tableActionSlice).toContain("MatchActions");
+    expect(tableActionSlice).not.toContain("QuickMusicButton");
+
+    expect(index).toMatch(/const handMusicAction = useMemo\(\(\) => <QuickMusicButton \/>, \[\]\)/);
+    expect(index).toContain("handAction={handMusicAction}");
+    expect(index).toContain("quickMusicButton: { width: 34, height: 34, borderRadius: 17,");
+
+    const table = read("components/tarneeb/table.tsx");
+    expect(table).toContain("handAction?: ReactNode");
+    const handMetaStart = table.indexOf("styles.handMeta");
+    const soundIconPos = table.indexOf('"sound-on"', handMetaStart);
+    const handActionPos = table.indexOf("{handAction}", soundIconPos);
+    const timerPos = table.indexOf("<TurnTimerBadge", handMetaStart);
+    expect(handMetaStart).toBeGreaterThan(-1);
+    expect(soundIconPos).toBeGreaterThan(handMetaStart);
+    expect(handActionPos).toBeGreaterThan(soundIconPos);
+    expect(timerPos).toBeGreaterThan(handActionPos);
+  });
 });

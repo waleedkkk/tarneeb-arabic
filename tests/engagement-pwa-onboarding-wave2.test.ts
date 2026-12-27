@@ -273,7 +273,10 @@ describe("Wave 2 — Engagement, Sharing, Smart PWA, Onboarding & Admin Compatib
 
     const indexSrc = read("app/(tabs)/index.tsx");
     expect(indexSrc).toContain("roundXpCard");
-    expect(indexSrc).toContain("مشاركة الفوز");
+    expect(indexSrc).not.toContain("handleShareResult");
+    expect(indexSrc).not.toContain("مشاركة الفوز");
+    expect(indexSrc).not.toContain("مشاركة الكبوة");
+    expect(indexSrc).not.toContain('accessibilityLabel="مشاركة النتيجة"');
     expect(indexSrc).toContain("OnboardingHintPill");
 
     const statsSrc = read("app/(tabs)/stats.tsx");
