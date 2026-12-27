@@ -2252,7 +2252,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
         )}
       </View>
 
-      <View style={styles.seatInfoRow}>
+      <View style={[styles.seatInfoRow, !isSideSeat && isTactile && styles.seatInfoRowTopTactile]}>
         <View
           style={[
             styles.nameRow,
@@ -2264,6 +2264,8 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
             },
             isSideSeat && styles.nameRowSide,
             isSideSeat && largeText && styles.nameRowSideLarge,
+            !isSideSeat && isTactile && styles.nameRowTopTactile,
+            !isSideSeat && isTactile && largeText && styles.nameRowTopTactileLarge,
           ]}
         >
           <Text style={[styles.playerName, { color: appTheme.colors.cream }, largeText && styles.playerNameLarge]} numberOfLines={1}>
@@ -2726,9 +2728,12 @@ const styles = StyleSheet.create({
   sideAvatarBadgeLeft: { left: -2 },
   sideAvatarBadgeRight: { right: -2 },
   seatInfoRow: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2, marginBottom: 2, zIndex: 25 },
+  seatInfoRowTopTactile: { position: "absolute", left: 72, top: 0, height: 66, marginTop: 0, marginBottom: 0, gap: 4, alignItems: "center", justifyContent: "flex-start" },
   nameRow: { alignItems: "center", justifyContent: "center", paddingHorizontal: 7, paddingVertical: 1.5, backgroundColor: "rgba(10, 38, 29, 0.9)", borderRadius: 8, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.35)" },
   nameRowSide: { maxWidth: 66 },
   nameRowSideLarge: { maxWidth: 78 },
+  nameRowTopTactile: { maxWidth: 74 },
+  nameRowTopTactileLarge: { maxWidth: 84 },
   playerName: { color: APP_COLORS.cream, fontWeight: "800", fontSize: 10, writingDirection: "rtl", textAlign: "center" },
   playerNameLarge: { fontSize: 12.5 },
   cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: APP_COLORS.gold, borderRadius: 7, alignItems: "center", justifyContent: "center" },
