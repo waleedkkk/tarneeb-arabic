@@ -12,6 +12,7 @@ import { getAiPersona, getCustomPersona, GUEST_DEFAULT_AVATAR_KEY, resolveAvatar
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
 import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
+import { reportUnmatchedChatMessage } from "@/lib/tarneeb/chat/unmatched-client";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
 import { loadCustomPartners, loadCustomPartnerTrainingProgress, loadEvolvedPersonas, loadPlayerProfile, type EvolvedPersonaRecord, type PlayerProfileData } from "@/lib/tarneeb/storage";
@@ -68,6 +69,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const humanTurn = isHumanTurn(state);
   // تقليل الحركة: يُمرَّر لورقة اللمّة لتخطّي سحب الحسم وتلاشيه.
   const reduceMotion = useOptionalGame()?.settings.reduceMotion ?? false;
+  // مشاركة الرسائل غير المفهومة (مجهولة) — مفعّلة افتراضيًا ما لم يوقفها اللاعب.
+  const chatInsightsEnabled = useOptionalGame()?.settings.chatInsightsEnabled !== false;
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
   const cardBySeat = Object.fromEntries(state.trick.plays.map((play) => [play.playerId, play.card]));
   const trump = state.bidding.trumpSuit;
@@ -689,6 +692,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     setFriendChatNotice(null);
     setFriendDraft("");
     triggerHumanEmote(clean, "💬", { bypassCooldown: true, isCustomText: true });
+    // تعلّم الدردشة: رسالة اللاعب نفسه فقط، مجهولة ومقنّعة، وفقط إن لم تُفهم.
+    if (chatInsightsEnabled) reportUnmatchedChatMessage(clean, state, 0);
   };
 
   return (

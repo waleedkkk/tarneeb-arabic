@@ -1,4 +1,6 @@
 export const AUDIT_LABELS: Record<string, string> = {
+  chat_insights_status: "فرز رسائل الدردشة غير المفهومة",
+  chat_insights_delete: "حذف رسائل الدردشة غير المفهومة",
   "user.role_changed": "تغيير صلاحية",
   "user.suspended": "إيقاف حساب",
   "user.reactivated": "إعادة تفعيل حساب",

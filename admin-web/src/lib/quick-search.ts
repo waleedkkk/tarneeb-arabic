@@ -409,6 +409,13 @@ export const ADMIN_QUICK_SEARCH_ITEMS: readonly AdminQuickSearchItem[] = [
     keywords: "سجل التدقيق العمليات التغييرات",
     tab: "audit",
   },
+  {
+    id: "chat-insights",
+    title: "تعلّم الدردشة: رسائل لم تفهمها الشخصيات",
+    subtitle: "المجتمع والتشغيل",
+    keywords: "الدردشة رسائل غير مفهومة معجم كلمات ردود الشخصيات تعلم",
+    tab: "chat",
+  },
 ];
 
 export function normalizeArabicQuery(text: string): string {

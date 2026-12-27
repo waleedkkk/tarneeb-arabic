@@ -52,6 +52,7 @@ const AudioMediaTab = lazy(() => import("./tabs/AudioMediaTab"));
 const ProgressionTab = lazy(() => import("./tabs/ProgressionTab"));
 const ContentPersonasTab = lazy(() => import("./tabs/ContentPersonasTab"));
 const SystemHistoryTab = lazy(() => import("./tabs/SystemHistoryTab"));
+const ChatInsightsTab = lazy(() => import("./tabs/ChatInsightsTab"));
 const PlayerDetailDrawer = lazy(() => import("./components/PlayerDetailDrawer"));
 
 type ScreenState = "loading" | "login" | "denied" | "ready" | "error";
@@ -78,6 +79,7 @@ export function App() {
     typeof window !== "undefined" ? parseTabFromPathname(window.location.pathname) : "users",
   );
   const activeTabRef = useRef<AdminTabId>(activeTab);
+  const [chatRefreshNonce, setChatRefreshNonce] = useState(0);
   activeTabRef.current = activeTab;
 
   const bootstrappedRef = useRef(false);
@@ -485,6 +487,10 @@ export function App() {
       await bootstrapAdmin();
       return;
     }
+    if (activeTabRef.current === "chat") {
+      setChatRefreshNonce((value) => value + 1);
+      return;
+    }
     await loadScopes(getAdminTabScopes(activeTabRef.current), { force: true });
   };
 
@@ -835,6 +841,12 @@ export function App() {
                 busy={busy || tabLoading}
                 onRefresh={() => void loadScopes(["audit"], { force: true })}
               />
+            </Suspense>
+          ) : null}
+
+          {activeTab === "chat" ? (
+            <Suspense fallback={<TabSuspenseFallback />}>
+              <ChatInsightsTab refreshNonce={chatRefreshNonce} onNotify={pushNotice} onError={pushError} />
             </Suspense>
           ) : null}
 
