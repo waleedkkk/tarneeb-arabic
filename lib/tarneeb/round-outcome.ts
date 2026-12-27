@@ -2,6 +2,8 @@
  * تحديد مآل الجولة بالنسبة للمستخدم (فوز / خسارة) وصياغة العناوين والتوصيف البصري.
  */
 
+export type RoundOutcomeIconName = "trophy" | "shield-crack" | "crown" | "shield" | "flame";
+
 export interface RoundOutcomeConfig {
   /** هل النتيجة مكسب للمستخدم (فوزه أو خسارة الخصم) */
   isWin: boolean;
@@ -9,9 +11,11 @@ export interface RoundOutcomeConfig {
   title: string;
   /** وصف تفصيلي توضيحي يوضح بالضبط ما جرى */
   subtitle: string;
-  /** الشارة أو الرمز التعبيري المصاحب */
+  /** الشارة أو الرمز التعبيري المصاحب (للتوافق الخلفي مع الاختبارات) */
   badge: string;
   badgeText: string;
+  /** معرّف أيقونة SVG الملكية لشارة النتيجة بدون إيموجي */
+  iconName: RoundOutcomeIconName;
 }
 
 export function determineRoundOutcome(params: {
@@ -29,12 +33,13 @@ export function determineRoundOutcome(params: {
     const isMatchWin = matchWinner === "فريقك";
     return {
       isWin: isMatchWin,
-      title: isMatchWin ? "🎉 مبروك! فاز فريقك بالمباراة" : "انتهت المباراة بفوز الخصم",
+      title: isMatchWin ? "مبروك! فاز فريقك بالمباراة" : "انتهت المباراة بفوز الخصم",
       subtitle: isMatchWin
         ? "أداء رائع وتتويج مستحق بعد جولات حماسية!"
         : "حظًا أوفر في المباراة القادمة، بإمكانك إعادة المحاولة فورًا.",
       badge: isMatchWin ? "🏆" : "💔",
       badgeText: isMatchWin ? "فوز مستحق" : "خسارة المباراة",
+      iconName: isMatchWin ? "trophy" : "shield-crack",
     };
   }
 
@@ -43,18 +48,20 @@ export function determineRoundOutcome(params: {
     if (madeContract) {
       return {
         isWin: true,
-        title: "حققتم الطلب بنجاح! 👏",
+        title: "حققتم الطلب بنجاح!",
         subtitle: `طلبكم (${bid}) وحصدتم ${roundTricks[0]} لطوش مقابل ${roundTricks[1]} للخصم.`,
         badge: "✨",
         badgeText: "طلب ناجح",
+        iconName: "crown",
       };
     } else {
       return {
         isWin: false,
-        title: "للأسف، خسر الطلب! 💔",
+        title: "للأسف، خسر الطلب!",
         subtitle: `كان المطلوب ${bid} لطوش وحصلتم على ${roundTricks[0]} فقط، وخُصمت قيمة الطلب.`,
         badge: "⚠️",
         badgeText: "طلب خاسر",
+        iconName: "shield-crack",
       };
     }
   }
@@ -63,18 +70,20 @@ export function determineRoundOutcome(params: {
   if (madeContract) {
     return {
       isWin: false,
-       title: "نجح الخصم في طلبه!",
-       subtitle: `طلب الخصم (${bid}) وحصد ${roundTricks[1]} لطوش مقابل ${roundTricks[0]} لفريقكم.`,
+      title: "نجح الخصم في طلبه!",
+      subtitle: `طلب الخصم (${bid}) وحصد ${roundTricks[1]} لطوش مقابل ${roundTricks[0]} لفريقكم.`,
       badge: "🛡️",
       badgeText: "كسب الخصم",
+      iconName: "shield",
     };
   } else {
     return {
       isWin: true,
-      title: "كسرتم طلب الخصم! 🎯",
+      title: "كسرتم طلب الخصم!",
       subtitle: `فشل الخصم في تحقيق طلبه (${bid}) بعد أن انتزعتم ${roundTricks[0]} لطوش وخسر نقاطه!`,
       badge: "🔥",
       badgeText: "كسر الطلب",
+      iconName: "flame",
     };
   }
 }

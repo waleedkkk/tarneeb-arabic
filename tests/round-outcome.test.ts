@@ -16,7 +16,9 @@ describe("تحديد مآل الجولة بصرياً ومعنوياً (determin
     });
     expect(res.isWin).toBe(true);
     expect(res.title).toContain("حققتم الطلب");
+    expect(res.title).not.toMatch(/[🎉👏💔🎯🏆✨⚠️🛡🔥]/u);
     expect(res.badge).toBe("✨");
+    expect(res.iconName).toBe("crown");
   });
 
   it("2. خسارة فريق اللاعب بكسر طلبه: يعتبر خسارة (isWin = false)", () => {
@@ -30,7 +32,9 @@ describe("تحديد مآل الجولة بصرياً ومعنوياً (determin
     });
     expect(res.isWin).toBe(false);
     expect(res.title).toContain("خسر الطلب");
+    expect(res.title).not.toMatch(/[🎉👏💔🎯🏆✨⚠️🛡🔥]/u);
     expect(res.badge).toBe("⚠️");
+    expect(res.iconName).toBe("shield-crack");
   });
 
   it("3. كسر طلب الخصم وفشله: يعتبر مكسباً لفريق اللاعب (isWin = true)", () => {
@@ -44,7 +48,9 @@ describe("تحديد مآل الجولة بصرياً ومعنوياً (determin
     });
     expect(res.isWin).toBe(true);
     expect(res.title).toContain("كسرتم طلب الخصم");
+    expect(res.title).not.toMatch(/[🎉👏💔🎯🏆✨⚠️🛡🔥]/u);
     expect(res.badge).toBe("🔥");
+    expect(res.iconName).toBe("flame");
   });
 
   it("4. نجاح الخصم في تحقيق طلبه: يعتبر خسارة/تراجعاً للاعب (isWin = false)", () => {
@@ -58,7 +64,9 @@ describe("تحديد مآل الجولة بصرياً ومعنوياً (determin
     });
     expect(res.isWin).toBe(false);
     expect(res.title).toContain("نجح الخصم");
+    expect(res.title).not.toMatch(/[🎉👏💔🎯🏆✨⚠️🛡🔥]/u);
     expect(res.badge).toBe("🛡️");
+    expect(res.iconName).toBe("shield");
   });
 
   it("5. حسم المباراة بفوز فريقك (matchWinner = فريقك): isWin = true", () => {
@@ -72,6 +80,8 @@ describe("تحديد مآل الجولة بصرياً ومعنوياً (determin
     });
     expect(res.isWin).toBe(true);
     expect(res.title).toContain("مبروك! فاز فريقك");
+    expect(res.title).not.toMatch(/[🎉👏💔🎯🏆✨⚠️🛡🔥]/u);
+    expect(res.iconName).toBe("trophy");
   });
 
   it("6. حسم المباراة بفوز الخصم (matchWinner = الفريق المنافس): isWin = false", () => {
@@ -85,5 +95,7 @@ describe("تحديد مآل الجولة بصرياً ومعنوياً (determin
     });
     expect(res.isWin).toBe(false);
     expect(res.title).toContain("فوز الخصم");
+    expect(res.title).not.toMatch(/[🎉👏💔🎯🏆✨⚠️🛡🔥]/u);
+    expect(res.iconName).toBe("shield-crack");
   });
 });

@@ -165,3 +165,34 @@ export function getHomeLogoAsset(appTheme: AppThemeId = "emerald"): ImageSourceP
 export function getHomeLogoHaloAsset(): ImageSourcePropType | null {
   return loadStaticAsset(() => require("../../assets/images/home-logo-halo.png"));
 }
+
+export type ResultBackdropMood =
+  | "match-victory"
+  | "match-defeat"
+  | "round-win"
+  | "round-loss";
+
+export function resolveResultBackdropMood(params: {
+  isWin: boolean;
+  isMatchEnd: boolean;
+}): ResultBackdropMood {
+  if (params.isMatchEnd) {
+    return params.isWin ? "match-victory" : "match-defeat";
+  }
+  return params.isWin ? "round-win" : "round-loss";
+}
+
+export function getResultBackdropAsset(mood: ResultBackdropMood): ImageSourcePropType | null {
+  switch (mood) {
+    case "match-victory":
+      return loadStaticAsset(() => require("../../assets/images/result/match-victory-bg.jpg"));
+    case "match-defeat":
+      return loadStaticAsset(() => require("../../assets/images/result/match-defeat-bg.jpg"));
+    case "round-win":
+      return loadStaticAsset(() => require("../../assets/images/result/round-win-bg.jpg"));
+    case "round-loss":
+      return loadStaticAsset(() => require("../../assets/images/result/round-loss-bg.jpg"));
+    default:
+      return null;
+  }
+}
