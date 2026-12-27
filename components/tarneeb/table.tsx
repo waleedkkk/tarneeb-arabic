@@ -7,7 +7,7 @@ import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from
 import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
 import { getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
-import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
+import { computeTrickAreaVerticalFit, getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona, getCustomPersona, GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
@@ -52,7 +52,18 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
   const [contentHeight, setContentHeight] = useState(0);
+  const [feltHeight, setFeltHeight] = useState(0);
   const [tableRect, setTableRect] = useState<BubbleTableRect | null>(null);
+  const trickVerticalFit = useMemo(() => computeTrickAreaVerticalFit(feltHeight), [feltHeight]);
+  const trickAreaFitStyle = useMemo(
+    () => ({
+      transform: [
+        { translateY: trickVerticalFit.translateY },
+        { scale: trickVerticalFit.scale },
+      ],
+    }),
+    [trickVerticalFit.scale, trickVerticalFit.translateY],
+  );
   const nativeLayout = getNativeTableLayout({ width, height: contentHeight || windowHeight, insets, safeFrame: contentHeight > 0 });
   const humanTurn = isHumanTurn(state);
   // تقليل الحركة: يُمرَّر لورقة اللمّة لتخطّي سحب الحسم وتلاشيه.
@@ -784,7 +795,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
         )}
         <View pointerEvents="none" style={[styles.tableWoodSheen, isLightTableScreen && styles.tableWoodSheenLight]} />
         <View style={[styles.tableGoldTrim, { borderColor: pack.border }, isLightTableScreen && styles.tableGoldTrimLight]}>
-          <View style={[styles.tableFelt, { backgroundColor: pack.table }, isLightTableScreen && styles.tableFeltLight]}>
+          <View
+            style={[styles.tableFelt, { backgroundColor: pack.table }, isLightTableScreen && styles.tableFeltLight]}
+            onLayout={(event) => {
+              const h = Math.round(event.nativeEvent.layout.height);
+              if (h > 0 && Math.abs(h - feltHeight) >= 1) setFeltHeight(h);
+            }}
+          >
             <TableFeltSurface pack={pack} borderRadius={166} showWatermark />
             <View style={[styles.feltOvalInlay, isLightTableScreen && styles.feltOvalInlayLight]} pointerEvents="none" />
 
@@ -795,31 +812,33 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
 
             <View style={styles.trickArea}>
               <Animated.View style={[styles.trickAreaMotion, trickAreaThumpStyle]}>
-                <DropTarget visible={humanTurn} progress={dragProgress} />
-                {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 2} contractDecisiveTone={contractDecisiveTone} />}
-                {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 3} contractDecisiveTone={contractDecisiveTone} />}
-                {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} contractDecisiveTone={contractDecisiveTone} />}
-                {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
-                <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
-                {state.trick.plays.length === 0 && humanTurn && (
-                  <ActiveTurnPill
-                    isTactile={isTactile}
-                    largeText={largeText}
-                  />
-                )}
-                {bottomNoticeText ? (
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    style={[
-                      styles.trickAdvanceNotice,
-                      { backgroundColor: appTheme.chrome.hudPillBg, color: appTheme.colors.cream },
-                      tactileBorderStyle,
-                      largeText && styles.tableHintLarge,
-                    ]}
-                  >
-                    {bottomNoticeText}
-                  </Text>
-                ) : null}
+                <View style={[styles.trickAreaMotion, trickAreaFitStyle]}>
+                  <DropTarget visible={humanTurn} progress={dragProgress} />
+                  {cardBySeat[2] && <TrickCard card={cardBySeat[2]} seat={2} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(2)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 2} contractDecisiveTone={contractDecisiveTone} />}
+                  {cardBySeat[3] && <TrickCard card={cardBySeat[3]} seat={3} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(3)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 3} contractDecisiveTone={contractDecisiveTone} />}
+                  {cardBySeat[1] && <TrickCard card={cardBySeat[1]} seat={1} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(1)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 1} contractDecisiveTone={contractDecisiveTone} />}
+                  {cardBySeat[0] && <TrickCard card={cardBySeat[0]} seat={0} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} accent={pack.accent} animationSpeed={animationSpeed} reduceMotion={reduceMotion} isTrumpCut={isTrumpCutBySeat(0)} collectingWinner={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} contractDecisive={contractDecisiveTrick && state.lastTrick?.winnerId === 0} contractDecisiveTone={contractDecisiveTone} />}
+                  <FloatingTrickGain winnerId={state.phase === "trickResult" ? state.lastTrick?.winnerId ?? null : null} triggerKey={trickGainKey} animationSpeed={animationSpeed} />
+                  {state.trick.plays.length === 0 && humanTurn && (
+                    <ActiveTurnPill
+                      isTactile={isTactile}
+                      largeText={largeText}
+                    />
+                  )}
+                  {bottomNoticeText ? (
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      style={[
+                        styles.trickAdvanceNotice,
+                        { backgroundColor: appTheme.chrome.hudPillBg, color: appTheme.colors.cream },
+                        tactileBorderStyle,
+                        largeText && styles.tableHintLarge,
+                      ]}
+                    >
+                      {bottomNoticeText}
+                    </Text>
+                  ) : null}
+                </View>
               </Animated.View>
             </View>
             <TrumpRevealBurst suit={trump} mode={trumpRevealMode} revealKey={trumpRevealKey} enabled={completedTricksCount === 0} animationSpeed={animationSpeed} />
@@ -2594,8 +2613,8 @@ export function LastTrickBanner({ state }: { state: MatchState }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: APP_COLORS.ink, paddingHorizontal: 10, direction: "ltr" },
-  topHudContainer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, minHeight: 46, zIndex: 10 },
-  topHudActionSlot: { width: 44, alignItems: "flex-start", justifyContent: "center" },
+  topHudContainer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, paddingTop: 4, minHeight: 46, zIndex: 10 },
+  topHudActionSlot: { minWidth: 44, flexShrink: 0, alignItems: "flex-start", justifyContent: "center" },
   topHudActionSlotPlaceholder: { width: 44, alignItems: "flex-end", justifyContent: "center" },
   trickHistoryBtn: {
     width: 36,
