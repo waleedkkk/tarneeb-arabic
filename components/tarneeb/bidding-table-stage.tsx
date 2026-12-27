@@ -39,6 +39,7 @@ import type {
   AnimationSpeed,
   CardBackPattern,
   CardFaceColor,
+  CardFaceStyle,
   CardFanCurve,
   MatchState,
   Seat,
@@ -53,6 +54,7 @@ export interface BiddingTableStageProps {
   state: MatchState;
   themePack: ThemePackId;
   cardFaceColor: CardFaceColor;
+  cardFaceStyle?: CardFaceStyle;
   cardBackOverride?: CardBackPattern | null;
   cardBackPattern?: CardBackPattern;
   cardFanCurve: CardFanCurve;
@@ -122,6 +124,7 @@ export function BiddingTableStage({
   state,
   themePack,
   cardFaceColor,
+  cardFaceStyle = "auto",
   cardBackOverride = null,
   cardBackPattern,
   cardFanCurve,
@@ -156,7 +159,9 @@ export function BiddingTableStage({
   const motion = motionScaleOf(animationSpeed);
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isLightTableScreen = pack.screenScheme === "light";
-  const isReverseCrossPairing = isLightTableScreen && appTheme.style.scheme === "dark";
+  const isDarkAppWithLightTable = isLightTableScreen && appTheme.style.scheme === "dark";
+  const resolvedScreenBg = isDarkAppWithLightTable ? appTheme.colors.ink : pack.screen;
+  const isReverseCrossPairing = false;
   const tactileBorderStyle = isTactile
     ? {
         borderColor: appTheme.style.cardBorderColor,
@@ -164,12 +169,7 @@ export function BiddingTableStage({
         borderBottomWidth: 3,
       }
     : null;
-  const reverseBackdropStyle = isReverseCrossPairing
-    ? {
-        backgroundColor: "rgba(12, 24, 20, 0.86)",
-        borderColor: "rgba(227, 179, 65, 0.52)",
-      }
-    : null;
+  const reverseBackdropStyle = null;
 
   const highest = state.bidding.highestBid;
   const bidderSeat = state.bidding.highestBidder;
@@ -230,7 +230,7 @@ export function BiddingTableStage({
       style={[
         styles.safe,
         {
-          backgroundColor: pack.screen,
+          backgroundColor: resolvedScreenBg,
           paddingBottom: getTabScreenBottomPadding(insets.bottom, 10),
         },
       ]}
@@ -729,6 +729,7 @@ export function BiddingTableStage({
             curveStrength={isTactile && cardFanCurve === "balanced" ? "deep" : cardFanCurve}
             cardBackPattern={resolvedCardBack}
             cardFace={resolvedCardFace}
+            cardFaceStyle={cardFaceStyle}
             pipSize={cardPipSize}
             emblemSize={cardEmblemSize}
             animationSpeed={animationSpeed}

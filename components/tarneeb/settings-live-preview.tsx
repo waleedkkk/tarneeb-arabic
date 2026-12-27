@@ -4,13 +4,14 @@ import { TableFeltSurface } from "@/components/tarneeb/table-felt-surface";
 import { arabicRow } from "@/lib/rtl-style";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
-import { applyThemePackOverride, effectiveCardBack, getThemePack, resolveCardFace, type ThemePackId } from "@/lib/tarneeb/themes";
+import { applyThemePackOverride, effectiveCardBack, getThemePack, resolveCardFace, type CardFaceStyle, type ThemePackId } from "@/lib/tarneeb/themes";
 import type { Card, CardBackPattern, CardFaceColor, CardFanCurve, CardSymbolSize, TableTextSize } from "@/lib/tarneeb/types";
 
 export interface SettingsLivePreviewProps {
   themePack: ThemePackId;
   cardBackOverride: CardBackPattern | null;
   cardFaceColor: CardFaceColor;
+  cardFaceStyle?: CardFaceStyle;
   cardPipSize: CardSymbolSize;
   cardEmblemSize: CardSymbolSize;
   cardFanCurve: CardFanCurve;
@@ -39,6 +40,7 @@ export function SettingsLivePreview({
   themePack,
   cardBackOverride,
   cardFaceColor,
+  cardFaceStyle = "auto",
   cardPipSize,
   cardEmblemSize,
   cardFanCurve,
@@ -100,6 +102,7 @@ export function SettingsLivePreview({
                 dealFlip={false}
                 isTrump={item.isTrump}
                 cardFace={cardFace}
+                cardFaceStyle={cardFaceStyle}
                 cardBackPattern={cardBackPattern}
                 pipSize={cardPipSize}
                 emblemSize={cardEmblemSize}

@@ -171,6 +171,10 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       : null;
     const opponentSelectionMode = parsed.opponentSelectionMode === "custom" ? "custom" : "random";
     const cardFaceColor = parsed.cardFaceColor === "white" ? "white" : "ivory";
+    const cardFaceStyle =
+      parsed.cardFaceStyle === "majlis" || parsed.cardFaceStyle === "illustrated"
+        ? parsed.cardFaceStyle
+        : "auto";
     /* الشكل فقط هنا؛ قفل المستوى يفرضه CosmeticsGuard بعد ترطيب التقدّم. */
     const cardBackOverride = typeof parsed.cardBackOverride === "string" && (CARD_BACK_KEYS as readonly string[]).includes(parsed.cardBackOverride)
       ? parsed.cardBackOverride
@@ -216,6 +220,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       activePartnerId,
       opponentSelectionMode,
       cardFaceColor,
+      cardFaceStyle,
       cardBackOverride,
       avatarFrame,
       cardPipSize,

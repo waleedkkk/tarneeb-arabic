@@ -245,6 +245,7 @@ export default function SettingsScreen() {
             themePack={effectiveThemePack}
             cardBackOverride={settings.cardBackOverride}
             cardFaceColor={settings.cardFaceColor}
+            cardFaceStyle={settings.cardFaceStyle}
             cardPipSize={settings.cardPipSize}
             cardEmblemSize={settings.cardEmblemSize}
             cardFanCurve={settings.cardFanCurve}
@@ -440,6 +441,29 @@ export default function SettingsScreen() {
               </View>
               <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                 العاجي يمنح الأوراق دفئًا كلاسيكيًا مريحًا للعين، والأبيض الناصع يعطي تباينًا حديثًا حادًا.
+              </Text>
+            </Section>
+
+            <Section title="نمط وجه الورق">
+              <View style={styles.choiceRow}>
+                <Choice
+                  label="تلقائي"
+                  active={settings.cardFaceStyle === "auto"}
+                  onPress={() => updateSettings({ cardFaceStyle: "auto" })}
+                />
+                <Choice
+                  label="مجلس"
+                  active={settings.cardFaceStyle === "majlis"}
+                  onPress={() => updateSettings({ cardFaceStyle: "majlis" })}
+                />
+                <Choice
+                  label="كلاسيكي مرسوم"
+                  active={settings.cardFaceStyle === "illustrated"}
+                  onPress={() => updateSettings({ cardFaceStyle: "illustrated" })}
+                />
+              </View>
+              <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
+                «كلاسيكي مرسوم» يتيح وجه بطاقات إشراقة (نقاط 2–10 ورسوم الملك والملكة والولد) على جميع الثيمات، بينما «تلقائي» يتبع هوية التطبيق.
               </Text>
             </Section>
 

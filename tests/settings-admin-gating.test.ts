@@ -63,6 +63,7 @@ describe("Admin-only settings gating and live enforcement", () => {
   it("defines exactly 14 admin-locked keys", () => {
     expect(ADMIN_LOCKED_SETTING_KEYS).toHaveLength(14);
     expect(ADMIN_LOCKED_SETTING_KEYS).not.toContain("cardFaceColor");
+    expect(ADMIN_LOCKED_SETTING_KEYS).not.toContain("cardFaceStyle");
   });
 
   it("enforces all 14 locked fields and showTranscriptButton=false for non-super-admins while preserving player choices", () => {
@@ -79,6 +80,7 @@ describe("Admin-only settings gating and live enforcement", () => {
     expect(enforced.themePack).toBe("midnight");
     expect(enforced.musicVolume).toBe(65);
     expect(enforced.cardFaceColor).toBe("ivory");
+    expect(enforced.cardFaceStyle).toBe("auto");
   });
 
   it("returns exact same reference for super admins or when locked values already match", () => {
@@ -107,13 +109,18 @@ describe("Admin-only settings gating and live enforcement", () => {
     // Haptics section hidden on web
     expect(src).toMatch(/Platform\.OS !== "web" && \(\s*<Section title="الاهتزاز واللمس">/);
 
-    // Card face color is restored for regular players/guests without adminOnly badge
+    // Card face color and card face style are available for regular players/guests without adminOnly badge
     expect(src).toContain('<Section title="لون وجه الورق">');
     expect(src).not.toContain('<Section title="لون وجه الورق" adminOnly>');
+    expect(src).toContain('<Section title="نمط وجه الورق">');
+    expect(src).not.toContain('<Section title="نمط وجه الورق" adminOnly>');
     const appearanceStart = src.indexOf("/* تبويب 2: المظهر");
     const appearanceSlice = src.slice(appearanceStart);
     expect(appearanceStart).toBeGreaterThan(-1);
     expect(appearanceSlice.indexOf('<Section title="لون وجه الورق">')).toBeLessThan(
+      appearanceSlice.indexOf("{isSuperAdmin && ("),
+    );
+    expect(appearanceSlice.indexOf('<Section title="نمط وجه الورق">')).toBeLessThan(
       appearanceSlice.indexOf("{isSuperAdmin && ("),
     );
 

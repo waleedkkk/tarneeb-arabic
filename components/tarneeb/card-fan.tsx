@@ -9,7 +9,7 @@ import { resolveTapAction } from "@/lib/tarneeb/tap-select";
 import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics } from "@/lib/tarneeb/card-fan-layout";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import type { AnimationSpeed, Card, CardBackPattern, CardFanCurve, Suit } from "@/lib/tarneeb/types";
-import type { CardFacePalette, CardSymbolSize } from "@/lib/tarneeb/themes";
+import type { CardFacePalette, CardFaceStyle, CardSymbolSize } from "@/lib/tarneeb/themes";
 
 /**
  * يمنع متصفح الجوال (Chrome Android) من خطف سحب الورقة للتمرير/التحديث:
@@ -31,6 +31,7 @@ interface CurvedCardHandProps {
   curveStrength?: CardFanCurve;
   cardBackPattern?: CardBackPattern;
   cardFace?: CardFacePalette;
+  cardFaceStyle?: CardFaceStyle;
   pipSize?: CardSymbolSize;
   emblemSize?: CardSymbolSize;
   animationSpeed?: AnimationSpeed;
@@ -68,6 +69,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
   curveStrength = "balanced",
   cardBackPattern = "royal",
   cardFace,
+  cardFaceStyle = "auto",
   pipSize = "medium",
   emblemSize = "medium",
   animationSpeed = "متوازنة",
@@ -147,6 +149,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
               entranceDelay={index * entranceStep * motionFactor}
               cardBackPattern={cardBackPattern}
               cardFace={cardFace}
+              cardFaceStyle={cardFaceStyle}
               pipSize={pipSize}
               emblemSize={emblemSize}
               animationSpeed={animationSpeed}
@@ -168,13 +171,13 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     >
       {cards.map((card, index) => {
         const disabled = disabledCardIds.includes(card.id);
-        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? handleConfirmedPlay : undefined} onDisabledTap={onIllegalCardPress} />;
+        return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? handleConfirmedPlay : undefined} onDisabledTap={onIllegalCardPress} />;
       })}
     </View>
   );
 });
 
-const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selected, isTrump, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, pipSize, emblemSize, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onTapCard, onPlay, onDisabledTap }: {
+const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selected, isTrump, dragEnabled, dragProgress, entranceDelay, cardBackPattern, cardFace, cardFaceStyle = "auto", pipSize, emblemSize, animationSpeed, dealFlip, edgeFeedback, hitSlop, position, onDragStateChange, onTapCard, onPlay, onDisabledTap }: {
   card: Card;
   compact: boolean;
   disabled: boolean;
@@ -185,6 +188,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
   entranceDelay: number;
   cardBackPattern: CardBackPattern;
   cardFace?: CardFacePalette;
+  cardFaceStyle?: CardFaceStyle;
   pipSize: CardSymbolSize;
   emblemSize: CardSymbolSize;
   animationSpeed: AnimationSpeed;
@@ -409,7 +413,7 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
     >
       <GestureDetector gesture={composedGesture}>
         <View collapsable={false} style={WEB_CARD_GESTURE_STYLE}>
-          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} selected={selected} isTrump={isTrump} />
+          <PlayingCard card={card} compact={compact} entranceDelay={entranceDelay} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} disabled={disabled} edgeFeedback={edgeFeedback} pressSignal={pressTick} selected={selected} isTrump={isTrump} />
         </View>
       </GestureDetector>
     </Animated.View>

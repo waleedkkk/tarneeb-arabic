@@ -176,6 +176,22 @@ export function resolveCardFace(pack: ThemePack, color: string | null | undefine
   return pack.cardFace;
 }
 
+export const CARD_FACE_STYLES = ["auto", "majlis", "illustrated"] as const;
+export type CardFaceStyle = (typeof CARD_FACE_STYLES)[number];
+
+/**
+ * يحسم ما إذا كان وجه البطاقة يُرسم بالنمط الكلاسيكي المرسوم (نقاط 2–10 ورسوم J/Q/K
+ * والزاوية السفلية المقلوبة) أم بنمط «مجلس» ذي الرمز الأوسط الكبير.
+ */
+export function isIllustratedCardFace(
+  cardFaceStyle: CardFaceStyle | null | undefined,
+  isTactileTheme: boolean,
+): boolean {
+  if (cardFaceStyle === "illustrated") return true;
+  if (cardFaceStyle === "majlis") return false;
+  return isTactileTheme;
+}
+
 /** حجم رموز وجه البطاقة القابل للضبط من الإعدادات — المتوسط هو القيم الأصلية. */
 export type CardSymbolSize = "small" | "medium" | "large";
 

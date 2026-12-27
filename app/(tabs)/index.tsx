@@ -350,10 +350,12 @@ export default function GameScreen() {
     effectiveThemePack,
     remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
   );
-  const liveStatusBarStyle =
-    activeTablePack.screenScheme === "light" || appTheme.style.scheme === "light"
-      ? "dark"
-      : "light";
+  const isDarkAppWithLightTable =
+    activeTablePack.screenScheme === "light" && appTheme.style.scheme === "dark";
+  const resolvedLiveScreenBg = isDarkAppWithLightTable
+    ? appTheme.colors.ink
+    : activeTablePack.screen;
+  const liveStatusBarStyle = appTheme.style.scheme === "light" ? "dark" : "light";
 
   if (state.phase === "bidding") {
     // نافذة الترقية/الإنجاز تعيش هنا لا على شاشة النتيجة: كانت تغطي
@@ -394,9 +396,9 @@ export default function GameScreen() {
   }
 
   return (
-    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: activeTablePack.screen }]}>
+    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]}>
       <StatusBar style={liveStatusBarStyle} />
-      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+      <GameTable action={tableAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
       <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
     </SafeAreaView>
   );
@@ -976,16 +978,11 @@ function ConnectionLostScreen({ message, onReturn }: { message: string; onReturn
 function QuickMusicButton() {
   const game = useGame();
   const appTheme = useAppTheme();
-  const effectiveThemePack = useEffectiveThemePackId();
   const remoteConfig = useRemoteGameConfig();
   const { isSuperAdmin } = usePlayerAccountLive();
   if (!shouldShowPlayerMusicControls(remoteConfig.config.audio, isSuperAdmin)) return null;
-  const pack = getThemePack(
-    effectiveThemePack,
-    remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
-  );
   const isTactile = appTheme.style.styleFamily === "tactile";
-  const isReverseCrossPairing = pack.screenScheme === "light" && appTheme.style.scheme === "dark";
+  const isReverseCrossPairing = false;
   const musicEnabled = game.settings.musicEnabled;
   return (
     <TouchableOpacity
@@ -1022,16 +1019,11 @@ function QuickMusicButton() {
 function MatchActions() {
   const game = useGame();
   const appTheme = useAppTheme();
-  const effectiveThemePack = useEffectiveThemePackId();
   const remoteConfig = useRemoteGameConfig();
   const { isSuperAdmin } = usePlayerAccountLive();
   const showMusicControls = shouldShowPlayerMusicControls(remoteConfig.config.audio, isSuperAdmin);
-  const pack = getThemePack(
-    effectiveThemePack,
-    remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
-  );
   const isTactile = appTheme.style.styleFamily === "tactile";
-  const isReverseCrossPairing = pack.screenScheme === "light" && appTheme.style.scheme === "dark";
+  const isReverseCrossPairing = false;
   const room = useLocalRoom();
   const rtc = useRtcRoom();
   const [visible, setVisible] = useState(false);
@@ -1385,15 +1377,9 @@ function MatchActions() {
 
 function MatchLogButton({ compact = false }: { compact?: boolean }) {
   const appTheme = useAppTheme();
-  const effectiveThemePack = useEffectiveThemePackId();
-  const remoteConfig = useRemoteGameConfig();
   const { state } = useGame();
-  const pack = getThemePack(
-    effectiveThemePack,
-    remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
-  );
   const isTactile = appTheme.style.styleFamily === "tactile";
-  const isReverseCrossPairing = pack.screenScheme === "light" && appTheme.style.scheme === "dark";
+  const isReverseCrossPairing = false;
   const [visible, setVisible] = useState(false);
   useWebModalEscape(visible, () => setVisible(false));
   const legacyBids = state.bidding.bids.map((entry) => ({ ...entry, playerName: state.players.find((player) => player.id === entry.playerId)?.name ?? `اللاعب ${entry.playerId + 1}` }));
@@ -1601,6 +1587,7 @@ function Bidding() {
       state={state}
       themePack={effectiveThemePack}
       cardFaceColor={game.settings.cardFaceColor}
+      cardFaceStyle={game.settings.cardFaceStyle}
       cardBackOverride={game.settings.cardBackOverride}
       cardBackPattern={activeCardBack}
       cardFanCurve={game.settings.cardFanCurve}
@@ -1668,6 +1655,7 @@ function TrumpSelection() {
       state={state}
       themePack={effectiveThemePack}
       cardFaceColor={game.settings.cardFaceColor}
+      cardFaceStyle={game.settings.cardFaceStyle}
       cardBackOverride={game.settings.cardBackOverride}
       cardBackPattern={activeCardBack}
       cardFanCurve={game.settings.cardFanCurve}

@@ -1,8 +1,8 @@
-import type { CardBackKey, CardSymbolSize, ThemePackId } from "./themes";
+import type { CardBackKey, CardFaceStyle, CardSymbolSize, ThemePackId } from "./themes";
 import type { AvatarFrameId } from "./progression/cosmetics";
 import type { MusicPlacement, MusicTrackId } from "./music";
 
-export type { CardSymbolSize, MusicPlacement, MusicTrackId };
+export type { CardFaceStyle, CardSymbolSize, MusicPlacement, MusicTrackId };
 
 export const SUITS = ["clubs", "diamonds", "hearts", "spades"] as const;
 export type Suit = (typeof SUITS)[number];
@@ -161,6 +161,8 @@ export interface GameSettings {
   themePackCustomized?: boolean;
   /** لون وجه الورق فوق الحزمة: عاجي أو أبيض. */
   cardFaceColor: CardFaceColor;
+  /** نمط رسم وجه الورق: تلقائي حسب الهوية، مجلس (رمز كبير)، أو كلاسيكي مرسوم (نقاط ورسوم إشراقة). */
+  cardFaceStyle: CardFaceStyle;
   /** ظهر ورق يختاره اللاعب فوق الحزمة؛ null = حسب الثيم. */
   cardBackOverride: CardBackKey | null;
   /** إطار صورة اللاعب من مكافآت التقدّم؛ null = بلا إطار. */
