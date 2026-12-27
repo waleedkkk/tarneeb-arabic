@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from "../lib/tarneeb/engine";
 import {
   ADMIN_LOCKED_SETTING_KEYS,
   applyAdminLockedSettings,
+  mergeRemoteDefaultsIntoSettings,
 } from "../lib/tarneeb/remote-config-store";
 import type { GameSettings } from "../lib/tarneeb/types";
 import { DEFAULT_GAME_ADMIN_CONFIG } from "../shared/game-admin-config";
@@ -64,6 +65,8 @@ describe("Admin-only settings gating and live enforcement", () => {
     expect(ADMIN_LOCKED_SETTING_KEYS).toHaveLength(14);
     expect(ADMIN_LOCKED_SETTING_KEYS).not.toContain("cardFaceColor");
     expect(ADMIN_LOCKED_SETTING_KEYS).not.toContain("cardFaceStyle");
+    expect(ADMIN_LOCKED_SETTING_KEYS).not.toContain("cardBackOverride");
+    expect(ADMIN_LOCKED_SETTING_KEYS).not.toContain("themePack");
   });
 
   it("enforces all 14 locked fields and showTranscriptButton=false for non-super-admins while preserving player choices", () => {
@@ -81,6 +84,32 @@ describe("Admin-only settings gating and live enforcement", () => {
     expect(enforced.musicVolume).toBe(65);
     expect(enforced.cardFaceColor).toBe("ivory");
     expect(enforced.cardFaceStyle).toBe("auto");
+  });
+
+  it("merges unified admin table pack and cardBackOverride defaults only for fresh installs", () => {
+    const mergedWithBack = mergeRemoteDefaultsIntoSettings(
+      DEFAULT_SETTINGS,
+      { ...remoteDefaults, themePack: "ishraqa", cardBackOverride: "ishraqa", unifyTablePackAcrossThemes: true },
+      false,
+    );
+    expect(mergedWithBack.themePack).toBe("ishraqa");
+    expect(mergedWithBack.themePackCustomized).toBe(false);
+    expect(mergedWithBack.cardBackOverride).toBe("ishraqa");
+
+    const mergedAutoBack = mergeRemoteDefaultsIntoSettings(
+      DEFAULT_SETTINGS,
+      { ...remoteDefaults, cardBackOverride: "auto" },
+      false,
+    );
+    expect(mergedAutoBack.cardBackOverride).toBeNull();
+
+    expect(
+      mergeRemoteDefaultsIntoSettings(
+        playerStored,
+        { ...remoteDefaults, themePack: "ishraqa", cardBackOverride: "ishraqa" },
+        true,
+      ),
+    ).toBe(playerStored);
   });
 
   it("returns exact same reference for super admins or when locked values already match", () => {

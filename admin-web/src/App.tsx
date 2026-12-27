@@ -859,16 +859,20 @@ export function App() {
                   onChangeDefaultAppTheme={(nextTheme) =>
                     setConfig((current) => {
                       if (!current) return current;
-                      const currentPack = current.defaults.themePack;
-                      const recommended = currentPack === "classic" || currentPack === "midnight" || currentPack === "ishraqa";
+                      const prevTheme = current.defaults.appTheme;
+                      const prevRecommended =
+                        prevTheme === "ishraqa" ? "ishraqa" : prevTheme === "sapphire" ? "midnight" : "classic";
                       const nextPack =
                         nextTheme === "ishraqa" ? "ishraqa" : nextTheme === "sapphire" ? "midnight" : "classic";
+                      const shouldSyncPack =
+                        !current.defaults.unifyTablePackAcrossThemes &&
+                        current.defaults.themePack === prevRecommended;
                       return {
                         ...current,
                         defaults: {
                           ...current.defaults,
                           appTheme: nextTheme,
-                          ...(recommended ? { themePack: nextPack } : null),
+                          ...(shouldSyncPack ? { themePack: nextPack } : null),
                         },
                       };
                     })

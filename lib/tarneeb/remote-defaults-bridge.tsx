@@ -87,6 +87,7 @@ function settingsStillAtDefaults(settings: GameSettings): boolean {
     settings.aiStyle === d.aiStyle &&
     settings.appTheme === d.appTheme &&
     settings.themePack === d.themePack &&
+    settings.cardBackOverride === d.cardBackOverride &&
     settings.cardFaceColor === d.cardFaceColor &&
     settings.cardFaceStyle === d.cardFaceStyle &&
     settings.animationSpeed === d.animationSpeed &&

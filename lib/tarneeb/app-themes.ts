@@ -359,12 +359,28 @@ const RECOMMENDED_TABLE_PACKS = new Set<ThemePackId>(
   APP_THEME_IDS.map((id) => APP_THEMES[id].recommendedTablePack),
 );
 
+export function resolveAdminUnifiedTablePack(defaults: {
+  appTheme: AppThemeId;
+  themePack: ThemePackId;
+  unifyTablePackAcrossThemes?: boolean;
+}): ThemePackId | null {
+  if (
+    defaults.unifyTablePackAcrossThemes ||
+    defaults.themePack !== APP_THEMES[defaults.appTheme].recommendedTablePack
+  ) {
+    return defaults.themePack;
+  }
+  return null;
+}
+
 export function resolveEffectiveThemePackId(
   storedThemePack: ThemePackId,
   themePackCustomized: boolean | undefined,
   effectiveAppThemeId: AppThemeId,
+  adminUnifiedTablePack?: ThemePackId | null,
 ): ThemePackId {
   if (themePackCustomized) return storedThemePack;
+  if (adminUnifiedTablePack) return adminUnifiedTablePack;
   if (RECOMMENDED_TABLE_PACKS.has(storedThemePack)) {
     return APP_THEMES[effectiveAppThemeId].recommendedTablePack;
   }
@@ -373,13 +389,18 @@ export function resolveEffectiveThemePackId(
 
 /**
  * يغيّر هوية التطبيق مع مزامنة ذكية لطاولة اللعب الافتراضية فقط:
- * إذا كان اللاعب على إحدى الطاولات الافتراضية لهوية أخرى تُزامَن للطاولة المقترحة للهوية الجديدة،
+ * إذا فرضت الإدارة طاولة موحّدة افتراضية تُحفَظ كما هي،
+ * وإلا إذا كان اللاعب على إحدى الطاولات الافتراضية لهوية أخرى تُزامَن للطاولة المقترحة للهوية الجديدة،
  * مع احترام أي طاولة أخرى اختارها اللاعب يدويًا.
  */
 export function buildAppThemePatch(
   nextTheme: AppThemeId,
   currentThemePack: ThemePackId,
+  adminUnifiedTablePack?: ThemePackId | null,
 ): Partial<Pick<GameSettings, "appTheme" | "themePack" | "themePackCustomized">> {
+  if (adminUnifiedTablePack) {
+    return { appTheme: nextTheme };
+  }
   const targetPack = APP_THEMES[nextTheme].recommendedTablePack;
   if (RECOMMENDED_TABLE_PACKS.has(currentThemePack) && currentThemePack !== targetPack) {
     return { appTheme: nextTheme, themePack: targetPack, themePackCustomized: false };
@@ -402,9 +423,12 @@ export function useAppTheme(): AppThemeDefinition {
 export function useEffectiveThemePackId(): ThemePackId {
   const game = useOptionalGame();
   const appTheme = useAppTheme();
+  const { config } = useRemoteGameConfig();
+  const adminUnifiedTablePack = resolveAdminUnifiedTablePack(config.defaults);
   return resolveEffectiveThemePackId(
     game?.settings.themePack ?? "classic",
     game?.settings.themePackCustomized,
     appTheme.id,
+    adminUnifiedTablePack,
   );
 }

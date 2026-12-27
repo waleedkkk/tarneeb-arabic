@@ -29,6 +29,8 @@ export function mergeRemoteDefaultsIntoSettings(
     appTheme: defaults.appTheme,
     appThemeCustomized: false,
     themePack: defaults.themePack,
+    themePackCustomized: false,
+    cardBackOverride: defaults.cardBackOverride === "auto" ? null : defaults.cardBackOverride,
     cardFaceColor: defaults.cardFaceColor,
     cardFaceStyle: defaults.cardFaceStyle,
     animationSpeed: defaults.animationSpeed,
