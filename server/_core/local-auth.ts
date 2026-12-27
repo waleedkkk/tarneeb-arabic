@@ -356,7 +356,7 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
         await deps.upsertPlayerProfile({
           userId: created.id,
           name: created.name || created.username || "لاعب طرنيب",
-          avatarKey: "male",
+          avatarKey: "guest",
         });
       } catch {
         // المزامنة اللاحقة ستنشئه إن تعذر الآن

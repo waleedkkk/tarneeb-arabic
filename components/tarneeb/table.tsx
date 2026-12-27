@@ -8,13 +8,13 @@ import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarne
 import { getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
-import { getAiPersona, getCustomPersona, resolveAvatarSource } from "@/lib/tarneeb/personas";
+import { getAiPersona, getCustomPersona, GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
 import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
-import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
+import { loadCustomPartners, loadCustomPartnerTrainingProgress, loadEvolvedPersonas, loadPlayerProfile, type EvolvedPersonaRecord, type PlayerProfileData } from "@/lib/tarneeb/storage";
 import { getNativeTableLayout } from "@/lib/tarneeb/native-ui-layout";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
@@ -23,7 +23,6 @@ import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { formatCustomPartnerEvolutionView, formatEvolutionSummary, formatStandardPersonaEvolutionView, type PersonaEvolutionView } from "@/lib/tarneeb/evolution-display";
 import { loadPartnershipLedger, type PartnershipLedger, type PartnershipRecord } from "@/lib/tarneeb/partnership-ledger";
-import { loadCustomPartners, loadCustomPartnerTrainingProgress, loadEvolvedPersonas, type EvolvedPersonaRecord } from "@/lib/tarneeb/storage";
 import { TrickHistoryModal } from "./trick-history-modal";
 import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
 import { TableFeltSurface } from "./table-felt-surface";
@@ -353,7 +352,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, f
   const profileName = playerProfile?.name?.trim() ? playerProfile.name.trim() : null;
   const humanDisplayName = profileName ?? state.players[0]?.name ?? "أنت";
   const humanAvatarSource = useMemo(
-    () => resolveAvatarSource(playerProfile ?? { avatarKey: "male" }),
+    () => resolveAvatarSource(playerProfile ?? { avatarKey: GUEST_DEFAULT_AVATAR_KEY }),
     [playerProfile],
   );
   // البوابة المركزية الوحيدة لفقاعات البوت: توثيق + خيط + عرض + رد متابعة.

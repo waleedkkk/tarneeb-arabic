@@ -24,6 +24,7 @@ import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { AvatarFramePicker } from "@/components/account/avatar-frame-picker";
 import { AvatarPickerGrid } from "@/components/account/avatar-picker-grid";
+import { GUEST_DEFAULT_AVATAR_KEY } from "@/lib/tarneeb/personas";
 import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 
 export function ProfileEditorSheet({
@@ -43,7 +44,7 @@ export function ProfileEditorSheet({
   const remoteConfig = useRemoteGameConfig();
   const { grantedRewardIds } = usePlayerAccountLive();
   const [name, setName] = useState("");
-  const [avatarKey, setAvatarKey] = useState("male");
+  const [avatarKey, setAvatarKey] = useState<string>(GUEST_DEFAULT_AVATAR_KEY);
   const [avatarUri, setAvatarUri] = useState<string | undefined>();
   const [localError, setLocalError] = useState<string | null>(null);
   useWebModalEscape(visible, onClose);
@@ -52,7 +53,7 @@ export function ProfileEditorSheet({
     if (!visible) return;
     const profile = controller.snapshot.profile;
     setName(profile?.name ?? "");
-    setAvatarKey(profile?.avatarKey ?? "male");
+    setAvatarKey(profile?.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY);
     setAvatarUri(profile?.avatarUri);
     setLocalError(null);
   }, [controller.snapshot.profile, visible]);

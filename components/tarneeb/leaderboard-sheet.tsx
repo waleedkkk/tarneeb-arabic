@@ -3,7 +3,7 @@ import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { fetchDefaultGlobalLeaderboard, type GlobalLeaderboardFetchResult } from "@/lib/tarneeb/leaderboard/client";
 import { buildCouncilLeaderboard, type LeaderboardEntry } from "@/lib/tarneeb/leaderboard/council";
-import { resolveAvatarSource } from "@/lib/tarneeb/personas";
+import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
@@ -57,7 +57,7 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
     () =>
       buildCouncilLeaderboard({
         displayName: profile?.name ?? "أنت",
-        avatarKey: profile?.avatarKey ?? "male",
+        avatarKey: profile?.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY,
         avatarFrame: settings.avatarFrame ?? progression.avatarFrame ?? null,
         totalXp: progression.totalXp,
         streak: progression.streak,
