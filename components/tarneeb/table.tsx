@@ -2182,6 +2182,11 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`}
         />
       )}
+      {!isSideSeat && isTactile && (
+        <Animated.View pointerEvents="none" style={[styles.topRadialFanWrap, position === "top" && partnerHandLossStyle]}>
+          <OpponentTopFan count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
+        </Animated.View>
+      )}
       <View style={styles.avatarWrapper}>
         <Animated.View pointerEvents="none" style={[styles.hotStreakRing, hotStreakRingStyle]} />
         <View
@@ -2288,7 +2293,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, tricksWon, cards, p
           // توضّح عدد الأوراق المتبقية دون شارات عددية بصرية مزدحمة.
           <OpponentDeckStack count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
         )
-      ) : (
+      ) : isTactile ? null : (
         <Animated.View style={position === "top" && partnerHandLossStyle}>
           <OpponentTopFan count={cards} pattern={cardBackPattern} density={density} showCountBadge={false} accessibilityLabel={`أوراق ${name} المتبقية: ${cards}`} />
         </Animated.View>
@@ -2701,6 +2706,7 @@ const styles = StyleSheet.create({
   left: { left: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   right: { right: -8, top: "42%", transform: [{ translateY: -40 }], flexDirection: "column", alignItems: "center" },
   avatarWrapper: { alignItems: "center", justifyContent: "center", width: 66, height: 66, zIndex: 30 },
+  topRadialFanWrap: { position: "absolute", top: 0, alignSelf: "center", width: 66, height: 66, alignItems: "center", justifyContent: "center", zIndex: 5 },
   hotStreakRing: { position: "absolute", width: 74, height: 74, borderRadius: 37, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(249, 115, 22, 0.22)", shadowColor: "#F97316", shadowOpacity: 0.78, shadowRadius: 12 },
   haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8 },
   tactileOuterAvatarRing: { width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: "#332922", backgroundColor: "#B83E25", shadowOpacity: 0, shadowRadius: 0 },

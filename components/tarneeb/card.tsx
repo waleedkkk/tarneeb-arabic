@@ -397,29 +397,59 @@ export const OpponentTopFan = memo(function OpponentTopFan({ count = 13, pattern
   if (count <= 0) return null;
   const { displayCount, overlap } = getOpponentTopFanMetrics(count, density);
   const mid = (displayCount - 1) / 2;
-  return (
-    <View style={styles.topFanContainer} accessibilityRole={accessibilityLabel ? "text" : undefined} accessibilityLabel={accessibilityLabel}>
-      <View style={styles.topFanRow}>
+  if (isTactile) {
+    const stepDeg = displayCount >= 6 ? 14.5 : 17.5;
+    const radius = 49;
+    return (
+      <View
+        pointerEvents="none"
+        style={styles.topRadialFanHost}
+        accessibilityRole={accessibilityLabel ? "text" : undefined}
+        accessibilityLabel={accessibilityLabel}
+      >
         {Array.from({ length: displayCount }).map((_, i) => {
           const offset = i - mid;
+          const fanAngle = displayCount === 1 ? 0 : offset * stepDeg;
+          const rad = (fanAngle * Math.PI) / 180;
+          const shiftX = Math.sin(rad) * radius;
+          const shiftY = Math.cos(rad) * radius;
+          const cardRotate = -fanAngle;
           return (
             <View
               key={i}
               style={[
-                styles.topFanCard,
-                { marginLeft: i === 0 ? 0 : overlap, zIndex: i },
-                isTactile && {
+                styles.topRadialFanCard,
+                {
+                  zIndex: i,
                   transform: [
-                    { translateY: Math.abs(offset) * 1.4 },
-                    { rotate: `${offset * 3.5}deg` },
+                    { translateX: shiftX },
+                    { translateY: shiftY },
+                    { rotate: `${cardRotate}deg` },
                   ],
                 },
               ]}
             >
-              <CardBack compact pattern={pattern} />
+              <CardBack pattern={pattern} />
             </View>
           );
         })}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.topFanContainer} accessibilityRole={accessibilityLabel ? "text" : undefined} accessibilityLabel={accessibilityLabel}>
+      <View style={styles.topFanRow}>
+        {Array.from({ length: displayCount }).map((_, i) => (
+          <View
+            key={i}
+            style={[
+              styles.topFanCard,
+              { marginLeft: i === 0 ? 0 : overlap, zIndex: i },
+            ]}
+          >
+            <CardBack compact pattern={pattern} />
+          </View>
+        ))}
       </View>
       {showCountBadge && (
         <View style={[styles.topFanBadge, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: appTheme.colors.gold }]}>
@@ -563,6 +593,8 @@ const styles = StyleSheet.create({
   deckCountText: { color: APP_COLORS.cream, fontSize: 9, fontWeight: "900", lineHeight: 11 },
   sideFanHost: { position: "absolute", top: 0, alignSelf: "center", width: 66, height: 66, alignItems: "center", justifyContent: "center", zIndex: 5 },
   sideFanCard: { position: "absolute", shadowColor: "#332922", shadowOpacity: 0.16, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  topRadialFanHost: { width: 66, height: 66, alignItems: "center", justifyContent: "center" },
+  topRadialFanCard: { position: "absolute", shadowColor: "#332922", shadowOpacity: 0.16, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
   topFanContainer: { alignItems: "center", justifyContent: "center", marginTop: 4 },
   topFanRow: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   topFanCard: { shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, elevation: 2 },

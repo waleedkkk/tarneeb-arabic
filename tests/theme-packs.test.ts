@@ -232,6 +232,10 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(cardSource).toContain("dir * (90 + fanAngle)");
     expect(cardSource).toContain("Math.cos(rad)");
     expect(cardSource).toContain("Math.sin(rad)");
+    expect(cardSource).toContain("topRadialFanHost");
+    expect(cardSource).toContain("topRadialFanCard");
+    expect(cardSource).toContain("const cardRotate = -fanAngle;");
+    expect(read("components/tarneeb/table.tsx")).toContain("styles.topRadialFanWrap");
   });
 });
 
