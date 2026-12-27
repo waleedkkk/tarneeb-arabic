@@ -86,6 +86,24 @@ export function normalizeArabicChatInput(raw: string): string {
 
 const NEGATION_TOKENS = new Set(["ما", "مش", "مو", "لا", "بلاش", "بدون", "بطلت", "بطلتو"]);
 
+/** عبارات مدح عربية أصيلة تحتوي «ما» أو «لا» غير النافية للمهارة — تُستثنى قبل فحص النفي. */
+const NON_NEGATING_PRAISE_IDIOMS = [
+  "ما شاء الله",
+  "ماشاء الله",
+  "ما شالله",
+  "ماشالله",
+  "ما قصرت",
+  "ما قصرتي",
+  "ما قصرتو",
+  "لا يعلي عليك",
+  "لا يعلي عليكي",
+  "لا قوه الا بالله",
+  "بلا شك",
+];
+
+/** النفي الفعلي الفلسطيني بلاحقة «-ش» (بتعرفش، مبتعرفش، بتعرفوش، بتلعبوش، بتفهمش...). */
+const PALESTINIAN_SH_SKILL_RE = /^(?:ما)?م?ب?[تني]?(?:عرف|فهم|لعب|قدر|شوف)(?:ي|و)?ش$/;
+
 const PARTNER_CUE_TOKENS = new Set([
   "شريك",
   "شريكي",
@@ -120,6 +138,8 @@ const PLURAL_OPPONENT_VERB_TOKENS = new Set([
   "بتفهمو",
   "تفهمو",
   "تعلمو",
+  "عملتو",
+  "سويتو",
   "ضعاف",
   "غشم",
   "سهلين",
@@ -158,21 +178,37 @@ const TACTICAL_CARD_NOUNS = new Set([
 const TACTICAL_VERBS = new Set([
   "العب",
   "العبي",
+  "تلعب",
+  "تلعبي",
   "اسحب",
   "اسحبي",
+  "تسحب",
+  "تسحبي",
   "قص",
   "قصي",
+  "تقص",
+  "تقصي",
   "اقطع",
   "اقطعي",
+  "تقطع",
+  "تقطعي",
   "افتح",
   "افتحي",
+  "تفتح",
+  "تفتحي",
   "ارمي",
+  "ترمي",
   "نزلي",
   "نزل",
+  "تنزل",
+  "تنزلي",
   "اعطي",
   "هات",
   "هاتي",
   "خلي",
+  "معي",
+  "معاي",
+  "عندي",
 ]);
 
 const GREETING_PHRASES = [
@@ -183,7 +219,15 @@ const GREETING_PHRASES = [
   "مساء الخير",
   "مسا الخير",
   "يسعد صباح",
+  "يسعد صباحك",
+  "يسعد صباحكم",
+  "يسعد صباحكو",
   "يسعد مسا",
+  "يسعد مساك",
+  "يسعد مساكم",
+  "يسعد مساكو",
+  "يسعد اوقاتكم",
+  "يسعد اوقاتكو",
   "يعطيكم العافيه",
   "يعطيكو العافيه",
   "حي الله",
@@ -210,6 +254,11 @@ const TAUNT_PHRASES = [
   "مو عارفين",
   "ما بتفهمو",
   "تعلمو اللعب",
+  "شو بتلعبو",
+  "شو عملتو",
+  "شو سويتو",
+  "حرام عليكم",
+  "حرام عليكو",
   "راحت عليكم",
   "راحت عليكو",
   "ولا اشي",
@@ -303,6 +352,14 @@ const PRAISE_PHRASES = [
   "يا عيني عليك",
   "شغل نظيف",
   "شغل معلمين",
+  "ما شاء الله",
+  "ماشاء الله",
+  "ما شالله",
+  "ما قصرت",
+  "ما قصرتي",
+  "ما قصرتو",
+  "لا يعلي عليك",
+  "لا يعلي عليكي",
 ];
 
 const PRAISE_TOKENS = new Set([
@@ -310,24 +367,34 @@ const PRAISE_TOKENS = new Set([
   "لعيبه",
   "فنان",
   "فنانه",
+  "فنانين",
+  "فنانات",
   "معلم",
   "معلمه",
+  "معلمين",
+  "معلمات",
   "وحش",
+  "وحوش",
   "كفو",
   "بطل",
   "بطله",
+  "ابطال",
   "ممتاز",
   "ممتازه",
   "رهيب",
   "رهيبه",
   "اسطوره",
   "اسطوري",
+  "اساطير",
   "رائع",
   "رائعه",
   "مبدع",
   "مبدعه",
+  "مبدعين",
   "شاطر",
   "شاطره",
+  "شاطرين",
+  "شاطرات",
   "ذكي",
   "ذكيه",
   "برافو",
@@ -338,9 +405,11 @@ const PRAISE_TOKENS = new Set([
   "تسلمي",
   "يسلمو",
   "كبير",
+  "كبار",
   "فخم",
   "ابدعت",
   "ابدعتي",
+  "ماشالله",
 ]);
 
 const SKILL_WORDS_SENSITIVE_TO_NEGATION = new Set([
@@ -427,11 +496,35 @@ function hasAnyToken(tokens: readonly string[], set: ReadonlySet<string>): boole
 
 function hasAnyPhrase(padded: string, phrases: readonly string[]): boolean {
   for (const phrase of phrases) {
-    if (padded.includes(` ${phrase} `) || padded.includes(` ${phrase}`)) {
+    if (padded.includes(` ${phrase} `)) {
       return true;
     }
   }
   return false;
+}
+
+/** مطابقة أسماء الأوراق والأنواع حتى مع اتصال حروف الجر (بالكبة، بالطرنيب، عالبستوني، للطرنيب). */
+function hasTacticalCardNoun(tokens: readonly string[]): boolean {
+  for (const token of tokens) {
+    if (TACTICAL_CARD_NOUNS.has(token)) return true;
+    const withoutCompoundPrep = token.replace(/^(?:بال|عال|فال|لل)/, "");
+    if (withoutCompoundPrep !== token && TACTICAL_CARD_NOUNS.has(withoutCompoundPrep)) {
+      return true;
+    }
+    if (token.length >= 4 && /^[بعفل]/.test(token) && TACTICAL_CARD_NOUNS.has(token.slice(1))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** إزالة عبارات المدح الاصطلاحية التي تحتوي «ما/لا» قبل فحص رموز النفي. */
+function stripNonNegatingPraiseIdioms(padded: string): string {
+  let cleaned = padded;
+  for (const idiom of NON_NEGATING_PRAISE_IDIOMS) {
+    cleaned = cleaned.split(` ${idiom} `).join(" ");
+  }
+  return cleaned;
 }
 
 /** اكتشاف مناداة لاعب محدد بالاسم (اسم المقعد الكامل، الاسم الأول، أو اسم الشخصية). */
@@ -495,23 +588,33 @@ export function analyzeFreeTextMessage(
     tokens.some((t) => t.startsWith("ياشريك"));
   const isGreeting =
     hasAnyPhrase(padded, GREETING_PHRASES) || hasAnyToken(tokens, GREETING_TOKENS);
+  const hasShSkillNegation = tokens.some((t) => PALESTINIAN_SH_SKILL_RE.test(t));
+  const hasPluralShNegation = tokens.some(
+    (t) => PALESTINIAN_SH_SKILL_RE.test(t) && t.endsWith("وش"),
+  );
   const hasOpponentCue =
     !isGreeting &&
     (hasAnyToken(tokens, OPPONENT_CUE_TOKENS) ||
-      hasAnyToken(tokens, PLURAL_OPPONENT_VERB_TOKENS));
-  const hasNegation = hasAnyToken(tokens, NEGATION_TOKENS);
+      hasAnyToken(tokens, PLURAL_OPPONENT_VERB_TOKENS) ||
+      hasPluralShNegation);
+  const negationScanTokens = stripNonNegatingPraiseIdioms(padded)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const hasNegation =
+    hasAnyToken(negationScanTokens, NEGATION_TOKENS) || hasShSkillNegation;
 
   const resolveAddressee = (defaultKind: "partner" | "opponents" | "table"): FreeTextAddressee => {
     if (namedSeat !== null) return { kind: "seat", seat: namedSeat };
     if (hasPartnerCue) return { kind: "partner" };
-    if (hasOpponentCue && defaultKind !== "partner") return { kind: "opponents" };
+    if (hasOpponentCue) return { kind: "opponents" };
     if (defaultKind === "partner") return { kind: "partner" };
     if (defaultKind === "opponents") return { kind: "opponents" };
     return { kind: "table" };
   };
 
   // 1) التوجيه التكتيكي بالورق والأنواع (يفحص قبل الاستعجال حتى لا تلتبس «العب كبة» مع «العب»)
-  const hasTacticalNoun = hasAnyToken(tokens, TACTICAL_CARD_NOUNS);
+  const hasTacticalNoun = hasTacticalCardNoun(tokens);
   const hasTacticalVerb = hasAnyToken(tokens, TACTICAL_VERBS);
   if (hasTacticalNoun && (hasTacticalVerb || tokens.length <= 3)) {
     return {
@@ -534,9 +637,13 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 3) مدح منفي (مثل «مش لعيب» أو «ما بتعرفوا تلعبوا») — Review Focus #1
-  if (hasNegation && hasAnyToken(tokens, SKILL_WORDS_SENSITIVE_TO_NEGATION)) {
+  // 3) مدح منفي أو نفي مهارة بلاحقة -ش (مثل «مش لعيب»، «بتعرفش تلعب»، «بتعرفوش تلعبوا») — Review Focus #1
+  if (
+    hasNegation &&
+    (hasShSkillNegation || hasAnyToken(tokens, SKILL_WORDS_SENSITIVE_TO_NEGATION))
+  ) {
     const isPluralOrOpponent =
+      hasPluralShNegation ||
       hasAnyToken(tokens, PLURAL_OPPONENT_VERB_TOKENS) ||
       hasAnyToken(tokens, OPPONENT_CUE_TOKENS);
     if (isPluralOrOpponent && !hasPartnerCue) {
@@ -578,8 +685,17 @@ export function analyzeFreeTextMessage(
     };
   }
 
-  // 5) طلب التركيز أو معاتبة الشريك
+  // 5) طلب التركيز أو معاتبة الشريك (وإن اقترن بضمير جمع/خصوم بلا شريك يتجه للاستفزاز)
   if (hasAnyPhrase(padded, FOCUS_PHRASES) || hasAnyToken(tokens, FOCUS_TOKENS)) {
+    if (hasOpponentCue && !hasPartnerCue && namedSeat === null) {
+      return {
+        normalized,
+        intent: "taunt",
+        addressee: { kind: "opponents" },
+        confidence: 0.88,
+        embeddedEmoji,
+      };
+    }
     return {
       normalized,
       intent: "focus",

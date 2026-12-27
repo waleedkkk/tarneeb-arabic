@@ -140,4 +140,46 @@ describe("analyzeFreeTextMessage", () => {
     expect(unknown.intent).toBe("fallback");
     expect(unknown.confidence).toBeLessThan(0.5);
   });
+
+  it("routes plural opponent criticisms like شو بتلعبوا and حرام عليكم to taunt/opponents (Review Issue #1)", () => {
+    for (const msg of ["شو بتلعبوا", "انتو شو بتلعبوا", "شو عملتوا", "حرام عليكم", "حرام عليكو"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("taunt");
+      expect(res.addressee, msg).toEqual({ kind: "opponents" });
+    }
+  });
+
+  it("preserves idiomatic praise with ما/لا while catching Palestinian -ش verb negations (Review Issue #2)", () => {
+    for (const msg of ["ما شاء الله لعيب", "ما شاء الله عليك", "ما قصرت يا بطل", "لا يعلى عليك يا فنان"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("praise");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+
+    for (const msg of ["بتعرفش تلعب", "ما بتعرفش تلعب", "بتعرفش تلعب يا شاطر"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("focus");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+
+    const pluralSh = analyzeFreeTextMessage("بتعرفوش تلعبوا", state, 0 as Seat);
+    expect(pluralSh.intent).toBe("taunt");
+    expect(pluralSh.addressee).toEqual({ kind: "opponents" });
+  });
+
+  it("classifies tactical coaching with attached prepositions or negative imperatives (Review Issue #3)", () => {
+    for (const msg of ["العب بالكبة", "قص بالطرنيب", "يلا لا تلعب كبة", "انا معي شيخ البستوني"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("tactical");
+      expect(res.addressee, msg).toEqual({ kind: "partner" });
+    }
+  });
+
+  it("routes plural/opponent praise like انتو لعيبة and انتو معلمين to opponents (Review Issue #4)", () => {
+    for (const msg of ["انتو لعيبة", "انتو معلمين", "والله انتو وحوش", "كفو يا خصم"]) {
+      const res = analyzeFreeTextMessage(msg, state, 0 as Seat);
+      expect(res.intent, msg).toBe("praise");
+      expect(res.addressee, msg).toEqual({ kind: "opponents" });
+    }
+  });
 });
