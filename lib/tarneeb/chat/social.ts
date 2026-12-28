@@ -17,7 +17,7 @@ import {
   type DirectorRng,
 } from "./state";
 import { pickMoodFor, recencyPenaltyFor, type SpeakerCandidate } from "./speakers";
-import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./lines";
+import { eligibleSpeakerName, extractSpokenFirstName, openerIntentFor, selectDialogueLine } from "./lines";
 import { contractStanceOf } from "./context";
 import { analyzeFreeTextMessage, type FreeTextIntent } from "./free-text";
 import { selectFreeTextReply } from "./free-text-replies";
@@ -238,7 +238,11 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     const currentTurnSeat: Seat | null =
       input.state.phase === "playing" && (input.state.trick?.plays?.length ?? 0) < 4
         ? (((input.state.trick.leaderId + input.state.trick.plays.length) % 4) as Seat)
-        : null;
+        : input.state.phase === "bidding"
+          ? input.state.bidding.currentPlayer
+          : input.state.phase === "trump"
+            ? input.state.bidding.highestBidder
+            : null;
 
     const lastTrickWinner = input.state.lastTrick?.winnerId ?? null;
 
@@ -288,6 +292,15 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     const bidderIsResponderTeam =
       bidderSeat !== null && (teamOf(bidderSeat) as 0 | 1) === responderTeam;
 
+    const rawTurnName = currentTurnSeat !== null ? input.state.players[currentTurnSeat]?.name : null;
+    const turnPlayerName = rawTurnName ? extractSpokenFirstName(rawTurnName) ?? rawTurnName.trim() : null;
+    const isSenderTurn = currentTurnSeat !== null && currentTurnSeat === senderSeat;
+    const tricksPlayed = (input.state.tricksWon[0] ?? 0) + (input.state.tricksWon[1] ?? 0);
+    const tricksRemaining =
+      input.state.phase === "playing" || input.state.phase === "trickResult"
+        ? Math.max(0, 13 - tricksPlayed)
+        : null;
+
     const isTargetHuman = input.state.players[senderSeat]?.isHuman === true;
     const rawHumanName = input.humanName ?? input.state.players[senderSeat]?.name;
     const speakerName = eligibleSpeakerName(isTargetHuman, rawHumanName, rng, 0.55);
@@ -310,6 +323,9 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
         responderScore,
         otherScore: input.state.scores[otherTeam] ?? 0,
         responderTricks,
+        turnPlayerName,
+        isSenderTurn,
+        tricksRemaining,
       },
       isPartner: chosenCustom.isPartner,
       responderAhead,

@@ -49,6 +49,16 @@ const ROLE_LABEL: Record<ChatSpeakerRole, string> = {
   opponent: "الخصم",
 };
 
+/** صياغة العدد العربي لرسائل درج الدردشة (رسالة واحدة، رسالتان، 3–10 رسائل، 11+ رسالة). */
+export function formatChatMessageCount(count: number): string {
+  const n = Math.max(0, Math.floor(count));
+  if (n === 0) return "بانتظار أول تعليق";
+  if (n === 1) return "رسالة واحدة";
+  if (n === 2) return "رسالتان";
+  if (n <= 10) return `${n} رسائل`;
+  return `${n} رسالة`;
+}
+
 export function ChatDrawer({
   visible,
   onClose,
@@ -100,7 +110,7 @@ export function ChatDrawer({
             <View style={styles.headerTitles}>
               <Text style={[styles.title, { color: appTheme.colors.goldPale }]}>حوار المجلس</Text>
               <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>
-                الجولة {currentRound} · {entries.length === 0 ? "بانتظار أول تعليق" : `${entries.length} رسائل`}
+                الجولة {currentRound} · {formatChatMessageCount(entries.length)}
               </Text>
             </View>
             <View style={styles.headerActions}>
@@ -208,41 +218,43 @@ export function ChatDrawer({
                     <View style={styles.messageHeader}>
                       <View style={styles.speakerGroup}>
                         <Text style={[styles.speakerName, { color: appTheme.colors.cream }]}>{entry.speakerName}</Text>
-                        <View
-                          style={[
-                            styles.rolePill,
-                            isSelf
-                              ? [styles.roleSelf, { backgroundColor: appTheme.colors.gold }]
-                              : isPartner
-                                ? [
-                                    styles.rolePartner,
-                                    isTactile && { backgroundColor: "rgba(43, 107, 90, 0.14)" },
-                                  ]
-                                : [
-                                    styles.roleOpponent,
-                                    isTactile && { backgroundColor: "rgba(185, 28, 28, 0.12)" },
-                                  ],
-                          ]}
-                        >
-                          <Text
+                        {!(isSelf && entry.speakerName.trim() === ROLE_LABEL[entry.speakerRole]) && (
+                          <View
                             style={[
-                              styles.rolePillText,
-                              {
-                                color: isSelf
-                                  ? isTactile
-                                    ? appTheme.colors.night
-                                    : appTheme.colors.ink
-                                  : isTactile
-                                    ? isPartner
-                                      ? appTheme.colors.slate
-                                      : appTheme.colors.danger
-                                    : appTheme.colors.cream,
-                              },
+                              styles.rolePill,
+                              isSelf
+                                ? [styles.roleSelf, { backgroundColor: appTheme.colors.gold }]
+                                : isPartner
+                                  ? [
+                                      styles.rolePartner,
+                                      isTactile && { backgroundColor: "rgba(43, 107, 90, 0.14)" },
+                                    ]
+                                  : [
+                                      styles.roleOpponent,
+                                      isTactile && { backgroundColor: "rgba(185, 28, 28, 0.12)" },
+                                    ],
                             ]}
                           >
-                            {ROLE_LABEL[entry.speakerRole]}
-                          </Text>
-                        </View>
+                            <Text
+                              style={[
+                                styles.rolePillText,
+                                {
+                                  color: isSelf
+                                    ? isTactile
+                                      ? appTheme.colors.night
+                                      : appTheme.colors.ink
+                                    : isTactile
+                                      ? isPartner
+                                        ? appTheme.colors.slate
+                                        : appTheme.colors.danger
+                                      : appTheme.colors.cream,
+                                },
+                              ]}
+                            >
+                              {ROLE_LABEL[entry.speakerRole]}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                       <View style={styles.messageHeaderSide}>
                         {!isSelf && onTogglePlayerMute ? (

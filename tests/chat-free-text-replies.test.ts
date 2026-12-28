@@ -75,7 +75,9 @@ describe("FREE_TEXT_REPLIES expanded dialect, length, uniqueness, variety, and g
           .replace("{bid}", "13")
           .replace("{myScore}", "29")
           .replace("{theirScore}", "28")
-          .replace("{myTricks}", "11");
+          .replace("{myTricks}", "11")
+          .replace("{turnPlayer}", "عبد الرحمن")
+          .replace("{remaining}", "10 لطشات");
         expect(worstRendered.length, `${persona}: ${worstRendered}`).toBeLessThanOrEqual(50);
         expect(worstRendered, `${persona} unreplaced token: ${line.text}`).not.toMatch(/\{[a-zA-Z]+\}/);
 

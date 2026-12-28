@@ -17,7 +17,10 @@ export type FreeTextQueryVariant =
   | "contract_ours"
   | "contract_theirs"
   | "contract_neutral"
-  | "score";
+  | "score"
+  | "turn_other"
+  | "turn_self"
+  | "remaining";
 
 export interface FreeTextRoundFacts {
   trumpSuit: Suit | null;
@@ -26,6 +29,12 @@ export interface FreeTextRoundFacts {
   responderScore: number;
   otherScore: number;
   responderTricks: number;
+  /** الاسم الأول للاعب الذي عليه الدور حاليًا (إن عُرف). */
+  turnPlayerName?: string | null;
+  /** هل الدور حاليًا على اللاعب نفسه صاحب السؤال؟ */
+  isSenderTurn?: boolean;
+  /** عدد اللطشات المتبقية حتى نهاية الجولة (0..13). */
+  tricksRemaining?: number | null;
 }
 
 export interface FreeTextReplyLine {
@@ -124,6 +133,11 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "بسيطة يا شريك، بنعوّضها باللطشة اللي بعدها 🤝", intent: "apology", audience: "partner", context: "after_mistake", mood: "happy", emoji: "🤝" },
     { text: "خلص بكفّي يا {name}، هيك رح أنغرّ! 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
     { text: "على هالحكي الحلو، الشاي والقهوة عحسابي! ☕", intent: "praise", audience: "any", streak: "escalated", mood: "happy", emoji: "☕" },
+    // live turn & remaining queries
+    { text: "الدور هسا على {turnPlayer}، خلّينا نتابع 🤝", intent: "game_query", audience: "any", queryVariant: "turn_other", mood: "calm", emoji: "🤝" },
+    { text: "الدور عليك إنت يا {name}، فرجينا! 😉", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "playful", emoji: "😉" },
+    { text: "الدور عليك إنت هسا، العب ورقتك! 👌", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "happy", emoji: "👌" },
+    { text: "ضايل {remaining} على نهاية الجولة 👌", intent: "game_query", audience: "any", queryVariant: "remaining", mood: "calm", emoji: "👌" },
   ],
 
   jihad: [
@@ -207,6 +221,11 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "ولا يهمك، هسا بنردّ الاعتبار بسرعة ⚡", intent: "apology", audience: "partner", context: "after_mistake", mood: "confident", emoji: "⚡" },
     { text: "إحكيلهم كمان! رح أصدّق حالي بطل العالم 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
     { text: "بكفّي مدح يا {name}، رح نطير من الفرح! 🔥", intent: "praise", audience: "any", streak: "escalated", mood: "excited", emoji: "🔥" },
+    // live turn & remaining queries
+    { text: "الدور عند {turnPlayer}، يلا خلّيها تمشي! ⚡", intent: "game_query", audience: "any", queryVariant: "turn_other", mood: "confident", emoji: "⚡" },
+    { text: "دورك إنت يا {name}! استنّيناك 🔥", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "playful", emoji: "🔥" },
+    { text: "دورك إنت هسا! ارمي ورقتك 🔥", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "excited", emoji: "🔥" },
+    { text: "باقي {remaining} وبنحسمها! 🔥", intent: "game_query", audience: "any", queryVariant: "remaining", mood: "excited", emoji: "🔥" },
   ],
 
   layaan: [
@@ -290,6 +309,11 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "بسيطة، المهم نرتّب أوراقنا للجاي بهدوء.", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm" },
     { text: "يسلمو كتير، بس هيك رح تخجّلني عن جد.", intent: "praise", audience: "any", streak: "escalated", mood: "calm" },
     { text: "كلك ذوق يا {name}، التوفيق منّا الاثنين.", intent: "praise", audience: "any", streak: "escalated", mood: "calm" },
+    // live turn & remaining queries
+    { text: "الدور حاليًا على {turnPlayer}.", intent: "game_query", audience: "any", queryVariant: "turn_other", mood: "calm" },
+    { text: "الدور عليك إنت يا {name}.", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "calm" },
+    { text: "الدور عندك هسا، تفضّل.", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "calm" },
+    { text: "تبقّى {remaining} في هذه الجولة.", intent: "game_query", audience: "any", queryVariant: "remaining", mood: "calm" },
   ],
 
   hassan: [
@@ -373,6 +397,11 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "فداك، الجاية إلنا وبحيلة أذكى كمان 👌", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm", emoji: "👌" },
     { text: "يا عمي بكفّي مدح، رح أنغرّ وأنسى الورق! 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
     { text: "هيك بتخلّيني أتحمّس أزيد يا {name}! 😉", intent: "praise", audience: "any", streak: "escalated", mood: "happy", emoji: "😉" },
+    // live turn & remaining queries
+    { text: "الكرة بملعب {turnPlayer} هسا 😉", intent: "game_query", audience: "any", queryVariant: "turn_other", mood: "playful", emoji: "😉" },
+    { text: "الدور عليك إنت يا {name}، لا تتوه! 😂", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "playful", emoji: "😂" },
+    { text: "دورك إنت يا بطل، الطاولة بتستناك 😉", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "playful", emoji: "😉" },
+    { text: "لسا ضايل {remaining} ومليان حيل 😏", intent: "game_query", audience: "any", queryVariant: "remaining", mood: "teasing", emoji: "😏" },
   ],
 
   rania: [
@@ -456,6 +485,11 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "ما صار إشي، إحنا سوا وبنقلب النتيجة 👌", intent: "apology", audience: "partner", context: "after_mistake", mood: "happy", emoji: "👌" },
     { text: "خلص بكفّي يا {name}، هيك رح أنغرّ عن جد! 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
     { text: "يسلم هالذوق، بس خلّي شوية مدح لآخر الجولة ✨", intent: "praise", audience: "any", streak: "escalated", mood: "happy", emoji: "✨" },
+    // live turn & remaining queries
+    { text: "الدور على {turnPlayer} هلّق ✨", intent: "game_query", audience: "any", queryVariant: "turn_other", mood: "calm", emoji: "✨" },
+    { text: "دورك إنت يا {name}، تفضّل ✨", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "happy", emoji: "✨" },
+    { text: "الدور إلك هسا، كلّنا بنستنى ورقتك 😌", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "calm", emoji: "😌" },
+    { text: "باقي {remaining} بهالجولة ✨", intent: "game_query", audience: "any", queryVariant: "remaining", mood: "calm", emoji: "✨" },
   ],
 
   abdulsalam: [
@@ -539,6 +573,11 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "تجاوزنا هذه الزلّة، لنركّز في القادم.", intent: "apology", audience: "partner", context: "after_mistake", mood: "serious" },
     { text: "يكفي هذا الثناء يا {name}، الفضل لشراكتنا.", intent: "praise", audience: "any", streak: "escalated", mood: "calm" },
     { text: "تواضعنا سرّ قوّتنا، أشكرك على حسن ظنك.", intent: "praise", audience: "any", streak: "escalated", mood: "calm" },
+    // live turn & remaining queries
+    { text: "الدور الآن لدى {turnPlayer}.", intent: "game_query", audience: "any", queryVariant: "turn_other", mood: "calm" },
+    { text: "الدور عندك يا {name}، تفضّل باللعب.", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "calm" },
+    { text: "الدور عندك الآن، تفضّل باللعب.", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "calm" },
+    { text: "المتبقي {remaining} حتى نهاية الجولة.", intent: "game_query", audience: "any", queryVariant: "remaining", mood: "serious" },
   ],
 
   humam: [
@@ -622,6 +661,11 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "انسَ اللطشة اللي راحت، الجاية كلها إلنا! ⚡", intent: "apology", audience: "partner", context: "after_mistake", mood: "excited", emoji: "⚡" },
     { text: "وقفوا مدح يا {name}، هسا بطير للسقف! 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
     { text: "يا وحش بكفّي، هيك رح أصدق حالي أسطورة! 🔥", intent: "praise", audience: "any", streak: "escalated", mood: "excited", emoji: "🔥" },
+    // live turn & remaining queries
+    { text: "الدور عند {turnPlayer}، يلا نولّعها! 🔥", intent: "game_query", audience: "any", queryVariant: "turn_other", mood: "excited", emoji: "🔥" },
+    { text: "دورك إنت يا {name}، انزل بقوة! 💪", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "excited", emoji: "💪" },
+    { text: "دورك إنت هسا، اضرب ورقتك! 💪", intent: "game_query", audience: "any", queryVariant: "turn_self", mood: "excited", emoji: "💪" },
+    { text: "ضايل {remaining} نار على آخر الجولة! 🔥", intent: "game_query", audience: "any", queryVariant: "remaining", mood: "excited", emoji: "🔥" },
   ],
 };
 
@@ -641,6 +685,16 @@ export interface SelectFreeTextReplyInput {
   streak?: HumanTalkStreak;
   /** سياق خاص للرد (مثل الاعتذار عقب أكلة خاسرة). */
   replyContext?: HumanTalkReplyContext;
+}
+
+/** صياغة عربية سليمة لعدد اللطشات المتبقية (لطشة وحدة، لطشتين، 3–10 لطشات، 11+ لطشة). */
+export function formatRemainingTricksArabic(remaining: number): string {
+  const n = Math.max(0, Math.floor(remaining));
+  if (n === 0) return "ولا لطشة";
+  if (n === 1) return "لطشة وحدة";
+  if (n === 2) return "لطشتين";
+  if (n <= 10) return `${n} لطشات`;
+  return `${n} لطشة`;
 }
 
 function renderReply(
@@ -669,6 +723,12 @@ function renderReply(
     if (text.includes("{myTricks}")) {
       text = text.replace("{myTricks}", String(roundFacts.responderTricks));
     }
+    if (roundFacts.turnPlayerName && text.includes("{turnPlayer}")) {
+      text = text.replace("{turnPlayer}", roundFacts.turnPlayerName);
+    }
+    if (typeof roundFacts.tricksRemaining === "number" && text.includes("{remaining}")) {
+      text = text.replace("{remaining}", formatRemainingTricksArabic(roundFacts.tricksRemaining));
+    }
   }
 
   return line.emoji !== undefined
@@ -689,6 +749,15 @@ function resolveQueryVariant(
     if (roundFacts.highestBid === null) return null;
     if (roundFacts.bidderIsResponderTeam) return "contract_ours";
     return isPartner ? "contract_theirs" : "contract_neutral";
+  }
+  if (queryTopic === "turn") {
+    if (roundFacts.isSenderTurn) return "turn_self";
+    return roundFacts.turnPlayerName ? "turn_other" : null;
+  }
+  if (queryTopic === "remaining") {
+    return typeof roundFacts.tricksRemaining === "number" && roundFacts.tricksRemaining >= 0
+      ? "remaining"
+      : null;
   }
   return "score";
 }
