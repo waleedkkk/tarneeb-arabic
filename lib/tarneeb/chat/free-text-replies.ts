@@ -560,6 +560,8 @@ export interface SelectFreeTextReplyInput {
   speakerName: string | null;
   recentTexts: readonly string[];
   rng?: DirectorRng;
+  /** ردود إضافية من معجم لوحة الإدارة مفهرسة بمفتاح الصوت (walid، layaan، …). */
+  extraLinesByVoice?: Readonly<Record<string, readonly FreeTextReplyLine[]>>;
 }
 
 function renderReply(
@@ -621,7 +623,10 @@ export function selectFreeTextReply(
 ): { text: string; mood: DialogueMood; emoji?: string } | null {
   const rng = input.rng ?? Math.random;
   const voiceKey = resolveDialogueVoiceKey(input.personaId);
-  const bank = FREE_TEXT_REPLIES[voiceKey] ?? FREE_TEXT_REPLIES.walid;
+  const builtInBank = FREE_TEXT_REPLIES[voiceKey] ?? FREE_TEXT_REPLIES.walid;
+  const extraLines = input.extraLinesByVoice?.[voiceKey];
+  const bank: readonly FreeTextReplyLine[] =
+    extraLines && extraLines.length > 0 ? [...builtInBank, ...extraLines] : builtInBank;
   const targetAudience: "partner" | "opponent" = input.isPartner ? "partner" : "opponent";
   const desiredScore: "ahead" | "behind_or_tied" = input.responderAhead ? "ahead" : "behind_or_tied";
 

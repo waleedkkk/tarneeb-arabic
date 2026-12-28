@@ -220,6 +220,20 @@ export function App() {
     setConfigUpdatedAt(savedUpdatedAt ?? null);
   }, []);
 
+  /**
+   * حفظ معجم الدردشة يتم عبر مسار مستقل؛ ندمجه في المسودة واللقطة المحفوظة معًا
+   * حتى لا يكتب حفظ إعدادات لاحق فوقه بنسخة قديمة، ودون المساس بتعديلات أخرى غير محفوظة.
+   */
+  const applyLexiconSaved = useCallback((lexicon: GameAdminConfig["content"]["chatLexicon"], version: number) => {
+    const patch = (current: GameAdminConfig | null) =>
+      current ? { ...current, content: { ...current.content, chatLexicon: lexicon } } : current;
+    setConfig(patch);
+    setSavedConfigSnapshot(patch);
+    if (version > 0) setConfigVersion(version);
+    loadedScopesRef.current.delete("history");
+    loadedScopesRef.current.delete("audit");
+  }, []);
+
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await adminApi.admin.listUsers.query({
       search: searchRef.current.trim() || undefined,
@@ -846,7 +860,13 @@ export function App() {
 
           {activeTab === "chat" ? (
             <Suspense fallback={<TabSuspenseFallback />}>
-              <ChatInsightsTab refreshNonce={chatRefreshNonce} onNotify={pushNotice} onError={pushError} />
+              <ChatInsightsTab
+                refreshNonce={chatRefreshNonce}
+                onNotify={pushNotice}
+                onError={pushError}
+                canEditLexicon={isSuperAdmin}
+                onLexiconSaved={applyLexiconSaved}
+              />
             </Suspense>
           ) : null}
 

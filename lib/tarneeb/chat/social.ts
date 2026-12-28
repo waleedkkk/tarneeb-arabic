@@ -21,6 +21,7 @@ import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./line
 import { contractStanceOf } from "./context";
 import { analyzeFreeTextMessage, type FreeTextIntent } from "./free-text";
 import { selectFreeTextReply } from "./free-text-replies";
+import type { CompiledChatLexicon } from "./lexicon";
 import { isCallbackActive } from "./moments";
 
 export interface EmojiMomentInput {
@@ -31,6 +32,8 @@ export interface EmojiMomentInput {
   humanName?: string;
   /** رسالة نصية حرة كتبها اللاعب في درج الدردشة (تتجاوز طيّ الإيموجي وعتبة الشخصيات المتحفظة). */
   isCustomText?: boolean;
+  /** معجم لوحة الإدارة المحوَّل (عبارات + ردود إضافية) — اختياري، وغيابه يعني المعجم المدمج فقط. */
+  lexicon?: CompiledChatLexicon;
 }
 
 function categoryForFreeTextIntent(intent: FreeTextIntent, isPartner: boolean): DialogueCategory {
@@ -202,7 +205,7 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     const senderSeat = input.senderId;
     const senderTeam = teamOf(senderSeat) as 0 | 1;
     const partnerSeat = ((senderSeat + 2) % 4) as Seat;
-    const analysis = analyzeFreeTextMessage(input.text!, input.state, senderSeat);
+    const analysis = analyzeFreeTextMessage(input.text!, input.state, senderSeat, input.lexicon);
     const isAiSeat = (seat: number): seat is Seat =>
       seat >= 0 &&
       seat < (input.state.players?.length ?? 0) &&
@@ -300,6 +303,7 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
       speakerName,
       recentTexts: memory.recentTexts,
       rng,
+      extraLinesByVoice: input.lexicon?.repliesByVoice,
     });
     if (!reply) return silent(importance);
 
