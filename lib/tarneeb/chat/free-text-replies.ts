@@ -7,6 +7,7 @@ import type { DialogueMood } from "../chat-types";
 import { resolveDialogueVoiceKey } from "../persona-dialogue";
 import type { Suit } from "../types";
 import type { FreeTextIntent, FreeTextQueryTopic } from "./free-text";
+import type { HumanTalkReplyContext, HumanTalkStreak } from "./human-talk-memory";
 import type { DirectorRng } from "./state";
 
 export type FreeTextAudience = "partner" | "opponent" | "any";
@@ -33,6 +34,10 @@ export interface FreeTextReplyLine {
   audience: FreeTextAudience;
   scoreContext?: FreeTextScoreContext;
   queryVariant?: FreeTextQueryVariant;
+  /** مستوى تكرار النية في المباراة الحالية (الخطوة 3: تصعيد الاستفزاز وتواضع المدح). */
+  streak?: HumanTalkStreak;
+  /** سياق خاص مستنتج من آخر أحداث المباراة (مثل الاعتذار بعد أكلة خاسرة). */
+  context?: HumanTalkReplyContext;
   mood: DialogueMood;
   emoji?: string;
 }
@@ -109,6 +114,16 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "خلّينا بالورق هسا يا {name} 😉", intent: "fallback", audience: "any", mood: "playful", emoji: "😉" },
     { text: "ركّز باللطشة وبعدها بنسولف ☕", intent: "fallback", audience: "any", mood: "calm", emoji: "☕" },
     { text: "السوالف تحلى بعد ما نثبّت العقد 🤝", intent: "fallback", audience: "any", mood: "calm", emoji: "🤝" },
+    // short-memory variants (Step 3: taunt repeat/escalated, apology after_mistake, praise escalated)
+    { text: "رجعنا للحكي تاني؟ الورق هو الفيصل 😉", intent: "taunt", audience: "opponent", streak: "repeat", mood: "playful", emoji: "😉" },
+    { text: "كمان مرّة؟ خلّينا نشوف باللطشات الجاي 😏", intent: "taunt", audience: "opponent", streak: "repeat", mood: "confident", emoji: "😏" },
+    { text: "ماشي، هيك صارت رسمي تحدّي كبير بينّا! 🔥", intent: "taunt", audience: "opponent", streak: "escalated", mood: "confident", emoji: "🔥" },
+    { text: "ثلاث مرّات ورا بعض؟ هسا بنردّها عالطاولة 💪", intent: "taunt", audience: "opponent", streak: "escalated", mood: "excited", emoji: "💪" },
+    { text: "ولا يهمك يا {name}، اللطشة الجاي إلنا 🤝", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm", emoji: "🤝" },
+    { text: "فداك، راحت وحدة وباقي جولة كاملة قدّامنا 👌", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm", emoji: "👌" },
+    { text: "بسيطة يا شريك، بنعوّضها باللطشة اللي بعدها 🤝", intent: "apology", audience: "partner", context: "after_mistake", mood: "happy", emoji: "🤝" },
+    { text: "خلص بكفّي يا {name}، هيك رح أنغرّ! 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
+    { text: "على هالحكي الحلو، الشاي والقهوة عحسابي! ☕", intent: "praise", audience: "any", streak: "escalated", mood: "happy", emoji: "☕" },
   ],
 
   jihad: [
@@ -182,6 +197,16 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "عيونك عالورق هسا يا {name}! ⚡", intent: "fallback", audience: "any", mood: "playful", emoji: "⚡" },
     { text: "خلّي السوالف لبعد ما نكسب! 🔥", intent: "fallback", audience: "any", mood: "excited", emoji: "🔥" },
     { text: "اللطشة أهم من الحكي هسا، ركّز! 💪", intent: "fallback", audience: "any", mood: "confident", emoji: "💪" },
+    // short-memory variants (Step 3)
+    { text: "رجعنا؟ لسا ما شبعتوا من الطرنيب؟ 😏", intent: "taunt", audience: "opponent", streak: "repeat", mood: "teasing", emoji: "😏" },
+    { text: "تاني مرّة بتجرّبوا حظكو معي؟ يا ساتر! 😉", intent: "taunt", audience: "opponent", streak: "repeat", mood: "playful", emoji: "😉" },
+    { text: "طلبتوها عن جد! هسا بفرّغلكو الطاولة 🔥", intent: "taunt", audience: "opponent", streak: "escalated", mood: "excited", emoji: "🔥" },
+    { text: "هيك صارت نار! خلّي الورق يحكي عنّي 💪", intent: "taunt", audience: "opponent", streak: "escalated", mood: "confident", emoji: "💪" },
+    { text: "انسَ هاللطشة يا {name}، الجاية بنقلبها 🔥", intent: "apology", audience: "partner", context: "after_mistake", mood: "confident", emoji: "🔥" },
+    { text: "ما في مشكلة، راحت وحدة وبنجيب عشرة! 💪", intent: "apology", audience: "partner", context: "after_mistake", mood: "excited", emoji: "💪" },
+    { text: "ولا يهمك، هسا بنردّ الاعتبار بسرعة ⚡", intent: "apology", audience: "partner", context: "after_mistake", mood: "confident", emoji: "⚡" },
+    { text: "إحكيلهم كمان! رح أصدّق حالي بطل العالم 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
+    { text: "بكفّي مدح يا {name}، رح نطير من الفرح! 🔥", intent: "praise", audience: "any", streak: "escalated", mood: "excited", emoji: "🔥" },
   ],
 
   layaan: [
@@ -255,6 +280,16 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "خلّي الكلام لبعد الجولة يا {name}.", intent: "fallback", audience: "any", mood: "calm" },
     { text: "الأولوية للورق حاليًا.", intent: "fallback", audience: "any", mood: "serious" },
     { text: "نحسم اللطشات أولاً وبعدها لكل حادث حديث.", intent: "fallback", audience: "any", mood: "serious" },
+    // short-memory variants (Step 3)
+    { text: "رجعنا لنفس الكلام؟ الأوراق أبلغ من الحكي.", intent: "taunt", audience: "opponent", streak: "repeat", mood: "calm" },
+    { text: "تكرار التحدي ما بيغيّر حساب الطاولة.", intent: "taunt", audience: "opponent", streak: "repeat", mood: "serious" },
+    { text: "بما إنكو مصرّين، خلّي النتيجة تحسمها بهدوء.", intent: "taunt", audience: "opponent", streak: "escalated", mood: "serious" },
+    { text: "كل هالحماس جميل، بس الردّ بيكون بالورق.", intent: "taunt", audience: "opponent", streak: "escalated", mood: "calm" },
+    { text: "ولا يهمك يا {name}، اللطشة الجاية إلنا.", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm" },
+    { text: "راحت لطشة وحدة، ولسا فينا نرجع بقوة.", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm" },
+    { text: "بسيطة، المهم نرتّب أوراقنا للجاي بهدوء.", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm" },
+    { text: "يسلمو كتير، بس هيك رح تخجّلني عن جد.", intent: "praise", audience: "any", streak: "escalated", mood: "calm" },
+    { text: "كلك ذوق يا {name}، التوفيق منّا الاثنين.", intent: "praise", audience: "any", streak: "escalated", mood: "calm" },
   ],
 
   hassan: [
@@ -328,6 +363,16 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "شو دخل هاد بالطرنيب يا {name}؟ 😂", intent: "fallback", audience: "any", mood: "playful", emoji: "😂" },
     { text: "هههه نخلّص اللطشة وبنفتح السيرة 😉", intent: "fallback", audience: "any", mood: "playful", emoji: "😉" },
     { text: "بتحاول تشتّتني بالحكي؟ عيني عالورق 😏", intent: "fallback", audience: "any", mood: "teasing", emoji: "😏" },
+    // short-memory variants (Step 3)
+    { text: "رجعنا للمناكفة؟ شكلكو نسيتوا الدرس 😉", intent: "taunt", audience: "opponent", streak: "repeat", mood: "playful", emoji: "😉" },
+    { text: "مرّة تانية؟ يلا، اللعب بيحلو بالتحدّي 😏", intent: "taunt", audience: "opponent", streak: "repeat", mood: "teasing", emoji: "😏" },
+    { text: "طيب طيب، هيك فتحتوا عحالكو باب المقالب! 😏", intent: "taunt", audience: "opponent", streak: "escalated", mood: "teasing", emoji: "😏" },
+    { text: "ثلاث مرات؟ استنّوا مفاجأة آخر الجولة! 😉", intent: "taunt", audience: "opponent", streak: "escalated", mood: "confident", emoji: "😉" },
+    { text: "عادي يا {name}، راحت لطشة وبنصيد ثلاث 😉", intent: "apology", audience: "partner", context: "after_mistake", mood: "playful", emoji: "😉" },
+    { text: "ولا يهمك، خلّيهم يفرحوا شوي قبل المفاجأة 😏", intent: "apology", audience: "partner", context: "after_mistake", mood: "confident", emoji: "😏" },
+    { text: "فداك، الجاية إلنا وبحيلة أذكى كمان 👌", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm", emoji: "👌" },
+    { text: "يا عمي بكفّي مدح، رح أنغرّ وأنسى الورق! 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
+    { text: "هيك بتخلّيني أتحمّس أزيد يا {name}! 😉", intent: "praise", audience: "any", streak: "escalated", mood: "happy", emoji: "😉" },
   ],
 
   rania: [
@@ -401,6 +446,16 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "نحكي فيها بعد الجولة يا {name} 😉", intent: "fallback", audience: "any", mood: "playful", emoji: "😉" },
     { text: "خلّينا نكسب اللطشة بالأول ✨", intent: "fallback", audience: "any", mood: "calm", emoji: "✨" },
     { text: "خلّي تركيزنا عالورق هسا وبعدين بنحكي 😌", intent: "fallback", audience: "any", mood: "calm", emoji: "😌" },
+    // short-memory variants (Step 3)
+    { text: "رجعنا؟ لسا مصمّمين تجرّبوا حظكو؟ 😉", intent: "taunt", audience: "opponent", streak: "repeat", mood: "teasing", emoji: "😉" },
+    { text: "كمان جولة مناكفة؟ الطاولة بيننا 😌", intent: "taunt", audience: "opponent", streak: "repeat", mood: "confident", emoji: "😌" },
+    { text: "بما إن التحدي كبُر، خلّيكو مستعدّين للرد! ✨", intent: "taunt", audience: "opponent", streak: "escalated", mood: "confident", emoji: "✨" },
+    { text: "ماشي، هيك صارت مسألة شرف عالطاولة 😉", intent: "taunt", audience: "opponent", streak: "escalated", mood: "teasing", emoji: "😉" },
+    { text: "ولا يهمك يا {name}، راحت وحدة والجاي إلنا ✨", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm", emoji: "✨" },
+    { text: "عادي جدًا، هسا بنعوّض هاللطشة برواق 😌", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm", emoji: "😌" },
+    { text: "ما صار إشي، إحنا سوا وبنقلب النتيجة 👌", intent: "apology", audience: "partner", context: "after_mistake", mood: "happy", emoji: "👌" },
+    { text: "خلص بكفّي يا {name}، هيك رح أنغرّ عن جد! 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
+    { text: "يسلم هالذوق، بس خلّي شوية مدح لآخر الجولة ✨", intent: "praise", audience: "any", streak: "escalated", mood: "happy", emoji: "✨" },
   ],
 
   abdulsalam: [
@@ -474,6 +529,16 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "نؤجّل الحديث لما بعد الجولة يا {name}.", intent: "fallback", audience: "any", mood: "calm" },
     { text: "التركيز على الطاولة أولى الآن.", intent: "fallback", audience: "any", mood: "serious" },
     { text: "دعنا نتمّ عدّ الأوراق أولاً.", intent: "fallback", audience: "any", mood: "serious" },
+    // short-memory variants (Step 3)
+    { text: "تعيدون نفس الكلام، والورق لا يزال معنا.", intent: "taunt", audience: "opponent", streak: "repeat", mood: "calm" },
+    { text: "كثرة المناكفة لا تزيد اللطشات شيئًا.", intent: "taunt", audience: "opponent", streak: "repeat", mood: "serious" },
+    { text: "إصراركو مفهوم، لكن الميدان هو الحكم.", intent: "taunt", audience: "opponent", streak: "escalated", mood: "serious" },
+    { text: "ليكن تحدّيًا شريفًا حتى آخر ورقة.", intent: "taunt", audience: "opponent", streak: "escalated", mood: "calm" },
+    { text: "لا بأس يا {name}، اللطشة القادمة لنا.", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm" },
+    { text: "خسارة لطشة لا تعني خسارة الجولة، نكمل.", intent: "apology", audience: "partner", context: "after_mistake", mood: "calm" },
+    { text: "تجاوزنا هذه الزلّة، لنركّز في القادم.", intent: "apology", audience: "partner", context: "after_mistake", mood: "serious" },
+    { text: "يكفي هذا الثناء يا {name}، الفضل لشراكتنا.", intent: "praise", audience: "any", streak: "escalated", mood: "calm" },
+    { text: "تواضعنا سرّ قوّتنا، أشكرك على حسن ظنك.", intent: "praise", audience: "any", streak: "escalated", mood: "calm" },
   ],
 
   humam: [
@@ -547,6 +612,16 @@ export const FREE_TEXT_REPLIES: Record<string, readonly FreeTextReplyLine[]> = {
     { text: "شو هالسيرة هسا يا {name}؟ ركّز بالورق! 😂", intent: "fallback", audience: "any", mood: "playful", emoji: "😂" },
     { text: "خلّونا بالمعركة عالطاولة أول! 🔥", intent: "fallback", audience: "any", mood: "excited", emoji: "🔥" },
     { text: "بعد ما نحسم الجولة بنحكي بكل إشي! ⚡", intent: "fallback", audience: "any", mood: "confident", emoji: "⚡" },
+    // short-memory variants (Step 3)
+    { text: "رجعنا نولّعها تاني؟ أهلاً بالتحدّي! 🔥", intent: "taunt", audience: "opponent", streak: "repeat", mood: "excited", emoji: "🔥" },
+    { text: "كمان مرّة؟ هيك بتحمّسوني زيادة! 💪", intent: "taunt", audience: "opponent", streak: "repeat", mood: "confident", emoji: "💪" },
+    { text: "ثلاث مرّات؟ هسا بدها لعب ناري عالآخر! 🔥", intent: "taunt", audience: "opponent", streak: "escalated", mood: "excited", emoji: "🔥" },
+    { text: "أعلنتوا الحرب الودّية؟ استلموا الرد بالورق! ⚡", intent: "taunt", audience: "opponent", streak: "escalated", mood: "excited", emoji: "⚡" },
+    { text: "فداك يا {name}، راحت لطشة وبنكسرهم بالجاي 🔥", intent: "apology", audience: "partner", context: "after_mistake", mood: "excited", emoji: "🔥" },
+    { text: "ولا يهمك، القوّة بتبان لمّا نعوّضها سوا 💪", intent: "apology", audience: "partner", context: "after_mistake", mood: "confident", emoji: "💪" },
+    { text: "انسَ اللطشة اللي راحت، الجاية كلها إلنا! ⚡", intent: "apology", audience: "partner", context: "after_mistake", mood: "excited", emoji: "⚡" },
+    { text: "وقفوا مدح يا {name}، هسا بطير للسقف! 😂", intent: "praise", audience: "any", streak: "escalated", mood: "playful", emoji: "😂" },
+    { text: "يا وحش بكفّي، هيك رح أصدق حالي أسطورة! 🔥", intent: "praise", audience: "any", streak: "escalated", mood: "excited", emoji: "🔥" },
   ],
 };
 
@@ -562,6 +637,10 @@ export interface SelectFreeTextReplyInput {
   rng?: DirectorRng;
   /** ردود إضافية من معجم لوحة الإدارة مفهرسة بمفتاح الصوت (walid، layaan، …). */
   extraLinesByVoice?: Readonly<Record<string, readonly FreeTextReplyLine[]>>;
+  /** مستوى تكرار النية من ذاكرة المباراة القصيرة (الخطوة 3). */
+  streak?: HumanTalkStreak;
+  /** سياق خاص للرد (مثل الاعتذار عقب أكلة خاسرة). */
+  replyContext?: HumanTalkReplyContext;
 }
 
 function renderReply(
@@ -616,7 +695,7 @@ function resolveQueryVariant(
 
 /**
  * اختيار الرد الأنسب على رسالة اللاعب الحرة حسب صوت الشخصية، الجمهور (شريك/خصم)،
- * وحالة التقدم بالنتيجة أو حقائق الجولة الحية، مع تفادي التكرار القريب وتعويض الاسم الأول.
+ * وحالة التقدم بالنتيجة أو حقائق الجولة الحية، مع احترام ذاكرة التصعيد والسياق وتفادي التكرار.
  */
 export function selectFreeTextReply(
   input: SelectFreeTextReplyInput,
@@ -655,13 +734,41 @@ export function selectFreeTextReply(
     return true;
   };
 
-  let candidates = bank.filter(
+  const isStandardLine = (line: FreeTextReplyLine): boolean =>
+    line.context === undefined && (line.streak === undefined || line.streak === "first");
+
+  const compatible = bank.filter(
     (line) =>
       matchesBase(line, effectiveIntent) &&
       (line.scoreContext === undefined ||
         line.scoreContext === "any" ||
         line.scoreContext === desiredScore),
   );
+
+  // أولوية السياق الخاص (اعتذار عقب أكلة خاسرة) ثم مستوى السلسلة (repeat / escalated) ثم الأسطر العادية
+  const contextMatches =
+    input.replyContext !== undefined
+      ? compatible.filter((line) => line.context === input.replyContext)
+      : [];
+
+  let streakMatches: FreeTextReplyLine[] = [];
+  if (contextMatches.length === 0 && (input.streak === "repeat" || input.streak === "escalated")) {
+    streakMatches = compatible.filter(
+      (line) => line.context === undefined && line.streak === input.streak,
+    );
+    if (streakMatches.length === 0 && input.streak === "escalated") {
+      streakMatches = compatible.filter(
+        (line) => line.context === undefined && line.streak === "repeat",
+      );
+    }
+  }
+
+  let candidates =
+    contextMatches.length > 0
+      ? contextMatches
+      : streakMatches.length > 0
+        ? streakMatches
+        : compatible.filter(isStandardLine);
 
   // تفضيل السطور المطابقة لحالة النتيجة صراحةً عند وجودها (مثل taunt/cheer ahead vs behind)
   const exactScoreMatches = candidates.filter((line) => line.scoreContext === desiredScore);
@@ -670,7 +777,7 @@ export function selectFreeTextReply(
   }
 
   if (candidates.length === 0 && effectiveIntent !== "fallback") {
-    candidates = bank.filter((line) => matchesBase(line, "fallback"));
+    candidates = bank.filter((line) => matchesBase(line, "fallback") && isStandardLine(line));
   }
   if (candidates.length === 0) return null;
 

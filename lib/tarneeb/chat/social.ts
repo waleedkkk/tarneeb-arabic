@@ -21,6 +21,12 @@ import { eligibleSpeakerName, openerIntentFor, selectDialogueLine } from "./line
 import { contractStanceOf } from "./context";
 import { analyzeFreeTextMessage, type FreeTextIntent } from "./free-text";
 import { selectFreeTextReply } from "./free-text-replies";
+import {
+  addresseeToTalkTarget,
+  deriveReplyContext,
+  deriveStreak,
+  recordHumanIntent,
+} from "./human-talk-memory";
 import type { CompiledChatLexicon } from "./lexicon";
 import { isCallbackActive } from "./moments";
 
@@ -286,6 +292,13 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     const rawHumanName = input.humanName ?? input.state.players[senderSeat]?.name;
     const speakerName = eligibleSpeakerName(isTargetHuman, rawHumanName, rng, 0.55);
     const personaId = playerPersonaOf(input.state, chosenCustom.seat);
+    memory.humanTalk = recordHumanIntent(memory.humanTalk, {
+      intent: analysis.intent,
+      clock: memory.clock,
+      target: addresseeToTalkTarget(analysis.addressee),
+    });
+    const streak = deriveStreak(memory.humanTalk, analysis.intent);
+    const replyContext = deriveReplyContext(memory.humanTalk, analysis.intent, senderTeam);
     const reply = selectFreeTextReply({
       personaId,
       intent: analysis.intent,
@@ -304,6 +317,8 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
       recentTexts: memory.recentTexts,
       rng,
       extraLinesByVoice: input.lexicon?.repliesByVoice,
+      streak,
+      replyContext,
     });
     if (!reply) return silent(importance);
 
