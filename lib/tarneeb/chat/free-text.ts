@@ -24,7 +24,7 @@ export type FreeTextIntent =
   | "good_game"
   | "fallback";
 
-export type FreeTextQueryTopic = "trump" | "contract" | "score";
+export type FreeTextQueryTopic = "trump" | "contract" | "score" | "turn" | "remaining";
 
 export type FreeTextAddressee =
   | { kind: "seat"; seat: Seat }
@@ -250,12 +250,19 @@ const GAME_QUERY_CONTRACT_PHRASES = normPhrases([
 const GAME_QUERY_SCORE_PHRASES = normPhrases([
   "كم النتيجه",
   "قديش النتيجه",
+  "قديش صارت النتيجه",
+  "كم صارت النتيجه",
+  "صارت النتيجه",
   "شو النتيجه",
   "النتيجه كم",
+  "النتيجه قديش",
   "كم السكور",
   "قديش السكور",
+  "كم صار السكور",
+  "قديش صار السكور",
   "شو السكور",
   "السكور كم",
+  "السكور قديش",
   "كم النقاط",
   "قديش النقاط",
   "كم لطشه معنا",
@@ -267,6 +274,43 @@ const GAME_QUERY_SCORE_PHRASES = normPhrases([
   "كم صرنا",
   "قديش صرنا",
   "كم مجموعنا",
+]);
+
+const GAME_QUERY_TURN_PHRASES = normPhrases([
+  "مين عليه الدور",
+  "على مين الدور",
+  "علي مين الدور",
+  "ع مين الدور",
+  "عمين الدور",
+  "دور مين",
+  "الدور على مين",
+  "الدور علي مين",
+  "الدور ع مين",
+  "الدور عمين",
+  "الدور لمين",
+  "مين بيلعب",
+  "مين يلعب",
+  "هسا دور مين",
+  "مين الدور",
+]);
+
+const GAME_QUERY_REMAINING_PHRASES = normPhrases([
+  "كم اكله ضايل",
+  "كم لطشه ضايل",
+  "كم لمه ضايل",
+  "كم اكله باقي",
+  "كم لطشه باقي",
+  "كم لمه باقي",
+  "كم ورقه ضايل",
+  "كم ورقه باقي",
+  "قديش ضايل",
+  "قديش باقي",
+  "كم ضايل",
+  "كم باقي",
+  "ضايل كم اكله",
+  "ضايل كم لطشه",
+  "باقي كم اكله",
+  "باقي كم لطشه",
 ]);
 
 const TACTICAL_CARD_NOUNS = normSet([
@@ -300,6 +344,15 @@ const TACTICAL_PHRASES = normPhrases([
   "لا تقص",
   "اوعي تقص",
   "بلاش تقص",
+  "معك قص",
+  "عندك قص",
+  "معكي قص",
+  "عندكي قص",
+  "معك طرنيب",
+  "عندك طرنيب",
+  "في قص",
+  "ناشف من",
+  "فاضي من",
   "ارمي صغير",
   "ارمي واطي",
   "ارمي عالي",
@@ -547,9 +600,23 @@ const TAUNT_PHRASES = normPhrases([
   "مو عارفين",
   "ما بتفهمو",
   "تعلمو اللعب",
+  "تعلمو الطرنيب",
+  "تعلم الطرنيب",
+  "تعلمو طرنيب",
   "شو بتلعبو",
   "شو عملتو",
   "شو سويتو",
+  "شو هالحكي الفاضي",
+  "حكي فاضي",
+  "كلام فاضي",
+  "يا عمي ارحمنا",
+  "ارحمنا شوي",
+  "ارحمونا شوي",
+  "شوف كيف بنلعب",
+  "شوفو كيف بنلعب",
+  "اتفرج كيف بنلعب",
+  "اتفرجو كيف بنلعب",
+  "هيك بنلعب",
   "حرام عليكم",
   "حرام عليكو",
   "راحت عليكم",
@@ -637,6 +704,12 @@ const CHEER_PHRASES = normPhrases([
   "يا سلام",
   "الله اكبر",
   "شدو الهمه",
+  "شدو حيلكو",
+  "شدو حيلكم",
+  "شد حيلك",
+  "شدي حيلك",
+  "همتكو",
+  "همتكم",
   "قربنا نفوز",
 ]);
 
@@ -760,6 +833,12 @@ const PRAISE_PHRASES = normPhrases([
   "ما قصرتو",
   "لا يعلي عليك",
   "لا يعلي عليكي",
+  "علي راسي",
+  "على راسي",
+  "عراسي",
+  "يسلم راسك",
+  "يا غالي",
+  "كلك ذوق",
 ]);
 
 const PRAISE_TOKENS = normSet([
@@ -911,6 +990,12 @@ const SHOCK_PHRASES = normPhrases([
   "يا لطيف",
   "يا ويلي",
   "نهار ابيض",
+  "يخرب بيت",
+  "يخرب بيتك",
+  "شو هالقصه",
+  "اخدتني بالغدر",
+  "اخذتني بالغدر",
+  "بالغدر",
 ]);
 
 const SHOCK_TOKENS = normSet([
@@ -925,6 +1010,9 @@ const SHOCK_TOKENS = normSet([
   "ول",
   "احا",
   "واو",
+  "غدر",
+  "غدرني",
+  "غدرتني",
 ]);
 
 const HURRY_PHRASES = normPhrases([
@@ -1043,6 +1131,8 @@ function detectGameQueryTopic(padded: string): FreeTextQueryTopic | null {
   if (hasAnyPhrase(padded, GAME_QUERY_TRUMP_PHRASES)) return "trump";
   if (hasAnyPhrase(padded, GAME_QUERY_CONTRACT_PHRASES)) return "contract";
   if (hasAnyPhrase(padded, GAME_QUERY_SCORE_PHRASES)) return "score";
+  if (hasAnyPhrase(padded, GAME_QUERY_TURN_PHRASES)) return "turn";
+  if (hasAnyPhrase(padded, GAME_QUERY_REMAINING_PHRASES)) return "remaining";
   return null;
 }
 

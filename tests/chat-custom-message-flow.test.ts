@@ -372,4 +372,66 @@ describe("custom free-text message flow through Chat Director", () => {
     expect(silenced.shouldSpeak).toBe(false);
     expect(silenced.text).toBeNull();
   });
+
+  it("answers live turn and remaining-tricks queries plus playtest-discovered Palestinian phrases accurately", () => {
+    const state = makeState({
+      tricksWon: { 0: 3, 1: 2 }, // 8 tricks remaining
+      trick: {
+        leaderId: 1,
+        leadSuit: "hearts",
+        plays: [{ playerId: 1, card: { id: "h-10", suit: "hearts", rank: 10 } }], // turn is seat 2 (ليان)
+      },
+    });
+
+    const turnOther = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "مين عليه الدور؟", senderId: 0, isCustomText: true },
+      zero,
+    );
+    expect(turnOther.shouldSpeak).toBe(true);
+    expect(turnOther.text).toContain("ليان");
+
+    const myTurnState = makeState({
+      tricksWon: { 0: 6, 1: 5 }, // 2 tricks remaining ("لطشتين")
+      trick: { leaderId: 0, leadSuit: null, plays: [] }, // turn is seat 0 (human)
+    });
+    const turnSelf = evaluateEmojiMoment(
+      { state: myTurnState, emoji: "💬", text: "مين عليه الدور؟", senderId: 0, humanName: "وليد خالد", isCustomText: true },
+      zero,
+    );
+    expect(turnSelf.shouldSpeak).toBe(true);
+    expect(turnSelf.text).toMatch(/دورك|عليك|عندك/);
+
+    const remainingRes = evaluateEmojiMoment(
+      { state: myTurnState, emoji: "💬", text: "كم أكلة ضايل؟", senderId: 0, isCustomText: true },
+      zero,
+    );
+    expect(remainingRes.shouldSpeak).toBe(true);
+    expect(remainingRes.text).toContain("لطشتين");
+
+    const scoreColloquial = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "قديش صارت النتيجة؟", senderId: 0, isCustomText: true },
+      zero,
+    );
+    expect(scoreColloquial.shouldSpeak).toBe(true);
+    expect(scoreColloquial.text).toContain("6");
+    expect(scoreColloquial.text).toContain("14");
+
+    // Boasting ("شوف كيف بنلعب يا معلم") routes to opponents as teasing, NOT praise to partner
+    const boast = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "شوف كيف بنلعب يا معلم", senderId: 0, isCustomText: true },
+      zero,
+    );
+    expect(boast.shouldSpeak).toBe(true);
+    expect([1, 3]).toContain(boast.speaker);
+    expect(boast.category).toBe("teasing");
+
+    // Partner tactical query with standalone "قص"
+    const tactical = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "شريك معك قص ولا ناشف؟", senderId: 0, isCustomText: true },
+      zero,
+    );
+    expect(tactical.shouldSpeak).toBe(true);
+    expect(tactical.speaker).toBe(2);
+    expect(tactical.category).toBe("contract");
+  });
 });
