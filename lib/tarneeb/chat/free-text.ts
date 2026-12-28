@@ -1290,8 +1290,12 @@ export function analyzeFreeTextMessage(
     };
   }
 
+  const hasApologyCue =
+    hasAnyPhrase(padded, APOLOGY_PHRASES) || hasAnyToken(tokens, APOLOGY_TOKENS);
+
   // 10) طلب التركيز أو معاتبة الشريك (وإن اقترن بضمير جمع/خصوم بلا شريك يتجه للاستفزاز)
-  if (hasAnyPhrase(padded, FOCUS_PHRASES) || hasAnyToken(tokens, FOCUS_TOKENS)) {
+  // نستثني الاعتذار الصريح («آسف غلطت»، «سامحني ما انتبهت») حتى لا يُعامَل كمعاتبة للشريك
+  if (!hasApologyCue && (hasAnyPhrase(padded, FOCUS_PHRASES) || hasAnyToken(tokens, FOCUS_TOKENS))) {
     if (hasOpponentCue && !hasPartnerCue && namedSeat === null) {
       return {
         normalized,
@@ -1322,7 +1326,7 @@ export function analyzeFreeTextMessage(
   }
 
   // 12) الاعتذار والتحسّر
-  if (hasAnyPhrase(padded, APOLOGY_PHRASES) || hasAnyToken(tokens, APOLOGY_TOKENS)) {
+  if (hasApologyCue) {
     return {
       normalized,
       intent: "apology",
