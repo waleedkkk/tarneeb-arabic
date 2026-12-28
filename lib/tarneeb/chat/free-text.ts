@@ -4,6 +4,7 @@
  */
 import { getAiPersona } from "../personas";
 import type { MatchState, Seat } from "../types";
+import type { CompiledChatLexicon } from "./lexicon";
 import { extractSpokenFirstName } from "./lines";
 
 export type FreeTextIntent =
@@ -40,7 +41,19 @@ export interface FreeTextAnalysis {
   /** درجة الثقة (0..1) — تتيح ربط طبقة هجينة مستقبلاً عند الثقة المنخفضة دون إعادة هيكلة. */
   confidence: number;
   embeddedEmoji: string | null;
+  /** صحيح عندما جاءت النية من معجم لوحة الإدارة لا من المعجم المدمج. */
+  fromLexicon?: boolean;
 }
+
+/** المخاطَب الافتراضي لكل نية عند مطابقة عبارة من معجم لوحة الإدارة. */
+const LEXICON_DEFAULT_ADDRESSEE: Record<string, "partner" | "opponents" | "table"> = {
+  praise: "partner",
+  focus: "partner",
+  tactical: "partner",
+  apology: "partner",
+  hurry: "partner",
+  taunt: "opponents",
+};
 
 const PRESERVED_WA_ENDINGS = new Set(["عفوا", "ايوا", "اهوا"]);
 
@@ -1002,6 +1015,15 @@ function hasAnyPhrase(padded: string, phrases: readonly string[]): boolean {
   return false;
 }
 
+/** أطول عبارة من معجم لوحة الإدارة مطابقة (العبارات مرتبة الأطول أولًا عند التحويل). */
+function matchLexiconPhrase(padded: string, lexicon: CompiledChatLexicon | undefined) {
+  if (!lexicon) return null;
+  for (const entry of lexicon.phrases) {
+    if (padded.includes(` ${entry.phrase} `)) return entry;
+  }
+  return null;
+}
+
 /** مطابقة أسماء الأوراق والأنواع حتى مع اتصال حروف الجر (بالكبة، بالطرنيب، عالبستوني، للطرنيب). */
 function hasTacticalCardNoun(tokens: readonly string[]): boolean {
   for (const token of tokens) {
@@ -1082,6 +1104,7 @@ export function analyzeFreeTextMessage(
   raw: string,
   state: MatchState,
   senderId: Seat = 0,
+  lexicon?: CompiledChatLexicon,
 ): FreeTextAnalysis {
   const embeddedEmoji = extractEmbeddedEmoji(raw);
   const normalized = normalizeArabicChatInput(raw);
@@ -1267,8 +1290,12 @@ export function analyzeFreeTextMessage(
     };
   }
 
+  const hasApologyCue =
+    hasAnyPhrase(padded, APOLOGY_PHRASES) || hasAnyToken(tokens, APOLOGY_TOKENS);
+
   // 10) طلب التركيز أو معاتبة الشريك (وإن اقترن بضمير جمع/خصوم بلا شريك يتجه للاستفزاز)
-  if (hasAnyPhrase(padded, FOCUS_PHRASES) || hasAnyToken(tokens, FOCUS_TOKENS)) {
+  // نستثني الاعتذار الصريح («آسف غلطت»، «سامحني ما انتبهت») حتى لا يُعامَل كمعاتبة للشريك
+  if (!hasApologyCue && (hasAnyPhrase(padded, FOCUS_PHRASES) || hasAnyToken(tokens, FOCUS_TOKENS))) {
     if (hasOpponentCue && !hasPartnerCue && namedSeat === null) {
       return {
         normalized,
@@ -1299,7 +1326,7 @@ export function analyzeFreeTextMessage(
   }
 
   // 12) الاعتذار والتحسّر
-  if (hasAnyPhrase(padded, APOLOGY_PHRASES) || hasAnyToken(tokens, APOLOGY_TOKENS)) {
+  if (hasApologyCue) {
     return {
       normalized,
       intent: "apology",
@@ -1346,6 +1373,19 @@ export function analyzeFreeTextMessage(
       addressee: resolveAddressee("table"),
       confidence: 0.85,
       embeddedEmoji,
+    };
+  }
+
+  // 15.5) معجم لوحة الإدارة: عبارات تعلّمناها من رسائل اللاعبين — بعد المعجم المدمج وقبل التخمين بالإيموجي
+  const lexiconMatch = normalized ? matchLexiconPhrase(padded, lexicon) : null;
+  if (lexiconMatch) {
+    return {
+      normalized,
+      intent: lexiconMatch.intent,
+      addressee: resolveAddressee(LEXICON_DEFAULT_ADDRESSEE[lexiconMatch.intent] ?? "table"),
+      confidence: 0.7,
+      embeddedEmoji,
+      fromLexicon: true,
     };
   }
 

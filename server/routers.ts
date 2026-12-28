@@ -72,10 +72,14 @@ import {
   UNMATCHED_CHAT_TEXT_MAX,
   UnmatchedChatReportSchema,
 } from "../shared/chat-insights";
+import { CHAT_LEXICON_INTENTS } from "../shared/chat-lexicon";
 import {
+  addChatLexiconPhrase,
   deleteUnmatchedChatMessages,
+  getChatLexiconConfig,
   listUnmatchedChatMessages,
   recordUnmatchedChatMessages,
+  saveChatLexiconConfig,
   setUnmatchedChatStatus,
 } from "./chat-insights-db";
 import { createHttpRateLimiter } from "./game/http-rate-limit";
@@ -892,6 +896,39 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         try {
           return await deleteUnmatchedChatMessages(ctx.user.id, input.ids);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    getChatLexicon: staffProcedure.query(async () => {
+      try {
+        return await getChatLexiconConfig();
+      } catch (error) {
+        mapAdminError(error);
+      }
+    }),
+    saveChatLexicon: adminProcedure
+      .input(z.object({ lexicon: z.unknown() }).strict())
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await saveChatLexiconConfig(ctx.user.id, input.lexicon);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    addChatLexiconPhrase: adminProcedure
+      .input(
+        z
+          .object({
+            text: z.string().trim().min(2).max(UNMATCHED_CHAT_TEXT_MAX),
+            intent: z.enum(CHAT_LEXICON_INTENTS),
+            messageIds: z.array(z.number().int().positive()).max(100).optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await addChatLexiconPhrase(ctx.user.id, input);
         } catch (error) {
           mapAdminError(error);
         }

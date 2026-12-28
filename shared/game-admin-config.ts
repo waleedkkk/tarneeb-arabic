@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import {
+  chatLexiconConfigSchema,
+  DEFAULT_CHAT_LEXICON,
+  normalizeChatLexiconConfig,
+} from "./chat-lexicon";
 import { REWARD_IDS } from "./reward-ids";
 export { REWARD_IDS };
 
@@ -888,6 +893,11 @@ export const gameAdminContentSchema = z
     personas: personasAdminConfigSchema,
     emotePacks: emotePacksAdminConfigSchema,
     customAvatars: z.array(customAvatarEntrySchema).max(40).default([]),
+    chatLexicon: chatLexiconConfigSchema.default(() => ({
+      enabled: DEFAULT_CHAT_LEXICON.enabled,
+      extraPhrases: {},
+      extraReplies: [],
+    })),
   })
   .strict();
 
@@ -1059,6 +1069,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
       overrides: {},
     },
     customAvatars: [],
+    chatLexicon: { enabled: true, extraPhrases: {}, extraReplies: [] },
   },
   ui: {
     home: {
@@ -2056,6 +2067,7 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
             })
             .filter((entry): entry is AdminCustomAvatar => entry !== null)
         : [],
+      chatLexicon: normalizeChatLexiconConfig(content.chatLexicon),
     },
   };
 }

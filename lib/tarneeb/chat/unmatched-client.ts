@@ -6,6 +6,7 @@ import { getApiBaseUrl } from "@/constants/oauth";
 import type { AppRouter } from "@/server/routers";
 import type { MatchState, Seat } from "../types";
 import { analyzeFreeTextMessage } from "./free-text";
+import type { CompiledChatLexicon } from "./lexicon";
 import { buildUnmatchedChatItem, createUnmatchedChatReporter, type UnmatchedChatReporter } from "./unmatched-report";
 
 /**
@@ -34,9 +35,15 @@ function getReporter(): UnmatchedChatReporter | null {
 }
 
 /** يحلّل رسالة اللاعب المحلي ويضعها في الطابور فقط إن لم تُفهم. لا يرمي أبدًا. */
-export function reportUnmatchedChatMessage(raw: string, state: MatchState, senderId: Seat = 0): void {
+export function reportUnmatchedChatMessage(
+  raw: string,
+  state: MatchState,
+  senderId: Seat = 0,
+  lexicon?: CompiledChatLexicon,
+): void {
   try {
-    const item = buildUnmatchedChatItem(raw, analyzeFreeTextMessage(raw, state, senderId));
+    // تمرير المعجم المتعلَّم يمنع إعادة الإبلاغ عن عبارات أضافها المشرف مسبقًا.
+    const item = buildUnmatchedChatItem(raw, analyzeFreeTextMessage(raw, state, senderId, lexicon));
     if (!item) return;
     getReporter()?.report(item);
   } catch {

@@ -327,4 +327,116 @@ describe("FREE_TEXT_REPLIES expanded dialect, length, uniqueness, variety, and g
       expect(reply).not.toBeNull();
     }
   });
+
+  it("provides repeat/escalated taunt, escalated praise, and after_mistake apology variants for every voice", () => {
+    for (const persona of PERSONAS) {
+      const lines = FREE_TEXT_REPLIES[persona];
+      const tauntRepeat = lines.filter((l) => l.intent === "taunt" && l.streak === "repeat");
+      const tauntEscalated = lines.filter((l) => l.intent === "taunt" && l.streak === "escalated");
+      const apologyMistake = lines.filter((l) => l.intent === "apology" && l.context === "after_mistake");
+      const praiseEscalated = lines.filter((l) => l.intent === "praise" && l.streak === "escalated");
+
+      expect(tauntRepeat.length, `${persona} taunt repeat`).toBeGreaterThanOrEqual(2);
+      expect(tauntEscalated.length, `${persona} taunt escalated`).toBeGreaterThanOrEqual(2);
+      expect(apologyMistake.length, `${persona} apology after_mistake`).toBeGreaterThanOrEqual(2);
+      expect(praiseEscalated.length, `${persona} praise escalated`).toBeGreaterThanOrEqual(2);
+
+      // Ensure at least one nameless line exists so variants work even when speakerName is null
+      expect(apologyMistake.some((l) => !l.text.includes("{name}")), `${persona} nameless apology`).toBe(true);
+      expect(praiseEscalated.some((l) => !l.text.includes("{name}")), `${persona} nameless praise`).toBe(true);
+    }
+  });
+
+  it("prioritizes streak and replyContext strictly without leaking special lines into normal turns", () => {
+    for (const persona of PERSONAS) {
+      const lines = FREE_TEXT_REPLIES[persona];
+      const baseTauntTexts = new Set(
+        lines.filter((l) => l.intent === "taunt" && !l.streak && !l.context).map((l) => l.text),
+      );
+      const repeatTauntTexts = new Set(
+        lines.filter((l) => l.intent === "taunt" && l.streak === "repeat").map((l) => l.text),
+      );
+      const escalatedTauntTexts = new Set(
+        lines.filter((l) => l.intent === "taunt" && l.streak === "escalated").map((l) => l.text),
+      );
+
+      const t1 = selectFreeTextReply({
+        personaId: persona,
+        intent: "taunt",
+        isPartner: false,
+        responderAhead: true,
+        speakerName: null,
+        recentTexts: [],
+        streak: "first",
+        rng: () => 0,
+      });
+      const t2 = selectFreeTextReply({
+        personaId: persona,
+        intent: "taunt",
+        isPartner: false,
+        responderAhead: true,
+        speakerName: null,
+        recentTexts: [],
+        streak: "repeat",
+        rng: () => 0,
+      });
+      const t3 = selectFreeTextReply({
+        personaId: persona,
+        intent: "taunt",
+        isPartner: false,
+        responderAhead: true,
+        speakerName: null,
+        recentTexts: [],
+        streak: "escalated",
+        rng: () => 0,
+      });
+
+      expect(t1 && baseTauntTexts.has(t1.text), `${persona} first taunt`).toBe(true);
+      expect(t2 && repeatTauntTexts.has(t2.text), `${persona} repeat taunt`).toBe(true);
+      expect(t3 && escalatedTauntTexts.has(t3.text), `${persona} escalated taunt`).toBe(true);
+
+      const mistakeTexts = new Set(
+        lines.filter((l) => l.intent === "apology" && l.context === "after_mistake").map((l) => l.text),
+      );
+      const baseApologyTexts = new Set(
+        lines.filter((l) => l.intent === "apology" && !l.context && !l.streak).map((l) => l.text),
+      );
+
+      const normalApology = selectFreeTextReply({
+        personaId: persona,
+        intent: "apology",
+        isPartner: true,
+        responderAhead: false,
+        speakerName: null,
+        recentTexts: [],
+        rng: () => 0,
+      });
+      const afterMistakeApology = selectFreeTextReply({
+        personaId: persona,
+        intent: "apology",
+        isPartner: true,
+        responderAhead: false,
+        speakerName: null,
+        recentTexts: [],
+        replyContext: "after_mistake",
+        rng: () => 0,
+      });
+
+      expect(normalApology && baseApologyTexts.has(normalApology.text), `${persona} normal apology`).toBe(true);
+      expect(afterMistakeApology && mistakeTexts.has(afterMistakeApology.text), `${persona} after_mistake apology`).toBe(true);
+
+      // Fallback to standard lines when a streak has no dedicated variants (e.g., hurry + repeat)
+      const hurryRepeat = selectFreeTextReply({
+        personaId: persona,
+        intent: "hurry",
+        isPartner: true,
+        responderAhead: false,
+        speakerName: null,
+        recentTexts: [],
+        streak: "repeat",
+        rng: () => 0,
+      });
+      expect(hurryRepeat).not.toBeNull();
+    }
+  });
 });
