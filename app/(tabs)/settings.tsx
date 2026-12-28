@@ -862,6 +862,12 @@ export default function SettingsScreen() {
                 value={settings.chatMuted}
                 onChange={(chatMuted) => updateSettings({ chatMuted })}
               />
+              <ToggleRow
+                label="المساعدة في تحسين فهم الدردشة"
+                description="ترسل الرسائل التي لم تفهمها الشخصيات فقط، دون اسمك أو حسابك، وبعد إخفاء الأرقام والروابط."
+                value={settings.chatInsightsEnabled !== false}
+                onChange={(chatInsightsEnabled) => updateSettings({ chatInsightsEnabled })}
+              />
               <View style={settings.chatMuted && styles.subControlDisabled}>
                 <Text style={[styles.subGroupLabel, { color: appTheme.colors.goldPale }]}>كثافة حوار الشخصيات</Text>
                 <View style={styles.choiceRow}>

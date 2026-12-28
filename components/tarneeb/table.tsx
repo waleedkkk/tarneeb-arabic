@@ -12,6 +12,8 @@ import { getAiPersona, getCustomPersona, GUEST_DEFAULT_AVATAR_KEY, resolveAvatar
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
 import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
+import { compileChatLexicon } from "@/lib/tarneeb/chat/lexicon";
+import { reportUnmatchedChatMessage } from "@/lib/tarneeb/chat/unmatched-client";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
 import { loadCustomPartners, loadCustomPartnerTrainingProgress, loadEvolvedPersonas, loadPlayerProfile, type EvolvedPersonaRecord, type PlayerProfileData } from "@/lib/tarneeb/storage";
@@ -68,6 +70,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const humanTurn = isHumanTurn(state);
   // تقليل الحركة: يُمرَّر لورقة اللمّة لتخطّي سحب الحسم وتلاشيه.
   const reduceMotion = useOptionalGame()?.settings.reduceMotion ?? false;
+  // مشاركة الرسائل غير المفهومة (مجهولة) — مفعّلة افتراضيًا ما لم يوقفها اللاعب.
+  const chatInsightsEnabled = useOptionalGame()?.settings.chatInsightsEnabled !== false;
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
   const cardBySeat = Object.fromEntries(state.trick.plays.map((play) => [play.playerId, play.card]));
   const trump = state.bidding.trumpSuit;
@@ -152,6 +156,9 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   } | null>(null);
   const remoteConfig = useRemoteGameConfig();
   const emotePackOverrides = remoteConfig.config.content.emotePacks.overrides;
+  // معجم الدردشة من لوحة الإدارة (عبارات ونوايا + ردود شخصيات إضافية) — محوَّل ومخزّن بحسب المرجع.
+  const chatLexiconConfig = remoteConfig.config.content.chatLexicon;
+  const chatLexicon = useMemo(() => compileChatLexicon(chatLexiconConfig), [chatLexiconConfig]);
   const effectiveEmotePacks = useMemo(
     () => getEffectiveEmotePacks(emotePackOverrides),
     [emotePackOverrides],
@@ -651,7 +658,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     // تأخير قصير (~1200ms، أقل من تقدّم اللمّة التلقائي 1250ms) فقط
     // إن بقي صالحًا (لا فقاعة أحدث/جولة جديدة/خروج من طور اللعب —
     // تقدّم لمّة أثناء الانتظار لم يعد يُلغي الرد الاجتماعي).
-    const ticket = scheduleEmojiReaction({ state, emoji, text, senderId: 0, humanName: profileName ?? undefined, isCustomText: options?.isCustomText });
+    const ticket = scheduleEmojiReaction({ state, emoji, text, senderId: 0, humanName: profileName ?? undefined, isCustomText: options?.isCustomText, lexicon: chatLexicon });
     if (!ticket) return;
     if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
     partnerResponseTimer.current = setTimeout(() => {
@@ -689,6 +696,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     setFriendChatNotice(null);
     setFriendDraft("");
     triggerHumanEmote(clean, "💬", { bypassCooldown: true, isCustomText: true });
+    // تعلّم الدردشة: رسالة اللاعب نفسه فقط، مجهولة ومقنّعة، وفقط إن لم تُفهم.
+    if (chatInsightsEnabled) reportUnmatchedChatMessage(clean, state, 0, chatLexicon);
   };
 
   return (

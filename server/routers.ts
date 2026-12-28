@@ -67,9 +67,28 @@ import {
 import * as db from "./db";
 import { GRANTABLE_REWARD_IDS } from "../shared/admin-rbac";
 import { gameAdminConfigSchema, isSafeHttpsUrl } from "../shared/game-admin-config";
+import {
+  UNMATCHED_CHAT_STATUSES,
+  UNMATCHED_CHAT_TEXT_MAX,
+  UnmatchedChatReportSchema,
+} from "../shared/chat-insights";
+import { CHAT_LEXICON_INTENTS } from "../shared/chat-lexicon";
+import {
+  addChatLexiconPhrase,
+  deleteUnmatchedChatMessages,
+  getChatLexiconConfig,
+  listUnmatchedChatMessages,
+  recordUnmatchedChatMessages,
+  saveChatLexiconConfig,
+  setUnmatchedChatStatus,
+} from "./chat-insights-db";
+import { createHttpRateLimiter } from "./game/http-rate-limit";
 import { z } from "zod";
 
 const GrantableRewardIdSchema = z.enum(GRANTABLE_REWARD_IDS);
+
+/** 6 دفعات/دقيقة لكل IP (كل دفعة ≤ 10 رسائل) — يكفي لعب طبيعي ويمنع الإغراق. */
+const unmatchedChatReportAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 6 });
 
 export const MAX_PARTNER_GENOME_BYTES = 4096;
 export const MAX_EVOLVED_PERSONAS_BYTES = 16_384;
@@ -391,6 +410,17 @@ export const appRouter = router({
       ]);
       return { ...config, version, musicCatalog };
     }),
+    /**
+     * تقرير مجهول للرسائل الحرة غير المفهومة (لا يُخزَّن userId ولا IP مع النص).
+     * حد معدل لكل IP في الذاكرة؛ التجاوز يُتجاهل بصمت دون خطأ للعميل.
+     */
+    reportUnmatchedChat: publicProcedure
+      .input(UnmatchedChatReportSchema)
+      .mutation(async ({ ctx, input }) => {
+        const key = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
+        if (!unmatchedChatReportAllowed(key)) return { accepted: 0 };
+        return recordUnmatchedChatMessages(input.items);
+      }),
     listCustomPartners: protectedProcedure.query(({ ctx }) => db.getCustomPartners(ctx.user.id)),
     deleteCustomPartner: protectedProcedure
       .input(z.object({ id: z.string().min(1).max(36) }))
@@ -823,6 +853,82 @@ export const appRouter = router({
       .query(async ({ input }) => {
         try {
           return await listAdminAuditLogs(input.limit);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    listUnmatchedChat: staffProcedure
+      .input(
+        z
+          .object({
+            status: z.enum([...UNMATCHED_CHAT_STATUSES, "all"]).default("new"),
+            sort: z.enum(["hits", "recent"]).default("hits"),
+            search: z.string().trim().max(UNMATCHED_CHAT_TEXT_MAX).optional(),
+            limit: z.number().int().min(1).max(200).default(100),
+          })
+          .strict(),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await listUnmatchedChatMessages(input);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    updateUnmatchedChatStatus: staffProcedure
+      .input(
+        z
+          .object({
+            ids: z.array(z.number().int().positive()).min(1).max(100),
+            status: z.enum(UNMATCHED_CHAT_STATUSES),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await setUnmatchedChatStatus(ctx.user.id, input.ids, input.status);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    deleteUnmatchedChat: staffProcedure
+      .input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(100) }).strict())
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await deleteUnmatchedChatMessages(ctx.user.id, input.ids);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    getChatLexicon: staffProcedure.query(async () => {
+      try {
+        return await getChatLexiconConfig();
+      } catch (error) {
+        mapAdminError(error);
+      }
+    }),
+    saveChatLexicon: adminProcedure
+      .input(z.object({ lexicon: z.unknown() }).strict())
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await saveChatLexiconConfig(ctx.user.id, input.lexicon);
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    addChatLexiconPhrase: adminProcedure
+      .input(
+        z
+          .object({
+            text: z.string().trim().min(2).max(UNMATCHED_CHAT_TEXT_MAX),
+            intent: z.enum(CHAT_LEXICON_INTENTS),
+            messageIds: z.array(z.number().int().positive()).max(100).optional(),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await addChatLexiconPhrase(ctx.user.id, input);
         } catch (error) {
           mapAdminError(error);
         }

@@ -8,7 +8,8 @@ export type AdminTabId =
   | "content"
   | "rooms"
   | "system"
-  | "audit";
+  | "audit"
+  | "chat";
 
 export type AdminTabIconKey =
   | "people"
@@ -20,7 +21,8 @@ export type AdminTabIconKey =
   | "book"
   | "cards"
   | "gear"
-  | "scroll";
+  | "scroll"
+  | "chat";
 
 export type AdminTabGroupId = "community" | "experience" | "system";
 
@@ -133,6 +135,14 @@ export const ADMIN_TABS: readonly AdminTabMeta[] = [
     icon: "scroll",
     group: "community",
   },
+  {
+    id: "chat",
+    label: "تعلّم الدردشة",
+    shortLabel: "الدردشة",
+    description: "رسائل لم تفهمها الشخصيات لتوسيع المعجم",
+    icon: "chat",
+    group: "community",
+  },
 ];
 
 /**
@@ -186,6 +196,7 @@ export const ADMIN_TAB_SCOPES: Record<AdminTabId, readonly AdminDataScope[]> = {
   rooms: ["rooms"],
   system: ["config", "history"],
   audit: ["audit"],
+  chat: [],
 };
 
 export function getAdminTabScopes(tab: AdminTabId): readonly AdminDataScope[] {

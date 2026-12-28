@@ -35,6 +35,7 @@ import {
   relationshipImportanceBonus,
 } from "./relationship";
 import { campaignBossSpeakerBonus } from "./campaign-lines";
+import { recordGameTick } from "./human-talk-memory";
 
 export interface TrickMomentInput {
   state: MatchState;
@@ -74,6 +75,11 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
   recordTrickRelationship(memory.relationship, input.state, ctx);
   const level = levelForImportance(importance);
   memory.lastGameEvent = { clock: memory.clock, importance };
+  const losingTeam: 0 | 1 = teamOf(input.lastTrick.winnerId) === 0 ? 1 : 0;
+  memory.humanTalk = recordGameTick(memory.humanTalk, {
+    clock: memory.clock,
+    mistakeForTeam: losingTeam,
+  });
   closeThreadOnBigEvent(level);
   if (level === "LOW") return silent(importance, level);
 
@@ -217,6 +223,7 @@ export function evaluateTrickMoment(input: TrickMomentInput, rng: DirectorRng = 
 export function evaluateBidMoment(input: BidMomentInput, rng: DirectorRng = Math.random): DirectorResult {
   syncLifecycle(input.state);
   memory.clock += 1;
+  memory.humanTalk = recordGameTick(memory.humanTalk, { clock: memory.clock });
   const silent: DirectorResult = {
     shouldSpeak: false,
     importance: 0,
@@ -342,6 +349,11 @@ export function evaluateRoundMoment(
   const importance = isMatchEnd ? 92 : roundStatus.isContractBroken ? 70 : 55;
   const level = levelForImportance(importance);
   memory.lastGameEvent = { clock: memory.clock, importance };
+  const roundLosingTeam: 0 | 1 = winnerTeam === 0 ? 1 : 0;
+  memory.humanTalk = recordGameTick(memory.humanTalk, {
+    clock: memory.clock,
+    mistakeForTeam: roundLosingTeam,
+  });
   closeThreadOnBigEvent(level);
 
   const tuning = effectiveChatTuning();

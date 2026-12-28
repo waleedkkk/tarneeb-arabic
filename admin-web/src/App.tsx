@@ -52,6 +52,7 @@ const AudioMediaTab = lazy(() => import("./tabs/AudioMediaTab"));
 const ProgressionTab = lazy(() => import("./tabs/ProgressionTab"));
 const ContentPersonasTab = lazy(() => import("./tabs/ContentPersonasTab"));
 const SystemHistoryTab = lazy(() => import("./tabs/SystemHistoryTab"));
+const ChatInsightsTab = lazy(() => import("./tabs/ChatInsightsTab"));
 const PlayerDetailDrawer = lazy(() => import("./components/PlayerDetailDrawer"));
 
 type ScreenState = "loading" | "login" | "denied" | "ready" | "error";
@@ -78,6 +79,7 @@ export function App() {
     typeof window !== "undefined" ? parseTabFromPathname(window.location.pathname) : "users",
   );
   const activeTabRef = useRef<AdminTabId>(activeTab);
+  const [chatRefreshNonce, setChatRefreshNonce] = useState(0);
   activeTabRef.current = activeTab;
 
   const bootstrappedRef = useRef(false);
@@ -216,6 +218,20 @@ export function App() {
     setBootOverlayMsDraft(String(savedConfigFields.ui.bootSplash.inAppOverlayMinMs));
     setConfigVersion(savedVersion);
     setConfigUpdatedAt(savedUpdatedAt ?? null);
+  }, []);
+
+  /**
+   * حفظ معجم الدردشة يتم عبر مسار مستقل؛ ندمجه في المسودة واللقطة المحفوظة معًا
+   * حتى لا يكتب حفظ إعدادات لاحق فوقه بنسخة قديمة، ودون المساس بتعديلات أخرى غير محفوظة.
+   */
+  const applyLexiconSaved = useCallback((lexicon: GameAdminConfig["content"]["chatLexicon"], version: number) => {
+    const patch = (current: GameAdminConfig | null) =>
+      current ? { ...current, content: { ...current.content, chatLexicon: lexicon } } : current;
+    setConfig(patch);
+    setSavedConfigSnapshot(patch);
+    if (version > 0) setConfigVersion(version);
+    loadedScopesRef.current.delete("history");
+    loadedScopesRef.current.delete("audit");
   }, []);
 
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
@@ -483,6 +499,10 @@ export function App() {
   const refreshActiveTab = async () => {
     if (!bootstrappedRef.current) {
       await bootstrapAdmin();
+      return;
+    }
+    if (activeTabRef.current === "chat") {
+      setChatRefreshNonce((value) => value + 1);
       return;
     }
     await loadScopes(getAdminTabScopes(activeTabRef.current), { force: true });
@@ -834,6 +854,18 @@ export function App() {
                 auditLogs={auditLogs}
                 busy={busy || tabLoading}
                 onRefresh={() => void loadScopes(["audit"], { force: true })}
+              />
+            </Suspense>
+          ) : null}
+
+          {activeTab === "chat" ? (
+            <Suspense fallback={<TabSuspenseFallback />}>
+              <ChatInsightsTab
+                refreshNonce={chatRefreshNonce}
+                onNotify={pushNotice}
+                onError={pushError}
+                canEditLexicon={isSuperAdmin}
+                onLexiconSaved={applyLexiconSaved}
               />
             </Suspense>
           ) : null}

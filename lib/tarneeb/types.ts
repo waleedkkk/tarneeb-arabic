@@ -198,6 +198,8 @@ export interface GameSettings {
   chatDensity: ChatDensity;
   /** تغيير مكان ظهور فقاعات الدردشة ديناميكيًا وعشوائيًا حول كل لاعب بدل الموضع الثابت. */
   dynamicBubblePlacement: boolean;
+  /** مشاركة الرسائل الحرة غير المفهومة بشكل مجهول لتحسين فهم الدردشة (الافتراضي مفعّل). */
+  chatInsightsEnabled?: boolean;
   showStrengthIndicator: boolean;
   showOpponentProfileCards: boolean;
   showTranscriptButton: boolean;

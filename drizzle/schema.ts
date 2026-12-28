@@ -288,3 +288,22 @@ export const playerInboxMessages = mysqlTable("player_inbox_messages", {
 export type PlayerInboxMessageRow = typeof playerInboxMessages.$inferSelect;
 export type InsertPlayerInboxMessageRow = typeof playerInboxMessages.$inferInsert;
 
+
+/**
+ * رسائل الدردشة الحرة التي لم يفهمها المحلّل المحلي — مجهولة الهوية تمامًا
+ * (لا userId ولا IP)، مطبَّعة ومقنَّعة، ومجمّعة حسب hash النص مع عدّاد تكرار.
+ * تغذّي تبويب «تعلّم الدردشة» في لوحة الإدارة لتوسيع المعجم.
+ */
+export const chatUnmatchedMessages = mysqlTable("chat_unmatched_messages", {
+  id: int("id").autoincrement().primaryKey(),
+  textHash: varchar("textHash", { length: 64 }).notNull().unique(),
+  text: varchar("text", { length: 120 }).notNull(),
+  addressee: varchar("addressee", { length: 16 }).default("table").notNull(),
+  hits: int("hits").default(1).notNull(),
+  status: mysqlEnum("status", ["new", "reviewed", "dismissed"]).default("new").notNull(),
+  firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
+  lastSeenAt: timestamp("lastSeenAt").defaultNow().notNull(),
+});
+
+export type ChatUnmatchedMessageRow = typeof chatUnmatchedMessages.$inferSelect;
+export type InsertChatUnmatchedMessageRow = typeof chatUnmatchedMessages.$inferInsert;

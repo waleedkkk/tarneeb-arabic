@@ -23,7 +23,7 @@ describe("لوحة الإدارة للهاتف — التنسيق والأقسا
 
   it("getVisibleAdminTabs و getVisibleAdminGroups يحترمان صلاحية المشرف العام والمراقب", () => {
     const superTabs = getVisibleAdminTabs(true);
-    expect(superTabs).toHaveLength(10);
+    expect(superTabs).toHaveLength(11);
     const superGroups = getVisibleAdminGroups(true);
     expect(superGroups.map((g) => g.title)).toEqual([
       "المجتمع والتشغيل",
@@ -32,7 +32,7 @@ describe("لوحة الإدارة للهاتف — التنسيق والأقسا
     ]);
 
     const modTabs = getVisibleAdminTabs(false);
-    expect(modTabs.map((t) => t.id)).toEqual(["users", "analytics", "rooms", "audit"]);
+    expect(modTabs.map((t) => t.id)).toEqual(["users", "analytics", "rooms", "audit", "chat"]);
     expect(modTabs.every((t) => !t.superAdminOnly)).toBe(true);
     const modGroups = getVisibleAdminGroups(false);
     expect(modGroups).toHaveLength(1);

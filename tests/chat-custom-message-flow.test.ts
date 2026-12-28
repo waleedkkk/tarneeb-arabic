@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   commitSpokenLine,
   evaluateEmojiMoment,
+  evaluateTrickMoment,
+  memory,
   resetChatDirector,
   scheduleEmojiReaction,
   setChatDensity,
 } from "../lib/tarneeb/chat";
-import type { MatchState, Seat } from "../lib/tarneeb/types";
+import { FREE_TEXT_REPLIES } from "../lib/tarneeb/chat/free-text-replies";
+import type { MatchState, ResolvedTrick, Seat } from "../lib/tarneeb/types";
 
 const zero = () => 0;
 
@@ -234,5 +237,139 @@ describe("custom free-text message flow through Chat Director", () => {
     );
     expect(ggRes.shouldSpeak).toBe(true);
     expect(ggRes.category).toBe("social");
+  });
+
+  it("escalates 3 consecutive opponent taunts across 3 distinct tiers and decays after 4 game events", () => {
+    const state = makeState({ scores: { 0: 4, 1: 18 } });
+    const makeTrick = (winnerId: Seat): ResolvedTrick => ({
+      leaderId: 0,
+      leadSuit: "hearts",
+      plays: [
+        { playerId: 0, card: { id: "h-2", suit: "hearts", rank: 2 } },
+        { playerId: 1, card: { id: "h-14", suit: "hearts", rank: 14 } },
+        { playerId: 2, card: { id: "h-3", suit: "hearts", rank: 3 } },
+        { playerId: 3, card: { id: "h-4", suit: "hearts", rank: 4 } },
+      ],
+      winnerId,
+    });
+
+    const t1 = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "انتو ضعاف ما بتعرفو تلعبو", senderId: 0, isCustomText: true },
+      zero,
+    );
+    const t2 = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "تعلموا اللعب يا جماعة", senderId: 0, isCustomText: true },
+      zero,
+    );
+    const t3 = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "انتو ضعاف ما بتعرفو تلعبو", senderId: 0, isCustomText: true },
+      zero,
+    );
+
+    expect(t1.shouldSpeak && t2.shouldSpeak && t3.shouldSpeak).toBe(true);
+    const bankOf = (seat: number | null) =>
+      FREE_TEXT_REPLIES[seat === 1 ? "hassan" : "humam"];
+
+    expect(
+      bankOf(t1.speaker).some((l) => l.intent === "taunt" && !l.streak && l.text === t1.text),
+    ).toBe(true);
+    expect(
+      bankOf(t2.speaker).some((l) => l.intent === "taunt" && l.streak === "repeat" && l.text === t2.text),
+    ).toBe(true);
+    expect(
+      bankOf(t3.speaker).some((l) => l.intent === "taunt" && l.streak === "escalated" && l.text === t3.text),
+    ).toBe(true);
+    expect(new Set([t1.text, t2.text, t3.text]).size).toBe(3);
+
+    // 4 game events without any taunt decay the streak back to first
+    for (let i = 0; i < 4; i += 1) {
+      evaluateTrickMoment({ state, lastTrick: makeTrick(0) }, zero);
+    }
+    const afterDecay = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "انتو ضعاف ما بتعرفو تلعبو", senderId: 0, isCustomText: true },
+      zero,
+    );
+    expect(afterDecay.shouldSpeak).toBe(true);
+    expect(
+      bankOf(afterDecay.speaker).some(
+        (l) => l.intent === "taunt" && !l.streak && l.text === afterDecay.text,
+      ),
+    ).toBe(true);
+  });
+
+  it("answers apology with a special forgiveness line right after a lost trick, and normal apology otherwise", () => {
+    const state = makeState();
+    const lostTrick: ResolvedTrick = {
+      leaderId: 0,
+      leadSuit: "hearts",
+      plays: [
+        { playerId: 0, card: { id: "h-2", suit: "hearts", rank: 2 } },
+        { playerId: 1, card: { id: "h-14", suit: "hearts", rank: 14 } },
+        { playerId: 2, card: { id: "h-3", suit: "hearts", rank: 3 } },
+        { playerId: 3, card: { id: "h-4", suit: "hearts", rank: 4 } },
+      ],
+      winnerId: 1, // opponent team won -> human team (0) lost the trick
+    };
+
+    evaluateTrickMoment({ state, lastTrick: lostTrick }, zero);
+    const res = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "آسف غلطت", senderId: 0, humanName: "وليد خالد", isCustomText: true },
+      zero,
+    );
+    expect(res.shouldSpeak).toBe(true);
+    expect(res.speaker).toBe(2); // layaan
+    const layaanMistakeRendered = FREE_TEXT_REPLIES.layaan
+      .filter((l) => l.intent === "apology" && l.context === "after_mistake")
+      .map((l) => l.text.replace("{name}", "وليد"));
+    expect(layaanMistakeRendered).toContain(res.text);
+  });
+
+  it("answers 3rd consecutive praise with an escalated humble/playful line and resets memory on new match", () => {
+    const state = makeState({ matchId: "match-A" });
+    for (let i = 0; i < 2; i += 1) {
+      evaluateEmojiMoment(
+        { state, emoji: "💬", text: "كفو يا شريك", senderId: 0, humanName: "وليد خالد", isCustomText: true },
+        zero,
+      );
+    }
+    const thirdPraise = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "كفو يا شريك", senderId: 0, humanName: "وليد خالد", isCustomText: true },
+      zero,
+    );
+    expect(thirdPraise.shouldSpeak).toBe(true);
+    expect(thirdPraise.speaker).toBe(2); // layaan
+    const layaanHumbleRendered = FREE_TEXT_REPLIES.layaan
+      .filter((l) => l.intent === "praise" && l.streak === "escalated")
+      .map((l) => l.text.replace("{name}", "وليد"));
+    expect(layaanHumbleRendered).toContain(thirdPraise.text);
+
+    // Starting a new match clears humanTalk memory completely
+    const nextMatch = makeState({ matchId: "match-B" });
+    const freshPraise = evaluateEmojiMoment(
+      { state: nextMatch, emoji: "💬", text: "كفو يا شريك", senderId: 0, humanName: "وليد خالد", isCustomText: true },
+      zero,
+    );
+    expect(freshPraise.shouldSpeak).toBe(true);
+    expect(layaanHumbleRendered).not.toContain(freshPraise.text);
+  });
+
+  it("preserves EPIC (>= 90) silence even during an escalated taunt streak", () => {
+    const state = makeState();
+    evaluateEmojiMoment(
+      { state, emoji: "💬", text: "انتو ضعاف", senderId: 0, isCustomText: true },
+      zero,
+    );
+    evaluateEmojiMoment(
+      { state, emoji: "💬", text: "انتو ضعاف", senderId: 0, isCustomText: true },
+      zero,
+    );
+    // Simulate an EPIC game event right before the 3rd taunt
+    memory.lastGameEvent = { clock: memory.clock, importance: 92 };
+    const silenced = evaluateEmojiMoment(
+      { state, emoji: "💬", text: "انتو ضعاف", senderId: 0, isCustomText: true },
+      zero,
+    );
+    expect(silenced.shouldSpeak).toBe(false);
+    expect(silenced.text).toBeNull();
   });
 });

@@ -37,8 +37,11 @@ describe("تحسين أداء لوحة الإدارة والمصادقة", () =>
     expect(getAdminTabScopes("system")).toEqual(["config", "history"]);
     expect(getAdminTabScopes("rooms")).toEqual(["rooms"]);
     expect(getAdminTabScopes("audit")).toEqual(["audit"]);
+    // «تعلّم الدردشة» يجلب بياناته بنفسه عند فتحه فقط، فلا نطاقات مسبقة له.
+    expect(getAdminTabScopes("chat")).toEqual([]);
 
     for (const tab of ADMIN_TABS) {
+      if (tab.id === "chat") continue;
       expect(getAdminTabScopes(tab.id).length, tab.id).toBeGreaterThan(0);
     }
   });
