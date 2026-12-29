@@ -17,7 +17,7 @@ vi.mock("expo-clipboard", () => ({
   setStringAsync: vi.fn(async () => undefined),
 }));
 
-import { resolvePwaStatusBannerKind } from "../lib/pwa/use-pwa-status";
+import { OFFLINE_NOTICE_AUTO_HIDE_MS, resolvePwaStatusBannerKind } from "../lib/pwa/use-pwa-status";
 import {
   ONBOARDING_HINTS_KEY,
   resolveOnboardingHint,
@@ -31,7 +31,9 @@ import type { MatchState, RoundRecord } from "../lib/tarneeb/types";
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
 describe("Wave 2 — Engagement, Sharing, Smart PWA, Onboarding & Admin Compatibility", () => {
-  it("resolvePwaStatusBannerKind prioritizes activating > update > offline and hides offline in play", () => {
+  it("resolvePwaStatusBannerKind prioritizes activating > update > offline, auto-hides offline notice, and hides offline in play", () => {
+    expect(OFFLINE_NOTICE_AUTO_HIDE_MS).toBe(3500);
+
     expect(
       resolvePwaStatusBannerKind({
         updateStatus: "activating",
@@ -56,8 +58,19 @@ describe("Wave 2 — Engagement, Sharing, Smart PWA, Onboarding & Admin Compatib
         isOffline: true,
         dismissedUpdate: true,
         hideOfflineInPlay: false,
+        offlineNoticeVisible: true,
       }),
     ).toBe("offline");
+
+    expect(
+      resolvePwaStatusBannerKind({
+        updateStatus: "ready",
+        isOffline: true,
+        dismissedUpdate: false,
+        hideOfflineInPlay: false,
+        offlineNoticeVisible: false,
+      }),
+    ).toBeNull();
 
     expect(
       resolvePwaStatusBannerKind({
@@ -82,6 +95,7 @@ describe("Wave 2 — Engagement, Sharing, Smart PWA, Onboarding & Admin Compatib
     expect(bannerSrc).toContain("تحديث جديد جاهز لطرنيب");
     expect(bannerSrc).toContain("حدّث الآن");
     expect(bannerSrc).toContain("وضع الأوفلاين · لعبك محفوظ محليًا");
+    expect(bannerSrc).toContain("offlineNoticeVisible");
   });
 
   it("progression controller tracks lastGrant, merges round+match within 3000ms, and clears on reset", async () => {

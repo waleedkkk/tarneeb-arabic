@@ -176,26 +176,34 @@ export function useBackgroundMusic({
     ],
   );
 
+  const rawMusicRate = audioConfig?.musicPlaybackRate;
+  const musicPlaybackRate =
+    typeof rawMusicRate === "number" && Number.isFinite(rawMusicRate)
+      ? Math.round(Math.min(1.5, Math.max(0.5, rawMusicRate)) * 100) / 100
+      : 1;
+
   const musicPlayerRef = useRef(musicPlayer);
   musicPlayerRef.current = musicPlayer;
   const shouldPlayRef = useRef(shouldPlay);
   shouldPlayRef.current = shouldPlay;
   const targetVolumeRef = useRef(targetVolume);
   targetVolumeRef.current = targetVolume;
+  const musicPlaybackRateRef = useRef(musicPlaybackRate);
+  musicPlaybackRateRef.current = musicPlaybackRate;
 
   useEffect(() => {
     clearRamp();
     if (!shouldPlay) {
       wasPlayingRef.current = false;
       currentVolumeRef.current = 0;
-      syncLoopingPlayer(musicPlayer, false, 0);
+      syncLoopingPlayer(musicPlayer, false, 0, musicPlaybackRate);
       return;
     }
 
     if (!wasPlayingRef.current) {
       wasPlayingRef.current = true;
       currentVolumeRef.current = targetVolume;
-      syncLoopingPlayer(musicPlayer, true, targetVolume);
+      syncLoopingPlayer(musicPlayer, true, targetVolume, musicPlaybackRate);
       return;
     }
 
@@ -203,12 +211,12 @@ export function useBackgroundMusic({
     const delta = targetVolume - startVol;
     if (Math.abs(delta) < 0.004) {
       currentVolumeRef.current = targetVolume;
-      syncLoopingPlayer(musicPlayer, true, targetVolume);
+      syncLoopingPlayer(musicPlayer, true, targetVolume, musicPlaybackRate);
       return;
     }
 
     let step = 0;
-    syncLoopingPlayer(musicPlayer, true, startVol);
+    syncLoopingPlayer(musicPlayer, true, startVol, musicPlaybackRate);
     rampTimerRef.current = setInterval(() => {
       step += 1;
       const t = Math.min(1, step / RAMP_STEPS);
@@ -225,7 +233,7 @@ export function useBackgroundMusic({
     }, RAMP_INTERVAL_MS);
 
     return clearRamp;
-  }, [clearRamp, musicPlayer, shouldPlay, targetVolume]);
+  }, [clearRamp, musicPlaybackRate, musicPlayer, shouldPlay, targetVolume]);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof document === "undefined") return;
@@ -233,7 +241,12 @@ export function useBackgroundMusic({
       if (!shouldPlayRef.current) return;
       if (readWebMediaPaused(musicPlayerRef.current)) {
         currentVolumeRef.current = targetVolumeRef.current;
-        syncLoopingPlayer(musicPlayerRef.current, true, targetVolumeRef.current);
+        syncLoopingPlayer(
+          musicPlayerRef.current,
+          true,
+          targetVolumeRef.current,
+          musicPlaybackRateRef.current,
+        );
       }
     };
     document.addEventListener("pointerdown", unlockIfPaused);

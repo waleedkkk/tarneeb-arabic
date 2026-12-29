@@ -158,6 +158,7 @@ export interface PreviewMusicInput {
   playerMusicEnabled?: boolean;
   isDuckingForSfx?: boolean;
   forcedTrackId?: string | null;
+  playbackRateOverride?: number;
   bypassMute?: boolean;
 }
 
@@ -174,6 +175,7 @@ export interface PreviewMusicState {
   unmutedVolume: number;
   shouldPlay: boolean;
   volume: number;
+  playbackRate: number;
   muteReason: string | null;
 }
 
@@ -269,6 +271,8 @@ export function computePreviewMusicState(input: PreviewMusicInput): PreviewMusic
   const shouldPlay = input.bypassMute
     ? url !== null && unmutedVolume > 0
     : muteReason === null && url !== null && unmutedVolume > 0;
+  const rawMusicRate = input.playbackRateOverride ?? input.audio.musicPlaybackRate;
+  const playbackRate = clampPlaybackRate(rawMusicRate, 0.5, 1.5);
 
   return {
     resolvedTrack,
@@ -283,6 +287,7 @@ export function computePreviewMusicState(input: PreviewMusicInput): PreviewMusic
     unmutedVolume,
     shouldPlay,
     volume: shouldPlay ? unmutedVolume : 0,
+    playbackRate,
     muteReason,
   };
 }
@@ -296,6 +301,8 @@ export interface PreviewSfxInput {
   >;
   profileOverride?: SoundProfileValue;
   soundEnabledOverride?: boolean;
+  volumeScaleOverride?: number;
+  playbackRateOverride?: number;
   requireAmbientDefault?: boolean;
   bypassMute?: boolean;
 }
@@ -309,6 +316,7 @@ export interface PreviewSfxState {
   profileBase: number;
   baseScale: number;
   volumeScale: number;
+  playbackRate: number;
   overrideEnabled: boolean;
   unmutedVolume: number;
   ambientDefaultOff: boolean;
@@ -325,8 +333,9 @@ export function computePreviewSfxState(input: PreviewSfxInput): PreviewSfxState 
   const profile = input.profileOverride ?? input.defaults.soundProfile;
   const profileBase = PREVIEW_SFX_PROFILE_VOLUMES[profile] ?? PREVIEW_SFX_PROFILE_VOLUMES["متوازنة"];
   const baseScale = PREVIEW_SFX_BASE_SCALES[input.cueId] ?? 1;
-  const rawScale = override?.volumeScale;
+  const rawScale = input.volumeScaleOverride ?? override?.volumeScale;
   const volumeScale = typeof rawScale === "number" && Number.isFinite(rawScale) ? rawScale : 1;
+  const playbackRate = clampPlaybackRate(input.playbackRateOverride ?? override?.playbackRate, 0.5, 2);
   const overrideEnabled = override?.enabled ?? true;
   const effectiveSoundEnabled = input.soundEnabledOverride ?? input.defaults.soundEnabled;
   const ambientDefaultOff = isLooping && !input.defaults.ambientAudioEnabled;
@@ -356,6 +365,7 @@ export function computePreviewSfxState(input: PreviewSfxInput): PreviewSfxState 
     profileBase,
     baseScale,
     volumeScale,
+    playbackRate,
     overrideEnabled,
     unmutedVolume,
     ambientDefaultOff,
@@ -370,10 +380,17 @@ export function formatVolumePercent(volume01: number): string {
   return `${Math.round(Math.max(0, Math.min(1, safe)) * 100)}%`;
 }
 
+export function formatPlaybackRate(rate: number): string {
+  const safe = clampPlaybackRate(rate, 0.5, 2);
+  const text = Number.isInteger(safe) ? String(safe) : String(safe);
+  return `${text}×`;
+}
+
 export interface BrowserAudioHandle {
   url: string;
   play: () => Promise<void>;
   setVolume: (volume01: number) => void;
+  setPlaybackRate: (rate: number) => void;
   stop: () => void;
 }
 
@@ -415,11 +432,17 @@ function clampVolume01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
+function clampPlaybackRate(value: unknown, min = 0.5, max = 2): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 1;
+  return Math.round(Math.max(min, Math.min(max, value)) * 100) / 100;
+}
+
 export function createBrowserAudioHandle(
   url: string,
   options: {
     loop?: boolean;
     volume: number;
+    playbackRate?: number;
     onEnded?: () => void;
     onError?: () => void;
   },
@@ -431,6 +454,12 @@ export function createBrowserAudioHandle(
   const element = new Audio(url);
   element.loop = Boolean(options.loop);
   element.preload = "auto";
+  const initialRate = clampPlaybackRate(options.playbackRate, 0.5, 2);
+  try {
+    element.playbackRate = initialRate;
+  } catch {
+    // ignore unsupported playbackRate on legacy browsers
+  }
 
   const initialVol = clampVolume01(options.volume);
   let gainNode: GainNode | null = null;
@@ -493,6 +522,15 @@ export function createBrowserAudioHandle(
         element.volume = next;
       } catch {
         // read-only on some mobile browsers when WebAudio is unavailable
+      }
+    },
+    setPlaybackRate: (rate: number) => {
+      if (stopped) return;
+      const next = clampPlaybackRate(rate, 0.5, 2);
+      try {
+        element.playbackRate = next;
+      } catch {
+        // ignore unsupported playbackRate
       }
     },
     stop: () => {
