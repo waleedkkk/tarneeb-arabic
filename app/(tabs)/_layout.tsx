@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Easing, Platform } from "react-native";
+import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import {
@@ -8,23 +8,13 @@ import {
   getTabBarMetrics,
 } from "@/lib/tarneeb/tab-bar";
 import { RoyalTabBarBackground, RoyalTabBarButton } from "@/components/ui/royal-tab-bar";
-import { useReduceMotion } from "@/components/ui/section-card";
 import { TabIcon } from "@/components/ui/tab-icons";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
-const TAB_CROSS_FADE_SPEC = {
-  animation: "timing" as const,
-  config: {
-    duration: 180,
-    easing: Easing.out(Easing.cubic),
-  },
-};
-
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const appTheme = useAppTheme();
-  const reduceMotion = useReduceMotion();
   const { config } = useRemoteGameConfig();
   const tabs = config.ui.tabs;
   const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
@@ -35,8 +25,7 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: appTheme.colors.ink },
-        animation: reduceMotion ? "none" : "fade",
-        transitionSpec: reduceMotion ? undefined : TAB_CROSS_FADE_SPEC,
+        animation: "none",
         tabBarActiveTintColor: appTheme.style.tabActiveTint,
         tabBarInactiveTintColor: appTheme.style.tabInactiveTint,
         tabBarBackground: () => <RoyalTabBarBackground />,

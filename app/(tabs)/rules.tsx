@@ -7,6 +7,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard, useTactilePress } from "@/components/ui/section-card";
+import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
 type DiagramKind = "rankLadder" | "trumpCutDemo" | "scoringDemo";
@@ -251,6 +252,7 @@ export default function RulesScreen() {
     else router.replace("/");
   };
   return (
+    <TabTransitionView>
     <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
       <RoyalScreenBackdrop />
       <ScrollView
@@ -352,6 +354,7 @@ export default function RulesScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+    </TabTransitionView>
   );
 }
 

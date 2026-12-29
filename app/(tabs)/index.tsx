@@ -10,6 +10,7 @@ import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { getUserInfo } from "@/lib/_core/auth";
 import { openAdminRoute } from "@/lib/admin-navigation";
 import { useAccountController } from "@/hooks/useAccountController";
@@ -464,18 +465,20 @@ export default function GameScreen() {
   }
 
   return (
-    <PhaseFadeFrame
-      phaseKey={phaseKey}
-      backgroundColor={phaseBackground}
-      reduceMotion={game.settings.reduceMotion}
-    >
-      {phaseContent}
-    </PhaseFadeFrame>
+    <TabTransitionView skipInitialFade>
+      <PhaseFadeFrame
+        phaseKey={phaseKey}
+        backgroundColor={phaseBackground}
+        reduceMotion={game.settings.reduceMotion}
+      >
+        {phaseContent}
+      </PhaseFadeFrame>
+    </TabTransitionView>
   );
 }
 
 /**
- * غلاف تلاشي ملكي ناعم (180ms) لتنقلات أطوار الشاشة الرئيسية واللعب بدون حركة جانبية.
+ * غلاف تلاشي ملكي ناعم (260ms) لتنقلات أطوار الشاشة الرئيسية واللعب بدون حركة جانبية.
  * يبدأ بشفافية 1 عند أول تركيب (0ms تأثير على الإقلاع) ويحترم إعداد تقليل الحركة.
  */
 function PhaseFadeFrame({
@@ -501,7 +504,7 @@ function PhaseFadeFrame({
     }
     opacity.value = 0;
     opacity.value = withTiming(1, {
-      duration: 180,
+      duration: 260,
       easing: Easing.out(Easing.cubic),
     });
   }, [phaseKey, reduceMotion, opacity]);
