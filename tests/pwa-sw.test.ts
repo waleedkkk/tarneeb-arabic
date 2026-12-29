@@ -439,4 +439,44 @@ describe("PWA service worker policy", () => {
     await Promise.all(waits);
     expect(reply).toHaveBeenCalledWith({ status: "ready", cached: 2, total: 2 });
   });
+
+  it("eagerly caches lightweight tab route JS chunks during install while tolerating secondary tab chunk failures", async () => {
+    const manifestAssets = [
+      "/_expo/static/js/web/entry-12345678.js",
+      "/_expo/static/js/web/stats-abcdef12.js",
+      "/_expo/static/js/web/rules-abcdef12.js",
+      "/_expo/static/js/web/settings-abcdef12.js",
+      "/_expo/static/js/web/account-abcdef12.js",
+      "/assets/assets/sounds/card-place.12345678.mp3",
+    ];
+    const fetchImplementation = vi.fn(async (req: Request) => {
+      const path = new URL(req.url).pathname;
+      if (path === "/precache-manifest.json") {
+        return new Response(JSON.stringify({ version: "__TAR_NEEB_CACHE_VERSION__", assets: manifestAssets }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (path === "/index.html") {
+        return new Response('<html><body><script src="/_expo/static/js/web/entry-12345678.js" defer></script></body></html>', {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      if (path.includes("account-abcdef12.js")) {
+        return new Response("temporary error", { status: 503 });
+      }
+      return new Response(`body:${path}`, { status: 200 });
+    });
+    const worker = createWorker({}, fetchImplementation as never);
+    await dispatchInstall(worker);
+
+    const cachedKeys = [...(worker.stores.get("tarneeb-cache-v1")?.keys() ?? [])].map((href) => new URL(href).pathname);
+    expect(cachedKeys).toContain("/_expo/static/js/web/entry-12345678.js");
+    expect(cachedKeys).toContain("/_expo/static/js/web/stats-abcdef12.js");
+    expect(cachedKeys).toContain("/_expo/static/js/web/rules-abcdef12.js");
+    expect(cachedKeys).toContain("/_expo/static/js/web/settings-abcdef12.js");
+    expect(cachedKeys).not.toContain("/_expo/static/js/web/account-abcdef12.js");
+    expect(cachedKeys).not.toContain("/assets/assets/sounds/card-place.12345678.mp3");
+  });
 });

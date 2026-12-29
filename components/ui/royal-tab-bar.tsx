@@ -126,13 +126,18 @@ export const RoyalTabBarBackground = memo(function RoyalTabBarBackground() {
  * يحتفظ بسلوك PlatformPressable الأصلي (الروابط على الويب، وإتاحة الوصول،
  * والضغط) مع هالة ذهبية ومؤشر علوي للثيمات الملكية، أو كبسولة صلبة مرتدة لوضع الكبسولة العائمة.
  */
+export type RoyalTabBarButtonProps = BottomTabBarButtonProps & {
+  onPreload?: () => void;
+};
+
 export const RoyalTabBarButton = memo(function RoyalTabBarButton({
   style,
   children,
   onPressIn,
   onPressOut,
+  onPreload,
   ...rest
-}: BottomTabBarButtonProps) {
+}: RoyalTabBarButtonProps) {
   const appTheme = useAppTheme();
   const isFloatingCapsule = appTheme.style.tabBarVariant === "floating-capsule";
   const focused = Boolean(rest["aria-selected"]);
@@ -184,6 +189,9 @@ export const RoyalTabBarButton = memo(function RoyalTabBarButton({
       {...rest}
       style={[style, styles.button]}
       onPressIn={(event) => {
+        if (!focused) {
+          onPreload?.();
+        }
         onPressIn?.(event);
         if (!reduceMotion) {
           pressScale.value = withTiming(isFloatingCapsule ? 0.93 : 0.94, { duration: 90 });
