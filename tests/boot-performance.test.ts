@@ -206,4 +206,27 @@ describe("بوابة خطوط الإقلاع غير الحاجبة للويب", 
     expect(read("app/(tabs)/account.tsx")).not.toMatch(/import\s+\{[^}]*MembershipAuthSheet[^}]*\}/);
     expect(read("components/tarneeb/maintenance-gate.tsx")).not.toMatch(/import\s+\{[^}]*MembershipAuthSheet[^}]*\}/);
   });
+
+  it("يربط خلفيات التنقل وتلاشي الانتقال (180ms Cross-Fade) بالثيمة النشطة وإعداد تقليل الحركة", () => {
+    const root = process.cwd();
+    const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+
+    const rootLayout = read("app/_layout.tsx");
+    expect(rootLayout).toContain("NavigationThemeProvider");
+    expect(rootLayout).toContain("background: activeAppTheme.colors.ink");
+    expect(rootLayout).toContain("contentStyle: { backgroundColor: activeAppTheme.colors.ink }");
+    expect(rootLayout).toContain('animation: reduceMotionSetting ? "none" : "fade"');
+    expect(rootLayout).toContain("animationDuration: 180");
+
+    const tabsLayout = read("app/(tabs)/_layout.tsx");
+    expect(tabsLayout).toContain("sceneStyle: { backgroundColor: appTheme.colors.ink }");
+    expect(tabsLayout).toContain('animation: reduceMotion ? "none" : "fade"');
+    expect(tabsLayout).toContain("duration: 180");
+
+    const home = read("app/(tabs)/index.tsx");
+    // المزايدة واختيار الطرنيب لا تستخدمان fallback={null} وتستخدمان غلاف التلاشي الموحد
+    expect(home).toContain("<Suspense fallback={<View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} />}>");
+    expect(home).toContain("<PhaseFadeFrame");
+    expect(home).toContain("duration: 180");
+  });
 });

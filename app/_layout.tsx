@@ -1,7 +1,13 @@
 import "../global.css";
+import {
+  DarkTheme as NavDarkTheme,
+  DefaultTheme as NavDefaultTheme,
+  ThemeProvider as NavigationThemeProvider,
+  type Theme as NavigationTheme,
+} from "@react-navigation/native";
 import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ReduceMotion, ReducedMotionConfig } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -129,6 +135,22 @@ export default function RootLayout() {
     };
   }, []);
   const activeAppTheme = getAppTheme(appThemeSetting);
+  const navigationTheme = useMemo<NavigationTheme>(() => {
+    const base = activeAppTheme.style.scheme === "light" ? NavDefaultTheme : NavDarkTheme;
+    return {
+      ...base,
+      dark: activeAppTheme.style.scheme !== "light",
+      colors: {
+        ...base.colors,
+        primary: activeAppTheme.colors.gold,
+        background: activeAppTheme.colors.ink,
+        card: activeAppTheme.colors.ink,
+        text: activeAppTheme.colors.cream,
+        border: activeAppTheme.surfaces.divider,
+        notification: activeAppTheme.colors.gold,
+      },
+    };
+  }, [activeAppTheme]);
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
     document.documentElement.style.backgroundColor = activeAppTheme.chrome.desktopBackdrop;
@@ -258,10 +280,19 @@ export default function RootLayout() {
                    <LocalRoomProvider>
                     <AppVersionGate>
                     <MaintenanceGate>
-                    <Stack screenOptions={{ headerShown: false }}>
-                      <Stack.Screen name="(tabs)" />
-                      <Stack.Screen name="admin" />
-                    </Stack>
+                    <NavigationThemeProvider value={navigationTheme}>
+                      <Stack
+                        screenOptions={{
+                          headerShown: false,
+                          animation: reduceMotionSetting ? "none" : "fade",
+                          animationDuration: 180,
+                          contentStyle: { backgroundColor: activeAppTheme.colors.ink },
+                        }}
+                      >
+                        <Stack.Screen name="(tabs)" />
+                        <Stack.Screen name="admin" />
+                      </Stack>
+                    </NavigationThemeProvider>
                     <StatusBar style={activeAppTheme.style.scheme === "light" ? "dark" : "light"} />
                     <PwaStatusBanner />
                     </MaintenanceGate>
