@@ -228,6 +228,50 @@ describe("local semantic chat classifier (Step 4)", () => {
     expect(calibrateSemanticConfidence(0.9, 0.01)).toBe(0);
     expect(calibrateSemanticConfidence(0.88, 0.08)).toBeGreaterThanOrEqual(0.7);
   });
+
+  it("logs recent decisions with top-3 candidates, supports non-destructive admin inspect(), and caps/clears log", async () => {
+    const { embedTexts } = makeSyntheticEmbedder({
+      "لعبك ذهب": "praise",
+      "ورقنا ضايع": "luck",
+    });
+    const classifier = createSemanticChatClassifier({ embedTexts });
+
+    // Live player classify
+    await classifier.classify("والله لعبك ذهب يا شريك", makeConfig());
+    // Cache hit preserves topCandidates
+    await classifier.classify("والله لعبك ذهب يا شريك", makeConfig());
+    expect(classifier.getStatus().dailyRequests).toBe(1);
+
+    // Admin inspect works without incrementing dailyRequests or cacheSize
+    const cacheBefore = classifier.getStatus().cacheSize;
+    const inspected = await classifier.inspect("ورقنا ضايع اليوم");
+    expect(inspected.intent).toBe("luck");
+    expect(inspected.source).toBe("semantic");
+    expect(inspected.confidence).toBeGreaterThanOrEqual(0.7);
+    expect(inspected.bestScore).toBeGreaterThan(0.9);
+    expect(inspected.margin).toBeGreaterThan(0.5);
+    expect(inspected.topCandidates).toHaveLength(3);
+    expect(inspected.topCandidates[0]?.intent).toBe("luck");
+    expect(classifier.getStatus().dailyRequests).toBe(1);
+    expect(classifier.getStatus().cacheSize).toBe(cacheBefore);
+
+    const log = classifier.getRecentDecisions(10);
+    expect(log).toHaveLength(3);
+    // Newest first: admin test -> cache hit -> initial semantic classify
+    expect(log[0]?.isAdminTest).toBe(true);
+    expect(log[0]?.intent).toBe("luck");
+    expect(log[0]?.topCandidates).toHaveLength(3);
+    expect(log[1]?.isAdminTest).toBe(false);
+    expect(log[1]?.source).toBe("cache");
+    expect(log[1]?.topCandidates).toHaveLength(3);
+    expect(log[2]?.isAdminTest).toBe(false);
+    expect(log[2]?.source).toBe("semantic");
+    expect(classifier.getStatus().recentDecisionCount).toBe(3);
+
+    classifier.clearRecentDecisions();
+    expect(classifier.getRecentDecisions()).toHaveLength(0);
+    expect(classifier.getStatus().recentDecisionCount).toBe(0);
+  });
 });
 
 describe("zero-delay client upgrade race & local reply synthesis", () => {

@@ -84,8 +84,12 @@ import {
   saveChatLexiconConfig,
   setUnmatchedChatStatus,
 } from "./chat-insights-db";
+import { analyzeFreeTextMessage } from "../lib/tarneeb/chat/free-text";
+import { compileChatLexicon } from "../lib/tarneeb/chat/lexicon";
+import type { MatchState } from "../lib/tarneeb/types";
 import {
   SEMANTIC_ACCEPT_CONFIDENCE,
+  SEMANTIC_DECISION_LOG_MAX,
   serverChatSemanticClassifier,
 } from "./chat-semantic-classifier";
 import { createHttpRateLimiter } from "./game/http-rate-limit";
@@ -987,6 +991,59 @@ export const appRouter = router({
         mapAdminError(error);
       }
     }),
+    getChatClassifierDecisions: staffProcedure
+      .input(
+        z
+          .object({
+            limit: z.number().int().min(1).max(SEMANTIC_DECISION_LOG_MAX).default(40),
+          })
+          .strict()
+          .optional(),
+      )
+      .query(({ input }) => {
+        return {
+          status: serverChatSemanticClassifier.getStatus(),
+          decisions: serverChatSemanticClassifier.getRecentDecisions(input?.limit ?? 40),
+        };
+      }),
+    clearChatClassifierDecisions: adminProcedure.mutation(() => {
+      serverChatSemanticClassifier.clearRecentDecisions();
+      return {
+        cleared: true,
+        status: serverChatSemanticClassifier.getStatus(),
+      };
+    }),
+    testChatClassifier: staffProcedure
+      .input(
+        z
+          .object({
+            text: z.string().trim().min(2).max(UNMATCHED_CHAT_TEXT_MAX),
+          })
+          .strict(),
+      )
+      .mutation(async ({ input }) => {
+        try {
+          const { lexicon } = await getChatLexiconConfig();
+          const compiled = compileChatLexicon(lexicon);
+          const syntheticState = { players: [] } as unknown as MatchState;
+          const fast = analyzeFreeTextMessage(input.text, syntheticState, 0, compiled);
+          const semantic = await serverChatSemanticClassifier.inspect(input.text, lexicon.extraPhrases);
+          return {
+            text: input.text,
+            fast: {
+              intent: fast.intent,
+              confidence: fast.confidence,
+              fromLexicon: Boolean(fast.fromLexicon),
+              queryTopic: fast.queryTopic ?? null,
+              normalized: fast.normalized,
+            },
+            semantic,
+            status: serverChatSemanticClassifier.getStatus(),
+          };
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
     setUserLeaderboardHidden: staffProcedure
       .input(
         z
