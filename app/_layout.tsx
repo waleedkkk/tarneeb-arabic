@@ -26,6 +26,7 @@ import { DynamicSplashOverlay } from "@/components/tarneeb/dynamic-splash-overla
 import { PwaStatusBanner } from "@/components/tarneeb/pwa-status-banner";
 import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
 import { ProgressionSyncBridge } from "@/components/tarneeb/progression-sync-bridge";
+import { OnlineProgressionBridge } from "@/components/tarneeb/online-progression-bridge";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
 import { OnlineLobbyProvider } from "@/lib/tarneeb/online-lobby-context";
 import { RtcRoomProvider } from "@/lib/tarneeb/rtc-room-context";
@@ -73,7 +74,12 @@ function AppThemeBridge({
 
 function OnlineLobbyAuthProvider({ children }: { children: ReactNode }) {
   const { userRole } = usePlayerAccountLive();
-  return <OnlineLobbyProvider isAuthenticated={userRole !== null}>{children}</OnlineLobbyProvider>;
+  return (
+    <OnlineLobbyProvider isAuthenticated={userRole !== null}>
+      <OnlineProgressionBridge />
+      {children}
+    </OnlineLobbyProvider>
+  );
 }
 
 export default function RootLayout() {

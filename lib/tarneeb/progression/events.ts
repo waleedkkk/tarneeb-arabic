@@ -55,3 +55,47 @@ export function matchEventFromState(
     at: opts.at,
   };
 }
+
+export interface OnlineProgressionTracker {
+  lastRoundKey: string | null;
+  lastMatchId: string | null;
+}
+
+export function onlineRoundRecordKey(state: MatchState): string {
+  return `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
+}
+
+export function nextOnlineProgressionEvents(
+  state: MatchState | null,
+  tracker: OnlineProgressionTracker,
+  at: number,
+): { roundEvent: RoundEvent | null; matchEvent: MatchEvent | null } {
+  if (!state || state.matchMode !== "onlineRoom") {
+    tracker.lastRoundKey = null;
+    tracker.lastMatchId = null;
+    return { roundEvent: null, matchEvent: null };
+  }
+  if (state.phase !== "roundResult") {
+    tracker.lastRoundKey = null;
+    return { roundEvent: null, matchEvent: null };
+  }
+  if (!state.roundSummary || state.bidding.highestBidder === null || !state.bidding.trumpSuit) {
+    return { roundEvent: null, matchEvent: null };
+  }
+
+  const recordKey = onlineRoundRecordKey(state);
+  let roundEvent: RoundEvent | null = null;
+  if (tracker.lastRoundKey !== recordKey) {
+    roundEvent = roundEventFromState(state, { key: recordKey, aiLevel: "متوازن", at });
+    if (roundEvent) tracker.lastRoundKey = recordKey;
+  }
+
+  let matchEvent: MatchEvent | null = null;
+  if (state.status === "completed" && tracker.lastMatchId !== state.matchId) {
+    matchEvent = matchEventFromState(state, { aiLevel: "متوازن", at });
+    if (matchEvent) tracker.lastMatchId = state.matchId;
+  }
+
+  return { roundEvent, matchEvent };
+}
+

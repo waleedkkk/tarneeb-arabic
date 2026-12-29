@@ -111,6 +111,10 @@ async function createLobbyHarness(
     matchRunner,
     guestSecret: "test-guest-secret-12345",
     authenticateUpgrade,
+    getLobbyGates: () => ({
+      livingLobbyEnabled: config.features.livingLobbyEnabled,
+      allowGuestLobby: config.lobbySimulation.allowGuestLobby,
+    }),
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
   });
@@ -132,6 +136,10 @@ async function createLobbyHarness(
     guestSecret: "test-guest-secret-12345",
     simInviteAcceptDelayMs: opts?.simInviteAcceptDelayMs ?? [20, 40],
     getBotInviteAcceptRatePct: opts?.getBotInviteAcceptRatePct,
+    getLobbyGates: () => ({
+      livingLobbyEnabled: config.features.livingLobbyEnabled,
+      allowGuestLobby: config.lobbySimulation.allowGuestLobby,
+    }),
     authenticateUpgrade,
     onRoomStateChanged: (roomId) => wsTransportRef?.notifyRoomState(roomId),
   });
@@ -746,4 +754,214 @@ describe("Lobby HTTP endpoints & Zero Bot-Leak Guard", () => {
       ([1, 2, 3] as const).every((seat) => room.seats[seat] === null),
     ).toBe(true);
   });
+
+  it("rejects reconnect with RECONNECT_FAILED when a waiting-room seat was vacated by leaveLobbyRoom", async () => {
+    const h = await createLobbyHarness();
+    const { token: hostToken } = mintGuestToken({ name: "المضيف" }, "test-guest-secret-12345");
+    const { token: guestToken, identity: guestId } = mintGuestToken(
+      { name: "الضيف" },
+      "test-guest-secret-12345",
+    );
+
+    const createRes = await fetch(`${h.baseUrl}/api/lobby/rooms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${hostToken}` },
+      body: JSON.stringify({ title: "مجلس انتظار", visibility: "public", targetScore: 31 }),
+    });
+    const created = await createRes.json();
+
+    const hostWs = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    hostWs.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: created.joinCode,
+      key: created.roomKey,
+      name: "المضيف",
+      guestToken: hostToken,
+    }));
+    await waitForMsg(hostWs.log, (m) => m.type === "welcome");
+
+    const guestWs = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    guestWs.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: created.joinCode,
+      key: created.roomKey,
+      name: "الضيف",
+      guestToken: guestToken,
+    }));
+    const guestWelcome = await waitForMsg(guestWs.log, (m) => m.type === "welcome");
+    const guestSeat = guestWelcome.seat as Seat;
+
+    // Close guest socket while room is still waiting -> leaveLobbyRoom vacates guest seat
+    const closed = new Promise<void>((resolve) => guestWs.ws.once("close", () => resolve()));
+    guestWs.ws.close();
+    await closed;
+    await new Promise((r) => setTimeout(r, 30));
+
+    const room = h.roomManager.getRoom(created.roomId)!;
+    expect(room.seats[guestSeat]).toBeNull();
+
+    // Attempt reconnect with the old playerId + reconnectToken
+    const reconnectWs = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    reconnectWs.ws.send(JSON.stringify({
+      type: "reconnect",
+      roomId: created.roomId,
+      playerId: guestId.playerId,
+      reconnectToken: guestWelcome.reconnectToken,
+    }));
+
+    const err = await waitForMsg(reconnectWs.log, (m) => m.type === "error");
+    expect(err.code).toBe("RECONNECT_FAILED");
+    await new Promise((r) => setTimeout(r, 40));
+    expect(reconnectWs.log.some((m) => m.type === "game_state")).toBe(false);
+    expect(room.seats[guestSeat]).toBeNull();
+  });
+
+  it("RoomManager.joinLobbyRoom never lets a human match a virtual bot playerId during rejoin check", () => {
+    const rooms = new RoomManager();
+    const bot = {
+      publicId: "p_bot_collision",
+      name: "بوت",
+      avatarKey: "male_1",
+      gender: "male" as const,
+      level: 10,
+      title: "لاعب",
+      personaId: "hassan" as const,
+    };
+    const room = rooms.createLobbyRoom({
+      hostPlayerId: "u_host",
+      hostName: "المضيف",
+      visibility: "public",
+      targetScore: 31,
+      prefillBots: [bot],
+    });
+    expect(room.seats[1]?.playerId).toBe(bot.publicId);
+    expect(room.seats[1]?.isVirtual).toBe(true);
+
+    const joined = rooms.joinLobbyRoom(
+      room,
+      { playerId: bot.publicId, name: "لاعب حقيقي" },
+      { bypassKeyForPublic: true },
+    );
+    expect(joined.success).toBe(true);
+    expect(joined.seat).not.toBe(1);
+    expect(room.seats[1]?.isVirtual).toBe(true);
+    expect(room.seats[joined.seat!]?.isVirtual).toBe(false);
+  });
+
+  it("enforces LOBBY_DISABLED and GUESTS_DISABLED on /ws/lobby and /ws for lobby rooms", async () => {
+    const h = await createLobbyHarness({
+      features: {
+        ...DEFAULT_GAME_ADMIN_CONFIG.features,
+        livingLobbyEnabled: false,
+      },
+    });
+    const { token } = mintGuestToken({ name: "ضيف" }, "test-guest-secret-12345");
+    const room = h.roomManager.createLobbyRoom({
+      hostPlayerId: "u_1",
+      hostName: "مضيف",
+      visibility: "public",
+      targetScore: 31,
+    });
+
+    // Lobby WS rejects when livingLobbyEnabled=false
+    const lobbyDisabled = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    const lobbyDisabledClosed = new Promise<number>((resolve) =>
+      lobbyDisabled.ws.once("close", (code) => resolve(code)),
+    );
+    lobbyDisabled.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: token }));
+    const lobbyDisabledErr = await waitForMsg(lobbyDisabled.log, (m) => m.type === "error");
+    expect(lobbyDisabledErr.code).toBe("LOBBY_DISABLED");
+    expect(await lobbyDisabledClosed).toBe(1008);
+
+    // Game WS rejects lobby room hello when livingLobbyEnabled=false
+    const gameDisabled = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    const gameDisabledClosed = new Promise<number>((resolve) =>
+      gameDisabled.ws.once("close", (code) => resolve(code)),
+    );
+    gameDisabled.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: room.joinCode,
+      key: room.roomKey,
+      name: "ضيف",
+      guestToken: token,
+    }));
+    const gameDisabledErr = await waitForMsg(gameDisabled.log, (m) => m.type === "error");
+    expect(gameDisabledErr.code).toBe("LOBBY_DISABLED");
+    expect(await gameDisabledClosed).toBe(1008);
+
+    // Flip livingLobbyEnabled=true, allowGuestLobby=false
+    h.setConfig({
+      features: { ...DEFAULT_GAME_ADMIN_CONFIG.features, livingLobbyEnabled: true },
+      lobbySimulation: { ...DEFAULT_GAME_ADMIN_CONFIG.lobbySimulation, allowGuestLobby: false },
+    });
+
+    const lobbyGuestDenied = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    const lobbyGuestClosed = new Promise<number>((resolve) =>
+      lobbyGuestDenied.ws.once("close", (code) => resolve(code)),
+    );
+    lobbyGuestDenied.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: token }));
+    const lobbyGuestErr = await waitForMsg(lobbyGuestDenied.log, (m) => m.type === "error");
+    expect(lobbyGuestErr.code).toBe("GUESTS_DISABLED");
+    expect(await lobbyGuestClosed).toBe(1008);
+
+    const gameGuestDenied = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    const gameGuestClosed = new Promise<number>((resolve) =>
+      gameGuestDenied.ws.once("close", (code) => resolve(code)),
+    );
+    gameGuestDenied.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: room.joinCode,
+      key: room.roomKey,
+      name: "ضيف",
+      guestToken: token,
+    }));
+    const gameGuestErr = await waitForMsg(gameGuestDenied.log, (m) => m.type === "error");
+    expect(gameGuestErr.code).toBe("GUESTS_DISABLED");
+    expect(await gameGuestClosed).toBe(1008);
+  });
+
+  it("clamps guest level to 1..100, ignores auth user client level override, and rate-limits room join", async () => {
+    const h = await createLobbyHarness(undefined, {
+      authenticateHeader: (authHeader) =>
+        authHeader === "Bearer user-level-test" ? { id: "u_lvl", name: "سامر" } : null,
+    });
+    const { token: guestToken } = mintGuestToken({ name: "ضيف" }, "test-guest-secret-12345");
+
+    // Guest level clamped to 100
+    const guestCreate = await fetch(`${h.baseUrl}/api/lobby/rooms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${guestToken}` },
+      body: JSON.stringify({ title: "مستوى", visibility: "public", targetScore: 31, level: 9999 }),
+    });
+    expect(guestCreate.status).toBe(201);
+    const guestBody = await guestCreate.json();
+    expect(h.roomManager.getRoom(guestBody.roomId)?.seats[0]?.level).toBe(100);
+
+    // Authenticated user client level override ignored
+    const authCreate = await fetch(`${h.baseUrl}/api/lobby/rooms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer user-level-test" },
+      body: JSON.stringify({ title: "مستوى ٢", visibility: "public", targetScore: 31, level: 88 }),
+    });
+    expect(authCreate.status).toBe(201);
+    const authBody = await authCreate.json();
+    expect(h.roomManager.getRoom(authBody.roomId)?.seats[0]?.level).toBeUndefined();
+
+    // Join endpoint rate-limits after 20 requests/min from same IP
+    let lastStatus = 0;
+    for (let i = 0; i < 21; i += 1) {
+      const res = await fetch(`${h.baseUrl}/api/lobby/rooms/${guestBody.roomId}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${guestToken}` },
+        body: JSON.stringify({}),
+      });
+      lastStatus = res.status;
+    }
+    expect(lastStatus).toBe(429);
+  });
 });
+

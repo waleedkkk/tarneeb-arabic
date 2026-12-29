@@ -301,9 +301,9 @@ export function App() {
   );
 
   const roomsConfigProp = useMemo<GameConfigWithMeta | undefined>(() => {
-    if (!config) return undefined;
+    if (!savedConfigSnapshot) return undefined;
     return {
-      ...config,
+      ...savedConfigSnapshot,
       version: configVersion,
       updatedAt:
         configUpdatedAt instanceof Date
@@ -312,7 +312,7 @@ export function App() {
             ? new Date(configUpdatedAt)
             : null,
     };
-  }, [config, configVersion, configUpdatedAt]);
+  }, [savedConfigSnapshot, configVersion, configUpdatedAt]);
 
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await adminApi.admin.listUsers.query({

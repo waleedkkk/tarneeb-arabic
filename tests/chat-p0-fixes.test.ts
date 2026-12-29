@@ -220,7 +220,9 @@ describe("P0.3 — تدوير مقاعد الدردشة الجماعية وبث 
 
     const indexScreen = read("app/(tabs)/index.tsx");
     expect(indexScreen).toContain("if (rtcIsActive) rtc.sendChat(text, emoji)");
-    expect(indexScreen).toContain("rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null");
+    expect(indexScreen).toContain(
+      "isOnlineMatch ? latestOnlineReaction : rtcIsActive ? rtc.latestChatMessage : isLocalNetworkMatch ? room.latestChatMessage : null",
+    );
     expect(indexScreen).toContain("chatMuted={game.settings.chatMuted}");
 
     const table = read("components/tarneeb/table.tsx");

@@ -418,6 +418,8 @@ describe("Task 10 — live hot-reload from updateGameAdminConfig", () => {
     expect(indexSrc).toContain("lobbySimulator,");
     expect(indexSrc).toContain("onLobbyConfigUpdated");
     expect(indexSrc).toContain("getBotChatEnabled");
+    expect(indexSrc).toContain("getBlockedWords: () => liveLobbyConfig.moderation.blockedWords");
+    expect(indexSrc).toContain("getLobbyGates");
     expect(indexSrc).toContain("getBotInviteAcceptRatePct");
     expect(indexSrc).toContain("onBotJoinedGreeting");
   });
@@ -429,6 +431,9 @@ describe("Task 10 — live hot-reload from updateGameAdminConfig", () => {
     expect(appSrc).toContain("canEditLobby={isSuperAdmin}");
     expect(appSrc).toContain("onConfigUpdated={applyLobbyConfigSaved}");
     expect(appSrc).toContain('invalidateScopes(["history", "audit"])');
+    expect(appSrc).toMatch(
+      /const roomsConfigProp = useMemo<GameConfigWithMeta \| undefined>\(\(\) => \{\s*if \(!savedConfigSnapshot\) return undefined;\s*return \{\s*\.\.\.savedConfigSnapshot,/,
+    );
   });
 });
 

@@ -383,6 +383,10 @@ function proxyWsUpgrade(request, clientSocket, head) {
     },
   });
 
+  upstream.setTimeout(10_000, () => {
+    upstream.destroy(new Error("Upstream WS upgrade timeout"));
+  });
+
   const cleanup = (upstreamSocket) => {
     try {
       if (upstreamSocket && !upstreamSocket.destroyed) upstreamSocket.destroy();
@@ -397,6 +401,8 @@ function proxyWsUpgrade(request, clientSocket, head) {
   };
 
   upstream.on("upgrade", (upstreamResponse, upstreamSocket, upstreamHead) => {
+    upstream.setTimeout(0);
+    upstreamSocket.setTimeout(0);
     const statusLine = `HTTP/${upstreamResponse.httpVersion || "1.1"} ${upstreamResponse.statusCode ?? 101} ${upstreamResponse.statusMessage ?? "Switching Protocols"}\r\n`;
     const headerLines = [];
     const rawHeaders = upstreamResponse.rawHeaders ?? [];

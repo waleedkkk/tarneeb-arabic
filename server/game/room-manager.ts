@@ -551,7 +551,7 @@ export class RoomManager {
     // Rejoin if already seated
     for (const seat of [0, 1, 2, 3] as Seat[]) {
       const member = room.seats[seat];
-      if (member && member.playerId === player.playerId && member.presence !== "reserved") {
+      if (member && !member.isVirtual && member.playerId === player.playerId && member.presence !== "reserved") {
         member.isConnected = true;
         member.name = player.name;
         if (player.avatarKey !== undefined) member.avatarKey = player.avatarKey;

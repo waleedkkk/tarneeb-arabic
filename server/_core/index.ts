@@ -118,6 +118,11 @@ async function startServer() {
     matchRunner,
     authenticateUpgrade: authenticateUpgradeUser,
     getBotChatEnabled: () => liveLobbyConfig.lobbySimulation.botChatEnabled,
+    getBlockedWords: () => liveLobbyConfig.moderation.blockedWords,
+    getLobbyGates: () => ({
+      livingLobbyEnabled: liveLobbyConfig.features.livingLobbyEnabled,
+      allowGuestLobby: liveLobbyConfig.lobbySimulation.allowGuestLobby,
+    }),
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
   });
@@ -138,6 +143,10 @@ async function startServer() {
     trustedProxyCidrs,
     authenticateUpgrade: authenticateUpgradeUser,
     getBotInviteAcceptRatePct: () => liveLobbyConfig.lobbySimulation.botInviteAcceptRatePct,
+    getLobbyGates: () => ({
+      livingLobbyEnabled: liveLobbyConfig.features.livingLobbyEnabled,
+      allowGuestLobby: liveLobbyConfig.lobbySimulation.allowGuestLobby,
+    }),
     onRoomStateChanged: (roomId) => wsTransportRef?.notifyRoomState(roomId),
     onBotJoinedGreeting: (event) => {
       wsTransportRef?.sendBotGreeting(event.roomId, event.seat, event.botName, event.greeting);

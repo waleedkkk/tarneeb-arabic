@@ -48,6 +48,14 @@ describe("Task 7: ربط الردهة الحية، رابط الانضمام ا�
     const roundBubbleSlice = home.slice(roundBubbleIdx, roundBubbleIdx + 350);
     expect(roundBubbleSlice).toMatch(/state\.matchMode === "onlineRoom"[\s\S]*return;/);
 
+    // RoundResult gates Restart/Rematch to the online host seat only
+    const roundResultStart = home.indexOf("function RoundResult(");
+    expect(roundResultStart).toBeGreaterThan(-1);
+    const roundResultHead = home.slice(roundResultStart, roundResultStart + 2400);
+    expect(roundResultHead).toContain("onlineLobby.mySeat !== null");
+    expect(roundResultHead).toContain("onlineLobby.activeRoom?.hostSeat === onlineLobby.mySeat");
+    expect(roundResultHead).toMatch(/const canRestart = isOnlineMatch\s*\?\s*isOnlineHost/);
+
     // Transition from guest to signed-in clears guest session
     expect(home).toContain("clearGuestSession()");
   });

@@ -55,6 +55,7 @@ export interface LobbyWsServerOptions {
   guestSecret?: string;
   simInviteAcceptDelayMs?: readonly [number, number];
   getBotInviteAcceptRatePct?: () => number | Promise<number>;
+  getLobbyGates?: () => { livingLobbyEnabled: boolean; allowGuestLobby: boolean };
   authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedUpgradeUser | null>;
   onRoomStateChanged?: (roomId: string) => void;
   onBotJoinedGreeting?: (event: BotJoinedGreetingEvent) => void;
@@ -169,6 +170,7 @@ export class LobbyWsServer {
   private readonly trustedProxyCidrs: readonly string[];
   private readonly guestSecret?: string;
   private readonly getBotInviteAcceptRatePct?: () => number | Promise<number>;
+  private readonly getLobbyGates: () => { livingLobbyEnabled: boolean; allowGuestLobby: boolean };
   private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedUpgradeUser | null>;
   private readonly onRoomStateChanged?: (roomId: string) => void;
   private readonly inviteManager: LobbyInviteManager;
@@ -190,6 +192,8 @@ export class LobbyWsServer {
     this.trustedProxyCidrs = options.trustedProxyCidrs ?? [];
     this.guestSecret = options.guestSecret;
     this.getBotInviteAcceptRatePct = options.getBotInviteAcceptRatePct;
+    this.getLobbyGates =
+      options.getLobbyGates ?? (() => ({ livingLobbyEnabled: true, allowGuestLobby: true }));
     this.authenticateUpgrade = options.authenticateUpgrade;
     this.onRoomStateChanged = options.onRoomStateChanged;
 
@@ -350,9 +354,28 @@ export class LobbyWsServer {
     }
 
     if (type === "lobby_hello") {
+      const gates = this.getLobbyGates();
+      if (!gates.livingLobbyEnabled) {
+        sendJson(ws, {
+          type: "error",
+          code: "LOBBY_DISABLED",
+          message: "الردهة الحية موقوفة مؤقتًا من لوحة الإدارة.",
+        });
+        ws.close(1008, "LOBBY_DISABLED");
+        return;
+      }
       const m = this.meta.get(socketId);
       const guestToken = typeof msg.guestToken === "string" ? msg.guestToken : null;
       const guest = guestToken ? verifyGuestToken(guestToken, this.guestSecret) : null;
+      if (guest && !gates.allowGuestLobby) {
+        sendJson(ws, {
+          type: "error",
+          code: "GUESTS_DISABLED",
+          message: "دخول الضيوف إلى الردهة غير متاح حاليًا.",
+        });
+        ws.close(1008, "GUESTS_DISABLED");
+        return;
+      }
       if (guest) {
         this.registerPresence(socketId, {
           playerId: guest.playerId,
@@ -601,6 +624,7 @@ export class LobbyWsServer {
 
 export function registerLobbyHttpRoutes(app: Express, deps: LobbyHttpDeps): void {
   const createRoomAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 5 });
+  const joinRoomAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 20 });
   const resolveAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
   const guestSessionAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 10 });
 
@@ -703,9 +727,11 @@ export function registerLobbyHttpRoutes(app: Express, deps: LobbyHttpDeps): void
     const avatarKey = typeof req.body?.avatarKey === "string" ? req.body.avatarKey.slice(0, 64) : caller.avatarKey;
     const gender = req.body?.gender === "male" || req.body?.gender === "female" ? req.body.gender : caller.gender;
     const level =
-      typeof req.body?.level === "number" && Number.isFinite(req.body.level)
-        ? Math.max(1, Math.round(req.body.level))
-        : caller.level;
+      caller.kind === "user"
+        ? caller.level
+        : typeof req.body?.level === "number" && Number.isFinite(req.body.level)
+          ? Math.min(100, Math.max(1, Math.round(req.body.level)))
+          : caller.level;
     const profileTitle = typeof req.body?.profileTitle === "string" ? req.body.profileTitle.slice(0, 64) : caller.title;
 
     const room = deps.roomManager.createLobbyRoom({
@@ -737,6 +763,12 @@ export function registerLobbyHttpRoutes(app: Express, deps: LobbyHttpDeps): void
   });
 
   app.post("/api/lobby/rooms/:roomId/join", async (req, res) => {
+    if (!joinRoomAllowed(req.ip ?? "unknown")) {
+      res.setHeader("Retry-After", "60");
+      res.status(429).json({ error: "طلبات انضمام كثيرة جدًا، حاول بعد دقيقة." });
+      return;
+    }
+
     const adminConfig = await deps.getAdminConfig();
     if (!adminConfig.features.livingLobbyEnabled) {
       res.status(503).json({ error: "الردهة الحية موقوفة مؤقتًا من لوحة الإدارة." });

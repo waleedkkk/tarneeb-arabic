@@ -54,6 +54,8 @@ export interface WsTransportOptions extends RateLimiterOptions {
   getBotChatEnabled?: () => boolean;
   /** Injectable blocked-words list from admin moderation settings. */
   getBlockedWords?: () => readonly string[];
+  /** Injectable living-lobby and guest access gates from admin config. */
+  getLobbyGates?: () => { livingLobbyEnabled: boolean; allowGuestLobby: boolean };
   /** Optional custom chat coordinator instance (for tests or shared semantic classifier). */
   chatCoordinator?: ServerRoomChatCoordinator;
 }
@@ -110,6 +112,7 @@ export class WsTransport {
   private readonly guestSecret?: string;
   private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
   private readonly getBotChatEnabled: () => boolean;
+  private readonly getLobbyGates: () => { livingLobbyEnabled: boolean; allowGuestLobby: boolean };
   private readonly chatCoordinator: ServerRoomChatCoordinator;
   private readonly lastChatMomentKeyByRoom = new Map<string, string>();
 
@@ -143,6 +146,7 @@ export class WsTransport {
       authenticateUpgrade,
       getBotChatEnabled,
       getBlockedWords,
+      getLobbyGates,
       chatCoordinator,
       ...rateLimiterOptions
     } = options ?? {};
@@ -153,6 +157,8 @@ export class WsTransport {
     this.guestSecret = guestSecret;
     this.authenticateUpgrade = authenticateUpgrade;
     this.getBotChatEnabled = getBotChatEnabled ?? (() => true);
+    this.getLobbyGates =
+      getLobbyGates ?? (() => ({ livingLobbyEnabled: true, allowGuestLobby: true }));
     this.chatCoordinator =
       chatCoordinator ??
       new ServerRoomChatCoordinator({
@@ -369,7 +375,20 @@ export class WsTransport {
     }
 
     const isLobby = room.mode === "lobby";
+    if (isLobby) {
+      const gates = this.getLobbyGates();
+      if (!gates.livingLobbyEnabled) {
+        sendError(ws, "الردهة الحية موقوفة مؤقتًا من لوحة الإدارة.", undefined, "LOBBY_DISABLED");
+        ws.close(1008, "LOBBY_DISABLED");
+        return;
+      }
+    }
     const guestIdentity = isLobby && msg.guestToken ? verifyGuestToken(msg.guestToken, this.guestSecret) : null;
+    if (isLobby && guestIdentity && !this.getLobbyGates().allowGuestLobby) {
+      sendError(ws, "دخول الضيوف إلى الردهة غير متاح حاليًا.", undefined, "GUESTS_DISABLED");
+      ws.close(1008, "GUESTS_DISABLED");
+      return;
+    }
     const verifiedUser = isLobby && !guestIdentity ? meta.verifiedUser ?? null : null;
     const playerId = guestIdentity
       ? guestIdentity.playerId
@@ -502,9 +521,25 @@ export class WsTransport {
       return;
     }
 
+    const room = this.rooms.getRoom(msg.roomId);
+    if (room?.mode === "lobby") {
+      const member = room.seats[ps.seat];
+      if (!member || member.isVirtual || member.playerId !== msg.playerId || member.presence !== "reconnectable") {
+        sendError(ws, "انتهت صلاحية المقعد، يرجى الانضمام مجددًا.", undefined, "RECONNECT_FAILED");
+        return;
+      }
+    }
+
     const result = session.reconnectPlayer(ps.seat, msg.reconnectToken);
     if (!result.success) {
       sendError(ws, result.error ?? "فشلت إعادة الاتصال.", undefined, "RECONNECT_FAILED");
+      return;
+    }
+
+    const reconnectedSeat = this.rooms.reconnectSeat(msg.roomId, msg.playerId);
+    if (room?.mode === "lobby" && reconnectedSeat === null) {
+      session.disconnectPlayer(ps.seat);
+      sendError(ws, "انتهت صلاحية المقعد، يرجى الانضمام مجددًا.", undefined, "RECONNECT_FAILED");
       return;
     }
 
@@ -514,8 +549,6 @@ export class WsTransport {
     m.playerId = msg.playerId;
     m.seat = ps.seat;
     m.roomId = msg.roomId;
-    this.rooms.reconnectSeat(msg.roomId, msg.playerId);
-    const room = this.rooms.getRoom(msg.roomId);
     if (room?.mode === "lobby") {
       this.matchRunner?.handlePlayerReconnect(msg.roomId, ps.seat);
     }

@@ -2043,7 +2043,13 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   const [restartConfirmationVisible, setRestartConfirmationVisible] = useState(false);
   const isRoomMatch = !isOnlineMatch && state.matchMode === "localRoom";
   const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
-  const canRestart = isOnlineMatch || !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
+  const isOnlineHost =
+    isOnlineMatch &&
+    onlineLobby.mySeat !== null &&
+    onlineLobby.activeRoom?.hostSeat === onlineLobby.mySeat;
+  const canRestart = isOnlineMatch
+    ? isOnlineHost
+    : !isRoomMatch || (rtcIsRoomMatch ? rtc.role === "host" : room.role === "host");
   const insets = useSafeAreaInsets();
   const bidderSeat = state.bidding.highestBidder;
   const bidderPlayer = bidderSeat !== null ? state.players.find((player) => player.id === bidderSeat) : null;
