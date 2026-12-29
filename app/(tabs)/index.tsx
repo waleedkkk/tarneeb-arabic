@@ -323,12 +323,28 @@ export default function GameScreen() {
   if (isNetworkMatch && room.status === "error" && !rtc.isActive) return <ConnectionLostScreen message={room.error ?? "تعذر متابعة الغرفة المحلية."} onReturn={() => { void room.leaveRoom(); game.exitMatch(); }} />;
   if (isNetworkMatch && rtc.role !== null && rtc.status === "error") return <ConnectionLostScreen message={rtc.error ?? "تعذر متابعة غرفة WebRTC."} onReturn={() => { void rtc.leaveRtcRoom().finally(() => game.exitMatch()); }} />;
   if (!hasPlayableSeats) return <StateRecoveryScreen />;
+  const activeTablePack = getThemePack(
+    effectiveThemePack,
+    remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
+  );
+  const isDarkAppWithLightTable =
+    activeTablePack.screenScheme === "light" && appTheme.style.scheme === "dark";
+  const resolvedLiveScreenBg = isDarkAppWithLightTable
+    ? appTheme.colors.ink
+    : activeTablePack.screen;
+  const liveStatusBarStyle = appTheme.style.scheme === "light" ? "dark" : "light";
+
+  let phaseKey: string = state.phase;
+  let phaseBackground = appTheme.colors.ink;
+  let phaseContent: ReactNode;
+
   if (state.phase === "home") {
     if (welcomeGateState === "checking") {
-      return <View style={[styles.homeSafe, { backgroundColor: appTheme.colors.ink }]} />;
-    }
-    if (welcomeGateState === "show") {
-      return (
+      phaseKey = "home:checking";
+      phaseContent = <View style={[styles.homeSafe, { backgroundColor: appTheme.colors.ink }]} />;
+    } else if (welcomeGateState === "show") {
+      phaseKey = "home:welcome";
+      phaseContent = (
         <>
           <WelcomeAuthGate
             onOpenAuth={(mode) => setAuthSheetMode(mode)}
@@ -350,68 +366,58 @@ export default function GameScreen() {
           ) : null}
         </>
       );
+    } else {
+      phaseKey = "home:main";
+      phaseContent = (
+        <>
+          <Home
+            onStart={game.startMatch}
+            onLocal={() => setRoomSheetVisible(true)}
+            onCampaign={() => { if (features.campaignEnabled) setCampaignVisible(true); }}
+            isGuest={!hasSignedInUser}
+            onOpenAuth={(mode) => setAuthSheetMode(mode)}
+            onOpenAccount={() => router.push("/(tabs)/account")}
+            onOpenRules={() => router.push("/rules")}
+          />
+          {roomSheetVisible ? (
+            <Suspense fallback={null}>
+              <LocalRoomSheet visible onClose={() => setRoomSheetVisible(false)} />
+            </Suspense>
+          ) : null}
+          {campaignVisible ? (
+            <Suspense fallback={null}>
+              <CampaignSheet
+                visible
+                onClose={() => setCampaignVisible(false)}
+                onStartStage={(stageId) => {
+                  setCampaignVisible(false);
+                  game.startCampaignMatch(stageId);
+                }}
+              />
+            </Suspense>
+          ) : null}
+          {authSheetMode !== null ? (
+            <Suspense fallback={null}>
+              <MembershipAuthSheet
+                visible
+                initialMode={authSheetMode}
+                controller={accountController}
+                onSuccess={handleAuthSuccess}
+                onClose={() => setAuthSheetMode(null)}
+                registrationEnabled={features.registrationEnabled}
+              />
+            </Suspense>
+          ) : null}
+          <LevelUpModal />
+        </>
+      );
     }
-    return (
-      <>
-        <Home
-          onStart={game.startMatch}
-          onLocal={() => setRoomSheetVisible(true)}
-          onCampaign={() => { if (features.campaignEnabled) setCampaignVisible(true); }}
-          isGuest={!hasSignedInUser}
-          onOpenAuth={(mode) => setAuthSheetMode(mode)}
-          onOpenAccount={() => router.push("/(tabs)/account")}
-          onOpenRules={() => router.push("/rules")}
-        />
-        {roomSheetVisible ? (
-          <Suspense fallback={null}>
-            <LocalRoomSheet visible onClose={() => setRoomSheetVisible(false)} />
-          </Suspense>
-        ) : null}
-        {campaignVisible ? (
-          <Suspense fallback={null}>
-            <CampaignSheet
-              visible
-              onClose={() => setCampaignVisible(false)}
-              onStartStage={(stageId) => {
-                setCampaignVisible(false);
-                game.startCampaignMatch(stageId);
-              }}
-            />
-          </Suspense>
-        ) : null}
-        {authSheetMode !== null ? (
-          <Suspense fallback={null}>
-            <MembershipAuthSheet
-              visible
-              initialMode={authSheetMode}
-              controller={accountController}
-              onSuccess={handleAuthSuccess}
-              onClose={() => setAuthSheetMode(null)}
-              registrationEnabled={features.registrationEnabled}
-            />
-          </Suspense>
-        ) : null}
-        <LevelUpModal />
-      </>
-    );
-  }
-  const activeTablePack = getThemePack(
-    effectiveThemePack,
-    remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
-  );
-  const isDarkAppWithLightTable =
-    activeTablePack.screenScheme === "light" && appTheme.style.scheme === "dark";
-  const resolvedLiveScreenBg = isDarkAppWithLightTable
-    ? appTheme.colors.ink
-    : activeTablePack.screen;
-  const liveStatusBarStyle = appTheme.style.scheme === "light" ? "dark" : "light";
-
-  if (state.phase === "bidding") {
+  } else if (state.phase === "bidding") {
     // نافذة الترقية/الإنجاز تعيش هنا لا على شاشة النتيجة: كانت تغطي
     // نتيجة الجولة/المباراة فور ظهورها فلا تُرى النتيجة إلا بعد
     // «متابعة». بعد إغلاق النتيجة يأتي طور المزايدة — وقفة طبيعية قبل
     // اللعب — فيظهر الاحتفال المؤجل هناك، ولا يظهر أثناء اللعب أبداً.
-    return (
+    phaseContent = (
       <>
         <StatusBar style={liveStatusBarStyle} />
         <Bidding />
@@ -419,17 +425,15 @@ export default function GameScreen() {
         <LevelUpModal />
       </>
     );
-  }
-  if (state.phase === "trump") {
-    return (
+  } else if (state.phase === "trump") {
+    phaseContent = (
       <>
         <StatusBar style={liveStatusBarStyle} />
         <TrumpSelection />
       </>
     );
-  }
-  if (state.phase === "roundResult") {
-    return (
+  } else if (state.phase === "roundResult") {
+    phaseContent = (
       <>
         <RoundResult onOpenCampaign={() => setCampaignVisible(true)} onAppendChatEntry={handleAppendChatEntry} />
         {campaignVisible ? (
@@ -446,16 +450,70 @@ export default function GameScreen() {
         ) : null}
       </>
     );
+  } else {
+    phaseBackground = resolvedLiveScreenBg;
+    phaseContent = (
+      <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]}>
+        <StatusBar style={liveStatusBarStyle} />
+        <Suspense fallback={<View style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]} />}>
+          <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+        </Suspense>
+        <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
+      </SafeAreaView>
+    );
   }
 
   return (
-    <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]}>
-      <StatusBar style={liveStatusBarStyle} />
-      <Suspense fallback={<View style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]} />}>
-        <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
-      </Suspense>
-      <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
-    </SafeAreaView>
+    <PhaseFadeFrame
+      phaseKey={phaseKey}
+      backgroundColor={phaseBackground}
+      reduceMotion={game.settings.reduceMotion}
+    >
+      {phaseContent}
+    </PhaseFadeFrame>
+  );
+}
+
+/**
+ * غلاف تلاشي ملكي ناعم (180ms) لتنقلات أطوار الشاشة الرئيسية واللعب بدون حركة جانبية.
+ * يبدأ بشفافية 1 عند أول تركيب (0ms تأثير على الإقلاع) ويحترم إعداد تقليل الحركة.
+ */
+function PhaseFadeFrame({
+  phaseKey,
+  backgroundColor,
+  reduceMotion,
+  children,
+}: {
+  phaseKey: string;
+  backgroundColor: string;
+  reduceMotion: boolean;
+  children: ReactNode;
+}) {
+  const opacity = useSharedValue(1);
+  const prevKeyRef = useRef(phaseKey);
+
+  useEffect(() => {
+    if (prevKeyRef.current === phaseKey) return;
+    prevKeyRef.current = phaseKey;
+    if (reduceMotion) {
+      opacity.value = 1;
+      return;
+    }
+    opacity.value = 0;
+    opacity.value = withTiming(1, {
+      duration: 180,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [phaseKey, reduceMotion, opacity]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
+  return (
+    <View style={[styles.safe, { backgroundColor }]}>
+      <Animated.View style={[styles.safe, animatedStyle]}>{children}</Animated.View>
+    </View>
   );
 }
 

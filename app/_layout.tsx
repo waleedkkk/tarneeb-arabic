@@ -284,6 +284,8 @@ export default function RootLayout() {
                       <Stack
                         screenOptions={{
                           headerShown: false,
+                          animation: reduceMotionSetting ? "none" : "fade",
+                          animationDuration: 180,
                           contentStyle: { backgroundColor: activeAppTheme.colors.ink },
                         }}
                       >
