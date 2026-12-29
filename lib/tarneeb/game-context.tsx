@@ -2,14 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { AppState, InteractionManager, Platform } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { getSessionToken, getUserInfo } from "@/lib/_core/auth";
-import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+import { aiTurnDelayMs } from "./ai-timing";
+import { loadMatchAiBundle } from "./match-ai-loader";
 import { createSyncTransport, pushEvolvedPersonasToCloud, pushPartnerToCloud, pushRoundStatsToCloud } from "./account-sync";
 import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
 import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
 import { appendRoundRecord, clearAllGameData, clearCustomPartnerTrainingProgress, loadCustomPartnerTrainingProgress, loadCustomPartners, loadEvolvedPersonas, loadPlayerLearning, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveCustomPartnerTrainingProgress, saveCustomPartnersChecked, saveEvolvedPersonas, savePlayerLearning, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
-import { applyStoredGenomesToRegistry, createCustomPartnerTrainingProgress, EVOLUTION_CONFIG, evolveOnePersona, runCustomPartnerTrainingBatch } from "./persona-evolution";
+import { applyStoredGenomesToRegistry, EVOLUTION_CONFIG } from "./persona-evolution-config";
 import { buildEvolutionQueue, isEvolutionWarmupRound } from "./evolution-queue";
 import { computeHumanFingerprint, shadowGenomeFromFingerprint } from "./human-fingerprint";
 import { extractRoundLearningObservation } from "./live-learning-observer";
@@ -37,7 +38,7 @@ import { usePlayerAccountLive } from "./player-account-live";
 import { resolveEffectiveActivePartnerId } from "./member-perks";
 import { getEffectiveCampaignStage, type CampaignStageId } from "./campaign/stages";
 import type { CampaignMatchOutcome } from "./campaign/state";
-import { setChatDensity } from "./chat/state";
+import { setChatDensity } from "./chat/density";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
@@ -517,13 +518,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           const current = partners.find((entry) => entry.id === item.id);
           if (current) {
             const savedProgress = await loadCustomPartnerTrainingProgress();
+            const aiBundle = await loadMatchAiBundle();
             let progress = savedProgress?.partnerId === current.id && savedProgress.partnerUpdatedAt === current.updatedAt
               ? savedProgress
               : null;
             if (!progress) {
               const shadow = await ensureEvoShadow(st.round, st.matchId);
               if (!shadow && !item.force) return;
-              progress = createCustomPartnerTrainingProgress(current, {
+              progress = aiBundle.createCustomPartnerTrainingProgress(current, {
                 hands: item.hands,
                 mutations: EVOLUTION_CONFIG.customPartnerMutationsPerGeneration,
                 shadow: shadow ?? null,
@@ -540,9 +542,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
               }
             }
             const totalSteps = progress.candidates.length * (progress.shadow ? 2 : 1) * progress.handsPerScenario;
-            let batch: Awaited<ReturnType<typeof runCustomPartnerTrainingBatch>>;
+            let batch: Awaited<ReturnType<typeof aiBundle.runCustomPartnerTrainingBatch>>;
             try {
-              batch = await runCustomPartnerTrainingBatch(current, stored, progress, {
+              batch = await aiBundle.runCustomPartnerTrainingBatch(current, stored, progress, {
                 batchHands: EVOLUTION_CONFIG.customPartnerBatchHands,
                 shouldPause: () => !isAppForeground() || !isEvolutionIdlePhase(stateRef.current),
                 runSimulation: runTrainingSimulation,
@@ -629,9 +631,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           }
         } else {
           const shadow = await ensureEvoShadow(st.round, st.matchId);
-          let outcome: Awaited<ReturnType<typeof evolveOnePersona>>;
+          const aiBundle = await loadMatchAiBundle();
+          let outcome: Awaited<ReturnType<typeof aiBundle.evolveOnePersona>>;
           try {
-            outcome = await evolveOnePersona(item.id, stored[item.id] ?? null, stored, {
+            outcome = await aiBundle.evolveOnePersona(item.id, stored[item.id] ?? null, stored, {
               hands: item.hands,
               shadow,
               runSimulation: runTrainingSimulation,
@@ -689,6 +692,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (!partner) return { started: false, reason: "not_found" };
     await flushPlayStyleMemory();
     const shadow = await ensureEvoShadow(st.round, st.matchId);
+    const { createCustomPartnerTrainingProgress } = await loadMatchAiBundle();
     const progress = createCustomPartnerTrainingProgress(partner, {
       hands: EVOLUTION_CONFIG.customPartnerHands,
       mutations: EVOLUTION_CONFIG.customPartnerMutationsPerGeneration,
@@ -923,45 +927,63 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       ? ((state.trick.plays.at(-1)!.playerId + 1) % 4 !== 0)
       : state.phase === "playing" && state.trick.leaderId !== 0;
 
-    if (!isAiBidTurn && !isAiTrumpTurn && !isAiPlayTurn) return;
+    if (!isAiBidTurn && !isAiTrumpTurn && !isAiPlayTurn) {
+      if (state.phase !== "home") {
+        void loadMatchAiBundle().catch(() => undefined);
+      }
+      return;
+    }
+    let cancelled = false;
+    const bundlePromise = loadMatchAiBundle();
     // اختيار البوت للحكم يُحسب ويُعلن أولًا، ثم يُرسل بعد مهلة قصيرة
     // ليراه اللاعب مظللًا على الشاشة — نفس القرار، بلا أي تغيير شبكي.
     if (isAiTrumpTurn) {
       const playerId = state.bidding.highestBidder as 1 | 2 | 3;
-      const suit = chooseAiTrump(state.players[playerId].hand, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
-        learningSummary: learningSummaryRef.current,
+      let revealTimer: ReturnType<typeof setTimeout> | null = null;
+      void bundlePromise.then(({ chooseAiTrump }) => {
+        if (cancelled) return;
+        const suit = chooseAiTrump(state.players[playerId].hand, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
+          learningSummary: learningSummaryRef.current,
+        });
+        setPendingTrump({ suit, playerId });
+        const speedFactor = settings.animationSpeed === "هادئة" ? 1.24 : settings.animationSpeed === "سريعة" ? 0.74 : 1;
+        revealTimer = setTimeout(() => {
+          setPendingTrump(null);
+          dispatch({ type: "TRUMP", playerId, suit });
+        }, TRUMP_REVEAL_DELAY_MS * speedFactor);
       });
-      setPendingTrump({ suit, playerId });
-      const speedFactor = settings.animationSpeed === "هادئة" ? 1.24 : settings.animationSpeed === "سريعة" ? 0.74 : 1;
-      const revealTimer = setTimeout(() => {
-        setPendingTrump(null);
-        dispatch({ type: "TRUMP", playerId, suit });
-      }, TRUMP_REVEAL_DELAY_MS * speedFactor);
       return () => {
-        clearTimeout(revealTimer);
+        cancelled = true;
+        if (revealTimer !== null) clearTimeout(revealTimer);
         setPendingTrump(null);
       };
     }
     const timeout = setTimeout(() => {
-      if (isAiBidTurn) {
-        const playerId = state.bidding.currentPlayer as 1 | 2 | 3;
-        const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
-          seat: playerId,
-          highestBidder: state.bidding.highestBidder,
-          learningSummary: learningSummaryRef.current,
-        });
-        dispatch({ type: "BID", playerId, bid });
-      }
-      if (isAiPlayTurn) {
-        const lastPlayer = state.trick.plays.length > 0 ? state.trick.plays.at(-1)!.playerId : state.trick.leaderId;
-        const playerId = ((lastPlayer + (state.trick.plays.length > 0 ? 1 : 0)) % 4) as 1 | 2 | 3;
-        const card = chooseAiCard(state, playerId, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
-          learningSummary: learningSummaryRef.current,
-        });
-        dispatch({ type: "PLAY", playerId, cardId: card.id });
-      }
+      void bundlePromise.then(({ chooseAiBid, chooseAiCard }) => {
+        if (cancelled) return;
+        if (isAiBidTurn) {
+          const playerId = state.bidding.currentPlayer as 1 | 2 | 3;
+          const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
+            seat: playerId,
+            highestBidder: state.bidding.highestBidder,
+            learningSummary: learningSummaryRef.current,
+          });
+          dispatch({ type: "BID", playerId, bid });
+        }
+        if (isAiPlayTurn) {
+          const lastPlayer = state.trick.plays.length > 0 ? state.trick.plays.at(-1)!.playerId : state.trick.leaderId;
+          const playerId = ((lastPlayer + (state.trick.plays.length > 0 ? 1 : 0)) % 4) as 1 | 2 | 3;
+          const card = chooseAiCard(state, playerId, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
+            learningSummary: learningSummaryRef.current,
+          });
+          dispatch({ type: "PLAY", playerId, cardId: card.id });
+        }
+      });
     }, aiTurnDelayMs(isAiPlayTurn ? "play" : "bid", effectiveAiLevel, settings.animationSpeed));
-    return () => clearTimeout(timeout);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
   }, [effectiveAiLevel, effectiveAiStyle, settings.animationSpeed, sounds, state]);
 
   const value = useMemo<GameContextValue>(

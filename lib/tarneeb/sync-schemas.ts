@@ -6,7 +6,7 @@ import { z } from "zod";
 import { CAMPAIGN_STAGES } from "./campaign/stages";
 import { MAX_CAMPAIGN_MATCH_IDS, type CampaignState } from "./campaign/state";
 import { isValidCalendarDay, MAX_STREAK, MAX_TIMESTAMP_MS } from "./progression/schema";
-import { getPuzzleById } from "./puzzles/bank";
+import { isValidPuzzleId } from "./puzzles/meta";
 import { MAX_REWARDED_DAYS } from "./puzzles/state";
 import type { PuzzleState } from "./puzzles/types";
 import { SUITS, type RoundRecord } from "./types";
@@ -68,7 +68,7 @@ export const PuzzleStateSchema = z
     bestStreak: z.number().int().min(0).max(MAX_STREAK),
     lastSolvedDay: CalendarDaySchema.nullable(),
     solvedIds: z
-      .array(z.string().min(1).max(64).refine((id) => Boolean(getPuzzleById(id)), { message: "Unknown puzzle id" }))
+      .array(z.string().min(1).max(64).refine(isValidPuzzleId, { message: "Unknown puzzle id" }))
       .max(200),
     dailyRewardedDays: z.array(CalendarDaySchema).max(MAX_REWARDED_DAYS),
     dailyAttemptDay: CalendarDaySchema.nullable(),

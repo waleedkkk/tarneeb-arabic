@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -16,7 +16,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { AccountManagementSection } from "@/components/account/account-management-section";
-import { MembershipAuthSheet, type MembershipAuthMode } from "@/components/account/membership-auth-sheet";
+import type { MembershipAuthMode } from "@/components/account/membership-auth-sheet";
 import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
 import { openAdminRoute } from "@/lib/admin-navigation";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
@@ -53,6 +53,10 @@ import {
 } from "@/lib/tarneeb/member-perks";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
+
+const MembershipAuthSheet = lazy(() =>
+  import("@/components/account/membership-auth-sheet").then((m) => ({ default: m.MembershipAuthSheet })),
+);
 
 /** محاذاة عناوين البطاقات المشتركة — شاشة حسابي شجرة RTL غير مثبتة. */
 const sectionTextAlign = { textAlign: rtlTextAlign() };
@@ -264,20 +268,24 @@ export default function AccountScreen() {
           </View>
         )}
 
-        <MembershipAuthSheet
-          visible={authSheetMode !== null}
-          initialMode={authSheetMode ?? (registrationEnabled ? "register" : "login")}
-          registrationEnabled={registrationEnabled}
-          controller={controller}
-          onSuccess={() => {
-            setAuthSheetMode(null);
-            void playerLive.refresh();
-          }}
-          onClose={() => {
-            setAuthSheetMode(null);
-            void playerLive.refresh();
-          }}
-        />
+        {authSheetMode !== null ? (
+          <Suspense fallback={null}>
+            <MembershipAuthSheet
+              visible
+              initialMode={authSheetMode}
+              registrationEnabled={registrationEnabled}
+              controller={controller}
+              onSuccess={() => {
+                setAuthSheetMode(null);
+                void playerLive.refresh();
+              }}
+              onClose={() => {
+                setAuthSheetMode(null);
+                void playerLive.refresh();
+              }}
+            />
+          </Suspense>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

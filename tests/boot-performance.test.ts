@@ -166,4 +166,44 @@ describe("بوابة خطوط الإقلاع غير الحاجبة للويب", 
     expect(existsSync(`${jsPath}.gz`)).toBe(true);
     expect(statSync(`${jsPath}.br`).size).toBeLessThan(statSync(`${jsPath}.gz`).size);
   });
+
+  it("يحافظ على فصل الحزم الثقيلة عن مسار الإقلاع الأولي (__common)", () => {
+    const root = process.cwd();
+    const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+
+    // game-context و local-room-context لا يستوردان ai.ts أو persona-evolution.ts أو chat/state.ts مباشرةً
+    const gameCtx = read("lib/tarneeb/game-context.tsx");
+    expect(gameCtx).not.toMatch(/from\s+["']\.\/ai["']/);
+    expect(gameCtx).not.toMatch(/from\s+["']\.\/persona-evolution["']/);
+    expect(gameCtx).not.toMatch(/from\s+["']\.\/chat\/state["']/);
+    expect(gameCtx).toContain("./ai-timing");
+    expect(gameCtx).toContain("./persona-evolution-config");
+    expect(gameCtx).toContain("./chat/density");
+    expect(gameCtx).toContain("./match-ai-loader");
+
+    const localRoomCtx = read("lib/tarneeb/local-room-context.tsx");
+    expect(localRoomCtx).not.toMatch(/from\s+["']\.\/ai["']/);
+    expect(localRoomCtx).toContain("./ai-timing");
+    expect(localRoomCtx).toContain("./match-ai-loader");
+
+    // PuzzleProvider و state و storage و sync-schemas لا تسحب PUZZLE_BANK الكامل
+    for (const rel of [
+      "lib/tarneeb/puzzles/puzzle-context.tsx",
+      "lib/tarneeb/puzzles/state.ts",
+      "lib/tarneeb/puzzles/storage.ts",
+      "lib/tarneeb/sync-schemas.ts",
+    ]) {
+      expect(read(rel), rel).not.toMatch(/puzzles\/bank|from\s+["']\.\/bank["']/);
+    }
+
+    // مراحل المباراة ونتائج الجولة تذهب عبر حزمة كسولة موحّدة واحدة
+    const home = read("app/(tabs)/index.tsx");
+    expect(home).toContain("@/components/tarneeb/match-stage-bundle");
+    expect(home).not.toMatch(/import\s+\{[^}]*emitRoundMomentBubble[^}]*\}\s+from\s+["']@\/lib\/tarneeb\/chat["']/);
+
+    // نوافذ العضوية ولوحة المتصدرين محمّلة كسولًا في جميع المسارات لتفادي ترحيلها إلى __common
+    expect(read("app/(tabs)/stats.tsx")).not.toMatch(/import\s+\{[^}]*LeaderboardSheet[^}]*\}/);
+    expect(read("app/(tabs)/account.tsx")).not.toMatch(/import\s+\{[^}]*MembershipAuthSheet[^}]*\}/);
+    expect(read("components/tarneeb/maintenance-gate.tsx")).not.toMatch(/import\s+\{[^}]*MembershipAuthSheet[^}]*\}/);
+  });
 });

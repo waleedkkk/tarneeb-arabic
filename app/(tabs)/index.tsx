@@ -69,10 +69,11 @@ import {
 } from "@/lib/tarneeb/onboarding-hints";
 import { isHumanTurn } from "@/lib/tarneeb/table-display";
 
-const loadGameTableModule = () => import("@/components/tarneeb/table");
-const loadBiddingTableStageModule = () => import("@/components/tarneeb/bidding-table-stage");
-const GameTable = lazy(() => loadGameTableModule().then((m) => ({ default: m.GameTable })));
-const BiddingTableStage = lazy(() => loadBiddingTableStageModule().then((m) => ({ default: m.BiddingTableStage })));
+const loadMatchStageBundle = () => import("@/components/tarneeb/match-stage-bundle");
+const GameTable = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.GameTable })));
+const BiddingTableStage = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.BiddingTableStage })));
+const CelebrationParticles = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.CelebrationParticles })));
+const ResultAtmosphere = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.ResultAtmosphere })));
 const MembershipAuthSheet = lazy(() =>
   import("@/components/account/membership-auth-sheet").then((m) => ({ default: m.MembershipAuthSheet })),
 );
@@ -90,12 +91,6 @@ const DailyPuzzleSheet = lazy(() =>
 );
 const LeaderboardSheet = lazy(() =>
   import("@/components/tarneeb/leaderboard-sheet").then((m) => ({ default: m.LeaderboardSheet })),
-);
-const CelebrationParticles = lazy(() =>
-  import("@/components/tarneeb/celebration-particles").then((m) => ({ default: m.CelebrationParticles })),
-);
-const ResultAtmosphere = lazy(() =>
-  import("@/components/tarneeb/result-atmosphere").then((m) => ({ default: m.ResultAtmosphere })),
 );
 
 function motionScaleOf(animationSpeed: AnimationSpeed): number {
@@ -178,8 +173,7 @@ export default function GameScreen() {
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (conn?.saveData) return;
     const warm = () => {
-      void loadBiddingTableStageModule().catch(() => undefined);
-      void loadGameTableModule().catch(() => undefined);
+      void loadMatchStageBundle().catch(() => undefined);
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -1877,7 +1871,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
     if (roundKey === lastRoundBubbleKey.current) return;
     lastRoundBubbleKey.current = roundKey;
     let cancelled = false;
-    void import("@/lib/tarneeb/chat")
+    void loadMatchStageBundle()
       .then(({ emitRoundMomentBubble }) => {
         if (cancelled) return;
         const bubble = emitRoundMomentBubble({

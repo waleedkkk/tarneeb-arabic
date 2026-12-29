@@ -1,5 +1,5 @@
 import type { AiPersonaId } from "./types";
-import { EVOLUTION_CONFIG } from "./persona-evolution";
+import { EVOLUTION_CONFIG } from "./persona-evolution-config";
 import { GENOME_BOUNDS, type PersonaGenome } from "./personas";
 import type { EvolvedPersonaMap } from "./storage";
 

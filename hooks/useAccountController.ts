@@ -27,7 +27,7 @@ import {
 } from "@/lib/tarneeb/account-sync";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { loadCampaignState } from "@/lib/tarneeb/campaign/storage";
-import { applyStoredGenomesToRegistry } from "@/lib/tarneeb/persona-evolution";
+import { applyStoredGenomesToRegistry } from "@/lib/tarneeb/persona-evolution-config";
 import { isAvatarFrameUnlocked } from "@/lib/tarneeb/progression/cosmetics";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";

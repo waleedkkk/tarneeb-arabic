@@ -2,7 +2,7 @@ import { arabicRow } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { useFocusEffect } from "@react-navigation/native";
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -12,10 +12,13 @@ import { SectionCard, useTactilePress } from "@/components/ui/section-card";
 import { ProgressionSection } from "@/components/tarneeb/progression-section";
 import { StatsTrendChart } from "@/components/tarneeb/stats-trend-chart";
 import { LeaderboardCard } from "@/components/tarneeb/leaderboard-card";
-import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { loadStoredStats } from "@/lib/tarneeb/storage";
 import { summarizeRoundRecords } from "@/lib/tarneeb/stats";
 import type { RoundRecord } from "@/lib/tarneeb/types";
+
+const LeaderboardSheet = lazy(() =>
+  import("@/components/tarneeb/leaderboard-sheet").then((m) => ({ default: m.LeaderboardSheet })),
+);
 
 type StatsTabId = "progress" | "history";
 type MetricTone = "default" | "olive" | "warm" | "negative";
@@ -207,7 +210,11 @@ export default function StatsScreen() {
         ) : null
       }
     />
-    <LeaderboardSheet visible={leaderboardVisible} onClose={() => setLeaderboardVisible(false)} />
+    {leaderboardVisible ? (
+      <Suspense fallback={null}>
+        <LeaderboardSheet visible onClose={() => setLeaderboardVisible(false)} />
+      </Suspense>
+    ) : null}
   </SafeAreaView>;
 }
 
