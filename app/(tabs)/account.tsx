@@ -21,6 +21,7 @@ import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
 import { openAdminRoute } from "@/lib/admin-navigation";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard, useReduceMotion, useTactilePress } from "@/components/ui/section-card";
+import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { HomeCardCrestFinial } from "@/components/tarneeb/home-majlis-stage";
 import {
   useAccountController,
@@ -117,6 +118,7 @@ export default function AccountScreen() {
 
   if (loadState === "loading") {
     return (
+      <TabTransitionView>
       <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
         <RoyalScreenBackdrop />
         <View style={styles.loading}>
@@ -124,10 +126,12 @@ export default function AccountScreen() {
           <Text style={[styles.loadingText, { color: appTheme.colors.mint }]}>نجهّز لوحة اللاعب…</Text>
         </View>
       </SafeAreaView>
+      </TabTransitionView>
     );
   }
   if (loadState === "error") {
     return (
+      <TabTransitionView>
       <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
         <RoyalScreenBackdrop />
         <View style={styles.loading}>
@@ -152,10 +156,12 @@ export default function AccountScreen() {
           </TouchableOpacity>
         </View>
       </SafeAreaView>
+      </TabTransitionView>
     );
   }
 
   return (
+    <TabTransitionView>
     <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
       <RoyalScreenBackdrop />
       <ScrollView
@@ -288,6 +294,7 @@ export default function AccountScreen() {
         ) : null}
       </ScrollView>
     </SafeAreaView>
+    </TabTransitionView>
   );
 }
 

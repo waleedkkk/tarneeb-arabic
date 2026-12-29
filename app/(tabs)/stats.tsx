@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard, useTactilePress } from "@/components/ui/section-card";
+import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { ProgressionSection } from "@/components/tarneeb/progression-section";
 import { StatsTrendChart } from "@/components/tarneeb/stats-trend-chart";
 import { LeaderboardCard } from "@/components/tarneeb/leaderboard-card";
@@ -103,7 +104,7 @@ export default function StatsScreen() {
 
   const historyLabel = records.length > 0 ? `سجل الجولات (${records.length})` : "سجل الجولات";
 
-  return <SafeAreaView edges={["top", "left", "right"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
+  return <TabTransitionView><SafeAreaView edges={["top", "left", "right"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
     <RoyalScreenBackdrop />
     <FlatList
       data={activeTab === "history" ? records : []}
@@ -215,7 +216,7 @@ export default function StatsScreen() {
         <LeaderboardSheet visible onClose={() => setLeaderboardVisible(false)} />
       </Suspense>
     ) : null}
-  </SafeAreaView>;
+  </SafeAreaView></TabTransitionView>;
 }
 
 function Metric({

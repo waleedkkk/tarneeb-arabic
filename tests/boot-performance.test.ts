@@ -207,7 +207,7 @@ describe("بوابة خطوط الإقلاع غير الحاجبة للويب", 
     expect(read("components/tarneeb/maintenance-gate.tsx")).not.toMatch(/import\s+\{[^}]*MembershipAuthSheet[^}]*\}/);
   });
 
-  it("يربط خلفيات التنقل وتلاشي الانتقال (180ms Cross-Fade) بالثيمة النشطة وإعداد تقليل الحركة", () => {
+  it("يربط خلفيات التنقل والتلاشي الملكي المتكرّر (TabTransitionView 260ms) بالثيمة النشطة وإعداد تقليل الحركة", () => {
     const root = process.cwd();
     const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
@@ -220,13 +220,27 @@ describe("بوابة خطوط الإقلاع غير الحاجبة للويب", 
 
     const tabsLayout = read("app/(tabs)/_layout.tsx");
     expect(tabsLayout).toContain("sceneStyle: { backgroundColor: appTheme.colors.ink }");
-    expect(tabsLayout).toContain('animation: reduceMotion ? "none" : "fade"');
-    expect(tabsLayout).toContain("duration: 180");
+    expect(tabsLayout).toContain('animation: "none"');
+
+    const tabTransition = read("components/ui/tab-transition-view.tsx");
+    expect(tabTransition).toContain("useIsFocused");
+    expect(tabTransition).toContain("useReduceMotion");
+    expect(tabTransition).toContain("TAB_FADE_DURATION_MS = 260");
+    expect(tabTransition).toContain("backgroundColor: appTheme.colors.ink");
 
     const home = read("app/(tabs)/index.tsx");
-    // المزايدة واختيار الطرنيب لا تستخدمان fallback={null} وتستخدمان غلاف التلاشي الموحد
     expect(home).toContain("<Suspense fallback={<View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} />}>");
+    expect(home).toContain("<TabTransitionView skipInitialFade>");
     expect(home).toContain("<PhaseFadeFrame");
-    expect(home).toContain("duration: 180");
+    expect(home).toContain("duration: 260");
+
+    for (const tabFile of [
+      "app/(tabs)/stats.tsx",
+      "app/(tabs)/rules.tsx",
+      "app/(tabs)/settings.tsx",
+      "app/(tabs)/account.tsx",
+    ]) {
+      expect(read(tabFile), tabFile).toContain("<TabTransitionView>");
+    }
   });
 });

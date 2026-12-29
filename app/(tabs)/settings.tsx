@@ -13,6 +13,7 @@ import { CardBack } from "@/components/tarneeb/card";
 import { SettingsLivePreview } from "@/components/tarneeb/settings-live-preview";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard, useTactilePress } from "@/components/ui/section-card";
+import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
@@ -189,6 +190,7 @@ export default function SettingsScreen() {
   const isTactile = appTheme.style.styleFamily === "tactile";
 
   return (
+    <TabTransitionView>
     <SafeAreaView style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} edges={TAB_SCREEN_SAFE_EDGES}>
       <RoyalScreenBackdrop />
       <View
@@ -957,6 +959,7 @@ export default function SettingsScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+    </TabTransitionView>
   );
 }
 
