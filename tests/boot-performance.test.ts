@@ -225,12 +225,17 @@ describe("بوابة خطوط الإقلاع غير الحاجبة للويب", 
     const tabTransition = read("components/ui/tab-transition-view.tsx");
     expect(tabTransition).toContain("useIsFocused");
     expect(tabTransition).toContain("useReduceMotion");
-    expect(tabTransition).toContain("TAB_FADE_DURATION_MS = 260");
+    expect(tabTransition).toContain("TabFocusContext.Provider");
     expect(tabTransition).toContain("backgroundColor: appTheme.colors.ink");
+
+    const sectionCard = read("components/ui/section-card.tsx");
+    expect(sectionCard).toContain("useTabFocus");
+    expect(sectionCard).toContain("key={entering ? visitId : 0}");
 
     const home = read("app/(tabs)/index.tsx");
     expect(home).toContain("<Suspense fallback={<View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} />}>");
     expect(home).toContain("<TabTransitionView skipInitialFade>");
+    expect(home).toContain("useTabFocus");
     expect(home).toContain("<PhaseFadeFrame");
     expect(home).toContain("duration: 260");
 

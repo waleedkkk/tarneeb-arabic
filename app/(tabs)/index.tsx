@@ -2,7 +2,7 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { APP_THEMES, useAppTheme, useEffectiveThemePackId } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigation, useRouter } from "expo-router";
@@ -10,6 +10,7 @@ import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTabFocus } from "@/components/ui/tab-focus-context";
 import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { getUserInfo } from "@/lib/_core/auth";
 import { openAdminRoute } from "@/lib/admin-navigation";
@@ -558,17 +559,24 @@ function useTrickAdvanceNotice({ state, onNext, canAdvance, enabled }: { state: 
 }
 
 function useHomeEntranceStyle(enabled: boolean, delayMs: number, durationMs: number, offsetY = 14) {
+  const { focused, visitId } = useTabFocus();
   const progress = useSharedValue(enabled ? 0 : 1);
   useEffect(() => {
+    cancelAnimation(progress);
     if (!enabled) {
       progress.value = 1;
       return;
     }
+    if (!focused) {
+      progress.value = 0;
+      return;
+    }
+    progress.value = 0;
     progress.value = withDelay(
       delayMs,
       withTiming(1, { duration: Math.max(180, durationMs), easing: Easing.out(Easing.cubic) }),
     );
-  }, [delayMs, durationMs, enabled, progress]);
+  }, [delayMs, durationMs, enabled, focused, visitId, progress]);
   return useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ translateY: (1 - progress.value) * offsetY }],

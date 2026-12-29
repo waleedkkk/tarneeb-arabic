@@ -1066,7 +1066,7 @@ function AnimatedNumber({ value, reduceMotion }: { value: number; reduceMotion: 
 
 function CareerSection({ career }: { career: CareerSummary }) {
   return (
-    <SectionCard title="نبض المسيرة" hint="أهم أرقامك في مكان واحد." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}>
+    <SectionCard index={0} title="نبض المسيرة" hint="أهم أرقامك في مكان واحد." titleStyle={sectionTextAlign} hintStyle={sectionTextAlign}>
       <View style={styles.careerGrid}>
         <CareerTile value={`${career.roundWinRate}%`} label="نسبة الفوز" accent="gold" />
         <CareerTile value={`${career.currentWinStreak}`} label="سلسلة حالية" accent="mint" />
@@ -1115,6 +1115,7 @@ function AchievementsSection({ badges, unlockedCount }: { badges: BadgeState[]; 
 
   return (
     <SectionCard
+      index={1}
       titleStyle={sectionTextAlign}
       hintStyle={sectionTextAlign}
       title="الأوسمة"
@@ -1193,6 +1194,7 @@ function EvolutionSection({ controller }: { controller: AccountController }) {
 
   return (
     <SectionCard
+      index={2}
       titleStyle={sectionTextAlign}
       hintStyle={sectionTextAlign}
       title="سجل التطور"
