@@ -161,7 +161,7 @@ export function OnlineLobbySheet({
         setLocalError("يرجى إدخال اسمك أولًا.");
         return null;
       }
-      if (!lobby.guestToken) {
+      if (!lobby.isAuthenticated && !lobby.guestToken) {
         const guest = await lobby.ensureGuestSession(cleanName, effectiveAvatarKey);
         if (!guest) {
           return null;

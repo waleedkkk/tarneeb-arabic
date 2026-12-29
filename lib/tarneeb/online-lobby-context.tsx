@@ -260,6 +260,27 @@ function safeJsonParse(raw: unknown): unknown {
   }
 }
 
+export function parseJoinDeepLinkFromSearch(
+  search: string,
+): { code: string; key: string | null } | null {
+  const trimmed = search.trim();
+  if (!trimmed) return null;
+  const query = trimmed.startsWith("?") ? trimmed.slice(1) : trimmed;
+  if (!query) return null;
+  try {
+    const params = new URLSearchParams(query);
+    const rawCode = params.get("join")?.trim().toUpperCase() ?? "";
+    if (!rawCode) return null;
+    const rawKey = params.get("k")?.trim() ?? "";
+    return {
+      code: rawCode,
+      key: rawKey.length > 0 ? rawKey : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function buildLobbyWsUrl(apiBaseUrl: string, path: string = LOBBY_WS_PATH): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const trimmedBase = apiBaseUrl.trim().replace(/\/+$/, "");
@@ -421,6 +442,7 @@ export interface OnlineLobbyContextValue {
   lastSnapshotAt: number | null;
 
   // Identity
+  isAuthenticated: boolean;
   guestToken: string | null;
   guestPlayer: GuestPlayerIdentity | null;
   ensureGuestSession: (name: string, avatarKey?: string) => Promise<GuestPlayerIdentity | null>;
@@ -770,6 +792,14 @@ export function OnlineLobbyProvider({
       setGuestPlayer(null);
     }
   }, []);
+
+  const prevAuthRef = useRef(isAuthenticated);
+  useEffect(() => {
+    if (!prevAuthRef.current && isAuthenticated) {
+      void clearGuestSession();
+    }
+    prevAuthRef.current = isAuthenticated;
+  }, [clearGuestSession, isAuthenticated]);
 
   const connectLobbyInternal = useCallback(() => {
     const wsUrl = buildLobbyWsUrl(resolveApiBase(), LOBBY_WS_PATH);
@@ -1372,6 +1402,7 @@ export function OnlineLobbyProvider({
       availablePlayers,
       onlineCount,
       lastSnapshotAt,
+      isAuthenticated,
       guestToken,
       guestPlayer,
       ensureGuestSession,
@@ -1409,6 +1440,7 @@ export function OnlineLobbyProvider({
       availablePlayers,
       onlineCount,
       lastSnapshotAt,
+      isAuthenticated,
       guestToken,
       guestPlayer,
       ensureGuestSession,

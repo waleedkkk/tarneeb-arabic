@@ -32,7 +32,7 @@ import { ChatDrawer, type ChatDrawerEntry } from "./chat-drawer";
 import { TableFeltSurface } from "./table-felt-surface";
 import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 import { getEmotePackArtAsset, getHubIconAsset } from "@/lib/tarneeb/ui-art";
-import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFaceStyle, CardFanCurve, MatchState, OpponentCardDensity, Suit, TableTextSize } from "@/lib/tarneeb/types";
+import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFaceStyle, CardFanCurve, MatchState, OpponentCardDensity, Player, Suit, TableTextSize } from "@/lib/tarneeb/types";
 import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
@@ -151,10 +151,15 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const bidder = state.bidding.highestBidder === null ? null : state.players[state.bidding.highestBidder];
   const hand = state.players[0].hand;
   const dragProgress = useSharedValue(0);
+  const isOnlineRoom = state.matchMode === "onlineRoom";
   const [selectedSeatProfile, setSelectedSeatProfile] = useState<{
     persona: ReturnType<typeof getAiPersona>;
     role: "partner" | "opponent";
     isCustomPartner: boolean;
+  } | null>(null);
+  const [selectedOnlineProfile, setSelectedOnlineProfile] = useState<{
+    player: Player;
+    role: "partner" | "opponent";
   } | null>(null);
   const remoteConfig = useRemoteGameConfig();
   const emotePackOverrides = remoteConfig.config.content.emotePacks.overrides;
@@ -188,15 +193,29 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const reverseBackdropStyle = null;
 
   useEffect(() => {
-    if (!showOpponentProfileCards) setSelectedSeatProfile(null);
+    if (!showOpponentProfileCards) {
+      setSelectedSeatProfile(null);
+      setSelectedOnlineProfile(null);
+    }
   }, [showOpponentProfileCards]);
 
+  useEffect(() => {
+    if (isOnlineRoom) setSelectedSeatProfile(null);
+    else setSelectedOnlineProfile(null);
+  }, [isOnlineRoom]);
+
   const handlePartnerPress = useCallback((persona: ReturnType<typeof getAiPersona>) => {
+    if (isOnlineRoom) return;
     setSelectedSeatProfile({ persona, role: "partner", isCustomPartner: Boolean(getCustomPersona(persona.id)) });
-  }, []);
+  }, [isOnlineRoom]);
 
   const handleOpponentPress = useCallback((persona: ReturnType<typeof getAiPersona>) => {
+    if (isOnlineRoom) return;
     setSelectedSeatProfile({ persona, role: "opponent", isCustomPartner: false });
+  }, [isOnlineRoom]);
+
+  const handleOnlineSeatPress = useCallback((player: Player, role: "partner" | "opponent") => {
+    setSelectedOnlineProfile({ player, role });
   }, []);
 
   const tricksBySeat = {
@@ -385,6 +404,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number; isSocialReply?: boolean }) => {
     if (isChatMutedRef.current) return;
     const current = stateRef.current;
+    if (current.matchMode === "onlineRoom") return;
     commitSpokenLine(decision.speaker, decision.category, decision.text, current.round, {
       importance: decision.importance,
       isSocialReply: decision.isSocialReply,
@@ -488,6 +508,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
 
   useEffect(() => {
     const current = stateRef.current;
+    if (isOnlineRoom || current.matchMode === "onlineRoom") return;
     if (isChatMuted || !current.lastTrick || !current.players || current.players.length < 4) return;
     const trickKey = trickKeyOf(current);
     if (trickKey !== null && trickKey === lastEvaluatedTrickKey.current) return;
@@ -500,7 +521,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     } catch {
       // safe fallback
     }
-  }, [state.lastTrick, isChatMuted, profileName, campaignStageId, emitBotBubble]);
+  }, [state.lastTrick, isOnlineRoom, isChatMuted, profileName, campaignStageId, emitBotBubble]);
 
   // حوار نهاية الجولة/المباراة لا يعيش هنا: GameTable يُفكّ من الشجرة عند
   // الانتقال إلى طور roundResult، فتأثيره لا يعمل أبداً — انظر
@@ -515,6 +536,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const completedTricksCount = state.matchLog?.tricks?.length ?? 0;
   useEffect(() => {
     const current = stateRef.current;
+    if (isOnlineRoom || current.matchMode === "onlineRoom") return;
     if (isChatMuted || !current.players || current.players.length < 4) return;
     if (completedTricksCount > 0) return;
     let spokeForBid = false;
@@ -543,7 +565,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
         }
       }
     }
-  }, [state.matchId, state.round, highestBidder, highestBid, completedTricksCount, isChatMuted, profileName, campaignStageId, emitBotBubble]);
+  }, [state.matchId, state.round, highestBidder, highestBid, completedTricksCount, isOnlineRoom, isChatMuted, profileName, campaignStageId, emitBotBubble]);
 
   // مؤثرات الموجة الثانية: ومضة الشعار/كشف الطرنيب، رجّة القطع، سلسلة اللمّات، و+1 الطافية
   const trumpRevealMode = getTrumpRevealMode(state.bidding.highestBidder, state.matchMode);
@@ -660,7 +682,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
       importance: null,
     });
     onHumanEmote?.(text, emoji);
-    if (isChatMuted) return;
+    if (isChatMuted || isOnlineRoom || state.matchMode === "onlineRoom") return;
     // رد الشريك: عبر المخرج المركزي فقط — قرار جاف الآن، وإظهار بعد
     // تأخير قصير (~1200ms، أقل من تقدّم اللمّة التلقائي 1250ms) فقط
     // إن بقي صالحًا (لا فقاعة أحدث/جولة جديدة/خروج من طور اللعب —
@@ -767,7 +789,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     setFriendDraft("");
     triggerHumanEmote(clean, "💬", { bypassCooldown: true, isCustomText: true });
     // تعلّم الدردشة: رسالة اللاعب نفسه فقط، مجهولة ومقنّعة، وفقط إن لم تُفهم.
-    if (chatInsightsEnabled) reportUnmatchedChatMessage(clean, state, 0, chatLexicon);
+    if (!isOnlineRoom && chatInsightsEnabled) reportUnmatchedChatMessage(clean, state, 0, chatLexicon);
   };
 
   return (
@@ -884,9 +906,69 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
             <TableFeltSurface pack={pack} borderRadius={166} showWatermark />
             <View style={[styles.feltOvalInlay, isLightTableScreen && styles.feltOvalInlayLight]} pointerEvents="none" />
 
-            <PlayerSeat name={state.players[2].name} persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined} tricksWon={tricksBySeat[2]} cards={state.players[2].handCount} position="top" active={currentSeat(state) === 2} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2} isLeader={state.phase === "playing" && state.trick.leaderId === 2} isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handlePartnerPress} />
-            <PlayerSeat name={state.players[3].name} persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined} tricksWon={tricksBySeat[3]} cards={state.players[3].handCount} position="left" active={currentSeat(state) === 3} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3} isLeader={state.phase === "playing" && state.trick.leaderId === 3} isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
-            <PlayerSeat name={state.players[1].name} persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined} tricksWon={tricksBySeat[1]} cards={state.players[1].handCount} position="right" active={currentSeat(state) === 1} isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1} isLeader={state.phase === "playing" && state.trick.leaderId === 1} isHotStreak={Boolean(trickStreak?.isHot && teamOf(1) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={showOpponentProfileCards} onPersonaPress={handleOpponentPress} />
+            <PlayerSeat
+              name={state.players[2].name}
+              persona={!isOnlineRoom && state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined}
+              avatarSource={isOnlineRoom ? (resolveAvatarSource({ avatarKey: state.players[2].avatarKey ?? GUEST_DEFAULT_AVATAR_KEY }) ?? undefined) : undefined}
+              tricksWon={tricksBySeat[2]}
+              cards={state.players[2].handCount}
+              position="top"
+              active={currentSeat(state) === 2}
+              isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 2}
+              isLeader={state.phase === "playing" && state.trick.leaderId === 2}
+              isHotStreak={Boolean(trickStreak?.isHot && teamOf(2) === trickStreak.team)}
+              animationSpeed={animationSpeed}
+              reduceMotion={reduceMotion}
+              cardBackPattern={cardBackPattern}
+              accent={pack.accent}
+              density={opponentCardDensity}
+              largeText={largeText}
+              showProfileCard={showOpponentProfileCards}
+              onPersonaPress={handlePartnerPress}
+              onSeatPress={isOnlineRoom ? () => handleOnlineSeatPress(state.players[2], "partner") : undefined}
+            />
+            <PlayerSeat
+              name={state.players[3].name}
+              persona={!isOnlineRoom && state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined}
+              avatarSource={isOnlineRoom ? (resolveAvatarSource({ avatarKey: state.players[3].avatarKey ?? GUEST_DEFAULT_AVATAR_KEY }) ?? undefined) : undefined}
+              tricksWon={tricksBySeat[3]}
+              cards={state.players[3].handCount}
+              position="left"
+              active={currentSeat(state) === 3}
+              isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 3}
+              isLeader={state.phase === "playing" && state.trick.leaderId === 3}
+              isHotStreak={Boolean(trickStreak?.isHot && teamOf(3) === trickStreak.team)}
+              animationSpeed={animationSpeed}
+              reduceMotion={reduceMotion}
+              cardBackPattern={cardBackPattern}
+              accent={pack.accent}
+              density={opponentCardDensity}
+              largeText={largeText}
+              showProfileCard={showOpponentProfileCards}
+              onPersonaPress={handleOpponentPress}
+              onSeatPress={isOnlineRoom ? () => handleOnlineSeatPress(state.players[3], "opponent") : undefined}
+            />
+            <PlayerSeat
+              name={state.players[1].name}
+              persona={!isOnlineRoom && state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined}
+              avatarSource={isOnlineRoom ? (resolveAvatarSource({ avatarKey: state.players[1].avatarKey ?? GUEST_DEFAULT_AVATAR_KEY }) ?? undefined) : undefined}
+              tricksWon={tricksBySeat[1]}
+              cards={state.players[1].handCount}
+              position="right"
+              active={currentSeat(state) === 1}
+              isTrickWinner={state.phase === "trickResult" && state.lastTrick?.winnerId === 1}
+              isLeader={state.phase === "playing" && state.trick.leaderId === 1}
+              isHotStreak={Boolean(trickStreak?.isHot && teamOf(1) === trickStreak.team)}
+              animationSpeed={animationSpeed}
+              reduceMotion={reduceMotion}
+              cardBackPattern={cardBackPattern}
+              accent={pack.accent}
+              density={opponentCardDensity}
+              largeText={largeText}
+              showProfileCard={showOpponentProfileCards}
+              onPersonaPress={handleOpponentPress}
+              onSeatPress={isOnlineRoom ? () => handleOnlineSeatPress(state.players[1], "opponent") : undefined}
+            />
             <PlayerSeat name={humanDisplayName} avatarSource={humanAvatarSource} tricksWon={tricksBySeat[0]} cards={hand.length} position="bottom" active={humanTurn} isTrickWinner={isHumanTrickWinner} isLeader={state.phase === "playing" && state.trick.leaderId === 0} isHotStreak={Boolean(trickStreak?.isHot && teamOf(0) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={false} onPersonaPress={handlePartnerPress} />
 
             <View style={styles.trickArea}>
@@ -1171,16 +1253,24 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
           />
         )}
       </View>
-      <PersonaInfoCard
-        persona={showOpponentProfileCards ? (selectedSeatProfile?.persona ?? null) : null}
-        role={selectedSeatProfile?.role ?? "opponent"}
-        isCustomPartner={selectedSeatProfile?.isCustomPartner ?? false}
-        quickTrainingState={quickTrainingState}
-        evolutionRevision={evolutionRevision}
-        canQuickTrain={state.phase === "home" || state.phase === "roundResult"}
-        onQuickTrainPartner={onQuickTrainPartner}
-        onClose={() => setSelectedSeatProfile(null)}
-      />
+      {isOnlineRoom ? (
+        <OnlinePlayerInfoCard
+          player={showOpponentProfileCards ? (selectedOnlineProfile?.player ?? null) : null}
+          role={selectedOnlineProfile?.role ?? "opponent"}
+          onClose={() => setSelectedOnlineProfile(null)}
+        />
+      ) : (
+        <PersonaInfoCard
+          persona={showOpponentProfileCards ? (selectedSeatProfile?.persona ?? null) : null}
+          role={selectedSeatProfile?.role ?? "opponent"}
+          isCustomPartner={selectedSeatProfile?.isCustomPartner ?? false}
+          quickTrainingState={quickTrainingState}
+          evolutionRevision={evolutionRevision}
+          canQuickTrain={state.phase === "home" || state.phase === "roundResult"}
+          onQuickTrainPartner={onQuickTrainPartner}
+          onClose={() => setSelectedSeatProfile(null)}
+        />
+      )}
       <TrickHistoryModal
         visible={showTrickHistory}
         onClose={() => setShowTrickHistory(false)}
@@ -2181,7 +2271,7 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; avatarSource?: ImageSourcePropType; tricksWon: number; cards: number; position: "top" | "left" | "right" | "bottom"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, onSeatPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; avatarSource?: ImageSourcePropType; tricksWon: number; cards: number; position: "top" | "left" | "right" | "bottom"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; onSeatPress?: () => void }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isSideSeat = position === "left" || position === "right";
@@ -2287,10 +2377,14 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, trick
         <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
         <TouchableOpacity
           activeOpacity={0.82}
-          accessibilityRole={persona && showProfileCard ? "button" : undefined}
-          accessibilityLabel={persona && showProfileCard ? `عرض بطاقة ${persona.name}` : `الصورة الرمزية للاعب ${name}`}
-          disabled={!persona || !showProfileCard}
-          onPress={() => persona && showProfileCard && onPersonaPress(persona)}
+          accessibilityRole={(persona || onSeatPress) && showProfileCard ? "button" : undefined}
+          accessibilityLabel={(persona || onSeatPress) && showProfileCard ? `عرض بطاقة ${persona?.name ?? name}` : `الصورة الرمزية للاعب ${name}`}
+          disabled={(!persona && !onSeatPress) || !showProfileCard}
+          onPress={() => {
+            if (!showProfileCard) return;
+            if (onSeatPress) onSeatPress();
+            else if (persona) onPersonaPress(persona);
+          }}
           style={[
             styles.avatar,
             { backgroundColor: appTheme.colors.pine },
@@ -2372,6 +2466,183 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, trick
     </View>
   );
 });
+
+function OnlinePlayerInfoCard({
+  player,
+  role,
+  onClose,
+}: {
+  player: Player | null;
+  role: "partner" | "opponent";
+  onClose: () => void;
+}) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const roleLabel = role === "partner" ? "شريكك في الطاولة" : "لاعب في الطاولة";
+  const closeA11yLabel = role === "partner" ? "إغلاق بطاقة الشريك" : "إغلاق بطاقة اللاعب";
+  const avatarSource = player
+    ? resolveAvatarSource({ avatarKey: player.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY })
+    : null;
+  const levelLabel =
+    player && typeof player.level === "number" && player.level > 0
+      ? `المستوى ${player.level}`
+      : null;
+
+  return (
+    <Modal visible={player !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.personaModal}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={closeA11yLabel}
+          onPress={onClose}
+          style={[styles.personaBackdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}
+        />
+        {player && (
+          <View
+            accessibilityViewIsModal
+            style={[
+              [styles.personaCard, WEB_MODAL_SHEET_FRAME],
+              { backgroundColor: appTheme.chrome.modalSheetBg },
+              isTactile && {
+                borderColor: appTheme.style.cardBorderColor,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+              },
+            ]}
+          >
+            <View style={styles.personaCardHeader}>
+              {avatarSource ? (
+                <Image
+                  source={avatarSource}
+                  style={[
+                    styles.personaCardAvatar,
+                    { backgroundColor: appTheme.colors.pine },
+                    isTactile && { borderColor: appTheme.style.cardBorderColor },
+                  ]}
+                  accessibilityLabel={`الصورة الرمزية للاعب ${player.name}`}
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.personaCardAvatar,
+                    {
+                      backgroundColor: appTheme.colors.pine,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    },
+                    isTactile && { borderColor: appTheme.style.cardBorderColor },
+                  ]}
+                >
+                  <Text style={[styles.avatarText, { color: appTheme.colors.cream }]}>
+                    {player.name.slice(0, 1)}
+                  </Text>
+                </View>
+              )}
+              <View style={styles.personaCardTitleGroup}>
+                <View
+                  style={[
+                    styles.personaRolePill,
+                    role === "partner"
+                      ? [
+                          styles.personaRolePillPartner,
+                          isTactile && {
+                            backgroundColor: appTheme.chrome.homeCardSolvedBg,
+                            borderColor: appTheme.colors.slate,
+                          },
+                        ]
+                      : [
+                          styles.personaRolePillOpponent,
+                          isTactile && {
+                            backgroundColor: appTheme.surfaces.cardSurface,
+                            borderColor: appTheme.style.cardBorderColor,
+                          },
+                        ],
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.personaCardEyebrow,
+                      { color: appTheme.colors.goldPale },
+                      role === "partner" && [
+                        styles.personaCardEyebrowPartner,
+                        isTactile && { color: appTheme.colors.slate },
+                      ],
+                    ]}
+                  >
+                    {roleLabel}
+                  </Text>
+                </View>
+                <Text style={[styles.personaCardTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
+                  {player.name}
+                </Text>
+                {player.title ? (
+                  <Text style={[styles.personaCardSubtitle, { color: appTheme.colors.goldPale }]} numberOfLines={1}>
+                    {player.title}
+                  </Text>
+                ) : null}
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={closeA11yLabel}
+                hitSlop={TOUCH_SLOP}
+                onPress={onClose}
+                style={[
+                  styles.personaHeaderClose,
+                  isTactile && {
+                    backgroundColor: appTheme.surfaces.cardSurface,
+                    borderColor: appTheme.style.cardBorderColor,
+                    borderWidth: appTheme.style.cardBorderWidth,
+                    borderBottomWidth: 3,
+                  },
+                ]}
+              >
+                <Text style={[styles.personaHeaderCloseText, { color: appTheme.colors.cream }]}>×</Text>
+              </TouchableOpacity>
+            </View>
+
+            {levelLabel ? (
+              <View style={styles.personaPillsRow}>
+                <View
+                  style={[
+                    styles.personaTendencyPill,
+                    isTactile && {
+                      backgroundColor: appTheme.surfaces.cardSurface,
+                      borderColor: appTheme.style.cardBorderColor,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.personaTendencyText, { color: appTheme.colors.cream }]}>
+                    {levelLabel}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              activeOpacity={0.84}
+              accessibilityRole="button"
+              accessibilityLabel={closeA11yLabel}
+              onPress={onClose}
+              style={[
+                styles.personaCloseButton,
+                { backgroundColor: appTheme.colors.gold },
+                isTactile && {
+                  borderColor: appTheme.style.cardBorderColor,
+                  borderWidth: appTheme.style.cardBorderWidth,
+                  borderBottomWidth: 3,
+                  borderBottomColor: appTheme.colors.goldDeep,
+                },
+              ]}
+            >
+              <Text style={[styles.personaCloseText, { color: appTheme.colors.night }]}>إغلاق</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    </Modal>
+  );
+}
 
 function PersonaInfoCard({
   persona,

@@ -7,14 +7,14 @@ import {
 } from "@react-navigation/native";
 import { Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { ReduceMotion, ReducedMotionConfig } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Platform, StyleSheet, View } from "react-native";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { ProgressionProvider } from "@/lib/tarneeb/progression/progression-context";
-import { PlayerAccountLiveProvider } from "@/lib/tarneeb/player-account-live";
+import { PlayerAccountLiveProvider, usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { PuzzleProvider } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { CampaignProvider } from "@/lib/tarneeb/campaign/campaign-context";
 import { GameProvider, useGame } from "@/lib/tarneeb/game-context";
@@ -27,6 +27,7 @@ import { PwaStatusBanner } from "@/components/tarneeb/pwa-status-banner";
 import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
 import { ProgressionSyncBridge } from "@/components/tarneeb/progression-sync-bridge";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
+import { OnlineLobbyProvider } from "@/lib/tarneeb/online-lobby-context";
 import { RtcRoomProvider } from "@/lib/tarneeb/rtc-room-context";
 import { enableRTL } from "@/lib/rtl";
 import { resolveWebMountGate } from "@/lib/web-mount";
@@ -68,6 +69,11 @@ function AppThemeBridge({
     onAppThemeChange(appTheme.id, Boolean(settings.appThemeCustomized), hydrated);
   }, [onAppThemeChange, appTheme.id, settings.appThemeCustomized, hydrated]);
   return null;
+}
+
+function OnlineLobbyAuthProvider({ children }: { children: ReactNode }) {
+  const { userRole } = usePlayerAccountLive();
+  return <OnlineLobbyProvider isAuthenticated={userRole !== null}>{children}</OnlineLobbyProvider>;
 }
 
 export default function RootLayout() {
@@ -276,6 +282,7 @@ export default function RootLayout() {
                    <RemoteDefaultsBridge />
                    <CosmeticsGuard />
                    <ProgressionSyncBridge />
+                   <OnlineLobbyAuthProvider>
                    <RtcRoomProvider>
                    <LocalRoomProvider>
                     <AppVersionGate>
@@ -300,6 +307,7 @@ export default function RootLayout() {
                     <DynamicSplashOverlay />
                    </LocalRoomProvider>
                    </RtcRoomProvider>
+                   </OnlineLobbyAuthProvider>
                  </GameProvider>
                  </CampaignProvider>
                  </PuzzleProvider>
