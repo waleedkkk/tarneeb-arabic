@@ -30,6 +30,14 @@ const DEFAULT_GAME_WS_PATH = "/ws";
 const MAX_CHAT_MESSAGES = 100;
 const MAX_RECONNECT_ATTEMPTS = 5;
 const RECONNECT_BASE_DELAY_MS = 1_200;
+const FATAL_WS_CLOSE_CODES = new Set<number>([1008, 4000]);
+const TERMINAL_ROOM_ERROR_CODES = new Set<string>([
+  "ROOM_CLOSED",
+  "ROOM_NOT_FOUND",
+  "SESSION_NOT_FOUND",
+  "PLAYER_NOT_FOUND",
+  "RECONNECT_FAILED",
+]);
 
 export type LobbyConnectionState = "idle" | "connecting" | "open" | "reconnecting" | "closed" | "error";
 
@@ -148,7 +156,7 @@ export interface LobbySocketLike {
   onopen: ((event: unknown) => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
   onerror: ((event: unknown) => void) | null;
-  onclose: ((event: unknown) => void) | null;
+  onclose: ((event?: { code?: number; reason?: string }) => void) | null;
 }
 
 // ── Zod schemas for /ws/lobby wire payloads ─────────────────────────────────
@@ -647,6 +655,14 @@ export function OnlineLobbyProvider({
       if (player?.name) {
         displayNameRef.current = player.name;
       }
+      if (token && lobbySocketRef.current?.readyState === WS_OPEN && !isAuthenticatedRef.current) {
+        const helloName = player?.name ?? displayNameRef.current;
+        sendLobbyJson({
+          type: "lobby_hello",
+          guestToken: token,
+          ...(helloName ? { name: helloName } : {}),
+        });
+      }
     });
 
     return () => {
@@ -654,7 +670,7 @@ export function OnlineLobbyProvider({
       closeLobbySocket(true);
       closeRoomSocket(true);
     };
-  }, [closeLobbySocket, closeRoomSocket]);
+  }, [closeLobbySocket, closeRoomSocket, sendLobbyJson]);
 
   const applyLobbySnapshot = useCallback((snap: OnlineLobbySnapshot) => {
     setRooms(snap.rooms);
@@ -837,10 +853,15 @@ export function OnlineLobbyProvider({
       setLobbyStatus("error");
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (lobbySocketRef.current !== ws) return;
       lobbySocketRef.current = null;
-      if (lobbyIntentionalCloseRef.current || !mountedRef.current) {
+      const isFatal = typeof event?.code === "number" && FATAL_WS_CLOSE_CODES.has(event.code);
+      if (lobbyIntentionalCloseRef.current || !mountedRef.current || isFatal) {
+        if (isFatal) {
+          lobbyIntentionalCloseRef.current = true;
+          clearLobbyReconnectTimer();
+        }
         if (mountedRef.current) setLobbyStatus("closed");
         return;
       }
@@ -858,7 +879,7 @@ export function OnlineLobbyProvider({
         }
       }, delay);
     };
-  }, [applyLobbySnapshot, closeLobbySocket, resolveApiBase, sendLobbyJson]);
+  }, [applyLobbySnapshot, clearLobbyReconnectTimer, closeLobbySocket, resolveApiBase, sendLobbyJson]);
 
   const connectLobby = useCallback(
     (displayName?: string) => {
@@ -992,6 +1013,28 @@ export function OnlineLobbyProvider({
         }
         case "error": {
           setError(msg.message);
+          if (TERMINAL_ROOM_ERROR_CODES.has(msg.code)) {
+            if (roomSessionRef.current) {
+              roomSessionRef.current.playerId = null;
+              roomSessionRef.current.reconnectToken = null;
+            }
+            roomIntentionalCloseRef.current = true;
+            clearRoomReconnectTimer();
+            const currentWs = roomSocketRef.current;
+            roomSocketRef.current = null;
+            if (currentWs) {
+              currentWs.onopen = null;
+              currentWs.onmessage = null;
+              currentWs.onerror = null;
+              currentWs.onclose = null;
+              try {
+                currentWs.close();
+              } catch {
+                // Ignore close errors during terminal shutdown
+              }
+            }
+            setRoomStatus("closed");
+          }
           break;
         }
         case "room_state":
@@ -1005,10 +1048,19 @@ export function OnlineLobbyProvider({
       setRoomStatus("error");
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (roomSocketRef.current !== ws) return;
       roomSocketRef.current = null;
-      if (roomIntentionalCloseRef.current || !mountedRef.current || !roomSessionRef.current) {
+      const isFatal = typeof event?.code === "number" && FATAL_WS_CLOSE_CODES.has(event.code);
+      if (roomIntentionalCloseRef.current || !mountedRef.current || !roomSessionRef.current || isFatal) {
+        if (isFatal) {
+          roomIntentionalCloseRef.current = true;
+          clearRoomReconnectTimer();
+          if (roomSessionRef.current) {
+            roomSessionRef.current.playerId = null;
+            roomSessionRef.current.reconnectToken = null;
+          }
+        }
         if (mountedRef.current) setRoomStatus("closed");
         return;
       }
@@ -1026,7 +1078,7 @@ export function OnlineLobbyProvider({
         }
       }, delay);
     };
-  }, [closeRoomSocket, resolveApiBase, sendRoomJson]);
+  }, [clearRoomReconnectTimer, closeRoomSocket, resolveApiBase, sendRoomJson]);
 
   const enterRoomSession = useCallback(
     (params: {
@@ -1097,7 +1149,7 @@ export function OnlineLobbyProvider({
         const body = await response.json().catch(() => null);
         if (!response.ok || !body?.roomId || !body?.roomKey) {
           const message = safeJsonError(body, "تعذر إنشاء الغرفة.");
-          setError(message);
+          if (mountedRef.current) setError(message);
           return { ok: false, error: message };
         }
 
@@ -1116,7 +1168,7 @@ export function OnlineLobbyProvider({
         return { ok: true, roomId: String(body.roomId), joinCode: String(body.joinCode ?? "") };
       } catch {
         const message = "تعذر الاتصال بخادم الغرف.";
-        setError(message);
+        if (mountedRef.current) setError(message);
         return { ok: false, error: message };
       }
     },
@@ -1142,7 +1194,7 @@ export function OnlineLobbyProvider({
         const body = await response.json().catch(() => null);
         if (!response.ok || !body?.roomId || !body?.roomKey) {
           const message = safeJsonError(body, "تعذر الانضمام للغرفة.");
-          setError(message);
+          if (mountedRef.current) setError(message);
           return {
             ok: false,
             requiresKey: Boolean(body?.requiresKey),
@@ -1161,7 +1213,7 @@ export function OnlineLobbyProvider({
         return { ok: true, roomId: String(body.roomId), joinCode: String(body.joinCode ?? "") };
       } catch {
         const message = "تعذر الاتصال بخادم الغرف.";
-        setError(message);
+        if (mountedRef.current) setError(message);
         return { ok: false, error: message };
       }
     },
@@ -1173,7 +1225,7 @@ export function OnlineLobbyProvider({
       const normalized = code.trim().toUpperCase();
       if (!normalized) {
         const message = "يرجى إدخال رمز الغرفة.";
-        setError(message);
+        if (mountedRef.current) setError(message);
         return { ok: false, error: message };
       }
       try {
@@ -1186,7 +1238,7 @@ export function OnlineLobbyProvider({
         const body = await response.json().catch(() => null);
         if (!response.ok || !body?.roomId) {
           const message = safeJsonError(body, "رمز الغرفة غير صحيح.");
-          setError(message);
+          if (mountedRef.current) setError(message);
           return { ok: false, error: message };
         }
         if (body.requiresKey) {
@@ -1198,7 +1250,7 @@ export function OnlineLobbyProvider({
         });
       } catch {
         const message = "تعذر التحقق من رمز الغرفة.";
-        setError(message);
+        if (mountedRef.current) setError(message);
         return { ok: false, error: message };
       }
     },
