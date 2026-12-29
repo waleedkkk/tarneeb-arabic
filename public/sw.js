@@ -42,9 +42,16 @@ const CRITICAL_SHELL_ASSETS = new Set([
   "/favicon.ico",
 ]);
 
+const TAB_ROUTE_BUNDLE_PATTERN = /^\/_expo\/static\/js\/web\/(?:stats|rules|settings|account)-[a-f0-9]+\.js$/i;
+
+function isTabRouteBundle(path) {
+  return TAB_ROUTE_BUNDLE_PATTERN.test(path);
+}
+
 function isCriticalBootAsset(path) {
   if (CRITICAL_SHELL_ASSETS.has(path)) return true;
   if (path.startsWith("/_expo/static/css/") && path.endsWith(".css")) return true;
+  if (isTabRouteBundle(path)) return true;
   return false;
 }
 
@@ -97,17 +104,15 @@ async function precacheShell() {
   }
   await cache.put(SHELL_URL, response);
 
-  const criticalSet = new Set();
+  const requiredCoreSet = new Set(extractCriticalAssetsFromShellHtml(htmlText));
+  const criticalSet = new Set(requiredCoreSet);
   for (const path of precacheAssetUrls) {
     if (isCriticalBootAsset(path)) criticalSet.add(path);
-  }
-  for (const path of extractCriticalAssetsFromShellHtml(htmlText)) {
-    criticalSet.add(path);
   }
 
   await Promise.all(
     [...criticalSet].map(async (path) => {
-      const isCoreBundle = path.startsWith("/_expo/static/");
+      const isRequiredCoreBundle = requiredCoreSet.has(path) || (path.startsWith("/_expo/static/css/") && path.endsWith(".css"));
       try {
         if (await cache.match(path)) return;
         const assetResponse = await fetch(
@@ -115,11 +120,11 @@ async function precacheShell() {
         );
         if (assetResponse.status === 200) {
           await cache.put(path, assetResponse);
-        } else if (isCoreBundle) {
+        } else if (isRequiredCoreBundle) {
           throw new Error(`Unable to precache critical bundle: ${path}`);
         }
       } catch (error) {
-        if (isCoreBundle) throw error;
+        if (isRequiredCoreBundle) throw error;
       }
     }),
   );

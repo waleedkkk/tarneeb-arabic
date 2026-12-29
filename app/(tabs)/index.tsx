@@ -176,6 +176,9 @@ export default function GameScreen() {
     if (conn?.saveData) return;
     const warm = () => {
       void loadMatchStageBundle().catch(() => undefined);
+      void import("@/lib/tarneeb/match-ai-loader")
+        .then((mod) => mod.loadMatchAiBundle())
+        .catch(() => undefined);
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
