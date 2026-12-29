@@ -17,7 +17,11 @@ import { openAdminRoute } from "@/lib/admin-navigation";
 import { useAccountController } from "@/hooks/useAccountController";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
-import { parseJoinDeepLinkFromSearch, useOnlineLobby } from "@/lib/tarneeb/online-lobby-context";
+import {
+  mapOnlineChatToRemoteReaction,
+  parseJoinDeepLinkFromSearch,
+  useOnlineLobby,
+} from "@/lib/tarneeb/online-lobby-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { cardLabel, getHandStrengths, hasCompletePlayerSeats, legalCards, suitName, suitSymbol } from "@/lib/tarneeb/engine";
@@ -172,12 +176,13 @@ export default function GameScreen() {
       };
     }, [syncWelcomeGate]),
   );
+  const { clearGuestSession } = onlineLobby;
   useEffect(() => {
     if (!prevSignedInRef.current && hasSignedInUser) {
-      void onlineLobby.clearGuestSession();
+      void clearGuestSession();
     }
     prevSignedInRef.current = hasSignedInUser;
-  }, [hasSignedInUser, onlineLobby]);
+  }, [hasSignedInUser, clearGuestSession]);
   useEffect(() => {
     if (isOnlineMatch && onlineLobbyVisible) {
       setOnlineLobbyVisible(false);
@@ -214,12 +219,12 @@ export default function GameScreen() {
   }, []);
   const handleAuthSuccess = useCallback(() => {
     void saveWelcomeGateChoice("member");
-    void onlineLobby.clearGuestSession();
+    void clearGuestSession();
     void refreshAccountLive();
     setHasSignedInUser(true);
     setWelcomeGateState("done");
     setAuthSheetMode(null);
-  }, [onlineLobby, refreshAccountLive]);
+  }, [clearGuestSession, refreshAccountLive]);
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -286,15 +291,8 @@ export default function GameScreen() {
   const latestOnlineReaction = useMemo(() => {
     if (!isOnlineMatch || onlineLobby.chatMessages.length === 0) return null;
     const latest = onlineLobby.chatMessages[onlineLobby.chatMessages.length - 1];
-    const text = latest.text ?? latest.emoteId ?? "";
-    if (!text) return null;
-    return {
-      id: latest.id,
-      speakerSeat: latest.seat,
-      text,
-      emoji: latest.emoteId ?? "💬",
-    };
-  }, [isOnlineMatch, onlineLobby.chatMessages]);
+    return mapOnlineChatToRemoteReaction(latest, onlineLobby.mySeat);
+  }, [isOnlineMatch, onlineLobby.chatMessages, onlineLobby.mySeat]);
   const hasPlayableSeats = state.phase === "home" || hasCompletePlayerSeats(state);
   const tableAction = useMemo(
     () => (
@@ -1317,6 +1315,7 @@ function MatchActions() {
   const restart = () => {
     close();
     if (isOnlineMatch) {
+      // Defensive guard; canRestart is false mid-match for onlineRoom.
       onlineLobby.rematch();
       return;
     }

@@ -145,4 +145,83 @@ describe("Task 7: ربط الردهة الحية، رابط الانضمام ا�
       key: "secretKey123",
     });
   });
+
+  it("دالة mapOnlineChatToRemoteReaction تمنع صدى الرسائل الذاتية وتدور المقاعد وتفصل التفاعلات الرمزية", async () => {
+    const { vi } = await import("vitest");
+    vi.doMock("react-native", () => ({ Platform: { OS: "web" } }));
+    vi.doMock("expo-linking", () => ({ createURL: (path: string) => `tarneeb://${path}` }));
+    vi.doMock("expo-secure-store", () => ({
+      getItemAsync: vi.fn(async () => null),
+      setItemAsync: vi.fn(async () => undefined),
+      deleteItemAsync: vi.fn(async () => undefined),
+    }));
+    vi.doMock("../lib/_core/auth", () => ({ getSessionToken: vi.fn(async () => null) }));
+    vi.doMock("@react-native-async-storage/async-storage", () => ({
+      default: {
+        getItem: vi.fn(async () => null),
+        setItem: vi.fn(async () => undefined),
+        removeItem: vi.fn(async () => undefined),
+      },
+    }));
+    const { mapOnlineChatToRemoteReaction } = await import("../lib/tarneeb/online-lobby-context");
+
+    const baseMsg = {
+      id: "m1",
+      seat: 2 as const,
+      senderName: "سالم",
+      text: "كفو!",
+      emoteId: "🔥",
+      timestamp: 1000,
+    };
+
+    // Null & empty guards
+    expect(mapOnlineChatToRemoteReaction(null, 0)).toBeNull();
+    expect(mapOnlineChatToRemoteReaction({ ...baseMsg, text: undefined, emoteId: undefined }, 0)).toBeNull();
+
+    // Self-echo filtered for every seat
+    for (const seat of [0, 1, 2, 3] as const) {
+      expect(mapOnlineChatToRemoteReaction({ ...baseMsg, seat }, seat)).toBeNull();
+    }
+
+    // Seat rotation for mySeat = 0, 1, 2, 3
+    expect(mapOnlineChatToRemoteReaction({ ...baseMsg, seat: 1 }, 0)?.speakerSeat).toBe(1);
+    expect(mapOnlineChatToRemoteReaction({ ...baseMsg, seat: 3 }, 1)?.speakerSeat).toBe(2);
+    expect(mapOnlineChatToRemoteReaction({ ...baseMsg, seat: 0 }, 2)?.speakerSeat).toBe(2);
+    expect(mapOnlineChatToRemoteReaction({ ...baseMsg, seat: 2 }, 3)?.speakerSeat).toBe(3);
+    expect(mapOnlineChatToRemoteReaction({ ...baseMsg, seat: 1 }, 2)?.speakerSeat).toBe(3);
+
+    // Emote-only message must NOT duplicate emoteId into text
+    expect(
+      mapOnlineChatToRemoteReaction(
+        { id: "e1", seat: 1, senderName: "ريم", emoteId: "👏", timestamp: 2000 },
+        0,
+      ),
+    ).toEqual({
+      id: "e1",
+      speakerSeat: 1,
+      text: "",
+      emoji: "👏",
+    });
+
+    // Text-only falls back to default emoji 💬
+    expect(
+      mapOnlineChatToRemoteReaction(
+        { id: "t1", seat: 3, senderName: "طارق", text: "هلا", timestamp: 3000 },
+        1,
+      ),
+    ).toEqual({
+      id: "t1",
+      speakerSeat: 2,
+      text: "هلا",
+      emoji: "💬",
+    });
+
+    // Wiring checks in index.tsx and table.tsx
+    const home = read("app/(tabs)/index.tsx");
+    expect(home).toContain("mapOnlineChatToRemoteReaction(latest, onlineLobby.mySeat)");
+    expect(home).toContain("onlineLobby.mySeat]");
+
+    const table = read("components/tarneeb/table.tsx");
+    expect(table).toContain("const hasText = remoteReaction.text.trim().length > 0;");
+  });
 });

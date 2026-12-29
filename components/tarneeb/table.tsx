@@ -481,8 +481,13 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     if (!remoteReaction || isChatMutedRef.current) return;
     // كتم لاعب محلي: رسائله لا تُعرض ولا تُسجَّل في السجل إطلاقًا.
     if (mutedSeatsRef.current.has(remoteReaction.speakerSeat)) return;
-    // فلتر الإشراف قبل عرض أي رسالة واردة (الدفعة 3).
-    const filtered = filterBlockedChatWords(remoteReaction.text, chatModeration.blockedWords);
+    // فلتر الإشراف قبل عرض أي رسالة واردة (الدفعة 3) مع السماح بالتفاعلات الرمزية فقط.
+    const hasText = remoteReaction.text.trim().length > 0;
+    const filtered = hasText
+      ? filterBlockedChatWords(remoteReaction.text, chatModeration.blockedWords)
+      : remoteReaction.emoji.trim().length > 0
+        ? { allowed: true, sanitized: "" }
+        : { allowed: false, sanitized: "" };
     if (!filtered.allowed) return;
     const current = stateRef.current;
     showReaction({ playerId: remoteReaction.speakerSeat, text: filtered.sanitized, emoji: remoteReaction.emoji });
@@ -493,7 +498,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
       speakerName: current.players[remoteReaction.speakerSeat]?.name ?? `اللاعب ${remoteReaction.speakerSeat + 1}`,
       speakerHuman: current.players[remoteReaction.speakerSeat]?.isHuman === true,
       targetName: null,
-      text: `${remoteReaction.emoji} ${filtered.sanitized}`,
+      text: filtered.sanitized ? `${remoteReaction.emoji} ${filtered.sanitized}` : remoteReaction.emoji,
       category: null,
       intent: null,
       importance: null,

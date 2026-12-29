@@ -281,6 +281,31 @@ export function parseJoinDeepLinkFromSearch(
   }
 }
 
+export interface MappedRemoteReaction {
+  id: string;
+  speakerSeat: Seat;
+  text: string;
+  emoji: string;
+}
+
+export function mapOnlineChatToRemoteReaction(
+  latest: OnlineRoomChatMessage | null | undefined,
+  mySeat: Seat | null,
+): MappedRemoteReaction | null {
+  if (!latest) return null;
+  if (mySeat !== null && latest.seat === mySeat) return null;
+  const rawText = typeof latest.text === "string" ? latest.text : "";
+  const rawEmote = typeof latest.emoteId === "string" ? latest.emoteId : "";
+  if (!rawText.trim() && !rawEmote.trim()) return null;
+  const speakerSeat = ((((latest.seat - (mySeat ?? 0)) % 4) + 4) % 4) as Seat;
+  return {
+    id: latest.id,
+    speakerSeat,
+    text: rawText,
+    emoji: rawEmote || "💬",
+  };
+}
+
 export function buildLobbyWsUrl(apiBaseUrl: string, path: string = LOBBY_WS_PATH): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const trimmedBase = apiBaseUrl.trim().replace(/\/+$/, "");
