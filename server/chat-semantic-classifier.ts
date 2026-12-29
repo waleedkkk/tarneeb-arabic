@@ -24,6 +24,7 @@ export const SEMANTIC_CACHE_MAX = 2_000;
 export const SEMANTIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 export const SEMANTIC_MIN_SIMILARITY = 0.79;
 export const SEMANTIC_MIN_MARGIN = 0.025;
+export const SEMANTIC_DECISION_LOG_MAX = 50;
 
 export type SemanticClassifierModelStatus = "idle" | "loading" | "ready" | "unavailable";
 
@@ -37,6 +38,34 @@ export type SemanticClassifySource =
   | "timeout"
   | "low_confidence"
   | "invalid";
+
+export interface SemanticCandidateScore {
+  intent: ChatLexiconIntent;
+  score: number;
+}
+
+export interface SemanticDecisionLogEntry {
+  id: number;
+  at: number;
+  text: string;
+  intent: ChatLexiconIntent | null;
+  confidence: number;
+  source: SemanticClassifySource;
+  latencyMs: number;
+  topCandidates: SemanticCandidateScore[];
+  isAdminTest: boolean;
+}
+
+export interface SemanticTestResult {
+  sanitizedText: string;
+  intent: ChatLexiconIntent | null;
+  confidence: number;
+  source: SemanticClassifySource;
+  latencyMs: number;
+  bestScore: number;
+  margin: number;
+  topCandidates: SemanticCandidateScore[];
+}
 
 export interface SemanticClassifyResult {
   intent: ChatLexiconIntent | null;
@@ -52,6 +81,7 @@ export interface SemanticClassifierStatus {
   lastError: string | null;
   prototypeCount: number;
   cacheSize: number;
+  recentDecisionCount: number;
   todayKey: string;
   dailyRequests: number;
   dailyCacheHits: number;
@@ -186,6 +216,7 @@ export interface SemanticClassifierOptions {
 interface CacheEntry {
   intent: ChatLexiconIntent | null;
   confidence: number;
+  topCandidates: SemanticCandidateScore[];
   expiresAt: number;
 }
 
@@ -297,6 +328,10 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
   // ذاكرة LRU (Map تحفظ ترتيب الإدراج: نعيد إدراج العنصر عند القراءة)
   const cache = new Map<string, CacheEntry>();
 
+  // سجل القرارات الأخيرة (حلقي محدود بـ 50 قرارًا، الأحدث أولًا، بنص مقنّع ومجهول الهوية)
+  let nextDecisionId = 1;
+  const recentDecisions: SemanticDecisionLogEntry[] = [];
+
   let todayKey = utcDateKey(now());
   let dailyRequests = 0;
   let dailyCacheHits = 0;
@@ -318,6 +353,17 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     }
   }
 
+  function recordDecision(entry: Omit<SemanticDecisionLogEntry, "id" | "at">) {
+    recentDecisions.unshift({
+      id: nextDecisionId++,
+      at: now(),
+      ...entry,
+    });
+    if (recentDecisions.length > SEMANTIC_DECISION_LOG_MAX) {
+      recentDecisions.length = SEMANTIC_DECISION_LOG_MAX;
+    }
+  }
+
   function cacheGet(key: string): CacheEntry | null {
     const entry = cache.get(key);
     if (!entry) return null;
@@ -331,9 +377,14 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     return entry;
   }
 
-  function cacheSet(key: string, intent: ChatLexiconIntent | null, confidence: number) {
+  function cacheSet(
+    key: string,
+    intent: ChatLexiconIntent | null,
+    confidence: number,
+    topCandidates: SemanticCandidateScore[],
+  ) {
     if (cache.has(key)) cache.delete(key);
-    cache.set(key, { intent, confidence, expiresAt: now() + cacheTtlMs });
+    cache.set(key, { intent, confidence, topCandidates, expiresAt: now() + cacheTtlMs });
     while (cache.size > cacheMax) {
       const oldest = cache.keys().next().value;
       if (oldest === undefined) break;
@@ -449,6 +500,65 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     return getStatus();
   }
 
+  async function scoreSanitizedQuery(
+    sanitized: string,
+    extraPhrases?: ChatLexiconConfig["extraPhrases"],
+  ): Promise<{
+    intent: ChatLexiconIntent | null;
+    confidence: number;
+    bestScore: number;
+    margin: number;
+    topCandidates: SemanticCandidateScore[];
+  }> {
+    const ok = await ensurePrototypeIndex(extraPhrases);
+    if (!ok) {
+      return { intent: null, confidence: 0, bestScore: 0, margin: 0, topCandidates: [] };
+    }
+
+    const [queryVec] = await embedder!([`query: ${sanitized}`]);
+    if (!queryVec) {
+      return { intent: null, confidence: 0, bestScore: 0, margin: 0, topCandidates: [] };
+    }
+    const qNorm = l2Normalize(queryVec);
+
+    // أفضل تشابه ومتوسط أعلى مثالين لكل نية لثبات أعلى ضد الضوضاء
+    const top1 = new Map<ChatLexiconIntent, number>();
+    const top2 = new Map<ChatLexiconIntent, number>();
+    for (const entry of prototypeIndex) {
+      const sim = cosineSimilarity(qNorm, entry.vector);
+      const cur1 = top1.get(entry.intent) ?? -1;
+      const cur2 = top2.get(entry.intent) ?? -1;
+      if (sim > cur1) {
+        top2.set(entry.intent, cur1);
+        top1.set(entry.intent, sim);
+      } else if (sim > cur2) {
+        top2.set(entry.intent, sim);
+      }
+    }
+
+    const scored: SemanticCandidateScore[] = [];
+    for (const intent of CHAT_LEXICON_INTENTS) {
+      const s1 = top1.get(intent);
+      if (s1 === undefined) continue;
+      const s2 = top2.get(intent);
+      const combined = s2 !== undefined && s2 > -1 ? 0.7 * s1 + 0.3 * s2 : s1;
+      scored.push({ intent, score: Math.round(Math.max(0, combined) * 1000) / 1000 });
+    }
+    scored.sort((a, b) => b.score - a.score);
+
+    const topCandidates = scored.slice(0, 3);
+    const best = scored[0] ?? null;
+    const runnerUp = scored[1] ?? null;
+    const bestScore = best ? best.score : 0;
+    const margin = best ? Math.round((best.score - (runnerUp ? runnerUp.score : 0)) * 1000) / 1000 : 0;
+    const confidence = best ? calibrateSemanticConfidence(bestScore, margin) : 0;
+
+    if (!best || confidence < SEMANTIC_ACCEPT_CONFIDENCE) {
+      return { intent: null, confidence, bestScore, margin, topCandidates };
+    }
+    return { intent: best.intent, confidence, bestScore, margin, topCandidates };
+  }
+
   async function classify(
     rawText: string,
     config: Pick<ChatLexiconConfig, "semanticFallbackEnabled" | "semanticDailyLimit" | "extraPhrases">,
@@ -456,11 +566,11 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     const started = now();
     rollDailyCounters();
 
+    const sanitized = sanitizeUnmatchedChatText(rawText);
     if (!config.semanticFallbackEnabled) {
       return { intent: null, confidence: 0, source: "disabled", latencyMs: 0 };
     }
 
-    const sanitized = sanitizeUnmatchedChatText(rawText);
     if (!sanitized || sanitized.length < 2) {
       return { intent: null, confidence: 0, source: "invalid", latencyMs: 0 };
     }
@@ -470,107 +580,239 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     const cached = cacheGet(cacheKey);
     if (cached) {
       dailyCacheHits += 1;
+      const latencyMs = Math.max(0, now() - started);
+      recordDecision({
+        text: sanitized,
+        intent: cached.intent,
+        confidence: cached.confidence,
+        source: "cache",
+        latencyMs,
+        topCandidates: cached.topCandidates,
+        isAdminTest: false,
+      });
       return {
         intent: cached.intent,
         confidence: cached.confidence,
         source: "cache",
-        latencyMs: Math.max(0, now() - started),
+        latencyMs,
       };
     }
 
     const dailyLimit = config.semanticDailyLimit ?? DEFAULT_SEMANTIC_DAILY_LIMIT;
     if (dailyRequests >= dailyLimit) {
+      recordDecision({
+        text: sanitized,
+        intent: null,
+        confidence: 0,
+        source: "daily_limit",
+        latencyMs: 0,
+        topCandidates: [],
+        isAdminTest: false,
+      });
       return { intent: null, confidence: 0, source: "daily_limit", latencyMs: 0 };
     }
 
     // إن لم يكن النموذج جاهزًا بعد، نبدأ تحميله بالخلفية ونعيد warming فورًا دون تأخير اللاعب
     if (!embedder) {
+      const latencyMs = Math.max(0, now() - started);
       if (status === "idle") {
         void warmup(config.extraPhrases);
-        return { intent: null, confidence: 0, source: "warming", latencyMs: Math.max(0, now() - started) };
+        recordDecision({
+          text: sanitized,
+          intent: null,
+          confidence: 0,
+          source: "warming",
+          latencyMs,
+          topCandidates: [],
+          isAdminTest: false,
+        });
+        return { intent: null, confidence: 0, source: "warming", latencyMs };
       }
       if (status === "loading") {
-        return { intent: null, confidence: 0, source: "warming", latencyMs: Math.max(0, now() - started) };
+        recordDecision({
+          text: sanitized,
+          intent: null,
+          confidence: 0,
+          source: "warming",
+          latencyMs,
+          topCandidates: [],
+          isAdminTest: false,
+        });
+        return { intent: null, confidence: 0, source: "warming", latencyMs };
       }
-      return { intent: null, confidence: 0, source: "unavailable", latencyMs: Math.max(0, now() - started) };
+      recordDecision({
+        text: sanitized,
+        intent: null,
+        confidence: 0,
+        source: "unavailable",
+        latencyMs,
+        topCandidates: [],
+        isAdminTest: false,
+      });
+      return { intent: null, confidence: 0, source: "unavailable", latencyMs };
     }
 
     dailyRequests += 1;
 
     try {
-      const outcome = await withTimeout(
-        (async () => {
-          const ok = await ensurePrototypeIndex(config.extraPhrases);
-          if (!ok) return { intent: null as ChatLexiconIntent | null, confidence: 0 };
-
-          const [queryVec] = await embedder!([`query: ${sanitized}`]);
-          if (!queryVec) return { intent: null as ChatLexiconIntent | null, confidence: 0 };
-          const qNorm = l2Normalize(queryVec);
-
-          // أفضل تشابه ومتوسط أعلى مثالين لكل نية لثبات أعلى ضد الضوضاء
-          const top1 = new Map<ChatLexiconIntent, number>();
-          const top2 = new Map<ChatLexiconIntent, number>();
-          for (const entry of prototypeIndex) {
-            const sim = cosineSimilarity(qNorm, entry.vector);
-            const cur1 = top1.get(entry.intent) ?? -1;
-            const cur2 = top2.get(entry.intent) ?? -1;
-            if (sim > cur1) {
-              top2.set(entry.intent, cur1);
-              top1.set(entry.intent, sim);
-            } else if (sim > cur2) {
-              top2.set(entry.intent, sim);
-            }
-          }
-
-          let bestIntent: ChatLexiconIntent | null = null;
-          let bestScore = -1;
-          let runnerUpScore = -1;
-
-          for (const intent of CHAT_LEXICON_INTENTS) {
-            const s1 = top1.get(intent);
-            if (s1 === undefined) continue;
-            const s2 = top2.get(intent);
-            const combined = s2 !== undefined && s2 > -1 ? 0.7 * s1 + 0.3 * s2 : s1;
-            if (combined > bestScore) {
-              runnerUpScore = bestScore;
-              bestScore = combined;
-              bestIntent = intent;
-            } else if (combined > runnerUpScore) {
-              runnerUpScore = combined;
-            }
-          }
-
-          const margin = runnerUpScore > -1 ? bestScore - runnerUpScore : bestScore;
-          const confidence = calibrateSemanticConfidence(bestScore, margin);
-          if (!bestIntent || confidence < SEMANTIC_ACCEPT_CONFIDENCE) {
-            return { intent: null as ChatLexiconIntent | null, confidence };
-          }
-          return { intent: bestIntent, confidence };
-        })(),
-        timeoutMs,
-      );
+      const outcome = await withTimeout(scoreSanitizedQuery(sanitized, config.extraPhrases), timeoutMs);
 
       const latencyMs = Math.max(0, now() - started);
       totalLatencyMs += latencyMs;
       latencySamples += 1;
 
-      cacheSet(cacheKey, outcome.intent, outcome.confidence);
+      cacheSet(cacheKey, outcome.intent, outcome.confidence, outcome.topCandidates);
       if (outcome.intent) {
         dailyAccepted += 1;
+        recordDecision({
+          text: sanitized,
+          intent: outcome.intent,
+          confidence: outcome.confidence,
+          source: "semantic",
+          latencyMs,
+          topCandidates: outcome.topCandidates,
+          isAdminTest: false,
+        });
         return { intent: outcome.intent, confidence: outcome.confidence, source: "semantic", latencyMs };
       }
+      recordDecision({
+        text: sanitized,
+        intent: null,
+        confidence: outcome.confidence,
+        source: "low_confidence",
+        latencyMs,
+        topCandidates: outcome.topCandidates,
+        isAdminTest: false,
+      });
       return { intent: null, confidence: outcome.confidence, source: "low_confidence", latencyMs };
     } catch (error) {
       dailyErrors += 1;
       const latencyMs = Math.max(0, now() - started);
       const isTimeout = error instanceof Error && error.message === "SEMANTIC_TIMEOUT";
+      const source: SemanticClassifySource = isTimeout ? "timeout" : "unavailable";
+      recordDecision({
+        text: sanitized,
+        intent: null,
+        confidence: 0,
+        source,
+        latencyMs,
+        topCandidates: [],
+        isAdminTest: false,
+      });
       return {
         intent: null,
         confidence: 0,
-        source: isTimeout ? "timeout" : "unavailable",
+        source,
         latencyMs,
       };
     }
+  }
+
+  /**
+   * فحص مباشر من لوحة الإدارة بدون استهلاك السقف اليومي أو تعديل الكاش أو جدول الرسائل غير المفهومة.
+   */
+  async function inspect(
+    rawText: string,
+    extraPhrases?: ChatLexiconConfig["extraPhrases"],
+  ): Promise<SemanticTestResult> {
+    const started = now();
+    const sanitized = sanitizeUnmatchedChatText(rawText);
+    if (!sanitized || sanitized.length < 2) {
+      return {
+        sanitizedText: sanitized ?? "",
+        intent: null,
+        confidence: 0,
+        source: "invalid",
+        latencyMs: 0,
+        bestScore: 0,
+        margin: 0,
+        topCandidates: [],
+      };
+    }
+
+    if (!embedder) {
+      const latencyMs = Math.max(0, now() - started);
+      const source: SemanticClassifySource = status === "idle" || status === "loading" ? "warming" : "unavailable";
+      recordDecision({
+        text: sanitized,
+        intent: null,
+        confidence: 0,
+        source,
+        latencyMs,
+        topCandidates: [],
+        isAdminTest: true,
+      });
+      return {
+        sanitizedText: sanitized,
+        intent: null,
+        confidence: 0,
+        source,
+        latencyMs,
+        bestScore: 0,
+        margin: 0,
+        topCandidates: [],
+      };
+    }
+
+    try {
+      const outcome = await withTimeout(scoreSanitizedQuery(sanitized, extraPhrases), Math.max(timeoutMs, 3000));
+      const latencyMs = Math.max(0, now() - started);
+      const source: SemanticClassifySource = outcome.intent ? "semantic" : "low_confidence";
+      recordDecision({
+        text: sanitized,
+        intent: outcome.intent,
+        confidence: outcome.confidence,
+        source,
+        latencyMs,
+        topCandidates: outcome.topCandidates,
+        isAdminTest: true,
+      });
+      return {
+        sanitizedText: sanitized,
+        intent: outcome.intent,
+        confidence: outcome.confidence,
+        source,
+        latencyMs,
+        bestScore: outcome.bestScore,
+        margin: outcome.margin,
+        topCandidates: outcome.topCandidates,
+      };
+    } catch (error) {
+      const latencyMs = Math.max(0, now() - started);
+      const isTimeout = error instanceof Error && error.message === "SEMANTIC_TIMEOUT";
+      const source: SemanticClassifySource = isTimeout ? "timeout" : "unavailable";
+      recordDecision({
+        text: sanitized,
+        intent: null,
+        confidence: 0,
+        source,
+        latencyMs,
+        topCandidates: [],
+        isAdminTest: true,
+      });
+      return {
+        sanitizedText: sanitized,
+        intent: null,
+        confidence: 0,
+        source,
+        latencyMs,
+        bestScore: 0,
+        margin: 0,
+        topCandidates: [],
+      };
+    }
+  }
+
+  function getRecentDecisions(limit = 40): SemanticDecisionLogEntry[] {
+    const safeLimit = Math.max(1, Math.min(SEMANTIC_DECISION_LOG_MAX, Math.floor(limit)));
+    return recentDecisions.slice(0, safeLimit).map((entry) => ({
+      ...entry,
+      topCandidates: entry.topCandidates.map((c) => ({ ...c })),
+    }));
+  }
+
+  function clearRecentDecisions(): void {
+    recentDecisions.length = 0;
   }
 
   function getStatus(): SemanticClassifierStatus {
@@ -582,6 +824,7 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
       lastError,
       prototypeCount: prototypeIndex.length,
       cacheSize: cache.size,
+      recentDecisionCount: recentDecisions.length,
       todayKey,
       dailyRequests,
       dailyCacheHits,
@@ -591,7 +834,7 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     };
   }
 
-  return { classify, warmup, getStatus };
+  return { classify, inspect, warmup, getStatus, getRecentDecisions, clearRecentDecisions };
 }
 
 /** المثيل الموحّد للمصنّف الدلالي على الخادم (تحميل كسول عند التفعيل أو التجهيز فقط). */

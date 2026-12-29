@@ -27,6 +27,7 @@ import {
 } from "../../../shared/chat-lexicon";
 import { errorMessage } from "../lib/format";
 import { adminApi } from "../lib/trpc";
+import { ChatClassifierMonitor } from "./ChatClassifierMonitor";
 import { ToggleSwitch } from "./ToggleSwitch";
 
 export interface ChatLexiconEditorProps {
@@ -108,6 +109,27 @@ export function ChatLexiconEditor({ reloadNonce, canEdit, onNotify, onError, onS
       setWarming(false);
     }
   };
+
+  const handleQuickLinkPhrase = useCallback(
+    async (text: string, intent: ChatLexiconIntent) => {
+      try {
+        const result = await adminApi.admin.addChatLexiconPhrase.mutate({ text, intent });
+        if (result) {
+          setSaved(result.lexicon);
+          setDraft(result.lexicon);
+          onSaved?.(result.lexicon, result.version);
+          onNotify(
+            result.alreadyPresent
+              ? `«${result.phrase}» مربوطة مسبقًا بنية «${CHAT_LEXICON_INTENT_LABELS[intent]}».`
+              : `رُبطت «${result.phrase}» بنية «${CHAT_LEXICON_INTENT_LABELS[intent]}».`,
+          );
+        }
+      } catch (cause) {
+        onError(errorMessage(cause));
+      }
+    },
+    [onError, onNotify, onSaved],
+  );
 
   useEffect(() => {
     void load();
@@ -278,6 +300,15 @@ export function ChatLexiconEditor({ reloadNonce, canEdit, onNotify, onError, onS
           </p>
         ) : null}
       </div>
+
+      <ChatClassifierMonitor
+        reloadNonce={reloadNonce}
+        canEdit={canEdit}
+        onStatusSync={setClassifierStatus}
+        onQuickLinkPhrase={handleQuickLinkPhrase}
+        onNotify={onNotify}
+        onError={onError}
+      />
 
       <h3 className="adm-sub-label">العبارات حسب النية</h3>
       <div className="adm-row-between">
