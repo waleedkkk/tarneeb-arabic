@@ -24,6 +24,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        sceneStyle: { backgroundColor: appTheme.colors.ink },
         tabBarActiveTintColor: appTheme.style.tabActiveTint,
         tabBarInactiveTintColor: appTheme.style.tabInactiveTint,
         tabBarBackground: () => <RoyalTabBarBackground />,

@@ -1655,6 +1655,7 @@ function MatchLogButton({ compact = false, pillLabel }: { compact?: boolean; pil
 
 function Bidding() {
   const game = useGame();
+  const appTheme = useAppTheme();
   const effectiveThemePack = useEffectiveThemePackId();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
@@ -1688,7 +1689,7 @@ function Bidding() {
     [game, room, rtc, state.matchMode],
   );
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} />}>
       <BiddingTableStage
         phase="bidding"
         state={state}
@@ -1715,6 +1716,7 @@ function Bidding() {
 
 function TrumpSelection() {
   const game = useGame();
+  const appTheme = useAppTheme();
   const effectiveThemePack = useEffectiveThemePackId();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
@@ -1758,7 +1760,7 @@ function TrumpSelection() {
     [game, room, rtc, state.matchMode],
   );
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} />}>
       <BiddingTableStage
         phase="trump"
         state={state}

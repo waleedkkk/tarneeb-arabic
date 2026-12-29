@@ -206,4 +206,21 @@ describe("بوابة خطوط الإقلاع غير الحاجبة للويب", 
     expect(read("app/(tabs)/account.tsx")).not.toMatch(/import\s+\{[^}]*MembershipAuthSheet[^}]*\}/);
     expect(read("components/tarneeb/maintenance-gate.tsx")).not.toMatch(/import\s+\{[^}]*MembershipAuthSheet[^}]*\}/);
   });
+
+  it("يربط خلفيات التنقل (Stack و Tabs و Suspense) بخلفية الثيمة النشطة لمنع الوميض الأبيض (#F2F2F2)", () => {
+    const root = process.cwd();
+    const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+
+    const rootLayout = read("app/_layout.tsx");
+    expect(rootLayout).toContain("NavigationThemeProvider");
+    expect(rootLayout).toContain("background: activeAppTheme.colors.ink");
+    expect(rootLayout).toContain("contentStyle: { backgroundColor: activeAppTheme.colors.ink }");
+
+    const tabsLayout = read("app/(tabs)/_layout.tsx");
+    expect(tabsLayout).toContain("sceneStyle: { backgroundColor: appTheme.colors.ink }");
+
+    const home = read("app/(tabs)/index.tsx");
+    // المزايدة واختيار الطرنيب لا تستخدمان fallback={null} حتى لا يظهر فراغ أثناء التحميل الكسول
+    expect(home).toContain("<Suspense fallback={<View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} />}>");
+  });
 });
