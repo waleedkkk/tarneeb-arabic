@@ -17,6 +17,7 @@ import {
   computePreviewMusicState,
   computePreviewSfxState,
   createBrowserAudioHandle,
+  formatPlaybackRate,
   formatVolumePercent,
   resolveMusicTrackPreviewUrl,
   type BrowserAudioHandle,
@@ -124,6 +125,8 @@ const STAGE_TAGS: { value: PublicMusicTrack["stageTag"]; label: string }[] = [
 ];
 
 const SFX_VOLUME_SCALES = [0.5, 0.8, 1, 1.2, 1.5] as const;
+const SFX_PLAYBACK_RATES = [0.75, 0.9, 1, 1.15, 1.3, 1.5] as const;
+const MUSIC_PLAYBACK_RATES = [0.75, 0.9, 1, 1.15, 1.25, 1.5] as const;
 
 const CATEGORY_LABELS: Record<AdminMediaCategory, string> = {
   music: "موسيقى",
@@ -318,7 +321,7 @@ export function AudioMediaTab({
     [clearDuckTimer, musicPlayingMode, simAutoDuck],
   );
 
-  // Sync live music channel whenever settings, stage, routing, cap, mute, or ducking change.
+  // Sync live music channel whenever settings, stage, routing, cap, mute, speed, or ducking change.
   useEffect(() => {
     if (musicPlayingMode === null) {
       stopMusicHandle();
@@ -333,6 +336,7 @@ export function AudioMediaTab({
     const current = musicHandleRef.current;
     if (current && current.url === liveMusicState.url) {
       current.setVolume(liveMusicState.volume);
+      current.setPlaybackRate(liveMusicState.playbackRate);
       return;
     }
     stopMusicHandle();
@@ -341,6 +345,7 @@ export function AudioMediaTab({
       const handle = createBrowserAudioHandle(liveMusicState.url, {
         loop: true,
         volume: liveMusicState.volume,
+        playbackRate: liveMusicState.playbackRate,
         onError: () => {
           if (musicPlayTokenRef.current !== token) return;
           stopMusicHandle();
@@ -359,24 +364,30 @@ export function AudioMediaTab({
       setMusicPlayingMode(null);
       onErrorRef.current("المعاينة الصوتية غير متاحة في هذا المتصفح.");
     }
-  }, [liveMusicState.shouldPlay, liveMusicState.url, liveMusicState.volume, musicPlayingMode, stopMusicHandle]);
+  }, [
+    liveMusicState.playbackRate,
+    liveMusicState.shouldPlay,
+    liveMusicState.url,
+    liveMusicState.volume,
+    musicPlayingMode,
+    stopMusicHandle,
+  ]);
 
-  // Keep looping majlis ambience volume live-synced while active.
+  // Keep looping majlis ambience volume & playbackRate live-synced while active.
   useEffect(() => {
     if (activeSfxKey !== "sfx:majlisAmbience") return;
     const current = sfxHandleRef.current;
     if (!current) return;
     current.setVolume(liveAmbienceState.shouldPlay ? liveAmbienceState.volume : 0);
-  }, [activeSfxKey, liveAmbienceState.shouldPlay, liveAmbienceState.volume]);
+    current.setPlaybackRate(liveAmbienceState.playbackRate);
+  }, [
+    activeSfxKey,
+    liveAmbienceState.playbackRate,
+    liveAmbienceState.shouldPlay,
+    liveAmbienceState.volume,
+  ]);
 
-  const toggleMusicPreview = (mode: "studio" | string) => {
-    if (musicPlayingMode === mode) {
-      clearDuckTimer();
-      setIsDuckingForSfx(false);
-      stopMusicHandle();
-      setMusicPlayingMode(null);
-      return;
-    }
+  const startMusicPreview = (mode: "studio" | string, playbackRateOverride?: number) => {
     const nextForced = mode === "studio" ? null : mode;
     const nextState = computePreviewMusicState({
       audio,
@@ -387,6 +398,7 @@ export function AudioMediaTab({
       playerAutoDuck: simAutoDuck,
       isDuckingForSfx,
       forcedTrackId: nextForced,
+      playbackRateOverride,
       bypassMute,
     });
     if (!nextState.url) {
@@ -408,6 +420,7 @@ export function AudioMediaTab({
       const handle = createBrowserAudioHandle(nextState.url, {
         loop: true,
         volume: nextState.volume,
+        playbackRate: nextState.playbackRate,
         onError: () => {
           if (musicPlayTokenRef.current !== token) return;
           stopMusicHandle();
@@ -428,17 +441,38 @@ export function AudioMediaTab({
     }
   };
 
-  const toggleSfxCuePreview = (cueId: SfxCueId) => {
-    const key = `sfx:${cueId}`;
-    if (activeSfxKey === key) {
-      stopSfxHandle();
+  const toggleMusicPreview = (mode: "studio" | string) => {
+    if (musicPlayingMode === mode) {
+      clearDuckTimer();
+      setIsDuckingForSfx(false);
+      stopMusicHandle();
+      setMusicPlayingMode(null);
       return;
     }
+    startMusicPreview(mode);
+  };
+
+  const handleSelectMusicPlaybackRate = (rate: number) => {
+    onChangeAudio((current) => ({ ...current, musicPlaybackRate: rate }));
+    if (musicPlayingMode !== null && musicHandleRef.current) {
+      musicHandleRef.current.setPlaybackRate(rate);
+      return;
+    }
+    startMusicPreview("studio", rate);
+  };
+
+  const playSfxCuePreview = (
+    cueId: SfxCueId,
+    overrides?: { volumeScale?: number; playbackRate?: number },
+  ) => {
+    const key = `sfx:${cueId}`;
     const sfxState = computePreviewSfxState({
       cueId,
       audio,
       defaults,
       profileOverride: simSoundProfile,
+      volumeScaleOverride: overrides?.volumeScale,
+      playbackRateOverride: overrides?.playbackRate,
       bypassMute,
     });
     if (!sfxState.shouldPlay && sfxState.muteReason) {
@@ -449,12 +483,19 @@ export function AudioMediaTab({
       onError("المعاينة الصوتية غير متاحة في هذا المتصفح.");
       return;
     }
+    // للأصوات المتكررة (أجواء المجلس) نحدّث العلو والسرعة مباشرة دون إعادة تشغيل مزعجة.
+    if (sfxState.isLooping && activeSfxKey === key && sfxHandleRef.current && sfxHandleRef.current.url === sfxState.url) {
+      sfxHandleRef.current.setVolume(sfxState.volume);
+      sfxHandleRef.current.setPlaybackRate(sfxState.playbackRate);
+      return;
+    }
     stopSfxHandle();
     const token = sfxPlayTokenRef.current;
     try {
       const handle = createBrowserAudioHandle(sfxState.url, {
         loop: sfxState.isLooping,
         volume: sfxState.volume,
+        playbackRate: sfxState.playbackRate,
         onEnded: () => {
           if (sfxPlayTokenRef.current !== token) return;
           stopSfxHandle();
@@ -478,6 +519,15 @@ export function AudioMediaTab({
     } catch {
       onError("تعذر إنشاء مشغل المعاينة الصوتية.");
     }
+  };
+
+  const toggleSfxCuePreview = (cueId: SfxCueId) => {
+    const key = `sfx:${cueId}`;
+    if (activeSfxKey === key) {
+      stopSfxHandle();
+      return;
+    }
+    playSfxCuePreview(cueId);
   };
 
   const toggleMediaAssetPreview = (asset: AdminMediaAssetItem) => {
@@ -646,6 +696,7 @@ export function AudioMediaTab({
     patch: Partial<{
       enabled: boolean;
       volumeScale: number;
+      playbackRate: number;
       customUrl: string | null;
       mediaAssetId: string | null;
     }>,
@@ -654,6 +705,7 @@ export function AudioMediaTab({
       const existing = current.sfxOverrides[cueId] ?? {
         enabled: true,
         volumeScale: 1,
+        playbackRate: 1,
         customUrl: null,
         mediaAssetId: null,
       };
@@ -731,6 +783,9 @@ export function AudioMediaTab({
             ) : null}
             <span className="adm-badge adm-badge-neutral">
               الناتج الفعلي للموسيقى: {formatVolumePercent(liveMusicState.volume)}
+            </span>
+            <span className="adm-badge adm-badge-neutral">
+              سرعة الموسيقى: {formatPlaybackRate(liveMusicState.playbackRate)}
             </span>
             {liveMusicState.wasCapped ? (
               <span className="adm-badge adm-badge-gold">
@@ -914,6 +969,27 @@ export function AudioMediaTab({
             >
               +
             </button>
+          </div>
+        </div>
+
+        <div className="adm-field">
+          <span className="adm-sub-label">
+            سرعة تشغيل الموسيقى ({formatPlaybackRate(audio.musicPlaybackRate ?? 1)}) — معاينة فورية عند الاختيار
+          </span>
+          <div className="adm-chip-row">
+            {MUSIC_PLAYBACK_RATES.map((rate) => {
+              const currentRate = audio.musicPlaybackRate ?? 1;
+              return (
+                <button
+                  key={rate}
+                  type="button"
+                  className={`adm-chip${Math.abs(currentRate - rate) < 0.01 ? " adm-chip-active" : ""}`}
+                  onClick={() => handleSelectMusicPlaybackRate(rate)}
+                >
+                  {formatPlaybackRate(rate)}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -1419,9 +1495,11 @@ export function AudioMediaTab({
             const override = audio.sfxOverrides[cueId] ?? {
               enabled: true,
               volumeScale: 1,
+              playbackRate: 1,
               customUrl: null,
               mediaAssetId: null,
             };
+            const currentRate = override.playbackRate ?? 1;
             const previewing = activeSfxKey === `sfx:${cueId}`;
             const sfxState = computePreviewSfxState({
               cueId,
@@ -1436,7 +1514,8 @@ export function AudioMediaTab({
                   <div>
                     <strong>{SFX_CUE_LABELS[cueId]}</strong>
                     <p className="adm-hint">
-                      {override.customUrl ? "ملف مخصّص" : "الصوت المدمج"} · معامل {override.volumeScale}× · الفعلي{" "}
+                      {override.customUrl ? "ملف مخصّص" : "الصوت المدمج"} · العلو {Math.round(override.volumeScale * 100)}% · السرعة{" "}
+                      {formatPlaybackRate(currentRate)} · الفعلي{" "}
                       {sfxState.muteReason ? `مكتوم (${formatVolumePercent(sfxState.unmutedVolume)})` : formatVolumePercent(sfxState.volume)}
                     </p>
                   </div>
@@ -1452,17 +1531,41 @@ export function AudioMediaTab({
                     <span className="adm-switch-thumb" />
                   </button>
                 </div>
-                <div className="adm-chip-row">
-                  {SFX_VOLUME_SCALES.map((scale) => (
-                    <button
-                      key={scale}
-                      type="button"
-                      className={`adm-chip${Math.abs(override.volumeScale - scale) < 0.01 ? " adm-chip-active" : ""}`}
-                      onClick={() => updateSfxCue(cueId, { volumeScale: scale })}
-                    >
-                      {scale}×
-                    </button>
-                  ))}
+                <div className="adm-field">
+                  <span className="adm-hint">علوّ الصوت (معاينة فورية)</span>
+                  <div className="adm-chip-row">
+                    {SFX_VOLUME_SCALES.map((scale) => (
+                      <button
+                        key={scale}
+                        type="button"
+                        className={`adm-chip${Math.abs(override.volumeScale - scale) < 0.01 ? " adm-chip-active" : ""}`}
+                        onClick={() => {
+                          updateSfxCue(cueId, { volumeScale: scale });
+                          playSfxCuePreview(cueId, { volumeScale: scale, playbackRate: currentRate });
+                        }}
+                      >
+                        {Math.round(scale * 100)}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="adm-field">
+                  <span className="adm-hint">سرعة التشغيل (معاينة فورية)</span>
+                  <div className="adm-chip-row">
+                    {SFX_PLAYBACK_RATES.map((rate) => (
+                      <button
+                        key={rate}
+                        type="button"
+                        className={`adm-chip${Math.abs(currentRate - rate) < 0.01 ? " adm-chip-active" : ""}`}
+                        onClick={() => {
+                          updateSfxCue(cueId, { playbackRate: rate });
+                          playSfxCuePreview(cueId, { volumeScale: override.volumeScale, playbackRate: rate });
+                        }}
+                      >
+                        {formatPlaybackRate(rate)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div className="adm-actions-wrap">
                   <button

@@ -16,6 +16,8 @@ export interface ReplayablePlayer {
 export interface LoopingPlayer {
   loop: boolean;
   volume: number;
+  playbackRate?: number;
+  setPlaybackRate?(rate: number): void;
   play(): unknown;
   pause(): void;
 }
@@ -76,11 +78,28 @@ export function subscribeWebAudioUnlock(listener: () => void): () => void {
   };
 }
 
-export function syncLoopingPlayer(player: LoopingPlayer, shouldPlay: boolean, volume: number): void {
+export function syncLoopingPlayer(
+  player: LoopingPlayer,
+  shouldPlay: boolean,
+  volume: number,
+  playbackRate?: number,
+): void {
   try {
     player.loop = true;
   } catch {
     // يظل التحكم بالحالة ممكنًا إن رفض المشغل ضبط التكرار مؤقتًا.
+  }
+  if (playbackRate !== undefined && Number.isFinite(playbackRate)) {
+    const safeRate = Math.min(2, Math.max(0.5, playbackRate));
+    try {
+      if (typeof player.setPlaybackRate === "function") {
+        player.setPlaybackRate(safeRate);
+      } else {
+        player.playbackRate = safeRate;
+      }
+    } catch {
+      // يظل التشغيل ممكنًا بالسرعة الافتراضية لو رفض الجهاز تغيير السرعة.
+    }
   }
   try {
     player.volume = volume;

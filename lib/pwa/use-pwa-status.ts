@@ -11,6 +11,9 @@ export type PwaUpdateStatus =
 
 export type PwaStatusBannerKind = "activating" | "update" | "offline" | null;
 
+/** مدة ظهور شارة وضع الأوفلاين اللحظية قبل اختفائها تلقائيًا (3.5 ثوانٍ). */
+export const OFFLINE_NOTICE_AUTO_HIDE_MS = 3500;
+
 interface PwaUpdateBridge {
   getStatus: () => PwaUpdateStatus;
   subscribe: (listener: (status: PwaUpdateStatus) => void) => () => void;
@@ -35,23 +38,26 @@ function getPwaBridge(): PwaUpdateBridge | null {
 export function resolvePwaStatusBannerKind({
   updateStatus,
   isOffline,
+  offlineNoticeVisible = true,
   dismissedUpdate,
   hideOfflineInPlay,
 }: {
   updateStatus: PwaUpdateStatus;
   isOffline: boolean;
+  offlineNoticeVisible?: boolean;
   dismissedUpdate: boolean;
   hideOfflineInPlay: boolean;
 }): PwaStatusBannerKind {
   if (updateStatus === "activating") return "activating";
   if (updateStatus === "update-available" && !dismissedUpdate) return "update";
-  if (isOffline && !hideOfflineInPlay) return "offline";
+  if (isOffline && offlineNoticeVisible && !hideOfflineInPlay) return "offline";
   return null;
 }
 
 export function usePwaStatus() {
   const [updateStatus, setUpdateStatus] = useState<PwaUpdateStatus>("idle");
   const [isOffline, setIsOffline] = useState(false);
+  const [offlineNoticeVisible, setOfflineNoticeVisible] = useState(false);
   const [dismissedUpdate, setDismissedUpdate] = useState(false);
 
   useEffect(() => {
@@ -85,6 +91,20 @@ export function usePwaStatus() {
     return unsubscribe;
   }, []);
 
+  useEffect(() => {
+    if (!isOffline) {
+      setOfflineNoticeVisible(false);
+      return;
+    }
+    setOfflineNoticeVisible(true);
+    const timer = setTimeout(() => {
+      setOfflineNoticeVisible(false);
+    }, OFFLINE_NOTICE_AUTO_HIDE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [isOffline]);
+
   const activateUpdate = useCallback(() => {
     const bridge = getPwaBridge();
     bridge?.activate();
@@ -97,6 +117,7 @@ export function usePwaStatus() {
   return {
     updateStatus,
     isOffline,
+    offlineNoticeVisible,
     dismissedUpdate,
     activateUpdate,
     dismissUpdate,

@@ -18,7 +18,14 @@ export function PwaStatusBanner() {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const pathname = usePathname();
-  const { updateStatus, isOffline, dismissedUpdate, activateUpdate, dismissUpdate } = usePwaStatus();
+  const {
+    updateStatus,
+    isOffline,
+    offlineNoticeVisible,
+    dismissedUpdate,
+    activateUpdate,
+    dismissUpdate,
+  } = usePwaStatus();
   const game = useOptionalGame();
   const insets = useSafeAreaInsets();
   const phase = game?.state.phase;
@@ -27,6 +34,7 @@ export function PwaStatusBanner() {
   const kind = resolvePwaStatusBannerKind({
     updateStatus,
     isOffline,
+    offlineNoticeVisible,
     dismissedUpdate,
     hideOfflineInPlay,
   });

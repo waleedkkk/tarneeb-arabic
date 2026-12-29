@@ -49,6 +49,17 @@ function resolveCueVolumeScale(
   return baseScale * overrideScale;
 }
 
+function resolveCuePlaybackRate(
+  cueId: SfxCueId,
+  baseRate: number | undefined,
+  audioConfig?: GameAdminConfig["audio"],
+): number | undefined {
+  const raw = audioConfig?.sfxOverrides?.[cueId]?.playbackRate;
+  const overrideRate = typeof raw === "number" && Number.isFinite(raw) ? Math.min(2, Math.max(0.5, raw)) : 1;
+  if (baseRate === undefined && Math.abs(overrideRate - 1) < 0.001) return undefined;
+  return Math.round(Math.min(2, Math.max(0.5, (baseRate ?? 1) * overrideRate)) * 100) / 100;
+}
+
 function isCueEnabled(
   cueId: SfxCueId,
   enabled: boolean,
@@ -193,7 +204,8 @@ export function useGameSounds(
       if (cueId) {
         if (!isCueEnabled(cueId, isEnabled, audioConfig)) return;
         const effectiveScale = resolveCueVolumeScale(cueId, scale, audioConfig);
-        replayPlayerSound(player, Math.min(1, SOUND_VOLUME[currentProfile] * effectiveScale), playbackRate);
+        const effectiveRate = resolveCuePlaybackRate(cueId, playbackRate, audioConfig);
+        replayPlayerSound(player, Math.min(1, SOUND_VOLUME[currentProfile] * effectiveScale), effectiveRate);
         return;
       }
       if (!isEnabled) return;
@@ -253,26 +265,27 @@ export function useGameSounds(
 
   const baseAmbientVolume = SOUND_VOLUME[profile] * 0.28;
   const ambientVolume = Math.min(1, resolveCueVolumeScale("majlisAmbience", baseAmbientVolume, audioConfig));
+  const ambientPlaybackRate = resolveCuePlaybackRate("majlisAmbience", undefined, audioConfig) ?? 1;
 
   useEffect(() => {
     if (!ambientCueAllowed) {
-      syncLoopingPlayer(ambientPlayer, false, 0);
+      syncLoopingPlayer(ambientPlayer, false, 0, ambientPlaybackRate);
       return;
     }
-    syncLoopingPlayer(ambientPlayer, enabled && ambientEnabled && isForeground, ambientVolume);
-  }, [ambientCueAllowed, ambientEnabled, ambientPlayer, ambientVolume, enabled, isForeground]);
+    syncLoopingPlayer(ambientPlayer, enabled && ambientEnabled && isForeground, ambientVolume, ambientPlaybackRate);
+  }, [ambientCueAllowed, ambientEnabled, ambientPlaybackRate, ambientPlayer, ambientVolume, enabled, isForeground]);
 
   useEffect(() => {
     return () => {
-      syncLoopingPlayer(ambientPlayer, false, 0);
+      syncLoopingPlayer(ambientPlayer, false, 0, ambientPlaybackRate);
     };
-  }, [ambientPlayer]);
+  }, [ambientPlaybackRate, ambientPlayer]);
 
   const handleWebAudioUnlocked = useCallback(() => {
     if (enabled && ambientEnabled && ambientCueAllowed && isForeground) {
-      syncLoopingPlayer(ambientPlayer, true, ambientVolume);
+      syncLoopingPlayer(ambientPlayer, true, ambientVolume, ambientPlaybackRate);
     }
-  }, [ambientCueAllowed, ambientEnabled, ambientPlayer, ambientVolume, enabled, isForeground]);
+  }, [ambientCueAllowed, ambientEnabled, ambientPlaybackRate, ambientPlayer, ambientVolume, enabled, isForeground]);
 
   useWebAudioUnlock(
     [

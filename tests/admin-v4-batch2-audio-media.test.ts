@@ -286,6 +286,7 @@ describe("shared audio config schema, normalization, and diff summary", () => {
       audio: {
         musicGlobalMute: true,
         musicMaxVolumeCap: 180,
+        musicPlaybackRate: 2.4,
         musicAutoDuckIntensity: "strong",
         stageMusicRouting: {
           enabled: true,
@@ -295,8 +296,8 @@ describe("shared audio config schema, normalization, and diff summary", () => {
         },
         sfxGlobalEnabled: false,
         sfxOverrides: {
-          cardPlay: { enabled: false, volumeScale: 99, customUrl: "/api/media/abc-123", mediaAssetId: "abc-123" },
-          trumpCut: { enabled: true, volumeScale: 0.01, customUrl: "javascript:alert(1)", mediaAssetId: "bad" },
+          cardPlay: { enabled: false, volumeScale: 99, playbackRate: 1.3, customUrl: "/api/media/abc-123", mediaAssetId: "abc-123" },
+          trumpCut: { enabled: true, volumeScale: 0.01, playbackRate: 9, customUrl: "javascript:alert(1)", mediaAssetId: "bad" },
           unknownCue: { enabled: false, volumeScale: 1, customUrl: null, mediaAssetId: null },
         },
       },
@@ -309,6 +310,7 @@ describe("shared audio config schema, normalization, and diff summary", () => {
     expect(normalized.defaults.showTrickAdvanceNotice).toBe(true);
     expect(normalized.audio.musicGlobalMute).toBe(true);
     expect(normalized.audio.musicMaxVolumeCap).toBe(100);
+    expect(normalized.audio.musicPlaybackRate).toBe(1.5);
     expect(normalized.audio.musicAutoDuckIntensity).toBe("strong");
     expect(normalized.audio.stageMusicRouting).toEqual({
       enabled: true,
@@ -319,12 +321,14 @@ describe("shared audio config schema, normalization, and diff summary", () => {
     expect(normalized.audio.sfxOverrides.cardPlay).toEqual({
       enabled: false,
       volumeScale: 1.5,
+      playbackRate: 1.3,
       customUrl: "/api/media/abc-123",
       mediaAssetId: "abc-123",
     });
     expect(normalized.audio.sfxOverrides.trumpCut).toEqual({
       enabled: true,
       volumeScale: 0.2,
+      playbackRate: 2,
       customUrl: null,
       mediaAssetId: null,
     });

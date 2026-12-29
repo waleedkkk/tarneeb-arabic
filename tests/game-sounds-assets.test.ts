@@ -152,8 +152,10 @@ describe("مكتبة أصوات المجلس التفاعلية", () => {
     expect(soundHook).toContain("visibilitychange");
     expect(soundHook).toContain("document.hidden");
     expect(soundHook).toContain("SOUND_VOLUME[profile] * 0.28");
-    expect(soundHook).toContain("syncLoopingPlayer(ambientPlayer, enabled && ambientEnabled && isForeground, ambientVolume)");
-    expect(soundHook).toContain("syncLoopingPlayer(ambientPlayer, false, 0)");
+    expect(soundHook).toContain(
+      "syncLoopingPlayer(ambientPlayer, enabled && ambientEnabled && isForeground, ambientVolume, ambientPlaybackRate)",
+    );
+    expect(soundHook).toContain("syncLoopingPlayer(ambientPlayer, false, 0, ambientPlaybackRate)");
   });
 });
 

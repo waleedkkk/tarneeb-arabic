@@ -592,6 +592,7 @@ export const sfxCueOverrideSchema = z
   .object({
     enabled: z.boolean(),
     volumeScale: z.number().finite().min(0.2).max(1.5),
+    playbackRate: z.number().finite().min(0.5).max(2).default(1),
     customUrl: nullableSafeMediaUrlSchema,
     mediaAssetId: z.string().trim().min(1).max(36).nullable(),
   })
@@ -610,6 +611,7 @@ export const gameAdminAudioConfigSchema = z
     musicGlobalMute: z.boolean(),
     hideMusicControlsForPlayers: z.boolean(),
     musicMaxVolumeCap: z.number().int().min(0).max(100),
+    musicPlaybackRate: z.number().finite().min(0.5).max(1.5).default(1),
     musicAutoDuckIntensity: z.enum(["soft", "balanced", "strong"]),
     stageMusicRouting: z
       .object({
@@ -1008,6 +1010,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     musicGlobalMute: false,
     hideMusicControlsForPlayers: false,
     musicMaxVolumeCap: 100,
+    musicPlaybackRate: 1,
     musicAutoDuckIntensity: "balanced",
     stageMusicRouting: {
       enabled: false,
@@ -1369,12 +1372,17 @@ function pickSfxOverrides(value: unknown): GameAdminAudioConfig["sfxOverrides"] 
       ? entry.volumeScale
       : 1;
     const volumeScale = Math.round(Math.min(1.5, Math.max(0.2, rawScale)) * 100) / 100;
+    const rawRate = typeof entry.playbackRate === "number" && Number.isFinite(entry.playbackRate)
+      ? entry.playbackRate
+      : 1;
+    const playbackRate = Math.round(Math.min(2, Math.max(0.5, rawRate)) * 100) / 100;
     const rawAssetId = typeof entry.mediaAssetId === "string" ? entry.mediaAssetId.trim() : "";
     const mediaAssetId = rawAssetId.length > 0 && rawAssetId.length <= 36 ? rawAssetId : null;
     const customUrl = pickNullableMediaUrl(entry.customUrl);
     out[cueId] = {
       enabled: pickBoolean(entry.enabled, true),
       volumeScale,
+      playbackRate,
       customUrl,
       mediaAssetId: customUrl ? mediaAssetId : null,
     };
@@ -1848,6 +1856,12 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
         defaults.audio.hideMusicControlsForPlayers,
       ),
       musicMaxVolumeCap: Math.min(100, Math.max(0, musicMaxCapRaw)),
+      musicPlaybackRate: pickFiniteInRange(
+        audio.musicPlaybackRate,
+        0.5,
+        1.5,
+        defaults.audio.musicPlaybackRate,
+      ),
       musicAutoDuckIntensity: pickEnum(
         audio.musicAutoDuckIntensity,
         ["soft", "balanced", "strong"] as const,

@@ -11,6 +11,7 @@ import {
   PREVIEW_STAGES,
   computePreviewMusicState,
   computePreviewSfxState,
+  formatPlaybackRate,
   formatVolumePercent,
   isSameOriginAudioUrl,
   resolveMusicTrackPreviewUrl,
@@ -18,6 +19,7 @@ import {
   type PreviewStage,
 } from "../admin-web/src/lib/audio-preview";
 import { computeEffectiveMusicVolume } from "../lib/tarneeb/music";
+import { syncLoopingPlayer } from "../lib/tarneeb/sound-playback";
 import { ADMIN_BUILTIN_SOUND_FILES, buildAdminWeb } from "../scripts/build-admin-web.mjs";
 import {
   BUILTIN_MUSIC_TRACK_IDS,
@@ -246,22 +248,59 @@ describe("computePreviewMusicState parity with live game", () => {
     });
     expect(forced.resolvedTrack?.id).toBe("cafe-nights");
     expect(forced.routedByStage).toBe(false);
+    expect(forced.playbackRate).toBe(1);
+  });
+
+  it("applies musicPlaybackRate and playbackRateOverride with clamping and formatting", () => {
+    const cfg = cloneConfig();
+    cfg.audio.musicPlaybackRate = 1.25;
+
+    const fromConfig = computePreviewMusicState({
+      audio: cfg.audio,
+      defaults: cfg.defaults,
+      tracks: DEFAULT_PUBLIC_MUSIC_CATALOG,
+      stage: "home",
+    });
+    expect(fromConfig.playbackRate).toBe(1.25);
+    expect(formatPlaybackRate(fromConfig.playbackRate)).toBe("1.25×");
+    expect(formatPlaybackRate(1)).toBe("1×");
+    expect(formatPlaybackRate(1.5)).toBe("1.5×");
+
+    const overridden = computePreviewMusicState({
+      audio: cfg.audio,
+      defaults: cfg.defaults,
+      tracks: DEFAULT_PUBLIC_MUSIC_CATALOG,
+      stage: "home",
+      playbackRateOverride: 0.75,
+    });
+    expect(overridden.playbackRate).toBe(0.75);
+
+    const clampedHigh = computePreviewMusicState({
+      audio: cfg.audio,
+      defaults: cfg.defaults,
+      tracks: DEFAULT_PUBLIC_MUSIC_CATALOG,
+      stage: "home",
+      playbackRateOverride: 3,
+    });
+    expect(clampedHigh.playbackRate).toBe(1.5);
   });
 });
 
 describe("computePreviewSfxState parity with use-game-sounds", () => {
-  it("applies profile volumes, per-cue base scales, and volumeScale overrides", () => {
+  it("applies profile volumes, per-cue base scales, volumeScale, and playbackRate overrides", () => {
     const cfg = cloneConfig();
     cfg.defaults.soundProfile = "متوازنة";
     cfg.audio.sfxOverrides.bubblePop = {
       enabled: true,
       volumeScale: 1.2,
+      playbackRate: 1.3,
       customUrl: null,
       mediaAssetId: null,
     };
     cfg.audio.sfxOverrides.trumpCut = {
       enabled: true,
       volumeScale: 1.5,
+      playbackRate: 0.9,
       customUrl: "/api/media/cut-custom",
       mediaAssetId: "cut-custom",
     };
@@ -272,8 +311,19 @@ describe("computePreviewSfxState parity with use-game-sounds", () => {
       defaults: cfg.defaults,
     });
     expect(bubble.volume).toBeCloseTo(0.7 * 0.55 * 1.2, 4);
+    expect(bubble.playbackRate).toBe(1.3);
     expect(bubble.isLooping).toBe(false);
     expect(bubble.isCustom).toBe(false);
+
+    const bubbleInstantOverride = computePreviewSfxState({
+      cueId: "bubblePop",
+      audio: cfg.audio,
+      defaults: cfg.defaults,
+      volumeScaleOverride: 0.5,
+      playbackRateOverride: 1.5,
+    });
+    expect(bubbleInstantOverride.volume).toBeCloseTo(0.7 * 0.55 * 0.5, 4);
+    expect(bubbleInstantOverride.playbackRate).toBe(1.5);
 
     const cut = computePreviewSfxState({
       cueId: "trumpCut",
@@ -282,6 +332,7 @@ describe("computePreviewSfxState parity with use-game-sounds", () => {
       profileOverride: "بارزة",
     });
     expect(cut.volume).toBe(1);
+    expect(cut.playbackRate).toBe(0.9);
     expect(cut.isCustom).toBe(true);
     expect(cut.url).toBe("/api/media/cut-custom");
 
@@ -292,6 +343,7 @@ describe("computePreviewSfxState parity with use-game-sounds", () => {
       profileOverride: "هادئة",
     });
     expect(ambience.volume).toBeCloseTo(0.42 * 0.28, 4);
+    expect(ambience.playbackRate).toBe(1);
     expect(ambience.isLooping).toBe(true);
     expect(formatVolumePercent(ambience.volume)).toBe("12%");
   });
@@ -311,6 +363,7 @@ describe("computePreviewSfxState parity with use-game-sounds", () => {
     cfg.audio.sfxOverrides.cardPlay = {
       enabled: false,
       volumeScale: 1,
+      playbackRate: 1,
       customUrl: null,
       mediaAssetId: null,
     };
@@ -339,6 +392,41 @@ describe("computePreviewSfxState parity with use-game-sounds", () => {
     });
     expect(globalMuted.shouldPlay).toBe(false);
     expect(globalMuted.muteReason).toContain("مكتومة عالميًا");
+  });
+
+  it("applies clamped playbackRate in syncLoopingPlayer and wires speed/volume instant preview in AudioMediaTab", () => {
+    let appliedRate = 1;
+    let played = false;
+    const fakePlayer = {
+      loop: false,
+      volume: 0,
+      setPlaybackRate(rate: number) {
+        appliedRate = rate;
+      },
+      play() {
+        played = true;
+      },
+      pause() {
+        played = false;
+      },
+    };
+
+    syncLoopingPlayer(fakePlayer, true, 0.35, 1.25);
+    expect(fakePlayer.loop).toBe(true);
+    expect(fakePlayer.volume).toBe(0.35);
+    expect(appliedRate).toBe(1.25);
+    expect(played).toBe(true);
+
+    syncLoopingPlayer(fakePlayer, false, 0, 5);
+    expect(appliedRate).toBe(2);
+    expect(played).toBe(false);
+
+    const tabSrc = readFileSync(join(root, "admin-web/src/tabs/AudioMediaTab.tsx"), "utf8");
+    expect(tabSrc).toContain("علوّ الصوت (معاينة فورية)");
+    expect(tabSrc).toContain("سرعة التشغيل (معاينة فورية)");
+    expect(tabSrc).toContain("سرعة تشغيل الموسيقى");
+    expect(tabSrc).toContain("handleSelectMusicPlaybackRate");
+    expect(tabSrc).toContain("playSfxCuePreview");
   });
 });
 
