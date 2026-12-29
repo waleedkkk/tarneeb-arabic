@@ -71,7 +71,11 @@ import {
 } from "./admin-db";
 import * as db from "./db";
 import { GRANTABLE_REWARD_IDS } from "../shared/admin-rbac";
-import { gameAdminConfigSchema, isSafeHttpsUrl } from "../shared/game-admin-config";
+import {
+  gameAdminConfigSchema,
+  isSafeHttpsUrl,
+  stripPrivateConfigForPublic,
+} from "../shared/game-admin-config";
 import {
   UNMATCHED_CHAT_ADDRESSEES,
   UNMATCHED_CHAT_STATUSES,
@@ -425,7 +429,7 @@ export const appRouter = router({
         getGameAdminConfigWithVersion(),
         listPublicMusicCatalog(),
       ]);
-      return { ...config, version, musicCatalog };
+      return { ...stripPrivateConfigForPublic(config), version, musicCatalog };
     }),
     /**
      * تقرير مجهول للرسائل الحرة غير المفهومة (لا يُخزَّن userId ولا IP مع النص).
