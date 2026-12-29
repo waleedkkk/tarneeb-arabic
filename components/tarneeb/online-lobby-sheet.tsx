@@ -3,7 +3,6 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import {
   useOnlineLobby,
-  type PublicLobbyPlayer,
   type PublicLobbyRoomSummary,
   type PublicLobbySeat,
 } from "@/lib/tarneeb/online-lobby-context";
@@ -24,6 +23,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LobbyAvailablePlayers } from "./lobby-available-players";
 import { OnlineRoomStaging } from "./online-room-staging";
 
 export interface OnlineLobbySheetProps {
@@ -93,15 +93,10 @@ export function OnlineLobbySheet({
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [pendingJoinRoom, setPendingJoinRoom] = useState<PublicLobbyRoomSummary | null>(null);
-  const [invitedIds, setInvitedIds] = useState<Record<string, boolean>>({});
   const [refreshing, setRefreshing] = useState(false);
 
   const prefilledJoinKeyRef = useRef<string | null>(null);
   const autoJoinAttemptedKeyRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    setInvitedIds({});
-  }, [lobby.activeRoom?.roomId]);
 
   const handleClose = useCallback(() => {
     setLocalError(null);
@@ -325,14 +320,6 @@ export function OnlineLobbySheet({
     setLocalError(null);
   }, [lobby]);
 
-  const handleInvitePlayer = useCallback(
-    (player: PublicLobbyPlayer) => {
-      lobby.sendInvite(player.id);
-      setInvitedIds((prev) => ({ ...prev, [player.id]: true }));
-    },
-    [lobby],
-  );
-
   const filteredRooms = useMemo(
     () => filterLobbyRooms(lobby.rooms, filter),
     [filter, lobby.rooms],
@@ -501,94 +488,9 @@ export function OnlineLobbySheet({
             />
           ) : null}
 
-          {/* Inline Available Players Panel (opened from staging) */}
+          {/* Available Players Panel (opened from staging) */}
           {!showingStaging && view === "players" ? (
-            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-              <TouchableOpacity
-                activeOpacity={0.82}
-                accessibilityRole="button"
-                onPress={() => setView("list")}
-                style={[
-                  styles.backBtn,
-                  {
-                    backgroundColor: appTheme.surfaces.pillSurface,
-                    borderColor: appTheme.surfaces.pillBorder,
-                  },
-                ]}
-              >
-                <Text style={[styles.backBtnText, { color: appTheme.colors.cream }]}>
-                  {lobby.activeRoom ? "العودة للغرفة ›" : "العودة للمجالس ›"}
-                </Text>
-              </TouchableOpacity>
-
-              {lobby.availablePlayers.length === 0 ? (
-                <View style={[styles.emptyCard, cardSurfaceStyle]}>
-                  <Text style={[styles.emptyTitle, { color: appTheme.colors.cream }]}>
-                    لا يوجد لاعبون متاحون الآن
-                  </Text>
-                  <Text style={[styles.emptyHint, { color: appTheme.colors.mint }]}>
-                    يمكنك مشاركة رابط الغرفة أو الرمز مباشرة مع أصدقائك.
-                  </Text>
-                </View>
-              ) : (
-                lobby.availablePlayers.map((player) => {
-                  const sent = Boolean(invitedIds[player.id]);
-                  return (
-                    <View key={player.id} style={[styles.playerCard, cardSurfaceStyle]}>
-                      <Image
-                        source={resolveAvatarSource({
-                          avatarKey: player.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY,
-                        })}
-                        style={[
-                          styles.playerAvatar,
-                          {
-                            backgroundColor: appTheme.colors.deepGreen,
-                            borderColor: appTheme.surfaces.accentBorder,
-                          },
-                        ]}
-                      />
-                      <View style={styles.playerInfo}>
-                        <Text style={[styles.playerName, { color: appTheme.colors.cream }]} numberOfLines={1}>
-                          {player.name}
-                        </Text>
-                        <Text style={[styles.playerMeta, { color: appTheme.colors.mint }]} numberOfLines={1}>
-                          {typeof player.level === "number" ? `مستوى ${player.level}` : "متاح للعب"}
-                          {player.title ? ` · ${player.title}` : ""}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        activeOpacity={0.82}
-                        accessibilityRole="button"
-                        accessibilityLabel={`دعوة ${player.name}`}
-                        disabled={sent || !lobby.activeRoom}
-                        onPress={() => handleInvitePlayer(player)}
-                        style={[
-                          styles.inviteBtn,
-                          {
-                            backgroundColor: sent
-                              ? appTheme.surfaces.pillSurface
-                              : appTheme.colors.gold,
-                            borderColor: sent
-                              ? appTheme.surfaces.divider
-                              : appTheme.colors.goldPale,
-                            opacity: sent || !lobby.activeRoom ? 0.7 : 1,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.inviteBtnText,
-                            { color: sent ? appTheme.colors.mintPale : appTheme.colors.night },
-                          ]}
-                        >
-                          {sent ? "تمت الدعوة" : "دعوة"}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })
-              )}
-            </ScrollView>
+            <LobbyAvailablePlayers inline onClose={() => setView("list")} />
           ) : null}
 
           {/* Main Living Lobby List View */}
@@ -1644,43 +1546,5 @@ const styles = StyleSheet.create({
   backBtnText: {
     fontFamily: APP_FONTS.bold,
     fontSize: 13,
-  },
-  playerCard: {
-    flexDirection: arabicRow(),
-    alignItems: "center",
-    borderRadius: 14,
-    padding: 10,
-    gap: 10,
-  },
-  playerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1.5,
-  },
-  playerInfo: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  playerName: {
-    fontFamily: APP_FONTS.bold,
-    fontSize: 14,
-    textAlign: rtlTextAlign(),
-  },
-  playerMeta: {
-    fontFamily: APP_FONTS.regular,
-    fontSize: 12,
-    textAlign: rtlTextAlign(),
-  },
-  inviteBtn: {
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-  },
-  inviteBtnText: {
-    fontFamily: APP_FONTS.extraBold,
-    fontSize: 12,
   },
 });

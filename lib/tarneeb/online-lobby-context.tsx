@@ -120,14 +120,24 @@ export interface IncomingLobbyInvite {
   targetScore: 31 | 41 | 61;
   fromPlayerId: string;
   fromName: string;
+  expiresAt?: number;
 }
 
 export interface LobbyInviteResponse {
+  inviteId?: string;
   targetPlayerId: string;
   roomId: string;
   accepted: boolean;
   name?: string;
   seat?: Seat;
+  message?: string;
+  reason?: string;
+}
+
+export interface LobbyInviteTicket {
+  inviteId: string;
+  roomId: string;
+  joinKey: string;
 }
 
 export interface CreateOnlineRoomInput {
@@ -214,15 +224,26 @@ const InviteReceivedMessageSchema = z.object({
   targetScore: TargetScoreSchema,
   fromPlayerId: z.string().min(1),
   fromName: z.string(),
+  expiresAt: z.number().optional(),
 });
 
 const InviteResponseMessageSchema = z.object({
   type: z.literal("invite_response"),
+  inviteId: z.string().min(1).optional(),
   targetPlayerId: z.string().min(1),
   roomId: z.string().min(1),
   accepted: z.boolean(),
   name: z.string().optional(),
   seat: SeatSchema.optional(),
+  message: z.string().optional(),
+  reason: z.string().optional(),
+});
+
+const InviteTicketMessageSchema = z.object({
+  type: z.literal("invite_ticket"),
+  inviteId: z.string().min(1),
+  roomId: z.string().min(1),
+  joinKey: z.string().min(1),
 });
 
 const LobbyPongMessageSchema = z.object({
@@ -246,6 +267,7 @@ export type ParsedLobbyServerMessage =
     }
   | ({ type: "invite_received" } & IncomingLobbyInvite)
   | ({ type: "invite_response" } & LobbyInviteResponse)
+  | ({ type: "invite_ticket" } & LobbyInviteTicket)
   | { type: "pong"; timestamp: number }
   | { type: "error"; code: string; message: string };
 
@@ -350,11 +372,15 @@ export function parseLobbyServerMessage(raw: unknown): ParsedLobbyServerMessage 
       targetScore: data.targetScore,
       fromPlayerId: data.fromPlayerId,
       fromName: data.fromName,
+      ...(typeof data.expiresAt === "number" ? { expiresAt: data.expiresAt } : {}),
     };
   }
 
   const inviteResponse = InviteResponseMessageSchema.safeParse(decoded);
   if (inviteResponse.success) return inviteResponse.data;
+
+  const inviteTicket = InviteTicketMessageSchema.safeParse(decoded);
+  if (inviteTicket.success) return inviteTicket.data;
 
   const pong = LobbyPongMessageSchema.safeParse(decoded);
   if (pong.success) return pong.data;
@@ -553,6 +579,7 @@ export function OnlineLobbyProvider({
   const socketFactoryRef = useRef(socketFactory);
   const activeRoomRef = useRef<OnlineRoomStateSnapshot | null>(null);
   const incomingInviteRef = useRef<IncomingLobbyInvite | null>(null);
+  const pendingTicketResolversRef = useRef<Map<string, (ticket: LobbyInviteTicket | null) => void>>(new Map());
   const displayNameRef = useRef<string>("لاعب");
 
   const lobbySocketRef = useRef<LobbySocketLike | null>(null);
@@ -714,6 +741,10 @@ export function OnlineLobbyProvider({
 
     return () => {
       mountedRef.current = false;
+      for (const resolveTicket of pendingTicketResolversRef.current.values()) {
+        resolveTicket(null);
+      }
+      pendingTicketResolversRef.current.clear();
       closeLobbySocket(true);
       closeRoomSocket(true);
     };
@@ -884,17 +915,33 @@ export function OnlineLobbyProvider({
             targetScore: msg.targetScore,
             fromPlayerId: msg.fromPlayerId,
             fromName: msg.fromName,
+            ...(typeof msg.expiresAt === "number" ? { expiresAt: msg.expiresAt } : {}),
           });
           break;
         case "invite_response":
           setLastInviteResponse({
+            ...(msg.inviteId ? { inviteId: msg.inviteId } : {}),
             targetPlayerId: msg.targetPlayerId,
             roomId: msg.roomId,
             accepted: msg.accepted,
             ...(msg.name ? { name: msg.name } : {}),
             ...(msg.seat !== undefined ? { seat: msg.seat } : {}),
+            ...(msg.message ? { message: msg.message } : {}),
+            ...(msg.reason ? { reason: msg.reason } : {}),
           });
           break;
+        case "invite_ticket": {
+          const resolveTicket = pendingTicketResolversRef.current.get(msg.inviteId);
+          if (resolveTicket) {
+            pendingTicketResolversRef.current.delete(msg.inviteId);
+            resolveTicket({
+              inviteId: msg.inviteId,
+              roomId: msg.roomId,
+              joinKey: msg.joinKey,
+            });
+          }
+          break;
+        }
         case "error":
           setError(msg.message);
           break;
@@ -1404,15 +1451,32 @@ export function OnlineLobbyProvider({
     async (inviteId: string, accept: boolean): Promise<OnlineRoomJoinResult | null> => {
       const invite = incomingInviteRef.current;
       if (!invite || invite.inviteId !== inviteId) return null;
-      sendLobbyJson({
+      const sent = sendLobbyJson({
         type: "invite_response",
+        inviteId: invite.inviteId,
         toPlayerId: invite.fromPlayerId,
         roomId: invite.roomId,
         accepted: accept,
+        accept,
       });
       setIncomingInvite(null);
       if (!accept) return null;
-      return await joinRoom(invite.roomId);
+
+      let ticket: LobbyInviteTicket | null = null;
+      if (sent) {
+        ticket = await new Promise<LobbyInviteTicket | null>((resolve) => {
+          const timer = setTimeout(() => {
+            pendingTicketResolversRef.current.delete(invite.inviteId);
+            resolve(null);
+          }, 1_500);
+          pendingTicketResolversRef.current.set(invite.inviteId, (received) => {
+            clearTimeout(timer);
+            resolve(received);
+          });
+        });
+      }
+
+      return await joinRoom(invite.roomId, ticket ? { key: ticket.joinKey } : undefined);
     },
     [joinRoom, sendLobbyJson],
   );

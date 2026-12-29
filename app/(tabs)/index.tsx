@@ -90,6 +90,9 @@ const LocalRoomSheet = lazy(() =>
 const OnlineLobbySheet = lazy(() =>
   import("@/components/tarneeb/online-lobby-sheet").then((m) => ({ default: m.OnlineLobbySheet })),
 );
+const LobbyInviteToast = lazy(() =>
+  import("@/components/tarneeb/lobby-invite-toast").then((m) => ({ default: m.LobbyInviteToast })),
+);
 const ChallengesSheet = lazy(() =>
   import("@/components/tarneeb/challenges-sheet").then((m) => ({ default: m.ChallengesSheet })),
 );
@@ -511,6 +514,14 @@ export default function GameScreen() {
                 onSuccess={handleAuthSuccess}
                 onClose={() => setAuthSheetMode(null)}
                 registrationEnabled={features.registrationEnabled}
+              />
+            </Suspense>
+          ) : null}
+          {livingLobbyEnabled && onlineLobby.incomingInvite ? (
+            <Suspense fallback={null}>
+              <LobbyInviteToast
+                phase={state.phase}
+                onAccepted={() => setOnlineLobbyVisible(true)}
               />
             </Suspense>
           ) : null}

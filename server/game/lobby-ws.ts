@@ -9,6 +9,11 @@ import { resolveClientIp } from "../_core/client-ip";
 import { isRoomLimitReached } from "./active-rooms";
 import { mintGuestToken, verifyGuestToken } from "./guest-token";
 import { createHttpRateLimiter } from "./http-rate-limit";
+import {
+  DEFAULT_BOT_INVITE_ACCEPT_RATE_PCT,
+  LobbyInviteManager,
+  type BotJoinedGreetingEvent,
+} from "./lobby-invites";
 import type { LobbySimulator, PublicLobbyRoomSummary } from "./lobby-simulator";
 import type { RoomManager } from "./room-manager";
 import type { SimulatedPlayerPool } from "./simulated-player-pool";
@@ -49,8 +54,10 @@ export interface LobbyWsServerOptions {
   trustedProxyCidrs?: readonly string[];
   guestSecret?: string;
   simInviteAcceptDelayMs?: readonly [number, number];
+  getBotInviteAcceptRatePct?: () => number | Promise<number>;
   authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedUpgradeUser | null>;
   onRoomStateChanged?: (roomId: string) => void;
+  onBotJoinedGreeting?: (event: BotJoinedGreetingEvent) => void;
 }
 
 interface LobbyClientMeta {
@@ -161,16 +168,16 @@ export class LobbyWsServer {
   private readonly playerPool: SimulatedPlayerPool;
   private readonly trustedProxyCidrs: readonly string[];
   private readonly guestSecret?: string;
-  private readonly simInviteAcceptDelayMs: readonly [number, number];
+  private readonly getBotInviteAcceptRatePct?: () => number | Promise<number>;
   private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedUpgradeUser | null>;
   private readonly onRoomStateChanged?: (roomId: string) => void;
+  private readonly inviteManager: LobbyInviteManager;
   private readonly upgradeHandler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
   private readonly unsubscribeSimulator: () => void;
 
   private readonly clients = new Map<string, WebSocket>();
   private readonly meta = new Map<string, LobbyClientMeta>();
   private readonly playerSockets = new Map<string, Set<string>>();
-  private readonly pendingInviteTimers = new Map<ReturnType<typeof setTimeout>, string>();
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 
   constructor(httpServer: Server, options: LobbyWsServerOptions) {
@@ -181,9 +188,54 @@ export class LobbyWsServer {
     this.playerPool = options.playerPool;
     this.trustedProxyCidrs = options.trustedProxyCidrs ?? [];
     this.guestSecret = options.guestSecret;
-    this.simInviteAcceptDelayMs = options.simInviteAcceptDelayMs ?? [2_000, 4_000];
+    this.getBotInviteAcceptRatePct = options.getBotInviteAcceptRatePct;
     this.authenticateUpgrade = options.authenticateUpgrade;
     this.onRoomStateChanged = options.onRoomStateChanged;
+
+    this.inviteManager = new LobbyInviteManager({
+      roomManager: this.roomManager,
+      lobbySimulator: this.lobbySimulator,
+      playerPool: this.playerPool,
+      simInviteAcceptDelayMs: options.simInviteAcceptDelayMs,
+      defaultAcceptRatePct: DEFAULT_BOT_INVITE_ACCEPT_RATE_PCT,
+      isHumanOnline: (playerId) => {
+        const sockets = this.playerSockets.get(playerId);
+        return Boolean(sockets && sockets.size > 0);
+      },
+      onHumanInviteReceived: (targetPlayerId, payload) => {
+        const targetSocketIds = this.playerSockets.get(targetPlayerId);
+        if (!targetSocketIds) return;
+        for (const targetSid of targetSocketIds) {
+          const targetWs = this.clients.get(targetSid);
+          if (targetWs) {
+            sendJson(targetWs, {
+              type: "invite_received",
+              ...payload,
+            });
+          }
+        }
+      },
+      onInviteResponse: (fromPlayerId, payload) => {
+        const senderSocketIds = this.playerSockets.get(fromPlayerId);
+        if (!senderSocketIds) return;
+        for (const senderSid of senderSocketIds) {
+          const senderWs = this.clients.get(senderSid);
+          if (senderWs) {
+            sendJson(senderWs, {
+              type: "invite_response",
+              ...payload,
+            });
+          }
+        }
+      },
+      onBotJoinedRoom: (roomId) => {
+        this.onRoomStateChanged?.(roomId);
+      },
+      onBotJoinedGreeting: options.onBotJoinedGreeting,
+      onSnapshotDirty: () => {
+        this.broadcastSnapshot();
+      },
+    });
 
     this.wss = new WebSocketServer({ noServer: true });
     this.upgradeHandler = (req, socket, head) => {
@@ -363,93 +415,95 @@ export class LobbyWsServer {
       return;
     }
 
-    // Only the room host may invite players (both real and simulated targets).
-    if (room.hostPlayerId !== sender.playerId) {
-      sendJson(ws, { type: "error", code: "NOT_HOST", message: "فقط مضيف الغرفة يمكنه دعوة لاعبين." });
+    const dispatch = (acceptRatePct?: number) => {
+      const result = this.inviteManager.sendInvite({
+        fromPlayer: {
+          playerId: sender.playerId!,
+          name: sender.name ?? "لاعب",
+        },
+        room,
+        targetPlayerId,
+        ...(acceptRatePct !== undefined ? { acceptRatePct } : {}),
+      });
+      if (!result.ok) {
+        if (result.code === "TARGET_UNAVAILABLE") {
+          sendJson(ws, {
+            type: "invite_response",
+            targetPlayerId,
+            roomId,
+            accepted: false,
+            reason: "unavailable",
+            ...(result.error ? { message: result.error } : {}),
+          });
+          return;
+        }
+        sendJson(ws, {
+          type: "error",
+          code: result.code ?? "INVALID_INVITE",
+          message: result.error ?? "تعذر إرسال الدعوة.",
+          targetPlayerId,
+          roomId,
+          ...(typeof result.retryAfterMs === "number" ? { retryAfterMs: result.retryAfterMs } : {}),
+        });
+      }
+    };
+
+    if (!this.getBotInviteAcceptRatePct) {
+      dispatch();
       return;
     }
+    const maybeRate = this.getBotInviteAcceptRatePct();
+    if (typeof maybeRate === "number") {
+      dispatch(maybeRate);
+      return;
+    }
+    void maybeRate
+      .then((rate) => dispatch(rate))
+      .catch(() => dispatch(DEFAULT_BOT_INVITE_ACCEPT_RATE_PCT));
+  }
 
-    // 1. Real connected player in the lobby
-    const targetSocketIds = this.playerSockets.get(targetPlayerId);
-    if (targetSocketIds && targetSocketIds.size > 0) {
-      for (const targetSid of targetSocketIds) {
-        const targetWs = this.clients.get(targetSid);
-        if (targetWs) {
-          sendJson(targetWs, {
-            type: "invite_received",
-            roomId: room.roomId,
-            joinCode: room.joinCode,
-            roomTitle: room.title ?? "مجلس طرنيب",
-            targetScore: room.settings.targetScore,
-            fromPlayerId: sender.playerId,
-            fromName: sender.name ?? "لاعب",
+  private handleInviteResponse(socketId: string, msg: Record<string, unknown>): void {
+    const sender = this.meta.get(socketId);
+    const inviteId = typeof msg.inviteId === "string" ? msg.inviteId : "";
+    const accepted = typeof msg.accept === "boolean" ? msg.accept : Boolean(msg.accepted);
+    if (!sender?.playerId) return;
+
+    if (inviteId) {
+      const result = this.inviteManager.respondInvite({
+        inviteId,
+        targetPlayerId: sender.playerId,
+        accept: accepted,
+        targetName: sender.name ?? "لاعب",
+      });
+      if (!result.ok) {
+        const senderWs = this.clients.get(socketId);
+        if (senderWs) {
+          sendJson(senderWs, {
+            type: "error",
+            code: result.code ?? "INVITE_NOT_FOUND",
+            message: result.error ?? "الدعوة غير موجودة أو منتهية.",
+          });
+        }
+        return;
+      }
+      if (result.joinTicket) {
+        const senderWs = this.clients.get(socketId);
+        if (senderWs) {
+          sendJson(senderWs, {
+            type: "invite_ticket",
+            inviteId,
+            roomId: result.joinTicket.roomId,
+            joinKey: result.joinTicket.joinKey,
           });
         }
       }
       return;
     }
 
-    // 2. Simulated player from availablePlayers (consumed immediately to prevent double-invite)
-    const candidate = this.lobbySimulator.consumeAvailableSimulatedPlayer(targetPlayerId);
-    if (!candidate) {
-      sendJson(ws, {
-        type: "invite_response",
-        targetPlayerId,
-        roomId,
-        accepted: false,
-      });
-      return;
-    }
-
-    const [minMs, maxMs] = this.simInviteAcceptDelayMs;
-    const delay = minMs + Math.floor(Math.random() * Math.max(1, maxMs - minMs + 1));
-    const timer = setTimeout(() => {
-      this.pendingInviteTimers.delete(timer);
-      const currentRoom = this.roomManager.getRoom(roomId);
-      if (!currentRoom || currentRoom.mode !== "lobby" || currentRoom.status !== "waiting") {
-        this.playerPool.release(candidate.publicId);
-        sendJson(ws, {
-          type: "invite_response",
-          targetPlayerId,
-          roomId,
-          accepted: false,
-        });
-        this.broadcastSnapshot();
-        return;
-      }
-      const seat = this.roomManager.addBotToSeat(roomId, candidate, { invited: true });
-      if (seat === null) {
-        this.playerPool.release(candidate.publicId);
-        sendJson(ws, {
-          type: "invite_response",
-          targetPlayerId,
-          roomId,
-          accepted: false,
-        });
-        this.broadcastSnapshot();
-        return;
-      }
-      sendJson(ws, {
-        type: "invite_response",
-        targetPlayerId,
-        roomId,
-        accepted: true,
-        name: candidate.name,
-        seat,
-      });
-      this.onRoomStateChanged?.(roomId);
-      this.broadcastSnapshot();
-    }, delay);
-    timer.unref?.();
-    this.pendingInviteTimers.set(timer, candidate.publicId);
-  }
-
-  private handleInviteResponse(socketId: string, msg: Record<string, unknown>): void {
-    const sender = this.meta.get(socketId);
+    // Legacy fallback when inviteId is omitted
     const toPlayerId = typeof msg.toPlayerId === "string" ? msg.toPlayerId : "";
     const roomId = typeof msg.roomId === "string" ? msg.roomId : "";
-    const accepted = Boolean(msg.accepted);
-    if (!sender?.playerId || !toPlayerId || !roomId) return;
+    if (!toPlayerId || !roomId) return;
 
     const recipients = this.playerSockets.get(toPlayerId);
     if (!recipients) return;
@@ -544,11 +598,7 @@ export class LobbyWsServer {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
-    for (const [timer, botId] of this.pendingInviteTimers) {
-      clearTimeout(timer);
-      this.playerPool.release(botId);
-    }
-    this.pendingInviteTimers.clear();
+    this.inviteManager.destroy();
     this.httpServer.removeListener("upgrade", this.upgradeHandler);
     this.wss.close();
   }
