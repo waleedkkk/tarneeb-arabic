@@ -26,7 +26,7 @@ const BASE_FEMALE_PERSONA_IDS: readonly AiPersonaId[] = [
 ];
 
 /**
- * Pure string keys copied from `BUILTIN_SELECTABLE_AVATARS` (42 total) so server
+ * Pure string keys copied from `BUILTIN_SELECTABLE_AVATARS` (58 total) so server
  * modules never import React Native image assets via `require()`.
  */
 const MALE_AVATAR_KEYS: readonly string[] = [
@@ -39,6 +39,14 @@ const MALE_AVATAR_KEYS: readonly string[] = [
   "avatar-vivid-male-sapphire",
   "avatar-vivid-male-burgundy",
   "avatar-vivid-male-elder",
+  "avatar-majlis-male-courtyard",
+  "avatar-majlis-male-ghutra",
+  "avatar-majlis-male-glasses",
+  "avatar-majlis-male-bisht",
+  "avatar-majlis-male-emerald-cafe",
+  "avatar-majlis-male-scarf",
+  "avatar-majlis-male-strategist",
+  "avatar-majlis-male-keffiyeh",
   "avatar-funny-uncle-shock",
 ];
 
@@ -52,6 +60,14 @@ const FEMALE_AVATAR_KEYS: readonly string[] = [
   "avatar-vivid-female-teal",
   "avatar-vivid-female-amethyst",
   "avatar-vivid-female-rose",
+  "avatar-majlis-female-emerald-silk",
+  "avatar-majlis-female-coral",
+  "avatar-majlis-female-navy-gold",
+  "avatar-majlis-female-pearl",
+  "avatar-majlis-female-mustard-cafe",
+  "avatar-majlis-female-plum-lantern",
+  "avatar-majlis-female-sage",
+  "avatar-majlis-female-indigo-shawl",
   "avatar-funny-grandma-boss",
 ];
 
@@ -404,9 +420,11 @@ export class SimulatedPlayerPool {
 
   acquire(opts?: {
     excludeIds?: Iterable<string>;
+    excludeAvatarKeys?: Iterable<string>;
     preferredGender?: "male" | "female";
   }): SimulatedIdentity | null {
     const excluded = opts?.excludeIds ? new Set(opts.excludeIds) : null;
+    const excludedAvatars = opts?.excludeAvatarKeys ? new Set(opts.excludeAvatarKeys) : null;
     const activeNames = new Set<string>();
     for (const active of this.activeById.values()) {
       activeNames.add(active.name);
@@ -423,6 +441,12 @@ export class SimulatedPlayerPool {
       (item) => isAvailable(item) && !this.customNamesSet.has(item.name),
     );
 
+    const preferDistinctAvatar = (list: SimulatedIdentity[]): SimulatedIdentity[] => {
+      if (!excludedAvatars || excludedAvatars.size === 0 || list.length === 0) return list;
+      const distinct = list.filter((item) => !excludedAvatars.has(item.avatarKey));
+      return distinct.length > 0 ? distinct : list;
+    };
+
     const pickFrom = (list: SimulatedIdentity[]): SimulatedIdentity | null => {
       if (list.length === 0) return null;
       const raw = this.rng();
@@ -435,12 +459,19 @@ export class SimulatedPlayerPool {
     const preferred = opts?.preferredGender;
     if (preferred) {
       const customGender = availableCustom.filter((item) => item.gender === preferred);
-      const fromCustomGender = pickFrom(customGender);
+      const fromCustomGender = pickFrom(preferDistinctAvatar(customGender));
       if (fromCustomGender) return fromCustomGender;
 
       const builtInGender = availableBuiltIn.filter((item) => item.gender === preferred);
-      const fromBuiltInGender = pickFrom(builtInGender);
+      const fromBuiltInGender = pickFrom(preferDistinctAvatar(builtInGender));
       if (fromBuiltInGender) return fromBuiltInGender;
+    }
+
+    if (excludedAvatars && excludedAvatars.size > 0) {
+      const distinctCustom = availableCustom.filter((item) => !excludedAvatars.has(item.avatarKey));
+      const distinctBuiltIn = availableBuiltIn.filter((item) => !excludedAvatars.has(item.avatarKey));
+      const pickedDistinct = pickFrom(distinctCustom) ?? pickFrom(distinctBuiltIn);
+      if (pickedDistinct) return pickedDistinct;
     }
 
     return pickFrom(availableCustom) ?? pickFrom(availableBuiltIn);

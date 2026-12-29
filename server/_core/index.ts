@@ -109,7 +109,18 @@ async function startServer() {
     },
     onIdleCleanup: (roomId) => {
       wsTransportRef?.cleanupRoomChat(roomId);
+      const closingRoom = roomManager.getRoom(roomId);
+      if (closingRoom?.mode === "lobby") {
+        for (const seat of [0, 1, 2, 3] as const) {
+          const member = closingRoom.seats[seat];
+          if (member && member.isVirtual && member.playerId) {
+            playerPool.release(member.playerId);
+          }
+        }
+      }
+      matchManager.endMatch(roomId);
       roomManager.closeRoom(roomId);
+      lobbyWsRef?.broadcastSnapshot();
     },
   });
   let lobbyWsRef: LobbyWsServer | null = null;
@@ -125,6 +136,14 @@ async function startServer() {
     }),
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
+    acquireBotForSeat: (room) => {
+      const usedAvatars = new Set<string>();
+      for (const seat of [0, 1, 2, 3] as const) {
+        const avatarKey = room.seats[seat]?.avatarKey;
+        if (avatarKey) usedAvatars.add(avatarKey);
+      }
+      return playerPool.acquire({ excludeAvatarKeys: usedAvatars });
+    },
   });
   wsTransportRef = wsTransport;
   const lobbySimulator = new LobbySimulator({
@@ -134,6 +153,10 @@ async function startServer() {
     onAutoStart: (room) => {
       wsTransport.startLobbyMatch(room.roomId);
     },
+    onRoomStateChanged: (roomId) => {
+      wsTransport.notifyRoomState(roomId);
+    },
+    hasPendingInvites: (roomId) => lobbyWsRef?.hasPendingInvites(roomId) ?? false,
   });
   const lobbyWs = new LobbyWsServer(server, {
     roomManager,

@@ -149,9 +149,9 @@ describe("Custom partner gender and strict dialogue voice lock", () => {
   });
 });
 
-describe("42 diverse built-in avatars and admin customAvatars registry", () => {
-  it("bundles all 42 selectable avatars on disk across male, female, symbolic, and funny categories", () => {
-    expect(BUILTIN_SELECTABLE_AVATARS).toHaveLength(42);
+describe("58 diverse built-in avatars and admin customAvatars registry", () => {
+  it("bundles all 58 selectable avatars on disk across male, female, symbolic, and funny categories", () => {
+    expect(BUILTIN_SELECTABLE_AVATARS).toHaveLength(58);
     const categories = new Map<string, number>();
     for (const avatar of BUILTIN_SELECTABLE_AVATARS) {
       categories.set(avatar.category, (categories.get(avatar.category) ?? 0) + 1);
@@ -162,8 +162,8 @@ describe("42 diverse built-in avatars and admin customAvatars registry", () => {
         avatar.filename,
       ).toBe(true);
     }
-    expect(categories.get("male")).toBe(9);
-    expect(categories.get("female")).toBe(9);
+    expect(categories.get("male")).toBe(17);
+    expect(categories.get("female")).toBe(17);
     expect(categories.get("symbolic")).toBe(16);
     expect(categories.get("funny")).toBe(8);
   });

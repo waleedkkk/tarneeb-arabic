@@ -240,17 +240,24 @@ export function LobbyAvailablePlayers({
         </View>
       ) : null}
 
-      {lobby.availablePlayers.length === 0 ? (
-        <View style={[styles.emptyCard, cardSurfaceStyle]}>
-          <Text style={[styles.emptyTitle, { color: appTheme.colors.cream }]}>
-            لا يوجد لاعبون متاحون الآن
-          </Text>
-          <Text style={[styles.emptyHint, { color: appTheme.colors.mint }]}>
-            يمكنك مشاركة رابط الغرفة أو الرمز مباشرة مع أصدقائك.
-          </Text>
-        </View>
-      ) : (
-        lobby.availablePlayers.map((player) => {
+      {(() => {
+        const selfGuestId = lobby.guestPlayer?.id ?? null;
+        const visiblePlayers = selfGuestId
+          ? lobby.availablePlayers.filter((player) => player.id !== selfGuestId)
+          : lobby.availablePlayers;
+        if (visiblePlayers.length === 0) {
+          return (
+            <View style={[styles.emptyCard, cardSurfaceStyle]}>
+              <Text style={[styles.emptyTitle, { color: appTheme.colors.cream }]}>
+                لا يوجد لاعبون متاحون الآن
+              </Text>
+              <Text style={[styles.emptyHint, { color: appTheme.colors.mint }]}>
+                يمكنك مشاركة رابط الغرفة أو الرمز مباشرة مع أصدقائك.
+              </Text>
+            </View>
+          );
+        }
+        return visiblePlayers.map((player) => {
           const entry = inviteStates[player.id];
           const remainingSec = entry ? Math.max(0, Math.ceil((entry.untilMs - nowMs) / 1_000)) : 0;
           const isAccepted = entry?.state === "accepted";
@@ -319,8 +326,8 @@ export function LobbyAvailablePlayers({
               </TouchableOpacity>
             </View>
           );
-        })
-      )}
+        });
+      })()}
     </ScrollView>
   );
 

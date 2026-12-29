@@ -13,7 +13,7 @@
 import { WebSocketServer, WebSocket } from "ws";
 import type { IncomingMessage, Server } from "http";
 import type { Duplex } from "stream";
-import { RoomManager } from "./room-manager";
+import { RoomManager, type GameRoom } from "./room-manager";
 import { MatchManager } from "./match-manager";
 import { WsRateLimiter, type RateLimiterOptions } from "./ws-rate-limiter";
 import { resolveClientIp } from "../_core/client-ip";
@@ -27,6 +27,7 @@ import type { ServerMessage } from "../../lib/tarneeb/network-protocol";
 import type { MatchState, Seat } from "../../lib/tarneeb/types";
 import { verifyGuestToken } from "./guest-token";
 import type { ServerMatchRunner } from "./server-match-runner";
+import type { SimulatedIdentity } from "./simulated-player-pool";
 import {
   ServerRoomChatCoordinator,
   type BotSeatDescriptor,
@@ -48,6 +49,8 @@ export interface WsTransportOptions extends RateLimiterOptions {
   matchRunner?: ServerMatchRunner;
   onRoomUpdated?: (roomId: string) => void;
   onBotReleased?: (botIds: string[]) => void;
+  /** Acquires a realistic simulated player identity for open/reserved seats when a lobby match starts early. */
+  acquireBotForSeat?: (room: GameRoom, seat: Seat) => SimulatedIdentity | null;
   guestSecret?: string;
   authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
   /** Injectable toggle controlling simulated player chat replies (default true). */
@@ -109,6 +112,7 @@ export class WsTransport {
   private readonly matchRunner?: ServerMatchRunner;
   private readonly onRoomUpdated?: (roomId: string) => void;
   private readonly onBotReleased?: (botIds: string[]) => void;
+  private readonly acquireBotForSeat?: (room: GameRoom, seat: Seat) => SimulatedIdentity | null;
   private readonly guestSecret?: string;
   private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
   private readonly getBotChatEnabled: () => boolean;
@@ -142,6 +146,7 @@ export class WsTransport {
       matchRunner,
       onRoomUpdated,
       onBotReleased,
+      acquireBotForSeat,
       guestSecret,
       authenticateUpgrade,
       getBotChatEnabled,
@@ -154,6 +159,7 @@ export class WsTransport {
     this.matchRunner = matchRunner;
     this.onRoomUpdated = onRoomUpdated;
     this.onBotReleased = onBotReleased;
+    this.acquireBotForSeat = acquireBotForSeat;
     this.guestSecret = guestSecret;
     this.authenticateUpgrade = authenticateUpgrade;
     this.getBotChatEnabled = getBotChatEnabled ?? (() => true);
@@ -871,6 +877,23 @@ export class WsTransport {
     }
     if (session.state.phase !== "home") {
       return false;
+    }
+
+    if (this.acquireBotForSeat) {
+      for (const seat of [0, 1, 2, 3] as Seat[]) {
+        const existingMember = room.seats[seat];
+        if (existingMember !== null && existingMember.presence !== "reserved") continue;
+        if (existingMember?.presence === "reserved") {
+          room.seats[seat] = null;
+        }
+        const bot = this.acquireBotForSeat(room, seat);
+        if (bot) {
+          const claimed = this.rooms.addBotToSeat(roomId, bot, { seat, invited: false });
+          if (claimed === null) {
+            this.onBotReleased?.([bot.publicId]);
+          }
+        }
+      }
     }
 
     const playerConfigs = Object.fromEntries(

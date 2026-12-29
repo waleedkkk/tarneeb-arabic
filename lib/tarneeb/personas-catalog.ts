@@ -125,7 +125,7 @@ export interface SelectableAvatarMeta {
   filename: string;
 }
 
-/** كتالوج الصور الرمزية الكامل (42 صورة): الافتراضيتان + طقم الزمرد (16) + الطقم الملوّن (16) + الكوميدي (8). */
+/** كتالوج الصور الرمزية الكامل (58 صورة): الافتراضيتان + طقم الزمرد (16) + الطقم الملوّن (16) + طقم المجالس (16) + الكوميدي (8). */
 export const BUILTIN_SELECTABLE_AVATARS: readonly SelectableAvatarMeta[] = [
   // الافتراضيات
   { key: "male", label: "كلاسيكي (رجل)", category: "male", defaultGender: "male", filename: "default-man.jpg" },
@@ -140,6 +140,15 @@ export const BUILTIN_SELECTABLE_AVATARS: readonly SelectableAvatarMeta[] = [
   { key: "avatar-vivid-male-sapphire", label: "ياقوت أزرق", category: "male", defaultGender: "male", filename: "avatar-vivid-male-sapphire.jpg" },
   { key: "avatar-vivid-male-burgundy", label: "عنابي أصيل", category: "male", defaultGender: "male", filename: "avatar-vivid-male-burgundy.jpg" },
   { key: "avatar-vivid-male-elder", label: "شيخ سماوي", category: "male", defaultGender: "male", filename: "avatar-vivid-male-elder.jpg" },
+  // ذكور — طقم المجالس (8)
+  { key: "avatar-majlis-male-courtyard", label: "فناء الشام", category: "male", defaultGender: "male", filename: "avatar-majlis-male-courtyard.jpg" },
+  { key: "avatar-majlis-male-ghutra", label: "غترة السهرة", category: "male", defaultGender: "male", filename: "avatar-majlis-male-ghutra.jpg" },
+  { key: "avatar-majlis-male-glasses", label: "أنيق المجلس", category: "male", defaultGender: "male", filename: "avatar-majlis-male-glasses.jpg" },
+  { key: "avatar-majlis-male-bisht", label: "وقار البشت", category: "male", defaultGender: "male", filename: "avatar-majlis-male-bisht.jpg" },
+  { key: "avatar-majlis-male-emerald-cafe", label: "قهوة المساء", category: "male", defaultGender: "male", filename: "avatar-majlis-male-emerald-cafe.jpg" },
+  { key: "avatar-majlis-male-scarf", label: "وشاح العنّابي", category: "male", defaultGender: "male", filename: "avatar-majlis-male-scarf.jpg" },
+  { key: "avatar-majlis-male-strategist", label: "حكيم الطاولة", category: "male", defaultGender: "male", filename: "avatar-majlis-male-strategist.jpg" },
+  { key: "avatar-majlis-male-keffiyeh", label: "كوفية الأصالة", category: "male", defaultGender: "male", filename: "avatar-majlis-male-keffiyeh.jpg" },
   // إناث — الطقم الزمردي (4)
   { key: "avatar-female-classic", label: "رسم زيتي زمردي", category: "female", defaultGender: "female", filename: "avatar-female-classic.jpg" },
   { key: "avatar-female-modern", label: "ثلاثي الأبعاد زمردي", category: "female", defaultGender: "female", filename: "avatar-female-modern.jpg" },
@@ -150,6 +159,15 @@ export const BUILTIN_SELECTABLE_AVATARS: readonly SelectableAvatarMeta[] = [
   { key: "avatar-vivid-female-teal", label: "فيروزي عصري", category: "female", defaultGender: "female", filename: "avatar-vivid-female-teal.jpg" },
   { key: "avatar-vivid-female-amethyst", label: "بنفسجي ملكي", category: "female", defaultGender: "female", filename: "avatar-vivid-female-amethyst.jpg" },
   { key: "avatar-vivid-female-rose", label: "وردي وزعفراني", category: "female", defaultGender: "female", filename: "avatar-vivid-female-rose.jpg" },
+  // إناث — طقم المجالس (8)
+  { key: "avatar-majlis-female-emerald-silk", label: "حرير زمردي", category: "female", defaultGender: "female", filename: "avatar-majlis-female-emerald-silk.jpg" },
+  { key: "avatar-majlis-female-coral", label: "إشراقة المرجان", category: "female", defaultGender: "female", filename: "avatar-majlis-female-coral.jpg" },
+  { key: "avatar-majlis-female-navy-gold", label: "كحلي مذهّب", category: "female", defaultGender: "female", filename: "avatar-majlis-female-navy-gold.jpg" },
+  { key: "avatar-majlis-female-pearl", label: "لؤلؤ دافئ", category: "female", defaultGender: "female", filename: "avatar-majlis-female-pearl.jpg" },
+  { key: "avatar-majlis-female-mustard-cafe", label: "مقهى الدفء", category: "female", defaultGender: "female", filename: "avatar-majlis-female-mustard-cafe.jpg" },
+  { key: "avatar-majlis-female-plum-lantern", label: "فانوس المساء", category: "female", defaultGender: "female", filename: "avatar-majlis-female-plum-lantern.jpg" },
+  { key: "avatar-majlis-female-sage", label: "هدوء المريمية", category: "female", defaultGender: "female", filename: "avatar-majlis-female-sage.jpg" },
+  { key: "avatar-majlis-female-indigo-shawl", label: "أصالة المجلس", category: "female", defaultGender: "female", filename: "avatar-majlis-female-indigo-shawl.jpg" },
   // رموز وفنّي — الطقم الزمردي (8)
   { key: "avatar-sym-falcon", label: "صقر زمردي", category: "symbolic", defaultGender: null, filename: "avatar-sym-falcon.jpg" },
   { key: "avatar-sym-lion", label: "أسد زمردي", category: "symbolic", defaultGender: null, filename: "avatar-sym-lion.jpg" },

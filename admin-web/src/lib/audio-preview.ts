@@ -30,6 +30,11 @@ export const BUILTIN_SFX_SOUND_URLS: Record<SfxCueId, string> = {
   matchDefeat: "/admin/sounds/match-defeat.mp3",
   levelUp: "/admin/sounds/level-up.mp3",
   majlisAmbience: "/admin/sounds/majlis-ambience.mp3",
+  roomEnter: "/admin/sounds/room-enter.mp3",
+  roomPlayerJoin: "/admin/sounds/room-player-join.mp3",
+  roomPlayerLeave: "/admin/sounds/room-player-leave.mp3",
+  roomInvite: "/admin/sounds/room-invite.mp3",
+  roomMatchStart: "/admin/sounds/room-match-start.mp3",
 };
 
 export type PreviewStage = "home" | "playing" | "tension" | "roundResult";
@@ -67,6 +72,7 @@ export const PREVIEW_SFX_PROFILE_VOLUMES: Record<SoundProfileValue, number> = {
 export const PREVIEW_SFX_BASE_SCALES: Partial<Record<SfxCueId, number>> = {
   bubblePop: 0.55,
   majlisAmbience: 0.28,
+  roomPlayerLeave: 0.85,
 };
 
 const FALLBACK_BUILTIN_TRACKS: readonly PublicMusicTrack[] = [

@@ -79,6 +79,10 @@ export interface LobbySimulatorOptions {
   rng?: () => number;
   tickIntervalMs?: number;
   onAutoStart?: (room: GameRoom) => void;
+  /** Called whenever a real lobby room's seats or autoStartAt timer change so /ws pushes online_room_state. */
+  onRoomStateChanged?: (roomId: string) => void;
+  /** Returns true while the room has pending player invites so auto-fill does not steal invited seats. */
+  hasPendingInvites?: (roomId: string) => boolean;
 }
 
 interface SimulatedRoomState {
@@ -135,6 +139,8 @@ export class LobbySimulator {
   private readonly rng: () => number;
   private readonly tickIntervalMs: number;
   private readonly onAutoStart?: (room: GameRoom) => void;
+  private readonly onRoomStateChanged?: (roomId: string) => void;
+  private readonly hasPendingInvites?: (roomId: string) => boolean;
 
   private config: LobbySimulationConfig;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -152,6 +158,8 @@ export class LobbySimulator {
     this.rng = options.rng ?? Math.random;
     this.tickIntervalMs = options.tickIntervalMs ?? DEFAULT_TICK_INTERVAL_MS;
     this.onAutoStart = options.onAutoStart;
+    this.onRoomStateChanged = options.onRoomStateChanged;
+    this.hasPendingInvites = options.hasPendingInvites;
     this.config = cloneConfig(options.config ?? DEFAULT_GAME_ADMIN_CONFIG.lobbySimulation);
 
     if (this.config.customBotNames.length > 0) {
@@ -238,26 +246,63 @@ export class LobbySimulator {
     return hadAny;
   }
 
+  private simulateInitialInGameProgress(targetScore: 31 | 41 | 61): {
+    round: number;
+    scores: [number, number];
+  } {
+    const maxCompleted = targetScore === 31 ? 3 : targetScore === 41 ? 4 : 6;
+    const minCompleted = targetScore === 61 ? 1 : 0;
+    const targetCompleted = this.randInt(minCompleted, maxCompleted);
+    const scores: [number, number] = [0, 0];
+    let completed = 0;
+
+    for (let i = 0; i < targetCompleted; i += 1) {
+      const bidderTeam: 0 | 1 = this.rng() < 0.5 ? 0 : 1;
+      const defenderTeam: 0 | 1 = bidderTeam === 0 ? 1 : 0;
+      const bid = this.rng() < 0.14 ? 11 : this.randInt(7, 10);
+      const contractSucceeded = this.rng() >= 0.24;
+      const next: [number, number] = [scores[0], scores[1]];
+
+      if (contractSucceeded) {
+        next[bidderTeam] += bid;
+      } else {
+        const penalty = Math.min(bid, 11);
+        const bidderTricks = Math.max(2, penalty - this.randInt(1, 3));
+        next[bidderTeam] -= penalty;
+        next[defenderTeam] += 13 - bidderTricks;
+      }
+
+      if (Math.max(next[0], next[1]) >= targetScore) {
+        break;
+      }
+      scores[0] = next[0];
+      scores[1] = next[1];
+      completed += 1;
+    }
+
+    return {
+      round: completed + 1,
+      scores,
+    };
+  }
+
   private spawnSimulatedInGameRoom(now: number): boolean {
     const acquired: SimulatedIdentity[] = [];
+    const usedAvatars = new Set<string>();
     for (let i = 0; i < 4; i += 1) {
-      const identity = this.playerPool.acquire();
+      const identity = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
       if (!identity) {
         for (const item of acquired) {
           this.playerPool.release(item.publicId);
         }
         return false;
       }
+      usedAvatars.add(identity.avatarKey);
       acquired.push(identity);
     }
 
     const targetScore = TARGET_SCORES[this.randInt(0, TARGET_SCORES.length - 1)];
-    const initialRounds = this.randInt(1, 3);
-    const maxSeedScore = Math.max(0, targetScore - 10);
-    const scores: [number, number] = [
-      this.randInt(0, maxSeedScore),
-      this.randInt(0, maxSeedScore),
-    ];
+    const { round, scores } = this.simulateInitialInGameProgress(targetScore);
 
     const roomId = this.generateRoomId(now);
     const room: SimulatedRoomState = {
@@ -265,7 +310,7 @@ export class LobbySimulator {
       title: this.pickRoomTitle(),
       targetScore,
       status: "in_game",
-      round: initialRounds,
+      round,
       scores,
       seats: {
         0: acquired[0],
@@ -286,9 +331,11 @@ export class LobbySimulator {
   private spawnSimulatedOpenRoom(now: number): boolean {
     const desiredCount = this.randInt(1, 3);
     const acquired: SimulatedIdentity[] = [];
+    const usedAvatars = new Set<string>();
     for (let i = 0; i < desiredCount; i += 1) {
-      const identity = this.playerPool.acquire();
+      const identity = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
       if (!identity) break;
+      usedAvatars.add(identity.avatarKey);
       acquired.push(identity);
     }
     if (acquired.length === 0) {
@@ -339,6 +386,7 @@ export class LobbySimulator {
 
   private processRealPublicRooms(now: number): boolean {
     let changed = false;
+    const notifiedRoomIds = new Set<string>();
     const lobbyRooms = this.roomManager.getLobbyRooms();
 
     for (const room of lobbyRooms) {
@@ -360,11 +408,13 @@ export class LobbySimulator {
           room.autoStartAt = now + AUTO_START_DELAY_MS;
           room.updatedAt = now;
           changed = true;
+          notifiedRoomIds.add(room.roomId);
         } else if (now >= room.autoStartAt) {
           room.autoStartAt = null;
           room.status = "in_game";
           room.updatedAt = now;
           changed = true;
+          notifiedRoomIds.add(room.roomId);
           this.onAutoStart?.(room);
         }
         continue;
@@ -372,9 +422,13 @@ export class LobbySimulator {
 
       // Case B: No open seats, waiting on reserved friend seat(s)
       if (openSeats.length === 0) {
-        if (room.autoFillNextAt !== null || room.autoStartAt !== null) {
-          room.autoFillNextAt = null;
+        if (room.autoStartAt !== null) {
           room.autoStartAt = null;
+          changed = true;
+          notifiedRoomIds.add(room.roomId);
+        }
+        if (room.autoFillNextAt !== null) {
+          room.autoFillNextAt = null;
           changed = true;
         }
         continue;
@@ -384,6 +438,7 @@ export class LobbySimulator {
       if (room.autoStartAt !== null) {
         room.autoStartAt = null;
         changed = true;
+        notifiedRoomIds.add(room.roomId);
       }
 
       if (!this.config.simulationEnabled) {
@@ -394,12 +449,23 @@ export class LobbySimulator {
         continue;
       }
 
+      // While invitations for this room are still pending, defer random auto-fill so invited players can claim seats.
+      if (this.hasPendingInvites?.(room.roomId)) {
+        room.autoFillNextAt = now + this.config.autoFillStaggerSeconds * 1000;
+        continue;
+      }
+
       if (room.autoFillNextAt == null) {
         room.autoFillNextAt = now + this.config.autoFillGraceSeconds * 1000;
         room.updatedAt = now;
         changed = true;
       } else if (now >= room.autoFillNextAt) {
-        const bot = this.playerPool.acquire();
+        const usedAvatars = new Set<string>();
+        for (const s of SEATS) {
+          const av = room.seats[s]?.avatarKey;
+          if (av) usedAvatars.add(av);
+        }
+        const bot = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
         if (!bot) {
           room.autoFillNextAt = now + this.config.autoFillStaggerSeconds * 1000;
           continue;
@@ -414,6 +480,7 @@ export class LobbySimulator {
 
         changed = true;
         room.updatedAt = now;
+        notifiedRoomIds.add(room.roomId);
 
         const remainingOpen = SEATS.filter((s) => room.seats[s] === null).length;
         if (remainingOpen > 0) {
@@ -425,6 +492,10 @@ export class LobbySimulator {
           }
         }
       }
+    }
+
+    for (const roomId of notifiedRoomIds) {
+      this.onRoomStateChanged?.(roomId);
     }
 
     return changed;
@@ -462,9 +533,11 @@ export class LobbySimulator {
       changed = true;
     }
 
+    const usedAvatars = new Set<string>(this.availablePlayers.map((player) => player.avatarKey));
     while (this.availablePlayers.length < desired) {
-      const acquired = this.playerPool.acquire();
+      const acquired = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
       if (!acquired) break;
+      usedAvatars.add(acquired.avatarKey);
       this.availablePlayers.push(acquired);
       changed = true;
     }
@@ -597,7 +670,12 @@ export class LobbySimulator {
           if (room.nextFillAt !== null && now >= room.nextFillAt) {
             const openSeat = SEATS.find((s) => room.seats[s] === null);
             if (openSeat !== undefined) {
-              const newcomer = this.playerPool.acquire();
+              const usedAvatars = new Set<string>();
+              for (const s of SEATS) {
+                const av = room.seats[s]?.avatarKey;
+                if (av) usedAvatars.add(av);
+              }
+              const newcomer = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
               if (newcomer) {
                 room.seats[openSeat] = newcomer;
                 room.lastActivityAt = now;

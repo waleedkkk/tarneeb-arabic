@@ -20,8 +20,8 @@ const PUBLIC_ID_RE = /^p_[0-9a-f]{8}$/;
 const GUEST_ID_RE = /^g_[0-9a-f]{12}$/;
 
 describe("SimulatedPlayerPool", () => {
-  it("matches the 42 builtin selectable avatar keys without importing RN assets", () => {
-    expect(SIMULATED_AVATAR_KEYS).toHaveLength(42);
+  it("matches the 58 builtin selectable avatar keys without importing RN assets", () => {
+    expect(SIMULATED_AVATAR_KEYS).toHaveLength(58);
     expect(new Set(SIMULATED_AVATAR_KEYS)).toEqual(new Set(SELECTABLE_AVATAR_KEYS));
   });
 
@@ -117,6 +117,24 @@ describe("SimulatedPlayerPool", () => {
     expect(next).not.toBeNull();
     expect(next!.publicId).not.toBe(female!.publicId);
     expect(next!.gender).toBe("female");
+  });
+
+  it("avoids excluded avatarKeys when available and falls back gracefully if all remaining collide", () => {
+    const pool = new SimulatedPlayerPool({ rng: () => 0 });
+    const used = new Set<string>();
+    const acquired = [];
+    for (let i = 0; i < 8; i += 1) {
+      const member = pool.acquire({ excludeAvatarKeys: used });
+      expect(member).not.toBeNull();
+      expect(used.has(member!.avatarKey)).toBe(false);
+      used.add(member!.avatarKey);
+      acquired.push(member!);
+    }
+    expect(used.size).toBe(8);
+
+    // Excluding every known avatar key must still return a valid identity rather than null
+    const fallback = pool.acquire({ excludeAvatarKeys: SIMULATED_AVATAR_KEYS });
+    expect(fallback).not.toBeNull();
   });
 
   it("injects custom names via setCustomNames with uniqueness and gender-matched avatars", () => {

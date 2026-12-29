@@ -117,6 +117,14 @@ async function createLobbyHarness(
     }),
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
+    acquireBotForSeat: (room) => {
+      const usedAvatars = new Set<string>();
+      for (const seat of [0, 1, 2, 3] as const) {
+        const av = room.seats[seat]?.avatarKey;
+        if (av) usedAvatars.add(av);
+      }
+      return playerPool.acquire({ excludeAvatarKeys: usedAvatars });
+    },
   });
   wsTransportRef = wsTransport;
 
@@ -125,6 +133,8 @@ async function createLobbyHarness(
     playerPool,
     config: config.lobbySimulation,
     onAutoStart: (room) => wsTransport.startLobbyMatch(room.roomId),
+    onRoomStateChanged: (roomId) => wsTransport.notifyRoomState(roomId),
+    hasPendingInvites: (roomId) => lobbyWsRef?.hasPendingInvites(roomId) ?? false,
   });
   lobbySimulator.tick(Date.now());
 
@@ -962,6 +972,64 @@ describe("Lobby HTTP endpoints & Zero Bot-Leak Guard", () => {
       lastStatus = res.status;
     }
     expect(lastStatus).toBe(429);
+  });
+
+  it("excludes seated host from availablePlayers and fills empty seats with realistic unique-avatar players on early start", async () => {
+    const h = await createLobbyHarness();
+    const { token: guestToken, identity } = mintGuestToken(
+      { name: "مضيف الاختبار", avatarKey: "avatar-majlis-male-courtyard" },
+      "test-guest-secret-12345",
+    );
+
+    const lobbyClient = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    lobbyClient.ws.send(JSON.stringify({ type: "lobby_hello", guestToken, name: identity.name }));
+    const beforeSnap = await waitForMsg(lobbyClient.log, (m) => m.type === "lobby_snapshot");
+    expect((beforeSnap.availablePlayers as Array<{ id: string }>).some((p) => p.id === identity.playerId)).toBe(true);
+
+    // Create a private room as the guest -> host must no longer appear in availablePlayers
+    const createRes = await fetch(`${h.baseUrl}/api/lobby/rooms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${guestToken}` },
+      body: JSON.stringify({ title: "مجلس خاص", visibility: "private", targetScore: 31 }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json();
+
+    const afterCreateSnap = await fetch(`${h.baseUrl}/api/lobby/snapshot`).then((r) => r.json());
+    expect(
+      (afterCreateSnap.availablePlayers as Array<{ id: string }>).some((p) => p.id === identity.playerId),
+    ).toBe(false);
+
+    // Connect host to /ws and start immediately at 1/4 seats -> seats 1..3 get real Arabic identities + unique avatars
+    const gameClient = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    gameClient.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: created.roomId,
+      key: created.roomKey,
+      name: identity.name,
+      guestToken,
+    }));
+    await waitForMsg(gameClient.log, (m) => m.type === "welcome");
+
+    gameClient.ws.send(JSON.stringify({
+      type: "intent",
+      requestId: "start-early-1",
+      intent: { type: "ready" },
+    }));
+    const gameMsg = await waitForMsg(
+      gameClient.log,
+      (m) => m.type === "game_state" && (m.state as { phase?: string })?.phase !== "home",
+    );
+    const players = (gameMsg.state as { players: Array<{ name: string; avatarKey?: string }> }).players;
+    expect(players).toHaveLength(4);
+    for (const p of players) {
+      expect(p.name).not.toMatch(/^لاعب [234]$/);
+      expect(typeof p.avatarKey).toBe("string");
+      expect(p.avatarKey!.length).toBeGreaterThan(0);
+    }
+    const avatarKeys = players.map((p) => p.avatarKey!);
+    expect(new Set(avatarKeys).size).toBe(4);
   });
 });
 
