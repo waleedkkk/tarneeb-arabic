@@ -349,6 +349,70 @@ describe("Task 10 — live hot-reload from updateGameAdminConfig", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("clears all simulated rooms and available players when livingLobbyEnabled flips to false even while simulationEnabled stays true", async () => {
+    const roomManager = new RoomManager();
+    const playerPool = new SimulatedPlayerPool();
+    const simulator = new LobbySimulator({
+      roomManager,
+      playerPool,
+      rng: () => 0.1,
+      config: {
+        ...DEFAULT_GAME_ADMIN_CONFIG.lobbySimulation,
+        simulationEnabled: true,
+        simulatedInGameRoomsMin: 2,
+        simulatedInGameRoomsMax: 2,
+        simulatedOpenRoomsMin: 1,
+        simulatedOpenRoomsMax: 1,
+        simulatedAvailablePlayersMin: 3,
+        simulatedAvailablePlayersMax: 3,
+      },
+    });
+    const onUpdate = vi.fn();
+    simulator.onUpdate(onUpdate);
+    simulator.tick(1_700_000_000_000);
+
+    expect(
+      listActiveRooms({ roomManager, lanRoomStore: new LanRoomStore(), lobbySimulator: simulator })
+        .totals.simulated,
+    ).toBe(3);
+    expect(simulator.getAvailableSimulatedPlayers()).toHaveLength(3);
+    onUpdate.mockClear();
+
+    const { db } = makeFakeConfigDb(DEFAULT_GAME_ADMIN_CONFIG);
+    vi.spyOn(serverDb, "getDb").mockResolvedValue(db);
+    registerLiveRoomInfrastructure({
+      roomManager,
+      lobbySimulator: simulator,
+    });
+
+    await updateGameAdminConfig(7, {
+      ...DEFAULT_GAME_ADMIN_CONFIG,
+      features: {
+        ...DEFAULT_GAME_ADMIN_CONFIG.features,
+        livingLobbyEnabled: false,
+      },
+      lobbySimulation: {
+        ...DEFAULT_GAME_ADMIN_CONFIG.lobbySimulation,
+        simulationEnabled: true,
+        simulatedInGameRoomsMin: 2,
+        simulatedInGameRoomsMax: 2,
+        simulatedOpenRoomsMin: 1,
+        simulatedOpenRoomsMax: 1,
+        simulatedAvailablePlayersMin: 3,
+        simulatedAvailablePlayersMax: 3,
+      },
+    });
+
+    const after = listActiveRooms({
+      roomManager,
+      lanRoomStore: new LanRoomStore(),
+      lobbySimulator: simulator,
+    });
+    expect(after.totals.simulated).toBe(0);
+    expect(simulator.listAdminSimulatedRooms()).toEqual([]);
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it("wires lobbySimulator, onLobbyConfigUpdated, and live config getters in server/_core/index.ts", () => {
     const indexSrc = readFileSync(join(process.cwd(), "server/_core/index.ts"), "utf8");
     expect(indexSrc).toContain("lobbySimulator,");
@@ -356,6 +420,15 @@ describe("Task 10 — live hot-reload from updateGameAdminConfig", () => {
     expect(indexSrc).toContain("getBotChatEnabled");
     expect(indexSrc).toContain("getBotInviteAcceptRatePct");
     expect(indexSrc).toContain("onBotJoinedGreeting");
+  });
+
+  it("syncs RoomsTab config saves back into App.tsx config + savedConfigSnapshot and gates edits to super admins", () => {
+    const appSrc = readFileSync(join(process.cwd(), "admin-web/src/App.tsx"), "utf8");
+    expect(appSrc).toContain("applyLobbyConfigSaved");
+    expect(appSrc).toContain("config={roomsConfigProp}");
+    expect(appSrc).toContain("canEditLobby={isSuperAdmin}");
+    expect(appSrc).toContain("onConfigUpdated={applyLobbyConfigSaved}");
+    expect(appSrc).toContain('invalidateScopes(["history", "audit"])');
   });
 });
 
@@ -459,5 +532,30 @@ describe("Task 10 — Admin RoomsTab.tsx UI rendering", () => {
     // Exactly one force-close button (real room only, NOT simulated room)
     const closeMatches = html.match(/إغلاق الغرفة/g) ?? [];
     expect(closeMatches).toHaveLength(1);
+  });
+
+  it("renders read-only notice and disables save button when canEditLobby is false", () => {
+    const config: GameConfigWithMeta = {
+      ...DEFAULT_GAME_ADMIN_CONFIG,
+      version: 1,
+      updatedAt: null,
+    };
+
+    const html = renderToStaticMarkup(
+      React.createElement(RoomsTab, {
+        activeRooms: {
+          rooms: [],
+          totals: { ws: 0, lan: 0, rtc: 0, simulated: 0, total: 0 },
+        },
+        config,
+        canEditLobby: false,
+        busy: false,
+        onRefresh: () => undefined,
+        onRunAction: async () => undefined,
+      }),
+    );
+
+    expect(html).toContain("تعديل إعدادات الردهة الحيّة والمحاكاة متاح للمشرف العام فقط");
+    expect(html).toMatch(/disabled=""[^>]*>حفظ إعدادات الردهة/);
   });
 });

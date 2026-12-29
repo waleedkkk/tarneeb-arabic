@@ -22,6 +22,7 @@ export interface RoomsTabProps {
   ) => Promise<void>;
   config?: GameConfigWithMeta | null;
   onConfigUpdated?: (next: GameConfigWithMeta) => void;
+  canEditLobby?: boolean;
 }
 
 type NumericFieldKey =
@@ -172,6 +173,7 @@ export function RoomsTab({
   onRunAction,
   config: configProp,
   onConfigUpdated,
+  canEditLobby = true,
 }: RoomsTabProps) {
   const [closeTarget, setCloseTarget] = useState<ActiveRoomItem | null>(null);
   const [closeReason, setCloseReason] = useState("");
@@ -257,6 +259,10 @@ export function RoomsTab({
   }, [configProp]);
 
   const handleSaveLobbyConfig = async () => {
+    if (!canEditLobby) {
+      setLobbyError("تعديل إعدادات الردهة الحيّة والمحاكاة متاح للمشرف العام فقط.");
+      return;
+    }
     if (!loadedConfig) {
       setLobbyError("تعذّر الحفظ قبل تحميل إعدادات اللعبة.");
       return;
@@ -339,7 +345,7 @@ export function RoomsTab({
     }
   };
 
-  const disabledForm = busy || savingLobby || configLoading;
+  const disabledForm = busy || savingLobby || configLoading || !canEditLobby;
 
   return (
     <div className="adm-stack">
@@ -358,6 +364,12 @@ export function RoomsTab({
         <p className="adm-hint">
           التغييرات تُطبَّق لحظيًا على محاكي الردهة والدردشة ومعدل قبول الدعوات دون الحاجة لإعادة تشغيل السيرفر.
         </p>
+
+        {!canEditLobby ? (
+          <div className="adm-banner adm-banner-loading" role="note">
+            <span>تعديل إعدادات الردهة الحيّة والمحاكاة متاح للمشرف العام فقط (وضع العرض فقط).</span>
+          </div>
+        ) : null}
 
         {lobbyError ? (
           <div className="adm-banner adm-banner-error" role="alert">

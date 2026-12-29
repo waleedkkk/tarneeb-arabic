@@ -819,10 +819,11 @@ function applyLobbyConfigHotReload(next: GameAdminConfig): void {
   liveRoomInfrastructure.onLobbyConfigUpdated?.(next);
   const simulator = liveRoomInfrastructure.lobbySimulator;
   if (!simulator) return;
-  simulator.applyConfig(next.lobbySimulation);
   if (next.features.livingLobbyEnabled) {
+    simulator.applyConfig(next.lobbySimulation);
     simulator.start?.();
   } else {
+    simulator.applyConfig({ ...next.lobbySimulation, simulationEnabled: false });
     simulator.stop?.();
   }
 }
