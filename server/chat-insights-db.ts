@@ -87,6 +87,58 @@ export async function recordUnmatchedChatMessages(items: readonly UnmatchedChatI
   }
 }
 
+/**
+ * حفظ «اقتراح نية» عالي الثقة من المصنّف الدلالي المحلي على صف الرسالة غير المفهومة
+ * ليعتمده المشرف بنقرة واحدة في تبويب «تعلّم الدردشة» دون إعادة تعليق اللعب.
+ */
+export async function recordUnmatchedChatSuggestion(
+  rawText: string,
+  addressee: UnmatchedChatItem["addressee"],
+  suggestedIntent: ChatLexiconIntent,
+  confidence: number,
+): Promise<boolean> {
+  const text = sanitizeUnmatchedChatText(rawText);
+  if (!text) return false;
+  const db = await getDb();
+  if (!db) return false;
+  const textHash = hashUnmatchedChatText(text);
+  const confidencePct = Math.max(0, Math.min(100, Math.round(confidence * 100)));
+  try {
+    const [{ total }] = await db.select({ total: count() }).from(chatUnmatchedMessages);
+    if (Number(total) < MAX_UNMATCHED_CHAT_ROWS) {
+      await db
+        .insert(chatUnmatchedMessages)
+        .values({
+          textHash,
+          text,
+          addressee,
+          suggestedIntent,
+          suggestedConfidence: confidencePct,
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            suggestedIntent,
+            suggestedConfidence: confidencePct,
+            lastSeenAt: sql`CURRENT_TIMESTAMP`,
+          },
+        });
+    } else {
+      await db
+        .update(chatUnmatchedMessages)
+        .set({
+          suggestedIntent,
+          suggestedConfidence: confidencePct,
+          lastSeenAt: sql`CURRENT_TIMESTAMP`,
+        })
+        .where(eq(chatUnmatchedMessages.textHash, textHash));
+    }
+    return true;
+  } catch (error) {
+    console.warn("[ChatInsights] Failed to record semantic suggestion:", error);
+    return false;
+  }
+}
+
 export interface ListUnmatchedChatInput {
   status: UnmatchedChatStatus | "all";
   sort: "hits" | "recent";

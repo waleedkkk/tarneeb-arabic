@@ -82,6 +82,7 @@ export {
   candidateSpeakersForEmoji,
   classifyEmoji,
   evaluateEmojiMoment,
+  upgradeFallbackReplyWithSemanticIntent,
   type EmojiKind,
   type EmojiMomentInput,
 } from "./social";

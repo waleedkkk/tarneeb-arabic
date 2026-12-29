@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm";
+import { serverChatSemanticClassifier } from "./chat-semantic-classifier";
 
 import {
   adminAuditLogs,
@@ -2932,6 +2933,7 @@ export async function getAdminDiagnosticsSummary() {
     mediaAssetCount,
     mediaTotalBytes,
     configVersion,
+    chatClassifier: serverChatSemanticClassifier.getStatus(),
   };
 }
 

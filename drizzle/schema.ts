@@ -301,6 +301,10 @@ export const chatUnmatchedMessages = mysqlTable("chat_unmatched_messages", {
   addressee: varchar("addressee", { length: 16 }).default("table").notNull(),
   hits: int("hits").default(1).notNull(),
   status: mysqlEnum("status", ["new", "reviewed", "dismissed"]).default("new").notNull(),
+  /** النية المقترحة من المصنّف الدلالي المحلي عند تجاوز عتبة الثقة (للاعتماد بنقرة في لوحة الإدارة). */
+  suggestedIntent: varchar("suggestedIntent", { length: 24 }),
+  /** نسبة ثقة الاقتراح (0..100) عند وجود suggestedIntent. */
+  suggestedConfidence: int("suggestedConfidence"),
   firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
   lastSeenAt: timestamp("lastSeenAt").defaultNow().notNull(),
 });

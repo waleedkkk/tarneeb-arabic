@@ -897,6 +897,8 @@ export const gameAdminContentSchema = z
       enabled: DEFAULT_CHAT_LEXICON.enabled,
       extraPhrases: {},
       extraReplies: [],
+      semanticFallbackEnabled: DEFAULT_CHAT_LEXICON.semanticFallbackEnabled,
+      semanticDailyLimit: DEFAULT_CHAT_LEXICON.semanticDailyLimit,
     })),
   })
   .strict();
@@ -1069,7 +1071,13 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
       overrides: {},
     },
     customAvatars: [],
-    chatLexicon: { enabled: true, extraPhrases: {}, extraReplies: [] },
+    chatLexicon: {
+      enabled: true,
+      extraPhrases: {},
+      extraReplies: [],
+      semanticFallbackEnabled: false,
+      semanticDailyLimit: 2000,
+    },
   },
   ui: {
     home: {

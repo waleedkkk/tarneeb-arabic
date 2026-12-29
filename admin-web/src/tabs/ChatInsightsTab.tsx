@@ -118,8 +118,8 @@ export function ChatInsightsTab({
     }
   };
 
-  const linkToIntent = async (id: number, text: string) => {
-    const intent = linkIntents[id] ?? "praise";
+  const linkToIntent = async (id: number, text: string, overrideIntent?: ChatLexiconIntent) => {
+    const intent = overrideIntent ?? linkIntents[id] ?? "praise";
     setLoading(true);
     try {
       const result = await adminApi.admin.addChatLexiconPhrase.mutate({ text, intent, messageIds: [id] });
@@ -262,71 +262,97 @@ export function ChatInsightsTab({
           </p>
         ) : (
           <div className="adm-stack">
-            {items.map((item) => (
-              <div key={item.id} className="adm-item-box">
-                <div className="adm-row-between">
-                  <label className="adm-audit-title">
-                    <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} /> {item.text}
-                  </label>
-                  <span className="adm-count-pill" title="عدد مرات الكتابة">×{item.hits}</span>
-                </div>
-                <p className="adm-hint">
-                  {UNMATCHED_CHAT_ADDRESSEE_LABELS[item.addressee as UnmatchedChatAddressee] ?? item.addressee}
-                  {" · "}
-                  {UNMATCHED_CHAT_STATUS_LABELS[item.status]}
-                  {" · آخر ظهور: "}
-                  {formatDate(item.lastSeenAt)}
-                  {" · أول ظهور: "}
-                  {formatDate(item.firstSeenAt)}
-                </p>
-                <div className="adm-chip-row">
-                  <button type="button" className="adm-chip" onClick={() => void copyText(item.text)}>
-                    نسخ
-                  </button>
-                  {canEditLexicon ? (
-                    <>
-                      <select
-                        className="adm-select"
-                        aria-label="النية المقصودة"
-                        value={linkIntents[item.id] ?? "praise"}
-                        onChange={(event) =>
-                          setLinkIntents((current) => ({ ...current, [item.id]: event.target.value as ChatLexiconIntent }))
-                        }
-                      >
-                        {CHAT_LEXICON_INTENTS.map((intent) => (
-                          <option key={intent} value={intent}>
-                            {CHAT_LEXICON_INTENT_LABELS[intent]}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        className="adm-chip adm-chip-active"
-                        disabled={loading}
-                        onClick={() => void linkToIntent(item.id, item.text)}
-                      >
-                        ربط بنية
+            {items.map((item) => {
+              const suggested =
+                item.suggestedIntent &&
+                (CHAT_LEXICON_INTENTS as readonly string[]).includes(item.suggestedIntent)
+                  ? (item.suggestedIntent as ChatLexiconIntent)
+                  : null;
+              const selectedIntent = linkIntents[item.id] ?? suggested ?? "praise";
+              return (
+                <div key={item.id} className="adm-item-box">
+                  <div className="adm-row-between">
+                    <label className="adm-audit-title">
+                      <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} /> {item.text}
+                    </label>
+                    <span className="adm-count-pill" title="عدد مرات الكتابة">×{item.hits}</span>
+                  </div>
+                  <p className="adm-hint">
+                    {UNMATCHED_CHAT_ADDRESSEE_LABELS[item.addressee as UnmatchedChatAddressee] ?? item.addressee}
+                    {" · "}
+                    {UNMATCHED_CHAT_STATUS_LABELS[item.status]}
+                    {" · آخر ظهور: "}
+                    {formatDate(item.lastSeenAt)}
+                    {" · أول ظهور: "}
+                    {formatDate(item.firstSeenAt)}
+                  </p>
+                  {suggested ? (
+                    <div className="adm-chip-row">
+                      <span className="adm-badge adm-badge-gold">
+                        اقتراح ذكي: {CHAT_LEXICON_INTENT_LABELS[suggested]}
+                        {typeof item.suggestedConfidence === "number" ? ` (${item.suggestedConfidence}%)` : ""}
+                      </span>
+                      {canEditLexicon ? (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-success adm-btn-sm"
+                          disabled={loading}
+                          onClick={() => void linkToIntent(item.id, item.text, suggested)}
+                        >
+                          اعتماد الاقتراح
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="adm-chip-row">
+                    <button type="button" className="adm-chip" onClick={() => void copyText(item.text)}>
+                      نسخ
+                    </button>
+                    {canEditLexicon ? (
+                      <>
+                        <select
+                          className="adm-select"
+                          aria-label="النية المقصودة"
+                          value={selectedIntent}
+                          onChange={(event) =>
+                            setLinkIntents((current) => ({ ...current, [item.id]: event.target.value as ChatLexiconIntent }))
+                          }
+                        >
+                          {CHAT_LEXICON_INTENTS.map((intent) => (
+                            <option key={intent} value={intent}>
+                              {CHAT_LEXICON_INTENT_LABELS[intent]}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="adm-chip adm-chip-active"
+                          disabled={loading}
+                          onClick={() => void linkToIntent(item.id, item.text, selectedIntent)}
+                        >
+                          ربط بنية
+                        </button>
+                      </>
+                    ) : null}
+                    {item.status !== "reviewed" ? (
+                      <button type="button" className="adm-chip" disabled={loading} onClick={() => void runBulk("reviewed", [item.id])}>
+                        تمت المراجعة
                       </button>
-                    </>
-                  ) : null}
-                  {item.status !== "reviewed" ? (
-                    <button type="button" className="adm-chip" disabled={loading} onClick={() => void runBulk("reviewed", [item.id])}>
-                      تمت المراجعة
-                    </button>
-                  ) : null}
-                  {item.status !== "dismissed" ? (
-                    <button type="button" className="adm-chip" disabled={loading} onClick={() => void runBulk("dismissed", [item.id])}>
-                      استبعاد
-                    </button>
-                  ) : null}
-                  {item.status !== "new" ? (
-                    <button type="button" className="adm-chip" disabled={loading} onClick={() => void runBulk("new", [item.id])}>
-                      إعادة إلى الجديدة
-                    </button>
-                  ) : null}
+                    ) : null}
+                    {item.status !== "dismissed" ? (
+                      <button type="button" className="adm-chip" disabled={loading} onClick={() => void runBulk("dismissed", [item.id])}>
+                        استبعاد
+                      </button>
+                    ) : null}
+                    {item.status !== "new" ? (
+                      <button type="button" className="adm-chip" disabled={loading} onClick={() => void runBulk("new", [item.id])}>
+                        إعادة إلى الجديدة
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

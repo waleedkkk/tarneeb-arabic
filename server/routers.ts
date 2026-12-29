@@ -68,6 +68,7 @@ import * as db from "./db";
 import { GRANTABLE_REWARD_IDS } from "../shared/admin-rbac";
 import { gameAdminConfigSchema, isSafeHttpsUrl } from "../shared/game-admin-config";
 import {
+  UNMATCHED_CHAT_ADDRESSEES,
   UNMATCHED_CHAT_STATUSES,
   UNMATCHED_CHAT_TEXT_MAX,
   UnmatchedChatReportSchema,
@@ -79,9 +80,14 @@ import {
   getChatLexiconConfig,
   listUnmatchedChatMessages,
   recordUnmatchedChatMessages,
+  recordUnmatchedChatSuggestion,
   saveChatLexiconConfig,
   setUnmatchedChatStatus,
 } from "./chat-insights-db";
+import {
+  SEMANTIC_ACCEPT_CONFIDENCE,
+  serverChatSemanticClassifier,
+} from "./chat-semantic-classifier";
 import { createHttpRateLimiter } from "./game/http-rate-limit";
 import { z } from "zod";
 
@@ -89,6 +95,8 @@ const GrantableRewardIdSchema = z.enum(GRANTABLE_REWARD_IDS);
 
 /** 6 دفعات/دقيقة لكل IP (كل دفعة ≤ 10 رسائل) — يكفي لعب طبيعي ويمنع الإغراق. */
 const unmatchedChatReportAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 6 });
+/** 6 طلبات تصنيف دلالي/دقيقة لكل IP (للرسائل منخفضة الثقة فقط). */
+const chatSemanticClassifyAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 6 });
 
 export const MAX_PARTNER_GENOME_BYTES = 4096;
 export const MAX_EVOLVED_PERSONAS_BYTES = 16_384;
@@ -420,6 +428,41 @@ export const appRouter = router({
         const key = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
         if (!unmatchedChatReportAllowed(key)) return { accepted: 0 };
         return recordUnmatchedChatMessages(input.items);
+      }),
+    /**
+     * تصنيف دلالي محلي (ONNX INT8 على الخادم) للرسائل التي لم يفهمها المحلّل المحلي.
+     * مجهول الهوية، مقنّع، محدد بـ 6/دقيقة لكل IP ومهلة 900ms؛ أي خطأ يعيد intent: null بهدوء.
+     */
+    classifyChatIntent: publicProcedure
+      .input(
+        z
+          .object({
+            text: z.string().trim().min(2).max(UNMATCHED_CHAT_TEXT_MAX),
+            addressee: z.enum(UNMATCHED_CHAT_ADDRESSEES).default("table"),
+          })
+          .strict(),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const key = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
+        if (!chatSemanticClassifyAllowed(key)) {
+          return { intent: null, confidence: 0, source: "daily_limit" as const };
+        }
+        const config = await getGameAdminConfig();
+        const lexicon = config.content.chatLexicon;
+        const result = await serverChatSemanticClassifier.classify(input.text, lexicon);
+        if (result.intent && result.confidence >= SEMANTIC_ACCEPT_CONFIDENCE) {
+          void recordUnmatchedChatSuggestion(
+            input.text,
+            input.addressee,
+            result.intent,
+            result.confidence,
+          );
+        }
+        return {
+          intent: result.intent,
+          confidence: result.confidence,
+          source: result.source,
+        };
       }),
     listCustomPartners: protectedProcedure.query(({ ctx }) => db.getCustomPartners(ctx.user.id)),
     deleteCustomPartner: protectedProcedure
@@ -933,6 +976,17 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
+    getChatClassifierStatus: staffProcedure.query(() => {
+      return serverChatSemanticClassifier.getStatus();
+    }),
+    warmupChatClassifier: adminProcedure.mutation(async () => {
+      try {
+        const { lexicon } = await getChatLexiconConfig();
+        return await serverChatSemanticClassifier.warmup(lexicon.extraPhrases);
+      } catch (error) {
+        mapAdminError(error);
+      }
+    }),
     setUserLeaderboardHidden: staffProcedure
       .input(
         z
