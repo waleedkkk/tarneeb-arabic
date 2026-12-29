@@ -301,6 +301,25 @@ describe("GitHub Actions workflow security and gating contracts", () => {
       expect(guardIndex, `${jobName} guard before ssh`).toBeLessThan(sshIndex);
     }
   });
+
+  it("uses Debian glibc base image for onnxruntime-node and builds image before pnpm install in deploy-vps", () => {
+    const dockerfile = readFileSync(join(root, "Dockerfile"), "utf8");
+    expect(dockerfile).toMatch(/^FROM node:22-bookworm-slim\b/m);
+    expect(dockerfile).not.toMatch(/^FROM node:22-alpine\b/m);
+    expect(dockerfile).toContain("ca-certificates");
+    expect(dockerfile).toContain("wget");
+    expect(dockerfile).toContain("ONNXRUNTIME_NODE_INSTALL_CUDA=skip");
+
+    const deployVps = extractJobBlock(readWorkflow("ci.yml"), "deploy-vps");
+    const buildIndex = deployVps.indexOf("docker compose build tarneeb-app </dev/null");
+    const installIndex = deployVps.indexOf(
+      "docker compose run -T --rm --no-deps tarneeb-app pnpm install --frozen-lockfile </dev/null",
+    );
+    expect(buildIndex).toBeGreaterThan(-1);
+    expect(installIndex).toBeGreaterThan(-1);
+    expect(buildIndex).toBeLessThan(installIndex);
+  });
 });
+
 
 

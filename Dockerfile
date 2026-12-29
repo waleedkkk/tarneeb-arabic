@@ -2,12 +2,14 @@
 # البناء: docker compose build | التشغيل: docker compose up -d
 # Node 22 (LTS): إصدار Expo SDK 54 المدعوم رسميًا — Node 24 سبب انهيارات
 # Metro المتكررة (خروج 7) وأخطاء pipeline عند تحديث المعاينة.
-FROM node:22-alpine
+FROM node:22-bookworm-slim
 
 WORKDIR /app
 
-# مكتبات التوافق لتشغيل ONNX Runtime (المصنّف الدلالي المحلي) بكفاءة أصلية على Alpine
-RUN apk add --no-cache libstdc++ gcompat
+# مكتبات النظام اللازمة لتشغيل ONNX Runtime (glibc الأصلي) وتنزيل النموذج وفحص صحة الحاوية
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates wget \
+  && rm -rf /var/lib/apt/lists/*
 
 # pnpm بالنسخة المثبتة في packageManager
 RUN npm install -g pnpm@9.12.0
