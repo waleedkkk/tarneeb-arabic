@@ -34,6 +34,11 @@ export class MatchManager {
     return this.sessions.get(roomId);
   }
 
+  /** Replace the active session for a room (e.g. on rematch), leaving the previous session untouched. */
+  replaceSession(roomId: string, session: GameSession): void {
+    this.sessions.set(roomId, session);
+  }
+
   /**
    * Starts a match from a fully-configured GameRoom (host pressed "Start").
    * Registers all seats and kicks off the first round.

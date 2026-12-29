@@ -95,6 +95,7 @@ export const gameAdminFeaturesSchema = z
     registrationEnabled: z.boolean(),
     guestPlayEnabled: z.boolean(),
     welcomeGateEnabled: z.boolean(),
+    livingLobbyEnabled: z.boolean(),
   })
   .strict();
 
@@ -907,6 +908,50 @@ export const gameAdminContentSchema = z
 
 export type GameAdminContentConfig = z.infer<typeof gameAdminContentSchema>;
 
+export const lobbySimulationConfigSchema = z
+  .object({
+    simulationEnabled: z.boolean(),
+    botChatEnabled: z.boolean(),
+    allowGuestLobby: z.boolean(),
+    simulatedInGameRoomsMin: z.number().int().min(0).max(15),
+    simulatedInGameRoomsMax: z.number().int().min(0).max(15),
+    simulatedOpenRoomsMin: z.number().int().min(0).max(8),
+    simulatedOpenRoomsMax: z.number().int().min(0).max(8),
+    simulatedAvailablePlayersMin: z.number().int().min(0).max(20),
+    simulatedAvailablePlayersMax: z.number().int().min(0).max(20),
+    autoFillGraceSeconds: z.number().int().min(2).max(60),
+    autoFillStaggerSeconds: z.number().int().min(2).max(30),
+    botInviteAcceptRatePct: z.number().int().min(0).max(100),
+    customRoomNames: z.array(z.string().trim().min(1).max(30)).max(40),
+    customBotNames: z.array(z.string().trim().min(1).max(24)).max(60),
+  })
+  .strict()
+  .superRefine((val, ctx) => {
+    if (val.simulatedInGameRoomsMax < val.simulatedInGameRoomsMin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["simulatedInGameRoomsMax"],
+        message: "الحد الأقصى للغرف الجارية يجب أن يكون أكبر من أو يساوي الحد الأدنى.",
+      });
+    }
+    if (val.simulatedOpenRoomsMax < val.simulatedOpenRoomsMin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["simulatedOpenRoomsMax"],
+        message: "الحد الأقصى للغرف المفتوحة يجب أن يكون أكبر من أو يساوي الحد الأدنى.",
+      });
+    }
+    if (val.simulatedAvailablePlayersMax < val.simulatedAvailablePlayersMin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["simulatedAvailablePlayersMax"],
+        message: "الحد الأقصى للاعبين المتاحين يجب أن يكون أكبر من أو يساوي الحد الأدنى.",
+      });
+    }
+  });
+
+export type LobbySimulationConfig = z.infer<typeof lobbySimulationConfigSchema>;
+
 export const gameAdminConfigSchema = z
   .object({
     maintenance: maintenanceConfigSchema,
@@ -921,10 +966,18 @@ export const gameAdminConfigSchema = z
     audio: gameAdminAudioConfigSchema,
     progression: gameAdminProgressionSchema,
     content: gameAdminContentSchema,
+    lobbySimulation: lobbySimulationConfigSchema,
   })
   .strict();
 
 export type GameAdminConfig = z.infer<typeof gameAdminConfigSchema>;
+
+export function stripPrivateConfigForPublic(
+  config: GameAdminConfig,
+): Omit<GameAdminConfig, "lobbySimulation"> {
+  const { lobbySimulation: _privateLobbySimulation, ...publicConfig } = config;
+  return publicConfig;
+}
 
 export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
   maintenance: {
@@ -954,6 +1007,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     registrationEnabled: true,
     guestPlayEnabled: true,
     welcomeGateEnabled: true,
+    livingLobbyEnabled: true,
   },
   defaults: {
     targetScore: 31,
@@ -1172,6 +1226,22 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
     androidDownloadUrl: "",
     releaseNotes: "",
   },
+  lobbySimulation: {
+    simulationEnabled: true,
+    botChatEnabled: true,
+    allowGuestLobby: true,
+    simulatedInGameRoomsMin: 4,
+    simulatedInGameRoomsMax: 7,
+    simulatedOpenRoomsMin: 2,
+    simulatedOpenRoomsMax: 4,
+    simulatedAvailablePlayersMin: 6,
+    simulatedAvailablePlayersMax: 10,
+    autoFillGraceSeconds: 8,
+    autoFillStaggerSeconds: 5,
+    botInviteAcceptRatePct: 85,
+    customRoomNames: [],
+    customBotNames: [],
+  },
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1254,6 +1324,21 @@ function pickStringList(value: unknown, maxItems: number, maxLen: number, fallba
     const item = entry.trim();
     if (item.length === 0) continue;
     out.push(item.slice(0, maxLen));
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function pickUniqueStringList(value: unknown, maxItems: number, maxLen: number, fallback: string[]): string[] {
+  if (!Array.isArray(value)) return [...fallback];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const item = entry.trim().slice(0, maxLen).trim();
+    if (item.length === 0 || seen.has(item)) continue;
+    seen.add(item);
+    out.push(item);
     if (out.length >= maxItems) break;
   }
   return out;
@@ -1706,6 +1791,53 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
   const puzzles = isRecord(content.puzzles) ? content.puzzles : {};
   const personas = isRecord(content.personas) ? content.personas : {};
   const emotePacks = isRecord(content.emotePacks) ? content.emotePacks : {};
+  const lobbySim = isRecord(raw.lobbySimulation) ? raw.lobbySimulation : {};
+
+  const simulatedInGameRoomsMin = pickIntInRange(
+    lobbySim.simulatedInGameRoomsMin,
+    0,
+    15,
+    defaults.lobbySimulation.simulatedInGameRoomsMin,
+  );
+  const simulatedInGameRoomsMax = Math.max(
+    simulatedInGameRoomsMin,
+    pickIntInRange(
+      lobbySim.simulatedInGameRoomsMax,
+      0,
+      15,
+      defaults.lobbySimulation.simulatedInGameRoomsMax,
+    ),
+  );
+  const simulatedOpenRoomsMin = pickIntInRange(
+    lobbySim.simulatedOpenRoomsMin,
+    0,
+    8,
+    defaults.lobbySimulation.simulatedOpenRoomsMin,
+  );
+  const simulatedOpenRoomsMax = Math.max(
+    simulatedOpenRoomsMin,
+    pickIntInRange(
+      lobbySim.simulatedOpenRoomsMax,
+      0,
+      8,
+      defaults.lobbySimulation.simulatedOpenRoomsMax,
+    ),
+  );
+  const simulatedAvailablePlayersMin = pickIntInRange(
+    lobbySim.simulatedAvailablePlayersMin,
+    0,
+    20,
+    defaults.lobbySimulation.simulatedAvailablePlayersMin,
+  );
+  const simulatedAvailablePlayersMax = Math.max(
+    simulatedAvailablePlayersMin,
+    pickIntInRange(
+      lobbySim.simulatedAvailablePlayersMax,
+      0,
+      20,
+      defaults.lobbySimulation.simulatedAvailablePlayersMax,
+    ),
+  );
 
   const musicVolumeRaw = typeof d.musicVolume === "number" && Number.isFinite(d.musicVolume)
     ? Math.round(d.musicVolume)
@@ -1765,6 +1897,7 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
       registrationEnabled: pickBoolean(features.registrationEnabled, true),
       guestPlayEnabled: pickBoolean(features.guestPlayEnabled, true),
       welcomeGateEnabled: pickBoolean(features.welcomeGateEnabled, true),
+      livingLobbyEnabled: pickBoolean(features.livingLobbyEnabled, true),
     },
     defaults: {
       targetScore: pickInt(d.targetScore, [31, 41, 61], 31) as 31 | 41 | 61,
@@ -2091,6 +2224,37 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
         : [],
       chatLexicon: normalizeChatLexiconConfig(content.chatLexicon),
     },
+    lobbySimulation: {
+      simulationEnabled: pickBoolean(lobbySim.simulationEnabled, defaults.lobbySimulation.simulationEnabled),
+      botChatEnabled: pickBoolean(lobbySim.botChatEnabled, defaults.lobbySimulation.botChatEnabled),
+      allowGuestLobby: pickBoolean(lobbySim.allowGuestLobby, defaults.lobbySimulation.allowGuestLobby),
+      simulatedInGameRoomsMin,
+      simulatedInGameRoomsMax,
+      simulatedOpenRoomsMin,
+      simulatedOpenRoomsMax,
+      simulatedAvailablePlayersMin,
+      simulatedAvailablePlayersMax,
+      autoFillGraceSeconds: pickIntInRange(
+        lobbySim.autoFillGraceSeconds,
+        2,
+        60,
+        defaults.lobbySimulation.autoFillGraceSeconds,
+      ),
+      autoFillStaggerSeconds: pickIntInRange(
+        lobbySim.autoFillStaggerSeconds,
+        2,
+        30,
+        defaults.lobbySimulation.autoFillStaggerSeconds,
+      ),
+      botInviteAcceptRatePct: pickIntInRange(
+        lobbySim.botInviteAcceptRatePct,
+        0,
+        100,
+        defaults.lobbySimulation.botInviteAcceptRatePct,
+      ),
+      customRoomNames: pickUniqueStringList(lobbySim.customRoomNames, 40, 30, []),
+      customBotNames: pickUniqueStringList(lobbySim.customBotNames, 60, 24, []),
+    },
   };
 }
 
@@ -2107,6 +2271,7 @@ const SECTION_LABELS: Record<keyof GameAdminConfig, string> = {
   appVersion: "بوابة الإصدار",
   progression: "التقدّم والمظاهر",
   content: "المحتوى والشخصيات",
+  lobbySimulation: "محاكاة الردهة الحية",
 };
 
 /**

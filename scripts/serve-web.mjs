@@ -353,6 +353,104 @@ const server = createServer(async (request, response) => {
   await sendFile(request, response, 200, filePath, pathname, request.method);
 });
 
+function isWsProxyPath(pathname) {
+  return pathname === "/ws" || pathname === "/ws/lobby";
+}
+
+function proxyWsUpgrade(request, clientSocket, head) {
+  let pathname = "/";
+  try {
+    pathname = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`).pathname;
+  } catch {
+    clientSocket.destroy();
+    return;
+  }
+
+  if (!isWsProxyPath(pathname)) {
+    clientSocket.destroy();
+    return;
+  }
+
+  const upstream = httpRequest({
+    hostname: apiHost,
+    port: apiPort,
+    path: request.url ?? pathname,
+    method: "GET",
+    headers: {
+      ...request.headers,
+      "x-forwarded-host": request.headers["x-forwarded-host"] ?? request.headers.host ?? "",
+      "x-forwarded-proto": request.headers["x-forwarded-proto"] ?? "http",
+    },
+  });
+
+  upstream.setTimeout(10_000, () => {
+    upstream.destroy(new Error("Upstream WS upgrade timeout"));
+  });
+
+  const cleanup = (upstreamSocket) => {
+    try {
+      if (upstreamSocket && !upstreamSocket.destroyed) upstreamSocket.destroy();
+    } catch {
+      // ignore close errors
+    }
+    try {
+      if (!clientSocket.destroyed) clientSocket.destroy();
+    } catch {
+      // ignore close errors
+    }
+  };
+
+  upstream.on("upgrade", (upstreamResponse, upstreamSocket, upstreamHead) => {
+    upstream.setTimeout(0);
+    upstreamSocket.setTimeout(0);
+    const statusLine = `HTTP/${upstreamResponse.httpVersion || "1.1"} ${upstreamResponse.statusCode ?? 101} ${upstreamResponse.statusMessage ?? "Switching Protocols"}\r\n`;
+    const headerLines = [];
+    const rawHeaders = upstreamResponse.rawHeaders ?? [];
+    for (let i = 0; i < rawHeaders.length; i += 2) {
+      headerLines.push(`${rawHeaders[i]}: ${rawHeaders[i + 1]}\r\n`);
+    }
+    clientSocket.write(`${statusLine}${headerLines.join("")}\r\n`);
+    if (upstreamHead && upstreamHead.length > 0) {
+      clientSocket.write(upstreamHead);
+    }
+    if (head && head.length > 0) {
+      upstreamSocket.write(head);
+    }
+    upstreamSocket.pipe(clientSocket);
+    clientSocket.pipe(upstreamSocket);
+
+    upstreamSocket.on("error", () => cleanup(upstreamSocket));
+    clientSocket.on("error", () => cleanup(upstreamSocket));
+    upstreamSocket.on("close", () => cleanup(upstreamSocket));
+    clientSocket.on("close", () => cleanup(upstreamSocket));
+  });
+
+  upstream.on("response", (upstreamResponse) => {
+    if (clientSocket.writable) {
+      const code = upstreamResponse.statusCode ?? 502;
+      const msg = upstreamResponse.statusMessage ?? "Bad Gateway";
+      clientSocket.write(`HTTP/1.1 ${code} ${msg}\r\nConnection: close\r\n\r\n`);
+    }
+    clientSocket.destroy();
+    upstreamResponse.resume();
+  });
+
+  upstream.on("error", () => {
+    if (clientSocket.writable) {
+      clientSocket.write("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
+    }
+    clientSocket.destroy();
+  });
+
+  clientSocket.on("error", () => {
+    upstream.destroy();
+  });
+
+  upstream.end();
+}
+
+server.on("upgrade", proxyWsUpgrade);
+
 server.listen(port, host, () => {
-  console.log(`Web server listening on http://${host}:${port} (proxying /api -> http://${apiHost}:${apiPort})`);
+  console.log(`Web server listening on http://${host}:${port} (proxying /api, /ws, /ws/lobby -> http://${apiHost}:${apiPort})`);
 });

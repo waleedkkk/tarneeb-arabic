@@ -20,12 +20,44 @@ import { resolveClientIp } from "../_core/client-ip";
 import {
   normalizeClientMessage,
   PROTOCOL_VERSION,
+  sanitizeOnlineMatchState,
+  sanitizeOnlineRoomMembers,
 } from "../../lib/tarneeb/network-protocol";
 import type { ServerMessage } from "../../lib/tarneeb/network-protocol";
-import type { Seat } from "../../lib/tarneeb/types";
+import type { MatchState, Seat } from "../../lib/tarneeb/types";
+import { verifyGuestToken } from "./guest-token";
+import type { ServerMatchRunner } from "./server-match-runner";
+import {
+  ServerRoomChatCoordinator,
+  type BotSeatDescriptor,
+  type ChatBroadcastMessage,
+  type RoomChatMoment,
+} from "./server-room-chat";
+
+export interface VerifiedWsUser {
+  id: string;
+  name?: string;
+  avatarKey?: string;
+  gender?: "male" | "female";
+  level?: number;
+  title?: string;
+}
 
 export interface WsTransportOptions extends RateLimiterOptions {
   trustedProxyCidrs?: readonly string[];
+  matchRunner?: ServerMatchRunner;
+  onRoomUpdated?: (roomId: string) => void;
+  onBotReleased?: (botIds: string[]) => void;
+  guestSecret?: string;
+  authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
+  /** Injectable toggle controlling simulated player chat replies (default true). */
+  getBotChatEnabled?: () => boolean;
+  /** Injectable blocked-words list from admin moderation settings. */
+  getBlockedWords?: () => readonly string[];
+  /** Injectable living-lobby and guest access gates from admin config. */
+  getLobbyGates?: () => { livingLobbyEnabled: boolean; allowGuestLobby: boolean };
+  /** Optional custom chat coordinator instance (for tests or shared semantic classifier). */
+  chatCoordinator?: ServerRoomChatCoordinator;
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -36,6 +68,7 @@ interface SocketMeta {
   socketId: string;
   state: "new" | "joined" | "closed";
   playerId?: string;
+  verifiedUser?: VerifiedWsUser | null;
   seat?: Seat;
   roomId?: string;
   ip: string;
@@ -73,6 +106,15 @@ export class WsTransport {
   private readonly rooms: RoomManager;
   private readonly matches: MatchManager;
   private readonly trustedProxyCidrs: readonly string[];
+  private readonly matchRunner?: ServerMatchRunner;
+  private readonly onRoomUpdated?: (roomId: string) => void;
+  private readonly onBotReleased?: (botIds: string[]) => void;
+  private readonly guestSecret?: string;
+  private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
+  private readonly getBotChatEnabled: () => boolean;
+  private readonly getLobbyGates: () => { livingLobbyEnabled: boolean; allowGuestLobby: boolean };
+  private readonly chatCoordinator: ServerRoomChatCoordinator;
+  private readonly lastChatMomentKeyByRoom = new Map<string, string>();
 
   /** Maps socketId → SocketMeta */
   private readonly meta = new Map<string, SocketMeta>();
@@ -95,8 +137,33 @@ export class WsTransport {
     path = "/ws",
     options?: WsTransportOptions,
   ) {
-    const { trustedProxyCidrs = [], ...rateLimiterOptions } = options ?? {};
+    const {
+      trustedProxyCidrs = [],
+      matchRunner,
+      onRoomUpdated,
+      onBotReleased,
+      guestSecret,
+      authenticateUpgrade,
+      getBotChatEnabled,
+      getBlockedWords,
+      getLobbyGates,
+      chatCoordinator,
+      ...rateLimiterOptions
+    } = options ?? {};
     this.trustedProxyCidrs = trustedProxyCidrs;
+    this.matchRunner = matchRunner;
+    this.onRoomUpdated = onRoomUpdated;
+    this.onBotReleased = onBotReleased;
+    this.guestSecret = guestSecret;
+    this.authenticateUpgrade = authenticateUpgrade;
+    this.getBotChatEnabled = getBotChatEnabled ?? (() => true);
+    this.getLobbyGates =
+      getLobbyGates ?? (() => ({ livingLobbyEnabled: true, allowGuestLobby: true }));
+    this.chatCoordinator =
+      chatCoordinator ??
+      new ServerRoomChatCoordinator({
+        getBlockedWords,
+      });
     this.rateLimiter = new WsRateLimiter({ windowMs: 1_000, maxMessages: 30, ...rateLimiterOptions });
     this.rooms = rooms;
     this.matches = matches;
@@ -109,7 +176,16 @@ export class WsTransport {
     this.upgradeHandler = (request, socket, head) => {
       const pathname = request.url?.split("?", 1)[0] ?? "";
       if (pathname !== this.path) return;
-      this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, request));
+      if (this.authenticateUpgrade) {
+        void this.authenticateUpgrade(request)
+          .catch(() => null)
+          .then((verifiedUser) => {
+            if (socket.destroyed) return;
+            this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, request, verifiedUser));
+          });
+        return;
+      }
+      this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, request, null));
     };
     httpServer.on("upgrade", this.upgradeHandler);
 
@@ -121,11 +197,16 @@ export class WsTransport {
   // Connection lifecycle
   // ──────────────────────────────────────────────────────────────────────────
 
-  private onConnection(ws: WebSocket, req: IncomingMessage): void {
+  private onConnection(
+    ws: WebSocket,
+    req: IncomingMessage,
+    verifiedUser: VerifiedWsUser | null = null,
+  ): void {
     const socketId = nextSocketId();
     const m: SocketMeta = {
       socketId,
       state: "new",
+      verifiedUser,
       ip: resolveClientIp(req, this.trustedProxyCidrs),
       isAlive: true,
     };
@@ -168,16 +249,45 @@ export class WsTransport {
     const m = this.meta.get(socketId);
     if (!m) return;
     m.state = "closed";
+    if (m.roomId) this.roomSockets.get(m.roomId)?.delete(socketId);
     if (m.roomId && m.seat !== undefined) {
       const seatKey = `${m.roomId}:${m.seat}`;
       if (this.seatSockets.get(seatKey) === socketId) {
         this.seatSockets.delete(seatKey);
-        this.matches.getSession(m.roomId)?.disconnectPlayer(m.seat);
-        this.rooms.markSeatDisconnected(m.roomId, m.playerId ?? "");
-        this.broadcastRoomState(m.roomId, socketId);
+        const room = this.rooms.getRoom(m.roomId);
+        if (room?.mode === "lobby") {
+          if (room.status === "waiting") {
+            const left = this.rooms.leaveLobbyRoom(m.roomId, m.playerId ?? "");
+            if (left.releasedBotIds.length > 0) {
+              this.onBotReleased?.(left.releasedBotIds);
+            }
+            if (left.roomClosed) {
+              this.matchRunner?.detachRoom(m.roomId);
+              this.cleanupRoomChat(m.roomId);
+            } else {
+              this.broadcastRoomState(m.roomId, socketId);
+            }
+            this.onRoomUpdated?.(m.roomId);
+          } else {
+            this.matches.getSession(m.roomId)?.disconnectPlayer(m.seat);
+            this.rooms.markSeatDisconnected(m.roomId, m.playerId ?? "");
+            this.matchRunner?.handlePlayerDisconnect(m.roomId, m.seat);
+            const hasRemainingHuman = ([0, 1, 2, 3] as Seat[]).some((seat) => {
+              const member = room.seats[seat];
+              return member !== null && !member.isVirtual && member.presence === "human" && member.isConnected;
+            });
+            if (!hasRemainingHuman) {
+              this.matchRunner?.scheduleIdleCleanup(m.roomId, 30_000);
+            }
+            this.broadcastRoomState(m.roomId, socketId);
+          }
+        } else {
+          this.matches.getSession(m.roomId)?.disconnectPlayer(m.seat);
+          this.rooms.markSeatDisconnected(m.roomId, m.playerId ?? "");
+          this.broadcastRoomState(m.roomId, socketId);
+        }
       }
     }
-    if (m.roomId) this.roomSockets.get(m.roomId)?.delete(socketId);
     this.rateLimiter.remove(`socket:${socketId}`);
     this.meta.delete(socketId);
     this.sockets.delete(socketId);
@@ -209,6 +319,10 @@ export class WsTransport {
 
       case "intent":
         this.handleIntent(socketId, ws, msg);
+        return;
+
+      case "chat_send":
+        this.handleChatSend(socketId, ws, msg);
         return;
     }
   }
@@ -260,19 +374,69 @@ export class WsTransport {
       return;
     }
 
-    const joinResult = this.rooms.joinRoom(room.joinCode, `player-${socketId}`, msg.name, msg.key);
-    if (!joinResult.success || joinResult.seat === undefined) {
-      sendError(ws, joinResult.error ?? "تعذر الانضمام للغرفة.", undefined, "JOIN_FAILED");
+    const isLobby = room.mode === "lobby";
+    if (isLobby) {
+      const gates = this.getLobbyGates();
+      if (!gates.livingLobbyEnabled) {
+        sendError(ws, "الردهة الحية موقوفة مؤقتًا من لوحة الإدارة.", undefined, "LOBBY_DISABLED");
+        ws.close(1008, "LOBBY_DISABLED");
+        return;
+      }
+    }
+    const guestIdentity = isLobby && msg.guestToken ? verifyGuestToken(msg.guestToken, this.guestSecret) : null;
+    if (isLobby && guestIdentity && !this.getLobbyGates().allowGuestLobby) {
+      sendError(ws, "دخول الضيوف إلى الردهة غير متاح حاليًا.", undefined, "GUESTS_DISABLED");
+      ws.close(1008, "GUESTS_DISABLED");
       return;
+    }
+    const verifiedUser = isLobby && !guestIdentity ? meta.verifiedUser ?? null : null;
+    const playerId = guestIdentity
+      ? guestIdentity.playerId
+      : verifiedUser
+        ? verifiedUser.id
+        : `player-${socketId}`;
+    const displayName = guestIdentity
+      ? guestIdentity.name
+      : verifiedUser?.name?.trim() || msg.name;
+
+    let seat: Seat;
+    if (isLobby) {
+      const joinResult = this.rooms.joinLobbyRoom(
+        room,
+        {
+          playerId,
+          name: displayName,
+          avatarKey: guestIdentity?.avatarKey ?? verifiedUser?.avatarKey,
+          gender: verifiedUser?.gender,
+          level: verifiedUser?.level,
+          title: verifiedUser?.title,
+        },
+        { key: msg.key, bypassKeyForPublic: false },
+      );
+      if (!joinResult.success || joinResult.seat === undefined) {
+        sendError(ws, joinResult.error ?? "تعذر الانضمام للغرفة.", undefined, "JOIN_FAILED");
+        return;
+      }
+      if (joinResult.displacedBotId) {
+        this.onBotReleased?.([joinResult.displacedBotId]);
+      }
+      seat = joinResult.seat;
+    } else {
+      const joinResult = this.rooms.joinRoom(room.joinCode, playerId, displayName, msg.key);
+      if (!joinResult.success || joinResult.seat === undefined) {
+        sendError(ws, joinResult.error ?? "تعذر الانضمام للغرفة.", undefined, "JOIN_FAILED");
+        return;
+      }
+      seat = joinResult.seat;
     }
 
     // Update socket meta
     const m = meta;
     m.state = "joined";
-    m.playerId = `player-${socketId}`;
-    m.seat = joinResult.seat;
+    m.playerId = playerId;
+    m.seat = seat;
     m.roomId = room.roomId;
-    const seatKey = `${room.roomId}:${joinResult.seat}`;
+    const seatKey = `${room.roomId}:${seat}`;
     const previousSocketId = this.seatSockets.get(seatKey);
     if (previousSocketId && previousSocketId !== socketId) {
       this.sockets.get(previousSocketId)?.close(4000, "seat replaced");
@@ -286,20 +450,30 @@ export class WsTransport {
     this.roomSockets.get(room.roomId)!.add(socketId);
 
     // Register player in GameSession
+    const existingSession = this.matches.getSession(room.roomId);
     const session = this.matches.getOrCreateSession(room.roomId, {
       targetScore: room.settings.targetScore,
       ruleset: room.settings.ruleset,
       turnTimerSeconds: room.settings.turnTimerSeconds,
-      onStateChange: (state) => this.broadcastGameState(room.roomId),
+      onStateChange: (state) => {
+        if (this.rooms.getRoom(room.roomId)?.mode === "lobby") {
+          this.notifyLobbyStateChange(room.roomId, state);
+        } else {
+          this.broadcastGameState(room.roomId);
+        }
+      },
     });
+    if (isLobby && !existingSession) {
+      this.matchRunner?.attachRoom(room.roomId, session);
+    }
 
-    const playerSession = session.joinSeat(joinResult.seat, msg.name, m.playerId);
+    const playerSession = session.joinSeat(seat, displayName, m.playerId);
 
     // Welcome response
     send(ws, {
       type: "welcome",
       sequence: session.sequence,
-      seat: joinResult.seat,
+      seat,
       playerId: m.playerId,
       reconnectToken: playerSession.reconnectToken,
       roomId: room.roomId,
@@ -307,13 +481,17 @@ export class WsTransport {
 
     // Broadcast updated room state to all in room
     this.broadcastRoomState(room.roomId);
+    if (isLobby) {
+      this.onRoomUpdated?.(room.roomId);
+    }
 
     // If game is already in progress, send current state to new joiner
     if (session.state.phase !== "home") {
+      const viewerState = session.getViewerState(seat);
       send(ws, {
         type: "game_state",
         sequence: session.sequence,
-        state: session.getViewerState(joinResult.seat),
+        state: isLobby ? sanitizeOnlineMatchState(viewerState, room.seats, seat) : viewerState,
       });
     }
   }
@@ -343,9 +521,25 @@ export class WsTransport {
       return;
     }
 
+    const room = this.rooms.getRoom(msg.roomId);
+    if (room?.mode === "lobby") {
+      const member = room.seats[ps.seat];
+      if (!member || member.isVirtual || member.playerId !== msg.playerId || member.presence !== "reconnectable") {
+        sendError(ws, "انتهت صلاحية المقعد، يرجى الانضمام مجددًا.", undefined, "RECONNECT_FAILED");
+        return;
+      }
+    }
+
     const result = session.reconnectPlayer(ps.seat, msg.reconnectToken);
     if (!result.success) {
       sendError(ws, result.error ?? "فشلت إعادة الاتصال.", undefined, "RECONNECT_FAILED");
+      return;
+    }
+
+    const reconnectedSeat = this.rooms.reconnectSeat(msg.roomId, msg.playerId);
+    if (room?.mode === "lobby" && reconnectedSeat === null) {
+      session.disconnectPlayer(ps.seat);
+      sendError(ws, "انتهت صلاحية المقعد، يرجى الانضمام مجددًا.", undefined, "RECONNECT_FAILED");
       return;
     }
 
@@ -355,7 +549,9 @@ export class WsTransport {
     m.playerId = msg.playerId;
     m.seat = ps.seat;
     m.roomId = msg.roomId;
-    this.rooms.reconnectSeat(msg.roomId, msg.playerId);
+    if (room?.mode === "lobby") {
+      this.matchRunner?.handlePlayerReconnect(msg.roomId, ps.seat);
+    }
     const seatKey = `${msg.roomId}:${ps.seat}`;
     const previousSocketId = this.seatSockets.get(seatKey);
     if (previousSocketId && previousSocketId !== socketId) {
@@ -373,7 +569,10 @@ export class WsTransport {
       send(ws, {
         type: "game_state",
         sequence: session.sequence,
-        state: result.viewerState,
+        state:
+          room?.mode === "lobby"
+            ? sanitizeOnlineMatchState(result.viewerState, room.seats, ps.seat)
+            : result.viewerState,
       });
     }
 
@@ -403,9 +602,10 @@ export class WsTransport {
       return;
     }
 
+    const room = this.rooms.getRoom(m.roomId);
+
     // Special: "ready" intent starts the game if host
     if (msg.intent.type === "ready") {
-      const room = this.rooms.getRoom(m.roomId);
       if (!room) {
         sendError(ws, "الغرفة غير موجودة.", msg.requestId, "ROOM_NOT_FOUND");
         return;
@@ -415,7 +615,14 @@ export class WsTransport {
         return;
       }
       if (!this.rooms.canStart(m.roomId)) {
-        sendError(ws, "يجب أن يكون هناك لاعبان على الأقل لبدء اللعبة.", msg.requestId, "NOT_READY");
+        sendError(
+          ws,
+          room.mode === "lobby"
+            ? "يجب وجود لاعب واحد على الأقل لبدء اللعبة."
+            : "يجب أن يكون هناك لاعبان على الأقل لبدء اللعبة.",
+          msg.requestId,
+          "NOT_READY",
+        );
         return;
       }
       if (session.state.phase !== "home") {
@@ -423,7 +630,12 @@ export class WsTransport {
         return;
       }
 
-      // Build player configs from room seats
+      if (room.mode === "lobby") {
+        this.startLobbyMatch(m.roomId);
+        return;
+      }
+
+      // Build player configs from room seats (legacy mode)
       const playerConfigs = Object.fromEntries(
         ([0, 1, 2, 3] as Seat[]).map((seat) => {
           const member = room.seats[seat];
@@ -436,15 +648,73 @@ export class WsTransport {
       ) as Parameters<typeof session.startMatch>[0];
 
       session.startMatch(playerConfigs);
-      this.rooms.getRoom(m.roomId)!.status = "in_game";
+      room.status = "in_game";
       return; // onStateChange callback will broadcast
     }
 
-    if ((msg.intent.type === "nextTrick" || msg.intent.type === "nextRound") && this.rooms.getRoom(m.roomId)?.hostPlayerId !== m.playerId) {
+    if (room?.mode === "lobby") {
+      if (msg.intent.type === "reserveSeat") {
+        const res = this.rooms.setSeatReserved(m.roomId, m.playerId ?? "", msg.intent.seat, msg.intent.reserved);
+        if (!res.success) {
+          sendError(ws, res.error ?? "تعذر تعديل حجز المقعد.", msg.requestId, "RESERVE_FAILED");
+          return;
+        }
+        this.broadcastRoomState(m.roomId);
+        this.onRoomUpdated?.(m.roomId);
+        return;
+      }
+
+      if (msg.intent.type === "readyNextRound") {
+        this.matchRunner?.markHumanReadyNextRound(m.roomId, m.seat);
+        return;
+      }
+
+      if (msg.intent.type === "rematch") {
+        if (room.hostPlayerId !== m.playerId) {
+          sendError(ws, "إعادة المباراة من صلاحية المضيف فقط.", msg.requestId, "NOT_HOST");
+          return;
+        }
+        const fresh = this.matchRunner?.rematch(m.roomId);
+        if (!fresh) {
+          sendError(ws, "لا يمكن إعادة المباراة قبل اكتمالها.", msg.requestId, "REMATCH_UNAVAILABLE");
+          return;
+        }
+        if (this.matches.getSession(m.roomId) !== fresh) {
+          this.matches.replaceSession(m.roomId, fresh);
+        }
+        room.status = "in_game";
+        room.updatedAt = Date.now();
+        // Push fresh welcome with updated reconnectToken for each seated socket in the room.
+        const socketIds = this.roomSockets.get(m.roomId);
+        if (socketIds) {
+          for (const sid of socketIds) {
+            const clientMeta = this.meta.get(sid);
+            const clientWs = this.sockets.get(sid);
+            if (!clientWs || clientMeta?.seat === undefined) continue;
+            const seatSession = fresh.getSession(clientMeta.seat);
+            if (seatSession) {
+              send(clientWs, {
+                type: "welcome",
+                sequence: fresh.sequence,
+                seat: clientMeta.seat,
+                playerId: seatSession.playerId,
+                reconnectToken: seatSession.reconnectToken,
+                roomId: m.roomId,
+              });
+            }
+          }
+        }
+        this.broadcastRoomState(m.roomId);
+        this.broadcastGameState(m.roomId);
+        this.onRoomUpdated?.(m.roomId);
+        return;
+      }
+    }
+
+    if ((msg.intent.type === "nextTrick" || msg.intent.type === "nextRound") && room?.hostPlayerId !== m.playerId) {
       sendError(ws, "تقديم اللعب من صلاحية المضيف فقط.", msg.requestId, "NOT_HOST");
       return;
     }
-    const room = this.rooms.getRoom(m.roomId);
     const hostSeat = room
       ? ([0, 1, 2, 3] as Seat[]).find((seat) => room.seats[seat]?.playerId === room.hostPlayerId) ?? null
       : null;
@@ -455,17 +725,224 @@ export class WsTransport {
     // onStateChange callback broadcasts to all players automatically
   }
 
+  private getBotSeatDescriptors(roomId: string): BotSeatDescriptor[] {
+    const room = this.rooms.getRoom(roomId);
+    if (!room) return [];
+    const bots: BotSeatDescriptor[] = [];
+    for (const seat of [0, 1, 2, 3] as Seat[]) {
+      const member = room.seats[seat];
+      if (member && member.isVirtual && member.presence === "bot") {
+        bots.push({
+          seat,
+          name: member.name,
+          personaId: member.personaId,
+        });
+      }
+    }
+    return bots;
+  }
+
+  private broadcastChatMessage(roomId: string, chat: ChatBroadcastMessage): boolean {
+    const socketIds = this.roomSockets.get(roomId);
+    if (!socketIds || socketIds.size === 0) return false;
+    const cleanPayload: ServerMessage = {
+      type: "chat_message",
+      id: chat.id,
+      seat: chat.seat,
+      senderName: chat.senderName,
+      ...(chat.text ? { text: chat.text } : {}),
+      ...(chat.emoteId ? { emoteId: chat.emoteId } : {}),
+      timestamp: chat.timestamp,
+    };
+    let sentCount = 0;
+    for (const sid of socketIds) {
+      const target = this.sockets.get(sid);
+      if (target) {
+        send(target, cleanPayload);
+        sentCount += 1;
+      }
+    }
+    return sentCount > 0;
+  }
+
+  /**
+   * Broadcasts a sanitized greeting from an invited simulated player joining a lobby room.
+   */
+  public sendBotGreeting(roomId: string, seat: Seat, botName: string, greeting?: string): boolean {
+    if (!this.getBotChatEnabled()) return false;
+    const room = this.rooms.getRoom(roomId);
+    if (!room || room.mode !== "lobby") return false;
+    const message = this.chatCoordinator.createBotGreetingMessage(roomId, seat, botName, greeting);
+    if (!message) return false;
+    return this.broadcastChatMessage(roomId, message);
+  }
+
+  /**
+   * Clears per-room chat history, cooldowns, moment deduplication, and pending bot timers.
+   */
+  public cleanupRoomChat(roomId: string): void {
+    this.lastChatMomentKeyByRoom.delete(roomId);
+    this.chatCoordinator.destroyRoom(roomId);
+  }
+
+  private handleChatSend(
+    socketId: string,
+    ws: WebSocket,
+    msg: Extract<ReturnType<typeof normalizeClientMessage>, { type: "chat_send" }>,
+  ): void {
+    if (!msg) return;
+    const m = this.meta.get(socketId);
+    if (!m || m.state !== "joined" || !m.roomId || m.seat === undefined) {
+      sendError(ws, "يجب الانضمام للغرفة أولاً.", msg.requestId, "NOT_JOINED");
+      return;
+    }
+    const room = this.rooms.getRoom(m.roomId);
+    const socketIds = this.roomSockets.get(m.roomId);
+    if (!room || !socketIds) return;
+
+    const senderName = room.seats[m.seat]?.name || `لاعب ${m.seat + 1}`;
+    const isLobby = room.mode === "lobby";
+    const botSeats = isLobby ? this.getBotSeatDescriptors(m.roomId) : [];
+    const botChatEnabled = isLobby ? this.getBotChatEnabled() : false;
+    const session = this.matches.getSession(m.roomId);
+    const seatNames: Partial<Record<Seat, string>> = {};
+    for (const seat of [0, 1, 2, 3] as Seat[]) {
+      const member = room.seats[seat];
+      if (member && member.presence !== "reserved" && member.name) {
+        seatNames[seat] = member.name;
+      }
+    }
+
+    const result = this.chatCoordinator.handleHumanMessage(
+      m.roomId,
+      m.seat,
+      senderName,
+      msg.text,
+      msg.emoteId,
+      botSeats,
+      botChatEnabled,
+      {
+        senderKey: m.playerId ?? `seat:${m.seat}`,
+        matchState: session && session.state.phase !== "home" ? session.state : undefined,
+        seatNames,
+      },
+    );
+
+    if (!result.broadcast) {
+      if (result.error) {
+        sendError(ws, result.error, msg.requestId, result.errorCode ?? "CHAT_ERROR");
+      }
+      return;
+    }
+
+    this.broadcastChatMessage(m.roomId, result.broadcast);
+
+    if (result.scheduledBotReply) {
+      const roomId = m.roomId;
+      this.chatCoordinator.scheduleReply(roomId, result.scheduledBotReply, (replyMsg) => {
+        if (!this.rooms.getRoom(roomId)) return;
+        this.broadcastChatMessage(roomId, replyMsg);
+      });
+    }
+  }
+
+  /**
+   * يبدأ مباراة غرفة الردهة الحية (سواء بطلب المضيف أو بالعد التنازلي التلقائي من LobbySimulator).
+   */
+  public startLobbyMatch(roomId: string): boolean {
+    const room = this.rooms.getRoom(roomId);
+    if (!room || room.mode !== "lobby") return false;
+
+    const existingSession = this.matches.getSession(roomId);
+    const session = this.matches.getOrCreateSession(roomId, {
+      targetScore: room.settings.targetScore,
+      ruleset: room.settings.ruleset,
+      turnTimerSeconds: room.settings.turnTimerSeconds,
+      onStateChange: (state) => {
+        if (this.rooms.getRoom(roomId)?.mode === "lobby") {
+          this.notifyLobbyStateChange(roomId, state);
+        } else {
+          this.broadcastGameState(roomId);
+        }
+      },
+    });
+    if (!existingSession) {
+      this.matchRunner?.attachRoom(roomId, session);
+    }
+    if (session.state.phase !== "home") {
+      return false;
+    }
+
+    const playerConfigs = Object.fromEntries(
+      ([0, 1, 2, 3] as Seat[]).map((seat) => {
+        const member = room.seats[seat];
+        const isOccupied = member !== null && member.presence !== "reserved";
+        const isHuman = isOccupied && !member.isVirtual;
+        return [seat, {
+          name: isOccupied && member.name ? member.name : `لاعب ${seat + 1}`,
+          isHuman,
+          personaId: member?.personaId,
+        }];
+      }),
+    ) as Parameters<typeof session.startMatch>[0];
+
+    for (const seat of [0, 1, 2, 3] as Seat[]) {
+      const member = room.seats[seat];
+      if (member && member.presence !== "reserved" && !session.getSession(seat)) {
+        session.joinSeat(seat, member.name, member.playerId);
+      }
+    }
+
+    room.status = "in_game";
+    room.autoStartAt = null;
+    room.autoFillNextAt = null;
+    session.startMatch(playerConfigs);
+    this.broadcastRoomState(roomId);
+    this.onRoomUpdated?.(roomId);
+    return true;
+  }
+
   // ──────────────────────────────────────────────────────────────────────────
   // Broadcast helpers
   // ──────────────────────────────────────────────────────────────────────────
 
-  /** Sends room_state to every socket in the room. */
+  /**
+   * Sends online_room_state (zero bot-leak, Ruling #1) for lobby rooms,
+   * or legacy room_state untouched for all non-lobby rooms.
+   */
   private broadcastRoomState(roomId: string, excludeSocketId?: string): void {
     const room = this.rooms.getRoom(roomId);
     if (!room) return;
 
     const socketIds = this.roomSockets.get(roomId);
     if (!socketIds) return;
+
+    const canStart = this.rooms.canStart(roomId);
+
+    if (room.mode === "lobby") {
+      const hostSeat =
+        ([0, 1, 2, 3] as Seat[]).find((seat) => room.seats[seat]?.playerId === room.hostPlayerId) ?? null;
+      const onlineMembers = sanitizeOnlineRoomMembers(room);
+      const onlineMsg: ServerMessage = {
+        type: "online_room_state",
+        sequence: 0,
+        roomId,
+        title: room.title,
+        visibility: room.visibility,
+        targetScore: room.settings.targetScore,
+        status: room.status,
+        hostSeat,
+        autoStartAt: room.autoStartAt ?? null,
+        members: onlineMembers,
+        canStart,
+      };
+      for (const sid of socketIds) {
+        if (sid === excludeSocketId) continue;
+        const ws = this.sockets.get(sid);
+        if (ws) send(ws, onlineMsg);
+      }
+      return;
+    }
 
     const members = ([0, 1, 2, 3] as Seat[]).map((seat) => {
       const s = room.seats[seat];
@@ -477,8 +954,6 @@ export class WsTransport {
         personaId: s?.personaId,
       };
     });
-
-    const canStart = this.rooms.canStart(roomId);
 
     for (const sid of socketIds) {
       if (sid === excludeSocketId) continue;
@@ -495,6 +970,79 @@ export class WsTransport {
     }
   }
 
+  /** Re-broadcasts current room state for a room (e.g. when an invited player joins). */
+  public notifyRoomState(roomId: string): void {
+    this.broadcastRoomState(roomId);
+  }
+
+  /** Re-broadcasts current game state for a room (used after rematch swaps sessions). */
+  public notifyGameState(roomId: string): void {
+    this.broadcastGameState(roomId);
+  }
+
+  private maybeScheduleMatchMomentChat(roomId: string, state: MatchState): void {
+    if (!this.getBotChatEnabled()) return;
+    const botSeats = this.getBotSeatDescriptors(roomId);
+    if (botSeats.length === 0) return;
+
+    let moment: RoomChatMoment | null = null;
+    let momentKey: string | null = null;
+    let preferredSeat: Seat | undefined;
+
+    if (state.status === "completed") {
+      moment = "match_win";
+      momentKey = `${state.matchId}:completed`;
+      const winningTeam = state.scores[0] >= state.scores[1] ? 0 : 1;
+      preferredSeat = botSeats.find((b) => b.seat % 2 === winningTeam)?.seat;
+    } else if (state.phase === "roundResult" && state.roundSummary) {
+      moment = state.roundSummary.madeContract ? "contract_made" : "contract_broken";
+      momentKey = `${state.matchId}:round:${state.round}`;
+      preferredSeat = botSeats.find((b) => b.seat % 2 === state.roundSummary!.bidderTeam)?.seat;
+    } else if (state.phase === "trickResult" && state.lastTrick) {
+      const trump = state.bidding.trumpSuit;
+      if (
+        trump &&
+        state.lastTrick.leadSuit !== trump &&
+        state.lastTrick.plays.some((p) => p.card.suit === trump)
+      ) {
+        moment = "trump_cut";
+        momentKey = `${state.matchId}:r${state.round}:t${state.matchLog.tricks.length}`;
+        preferredSeat = botSeats.find((b) => b.seat === state.lastTrick!.winnerId)?.seat;
+      }
+    }
+
+    if (!moment || !momentKey) return;
+    if (this.lastChatMomentKeyByRoom.get(roomId) === momentKey) return;
+
+    const scheduled = this.chatCoordinator.handleMatchMoment(roomId, moment, botSeats, true, {
+      matchState: state,
+      preferredSeat,
+    });
+    if (!scheduled) return;
+
+    this.lastChatMomentKeyByRoom.set(roomId, momentKey);
+    this.chatCoordinator.scheduleReply(roomId, scheduled, (replyMsg) => {
+      if (!this.rooms.getRoom(roomId)) return;
+      this.broadcastChatMessage(roomId, replyMsg);
+    });
+  }
+
+  /** Handles lobby state updates including transitioning completed matches to room.status="finished". */
+  public notifyLobbyStateChange(roomId: string, state: MatchState): void {
+    const room = this.rooms.getRoom(roomId);
+    if (room?.mode === "lobby" && state.status === "completed" && room.status !== "finished") {
+      room.status = "finished";
+      room.updatedAt = Date.now();
+      this.broadcastRoomState(roomId);
+      this.onRoomUpdated?.(roomId);
+    }
+    this.broadcastGameState(roomId);
+    if (room?.mode === "lobby") {
+      this.maybeScheduleMatchMomentChat(roomId, state);
+      this.matchRunner?.onStateChange(roomId, state);
+    }
+  }
+
   /** Sends each player their own sanitized game_state. */
   private broadcastGameState(roomId: string): void {
     const session = this.matches.getSession(roomId);
@@ -503,15 +1051,19 @@ export class WsTransport {
     const socketIds = this.roomSockets.get(roomId);
     if (!socketIds) return;
 
+    const room = this.rooms.getRoom(roomId);
+    const isLobby = room?.mode === "lobby";
+
     for (const sid of socketIds) {
       const m = this.meta.get(sid);
       const ws = this.sockets.get(sid);
       if (!ws || m?.seat === undefined) continue;
 
+      const viewerState = session.getViewerState(m.seat);
       send(ws, {
         type: "game_state",
         sequence: session.sequence,
-        state: session.getViewerState(m.seat),
+        state: isLobby && room ? sanitizeOnlineMatchState(viewerState, room.seats, m.seat) : viewerState,
       });
     }
   }
@@ -544,6 +1096,7 @@ export class WsTransport {
    * يعيد عدد المقابس التي أُغلقت.
    */
   closeRoomSockets(roomId: string, message: string): number {
+    this.cleanupRoomChat(roomId);
     const socketIds = this.roomSockets.get(roomId);
     if (!socketIds || socketIds.size === 0) return 0;
     let closed = 0;
@@ -570,6 +1123,8 @@ export class WsTransport {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
+    this.lastChatMomentKeyByRoom.clear();
+    this.chatCoordinator.destroy();
     this.rateLimiter.destroy();
     this.httpServer.removeListener("upgrade", this.upgradeHandler);
     this.wss.close();

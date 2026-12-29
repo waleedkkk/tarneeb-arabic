@@ -26,12 +26,23 @@ export interface ActiveRoomSummary {
   lastActivityAt: number;
   /** رمز الاكتشاف العام للغرفة إن وجد — ليس سرًا. */
   shortCodeHint?: string;
+  /** هل الغرفة محاكاة من LobbySimulator (للإدارة فقط — لا يظهر للعملاء). */
+  isSimulated?: boolean;
+  /** عدد اللاعبين البشر المتصلين في الغرفة (للإدارة فقط). */
+  humanCount?: number;
+  /** عدد البوتات في الغرفة (للإدارة فقط). */
+  botCount?: number;
+  /** خصوصية غرفة الردهة إن وجدت. */
+  visibility?: "public" | "private";
+  /** عنوان الغرفة للعرض الإداري فقط. */
+  title?: string;
 }
 
 export interface ActiveRoomsTotals {
   ws: number;
   lan: number;
   rtc: number;
+  simulated: number;
   total: number;
 }
 

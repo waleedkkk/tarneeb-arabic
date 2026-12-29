@@ -10,7 +10,7 @@ export type Rank = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 export type Seat = 0 | 1 | 2 | 3;
 export type Team = 0 | 1;
 export type GamePhase = "home" | "bidding" | "trump" | "playing" | "trickResult" | "roundResult";
-export type MatchMode = "solo" | "localRoom";
+export type MatchMode = "solo" | "localRoom" | "onlineRoom";
 export type CardFanCurve = "gentle" | "balanced" | "deep";
 export type CardBackPattern = CardBackKey;
 export type TableTextSize = "normal" | "large";
@@ -56,6 +56,11 @@ export interface Player {
   isHuman: boolean;
   /** ملف سلوكي محفوظ للخصم الآلي؛ لا يُستخدم في الغرفة المحلية. */
   personaId?: PersonaRef;
+  /** حقول ملف عام محايدة تُستخدم في الغرف الشبكية الحية دون أي إشارة لهوية البوت. */
+  avatarKey?: string;
+  gender?: "male" | "female";
+  level?: number;
+  title?: string;
 }
 
 /** توصيف المقعد الذي يبنيه مضيف الغرفة قبل بدء مباراة شبكة مختلطة. */

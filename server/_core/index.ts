@@ -26,6 +26,11 @@ import { assertServerSecurityConfig, ENV } from "./env";
 import { buildPublicWssUrl } from "./public-url";
 import { getGameAdminConfig } from "../admin-db";
 import { DEFAULT_GAME_ADMIN_CONFIG } from "../../shared/game-admin-config";
+import { SimulatedPlayerPool } from "../game/simulated-player-pool";
+import { LobbySimulator } from "../game/lobby-simulator";
+import { ServerMatchRunner } from "../game/server-match-runner";
+import { LOBBY_WS_PATH, LobbyWsServer, registerLobbyHttpRoutes } from "../game/lobby-ws";
+import { GameSession } from "../../lib/tarneeb/game-session";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -67,7 +72,90 @@ async function startServer() {
   app.set("trust proxy", trustedProxyCidrs.length > 0 ? trustedProxyCidrs : false);
   const server = createServer(app);
 
-  const _wsTransport = new WsTransport(server, roomManager, matchManager, "/ws", { trustedProxyCidrs });
+  const adminConfigAtStartup = await getGameAdminConfig();
+  let liveLobbyConfig = adminConfigAtStartup;
+  const playerPool = new SimulatedPlayerPool();
+  const authenticateUpgradeUser = async (req: import("http").IncomingMessage) => {
+    try {
+      const user = await sdk.authenticateRequest(req as express.Request);
+      if (!user) return null;
+      return {
+        id: `u_${user.id}`,
+        name: user.name?.trim() || "لاعب",
+      };
+    } catch {
+      return null;
+    }
+  };
+  let wsTransportRef: WsTransport | null = null;
+  const matchRunner = new ServerMatchRunner({
+    createSession: (roomId, prevSession) =>
+      new GameSession({
+        matchId: `match-${roomId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        roomId,
+        targetScore: prevSession.targetScore,
+        ruleset: prevSession.ruleset,
+        turnTimerSeconds: prevSession.turnTimerSeconds,
+        onStateChange: (state) => {
+          if (wsTransportRef) {
+            wsTransportRef.notifyLobbyStateChange(roomId, state);
+          } else {
+            matchRunner.onStateChange(roomId, state);
+          }
+        },
+      }),
+    onSessionReplaced: (roomId, newSession) => {
+      matchManager.replaceSession(roomId, newSession);
+    },
+    onIdleCleanup: (roomId) => {
+      wsTransportRef?.cleanupRoomChat(roomId);
+      roomManager.closeRoom(roomId);
+    },
+  });
+  let lobbyWsRef: LobbyWsServer | null = null;
+  const wsTransport = new WsTransport(server, roomManager, matchManager, "/ws", {
+    trustedProxyCidrs,
+    matchRunner,
+    authenticateUpgrade: authenticateUpgradeUser,
+    getBotChatEnabled: () => liveLobbyConfig.lobbySimulation.botChatEnabled,
+    getBlockedWords: () => liveLobbyConfig.moderation.blockedWords,
+    getLobbyGates: () => ({
+      livingLobbyEnabled: liveLobbyConfig.features.livingLobbyEnabled,
+      allowGuestLobby: liveLobbyConfig.lobbySimulation.allowGuestLobby,
+    }),
+    onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
+    onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
+  });
+  wsTransportRef = wsTransport;
+  const lobbySimulator = new LobbySimulator({
+    roomManager,
+    playerPool,
+    config: adminConfigAtStartup.lobbySimulation,
+    onAutoStart: (room) => {
+      wsTransport.startLobbyMatch(room.roomId);
+    },
+  });
+  const lobbyWs = new LobbyWsServer(server, {
+    roomManager,
+    lobbySimulator,
+    playerPool,
+    path: LOBBY_WS_PATH,
+    trustedProxyCidrs,
+    authenticateUpgrade: authenticateUpgradeUser,
+    getBotInviteAcceptRatePct: () => liveLobbyConfig.lobbySimulation.botInviteAcceptRatePct,
+    getLobbyGates: () => ({
+      livingLobbyEnabled: liveLobbyConfig.features.livingLobbyEnabled,
+      allowGuestLobby: liveLobbyConfig.lobbySimulation.allowGuestLobby,
+    }),
+    onRoomStateChanged: (roomId) => wsTransportRef?.notifyRoomState(roomId),
+    onBotJoinedGreeting: (event) => {
+      wsTransportRef?.sendBotGreeting(event.roomId, event.seat, event.botName, event.greeting);
+    },
+  });
+  lobbyWsRef = lobbyWs;
+  if (adminConfigAtStartup.features.livingLobbyEnabled) {
+    lobbySimulator.start();
+  }
   const rtcSignalingServer = new RtcSignalingServer(server);
   const _lanRoomGateway = new LanRoomGateway(server, { store: lanRoomStore });
 
@@ -75,7 +163,6 @@ async function startServer() {
   // فتصل إليهم دوال الإدارة (سرد/إغلاق/عدّ) دون استيراد دائري.
   // عمر رموز الدعوة القصيرة يُقرأ من إعداد الإدارة (fail-open للافتراضي
   // 30 دقيقة عند غياب قاعدة البيانات).
-  const adminConfigAtStartup = await getGameAdminConfig();
   const shortCodeTtlMs = adminConfigAtStartup.limits.shortCodeTtlMinutes * 60_000;
   lanShortCodes = new ShortCodeDirectory({ ttlMs: shortCodeTtlMs });
   rtcShortCodes = new ShortCodeDirectory({ ttlMs: shortCodeTtlMs });
@@ -84,6 +171,10 @@ async function startServer() {
     rtcServer: rtcSignalingServer,
     lanShortCodes,
     rtcShortCodes,
+    lobbySimulator,
+    onLobbyConfigUpdated: (next) => {
+      liveLobbyConfig = next;
+    },
   });
 
   app.use(createCorsMiddleware(parseCorsAllowedOrigins(ENV.corsAllowedOrigins)));
@@ -205,6 +296,27 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
+  registerLobbyHttpRoutes(app, {
+    roomManager,
+    lobbySimulator,
+    playerPool,
+    lobbyWs,
+    getAdminConfig: getGameAdminConfig,
+    countRealActiveRooms: () => countActiveRooms(),
+    authenticateUser: async (req) => {
+      try {
+        const user = await sdk.authenticateRequest(req);
+        if (!user) return null;
+        return {
+          id: `u_${user.id}`,
+          name: user.name?.trim() || "لاعب",
+        };
+      } catch {
+        return null;
+      }
+    },
+  });
+
   app.use(
     "/api/trpc",
     createExpressMiddleware({
@@ -223,8 +335,9 @@ async function startServer() {
   server.listen(port, () => {
     console.log(`[api] server listening on port ${port}`);
     console.log(`[ws]  WebSocket endpoint: ws://localhost:${port}/ws`);
-     console.log(`[rtc] WebRTC signaling endpoint: ws://localhost:${port}${RTC_SIGNALING_PATH}`);
-     console.log(`[lan] WSS room gateway endpoint: wss://localhost:${port}/ws/lan/v2`);
+    console.log(`[lobby] Living lobby endpoint: ws://localhost:${port}${LOBBY_WS_PATH}`);
+    console.log(`[rtc] WebRTC signaling endpoint: ws://localhost:${port}${RTC_SIGNALING_PATH}`);
+    console.log(`[lan] WSS room gateway endpoint: wss://localhost:${port}/ws/lan/v2`);
   });
 }
 

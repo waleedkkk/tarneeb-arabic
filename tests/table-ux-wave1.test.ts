@@ -214,7 +214,7 @@ describe("Wave 1: ترقيات طاولة اللعب الحية (GameTable)", ()
     const src = tableSource();
 
     // 1. تمرير animationSpeed إلى PlayerSeat وضرب مدد trickWinnerPulse في motion
-    const seatCalls = [...src.matchAll(/<PlayerSeat\b[^>]*\/>/g)].map((m) => m[0]);
+    const seatCalls = [...src.matchAll(/<PlayerSeat\b(?:(?!\/>)[\s\S])*\/>/g)].map((m) => m[0]);
     expect(seatCalls).toHaveLength(4);
     for (const call of seatCalls) {
       expect(call).toContain("animationSpeed={animationSpeed}");

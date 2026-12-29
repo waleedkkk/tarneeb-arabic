@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   formatAdminHandle,
@@ -272,6 +272,47 @@ export function App() {
     },
     [invalidateScopes],
   );
+
+  /**
+   * حفظ إعدادات الردهة الحيّة والمحاكاة من تبويب الغرف يتم عبر مسار مستقل؛
+   * ندمجه في المسودة واللقطة المحفوظة معًا حتى لا يعيده حفظ لاحق من تبويب آخر.
+   */
+  const applyLobbyConfigSaved = useCallback(
+    (saved: GameConfigWithMeta) => {
+      const { version: savedVersion, updatedAt: savedUpdatedAt, ...savedFields } = saved;
+      const patch = (current: GameAdminConfig | null) =>
+        current
+          ? {
+              ...current,
+              features: {
+                ...current.features,
+                livingLobbyEnabled: savedFields.features.livingLobbyEnabled,
+              },
+              lobbySimulation: savedFields.lobbySimulation,
+            }
+          : savedFields;
+      setConfig(patch);
+      setSavedConfigSnapshot(patch);
+      if (savedVersion > 0) setConfigVersion(savedVersion);
+      if (savedUpdatedAt !== undefined) setConfigUpdatedAt(savedUpdatedAt ?? null);
+      invalidateScopes(["history", "audit"]);
+    },
+    [invalidateScopes],
+  );
+
+  const roomsConfigProp = useMemo<GameConfigWithMeta | undefined>(() => {
+    if (!savedConfigSnapshot) return undefined;
+    return {
+      ...savedConfigSnapshot,
+      version: configVersion,
+      updatedAt:
+        configUpdatedAt instanceof Date
+          ? configUpdatedAt
+          : configUpdatedAt
+            ? new Date(configUpdatedAt)
+            : null,
+    };
+  }, [savedConfigSnapshot, configVersion, configUpdatedAt]);
 
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await adminApi.admin.listUsers.query({
@@ -908,6 +949,9 @@ export function App() {
             <Suspense fallback={<TabSuspenseFallback />}>
               <RoomsTab
                 activeRooms={activeRooms}
+                config={roomsConfigProp}
+                canEditLobby={isSuperAdmin}
+                onConfigUpdated={applyLobbyConfigSaved}
                 busy={busy || tabLoading}
                 onRefresh={() => void loadScopes(["rooms"], { force: true })}
                 onRunAction={runAction}

@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Image, StyleSheet, Text, TouchableOpacity, View, type TextStyle } from "react-native";
+import { Image, StyleSheet, Text, TouchableOpacity, View, type ImageSourcePropType, type TextStyle } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   Easing,
@@ -21,7 +21,12 @@ import {
 } from "@/lib/tarneeb/bidding-stage";
 import { suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
-import { getAiPersona, isFemalePlayer } from "@/lib/tarneeb/personas";
+import {
+  getAiPersona,
+  inferGenderFromAvatarKey,
+  isFemalePlayer,
+  resolveAvatarSource,
+} from "@/lib/tarneeb/personas";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { getBidGridLayout, getStrengthColumns } from "@/lib/tarneeb/responsive-layout";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
@@ -119,6 +124,30 @@ function motionScaleOf(animationSpeed: AnimationSpeed): number {
   return animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
 }
 
+function resolveSeatAvatarSource(
+  player: MatchState["players"][number] | null | undefined,
+): ImageSourcePropType | undefined {
+  if (!player) return undefined;
+  if (player.personaId) {
+    const persona = getAiPersona(player.personaId);
+    return persona.avatarSource ?? { uri: persona.avatarUri };
+  }
+  if (player.avatarKey) {
+    return resolveAvatarSource({ avatarKey: player.avatarKey }) ?? undefined;
+  }
+  return undefined;
+}
+
+function resolveSeatIsFemale(player: MatchState["players"][number] | null | undefined): boolean {
+  if (!player) return false;
+  if (player.gender === "female") return true;
+  if (player.gender === "male") return false;
+  if (!player.personaId && player.avatarKey) {
+    return inferGenderFromAvatarKey(player.avatarKey) === "female";
+  }
+  return isFemalePlayer(player);
+}
+
 export function BiddingTableStage({
   phase,
   state,
@@ -202,9 +231,9 @@ export function BiddingTableStage({
     return [bids.slice(0, half), bids.slice(half)].filter((row) => row.length > 0);
   }, [minBid]);
 
-  const seat2Badge = resolveStageSeatBadge(phase, state.bidding, 2, isFemalePlayer(state.players[2]));
-  const seat3Badge = resolveStageSeatBadge(phase, state.bidding, 3, isFemalePlayer(state.players[3]));
-  const seat1Badge = resolveStageSeatBadge(phase, state.bidding, 1, isFemalePlayer(state.players[1]));
+  const seat2Badge = resolveStageSeatBadge(phase, state.bidding, 2, resolveSeatIsFemale(state.players[2]));
+  const seat3Badge = resolveStageSeatBadge(phase, state.bidding, 3, resolveSeatIsFemale(state.players[3]));
+  const seat1Badge = resolveStageSeatBadge(phase, state.bidding, 1, resolveSeatIsFemale(state.players[1]));
   const seat0Badge = resolveStageSeatBadge(phase, state.bidding, 0, false);
 
   const resolvedHandTitle = handTitle ?? (phase === "bidding" ? "أوراقك لهذه الجولة" : "أوراقك");
@@ -217,12 +246,12 @@ export function BiddingTableStage({
     trumpSubtitle ??
     (humanIsBidder
       ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش."
-      : `${bidderName} ${isFemalePlayer(bidderPlayer) ? "تراجع أوراقها…" : "يراجع أوراقه…"}`);
+      : `${bidderName} ${resolveSeatIsFemale(bidderPlayer) ? "تراجع أوراقها…" : "يراجع أوراقه…"}`);
 
   const humanHand = state.players[0]?.hand ?? [];
   const currentBidderPlayer = state.players[state.bidding.currentPlayer];
   const currentBidderName = currentBidderPlayer?.name ?? "الخصم";
-  const currentBidderIsFemale = isFemalePlayer(currentBidderPlayer);
+  const currentBidderIsFemale = resolveSeatIsFemale(currentBidderPlayer);
 
   return (
     <SafeAreaView
@@ -296,6 +325,7 @@ export function BiddingTableStage({
             <BiddingSeatNode
               name={state.players[2].name}
               persona={state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined}
+              avatarSource={resolveSeatAvatarSource(state.players[2])}
               badge={seat2Badge}
               position="top"
               accent={pack.accent}
@@ -303,6 +333,7 @@ export function BiddingTableStage({
             <BiddingSeatNode
               name={state.players[3].name}
               persona={state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined}
+              avatarSource={resolveSeatAvatarSource(state.players[3])}
               badge={seat3Badge}
               position="left"
               accent={pack.accent}
@@ -310,6 +341,7 @@ export function BiddingTableStage({
             <BiddingSeatNode
               name={state.players[1].name}
               persona={state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined}
+              avatarSource={resolveSeatAvatarSource(state.players[1])}
               badge={seat1Badge}
               position="right"
               accent={pack.accent}
@@ -748,12 +780,14 @@ export function BiddingTableStage({
 const BiddingSeatNode = memo(function BiddingSeatNode({
   name,
   persona,
+  avatarSource,
   badge,
   position,
   accent,
 }: {
   name: string;
   persona?: ReturnType<typeof getAiPersona>;
+  avatarSource?: ImageSourcePropType;
   badge: SeatBidBadge;
   position: "top" | "left" | "right";
   accent: string;
@@ -806,6 +840,12 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
               source={persona.avatarSource ?? { uri: persona.avatarUri }}
               style={styles.avatarImage}
               accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`}
+            />
+          ) : avatarSource ? (
+            <Image
+              source={avatarSource}
+              style={styles.avatarImage}
+              accessibilityLabel={`الصورة الرمزية للاعب ${name}`}
             />
           ) : (
             <Text style={[styles.avatarText, { color: appTheme.colors.cream }]}>{name.slice(0, 1)}</Text>
