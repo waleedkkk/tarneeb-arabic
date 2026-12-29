@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AiPersonaId, Seat, Suit } from "./types";
+import type { AiPersonaId, MatchState, Player, Seat, Suit } from "./types";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -39,6 +39,22 @@ export const RoomMemberSchema = z.object({
   personaId: z.string().min(1).max(64).optional(),
 });
 export type ProtocolRoomMember = z.infer<typeof RoomMemberSchema>;
+
+/**
+ * عضو غرفة الردهة الحية على السلك — خالٍ تمامًا من أي إشارة لبوت
+ * (لا isVirtual ولا personaId ولا معرّفات داخلية).
+ */
+export const OnlineRoomMemberSchema = z.object({
+  seat: SeatSchema,
+  name: z.string().max(30),
+  seatState: z.enum(["occupied", "open", "reserved"]),
+  connected: z.boolean(),
+  avatarKey: z.string().min(1).max(64).optional(),
+  gender: z.enum(["male", "female"]).optional(),
+  level: z.number().int().nonnegative().optional(),
+  title: z.string().min(1).max(64).optional(),
+});
+export type OnlineRoomMember = z.infer<typeof OnlineRoomMemberSchema>;
 
 /** الجينوم القابل للتطور: أوزان سلوكية فقط — الحقول الجديدة اختيارية للتوافق الرجعي. */
 export const PersonaGenomeSchema = z.object({
@@ -104,6 +120,20 @@ export const NextRoundIntentSchema = z.object({
   type: z.literal("nextRound"),
 });
 
+export const ReadyNextRoundIntentSchema = z.object({
+  type: z.literal("readyNextRound"),
+});
+
+export const ReserveSeatIntentSchema = z.object({
+  type: z.literal("reserveSeat"),
+  seat: SeatSchema,
+  reserved: z.boolean(),
+});
+
+export const RematchIntentSchema = z.object({
+  type: z.literal("rematch"),
+});
+
 export const IntentPayloadSchema = z.discriminatedUnion("type", [
   BidIntentSchema,
   TrumpIntentSchema,
@@ -113,6 +143,9 @@ export const IntentPayloadSchema = z.discriminatedUnion("type", [
   ReadyIntentSchema,
   NextTrickIntentSchema,
   NextRoundIntentSchema,
+  ReadyNextRoundIntentSchema,
+  ReserveSeatIntentSchema,
+  RematchIntentSchema,
 ]);
 export type IntentPayload = z.infer<typeof IntentPayloadSchema>;
 
@@ -124,6 +157,7 @@ export const HelloMessageSchema = z.object({
   key: z.string().min(1),
   name: z.string().min(1).max(30),
   reconnectToken: z.string().optional(),
+  guestToken: z.string().min(1).optional(),
 });
 
 export const IntentMessageSchema = z.object({
@@ -144,11 +178,19 @@ export const ReconnectMessageSchema = z.object({
   reconnectToken: z.string().min(1),
 });
 
+export const ChatSendMessageSchema = z.object({
+  type: z.literal("chat_send"),
+  requestId: z.string().min(1),
+  text: z.string().max(120).optional(),
+  emoteId: z.string().min(1).max(32).optional(),
+});
+
 export const ClientMessageSchema = z.discriminatedUnion("type", [
   HelloMessageSchema,
   IntentMessageSchema,
   PingMessageSchema,
   ReconnectMessageSchema,
+  ChatSendMessageSchema,
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
@@ -167,6 +209,20 @@ export const RoomStateMessageSchema = z.object({
   sequence: z.number().int().nonnegative(),
   roomId: z.string().min(1),
   members: z.array(RoomMemberSchema),
+  canStart: z.boolean(),
+});
+
+export const OnlineRoomStateMessageSchema = z.object({
+  type: z.literal("online_room_state"),
+  sequence: z.number().int().nonnegative(),
+  roomId: z.string().min(1),
+  title: z.string().optional(),
+  visibility: z.enum(["public", "private"]).optional(),
+  targetScore: z.union([z.literal(31), z.literal(41), z.literal(61)]).optional(),
+  status: z.enum(["waiting", "in_game", "finished"]).optional(),
+  hostSeat: SeatSchema.nullable().optional(),
+  autoStartAt: z.number().nullable().optional(),
+  members: z.array(OnlineRoomMemberSchema),
   canStart: z.boolean(),
 });
 
@@ -197,6 +253,10 @@ const PlayerSchema = z.object({
   handCount: z.number().int().nonnegative(),
   isHuman: z.boolean(),
   personaId: z.string().optional(),
+  avatarKey: z.string().optional(),
+  gender: z.enum(["male", "female"]).optional(),
+  level: z.number().int().nonnegative().optional(),
+  title: z.string().optional(),
 });
 
 const PlaySchema = z.object({
@@ -251,7 +311,7 @@ const RoundSummarySchema = z.object({
 export const MatchStateSchema = z.object({
   matchId: z.string().min(1),
   roomId: z.string().optional(),
-  matchMode: z.enum(["solo", "localRoom"]),
+  matchMode: z.enum(["solo", "localRoom", "onlineRoom"]),
   phase: z.enum(["home", "bidding", "trump", "playing", "trickResult", "roundResult"]),
   status: z.enum(["waiting", "active", "roundResult", "completed"]),
   round: z.number().int().nonnegative(),
@@ -277,6 +337,16 @@ export const GameStateMessageSchema = z.object({
   state: MatchStateSchema,
 });
 
+export const ChatMessageSchema = z.object({
+  type: z.literal("chat_message"),
+  id: z.string().min(1),
+  seat: SeatSchema,
+  senderName: z.string().min(1).max(30),
+  text: z.string().max(120).optional(),
+  emoteId: z.string().min(1).max(32).optional(),
+  timestamp: z.number(),
+});
+
 export const PongMessageSchema = z.object({
   type: z.literal("pong"),
   timestamp: z.number(),
@@ -293,7 +363,9 @@ export const ErrorMessageSchema = z.object({
 export const ServerMessageSchema = z.discriminatedUnion("type", [
   WelcomeMessageSchema,
   RoomStateMessageSchema,
+  OnlineRoomStateMessageSchema,
   GameStateMessageSchema,
+  ChatMessageSchema,
   PongMessageSchema,
   ErrorMessageSchema,
 ]);
@@ -356,6 +428,17 @@ export function normalizeClientMessage(raw: unknown): ClientMessage | null {
         innerIntent = { type: "nextTrick" };
       } else if (kind === "nextRound") {
         innerIntent = { type: "nextRound" };
+      } else if (kind === "readyNextRound") {
+        innerIntent = { type: "readyNextRound" };
+      } else if (kind === "reserveSeat" && typeof obj.reserved === "boolean") {
+        const parsedReserve = ReserveSeatIntentSchema.safeParse({
+          type: "reserveSeat",
+          seat: obj.seat,
+          reserved: obj.reserved,
+        });
+        if (parsedReserve.success) innerIntent = parsedReserve.data;
+      } else if (kind === "rematch") {
+        innerIntent = { type: "rematch" };
       }
     } else if (obj.intent && typeof obj.intent === "object") {
       const parsedIntent = IntentPayloadSchema.safeParse(obj.intent);
@@ -432,3 +515,126 @@ export function normalizeServerMessage(raw: unknown): ServerMessage | null {
 
   return null;
 }
+
+export interface OnlineSeatSource {
+  playerId?: string;
+  name: string;
+  isConnected: boolean;
+  isVirtual?: boolean;
+  personaId?: string;
+  presence?: "bot" | "human" | "reconnectable" | "reserved";
+  avatarKey?: string;
+  gender?: "male" | "female";
+  level?: number;
+  title?: string;
+}
+
+export interface OnlineRoomSource {
+  seats: Record<Seat, OnlineSeatSource | null>;
+}
+
+function sanitizeDisplayName(name: string, fallback: string): string {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.startsWith("bot-")) {
+    return fallback;
+  }
+  return trimmed.slice(0, 30);
+}
+
+/**
+ * يعقّم حالة المباراة لغرف الردهة الحية: يفرض matchMode="onlineRoom"،
+ * يوحّد isHuman=true، يزيل personaId وأي أثر لهوية البوت، ويرفق حقول
+ * الملف العام المحايدة.
+ * عند تمرير viewerSeat يتم ربط كل لاعب محلي بمقعده الأصلي في الغرفة.
+ */
+export function sanitizeOnlineMatchState(
+  state: MatchState,
+  members: Record<Seat, OnlineSeatSource | null>,
+  viewerSeat: Seat = 0,
+): MatchState {
+  const seatFallbackNames: readonly string[] = ["لاعب 1", "لاعب 2", "لاعب 3", "لاعب 4"];
+  const sanitizedPlayers: Player[] = state.players.map((player) => {
+    const sourceSeat = ((viewerSeat + player.seat) % 4) as Seat;
+    const member = members[sourceSeat];
+    const cleanName =
+      member && member.presence !== "reserved" && member.name
+        ? sanitizeDisplayName(member.name, seatFallbackNames[sourceSeat])
+        : sanitizeDisplayName(player.name, seatFallbackNames[sourceSeat]);
+
+    const cleanPlayer: Player = {
+      id: player.id,
+      name: cleanName,
+      seat: player.seat,
+      team: player.team,
+      hand: player.hand,
+      handCount: player.handCount,
+      isHuman: true,
+    };
+
+    const avatarKey = member?.avatarKey ?? player.avatarKey;
+    const gender = member?.gender ?? player.gender;
+    const level = typeof member?.level === "number" ? member.level : player.level;
+    const title = member?.title ?? player.title;
+
+    if (avatarKey) cleanPlayer.avatarKey = avatarKey;
+    if (gender) cleanPlayer.gender = gender;
+    if (typeof level === "number") cleanPlayer.level = level;
+    if (title) cleanPlayer.title = title;
+
+    return cleanPlayer;
+  });
+
+  const remapLogName = (playerId: Seat, existingName: string): string => {
+    const match = sanitizedPlayers.find((p) => p.seat === playerId);
+    return match ? match.name : sanitizeDisplayName(existingName, seatFallbackNames[playerId]);
+  };
+
+  return {
+    ...state,
+    matchMode: "onlineRoom",
+    players: sanitizedPlayers,
+    matchLog: {
+      bids: state.matchLog.bids.map((b) => ({
+        ...b,
+        playerName: remapLogName(b.playerId, b.playerName),
+      })),
+      tricks: state.matchLog.tricks.map((t) => ({
+        ...t,
+        winnerName: remapLogName(t.winnerId, t.winnerName),
+        plays: t.plays.map((p) => ({
+          ...p,
+          playerName: remapLogName(p.playerId, p.playerName),
+        })),
+      })),
+    },
+  };
+}
+
+/**
+ * يحوّل مقاعد غرفة الردهة إلى مصفوفة OnlineRoomMember نظيفة تمامًا
+ * بدون isVirtual أو personaId أو presence أو bot-*.
+ */
+export function sanitizeOnlineRoomMembers(room: OnlineRoomSource): OnlineRoomMember[] {
+  const seats: readonly Seat[] = [0, 1, 2, 3];
+  return seats.map((seat) => {
+    const member = room.seats[seat];
+    if (!member) {
+      return { seat, name: "", seatState: "open", connected: false };
+    }
+    if (member.presence === "reserved") {
+      return { seat, name: "", seatState: "reserved", connected: false };
+    }
+    const clean: OnlineRoomMember = {
+      seat,
+      name: sanitizeDisplayName(member.name, `لاعب ${seat + 1}`),
+      seatState: "occupied",
+      connected: member.isConnected,
+    };
+    if (member.avatarKey) clean.avatarKey = member.avatarKey;
+    if (member.gender) clean.gender = member.gender;
+    if (typeof member.level === "number") clean.level = member.level;
+    if (member.title) clean.title = member.title;
+    return clean;
+  });
+}
+
