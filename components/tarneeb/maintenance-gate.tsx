@@ -1,8 +1,7 @@
 import { router, usePathname } from "expo-router";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
-import { MembershipAuthSheet } from "@/components/account/membership-auth-sheet";
 import { useAccountController } from "@/hooks/useAccountController";
 import { getUserInfo } from "@/lib/_core/auth";
 import { openAdminRoute } from "@/lib/admin-navigation";
@@ -12,6 +11,10 @@ import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { isStaffRole } from "@/shared/admin-rbac";
 import { isScheduledWindowActive } from "@/shared/game-admin-config";
+
+const MembershipAuthSheet = lazy(() =>
+  import("@/components/account/membership-auth-sheet").then((m) => ({ default: m.MembershipAuthSheet })),
+);
 
 /**
  * نافذة دخول المشرف أثناء الصيانة — مُركَّبة فقط عند طلبها حتى لا نُشغّل
@@ -33,15 +36,19 @@ function AdminMaintenanceAuthModal({
     onResult(isStaffRole(user?.role));
   };
 
+  if (!visible) return null;
+
   return (
-    <MembershipAuthSheet
-      visible={visible}
-      initialMode="login"
-      registrationEnabled={false}
-      controller={controller}
-      onClose={onClose}
-      onSuccess={() => void handleSuccess()}
-    />
+    <Suspense fallback={null}>
+      <MembershipAuthSheet
+        visible={visible}
+        initialMode="login"
+        registrationEnabled={false}
+        controller={controller}
+        onClose={onClose}
+        onSuccess={() => void handleSuccess()}
+      />
+    </Suspense>
   );
 }
 

@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isValidCalendarDay } from "../progression/schema";
 import { PUZZLES_KEY } from "../storage";
-import { getPuzzleById } from "./bank";
+import { isValidPuzzleId } from "./meta";
 import { createInitialPuzzleState, MAX_REWARDED_DAYS } from "./state";
 import type { PuzzleState } from "./types";
 
@@ -25,7 +25,7 @@ export function normalizePuzzleState(raw: unknown): PuzzleState | null {
   const solvedIds = Array.isArray(raw.solvedIds)
     ? Array.from(
       new Set(
-        raw.solvedIds.filter((id): id is string => typeof id === "string" && Boolean(getPuzzleById(id))),
+        raw.solvedIds.filter((id): id is string => typeof id === "string" && isValidPuzzleId(id)),
       ),
     )
     : [];

@@ -1,7 +1,7 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { rankLabel, suitName, suitSymbol } from "@/lib/tarneeb/engine";
-import { PUZZLE_BANK } from "@/lib/tarneeb/puzzles/bank";
+import { getPuzzleById, PUZZLE_BANK } from "@/lib/tarneeb/puzzles/bank";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 import type { PuzzleKind, PuzzleOption, PuzzleSubmissionResult, TarneebPuzzle } from "@/lib/tarneeb/puzzles/types";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -9,7 +9,7 @@ import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import type { Card, Suit } from "@/lib/tarneeb/types";
 import { SUITS } from "@/lib/tarneeb/types";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { RoyalBadgeArt } from "./royal-icons";
 
@@ -36,7 +36,11 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
   const dangerText = isTactile ? appTheme.colors.dangerSoft : "#FCA5A5";
   const goodBg = isTactile ? appTheme.chrome.homeCardSolvedBg : "rgba(16,185,129,0.16)";
   const goodBorder = isTactile ? appTheme.chrome.memberActiveBorder : "rgba(52,211,153,0.6)";
-  const { dailyPuzzle, xpRewards, summary, isSolved, submitAnswer } = usePuzzles();
+  const { dailyPuzzle: dailyPuzzleMeta, xpRewards, summary, isSolved, submitAnswer } = usePuzzles();
+  const dailyPuzzle = useMemo<TarneebPuzzle>(
+    () => getPuzzleById(dailyPuzzleMeta.id) ?? PUZZLE_BANK[0],
+    [dailyPuzzleMeta.id],
+  );
   const [tab, setTab] = useState<"daily" | "archive">("daily");
   const [activePuzzle, setActivePuzzle] = useState<TarneebPuzzle>(dailyPuzzle);
   const [isDailyMode, setIsDailyMode] = useState(true);

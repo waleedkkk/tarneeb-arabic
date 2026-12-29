@@ -1,56 +1,19 @@
 import {
   AI_PERSONAS,
   AVAILABLE_AI_PERSONA_IDS,
-  EVOLVABLE_PERSONA_IDS,
   clampGenome,
   genomeFromPersona,
   setPersonaGenomeOverride,
   type PersonaGenome,
 } from "./personas";
+import { EVOLUTION_CONFIG, applyStoredGenomesToRegistry } from "./persona-evolution-config";
 import { simulateTrainingHand, type TrainingSimulationInput, type TrainingSparringSetup } from "./training-simulation-core";
 import { TrainingSimulationCancelledError } from "./training-executor-errors";
 import type { CustomPartnerData, CustomPartnerTrainingProgress, EvolvedPersonaMap, EvolvedPersonaRecord } from "./storage";
 import { describeGenomeShift } from "./evolution-display";
-import type { AiLevel, AiPersonaId, AiStyle, PersonaRef, Seat } from "./types";
+import type { AiPersonaId, PersonaRef, Seat } from "./types";
 
-/**
- * نظام التطور الذاتي للشخصيات (self-play): بعد كل مباراة حقيقية تتطور
- * أوزان الجينوم القابلة للتطور لكل شخصية عبر طفرات تُقيَّم بمحاكاة بوت-ضد-بوت
- * أمام المرجع الثابت (anchor) لمنع الانجراف الذاتي.
- *
- * حدود صارمة: لا يمس طبقة AI 4.0 الحتمية إطلاقًا — التطور يغيّر فقط
- * الجينومات المقروءة عبر getAiPersona، ومنطق القرار نفسه ثابت.
- * بلا أي واجهة: يعمل بصمت في الخلفية. (انظر notes/persona-evolution.md)
- */
-export const EVOLUTION_CONFIG = {
-  mutationsPerGeneration: 3,
-  /** أيدي المحاكاة للمشاركين الفعليين في المباراة. */
-  fullRateHands: 30,
-  /** نسبة التحوير ±10% بحد أدنى مطلق للحقول القريبة من الصفر. */
-  mutationRate: 0.1,
-  minAbsStep: 0.02,
-  booleanFlipProbability: 0.25,
-  /** هامش التحسن الأدنى المطلوب لتبنّي الطفرة لتفادي ضجيج الصفقات. */
-  minAdoptionMargin: 0.025,
-  /** أجيال الركود المتتالية قبل التجميد المؤقت. */
-  stagnantLimit: 3,
-  /** الفاصل الأدنى بين جيلين لنفس الشخصية (تطور بطيء: جيل لكل جلسة طويلة تقريبًا). */
-  minGenerationIntervalMs: 45 * 60 * 1000,
-  /** إعادة إيقاظ الشخصيات المستقرة بعد 7 أيام أو تغيّر ملموس في ظل اللاعب. */
-  reawakenCooldownMs: 7 * 24 * 60 * 60 * 1000,
-  shadowDriftThreshold: 0.35,
-  /** الشريك المخصص يتدرب بوتيرة أوضح وبأيدٍ تعاونية في مقعد الشريك. */
-  customPartnerMinGenerationIntervalMs: 10 * 60 * 1000,
-  customPartnerHands: 18,
-  customPartnerMutationsPerGeneration: 2,
-  /** يد واحدة ثم yield وحفظ checkpoint؛ لا يبدأ تنفيذ اليد التالية قبل فحص حالة اللعبة. */
-  customPartnerBatchHands: 1,
-  /** مستوى المحاكاة ثابت: يمرّن الأوزان دون مسارات مونت كارلو الثقيلة. */
-  simLevel: "متوازن" as AiLevel,
-  simStyle: "متوازن" as AiStyle,
-  /** مقعد الاختبار الثابت في كل الأيدي الوهمية. */
-  testSeat: 1 as Seat,
-} as const;
+export { EVOLUTION_CONFIG, applyStoredGenomesToRegistry };
 
 export type EvolutionRng = () => number;
 
@@ -84,11 +47,6 @@ export function createMutations(genome: PersonaGenome, count: number, rng: Evolu
 function restoreRegistryOverride(personaId: AiPersonaId, stored: EvolvedPersonaMap): void {
   const record = stored[personaId];
   setPersonaGenomeOverride(personaId, record ? { ...record.genome } : null);
-}
-
-/** يطبق الجينومات المخزنة على السجل الحي لتستخدمها المباريات الحقيقية. */
-export function applyStoredGenomesToRegistry(stored: EvolvedPersonaMap): void {
-  for (const personaId of EVOLVABLE_PERSONA_IDS) restoreRegistryOverride(personaId, stored);
 }
 
 /** إعداد المبارزة: الظل-الإنسان على مقعده بجينومه، والذات على مقعد السيناريو. */

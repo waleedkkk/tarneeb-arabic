@@ -1,6 +1,6 @@
 import type { PuzzlesAdminConfig } from "../../../shared/game-admin-config";
 import { daysBetween } from "../progression/streak";
-import { getDailyPuzzle, getPuzzleById, PUZZLE_BANK } from "./bank";
+import { getDailyPuzzleMeta, getPuzzleMetaById, PUZZLE_COUNT } from "./meta";
 import type { PuzzleState, PuzzleSubmissionInput, PuzzleSubmissionResult } from "./types";
 
 export const DAILY_PUZZLE_XP_FIRST_TRY = 40;
@@ -40,7 +40,7 @@ export function submitPuzzleAnswer(
   input: PuzzleSubmissionInput,
   config?: PuzzlesAdminConfig,
 ): PuzzleSubmissionResult {
-  const puzzle = getPuzzleById(input.puzzleId);
+  const puzzle = getPuzzleMetaById(input.puzzleId);
   if (!puzzle) {
     return {
       state,
@@ -55,7 +55,7 @@ export function submitPuzzleAnswer(
   const dailyXpFirstTry = config?.dailyXpFirstTry ?? DAILY_PUZZLE_XP_FIRST_TRY;
   const dailyXpRetry = config?.dailyXpRetry ?? DAILY_PUZZLE_XP_RETRY;
   const archiveXp = config?.archiveXp ?? ARCHIVE_PUZZLE_XP;
-  const dailyPuzzle = getDailyPuzzle(input.dayKey, config);
+  const dailyPuzzle = getDailyPuzzleMeta(input.dayKey, config);
   const isTodayDaily = input.isDailyMode && puzzle.id === dailyPuzzle.id;
   const wrongToday = state.dailyAttemptDay === input.dayKey ? state.dailyWrongAttempts : 0;
   const correct = input.optionId === puzzle.correctOptionId;
@@ -158,7 +158,7 @@ export function getPuzzleSummary(state: PuzzleState, dayKey: string): {
 } {
   return {
     solvedCount: state.solvedIds.length,
-    totalPuzzles: PUZZLE_BANK.length,
+    totalPuzzles: PUZZLE_COUNT,
     dailySolved: isDailyPuzzleSolved(state, dayKey),
     streak: state.streak,
     bestStreak: state.bestStreak,

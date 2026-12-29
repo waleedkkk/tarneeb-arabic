@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chooseAiTrump } from "../lib/tarneeb/ai";
 import { legalCards } from "../lib/tarneeb/engine";
 import { getDailyPuzzle, getPuzzleById, PUZZLE_BANK } from "../lib/tarneeb/puzzles/bank";
+import { getDailyPuzzleMeta, isValidPuzzleId, PUZZLE_COUNT, PUZZLE_META } from "../lib/tarneeb/puzzles/meta";
 import {
   ARCHIVE_PUZZLE_XP,
   createInitialPuzzleState,
@@ -201,5 +202,35 @@ describe("الألغاز اليومية — بنك الألغاز والمنطق
     expect(normalized!.dailyWrongAttempts).toBe(0);
     expect(normalized!.totalSolvedCount).toBe(1);
     expect(getPuzzleById("p01")).toBeDefined();
+  });
+
+  it("يتطابق فهرس PUZZLE_META الخفيف تمامًا (1:1) مع PUZZLE_BANK في المعرفات والعناوين والإجابات واختيار لغز اليوم", () => {
+    expect(PUZZLE_COUNT).toBe(PUZZLE_BANK.length);
+    expect(PUZZLE_META).toHaveLength(PUZZLE_BANK.length);
+
+    for (let i = 0; i < PUZZLE_BANK.length; i += 1) {
+      const full = PUZZLE_BANK[i];
+      const meta = PUZZLE_META[i];
+      expect(meta).toEqual({
+        id: full.id,
+        index: full.index,
+        title: full.title,
+        correctOptionId: full.correctOptionId,
+      });
+      expect(isValidPuzzleId(full.id)).toBe(true);
+    }
+    expect(isValidPuzzleId("non-existent-puzzle")).toBe(false);
+
+    for (const dateKey of ["2026-12-01", "2026-12-15", "2026-12-29", "2027-01-10"]) {
+      expect(getDailyPuzzleMeta(dateKey).id).toBe(getDailyPuzzle(dateKey).id);
+      const customCfg = {
+        dailyXpFirstTry: 40,
+        dailyXpRetry: 20,
+        archiveXp: 15,
+        featuredPuzzleId: null,
+        disabledPuzzleIds: ["p01", "p02", "p05"],
+      };
+      expect(getDailyPuzzleMeta(dateKey, customCfg).id).toBe(getDailyPuzzle(dateKey, customCfg).id);
+    }
   });
 });

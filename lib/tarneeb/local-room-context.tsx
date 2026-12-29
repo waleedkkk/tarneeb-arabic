@@ -6,7 +6,8 @@ import { getApiBaseUrl } from "@/constants/oauth";
 import * as Auth from "@/lib/_core/auth";
 import { useGame } from "./game-context";
 import { recordDiagnostic } from "./diagnostics";
-import { aiTurnDelayMs, chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+import { aiTurnDelayMs } from "./ai-timing";
+import { loadMatchAiBundle } from "./match-ai-loader";
 import { LOCAL_ROOM_JOIN_TIMEOUT_MS, checkRoomCredentials, generateNumericRoomCode, resolveRoomInput, roomDetailsToQrData, rotateSeat, stateForViewer, type RoomConnectionDetails } from "./local-room-utils";
 import { assignBotPersonas, canStartFlexibleRoom, createFlexibleLobby, LOCAL_ROOM_SEATS, partnerSeat, registerNetworkCustomPartner, toNetworkPlayerConfig, unregisterNetworkCustomPartner, virtualMember, type CustomBotAssignment } from "./local-room-plan";
 import { getCustomPersona } from "./personas";
@@ -965,30 +966,38 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!virtualTurn) return;
+    let cancelled = false;
+    const bundlePromise = loadMatchAiBundle();
     const delay = aiTurnDelayMs(virtualTurn.kind === "card" ? "play" : "bid", game.settings.aiLevel, game.settings.animationSpeed);
     const timeout = setTimeout(() => {
-      const player = game.state.players[virtualTurn.seat];
-      const secureSession = secureSessionRef.current;
-      if (virtualTurn.kind === "bid") {
-        const bid = chooseAiBid(player.hand, game.state.bidding.highestBid, game.settings.aiLevel, game.settings.aiStyle, player.personaId, {
-          seat: virtualTurn.seat,
-          highestBidder: game.state.bidding.highestBidder,
-        });
-        if (secureSession) secureSession.sendIntent(randomToken(8), { type: "bid", bid });
-        else game.submitNetworkBid(virtualTurn.seat, bid);
-        return;
-      }
-      if (virtualTurn.kind === "trump") {
-        const suit = chooseAiTrump(player.hand, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
-        if (secureSession) secureSession.sendIntent(randomToken(8), { type: "trump", suit });
-        else game.selectNetworkTrump(virtualTurn.seat, suit);
-        return;
-      }
-      const card = chooseAiCard(game.state, virtualTurn.seat as 1 | 2 | 3, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
-      if (secureSession) secureSession.sendIntent(randomToken(8), { type: "playCard", cardId: card.id });
-      else game.playNetworkCard(virtualTurn.seat, card.id);
+      void bundlePromise.then(({ chooseAiBid, chooseAiCard, chooseAiTrump }) => {
+        if (cancelled) return;
+        const player = game.state.players[virtualTurn.seat];
+        const secureSession = secureSessionRef.current;
+        if (virtualTurn.kind === "bid") {
+          const bid = chooseAiBid(player.hand, game.state.bidding.highestBid, game.settings.aiLevel, game.settings.aiStyle, player.personaId, {
+            seat: virtualTurn.seat,
+            highestBidder: game.state.bidding.highestBidder,
+          });
+          if (secureSession) secureSession.sendIntent(randomToken(8), { type: "bid", bid });
+          else game.submitNetworkBid(virtualTurn.seat, bid);
+          return;
+        }
+        if (virtualTurn.kind === "trump") {
+          const suit = chooseAiTrump(player.hand, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
+          if (secureSession) secureSession.sendIntent(randomToken(8), { type: "trump", suit });
+          else game.selectNetworkTrump(virtualTurn.seat, suit);
+          return;
+        }
+        const card = chooseAiCard(game.state, virtualTurn.seat as 1 | 2 | 3, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
+        if (secureSession) secureSession.sendIntent(randomToken(8), { type: "playCard", cardId: card.id });
+        else game.playNetworkCard(virtualTurn.seat, card.id);
+      });
     }, delay);
-    return () => clearTimeout(timeout);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
   }, [game, virtualTurn]);
 
   const startRoomMatch = useCallback(() => {

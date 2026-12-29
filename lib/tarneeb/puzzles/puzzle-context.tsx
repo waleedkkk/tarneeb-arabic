@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useProgression } from "../progression/progression-context";
 import { useRemoteGameConfig } from "../remote-config";
 import { dayKey } from "../progression/streak";
-import { getDailyPuzzle, getPuzzleById } from "./bank";
+import { getDailyPuzzleMeta, getPuzzleMetaById, type PuzzleMeta } from "./meta";
 import {
   ARCHIVE_PUZZLE_XP,
   DAILY_PUZZLE_XP_FIRST_TRY,
@@ -14,7 +14,7 @@ import {
   submitPuzzleAnswer,
 } from "./state";
 import { loadPuzzleState, savePuzzleState } from "./storage";
-import type { PuzzleState, PuzzleSubmissionResult, TarneebPuzzle } from "./types";
+import type { PuzzleState, PuzzleSubmissionResult } from "./types";
 
 export interface PuzzlePushEvent {
   reason: "answer" | "reset";
@@ -25,7 +25,7 @@ export interface PuzzleContextValue {
   hydrated: boolean;
   state: PuzzleState;
   todayKey: string;
-  dailyPuzzle: TarneebPuzzle;
+  dailyPuzzle: PuzzleMeta;
   xpRewards: { dailyFirstTry: number; dailyRetry: number; archive: number };
   summary: ReturnType<typeof getPuzzleSummary>;
   isSolved: (puzzleId: string) => boolean;
@@ -72,7 +72,7 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const todayKey = dayKey(new Date());
-  const dailyPuzzle = useMemo(() => getDailyPuzzle(todayKey, puzzlesAdmin), [todayKey, puzzlesAdmin]);
+  const dailyPuzzle = useMemo(() => getDailyPuzzleMeta(todayKey, puzzlesAdmin), [todayKey, puzzlesAdmin]);
   const xpRewards = useMemo(
     () => ({
       dailyFirstTry: puzzlesAdmin.dailyXpFirstTry ?? DAILY_PUZZLE_XP_FIRST_TRY,
@@ -102,7 +102,7 @@ export function PuzzleProvider({ children }: { children: React.ReactNode }) {
         emitPush({ reason: "answer", state: res.state });
       }
       if (res.xpAwarded > 0) {
-        const puzzle = getPuzzleById(puzzleId);
+        const puzzle = getPuzzleMetaById(puzzleId);
         const label = puzzle ? `لغز اليوم · ${puzzle.title}` : "لغز اليوم";
         grantBonusXp(res.xpAwarded, label, Date.now());
       }
