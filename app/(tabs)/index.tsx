@@ -11,6 +11,7 @@ import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getUserInfo } from "@/lib/_core/auth";
+import { openAdminExternalLink } from "@/lib/admin-navigation";
 import { useAccountController } from "@/hooks/useAccountController";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
@@ -1192,187 +1193,211 @@ function MatchActions() {
               <Text style={[styles.gameMenuTitle, { color: appTheme.colors.cream }]}>خيارات المباراة</Text>
               <Text style={[styles.gameMenuDescription, { color: appTheme.colors.mint }]}>تحكم سريع في جلستك دون مغادرة الطاولة.</Text>
 
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={soundEnabled ? "كتم أصوات اللعبة" : "تشغيل أصوات اللعبة"}
-                activeOpacity={0.82}
-                onPress={() => game.updateSettings({ soundEnabled: !soundEnabled })}
-                style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
-              >
-                <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
-                  <RoyalSvgIcon name={soundEnabled ? "sound-on" : "sound-off"} size={18} color={appTheme.colors.goldPale} />
-                </View>
-                <View style={styles.matchActionContent}>
-                  <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>أصوات اللعبة</Text>
-                  <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>{soundEnabled ? "مفعّلة الآن — اضغط للكتم" : "مكتومة الآن — اضغط للتشغيل"}</Text>
-                </View>
-                <View
-                  style={[
-                    styles.menuStatusPill,
-                    isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.divider },
-                    soundEnabled && [styles.menuStatusPillOn, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.colors.slate }],
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.menuStatusPillText,
-                      { color: appTheme.colors.mint },
-                      soundEnabled && [styles.menuStatusPillTextOn, isTactile && { color: appTheme.colors.slate }],
-                    ]}
-                  >
-                    {soundEnabled ? "مفعّل" : "مكتوم"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              {showMusicControls && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={musicEnabled ? "كتم موسيقى الخلفية" : "تشغيل موسيقى الخلفية"}
-                activeOpacity={0.82}
-                onPress={() => game.updateSettings({ musicEnabled: !musicEnabled })}
-                style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
-              >
-                <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
-                  <RoyalSvgIcon name={musicEnabled ? "music-on" : "music-off"} size={18} color={appTheme.colors.goldPale} />
-                </View>
-                <View style={styles.matchActionContent}>
-                  <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>موسيقى الخلفية</Text>
-                  <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>
-                    {musicEnabled
-                      ? `${musicTrackMeta.title} · ${game.settings.musicVolume}%`
-                      : "مكتومة الآن — اضغط للتشغيل"}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.menuStatusPill,
-                    isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.divider },
-                    musicEnabled && [styles.menuStatusPillOn, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.colors.slate }],
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.menuStatusPillText,
-                      { color: appTheme.colors.mint },
-                      musicEnabled && [styles.menuStatusPillTextOn, isTactile && { color: appTheme.colors.slate }],
-                    ]}
-                  >
-                    {musicEnabled ? "مفعّلة" : "مكتومة"}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="الإعدادات"
-                activeOpacity={0.82}
-                onPress={() => {
-                  close();
-                  router.push("/settings");
-                }}
-                style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
-              >
-                <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
-                  <RoyalSvgIcon name="settings" size={18} color={appTheme.colors.goldPale} />
-                </View>
-                <View style={styles.matchActionContent}>
-                  <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>الإعدادات</Text>
-                  <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>أحجام الرموز والمظهر والطاولة</Text>
-                </View>
-                <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>‹</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="قواعد اللعبة"
-                activeOpacity={0.82}
-                onPress={() => {
-                  close();
-                  router.push("/rules");
-                }}
-                style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
-              >
-                <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
-                  <RoyalSvgIcon name="scroll" size={18} color={appTheme.colors.goldPale} />
-                </View>
-                <View style={styles.matchActionContent}>
-                  <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>قواعد اللعبة</Text>
-                  <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>دليل سريع لقوة الأوراق والطرنيب والنقاط</Text>
-                </View>
-                <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>‹</Text>
-              </TouchableOpacity>
-
-              <View style={[styles.gameMenuDivider, isTactile && { backgroundColor: appTheme.surfaces.divider }]} />
-
-              {canRestart ? (
+              <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
                 <TouchableOpacity
                   accessibilityRole="button"
-                  accessibilityLabel="مباراة جديدة"
+                  accessibilityLabel={soundEnabled ? "كتم أصوات اللعبة" : "تشغيل أصوات اللعبة"}
                   activeOpacity={0.82}
-                  onPress={() => setConfirmation("restart")}
+                  onPress={() => game.updateSettings({ soundEnabled: !soundEnabled })}
+                  style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
+                >
+                  <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
+                    <RoyalSvgIcon name={soundEnabled ? "sound-on" : "sound-off"} size={18} color={appTheme.colors.goldPale} />
+                  </View>
+                  <View style={styles.matchActionContent}>
+                    <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>أصوات اللعبة</Text>
+                    <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>{soundEnabled ? "مفعّلة الآن — اضغط للكتم" : "مكتومة الآن — اضغط للتشغيل"}</Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.menuStatusPill,
+                      isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.divider },
+                      soundEnabled && [styles.menuStatusPillOn, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.colors.slate }],
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.menuStatusPillText,
+                        { color: appTheme.colors.mint },
+                        soundEnabled && [styles.menuStatusPillTextOn, isTactile && { color: appTheme.colors.slate }],
+                      ]}
+                    >
+                      {soundEnabled ? "مفعّل" : "مكتوم"}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                {showMusicControls && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={musicEnabled ? "كتم موسيقى الخلفية" : "تشغيل موسيقى الخلفية"}
+                  activeOpacity={0.82}
+                  onPress={() => game.updateSettings({ musicEnabled: !musicEnabled })}
+                  style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
+                >
+                  <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
+                    <RoyalSvgIcon name={musicEnabled ? "music-on" : "music-off"} size={18} color={appTheme.colors.goldPale} />
+                  </View>
+                  <View style={styles.matchActionContent}>
+                    <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>موسيقى الخلفية</Text>
+                    <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>
+                      {musicEnabled
+                        ? `${musicTrackMeta.title} · ${game.settings.musicVolume}%`
+                        : "مكتومة الآن — اضغط للتشغيل"}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.menuStatusPill,
+                      isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.divider },
+                      musicEnabled && [styles.menuStatusPillOn, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.colors.slate }],
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.menuStatusPillText,
+                        { color: appTheme.colors.mint },
+                        musicEnabled && [styles.menuStatusPillTextOn, isTactile && { color: appTheme.colors.slate }],
+                      ]}
+                    >
+                      {musicEnabled ? "مفعّلة" : "مكتومة"}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="الإعدادات"
+                  activeOpacity={0.82}
+                  onPress={() => {
+                    close();
+                    router.push("/settings");
+                  }}
+                  style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
+                >
+                  <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
+                    <RoyalSvgIcon name="settings" size={18} color={appTheme.colors.goldPale} />
+                  </View>
+                  <View style={styles.matchActionContent}>
+                    <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>الإعدادات</Text>
+                    <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>أحجام الرموز والمظهر والطاولة</Text>
+                  </View>
+                  <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>‹</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="قواعد اللعبة"
+                  activeOpacity={0.82}
+                  onPress={() => {
+                    close();
+                    router.push("/rules");
+                  }}
+                  style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
+                >
+                  <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
+                    <RoyalSvgIcon name="scroll" size={18} color={appTheme.colors.goldPale} />
+                  </View>
+                  <View style={styles.matchActionContent}>
+                    <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>قواعد اللعبة</Text>
+                    <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>دليل سريع لقوة الأوراق والطرنيب والنقاط</Text>
+                  </View>
+                  <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>‹</Text>
+                </TouchableOpacity>
+
+                {isSuperAdmin && (
+                  <TouchableOpacity
+                    accessibilityRole="link"
+                    accessibilityLabel="فتح لوحة التحكم في رابط خارجي"
+                    activeOpacity={0.82}
+                    onPress={() => {
+                      close();
+                      void openAdminExternalLink();
+                    }}
+                    style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
+                  >
+                    <View style={[styles.matchActionIcon, styles.matchActionIconGold, actionIconTactile]}>
+                      <RoyalSvgIcon name="shield" size={18} color={appTheme.colors.goldPale} />
+                    </View>
+                    <View style={styles.matchActionContent}>
+                      <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>لوحة التحكم</Text>
+                      <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>فتح الإدارة في رابط خارجي</Text>
+                    </View>
+                    <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>↗</Text>
+                  </TouchableOpacity>
+                )}
+
+                <View style={[styles.gameMenuDivider, isTactile && { backgroundColor: appTheme.surfaces.divider }]} />
+
+                {canRestart ? (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="مباراة جديدة"
+                    activeOpacity={0.82}
+                    onPress={() => setConfirmation("restart")}
+                    style={[
+                      styles.matchAction,
+                      styles.matchActionRestart,
+                      isTactile && {
+                        backgroundColor: appTheme.style.dailyPuzzleBg,
+                        borderColor: appTheme.colors.gold,
+                        borderWidth: appTheme.style.cardBorderWidth,
+                        borderBottomWidth: 3,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.matchActionIcon, styles.matchActionIconRestart, actionIconTactile]}>
+                      <Text style={[styles.matchActionIconText, { color: appTheme.colors.goldPale }]}>↻</Text>
+                    </View>
+                    <View style={styles.matchActionContent}>
+                      <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>مباراة جديدة</Text>
+                      <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>توزيع جديد وتصفير النقاط</Text>
+                    </View>
+                    <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>‹</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={[styles.matchAction, styles.matchActionDisabled, actionCardTactile]}>
+                    <View style={[styles.matchActionIcon, isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
+                      <Text style={[styles.matchActionIconText, { color: appTheme.colors.goldPale }]}>↻</Text>
+                    </View>
+                    <View style={styles.matchActionContent}>
+                      <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>مباراة جديدة</Text>
+                      <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>متاح للمضيف فقط</Text>
+                    </View>
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="إنهاء المباراة والعودة للرئيسية"
+                  activeOpacity={0.82}
+                  onPress={() => setConfirmation("exit")}
                   style={[
                     styles.matchAction,
-                    styles.matchActionRestart,
+                    styles.matchActionExit,
                     isTactile && {
-                      backgroundColor: appTheme.style.dailyPuzzleBg,
-                      borderColor: appTheme.colors.gold,
+                      backgroundColor: "#FFF4F2",
+                      borderColor: appTheme.colors.danger,
                       borderWidth: appTheme.style.cardBorderWidth,
                       borderBottomWidth: 3,
                     },
                   ]}
                 >
-                  <View style={[styles.matchActionIcon, styles.matchActionIconRestart, actionIconTactile]}>
-                    <Text style={[styles.matchActionIconText, { color: appTheme.colors.goldPale }]}>↻</Text>
+                  <View style={[styles.matchActionIcon, styles.matchActionIconExit, isTactile && { backgroundColor: "rgba(185, 28, 28, 0.12)" }]}>
+                    <Text style={[styles.matchActionIconText, styles.matchActionIconTextExit, isTactile && { color: appTheme.colors.danger }]}>⌂</Text>
                   </View>
                   <View style={styles.matchActionContent}>
-                    <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>مباراة جديدة</Text>
-                    <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>توزيع جديد وتصفير النقاط</Text>
+                    <Text style={[styles.matchActionTitle, styles.matchActionTitleExit, isTactile && { color: appTheme.colors.danger }]}>إنهاء المباراة</Text>
+                    <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>العودة إلى الشاشة الرئيسية</Text>
                   </View>
-                  <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>‹</Text>
+                  <Text style={[styles.matchActionChevron, styles.matchActionTitleExit, isTactile && { color: appTheme.colors.danger }]}>‹</Text>
                 </TouchableOpacity>
-              ) : (
-                <View style={[styles.matchAction, styles.matchActionDisabled, actionCardTactile]}>
-                  <View style={[styles.matchActionIcon, isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
-                    <Text style={[styles.matchActionIconText, { color: appTheme.colors.goldPale }]}>↻</Text>
-                  </View>
-                  <View style={styles.matchActionContent}>
-                    <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>مباراة جديدة</Text>
-                    <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>متاح للمضيف فقط</Text>
-                  </View>
-                </View>
-              )}
 
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="إنهاء المباراة والعودة للرئيسية"
-                activeOpacity={0.82}
-                onPress={() => setConfirmation("exit")}
-                style={[
-                  styles.matchAction,
-                  styles.matchActionExit,
-                  isTactile && {
-                    backgroundColor: "#FFF4F2",
-                    borderColor: appTheme.colors.danger,
-                    borderWidth: appTheme.style.cardBorderWidth,
-                    borderBottomWidth: 3,
-                  },
-                ]}
-              >
-                <View style={[styles.matchActionIcon, styles.matchActionIconExit, isTactile && { backgroundColor: "rgba(185, 28, 28, 0.12)" }]}>
-                  <Text style={[styles.matchActionIconText, styles.matchActionIconTextExit, isTactile && { color: appTheme.colors.danger }]}>⌂</Text>
-                </View>
-                <View style={styles.matchActionContent}>
-                  <Text style={[styles.matchActionTitle, styles.matchActionTitleExit, isTactile && { color: appTheme.colors.danger }]}>إنهاء المباراة</Text>
-                  <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>العودة إلى الشاشة الرئيسية</Text>
-                </View>
-                <Text style={[styles.matchActionChevron, styles.matchActionTitleExit, isTactile && { color: appTheme.colors.danger }]}>‹</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity activeOpacity={0.82} onPress={close} style={[styles.gameMenuCancel, actionCardTactile]}>
-                <Text style={[styles.gameMenuCancelText, { color: appTheme.colors.cream }]}>متابعة اللعب</Text>
-              </TouchableOpacity>
+                <TouchableOpacity activeOpacity={0.82} onPress={close} style={[styles.gameMenuCancel, actionCardTactile]}>
+                  <Text style={[styles.gameMenuCancelText, { color: appTheme.colors.cream }]}>متابعة اللعب</Text>
+                </TouchableOpacity>
+              </ScrollView>
             </View>
           )}
         </View>
@@ -2868,7 +2893,7 @@ const styles = StyleSheet.create({
   matchLogButtonTextCompact: { fontSize: 20, lineHeight: 21, marginTop: -2 },
   gameMenuModal: { flex: 1, justifyContent: "flex-end", padding: 14 },
   gameMenuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(3,16,11,0.78)" },
-  gameMenuSheet: { width: "100%", maxWidth: 500, alignSelf: "center", direction: "rtl", backgroundColor: "#0C3126", borderWidth: 1.5, borderColor: "rgba(227,179,65,0.42)", borderRadius: 24, padding: 18, shadowColor: "#000", shadowOpacity: 0.48, shadowRadius: 22, elevation: 14 },
+  gameMenuSheet: { width: "100%", maxWidth: 500, maxHeight: "90%", alignSelf: "center", direction: "rtl", backgroundColor: "#0C3126", borderWidth: 1.5, borderColor: "rgba(227,179,65,0.42)", borderRadius: 24, padding: 18, shadowColor: "#000", shadowOpacity: 0.48, shadowRadius: 22, elevation: 14 },
   gameMenuHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: "rgba(227,179,65,0.5)", alignSelf: "center", marginBottom: 14 },
   gameMenuTitle: { color: APP_COLORS.cream, fontSize: 19, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
   gameMenuDescription: { color: APP_COLORS.mint, fontSize: 12.5, lineHeight: 18, textAlign: rtlTextAlign(), marginTop: 4, marginBottom: 14, writingDirection: "rtl" },
