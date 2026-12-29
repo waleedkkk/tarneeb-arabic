@@ -55,7 +55,13 @@ afterEach(async () => {
   }
 });
 
-async function createLobbyHarness(initialConfig?: Partial<GameAdminConfig>): Promise<Harness> {
+async function createLobbyHarness(
+  initialConfig?: Partial<GameAdminConfig>,
+  opts?: {
+    simInviteAcceptDelayMs?: readonly [number, number];
+    authenticateHeader?: (authHeader: string | undefined) => { id: string; name: string } | null;
+  },
+): Promise<Harness> {
   let config: GameAdminConfig = {
     ...DEFAULT_GAME_ADMIN_CONFIG,
     features: {
@@ -87,16 +93,27 @@ async function createLobbyHarness(initialConfig?: Partial<GameAdminConfig>): Pro
   const roomManager = new RoomManager();
   const matchManager = new MatchManager();
   const playerPool = new SimulatedPlayerPool();
-  const matchRunner = new ServerMatchRunner({ rng: () => 0.5 });
+  const matchRunner = new ServerMatchRunner({
+    rng: () => 0.5,
+    onSessionReplaced: (roomId, newSession) => {
+      matchManager.replaceSession(roomId, newSession);
+    },
+  });
+
+  const authenticateUpgrade = async (req: { headers: { authorization?: string } }) =>
+    opts?.authenticateHeader ? opts.authenticateHeader(req.headers.authorization) : null;
 
   let lobbyWsRef: LobbyWsServer | null = null;
+  let wsTransportRef: WsTransport | null = null;
   const wsTransport = new WsTransport(server, roomManager, matchManager, "/ws", {
     windowMs: 60_000,
     matchRunner,
     guestSecret: "test-guest-secret-12345",
+    authenticateUpgrade,
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
   });
+  wsTransportRef = wsTransport;
 
   const lobbySimulator = new LobbySimulator({
     roomManager,
@@ -112,6 +129,9 @@ async function createLobbyHarness(initialConfig?: Partial<GameAdminConfig>): Pro
     playerPool,
     path: LOBBY_WS_PATH,
     guestSecret: "test-guest-secret-12345",
+    simInviteAcceptDelayMs: opts?.simInviteAcceptDelayMs ?? [20, 40],
+    authenticateUpgrade,
+    onRoomStateChanged: (roomId) => wsTransportRef?.notifyRoomState(roomId),
   });
   lobbyWsRef = lobbyWs;
 
@@ -122,7 +142,8 @@ async function createLobbyHarness(initialConfig?: Partial<GameAdminConfig>): Pro
     lobbyWs,
     getAdminConfig: async () => config,
     countRealActiveRooms: () => roomManager.roomCount,
-    authenticateUser: async () => null,
+    authenticateUser: async (req) =>
+      opts?.authenticateHeader ? opts.authenticateHeader(req.headers.authorization) : null,
     guestSecret: "test-guest-secret-12345",
   });
 
@@ -169,9 +190,12 @@ async function createLobbyHarness(initialConfig?: Partial<GameAdminConfig>): Pro
 
 const trackedClients: WebSocket[] = [];
 
-function connectWs(url: string): Promise<{ ws: WebSocket; log: Array<Record<string, unknown>> }> {
+function connectWs(
+  url: string,
+  headers?: Record<string, string>,
+): Promise<{ ws: WebSocket; log: Array<Record<string, unknown>> }> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, headers ? { headers } : undefined);
     trackedClients.push(ws);
     const log: Array<Record<string, unknown>> = [];
     const timer = setTimeout(() => reject(new Error("ws timeout")), 3000);
@@ -402,5 +426,250 @@ describe("Lobby HTTP endpoints & Zero Bot-Leak Guard", () => {
     assertNoBotLeak(gameStateMsg, "WS game_state");
 
     gameClient.ws.close();
+  });
+
+  it("blocks lobby_hello playerId spoofing and enforces host check on invite_player for both real and simulated targets", async () => {
+    const h = await createLobbyHarness();
+    const { token: hostToken, identity: hostId } = mintGuestToken({ name: "المضيف" }, "test-guest-secret-12345");
+    const { token: targetToken, identity: targetId } = mintGuestToken({ name: "الهدف" }, "test-guest-secret-12345");
+    const room = h.roomManager.createLobbyRoom({
+      hostPlayerId: hostId.playerId,
+      hostName: hostId.name,
+      visibility: "public",
+      targetScore: 31,
+    });
+
+    const realTarget = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    realTarget.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: targetToken }));
+    await waitForMsg(realTarget.log, (m) => m.type === "lobby_snapshot");
+
+    // Attacker sends unauthenticated lobby_hello claiming host's playerId
+    const attacker = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    attacker.ws.send(JSON.stringify({
+      type: "lobby_hello",
+      playerId: hostId.playerId,
+      name: "محتال",
+    }));
+    await waitForMsg(attacker.log, (m) => m.type === "lobby_snapshot");
+
+    // Cannot invite real player
+    attacker.ws.send(JSON.stringify({
+      type: "invite_player",
+      roomId: room.roomId,
+      targetPlayerId: targetId.playerId,
+    }));
+    const realErr = await waitForMsg(attacker.log, (m) => m.type === "error" && m.code === "NOT_HOST");
+    expect(realErr.code).toBe("NOT_HOST");
+    expect(realTarget.log.some((m) => m.type === "invite_received")).toBe(false);
+
+    // Cannot invite simulated player
+    const simPlayer = h.lobbySimulator.getAvailableSimulatedPlayers()[0];
+    attacker.ws.send(JSON.stringify({
+      type: "invite_player",
+      roomId: room.roomId,
+      targetPlayerId: simPlayer.publicId,
+    }));
+    await new Promise((r) => setTimeout(r, 80));
+    expect(attacker.log.filter((m) => m.type === "error" && m.code === "NOT_HOST").length).toBeGreaterThanOrEqual(2);
+
+    // Real host CAN invite real target
+    const hostClient = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    hostClient.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: hostToken }));
+    await waitForMsg(hostClient.log, (m) => m.type === "lobby_snapshot");
+    hostClient.ws.send(JSON.stringify({
+      type: "invite_player",
+      roomId: room.roomId,
+      targetPlayerId: targetId.playerId,
+    }));
+    const received = await waitForMsg(realTarget.log, (m) => m.type === "invite_received");
+    expect(received.roomId).toBe(room.roomId);
+  });
+
+  it("lets authenticated user (u_<id>) reclaim seat 0 as host over /ws while blocking spoofed unauthenticated socket", async () => {
+    const h = await createLobbyHarness(undefined, {
+      authenticateHeader: (authHeader) =>
+        authHeader === "Bearer valid-user-42" ? { id: "u_42", name: "سامي" } : null,
+    });
+
+    const createRes = await fetch(`${h.baseUrl}/api/lobby/rooms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer valid-user-42" },
+      body: JSON.stringify({ title: "مجلس سامي", visibility: "private", targetScore: 31 }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = await createRes.json();
+
+    // Unauthenticated spoofed socket cannot claim seat 0 or start match
+    const intruder = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    intruder.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: created.joinCode,
+      key: created.roomKey,
+      name: "دخيل",
+    }));
+    const intruderWelcome = await waitForMsg(intruder.log, (m) => m.type === "welcome");
+    expect(intruderWelcome.seat).not.toBe(0);
+    expect(intruderWelcome.playerId).not.toBe("u_42");
+    intruder.ws.send(JSON.stringify({ type: "intent", requestId: "spoof-start", intent: { type: "ready" } }));
+    const spoofErr = await waitForMsg(intruder.log, (m) => m.type === "error" && m.requestId === "spoof-start");
+    expect(spoofErr.code).toBe("NOT_HOST");
+
+    // Authenticated user reclaims seat 0 and starts match
+    const owner = await connectWs(`ws://127.0.0.1:${h.port}/ws`, {
+      Authorization: "Bearer valid-user-42",
+    });
+    owner.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: created.joinCode,
+      key: created.roomKey,
+      name: "سامي",
+    }));
+    const ownerWelcome = await waitForMsg(owner.log, (m) => m.type === "welcome");
+    expect(ownerWelcome.seat).toBe(0);
+    expect(ownerWelcome.playerId).toBe("u_42");
+
+    owner.ws.send(JSON.stringify({ type: "intent", requestId: "owner-start", intent: { type: "ready" } }));
+    const stateMsg = await waitForMsg(owner.log, (m) => m.type === "game_state");
+    expect(stateMsg.type).toBe("game_state");
+  });
+
+  it("consumes invited simulated player from availablePlayers (no double-invite) and pushes online_room_state to /ws", async () => {
+    const h = await createLobbyHarness(undefined, { simInviteAcceptDelayMs: [15, 25] });
+    const { token: token1, identity: id1 } = mintGuestToken({ name: "مضيف ١" }, "test-guest-secret-12345");
+    const { token: token2 } = mintGuestToken({ name: "مضيف ٢" }, "test-guest-secret-12345");
+
+    const r1 = h.roomManager.createLobbyRoom({ hostPlayerId: id1.playerId, hostName: id1.name, visibility: "public", targetScore: 31 });
+    const r2Res = await fetch(`${h.baseUrl}/api/lobby/rooms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token2}` },
+      body: JSON.stringify({ title: "غرفة ثانية", visibility: "public", targetScore: 31 }),
+    });
+    const r2 = await r2Res.json();
+
+    const hostGameWs = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    hostGameWs.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: r1.joinCode,
+      key: r1.roomKey,
+      name: id1.name,
+      guestToken: token1,
+    }));
+    await waitForMsg(hostGameWs.log, (m) => m.type === "online_room_state");
+    const initialRoomMsgCount = hostGameWs.log.filter((m) => m.type === "online_room_state").length;
+
+    const host1Lobby = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    host1Lobby.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: token1 }));
+    await waitForMsg(host1Lobby.log, (m) => m.type === "lobby_snapshot");
+
+    const host2Lobby = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    host2Lobby.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: token2 }));
+    await waitForMsg(host2Lobby.log, (m) => m.type === "lobby_snapshot");
+
+    const targetBot = h.lobbySimulator.getAvailableSimulatedPlayers()[0];
+    host1Lobby.ws.send(JSON.stringify({ type: "invite_player", roomId: r1.roomId, targetPlayerId: targetBot.publicId }));
+    host2Lobby.ws.send(JSON.stringify({ type: "invite_player", roomId: r2.roomId, targetPlayerId: targetBot.publicId }));
+
+    const r2Resp = await waitForMsg(host2Lobby.log, (m) => m.type === "invite_response" && m.roomId === r2.roomId);
+    expect(r2Resp.accepted).toBe(false);
+
+    const r1Resp = await waitForMsg(host1Lobby.log, (m) => m.type === "invite_response" && m.roomId === r1.roomId);
+    expect(r1Resp.accepted).toBe(true);
+
+    // Waiting host on /ws receives updated online_room_state showing the invited player
+    await waitForMsg(
+      hostGameWs.log,
+      (m) =>
+        m.type === "online_room_state" &&
+        hostGameWs.log.filter((x) => x.type === "online_room_state").length > initialRoomMsgCount,
+    );
+    const latestRoomState = hostGameWs.log.filter((m) => m.type === "online_room_state").at(-1)!;
+    const occupied = (latestRoomState.members as Array<{ seatState: string; name: string }>).filter(
+      (m) => m.seatState === "occupied",
+    );
+    expect(occupied.some((m) => m.name === targetBot.name)).toBe(true);
+    assertNoBotLeak(latestRoomState, "online_room_state after invite");
+  });
+
+  it("enforces host check on rematch, updates room.status to finished on completion, and sends fresh reconnectToken on rematch", async () => {
+    const h = await createLobbyHarness();
+    const { token: hostToken } = mintGuestToken({ name: "المضيف" }, "test-guest-secret-12345");
+    const { token: guestToken } = mintGuestToken({ name: "الضيف" }, "test-guest-secret-12345");
+
+    const createRes = await fetch(`${h.baseUrl}/api/lobby/rooms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${hostToken}` },
+      body: JSON.stringify({ title: "مجلس إعادة", visibility: "public", targetScore: 31 }),
+    });
+    const created = await createRes.json();
+
+    const hostWs = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    hostWs.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: created.joinCode,
+      key: created.roomKey,
+      name: "المضيف",
+      guestToken: hostToken,
+    }));
+    const hostWelcome1 = await waitForMsg(hostWs.log, (m) => m.type === "welcome");
+
+    const guestWs = await connectWs(`ws://127.0.0.1:${h.port}/ws`);
+    guestWs.ws.send(JSON.stringify({
+      type: "hello",
+      version: PROTOCOL_VERSION,
+      roomId: created.joinCode,
+      key: created.roomKey,
+      name: "الضيف",
+      guestToken: guestToken,
+    }));
+    await waitForMsg(guestWs.log, (m) => m.type === "welcome");
+
+    hostWs.ws.send(JSON.stringify({ type: "intent", requestId: "r-start", intent: { type: "ready" } }));
+    await waitForMsg(hostWs.log, (m) => m.type === "game_state");
+
+    const session = h.matchManager.getSession(created.roomId)!;
+    // Simulate completion and trigger notifyLobbyStateChange
+    session.state.status = "completed";
+    session.state.phase = "roundResult";
+    h.wsTransport.notifyLobbyStateChange(created.roomId, session.state);
+
+    const roomAfterFinish = h.roomManager.getRoom(created.roomId)!;
+    expect(roomAfterFinish.status).toBe("finished");
+    expect(h.lobbySimulator.getPublicRooms().some((r) => r.roomId === created.roomId)).toBe(false);
+
+    // Non-host cannot trigger rematch
+    guestWs.ws.send(JSON.stringify({ type: "intent", requestId: "g-rematch", intent: { type: "rematch" } }));
+    const rematchErr = await waitForMsg(guestWs.log, (m) => m.type === "error" && m.requestId === "g-rematch");
+    expect(rematchErr.code).toBe("NOT_HOST");
+
+    // Host triggers rematch -> resets status to in_game and pushes fresh welcome with new reconnectToken
+    hostWs.ws.send(JSON.stringify({ type: "intent", requestId: "h-rematch", intent: { type: "rematch" } }));
+    const hostWelcome2 = await waitForMsg(
+      hostWs.log,
+      (m) => m.type === "welcome" && m.reconnectToken !== hostWelcome1.reconnectToken,
+    );
+    expect(hostWelcome2.reconnectToken).toBeTruthy();
+    expect(h.roomManager.getRoom(created.roomId)!.status).toBe("in_game");
+    expect(h.matchManager.getSession(created.roomId)!.matchId).not.toBe(session.matchId);
+  });
+
+  it("GET /api/lobby/resolve/:code returns 503 when livingLobbyEnabled is false", async () => {
+    const h = await createLobbyHarness({
+      features: {
+        ...DEFAULT_GAME_ADMIN_CONFIG.features,
+        livingLobbyEnabled: false,
+      },
+    });
+    const room = h.roomManager.createLobbyRoom({
+      hostPlayerId: "g_001122334455",
+      hostName: "وليد",
+      visibility: "public",
+      targetScore: 31,
+    });
+    const res = await fetch(`${h.baseUrl}/api/lobby/resolve/${room.joinCode}`);
+    expect(res.status).toBe(503);
   });
 });

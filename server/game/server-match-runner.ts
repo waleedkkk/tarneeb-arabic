@@ -530,8 +530,8 @@ export class ServerMatchRunner {
 
     entry.session = newSession;
     entry.readyNextRoundSeats.clear();
-    newSession.startMatch(playerConfigs);
     this.onSessionReplaced?.(roomId, newSession, oldSession);
+    newSession.startMatch(playerConfigs);
     this.onStateChange(roomId, newSession.state);
     return newSession;
   }

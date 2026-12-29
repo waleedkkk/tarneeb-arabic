@@ -638,6 +638,17 @@ export class LobbySimulator {
     return this.availablePlayers.map((player) => ({ ...player }));
   }
 
+  /**
+   * ينقل لاعبًا محاكى من قائمة المتاحين إلى غرفة حقيقية دون تحريره من المسبح،
+   * ما يمنع دعوته إلى غرفتين متزامنتين.
+   */
+  consumeAvailableSimulatedPlayer(publicId: string): SimulatedIdentity | null {
+    const idx = this.availablePlayers.findIndex((player) => player.publicId === publicId);
+    if (idx === -1) return null;
+    const [identity] = this.availablePlayers.splice(idx, 1);
+    return { ...identity };
+  }
+
   upgradeSimulatedRoomForHuman(
     roomId: string,
     human: {

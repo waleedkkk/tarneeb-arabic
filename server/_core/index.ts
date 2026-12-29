@@ -74,6 +74,18 @@ async function startServer() {
 
   const adminConfigAtStartup = await getGameAdminConfig();
   const playerPool = new SimulatedPlayerPool();
+  const authenticateUpgradeUser = async (req: import("http").IncomingMessage) => {
+    try {
+      const user = await sdk.authenticateRequest(req as express.Request);
+      if (!user) return null;
+      return {
+        id: `u_${user.id}`,
+        name: user.name?.trim() || "لاعب",
+      };
+    } catch {
+      return null;
+    }
+  };
   let wsTransportRef: WsTransport | null = null;
   const matchRunner = new ServerMatchRunner({
     createSession: (roomId, prevSession) =>
@@ -84,8 +96,11 @@ async function startServer() {
         ruleset: prevSession.ruleset,
         turnTimerSeconds: prevSession.turnTimerSeconds,
         onStateChange: (state) => {
-          wsTransportRef?.notifyGameState(roomId);
-          matchRunner.onStateChange(roomId, state);
+          if (wsTransportRef) {
+            wsTransportRef.notifyLobbyStateChange(roomId, state);
+          } else {
+            matchRunner.onStateChange(roomId, state);
+          }
         },
       }),
     onSessionReplaced: (roomId, newSession) => {
@@ -99,6 +114,7 @@ async function startServer() {
   const wsTransport = new WsTransport(server, roomManager, matchManager, "/ws", {
     trustedProxyCidrs,
     matchRunner,
+    authenticateUpgrade: authenticateUpgradeUser,
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
   });
@@ -117,6 +133,8 @@ async function startServer() {
     playerPool,
     path: LOBBY_WS_PATH,
     trustedProxyCidrs,
+    authenticateUpgrade: authenticateUpgradeUser,
+    onRoomStateChanged: (roomId) => wsTransportRef?.notifyRoomState(roomId),
   });
   lobbyWsRef = lobbyWs;
   if (adminConfigAtStartup.features.livingLobbyEnabled) {

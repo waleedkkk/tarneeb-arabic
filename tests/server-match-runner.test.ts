@@ -211,4 +211,43 @@ describe("ServerMatchRunner", () => {
 
     runner.destroy();
   });
+
+  it("rematch calls onSessionReplaced before newSession.startMatch emits onStateChange", () => {
+    const order: string[] = [];
+    const runner = new ServerMatchRunner({
+      rng: () => 0.5,
+      createSession: (roomId, prev) =>
+        new GameSession({
+          matchId: `fresh-${roomId}`,
+          roomId,
+          targetScore: prev.targetScore,
+          ruleset: prev.ruleset,
+          onStateChange: () => {
+            order.push("state_change");
+          },
+        }),
+      onSessionReplaced: () => {
+        order.push("session_replaced");
+      },
+    });
+    const { session: oldSession, bindRunner } = createRoomSession("room-rematch-order", { targetScore: 31, humanSeat: 0 });
+    bindRunner(runner);
+
+    let guard = 0;
+    while (oldSession.state.status !== "completed" && guard++ < 1200) {
+      if (oldSession.state.phase === "roundResult") {
+        runner.markHumanReadyNextRound("room-rematch-order", 0);
+        continue;
+      }
+      if (actAsHumanIfNeeded(oldSession, 0)) continue;
+      vi.advanceTimersByTime(2500);
+    }
+
+    expect(oldSession.state.status).toBe("completed");
+    order.length = 0;
+    runner.rematch("room-rematch-order");
+    expect(order[0]).toBe("session_replaced");
+    expect(order[1]).toBe("state_change");
+    runner.destroy();
+  });
 });

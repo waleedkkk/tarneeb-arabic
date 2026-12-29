@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { Express, Request } from "express";
 import type { IncomingMessage, Server } from "http";
 import type { Duplex } from "stream";
@@ -31,6 +32,15 @@ export interface LobbySnapshotPayload {
   timestamp: number;
 }
 
+export interface VerifiedUpgradeUser {
+  id: string;
+  name: string;
+  avatarKey?: string;
+  gender?: "male" | "female";
+  level?: number;
+  title?: string;
+}
+
 export interface LobbyWsServerOptions {
   roomManager: RoomManager;
   lobbySimulator: LobbySimulator;
@@ -39,11 +49,14 @@ export interface LobbyWsServerOptions {
   trustedProxyCidrs?: readonly string[];
   guestSecret?: string;
   simInviteAcceptDelayMs?: readonly [number, number];
+  authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedUpgradeUser | null>;
+  onRoomStateChanged?: (roomId: string) => void;
 }
 
 interface LobbyClientMeta {
   socketId: string;
   playerId?: string;
+  verifiedUser?: VerifiedUpgradeUser | null;
   name?: string;
   avatarKey?: string;
   gender?: "male" | "female";
@@ -149,13 +162,15 @@ export class LobbyWsServer {
   private readonly trustedProxyCidrs: readonly string[];
   private readonly guestSecret?: string;
   private readonly simInviteAcceptDelayMs: readonly [number, number];
+  private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedUpgradeUser | null>;
+  private readonly onRoomStateChanged?: (roomId: string) => void;
   private readonly upgradeHandler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
   private readonly unsubscribeSimulator: () => void;
 
   private readonly clients = new Map<string, WebSocket>();
   private readonly meta = new Map<string, LobbyClientMeta>();
   private readonly playerSockets = new Map<string, Set<string>>();
-  private readonly pendingInviteTimers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly pendingInviteTimers = new Map<ReturnType<typeof setTimeout>, string>();
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 
   constructor(httpServer: Server, options: LobbyWsServerOptions) {
@@ -167,12 +182,23 @@ export class LobbyWsServer {
     this.trustedProxyCidrs = options.trustedProxyCidrs ?? [];
     this.guestSecret = options.guestSecret;
     this.simInviteAcceptDelayMs = options.simInviteAcceptDelayMs ?? [2_000, 4_000];
+    this.authenticateUpgrade = options.authenticateUpgrade;
+    this.onRoomStateChanged = options.onRoomStateChanged;
 
     this.wss = new WebSocketServer({ noServer: true });
     this.upgradeHandler = (req, socket, head) => {
       const pathname = req.url?.split("?", 1)[0] ?? "";
       if (pathname !== this.path) return;
-      this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, req));
+      if (this.authenticateUpgrade) {
+        void this.authenticateUpgrade(req)
+          .catch(() => null)
+          .then((verifiedUser) => {
+            if (socket.destroyed) return;
+            this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, req, verifiedUser));
+          });
+        return;
+      }
+      this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, req, null));
     };
     httpServer.on("upgrade", this.upgradeHandler);
 
@@ -184,11 +210,16 @@ export class LobbyWsServer {
     this.heartbeatInterval.unref?.();
   }
 
-  private onConnection(ws: WebSocket, req: IncomingMessage): void {
+  private onConnection(
+    ws: WebSocket,
+    req: IncomingMessage,
+    verifiedUser: VerifiedUpgradeUser | null = null,
+  ): void {
     const socketId = `lobby-${Date.now()}-${++_lobbySocketCounter}`;
     this.clients.set(socketId, ws);
     this.meta.set(socketId, {
       socketId,
+      verifiedUser,
       ip: resolveClientIp(req, this.trustedProxyCidrs),
       isAlive: true,
     });
@@ -266,6 +297,7 @@ export class LobbyWsServer {
     }
 
     if (type === "lobby_hello") {
+      const m = this.meta.get(socketId);
       const guestToken = typeof msg.guestToken === "string" ? msg.guestToken : null;
       const guest = guestToken ? verifyGuestToken(guestToken, this.guestSecret) : null;
       if (guest) {
@@ -274,17 +306,24 @@ export class LobbyWsServer {
           name: guest.name,
           avatarKey: guest.avatarKey,
         });
+      } else if (m?.verifiedUser) {
+        this.registerPresence(socketId, {
+          playerId: m.verifiedUser.id,
+          name: m.verifiedUser.name,
+          avatarKey: m.verifiedUser.avatarKey,
+          gender: m.verifiedUser.gender,
+          level: m.verifiedUser.level,
+          title: m.verifiedUser.title,
+        });
       } else {
-        const rawPlayerId = typeof msg.playerId === "string" ? msg.playerId.trim().slice(0, 64) : "";
+        // Never trust client-supplied playerId when unauthenticated.
+        // Assign an unprivileged ephemeral ID that cannot match u_* or g_* hosts.
         const rawName = typeof msg.name === "string" ? msg.name.trim().slice(0, 30) : "";
-        if (rawPlayerId && rawName) {
+        if (rawName) {
+          const ephemeralId = `anon_${randomBytes(6).toString("hex")}`;
           this.registerPresence(socketId, {
-            playerId: rawPlayerId,
+            playerId: ephemeralId,
             name: rawName,
-            avatarKey: typeof msg.avatarKey === "string" ? msg.avatarKey.slice(0, 64) : undefined,
-            gender: msg.gender === "male" || msg.gender === "female" ? msg.gender : undefined,
-            level: typeof msg.level === "number" && Number.isFinite(msg.level) ? Math.max(1, Math.round(msg.level)) : undefined,
-            title: typeof msg.title === "string" ? msg.title.slice(0, 64) : undefined,
           });
         }
       }
@@ -324,6 +363,12 @@ export class LobbyWsServer {
       return;
     }
 
+    // Only the room host may invite players (both real and simulated targets).
+    if (room.hostPlayerId !== sender.playerId) {
+      sendJson(ws, { type: "error", code: "NOT_HOST", message: "فقط مضيف الغرفة يمكنه دعوة لاعبين." });
+      return;
+    }
+
     // 1. Real connected player in the lobby
     const targetSocketIds = this.playerSockets.get(targetPlayerId);
     if (targetSocketIds && targetSocketIds.size > 0) {
@@ -344,12 +389,8 @@ export class LobbyWsServer {
       return;
     }
 
-    // 2. Simulated player from pool (looks identical to a human accepting in 2–4s)
-    if (room.hostPlayerId !== sender.playerId) {
-      sendJson(ws, { type: "error", code: "NOT_HOST", message: "فقط مضيف الغرفة يمكنه دعوة لاعبين." });
-      return;
-    }
-    const candidate = this.playerPool.get(targetPlayerId);
+    // 2. Simulated player from availablePlayers (consumed immediately to prevent double-invite)
+    const candidate = this.lobbySimulator.consumeAvailableSimulatedPlayer(targetPlayerId);
     if (!candidate) {
       sendJson(ws, {
         type: "invite_response",
@@ -366,22 +407,26 @@ export class LobbyWsServer {
       this.pendingInviteTimers.delete(timer);
       const currentRoom = this.roomManager.getRoom(roomId);
       if (!currentRoom || currentRoom.mode !== "lobby" || currentRoom.status !== "waiting") {
+        this.playerPool.release(candidate.publicId);
         sendJson(ws, {
           type: "invite_response",
           targetPlayerId,
           roomId,
           accepted: false,
         });
+        this.broadcastSnapshot();
         return;
       }
       const seat = this.roomManager.addBotToSeat(roomId, candidate, { invited: true });
       if (seat === null) {
+        this.playerPool.release(candidate.publicId);
         sendJson(ws, {
           type: "invite_response",
           targetPlayerId,
           roomId,
           accepted: false,
         });
+        this.broadcastSnapshot();
         return;
       }
       sendJson(ws, {
@@ -392,10 +437,11 @@ export class LobbyWsServer {
         name: candidate.name,
         seat,
       });
+      this.onRoomStateChanged?.(roomId);
       this.broadcastSnapshot();
     }, delay);
     timer.unref?.();
-    this.pendingInviteTimers.add(timer);
+    this.pendingInviteTimers.set(timer, candidate.publicId);
   }
 
   private handleInviteResponse(socketId: string, msg: Record<string, unknown>): void {
@@ -498,8 +544,9 @@ export class LobbyWsServer {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
-    for (const timer of this.pendingInviteTimers) {
+    for (const [timer, botId] of this.pendingInviteTimers) {
       clearTimeout(timer);
+      this.playerPool.release(botId);
     }
     this.pendingInviteTimers.clear();
     this.httpServer.removeListener("upgrade", this.upgradeHandler);
@@ -730,10 +777,15 @@ export function registerLobbyHttpRoutes(app: Express, deps: LobbyHttpDeps): void
     });
   });
 
-  app.get("/api/lobby/resolve/:code", (req, res) => {
+  app.get("/api/lobby/resolve/:code", async (req, res) => {
     if (!resolveAllowed(req.ip ?? "unknown")) {
       res.setHeader("Retry-After", "60");
       res.status(429).json({ error: "طلبات كثيرة جدًا، حاول بعد قليل." });
+      return;
+    }
+    const adminConfig = await deps.getAdminConfig();
+    if (!adminConfig.features.livingLobbyEnabled) {
+      res.status(503).json({ error: "الردهة الحية موقوفة مؤقتًا من لوحة الإدارة." });
       return;
     }
     const room = deps.roomManager.getRoomByCode(req.params.code);

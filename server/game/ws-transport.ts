@@ -25,9 +25,18 @@ import {
 } from "../../lib/tarneeb/network-protocol";
 import type { ServerMessage } from "../../lib/tarneeb/network-protocol";
 import { sanitizeFriendChatText } from "../../lib/tarneeb/room-chat";
-import type { Seat } from "../../lib/tarneeb/types";
+import type { MatchState, Seat } from "../../lib/tarneeb/types";
 import { verifyGuestToken } from "./guest-token";
 import type { ServerMatchRunner } from "./server-match-runner";
+
+export interface VerifiedWsUser {
+  id: string;
+  name?: string;
+  avatarKey?: string;
+  gender?: "male" | "female";
+  level?: number;
+  title?: string;
+}
 
 export interface WsTransportOptions extends RateLimiterOptions {
   trustedProxyCidrs?: readonly string[];
@@ -35,6 +44,7 @@ export interface WsTransportOptions extends RateLimiterOptions {
   onRoomUpdated?: (roomId: string) => void;
   onBotReleased?: (botIds: string[]) => void;
   guestSecret?: string;
+  authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -45,6 +55,7 @@ interface SocketMeta {
   socketId: string;
   state: "new" | "joined" | "closed";
   playerId?: string;
+  verifiedUser?: VerifiedWsUser | null;
   seat?: Seat;
   roomId?: string;
   ip: string;
@@ -86,6 +97,7 @@ export class WsTransport {
   private readonly onRoomUpdated?: (roomId: string) => void;
   private readonly onBotReleased?: (botIds: string[]) => void;
   private readonly guestSecret?: string;
+  private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
   private chatSeq = 0;
 
   /** Maps socketId → SocketMeta */
@@ -115,6 +127,7 @@ export class WsTransport {
       onRoomUpdated,
       onBotReleased,
       guestSecret,
+      authenticateUpgrade,
       ...rateLimiterOptions
     } = options ?? {};
     this.trustedProxyCidrs = trustedProxyCidrs;
@@ -122,6 +135,7 @@ export class WsTransport {
     this.onRoomUpdated = onRoomUpdated;
     this.onBotReleased = onBotReleased;
     this.guestSecret = guestSecret;
+    this.authenticateUpgrade = authenticateUpgrade;
     this.rateLimiter = new WsRateLimiter({ windowMs: 1_000, maxMessages: 30, ...rateLimiterOptions });
     this.rooms = rooms;
     this.matches = matches;
@@ -134,7 +148,16 @@ export class WsTransport {
     this.upgradeHandler = (request, socket, head) => {
       const pathname = request.url?.split("?", 1)[0] ?? "";
       if (pathname !== this.path) return;
-      this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, request));
+      if (this.authenticateUpgrade) {
+        void this.authenticateUpgrade(request)
+          .catch(() => null)
+          .then((verifiedUser) => {
+            if (socket.destroyed) return;
+            this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, request, verifiedUser));
+          });
+        return;
+      }
+      this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, request, null));
     };
     httpServer.on("upgrade", this.upgradeHandler);
 
@@ -146,11 +169,16 @@ export class WsTransport {
   // Connection lifecycle
   // ──────────────────────────────────────────────────────────────────────────
 
-  private onConnection(ws: WebSocket, req: IncomingMessage): void {
+  private onConnection(
+    ws: WebSocket,
+    req: IncomingMessage,
+    verifiedUser: VerifiedWsUser | null = null,
+  ): void {
     const socketId = nextSocketId();
     const m: SocketMeta = {
       socketId,
       state: "new",
+      verifiedUser,
       ip: resolveClientIp(req, this.trustedProxyCidrs),
       isAlive: true,
     };
@@ -319,8 +347,15 @@ export class WsTransport {
 
     const isLobby = room.mode === "lobby";
     const guestIdentity = isLobby && msg.guestToken ? verifyGuestToken(msg.guestToken, this.guestSecret) : null;
-    const playerId = guestIdentity ? guestIdentity.playerId : `player-${socketId}`;
-    const displayName = guestIdentity ? guestIdentity.name : msg.name;
+    const verifiedUser = isLobby && !guestIdentity ? meta.verifiedUser ?? null : null;
+    const playerId = guestIdentity
+      ? guestIdentity.playerId
+      : verifiedUser
+        ? verifiedUser.id
+        : `player-${socketId}`;
+    const displayName = guestIdentity
+      ? guestIdentity.name
+      : verifiedUser?.name?.trim() || msg.name;
 
     let seat: Seat;
     if (isLobby) {
@@ -329,7 +364,10 @@ export class WsTransport {
         {
           playerId,
           name: displayName,
-          avatarKey: guestIdentity?.avatarKey,
+          avatarKey: guestIdentity?.avatarKey ?? verifiedUser?.avatarKey,
+          gender: verifiedUser?.gender,
+          level: verifiedUser?.level,
+          title: verifiedUser?.title,
         },
         { key: msg.key, bypassKeyForPublic: false },
       );
@@ -376,9 +414,10 @@ export class WsTransport {
       ruleset: room.settings.ruleset,
       turnTimerSeconds: room.settings.turnTimerSeconds,
       onStateChange: (state) => {
-        this.broadcastGameState(room.roomId);
         if (this.rooms.getRoom(room.roomId)?.mode === "lobby") {
-          this.matchRunner?.onStateChange(room.roomId, state);
+          this.notifyLobbyStateChange(room.roomId, state);
+        } else {
+          this.broadcastGameState(room.roomId);
         }
       },
     });
@@ -575,13 +614,40 @@ export class WsTransport {
       }
 
       if (msg.intent.type === "rematch") {
+        if (room.hostPlayerId !== m.playerId) {
+          sendError(ws, "إعادة المباراة من صلاحية المضيف فقط.", msg.requestId, "NOT_HOST");
+          return;
+        }
         const fresh = this.matchRunner?.rematch(m.roomId);
         if (!fresh) {
           sendError(ws, "لا يمكن إعادة المباراة قبل اكتمالها.", msg.requestId, "REMATCH_UNAVAILABLE");
           return;
         }
-        this.matches.replaceSession(m.roomId, fresh);
+        if (this.matches.getSession(m.roomId) !== fresh) {
+          this.matches.replaceSession(m.roomId, fresh);
+        }
         room.status = "in_game";
+        room.updatedAt = Date.now();
+        // Push fresh welcome with updated reconnectToken for each seated socket in the room.
+        const socketIds = this.roomSockets.get(m.roomId);
+        if (socketIds) {
+          for (const sid of socketIds) {
+            const clientMeta = this.meta.get(sid);
+            const clientWs = this.sockets.get(sid);
+            if (!clientWs || clientMeta?.seat === undefined) continue;
+            const seatSession = fresh.getSession(clientMeta.seat);
+            if (seatSession) {
+              send(clientWs, {
+                type: "welcome",
+                sequence: fresh.sequence,
+                seat: clientMeta.seat,
+                playerId: seatSession.playerId,
+                reconnectToken: seatSession.reconnectToken,
+                roomId: m.roomId,
+              });
+            }
+          }
+        }
         this.broadcastRoomState(m.roomId);
         this.broadcastGameState(m.roomId);
         this.onRoomUpdated?.(m.roomId);
@@ -651,9 +717,10 @@ export class WsTransport {
       ruleset: room.settings.ruleset,
       turnTimerSeconds: room.settings.turnTimerSeconds,
       onStateChange: (state) => {
-        this.broadcastGameState(roomId);
         if (this.rooms.getRoom(roomId)?.mode === "lobby") {
-          this.matchRunner?.onStateChange(roomId, state);
+          this.notifyLobbyStateChange(roomId, state);
+        } else {
+          this.broadcastGameState(roomId);
         }
       },
     });
@@ -761,9 +828,29 @@ export class WsTransport {
     }
   }
 
+  /** Re-broadcasts current room state for a room (e.g. when an invited player joins). */
+  public notifyRoomState(roomId: string): void {
+    this.broadcastRoomState(roomId);
+  }
+
   /** Re-broadcasts current game state for a room (used after rematch swaps sessions). */
   public notifyGameState(roomId: string): void {
     this.broadcastGameState(roomId);
+  }
+
+  /** Handles lobby state updates including transitioning completed matches to room.status="finished". */
+  public notifyLobbyStateChange(roomId: string, state: MatchState): void {
+    const room = this.rooms.getRoom(roomId);
+    if (room?.mode === "lobby" && state.status === "completed" && room.status !== "finished") {
+      room.status = "finished";
+      room.updatedAt = Date.now();
+      this.broadcastRoomState(roomId);
+      this.onRoomUpdated?.(roomId);
+    }
+    this.broadcastGameState(roomId);
+    if (room?.mode === "lobby") {
+      this.matchRunner?.onStateChange(roomId, state);
+    }
   }
 
   /** Sends each player their own sanitized game_state. */
