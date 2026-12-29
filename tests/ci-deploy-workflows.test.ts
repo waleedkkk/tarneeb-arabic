@@ -279,5 +279,28 @@ describe("GitHub Actions workflow security and gating contracts", () => {
     expect(upAppIndex).toBeGreaterThan(-1);
     expect(migrateIndex).toBeGreaterThan(upAppIndex);
   });
+
+  it("guards all VPS deploy jobs in ci.yml against deploying a stale commit over newer main", () => {
+    const ciWorkflow = readWorkflow("ci.yml");
+    for (const jobName of ["deploy-vps", "fast-deploy-vps", "admin-deploy-vps"] as const) {
+      const job = extractJobBlock(ciWorkflow, jobName);
+      expect(job, jobName).not.toBe("");
+
+      const guardStep = extractStepBlock(job, "Guard against deploying stale commit");
+      expect(guardStep, `${jobName} guard step`).toContain("id: freshness");
+      expect(guardStep, `${jobName} guard step`).toContain("git ls-remote origin refs/heads/main");
+      expect(guardStep, `${jobName} guard step`).toContain('is_latest=false');
+      expect(guardStep, `${jobName} guard step`).toContain('is_latest=true');
+
+      const sshStep = extractStepBlock(job, "Prepare pinned SSH connection");
+      expect(sshStep, `${jobName} ssh step`).toContain("steps.freshness.outputs.is_latest == 'true'");
+
+      const guardIndex = job.indexOf("Guard against deploying stale commit");
+      const sshIndex = job.indexOf("Prepare pinned SSH connection");
+      expect(guardIndex, `${jobName} guard before ssh`).toBeGreaterThan(-1);
+      expect(guardIndex, `${jobName} guard before ssh`).toBeLessThan(sshIndex);
+    }
+  });
 });
+
 

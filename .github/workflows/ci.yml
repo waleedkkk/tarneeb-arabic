@@ -152,8 +152,24 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         uses: actions/checkout@v4
 
-      - name: Prepare pinned SSH connection
+      - name: Guard against deploying stale commit
+        id: freshness
         if: steps.config.outputs.configured == 'true'
+        shell: bash
+        env:
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          latest_main_sha="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [[ -n "$latest_main_sha" ]] && [[ "$latest_main_sha" != "$CURRENT_SHA" ]]; then
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Skipping stale full rebuild for $CURRENT_SHA because origin/main is already at $latest_main_sha. If the newer commit used fast-deploy only, trigger workflow_dispatch on main to ensure Docker rebuild."
+            exit 0
+          fi
+          echo "is_latest=true" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare pinned SSH connection
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         env:
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
@@ -169,7 +185,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/tarneeb-known-hosts"
 
       - name: Sync source to the VPS
-        if: steps.config.outputs.configured == 'true'
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -192,7 +208,7 @@ jobs:
             ./ "$VPS_SSH_USER@$VPS_SSH_HOST:$VPS_APP_DIR/"
 
       - name: Install dependencies, export web, and recreate container
-        if: steps.config.outputs.configured == 'true'
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -322,8 +338,24 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         uses: actions/checkout@v4
 
-      - name: Prepare pinned SSH connection
+      - name: Guard against deploying stale commit
+        id: freshness
         if: steps.config.outputs.configured == 'true'
+        shell: bash
+        env:
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          latest_main_sha="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [[ -n "$latest_main_sha" ]] && [[ "$latest_main_sha" != "$CURRENT_SHA" ]]; then
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping stale fast deploy for $CURRENT_SHA because origin/main is already at $latest_main_sha."
+            exit 0
+          fi
+          echo "is_latest=true" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare pinned SSH connection
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         env:
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
@@ -339,7 +371,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/tarneeb-known-hosts"
 
       - name: Sync changed source to the VPS
-        if: steps.config.outputs.configured == 'true'
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -362,7 +394,7 @@ jobs:
             ./ "$VPS_SSH_USER@$VPS_SSH_HOST:$VPS_APP_DIR/"
 
       - name: Export web bundle without rebuilding or restarting
-        if: steps.config.outputs.configured == 'true'
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -453,8 +485,24 @@ jobs:
         if: steps.config.outputs.configured == 'true'
         uses: actions/checkout@v4
 
-      - name: Prepare pinned SSH connection
+      - name: Guard against deploying stale commit
+        id: freshness
         if: steps.config.outputs.configured == 'true'
+        shell: bash
+        env:
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          latest_main_sha="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [[ -n "$latest_main_sha" ]] && [[ "$latest_main_sha" != "$CURRENT_SHA" ]]; then
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping stale admin-fast deploy for $CURRENT_SHA because origin/main is already at $latest_main_sha."
+            exit 0
+          fi
+          echo "is_latest=true" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare pinned SSH connection
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         env:
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
@@ -470,7 +518,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/tarneeb-known-hosts"
 
       - name: Sync changed source to the VPS
-        if: steps.config.outputs.configured == 'true'
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -493,7 +541,7 @@ jobs:
             ./ "$VPS_SSH_USER@$VPS_SSH_HOST:$VPS_APP_DIR/"
 
       - name: Export standalone admin bundle without rebuilding or restarting
-        if: steps.config.outputs.configured == 'true'
+        if: steps.config.outputs.configured == 'true' && steps.freshness.outputs.is_latest == 'true'
         shell: bash
         run: |
           set -euo pipefail

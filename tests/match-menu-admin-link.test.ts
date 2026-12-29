@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 const INDEX_SRC = readFileSync(path.resolve(__dirname, "../app/(tabs)/index.tsx"), "utf8");
 const NAV_SRC = readFileSync(path.resolve(__dirname, "../lib/admin-navigation.ts"), "utf8");
 
-describe("match options menu admin-only external link", () => {
-  it("gates the لوحة التحكم row inside خيارات المباراة strictly behind isSuperAdmin and opens via openAdminExternalLink", () => {
+describe("match options menu admin-only internal link", () => {
+  it("gates the لوحة التحكم row inside خيارات المباراة strictly behind isSuperAdmin and opens internally via openAdminRoute", () => {
     const start = INDEX_SRC.indexOf("خيارات المباراة");
     const end = INDEX_SRC.indexOf("متابعة اللعب", start);
     expect(start).toBeGreaterThan(-1);
@@ -15,13 +15,14 @@ describe("match options menu admin-only external link", () => {
 
     expect(menuSection).toMatch(/\{isSuperAdmin\s*&&\s*\(/);
     expect(menuSection).toContain("لوحة التحكم");
-    expect(menuSection).toContain("openAdminExternalLink()");
-    expect(menuSection).toContain('accessibilityRole="link"');
+    expect(menuSection).toContain("openAdminRoute(router)");
+    expect(menuSection).not.toContain("openAdminExternalLink()");
+    expect(menuSection).toContain('accessibilityRole="button"');
   });
 
-  it("opens admin in a new tab on web with noopener,noreferrer and uses Linking.openURL on native", () => {
-    expect(NAV_SRC).toContain("export async function openAdminExternalLink");
-    expect(NAV_SRC).toContain('window.open(targetUrl, "_blank", "noopener,noreferrer")');
-    expect(NAV_SRC).toContain("await Linking.openURL(url)");
+  it("navigates internally to /admin via openAdminRoute", () => {
+    expect(NAV_SRC).toContain("export function openAdminRoute");
+    expect(NAV_SRC).toContain('window.location.assign("/admin")');
+    expect(NAV_SRC).toContain('router.push("/admin")');
   });
 });
