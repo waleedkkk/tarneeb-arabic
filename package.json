@@ -29,6 +29,7 @@
     "@ammarahmed/react-native-workers": "1.0.0-alpha.4",
     "@expo-google-fonts/noto-sans-arabic": "^0.4.3",
     "@expo/vector-icons": "^15.0.3",
+    "@huggingface/transformers": "^4.4.0",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@react-navigation/bottom-tabs": "^7.4.0",
     "@react-navigation/elements": "^2.9.2",

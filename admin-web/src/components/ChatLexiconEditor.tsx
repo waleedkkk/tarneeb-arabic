@@ -13,6 +13,9 @@ import {
   CHAT_LEXICON_VOICES,
   CHAT_REPLY_PLACEHOLDERS,
   CHAT_REPLY_RAW_MAX,
+  DEFAULT_SEMANTIC_DAILY_LIMIT,
+  SEMANTIC_DAILY_LIMIT_MAX,
+  SEMANTIC_DAILY_LIMIT_MIN,
   renderReplyPreview,
   validateCustomReplyLine,
   type ChatLexiconAudience,
@@ -35,16 +38,33 @@ export interface ChatLexiconEditorProps {
   onSaved?: (lexicon: ChatLexiconConfig, version: number) => void;
 }
 
-const EMPTY_LEXICON: ChatLexiconConfig = { enabled: true, extraPhrases: {}, extraReplies: [] };
+const EMPTY_LEXICON: ChatLexiconConfig = {
+  enabled: true,
+  extraPhrases: {},
+  extraReplies: [],
+  semanticFallbackEnabled: false,
+  semanticDailyLimit: DEFAULT_SEMANTIC_DAILY_LIMIT,
+};
+
+type ClassifierStatus = Awaited<ReturnType<typeof adminApi.admin.getChatClassifierStatus.query>>;
+
+const CLASSIFIER_STATUS_LABELS: Record<ClassifierStatus["status"], string> = {
+  idle: "غير محمّل بعد",
+  loading: "جارٍ التحميل…",
+  ready: "جاهز ✓",
+  unavailable: "غير متاح",
+};
 
 /**
- * محرّر معجم الدردشة: عبارات لكل نية + ردود إضافية لكل صوت شخصية،
+ * محرّر معجم الدردشة: عبارات لكل نية + ردود إضافية لكل صوت شخصية + التحكم بالمصنّف الدلالي المحلي،
  * مع معاينة حية وأسباب رفض فورية (نفس حراسة الخادم) قبل الحفظ.
  */
 export function ChatLexiconEditor({ reloadNonce, canEdit, onNotify, onError, onSaved }: ChatLexiconEditorProps) {
   const [saved, setSaved] = useState<ChatLexiconConfig | null>(null);
   const [draft, setDraft] = useState<ChatLexiconConfig>(EMPTY_LEXICON);
   const [loading, setLoading] = useState(false);
+  const [warming, setWarming] = useState(false);
+  const [classifierStatus, setClassifierStatus] = useState<ClassifierStatus | null>(null);
   const [phraseIntent, setPhraseIntent] = useState<ChatLexiconIntent>("praise");
   const [phraseText, setPhraseText] = useState("");
   const [replyVoice, setReplyVoice] = useState<ChatLexiconVoice>("walid");
@@ -56,17 +76,38 @@ export function ChatLexiconEditor({ reloadNonce, canEdit, onNotify, onError, onS
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await adminApi.admin.getChatLexicon.query();
+      const [result, statusRes] = await Promise.all([
+        adminApi.admin.getChatLexicon.query(),
+        adminApi.admin.getChatClassifierStatus.query().catch(() => null),
+      ]);
       if (result) {
         setSaved(result.lexicon);
         setDraft(result.lexicon);
       }
+      if (statusRes) setClassifierStatus(statusRes);
     } catch (cause) {
       onError(errorMessage(cause));
     } finally {
       setLoading(false);
     }
   }, [onError]);
+
+  const handleWarmup = async () => {
+    setWarming(true);
+    try {
+      const statusRes = await adminApi.admin.warmupChatClassifier.mutate();
+      setClassifierStatus(statusRes);
+      if (statusRes.status === "ready") {
+        onNotify(`تم تجهيز المصنّف الدلالي (${statusRes.prototypeCount} مثالًا مفهرسًا).`);
+      } else {
+        onError(statusRes.lastError || "تعذّر تجهيز النموذج المحلي حاليًا.");
+      }
+    } catch (cause) {
+      onError(errorMessage(cause));
+    } finally {
+      setWarming(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -174,6 +215,69 @@ export function ChatLexiconEditor({ reloadNonce, canEdit, onNotify, onError, onS
         disabled={!canEdit}
         onChange={(value) => setDraft((cur) => ({ ...cur, enabled: value }))}
       />
+
+      <div className="adm-item-box">
+        <div className="adm-row-between">
+          <span className="adm-audit-title">المصنّف الدلالي المحلي (ONNX INT8)</span>
+          {classifierStatus ? (
+            <span className={`adm-badge ${classifierStatus.status === "ready" ? "adm-badge-gold" : classifierStatus.status === "unavailable" ? "adm-badge-danger" : "adm-badge-neutral"}`}>
+              {CLASSIFIER_STATUS_LABELS[classifierStatus.status]}
+              {classifierStatus.backend ? ` · ${classifierStatus.backend}` : ""}
+            </span>
+          ) : null}
+        </div>
+        <ToggleSwitch
+          label="تفعيل التصنيف الدلالي المحلي للرسائل غير المفهومة"
+          description="يعمل محليًا على الخادم (نموذج multilingual-e5-small مكمّم INT8) لتصنيف النية فقط ضمن مهلة 900ms دون تأخير اللعب، ويحفظ اقتراحات عالية الثقة لاعتمادها بنقرة."
+          checked={draft.semanticFallbackEnabled}
+          disabled={!canEdit}
+          onChange={(value) => setDraft((cur) => ({ ...cur, semanticFallbackEnabled: value }))}
+        />
+        <div className="adm-row-between">
+          <label className="adm-field" style={{ flex: 1 }}>
+            <span className="adm-hint">
+              السقف اليومي للطلبات ({SEMANTIC_DAILY_LIMIT_MIN} – {SEMANTIC_DAILY_LIMIT_MAX})
+            </span>
+            <input
+              type="number"
+              className="adm-input"
+              min={SEMANTIC_DAILY_LIMIT_MIN}
+              max={SEMANTIC_DAILY_LIMIT_MAX}
+              value={draft.semanticDailyLimit}
+              disabled={!canEdit}
+              onChange={(event) => {
+                const parsed = Number.parseInt(event.target.value, 10);
+                if (Number.isFinite(parsed)) {
+                  setDraft((cur) => ({
+                    ...cur,
+                    semanticDailyLimit: Math.min(SEMANTIC_DAILY_LIMIT_MAX, Math.max(SEMANTIC_DAILY_LIMIT_MIN, parsed)),
+                  }));
+                }
+              }}
+            />
+          </label>
+          {canEdit ? (
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary adm-btn-sm"
+              disabled={warming || loading}
+              onClick={() => void handleWarmup()}
+            >
+              {warming ? "جارٍ تجهيز النموذج…" : "تجهيز النموذج الآن"}
+            </button>
+          ) : null}
+        </div>
+        {classifierStatus ? (
+          <p className="adm-hint">
+            اليوم ({classifierStatus.todayKey}): {classifierStatus.dailyRequests} طلب
+            {" · "}كاش: {classifierStatus.dailyCacheHits}
+            {" · "}مقبول (≥70%): {classifierStatus.dailyAccepted}
+            {" · "}متوسط الزمن: {classifierStatus.avgLatencyMs}ms
+            {" · "}أمثلة مفهرسة: {classifierStatus.prototypeCount}
+            {classifierStatus.lastError ? ` · آخر خطأ: ${classifierStatus.lastError}` : ""}
+          </p>
+        ) : null}
+      </div>
 
       <h3 className="adm-sub-label">العبارات حسب النية</h3>
       <div className="adm-row-between">

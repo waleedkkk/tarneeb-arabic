@@ -6,10 +6,14 @@ FROM node:22-alpine
 
 WORKDIR /app
 
+# مكتبات التوافق لتشغيل ONNX Runtime (المصنّف الدلالي المحلي) بكفاءة أصلية على Alpine
+RUN apk add --no-cache libstdc++ gcompat
+
 # pnpm بالنسخة المثبتة في packageManager
 RUN npm install -g pnpm@9.12.0
 
-# تثبيت الاعتماديات أولاً للاستفادة من كاش الطبقات
+# تثبيت الاعتماديات أولاً للاستفادة من كاش الطبقات (تخطّي CUDA لأن الخادم CPU فقط)
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 COPY package.json pnpm-lock.yaml .npmrc ./
 RUN pnpm install --prefer-offline
 

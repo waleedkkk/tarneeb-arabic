@@ -76,7 +76,13 @@ beforeEach(() => {
 
 describe("chat lexicon config schema & backward compatibility", () => {
   it("ships an enabled, empty default and keeps old configs (without chatLexicon) valid", () => {
-    expect(DEFAULT_GAME_ADMIN_CONFIG.content.chatLexicon).toEqual({ enabled: true, extraPhrases: {}, extraReplies: [] });
+    expect(DEFAULT_GAME_ADMIN_CONFIG.content.chatLexicon).toEqual({
+      enabled: true,
+      extraPhrases: {},
+      extraReplies: [],
+      semanticFallbackEnabled: false,
+      semanticDailyLimit: 2000,
+    });
     const legacy = JSON.parse(JSON.stringify(DEFAULT_GAME_ADMIN_CONFIG));
     delete legacy.content.chatLexicon;
     const parsed = gameAdminConfigSchema.parse(legacy);

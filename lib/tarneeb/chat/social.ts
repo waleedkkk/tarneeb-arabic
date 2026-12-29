@@ -514,3 +514,113 @@ export function evaluateEmojiMoment(input: EmojiMomentInput, rng: DirectorRng = 
     emoji: line.emoji,
   };
 }
+
+/**
+ * ترقية رد احتياطي (fallback) محليًا عند وصول تصنيف دلالي عالي الثقة قبل موعد الفقاعة (1200ms).
+ * لا يغيّر ساعة المخرج ولا يسمح لبوت بانتحال مقعد بشري، والرد يبقى 100% من البنك الفلسطيني المحلي.
+ */
+export function upgradeFallbackReplyWithSemanticIntent(
+  input: Pick<EmojiMomentInput, "state" | "senderId" | "humanName" | "lexicon">,
+  semanticIntent: Exclude<FreeTextIntent, "fallback" | "game_query">,
+  rng: DirectorRng = Math.random,
+): {
+  speaker: Seat;
+  category: DialogueCategory;
+  intent: ReturnType<typeof openerIntentFor>;
+  text: string;
+  emoji?: string;
+} | null {
+  const senderSeat = input.senderId;
+  const senderTeam = teamOf(senderSeat) as 0 | 1;
+  const partnerSeat = ((senderSeat + 2) % 4) as Seat;
+
+  const isAiSeat = (seat: number): seat is Seat =>
+    seat >= 0 &&
+    seat < (input.state.players?.length ?? 0) &&
+    seat !== senderSeat &&
+    !input.state.players[seat]?.isHuman;
+
+  let eligibleSeats: Seat[];
+  if (
+    semanticIntent === "praise" ||
+    semanticIntent === "focus" ||
+    semanticIntent === "tactical" ||
+    semanticIntent === "apology"
+  ) {
+    eligibleSeats = isAiSeat(partnerSeat) ? [partnerSeat] : [];
+  } else if (semanticIntent === "taunt") {
+    eligibleSeats = ([0, 1, 2, 3] as const).filter(
+      (seat) => isAiSeat(seat) && (teamOf(seat) as 0 | 1) !== senderTeam,
+    );
+  } else {
+    eligibleSeats = ([0, 1, 2, 3] as const).filter((seat) => isAiSeat(seat));
+  }
+  if (eligibleSeats.length === 0) return null;
+
+  const scored = eligibleSeats
+    .map((seat) => {
+      const profile = getPersonalityProfile(playerPersonaOf(input.state, seat));
+      const speakerCool = memory.clock - (memory.lastSpeakerEvent[seat] ?? -1000);
+      const isPartner = seat === partnerSeat;
+      const score =
+        semanticIntent === "taunt"
+          ? profile.chatFrequency + profile.teasing * 0.5 - recencyPenaltyFor(speakerCool)
+          : profile.chatFrequency + (isPartner ? 3 : 0) - recencyPenaltyFor(speakerCool);
+      return { seat, isPartner, score };
+    })
+    .sort((a, b) => b.score - a.score || a.seat - b.seat);
+
+  const chosen = scored[0];
+  if (!chosen) return null;
+
+  const responderTeam = teamOf(chosen.seat) as 0 | 1;
+  const otherTeam = (responderTeam === 0 ? 1 : 0) as 0 | 1;
+  const senderScore = input.state.scores[senderTeam] ?? 0;
+  const responderScore = input.state.scores[responderTeam] ?? 0;
+  const senderTricks = input.state.tricksWon[senderTeam] ?? 0;
+  const responderTricks = input.state.tricksWon[responderTeam] ?? 0;
+  const responderAhead =
+    responderScore > senderScore ||
+    (responderScore === senderScore && responderTricks > senderTricks);
+  const bidderSeat = input.state.bidding.highestBidder;
+  const bidderIsResponderTeam =
+    bidderSeat !== null && (teamOf(bidderSeat) as 0 | 1) === responderTeam;
+
+  const isTargetHuman = input.state.players[senderSeat]?.isHuman === true;
+  const rawHumanName = input.humanName ?? input.state.players[senderSeat]?.name;
+  const speakerName = eligibleSpeakerName(isTargetHuman, rawHumanName, rng, 0.55);
+  const personaId = playerPersonaOf(input.state, chosen.seat);
+  const streak = deriveStreak(memory.humanTalk, semanticIntent);
+  const replyContext = deriveReplyContext(memory.humanTalk, semanticIntent, senderTeam);
+
+  const reply = selectFreeTextReply({
+    personaId,
+    intent: semanticIntent,
+    roundFacts: {
+      trumpSuit: input.state.bidding.trumpSuit,
+      highestBid: input.state.bidding.highestBid,
+      bidderIsResponderTeam,
+      responderScore,
+      otherScore: input.state.scores[otherTeam] ?? 0,
+      responderTricks,
+    },
+    isPartner: chosen.isPartner,
+    responderAhead,
+    speakerName,
+    recentTexts: memory.recentTexts,
+    rng,
+    extraLinesByVoice: input.lexicon?.repliesByVoice,
+    streak,
+    replyContext,
+  });
+  if (!reply) return null;
+
+  const category = categoryForFreeTextIntent(semanticIntent, chosen.isPartner);
+  return {
+    speaker: chosen.seat,
+    category,
+    intent: openerIntentFor(category),
+    text: reply.text,
+    emoji: reply.emoji,
+  };
+}

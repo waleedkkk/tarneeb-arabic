@@ -10,9 +10,11 @@ import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/con
 import { computeTrickAreaVerticalFit, getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona, getCustomPersona, GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
-import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, type EmotePackId } from "@/lib/tarneeb/chat";
+import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, upgradeFallbackReplyWithSemanticIntent, type EmotePackId } from "@/lib/tarneeb/chat";
 import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
+import { analyzeFreeTextMessage } from "@/lib/tarneeb/chat/free-text";
 import { compileChatLexicon } from "@/lib/tarneeb/chat/lexicon";
+import { requestSemanticChatIntent, startZeroDelaySemanticRace } from "@/lib/tarneeb/chat/semantic-client";
 import { reportUnmatchedChatMessage } from "@/lib/tarneeb/chat/unmatched-client";
 import type { CampaignStageId } from "@/lib/tarneeb/campaign/stages";
 import { recordTranscriptBubble } from "@/lib/tarneeb/match-transcript";
@@ -333,11 +335,16 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   // ويُعيد رسم المقاعد بلا داعٍ مع كل تحديث للمؤقت أو اللعب
   const dismissReaction = useCallback(() => setActiveReaction(null), []);
   const partnerResponseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const semanticRaceCancelRef = useRef<(() => void) | null>(null);
   const banterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearPendingChatTimers = useCallback(() => {
     if (partnerResponseTimer.current) {
       clearTimeout(partnerResponseTimer.current);
       partnerResponseTimer.current = null;
+    }
+    if (semanticRaceCancelRef.current) {
+      semanticRaceCancelRef.current();
+      semanticRaceCancelRef.current = null;
     }
     if (banterTimer.current) {
       clearTimeout(banterTimer.current);
@@ -661,11 +668,74 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     const ticket = scheduleEmojiReaction({ state, emoji, text, senderId: 0, humanName: profileName ?? undefined, isCustomText: options?.isCustomText, lexicon: chatLexicon });
     if (!ticket) return;
     if (partnerResponseTimer.current) clearTimeout(partnerResponseTimer.current);
-    partnerResponseTimer.current = setTimeout(() => {
+    if (semanticRaceCancelRef.current) {
+      semanticRaceCancelRef.current();
+      semanticRaceCancelRef.current = null;
+    }
+
+    const emitFromTicket = (resolved: typeof ticket) => {
       if (isChatMutedRef.current) return;
       const current = stateRef.current;
-      if (!revalidateEmojiTicket(ticket, current)) return;
-      emitBotBubble({ speaker: ticket.speaker, category: ticket.category, text: ticket.text, emoji: ticket.emoji, target: 0, intent: ticket.intent, importance: ticket.importance, isSocialReply: true });
+      if (!revalidateEmojiTicket(resolved, current)) return;
+      emitBotBubble({
+        speaker: resolved.speaker,
+        category: resolved.category,
+        text: resolved.text,
+        emoji: resolved.emoji,
+        target: 0,
+        intent: resolved.intent,
+        importance: resolved.importance,
+        isSocialReply: true,
+      });
+    };
+
+    const shouldTrySemantic =
+      options?.isCustomText === true &&
+      chatInsightsEnabled &&
+      chatLexiconConfig.semanticFallbackEnabled === true;
+
+    if (shouldTrySemantic) {
+      const localAnalysis = analyzeFreeTextMessage(text, state, 0, chatLexicon);
+      if (localAnalysis.intent === "fallback") {
+        const race = startZeroDelaySemanticRace({
+          localDelayMs: 1200,
+          classify: () => requestSemanticChatIntent(text, localAnalysis.addressee.kind),
+          onEmit: (upgraded) => {
+            semanticRaceCancelRef.current = null;
+            if (!upgraded) {
+              emitFromTicket(ticket);
+              return;
+            }
+            const nextReply = upgradeFallbackReplyWithSemanticIntent(
+              {
+                state: stateRef.current,
+                senderId: 0,
+                humanName: profileName ?? undefined,
+                lexicon: chatLexicon,
+              },
+              upgraded.intent,
+            );
+            emitFromTicket(
+              nextReply
+                ? {
+                    ...ticket,
+                    speaker: nextReply.speaker,
+                    category: nextReply.category,
+                    intent: nextReply.intent,
+                    text: nextReply.text,
+                    emoji: nextReply.emoji,
+                  }
+                : ticket,
+            );
+          },
+        });
+        semanticRaceCancelRef.current = race.cancel;
+        return;
+      }
+    }
+
+    partnerResponseTimer.current = setTimeout(() => {
+      emitFromTicket(ticket);
     }, 1200);
   };
 

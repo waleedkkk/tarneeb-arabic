@@ -179,6 +179,10 @@ export type ChatLexiconReply = z.infer<typeof chatLexiconReplySchema>;
 
 export const chatLexiconPhraseSchema = z.string().trim().min(2).max(CHAT_LEXICON_PHRASE_MAX);
 
+export const SEMANTIC_DAILY_LIMIT_MIN = 50;
+export const SEMANTIC_DAILY_LIMIT_MAX = 50_000;
+export const DEFAULT_SEMANTIC_DAILY_LIMIT = 2_000;
+
 export const chatLexiconConfigSchema = z
   .object({
     enabled: z.boolean(),
@@ -187,6 +191,15 @@ export const chatLexiconConfigSchema = z
       z.array(chatLexiconPhraseSchema).max(CHAT_LEXICON_PHRASES_PER_INTENT_MAX),
     ),
     extraReplies: z.array(chatLexiconReplySchema).max(CHAT_LEXICON_REPLIES_MAX),
+    /** تفعيل المصنّف الدلالي المحلي (ONNX INT8) للرسائل منخفضة الثقة — معطّل افتراضيًا. */
+    semanticFallbackEnabled: z.boolean().default(false),
+    /** السقف اليومي لطلبات المصنّف الدلالي المحلي (يوقف الطبقة تلقائيًا عند بلوغه). */
+    semanticDailyLimit: z
+      .number()
+      .int()
+      .min(SEMANTIC_DAILY_LIMIT_MIN)
+      .max(SEMANTIC_DAILY_LIMIT_MAX)
+      .default(DEFAULT_SEMANTIC_DAILY_LIMIT),
   })
   .strict();
 
@@ -196,6 +209,8 @@ export const DEFAULT_CHAT_LEXICON: ChatLexiconConfig = {
   enabled: true,
   extraPhrases: {},
   extraReplies: [],
+  semanticFallbackEnabled: false,
+  semanticDailyLimit: DEFAULT_SEMANTIC_DAILY_LIMIT,
 };
 
 function isRecordValue(value: unknown): value is Record<string, unknown> {
@@ -205,7 +220,13 @@ function isRecordValue(value: unknown): value is Record<string, unknown> {
 /** تطبيع دفاعي: يُسقط أي إدخال تالف بدل إسقاط الإعدادات كلها (للنسخ القديمة أو المعدلة يدويًا). */
 export function normalizeChatLexiconConfig(raw: unknown): ChatLexiconConfig {
   if (!isRecordValue(raw)) {
-    return { enabled: DEFAULT_CHAT_LEXICON.enabled, extraPhrases: {}, extraReplies: [] };
+    return {
+      enabled: DEFAULT_CHAT_LEXICON.enabled,
+      extraPhrases: {},
+      extraReplies: [],
+      semanticFallbackEnabled: DEFAULT_CHAT_LEXICON.semanticFallbackEnabled,
+      semanticDailyLimit: DEFAULT_CHAT_LEXICON.semanticDailyLimit,
+    };
   }
   const extraPhrases: ChatLexiconConfig["extraPhrases"] = {};
   const phrasesRaw = isRecordValue(raw.extraPhrases) ? raw.extraPhrases : {};
@@ -231,10 +252,23 @@ export function normalizeChatLexiconConfig(raw: unknown): ChatLexiconConfig {
       if (extraReplies.length >= CHAT_LEXICON_REPLIES_MAX) break;
     }
   }
+  const rawLimit =
+    typeof raw.semanticDailyLimit === "number" && Number.isFinite(raw.semanticDailyLimit)
+      ? Math.round(raw.semanticDailyLimit)
+      : DEFAULT_SEMANTIC_DAILY_LIMIT;
+  const semanticDailyLimit = Math.min(
+    SEMANTIC_DAILY_LIMIT_MAX,
+    Math.max(SEMANTIC_DAILY_LIMIT_MIN, rawLimit),
+  );
   return {
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : DEFAULT_CHAT_LEXICON.enabled,
     extraPhrases,
     extraReplies,
+    semanticFallbackEnabled:
+      typeof raw.semanticFallbackEnabled === "boolean"
+        ? raw.semanticFallbackEnabled
+        : DEFAULT_CHAT_LEXICON.semanticFallbackEnabled,
+    semanticDailyLimit,
   };
 }
 
