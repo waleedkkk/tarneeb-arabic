@@ -4,7 +4,7 @@ import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useNavigation, useRouter } from "expo-router";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
@@ -76,11 +76,49 @@ import {
 } from "@/lib/tarneeb/onboarding-hints";
 import { isHumanTurn } from "@/lib/tarneeb/table-display";
 
-const loadMatchStageBundle = () => import("@/components/tarneeb/match-stage-bundle");
-const GameTable = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.GameTable })));
-const BiddingTableStage = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.BiddingTableStage })));
-const CelebrationParticles = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.CelebrationParticles })));
-const ResultAtmosphere = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.ResultAtmosphere })));
+import {
+  PHASE_FADE_START_OPACITY,
+  resolvePhaseFadeKey,
+} from "@/lib/tarneeb/phase-transition";
+
+type MatchStageBundleModule = typeof import("@/components/tarneeb/match-stage-bundle");
+let resolvedMatchStageBundle: MatchStageBundleModule | null = null;
+let matchStageBundlePromise: Promise<MatchStageBundleModule> | null = null;
+const loadMatchStageBundle = (): Promise<MatchStageBundleModule> => {
+  if (!matchStageBundlePromise) {
+    matchStageBundlePromise = import("@/components/tarneeb/match-stage-bundle")
+      .then((mod) => {
+        resolvedMatchStageBundle = mod;
+        return mod;
+      })
+      .catch((err) => {
+        matchStageBundlePromise = null;
+        throw err;
+      });
+  }
+  return matchStageBundlePromise;
+};
+const LazyGameTable = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.GameTable })));
+const LazyBiddingTableStage = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.BiddingTableStage })));
+const LazyCelebrationParticles = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.CelebrationParticles })));
+const LazyResultAtmosphere = lazy(() => loadMatchStageBundle().then((m) => ({ default: m.ResultAtmosphere })));
+
+function GameTable(props: ComponentProps<MatchStageBundleModule["GameTable"]>) {
+  const Sync = resolvedMatchStageBundle?.GameTable;
+  return Sync ? <Sync {...props} /> : <LazyGameTable {...props} />;
+}
+function BiddingTableStage(props: ComponentProps<MatchStageBundleModule["BiddingTableStage"]>) {
+  const Sync = resolvedMatchStageBundle?.BiddingTableStage;
+  return Sync ? <Sync {...props} /> : <LazyBiddingTableStage {...props} />;
+}
+function CelebrationParticles(props: ComponentProps<MatchStageBundleModule["CelebrationParticles"]>) {
+  const Sync = resolvedMatchStageBundle?.CelebrationParticles;
+  return Sync ? <Sync {...props} /> : <LazyCelebrationParticles {...props} />;
+}
+function ResultAtmosphere(props: ComponentProps<MatchStageBundleModule["ResultAtmosphere"]>) {
+  const Sync = resolvedMatchStageBundle?.ResultAtmosphere;
+  return Sync ? <Sync {...props} /> : <LazyResultAtmosphere {...props} />;
+}
 const MembershipAuthSheet = lazy(() =>
   import("@/components/account/membership-auth-sheet").then((m) => ({ default: m.MembershipAuthSheet })),
 );
@@ -249,6 +287,11 @@ export default function GameScreen() {
     const timer = window.setTimeout(warm, 1500);
     return () => window.clearTimeout(timer);
   }, []);
+  useEffect(() => {
+    if (onlineLobbyVisible || roomSheetVisible || campaignVisible) {
+      void loadMatchStageBundle().catch(() => undefined);
+    }
+  }, [campaignVisible, onlineLobbyVisible, roomSheetVisible]);
   // شاشات اللعب (مزايدة/حكم/طاولة/نتائج) وبوابة الترحيب تخفي شريط التبويب بالكامل عبر
   // خيارات التنقل المركزية — بلا مساحة محجوزة ولا طبقة شفافة.
   const tabBarHidden = isGamePhase(state.phase) || (state.phase === "home" && welcomeGateState !== "done");
@@ -422,16 +465,14 @@ export default function GameScreen() {
     : activeTablePack.screen;
   const liveStatusBarStyle = appTheme.style.scheme === "light" ? "dark" : "light";
 
-  let phaseKey: string = state.phase;
+  const phaseKey = resolvePhaseFadeKey(state.phase, welcomeGateState);
   let phaseBackground = appTheme.colors.ink;
   let phaseContent: ReactNode;
 
   if (state.phase === "home") {
     if (welcomeGateState === "checking") {
-      phaseKey = "home:checking";
       phaseContent = <View style={[styles.homeSafe, { backgroundColor: appTheme.colors.ink }]} />;
     } else if (welcomeGateState === "show") {
-      phaseKey = "home:welcome";
       phaseContent = (
         <>
           <WelcomeAuthGate
@@ -455,7 +496,6 @@ export default function GameScreen() {
         </>
       );
     } else {
-      phaseKey = "home:main";
       phaseContent = (
         <>
           <Home
@@ -534,6 +574,7 @@ export default function GameScreen() {
     // نتيجة الجولة/المباراة فور ظهورها فلا تُرى النتيجة إلا بعد
     // «متابعة». بعد إغلاق النتيجة يأتي طور المزايدة — وقفة طبيعية قبل
     // اللعب — فيظهر الاحتفال المؤجل هناك، ولا يظهر أثناء اللعب أبداً.
+    phaseBackground = resolvedLiveScreenBg;
     phaseContent = (
       <>
         <StatusBar style={liveStatusBarStyle} />
@@ -543,6 +584,7 @@ export default function GameScreen() {
       </>
     );
   } else if (state.phase === "trump") {
+    phaseBackground = resolvedLiveScreenBg;
     phaseContent = (
       <>
         <StatusBar style={liveStatusBarStyle} />
@@ -594,7 +636,7 @@ export default function GameScreen() {
 }
 
 /**
- * غلاف تلاشي ملكي ناعم (260ms) لتنقلات أطوار الشاشة الرئيسية واللعب بدون حركة جانبية.
+ * غلاف تلاشي ملكي ناعم (260ms) لتنقلات أطوار الشاشة الكبرى (الرئيسية ↔ الطاولة ↔ النتيجة) بدون وميض أسود.
  * يبدأ بشفافية 1 عند أول تركيب (0ms تأثير على الإقلاع) ويحترم إعداد تقليل الحركة.
  */
 function PhaseFadeFrame({
@@ -614,11 +656,12 @@ function PhaseFadeFrame({
   useEffect(() => {
     if (prevKeyRef.current === phaseKey) return;
     prevKeyRef.current = phaseKey;
+    cancelAnimation(opacity);
     if (reduceMotion) {
       opacity.value = 1;
       return;
     }
-    opacity.value = 0;
+    opacity.value = PHASE_FADE_START_OPACITY;
     opacity.value = withTiming(1, {
       duration: 260,
       easing: Easing.out(Easing.cubic),

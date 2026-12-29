@@ -758,6 +758,8 @@ export function BiddingTableStage({
             cards={humanHand}
             compactLayout
             interactive={false}
+            dealFlip={phase === "bidding"}
+            entranceStep={phase === "bidding" ? 22 : 0}
             curveStrength={isTactile && cardFanCurve === "balanced" ? "deep" : cardFanCurve}
             cardBackPattern={resolvedCardBack}
             cardFace={resolvedCardFace}
