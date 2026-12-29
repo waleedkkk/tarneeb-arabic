@@ -10,6 +10,8 @@
  * أو استدعاء قبل الإقلاع) تكون القيم `null` وتعيد دوال الإدارة قوائم
  * فارغة بدل رمي استثناء. الاستيرادات `type`-only فقط — لا دورة تشغيلية.
  */
+import type { GameAdminConfig } from "../../shared/game-admin-config";
+import type { LobbySimulator } from "./lobby-simulator";
 import type { RoomManager } from "./room-manager";
 import type { RtcSignalingServer } from "./rtc-signaling-server";
 import type { ShortCodeDirectory } from "./short-code-directory";
@@ -35,6 +37,10 @@ export interface LiveRoomInfrastructure {
   lanShortCodes: ShortCodeDirectory | null;
   /** دليل رموز الدعوة القصيرة لغرف RTC. */
   rtcShortCodes: ShortCodeDirectory | null;
+  /** محاكي الردهة الحيّة للعرض الإداري والتحديث الفوري للإعدادات. */
+  lobbySimulator: LobbySimulator | null;
+  /** خطّاف اختياري لتحديث ذاكرة الإعدادات الحية في جذر التركيب فور الحفظ. */
+  onLobbyConfigUpdated?: ((next: GameAdminConfig) => void) | null;
 }
 
 export const liveRoomInfrastructure: LiveRoomInfrastructure = {
@@ -43,6 +49,8 @@ export const liveRoomInfrastructure: LiveRoomInfrastructure = {
   rtcServer: null,
   lanShortCodes: null,
   rtcShortCodes: null,
+  lobbySimulator: null,
+  onLobbyConfigUpdated: null,
 };
 
 /** يسجّل جذر التركيب (server/_core/index.ts) البنية الحية عند الإقلاع. */
@@ -57,4 +65,6 @@ export function resetLiveRoomInfrastructureForTests(): void {
   liveRoomInfrastructure.rtcServer = null;
   liveRoomInfrastructure.lanShortCodes = null;
   liveRoomInfrastructure.rtcShortCodes = null;
+  liveRoomInfrastructure.lobbySimulator = null;
+  liveRoomInfrastructure.onLobbyConfigUpdated = null;
 }

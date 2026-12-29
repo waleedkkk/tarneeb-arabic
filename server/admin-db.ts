@@ -815,6 +815,18 @@ async function pruneConfigHistory(tx: any) {
   }
 }
 
+function applyLobbyConfigHotReload(next: GameAdminConfig): void {
+  liveRoomInfrastructure.onLobbyConfigUpdated?.(next);
+  const simulator = liveRoomInfrastructure.lobbySimulator;
+  if (!simulator) return;
+  simulator.applyConfig(next.lobbySimulation);
+  if (next.features.livingLobbyEnabled) {
+    simulator.start?.();
+  } else {
+    simulator.stop?.();
+  }
+}
+
 export async function updateGameAdminConfig(actorUserId: number, config: GameAdminConfig) {
   const db = await getDb();
   if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
@@ -860,7 +872,9 @@ export async function updateGameAdminConfig(actorUserId: number, config: GameAdm
     );
   });
   invalidateGameAdminConfigCache();
-  return getManagedGameAdminConfig();
+  const next = await getManagedGameAdminConfig();
+  applyLobbyConfigHotReload(next);
+  return next;
 }
 
 export async function listConfigHistory(limit = 25) {
@@ -958,6 +972,7 @@ export async function rollbackGameAdminConfig(
 
   invalidateGameAdminConfigCache();
   const next = await getManagedGameAdminConfigWithVersion();
+  applyLobbyConfigHotReload(next.config);
   return {
     config: next.config,
     version: next.version,
@@ -1287,6 +1302,9 @@ function resolveRoomInfrastructure(
     rtcServer: overrides.rtcServer ?? liveRoomInfrastructure.rtcServer,
     lanShortCodes: overrides.lanShortCodes ?? liveRoomInfrastructure.lanShortCodes,
     rtcShortCodes: overrides.rtcShortCodes ?? liveRoomInfrastructure.rtcShortCodes,
+    lobbySimulator: overrides.lobbySimulator ?? liveRoomInfrastructure.lobbySimulator,
+    onLobbyConfigUpdated:
+      overrides.onLobbyConfigUpdated ?? liveRoomInfrastructure.onLobbyConfigUpdated,
   };
 }
 
@@ -1314,23 +1332,34 @@ export function listActiveRooms(
       rooms.push(hint ? { ...room, shortCodeHint: hint } : room);
     }
   }
+  if (infra.lobbySimulator) {
+    rooms.push(...infra.lobbySimulator.listAdminSimulatedRooms());
+  }
   rooms.sort((a, b) => b.createdAt - a.createdAt);
+  const ws = rooms.filter((room) => room.kind === "ws" && !room.isSimulated).length;
+  const lan = rooms.filter((room) => room.kind === "lan").length;
+  const rtc = rooms.filter((room) => room.kind === "rtc").length;
+  const simulated = rooms.filter((room) => room.isSimulated === true).length;
   const totals = {
-    ws: rooms.filter((room) => room.kind === "ws").length,
-    lan: rooms.filter((room) => room.kind === "lan").length,
-    rtc: rooms.filter((room) => room.kind === "rtc").length,
-    total: rooms.length,
+    ws,
+    lan,
+    rtc,
+    simulated,
+    total: ws + lan + rtc,
   };
   return { rooms, totals };
 }
 
-/** إجمالي عدد الغرف النشطة عبر الأنواع الثلاثة (لبوابة حد الإنشاء). */
+/** إجمالي عدد الغرف النشطة الحقيقية عبر الأنواع الثلاثة (لبوابة حد الإنشاء — يستبعد المحاكاة). */
 export function countActiveRooms(
   infraOverrides: Partial<LiveRoomInfrastructure> = {},
 ): number {
   const infra = resolveRoomInfrastructure(infraOverrides);
+  const realWsCount = infra.roomManager
+    ? infra.roomManager.listActiveRooms().filter((room) => !room.isSimulated).length
+    : 0;
   return (
-    (infra.roomManager?.roomCount ?? 0) +
+    realWsCount +
     (infra.lanRoomStore?.roomCount ?? 0) +
     (infra.rtcServer?.roomCount ?? 0)
   );
@@ -1355,10 +1384,16 @@ export async function closeActiveRoom(
     throw new AdminActionError("INVALID_INPUT", "معرّف الغرفة وسبب الإغلاق مطلوبان.");
   }
   const infra = resolveRoomInfrastructure(infraOverrides);
-  const present = listActiveRooms(infraOverrides).rooms.some(
+  const target = listActiveRooms(infraOverrides).rooms.find(
     (room) => room.kind === input.kind && room.id === roomId,
   );
-  if (!present) throw new AdminActionError("NOT_FOUND", "الغرفة غير موجودة.");
+  if (!target) throw new AdminActionError("NOT_FOUND", "الغرفة غير موجودة.");
+  if (target.isSimulated) {
+    throw new AdminActionError(
+      "INVALID_INPUT",
+      "الغرف المحاكاة تُدار عبر إعدادات الحد الأدنى والأقصى ولا تُغلق يدويًا.",
+    );
+  }
   const db = dbOverride ?? (await getDb());
   if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
   await db.transaction(async (tx) => {

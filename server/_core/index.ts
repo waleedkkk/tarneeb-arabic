@@ -73,6 +73,7 @@ async function startServer() {
   const server = createServer(app);
 
   const adminConfigAtStartup = await getGameAdminConfig();
+  let liveLobbyConfig = adminConfigAtStartup;
   const playerPool = new SimulatedPlayerPool();
   const authenticateUpgradeUser = async (req: import("http").IncomingMessage) => {
     try {
@@ -116,6 +117,7 @@ async function startServer() {
     trustedProxyCidrs,
     matchRunner,
     authenticateUpgrade: authenticateUpgradeUser,
+    getBotChatEnabled: () => liveLobbyConfig.lobbySimulation.botChatEnabled,
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
   });
@@ -135,6 +137,7 @@ async function startServer() {
     path: LOBBY_WS_PATH,
     trustedProxyCidrs,
     authenticateUpgrade: authenticateUpgradeUser,
+    getBotInviteAcceptRatePct: () => liveLobbyConfig.lobbySimulation.botInviteAcceptRatePct,
     onRoomStateChanged: (roomId) => wsTransportRef?.notifyRoomState(roomId),
     onBotJoinedGreeting: (event) => {
       wsTransportRef?.sendBotGreeting(event.roomId, event.seat, event.botName, event.greeting);
@@ -159,6 +162,10 @@ async function startServer() {
     rtcServer: rtcSignalingServer,
     lanShortCodes,
     rtcShortCodes,
+    lobbySimulator,
+    onLobbyConfigUpdated: (next) => {
+      liveLobbyConfig = next;
+    },
   });
 
   app.use(createCorsMiddleware(parseCorsAllowedOrigins(ENV.corsAllowedOrigins)));

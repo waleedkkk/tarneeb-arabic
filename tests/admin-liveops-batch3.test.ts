@@ -336,7 +336,7 @@ describe("الدفعة 3 — تجميع admin-db للغرف والحد", () => {
       rtcServer: rtcServer as never,
       lanShortCodes: directory,
     });
-    expect(result.totals).toEqual({ ws: 1, lan: 1, rtc: 1, total: 3 });
+    expect(result.totals).toEqual({ ws: 1, lan: 1, rtc: 1, simulated: 0, total: 3 });
     const lan = result.rooms.find((room) => room.kind === "lan");
     expect(lan?.shortCodeHint).toBe(code);
     expect(JSON.stringify(result)).not.toContain("reconnectToken");
@@ -348,7 +348,7 @@ describe("الدفعة 3 — تجميع admin-db للغرف والحد", () => {
     const result = listActiveRooms({ roomManager: null, lanRoomStore: null, rtcServer: null });
     // مخزن LAN الافتراضي (المفردة) فارغ في بيئة الاختبار، ولا سيرفر حي.
     expect(result.rooms).toHaveLength(0);
-    expect(result.totals).toEqual({ ws: 0, lan: 0, rtc: 0, total: 0 });
+    expect(result.totals).toEqual({ ws: 0, lan: 0, rtc: 0, simulated: 0, total: 0 });
   });
 
   it("countActiveRooms وisRoomLimitReached يطبقان الحد عند المساواة", () => {

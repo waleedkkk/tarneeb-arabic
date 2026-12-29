@@ -792,14 +792,22 @@ export class LobbySimulator {
   }
 
   listAdminSimulatedRooms(): ActiveRoomSummary[] {
-    return Array.from(this.simulatedRooms.values()).map((sim) => ({
-      id: sim.roomId,
-      kind: "ws" as const,
-      playerCount: countOccupiedSeats(sim.seats),
-      phase: sim.status === "in_game" ? "in_game" : "waiting",
-      createdAt: sim.createdAt,
-      lastActivityAt: sim.lastActivityAt,
-    }));
+    return Array.from(this.simulatedRooms.values()).map((sim) => {
+      const botCount = countOccupiedSeats(sim.seats);
+      return {
+        id: sim.roomId,
+        kind: "ws" as const,
+        playerCount: botCount,
+        phase: sim.status === "in_game" ? "in_game" : "waiting",
+        createdAt: sim.createdAt,
+        lastActivityAt: sim.lastActivityAt,
+        isSimulated: true,
+        humanCount: 0,
+        botCount,
+        visibility: "public" as const,
+        title: sim.title,
+      };
+    });
   }
 
   onUpdate(listener: () => void): () => void {

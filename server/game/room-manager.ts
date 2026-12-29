@@ -100,18 +100,30 @@ export class RoomManager {
    * ولا reconnectToken ولا IP؛ shortCodeHint هو رمز الاكتشاف العام فقط.
    */
   listActiveRooms(): ActiveRoomSummary[] {
-    return Array.from(this.rooms.values()).map((room) => ({
-      id: room.roomId,
-      kind: "ws" as const,
-      // البشر المتصلون فقط — البوتات تملأ المقاعد لكنها ليست لاعبين مراقَبين.
-      playerCount: ([0, 1, 2, 3] as Seat[]).filter(
-        (seat) => room.seats[seat] && !room.seats[seat]?.isVirtual && room.seats[seat]?.isConnected,
-      ).length,
-      phase: room.status,
-      createdAt: room.createdAt,
-      lastActivityAt: room.updatedAt,
-      shortCodeHint: room.joinCode,
-    }));
+    return Array.from(this.rooms.values()).map((room) => {
+      const seatList = ([0, 1, 2, 3] as Seat[]).map((seat) => room.seats[seat]);
+      const humanCount = seatList.filter(
+        (member) => member !== null && !member.isVirtual && member.isConnected,
+      ).length;
+      const botCount = seatList.filter(
+        (member) => member !== null && (member.isVirtual || member.presence === "bot"),
+      ).length;
+      return {
+        id: room.roomId,
+        kind: "ws" as const,
+        // البشر المتصلون فقط — البوتات تملأ المقاعد لكنها ليست لاعبين مراقَبين.
+        playerCount: humanCount,
+        phase: room.status,
+        createdAt: room.createdAt,
+        lastActivityAt: room.updatedAt,
+        shortCodeHint: room.joinCode,
+        isSimulated: Boolean(room.isSimulated),
+        humanCount,
+        botCount,
+        ...(room.visibility ? { visibility: room.visibility } : {}),
+        ...(room.title ? { title: room.title } : {}),
+      };
+    });
   }
 
   /**
