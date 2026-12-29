@@ -1,7 +1,9 @@
 {
+  "id": "/",
   "name": "طرنيب",
   "short_name": "طرنيب",
   "description": "لعبة طرنيب العربية: اجمع اللطوش، ارفع الطلب، وكن أول من يصل إلى الهدف.",
+  "categories": ["games", "entertainment"],
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",

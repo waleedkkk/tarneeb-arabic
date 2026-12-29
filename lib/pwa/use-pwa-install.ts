@@ -14,6 +14,7 @@ import {
   writeInstalledFlag,
   type InstallBannerMode,
 } from "./install-policy";
+import { requestPersistentStorage, triggerFullPrecache } from "./offline-readiness";
 
 /** حدث التثبيت الأصلي (غير موجود في lib.dom الرسمية). */
 interface BeforeInstallPromptEvent extends Event {
@@ -74,8 +75,13 @@ export function usePwaInstall(): PwaInstall {
     const onInstalled = () => {
       deferredRef.current = null;
       writeInstalledFlag();
+      void requestPersistentStorage();
+      void triggerFullPrecache(true);
       if (!cancelled) setMode(null);
     };
+    if (detectInstalled() || readInstalledFlag()) {
+      void requestPersistentStorage();
+    }
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     window.addEventListener("load", checkSw);
@@ -111,6 +117,8 @@ export function usePwaInstall(): PwaInstall {
         deferredRef.current = null;
         if (choice?.outcome === "accepted") {
           writeInstalledFlag();
+          void requestPersistentStorage();
+          void triggerFullPrecache(true);
         } else {
           // رفض النافذة الأصلية = رفض — مهلة عدم إزعاج بدل الظهور المتكرر.
           writeDismissedAt(Date.now());

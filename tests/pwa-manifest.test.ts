@@ -14,9 +14,12 @@ function pngSize(path: string): { width: number; height: number } {
 describe("PWA manifest", () => {
   it("JSON صالح بالحقول المطلوبة", () => {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+    expect(manifest.id).toBe("/");
     expect(manifest.name).toBe("طرنيب");
     expect(manifest.short_name).toBe("طرنيب");
     expect(typeof manifest.description).toBe("string");
+    expect(Array.isArray(manifest.categories)).toBe(true);
+    expect(manifest.categories).toContain("games");
     expect(manifest.start_url).toBe("/");
     expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");

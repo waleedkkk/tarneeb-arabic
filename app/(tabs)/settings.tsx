@@ -10,6 +10,7 @@ import { openAdminRoute } from "@/lib/admin-navigation";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import { CardBack } from "@/components/tarneeb/card";
+import { PwaOfflineCard } from "@/components/tarneeb/pwa-offline-card";
 import { SettingsLivePreview } from "@/components/tarneeb/settings-live-preview";
 import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-screen-shell";
 import { SectionCard, useTactilePress } from "@/components/ui/section-card";
@@ -347,9 +348,11 @@ export default function SettingsScreen() {
               </Section>
             )}
 
+            {Platform.OS === "web" && <PwaOfflineCard index={5} />}
+
             {!isSuperAdmin && (
               <>
-                <Section index={5} title="استعادة الإعدادات">
+                <Section index={6} title="استعادة الإعدادات">
                   <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
                   <DiagnosticAction label="استعادة الإعدادات الافتراضية" onPress={resetSettings} />
                   {resetNotice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{resetNotice}</Text>}

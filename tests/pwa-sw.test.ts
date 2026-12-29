@@ -395,4 +395,48 @@ describe("PWA service worker policy", () => {
     expect(dispatchFetch(worker, { url: `${origin}/precache-manifest.json` })).toBeUndefined();
     expect(worker.fetchImplementation).not.toHaveBeenCalled();
   });
+
+  it("allows forced PRECACHE_ASSETS even with Save-Data and reports status via GET_PRECACHE_STATUS", async () => {
+    const manifestAssets = [
+      "/assets/assets/fonts/IBMPlexSansArabic_400Regular.12345678.woff2",
+      "/assets/assets/sounds/card-place.12345678.mp3",
+      "/icons/icon-512.png",
+    ];
+    const fetchImplementation = vi.fn(async (req: Request) => {
+      if (req.url.endsWith("/precache-manifest.json")) {
+        return new Response(JSON.stringify({ version: "__TAR_NEEB_CACHE_VERSION__", assets: manifestAssets }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("asset-ok", { status: 200 });
+    });
+    const worker = createWorker({}, fetchImplementation as never, {
+      navigator: { connection: { saveData: true } },
+    });
+    const broadcastMessages: unknown[] = [];
+    (worker.self.clients as unknown as { matchAll: () => Promise<{ postMessage: (msg: unknown) => void }[]> }).matchAll =
+      vi.fn(async () => [{ postMessage: (msg: unknown) => broadcastMessages.push(msg) }]);
+
+    // Default idle precache respects Save-Data and does not fetch
+    await dispatchMessage(worker, { type: "PRECACHE_ASSETS" });
+    expect(fetchImplementation).not.toHaveBeenCalled();
+
+    // Explicit forced precache (on install or Settings button) runs and completes
+    await dispatchMessage(worker, { type: "PRECACHE_ASSETS", force: true });
+    expect(broadcastMessages.some((m) => (m as { status?: string }).status === "ready")).toBe(true);
+
+    // GET_PRECACHE_STATUS replies via port with exact cached/total count (excluding deferred icon-512)
+    const reply = vi.fn();
+    const waits: Promise<unknown>[] = [];
+    await worker.listeners.get("message")?.({
+      data: { type: "GET_PRECACHE_STATUS" },
+      ports: [{ postMessage: reply }],
+      waitUntil(promise: Promise<unknown>) {
+        waits.push(promise);
+      },
+    } as unknown as WaitEvent);
+    await Promise.all(waits);
+    expect(reply).toHaveBeenCalledWith({ status: "ready", cached: 2, total: 2 });
+  });
 });
