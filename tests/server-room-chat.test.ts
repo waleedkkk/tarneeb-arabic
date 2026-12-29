@@ -259,9 +259,12 @@ describe("ServerRoomChatCoordinator", () => {
     coord.scheduleReply("room-cancel", rB.scheduledBotReply!, (m) => fired.push(m));
 
     coord.destroyRoom("room-cancel");
+    // Recreating the room with the same id must NOT let the stale timer fire into it
+    coord.handleHumanMessage("room-cancel", 0, "فادي", "رسالة جديدة", undefined, SAMPLE_BOTS, false);
     vi.advanceTimersByTime(ROOM_CHAT_BOT_DELAY_MAX_MS + 100);
 
     expect(fired).toHaveLength(1);
+    expect(coord.getRoomHistory("room-cancel")).toHaveLength(1);
     assertNoBotLeak(fired[0]);
     coord.destroy();
   });
@@ -277,7 +280,11 @@ describe("WsTransport chat_send integration", () => {
     }
   });
 
-  async function startServer(options: { getBotChatEnabled?: () => boolean; getBlockedWords?: () => readonly string[] }) {
+  async function startServer(options: {
+    getBotChatEnabled?: () => boolean;
+    getBlockedWords?: () => readonly string[];
+    chatCoordinator?: ServerRoomChatCoordinator;
+  }) {
     const httpServer: Server = createServer();
     const rooms = new RoomManager();
     const matches = new MatchManager();
@@ -285,6 +292,7 @@ describe("WsTransport chat_send integration", () => {
       maxMessages: 100,
       getBotChatEnabled: options.getBotChatEnabled,
       getBlockedWords: options.getBlockedWords,
+      chatCoordinator: options.chatCoordinator,
     });
     await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
     const addr = httpServer.address();
@@ -381,6 +389,141 @@ describe("WsTransport chat_send integration", () => {
       await vi.waitFor(() => {
         expect(messages.some((m) => m.type === "error" && m.code === "CHAT_RATE_LIMITED")).toBe(true);
       });
+    } finally {
+      ws.close();
+    }
+  });
+
+  it("suppresses greetings, replies, and match moments when botChatEnabled is false, and clears state via cleanupRoomChat", async () => {
+    let botChatEnabled = false;
+    const fastCoord = new ServerRoomChatCoordinator({
+      botDelayMinMs: 25,
+      botDelayMaxMs: 35,
+      botReplyCooldownMs: 0,
+      momentCooldownMs: 0,
+      getBlockedWords: () => [],
+    });
+    const { url, rooms, transport } = await startServer({
+      getBotChatEnabled: () => botChatEnabled,
+      chatCoordinator: fastCoord,
+    });
+
+    const room = rooms.createLobbyRoom({
+      hostPlayerId: "u_host_2",
+      hostName: "سامي",
+      visibility: "public",
+      targetScore: 31,
+    });
+    rooms.addBotToSeat(room.roomId, {
+      publicId: "bot-internal-2",
+      name: "وليد الخطيب",
+      personaId: "walid",
+      avatarKey: "avatar_2",
+      gender: "male",
+      level: 10,
+      title: "حكيم",
+    });
+
+    const { ws, messages } = await connectAndJoin(url, room.roomId, room.roomKey, "سامي");
+    try {
+      // Disabled -> greeting suppressed completely
+      expect(transport.sendBotGreeting(room.roomId, 1, "وليد الخطيب", "مرحبا!")).toBe(false);
+
+      // Disabled -> human chat broadcasts cleanly, zero bot replies emitted
+      ws.send(JSON.stringify({ type: "chat_send", requestId: "off-1", text: "مرحبا يا جماعة" }));
+      await vi.waitFor(() => {
+        expect(messages.some((m) => m.type === "chat_message" && m.text === "مرحبا يا جماعة")).toBe(true);
+      });
+
+      // Disabled -> match moment emits nothing
+      transport.notifyLobbyStateChange(room.roomId, {
+        matchId: "m-off",
+        roomId: room.roomId,
+        matchMode: "onlineRoom",
+        phase: "roundResult",
+        status: "roundResult",
+        round: 1,
+        players: [],
+        bidding: {
+          currentPlayer: 0,
+          highestBid: 8,
+          highestBidder: 1,
+          activeSeats: { 0: true, 1: true, 2: true, 3: true },
+          bids: [],
+          trumpSuit: "spades",
+        },
+        trick: { leaderId: 0, leadSuit: null, plays: [] },
+        lastTrick: null,
+        tricksWon: { 0: 5, 1: 8 },
+        scores: { 0: 0, 1: 8 },
+        targetScore: 31,
+        ruleset: "tarneeb31",
+        turnStartedAt: null,
+        turnDeadline: null,
+        sequence: 1,
+        roundSummary: {
+          bid: 8,
+          bidderTeam: 1,
+          madeContract: true,
+          roundTricks: { 0: 5, 1: 8 },
+          scoreChange: { 0: 0, 1: 8 },
+        },
+        matchLog: { bids: [], tricks: [] },
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      expect(messages.filter((m) => m.type === "chat_message" && m.seat === 1)).toHaveLength(0);
+
+      // Re-enable -> match moment fires once (deduplicated per round)
+      botChatEnabled = true;
+      const roundResultState = {
+        matchId: "m-on",
+        roomId: room.roomId,
+        matchMode: "onlineRoom" as const,
+        phase: "roundResult" as const,
+        status: "roundResult" as const,
+        round: 1,
+        players: [],
+        bidding: {
+          currentPlayer: 0 as const,
+          highestBid: 8,
+          highestBidder: 1 as const,
+          activeSeats: { 0: true, 1: true, 2: true, 3: true },
+          bids: [],
+          trumpSuit: "hearts" as const,
+        },
+        trick: { leaderId: 0 as const, leadSuit: null, plays: [] },
+        lastTrick: null,
+        tricksWon: { 0: 4, 1: 9 },
+        scores: { 0: 0, 1: 9 },
+        targetScore: 31 as const,
+        ruleset: "tarneeb31" as const,
+        turnStartedAt: null,
+        turnDeadline: null,
+        sequence: 2,
+        roundSummary: {
+          bid: 8,
+          bidderTeam: 1 as const,
+          madeContract: true,
+          roundTricks: { 0: 4, 1: 9 },
+          scoreChange: { 0: 0, 1: 9 },
+        },
+        matchLog: { bids: [], tricks: [] },
+      };
+      transport.notifyLobbyStateChange(room.roomId, roundResultState);
+      transport.notifyLobbyStateChange(room.roomId, roundResultState);
+
+      await vi.waitFor(() => {
+        expect(messages.filter((m) => m.type === "chat_message" && m.seat === 1)).toHaveLength(1);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(messages.filter((m) => m.type === "chat_message" && m.seat === 1)).toHaveLength(1);
+      assertNoBotLeak(messages.find((m) => m.type === "chat_message" && m.seat === 1));
+
+      // cleanupRoomChat clears coordinator history for idle-closed rooms
+      expect(fastCoord.getRoomHistory(room.roomId).length).toBeGreaterThan(0);
+      transport.cleanupRoomChat(room.roomId);
+      expect(fastCoord.getRoomHistory(room.roomId)).toHaveLength(0);
     } finally {
       ws.close();
     }

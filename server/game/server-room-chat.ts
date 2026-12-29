@@ -765,7 +765,7 @@ export class ServerRoomChatCoordinator {
     let cancelled = false;
     const timer = setTimeout(() => {
       state.pendingTimers.delete(timer);
-      if (cancelled || !this.rooms.has(roomId)) return;
+      if (cancelled || this.rooms.get(roomId) !== state) return;
       this.recordHistory(state, reply.message);
       onFire(reply.message);
     }, reply.delayMs);

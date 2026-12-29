@@ -107,6 +107,7 @@ async function startServer() {
       matchManager.replaceSession(roomId, newSession);
     },
     onIdleCleanup: (roomId) => {
+      wsTransportRef?.cleanupRoomChat(roomId);
       roomManager.closeRoom(roomId);
     },
   });

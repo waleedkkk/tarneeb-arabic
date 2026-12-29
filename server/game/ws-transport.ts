@@ -31,6 +31,7 @@ import {
   ServerRoomChatCoordinator,
   type BotSeatDescriptor,
   type ChatBroadcastMessage,
+  type RoomChatMoment,
 } from "./server-room-chat";
 
 export interface VerifiedWsUser {
@@ -110,6 +111,7 @@ export class WsTransport {
   private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
   private readonly getBotChatEnabled: () => boolean;
   private readonly chatCoordinator: ServerRoomChatCoordinator;
+  private readonly lastChatMomentKeyByRoom = new Map<string, string>();
 
   /** Maps socketId → SocketMeta */
   private readonly meta = new Map<string, SocketMeta>();
@@ -255,7 +257,7 @@ export class WsTransport {
             }
             if (left.roomClosed) {
               this.matchRunner?.detachRoom(m.roomId);
-              this.chatCoordinator.destroyRoom(m.roomId);
+              this.cleanupRoomChat(m.roomId);
             } else {
               this.broadcastRoomState(m.roomId, socketId);
             }
@@ -734,11 +736,20 @@ export class WsTransport {
    * Broadcasts a sanitized greeting from an invited simulated player joining a lobby room.
    */
   public sendBotGreeting(roomId: string, seat: Seat, botName: string, greeting?: string): boolean {
+    if (!this.getBotChatEnabled()) return false;
     const room = this.rooms.getRoom(roomId);
     if (!room || room.mode !== "lobby") return false;
     const message = this.chatCoordinator.createBotGreetingMessage(roomId, seat, botName, greeting);
     if (!message) return false;
     return this.broadcastChatMessage(roomId, message);
+  }
+
+  /**
+   * Clears per-room chat history, cooldowns, moment deduplication, and pending bot timers.
+   */
+  public cleanupRoomChat(roomId: string): void {
+    this.lastChatMomentKeyByRoom.delete(roomId);
+    this.chatCoordinator.destroyRoom(roomId);
   }
 
   private handleChatSend(
@@ -936,6 +947,53 @@ export class WsTransport {
     this.broadcastGameState(roomId);
   }
 
+  private maybeScheduleMatchMomentChat(roomId: string, state: MatchState): void {
+    if (!this.getBotChatEnabled()) return;
+    const botSeats = this.getBotSeatDescriptors(roomId);
+    if (botSeats.length === 0) return;
+
+    let moment: RoomChatMoment | null = null;
+    let momentKey: string | null = null;
+    let preferredSeat: Seat | undefined;
+
+    if (state.status === "completed") {
+      moment = "match_win";
+      momentKey = `${state.matchId}:completed`;
+      const winningTeam = state.scores[0] >= state.scores[1] ? 0 : 1;
+      preferredSeat = botSeats.find((b) => b.seat % 2 === winningTeam)?.seat;
+    } else if (state.phase === "roundResult" && state.roundSummary) {
+      moment = state.roundSummary.madeContract ? "contract_made" : "contract_broken";
+      momentKey = `${state.matchId}:round:${state.round}`;
+      preferredSeat = botSeats.find((b) => b.seat % 2 === state.roundSummary!.bidderTeam)?.seat;
+    } else if (state.phase === "trickResult" && state.lastTrick) {
+      const trump = state.bidding.trumpSuit;
+      if (
+        trump &&
+        state.lastTrick.leadSuit !== trump &&
+        state.lastTrick.plays.some((p) => p.card.suit === trump)
+      ) {
+        moment = "trump_cut";
+        momentKey = `${state.matchId}:r${state.round}:t${state.matchLog.tricks.length}`;
+        preferredSeat = botSeats.find((b) => b.seat === state.lastTrick!.winnerId)?.seat;
+      }
+    }
+
+    if (!moment || !momentKey) return;
+    if (this.lastChatMomentKeyByRoom.get(roomId) === momentKey) return;
+
+    const scheduled = this.chatCoordinator.handleMatchMoment(roomId, moment, botSeats, true, {
+      matchState: state,
+      preferredSeat,
+    });
+    if (!scheduled) return;
+
+    this.lastChatMomentKeyByRoom.set(roomId, momentKey);
+    this.chatCoordinator.scheduleReply(roomId, scheduled, (replyMsg) => {
+      if (!this.rooms.getRoom(roomId)) return;
+      this.broadcastChatMessage(roomId, replyMsg);
+    });
+  }
+
   /** Handles lobby state updates including transitioning completed matches to room.status="finished". */
   public notifyLobbyStateChange(roomId: string, state: MatchState): void {
     const room = this.rooms.getRoom(roomId);
@@ -947,6 +1005,7 @@ export class WsTransport {
     }
     this.broadcastGameState(roomId);
     if (room?.mode === "lobby") {
+      this.maybeScheduleMatchMomentChat(roomId, state);
       this.matchRunner?.onStateChange(roomId, state);
     }
   }
@@ -1004,7 +1063,7 @@ export class WsTransport {
    * يعيد عدد المقابس التي أُغلقت.
    */
   closeRoomSockets(roomId: string, message: string): number {
-    this.chatCoordinator.destroyRoom(roomId);
+    this.cleanupRoomChat(roomId);
     const socketIds = this.roomSockets.get(roomId);
     if (!socketIds || socketIds.size === 0) return 0;
     let closed = 0;
@@ -1031,6 +1090,7 @@ export class WsTransport {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
+    this.lastChatMomentKeyByRoom.clear();
     this.chatCoordinator.destroy();
     this.rateLimiter.destroy();
     this.httpServer.removeListener("upgrade", this.upgradeHandler);
