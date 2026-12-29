@@ -45,6 +45,7 @@ import { hashPassword } from "./_core/local-auth";
 import { getDb, getGlobalLeaderboard, type DbClient } from "./db";
 import {
   deleteMediaFile,
+  getMediaAssetCacheStats,
   invalidateMediaAssetCache,
   resolveMediaStorageRoot,
   type MediaAssetCategory,
@@ -239,23 +240,29 @@ function configFromRow(row: typeof adminGameConfig.$inferSelect | undefined): Ga
   return configWithVersionFromRow(row).config;
 }
 
-/** كاش خفيف في الذاكرة لإعدادات اللعبة العامة (TTL ~5 ثوانٍ). */
-const GAME_CONFIG_CACHE_TTL_MS = 5_000;
+/** كاش خفيف في الذاكرة لإعدادات اللعبة العامة (TTL = 15 ثانية مع إبطال فوري وتوحيد الطلبات المتزامنة). */
+const GAME_CONFIG_CACHE_TTL_MS = 15_000;
 
 interface CachedGameConfig extends GameAdminConfigWithVersion {
   fetchedAt: number;
 }
 
 let gameConfigCache: CachedGameConfig | null = null;
+let gameConfigInFlight: Promise<GameAdminConfigWithVersion> | null = null;
+let gameConfigCacheGeneration = 0;
 
 /** يُصفَّر فوراً عند أي تحديث للإعدادات، وللاستخدام في الاختبارات. */
 export function invalidateGameAdminConfigCache(): void {
+  gameConfigCacheGeneration += 1;
   gameConfigCache = null;
+  gameConfigInFlight = null;
 }
 
 /** للاختبارات فقط: يزرع إعدادات في الكاش دون قاعدة بيانات. */
 export function setGameAdminConfigCacheForTests(config: GameAdminConfig, version = 1): void {
+  gameConfigCacheGeneration += 1;
   gameConfigCache = { config, version, updatedAt: null, fetchedAt: Date.now() };
+  gameConfigInFlight = null;
 }
 
 async function readGameAdminConfig(managed: boolean): Promise<GameAdminConfigWithVersion> {
@@ -267,15 +274,30 @@ async function readGameAdminConfig(managed: boolean): Promise<GameAdminConfigWit
       updatedAt: gameConfigCache.updatedAt,
     };
   }
-  const db = await getDb();
-  if (!db) {
-    if (managed) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
-    return { config: DEFAULT_GAME_ADMIN_CONFIG, version: 1, updatedAt: null };
+  if (!managed && gameConfigInFlight) {
+    return gameConfigInFlight;
   }
-  const rows = await db.select().from(adminGameConfig).where(eq(adminGameConfig.id, 1)).limit(1);
-  const result = configWithVersionFromRow(rows[0]);
-  gameConfigCache = { ...result, fetchedAt: now };
-  return result;
+  const gen = gameConfigCacheGeneration;
+  const loader = (async () => {
+    const db = await getDb();
+    if (!db) {
+      if (managed) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+      return { config: DEFAULT_GAME_ADMIN_CONFIG, version: 1, updatedAt: null };
+    }
+    const rows = await db.select().from(adminGameConfig).where(eq(adminGameConfig.id, 1)).limit(1);
+    const result = configWithVersionFromRow(rows[0]);
+    if (gen === gameConfigCacheGeneration) {
+      gameConfigCache = { ...result, fetchedAt: Date.now() };
+    }
+    return result;
+  })();
+  if (!managed) {
+    gameConfigInFlight = loader.finally(() => {
+      if (gameConfigInFlight === loader) gameConfigInFlight = null;
+    });
+    return gameConfigInFlight;
+  }
+  return loader;
 }
 
 export async function getGameAdminConfig(): Promise<GameAdminConfig> {
@@ -311,64 +333,120 @@ export interface AdminOverview {
   } | null;
 }
 
+export interface AdminAnalytics {
+  dau: number;
+  wau: number;
+  mau: number;
+  mutedUsersCount: number;
+  roleBreakdown: { user: number; moderator: number; admin: number };
+  signupsLast14Days: Array<{ date: string; count: number }>;
+  levelBuckets: Array<{ range: string; count: number }>;
+  activeGrantsCount: number;
+  totalMessagesSent: number;
+  claimedGiftsCount: number;
+  pendingGiftsCount: number;
+}
+
+const ADMIN_OVERVIEW_CACHE_TTL_MS = 20_000;
+const ADMIN_ANALYTICS_CACHE_TTL_MS = 30_000;
+
+let adminOverviewCache: { data: AdminOverview; fetchedAt: number } | null = null;
+let adminOverviewInFlight: Promise<AdminOverview> | null = null;
+let adminAnalyticsCache: { data: AdminAnalytics; fetchedAt: number } | null = null;
+let adminAnalyticsInFlight: Promise<AdminAnalytics> | null = null;
+let adminStatsCacheGeneration = 0;
+
+/** يُصفّر كاش ملخص اللوحة والتحليلات فور أي تعديل إداري أو تفريغ يدوي. */
+export function invalidateAdminStatsCache(): void {
+  adminStatsCacheGeneration += 1;
+  adminOverviewCache = null;
+  adminOverviewInFlight = null;
+  adminAnalyticsCache = null;
+  adminAnalyticsInFlight = null;
+}
+
 export async function getAdminOverview(): Promise<AdminOverview> {
-  const db = await getDb();
-  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
+  const now = Date.now();
+  if (adminOverviewCache && now - adminOverviewCache.fetchedAt < ADMIN_OVERVIEW_CACHE_TTL_MS) {
+    return adminOverviewCache.data;
+  }
+  if (adminOverviewInFlight) {
+    return adminOverviewInFlight;
+  }
+  const gen = adminStatsCacheGeneration;
+  const loader = (async (): Promise<AdminOverview> => {
+    const db = await getDb();
+    if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
 
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const [
-    userSummaryRows,
-    roundRows,
-    puzzleRows,
-    partnerRows,
-    topXpRows,
-  ] = await Promise.all([
-    db
-      .select({
-        total: count(),
-        active: sql<number>`coalesce(sum(case when ${users.status} = 'active' then 1 else 0 end), 0)`,
-        suspended: sql<number>`coalesce(sum(case when ${users.status} = 'suspended' then 1 else 0 end), 0)`,
-        admins: sql<number>`coalesce(sum(case when ${users.role} = 'admin' and ${users.status} = 'active' then 1 else 0 end), 0)`,
-        recent: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${sevenDaysAgo} then 1 else 0 end), 0)`,
-      })
-      .from(users),
-    db.select({ total: sql<number>`coalesce(sum(${playerRoundStats.totalRounds}), 0)` }).from(playerRoundStats),
-    db.select({ total: sql<number>`coalesce(sum(${playerPuzzles.solvedCount}), 0)` }).from(playerPuzzles),
-    db.select({ total: count() }).from(customPartners),
-    db
-      .select({
-        userId: users.id,
-        name: sql<string>`coalesce(nullif(${playerProfiles.name}, ''), nullif(${users.name}, ''), nullif(${users.username}, ''), 'لاعب طرنيب')`,
-        username: users.username,
-        totalXp: playerProgress.totalXp,
-      })
-      .from(playerProgress)
-      .innerJoin(users, eq(playerProgress.userId, users.id))
-      .leftJoin(playerProfiles, eq(playerProfiles.userId, users.id))
-      .orderBy(desc(playerProgress.totalXp))
-      .limit(1),
-  ]);
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const [
+      userSummaryRows,
+      roundRows,
+      puzzleRows,
+      partnerRows,
+      topXpRows,
+    ] = await Promise.all([
+      db
+        .select({
+          total: count(),
+          active: sql<number>`coalesce(sum(case when ${users.status} = 'active' then 1 else 0 end), 0)`,
+          suspended: sql<number>`coalesce(sum(case when ${users.status} = 'suspended' then 1 else 0 end), 0)`,
+          admins: sql<number>`coalesce(sum(case when ${users.role} = 'admin' and ${users.status} = 'active' then 1 else 0 end), 0)`,
+          recent: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${sevenDaysAgo} then 1 else 0 end), 0)`,
+        })
+        .from(users),
+      db.select({ total: sql<number>`coalesce(sum(${playerRoundStats.totalRounds}), 0)` }).from(playerRoundStats),
+      db.select({ total: sql<number>`coalesce(sum(${playerPuzzles.solvedCount}), 0)` }).from(playerPuzzles),
+      db.select({ total: count() }).from(customPartners),
+      db
+        .select({
+          userId: users.id,
+          name: sql<string>`coalesce(nullif(${playerProfiles.name}, ''), nullif(${users.name}, ''), nullif(${users.username}, ''), 'لاعب طرنيب')`,
+          username: users.username,
+          totalXp: playerProgress.totalXp,
+        })
+        .from(playerProgress)
+        .innerJoin(users, eq(playerProgress.userId, users.id))
+        .leftJoin(playerProfiles, eq(playerProfiles.userId, users.id))
+        .orderBy(desc(playerProgress.totalXp))
+        .limit(1),
+    ]);
 
-  const userSummary = userSummaryRows[0];
-  const top = topXpRows[0];
-  return {
-    totalUsers: Number(userSummary?.total ?? 0),
-    activeUsers: Number(userSummary?.active ?? 0),
-    suspendedUsers: Number(userSummary?.suspended ?? 0),
-    adminCount: Number(userSummary?.admins ?? 0),
-    activeLast7Days: Number(userSummary?.recent ?? 0),
-    totalRoundsRecorded: Number(roundRows[0]?.total ?? 0),
-    totalPuzzlesSolved: Number(puzzleRows[0]?.total ?? 0),
-    totalPartners: Number(partnerRows[0]?.total ?? 0),
-    topXpPlayer: top && Number(top.totalXp) > 0
-      ? {
-          userId: top.userId,
-          name: String(top.name),
-          username: top.username ?? null,
-          totalXp: Number(top.totalXp),
-        }
-      : null,
-  };
+    const userSummary = userSummaryRows[0];
+    const top = topXpRows[0];
+    const data: AdminOverview = {
+      totalUsers: Number(userSummary?.total ?? 0),
+      activeUsers: Number(userSummary?.active ?? 0),
+      suspendedUsers: Number(userSummary?.suspended ?? 0),
+      adminCount: Number(userSummary?.admins ?? 0),
+      activeLast7Days: Number(userSummary?.recent ?? 0),
+      totalRoundsRecorded: Number(roundRows[0]?.total ?? 0),
+      totalPuzzlesSolved: Number(puzzleRows[0]?.total ?? 0),
+      totalPartners: Number(partnerRows[0]?.total ?? 0),
+      topXpPlayer: top && Number(top.totalXp) > 0
+        ? {
+            userId: top.userId,
+            name: String(top.name),
+            username: top.username ?? null,
+            totalXp: Number(top.totalXp),
+          }
+        : null,
+    };
+    if (gen === adminStatsCacheGeneration) {
+      adminOverviewCache = { data, fetchedAt: Date.now() };
+    }
+    return data;
+  })();
+  adminOverviewInFlight = loader.finally(() => {
+    if (adminOverviewInFlight === loader) adminOverviewInFlight = null;
+  });
+  return adminOverviewInFlight;
+}
+
+export async function getAdminOverviewFresh(): Promise<AdminOverview> {
+  adminOverviewCache = null;
+  adminOverviewInFlight = null;
+  return getAdminOverview();
 }
 
 export interface AdminUserListInput {
@@ -523,6 +601,7 @@ async function writeAudit(
     action,
     details: JSON.stringify(details),
   });
+  invalidateAdminStatsCache();
 }
 
 async function countActiveAdmins(tx: any): Promise<number> {
@@ -1306,11 +1385,15 @@ export async function closeActiveRoom(
 // LiveOps V4 الدفعة 2 — مكتبة الموسيقى الهجينة ومخزن الوسائط
 // ---------------------------------------------------------------------------
 
-const MUSIC_CATALOG_CACHE_TTL_MS = 5_000;
+const MUSIC_CATALOG_CACHE_TTL_MS = 15_000;
 let musicCatalogCache: { tracks: PublicMusicTrack[]; fetchedAt: number } | null = null;
+let musicCatalogInFlight: Promise<PublicMusicTrack[]> | null = null;
+let musicCatalogCacheGeneration = 0;
 
 export function invalidateMusicCatalogCache(): void {
+  musicCatalogCacheGeneration += 1;
   musicCatalogCache = null;
+  musicCatalogInFlight = null;
 }
 
 export function rowToPublicMusicTrack(
@@ -1366,27 +1449,39 @@ export async function listPublicMusicCatalog(): Promise<PublicMusicTrack[]> {
   if (musicCatalogCache && now - musicCatalogCache.fetchedAt < MUSIC_CATALOG_CACHE_TTL_MS) {
     return musicCatalogCache.tracks;
   }
-  const db = await getDb();
-  if (!db) {
-    return DEFAULT_PUBLIC_MUSIC_CATALOG.map((t) => ({ ...t }));
+  if (musicCatalogInFlight) {
+    return musicCatalogInFlight;
   }
-  try {
-    await ensureBuiltinMusicTracksSeeded(db);
-    const rows = await db
-      .select()
-      .from(adminMusicTracks)
-      .orderBy(asc(adminMusicTracks.sortOrder), asc(adminMusicTracks.id));
-    const enabledTracks = rows
-      .map(rowToPublicMusicTrack)
-      .filter((t) => t.enabled);
-    const tracks = enabledTracks.length > 0
-      ? enabledTracks
-      : [{ ...DEFAULT_PUBLIC_MUSIC_CATALOG[0] }];
-    musicCatalogCache = { tracks, fetchedAt: now };
-    return tracks;
-  } catch {
-    return DEFAULT_PUBLIC_MUSIC_CATALOG.map((t) => ({ ...t }));
-  }
+  const gen = musicCatalogCacheGeneration;
+  const loader = (async () => {
+    const db = await getDb();
+    if (!db) {
+      return DEFAULT_PUBLIC_MUSIC_CATALOG.map((t) => ({ ...t }));
+    }
+    try {
+      await ensureBuiltinMusicTracksSeeded(db);
+      const rows = await db
+        .select()
+        .from(adminMusicTracks)
+        .orderBy(asc(adminMusicTracks.sortOrder), asc(adminMusicTracks.id));
+      const enabledTracks = rows
+        .map(rowToPublicMusicTrack)
+        .filter((t) => t.enabled);
+      const tracks = enabledTracks.length > 0
+        ? enabledTracks
+        : [{ ...DEFAULT_PUBLIC_MUSIC_CATALOG[0] }];
+      if (gen === musicCatalogCacheGeneration) {
+        musicCatalogCache = { tracks, fetchedAt: Date.now() };
+      }
+      return tracks;
+    } catch {
+      return DEFAULT_PUBLIC_MUSIC_CATALOG.map((t) => ({ ...t }));
+    }
+  })();
+  musicCatalogInFlight = loader.finally(() => {
+    if (musicCatalogInFlight === loader) musicCatalogInFlight = null;
+  });
+  return musicCatalogInFlight;
 }
 
 export async function listAdminMusicTracks(): Promise<PublicMusicTrack[]> {
@@ -2779,107 +2874,264 @@ export async function exportAdminUsersCsv(input: {
   };
 }
 
-export async function getAdminAnalytics() {
-  const db = await getDb();
-  if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
-
-  const nowMs = Date.now();
-  const now = new Date(nowMs);
-  const oneDayAgo = new Date(nowMs - 24 * 3600_000);
-  const sevenDaysAgo = new Date(nowMs - 7 * 24 * 3600_000);
-  const thirtyDaysAgo = new Date(nowMs - 30 * 24 * 3600_000);
-  const fourteenDaysAgo = new Date(nowMs - 14 * 24 * 3600_000);
-
-  const [
-    activityRows,
-    roleRows,
-    recentUsers,
-    progressXpRows,
-    activeGrantsRows,
-    inboxStatsRows,
-  ] = await Promise.all([
-    db
-      .select({
-        dau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${oneDayAgo} then 1 else 0 end), 0)`,
-        wau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${sevenDaysAgo} then 1 else 0 end), 0)`,
-        mau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${thirtyDaysAgo} then 1 else 0 end), 0)`,
-        muted: sql<number>`coalesce(sum(case when ${users.chatMutedUntil} > ${now} then 1 else 0 end), 0)`,
-      })
-      .from(users),
-    db.select({ role: users.role, total: count() }).from(users).groupBy(users.role),
-    db.select({ createdAt: users.createdAt }).from(users).where(gte(users.createdAt, fourteenDaysAgo)),
-    db.select({ totalXp: playerProgress.totalXp }).from(playerProgress),
-    db
-      .select({ total: count() })
-      .from(playerGrants)
-      .where(and(isNull(playerGrants.revokedAt), or(isNull(playerGrants.expiresAt), gt(playerGrants.expiresAt, now)))),
-    db
-      .select({
-        kind: playerInboxMessages.kind,
-        claimed: sql<number>`sum(case when ${playerInboxMessages.claimedAt} is not null then 1 else 0 end)`,
-        pending: sql<number>`sum(case when ${playerInboxMessages.kind} = 'gift' and ${playerInboxMessages.claimedAt} is null then 1 else 0 end)`,
-        total: count(),
-      })
-      .from(playerInboxMessages)
-      .groupBy(playerInboxMessages.kind),
-  ]);
-
-  const signupMap = new Map<string, number>();
-  for (let i = 13; i >= 0; i--) {
-    const day = new Date(nowMs - i * 24 * 3600_000).toISOString().slice(0, 10);
-    signupMap.set(day, 0);
+export async function getAdminAnalytics(): Promise<AdminAnalytics> {
+  const now = Date.now();
+  if (adminAnalyticsCache && now - adminAnalyticsCache.fetchedAt < ADMIN_ANALYTICS_CACHE_TTL_MS) {
+    return adminAnalyticsCache.data;
   }
-  for (const row of recentUsers) {
-    if (!row.createdAt) continue;
-    const key = new Date(row.createdAt).toISOString().slice(0, 10);
-    if (signupMap.has(key)) signupMap.set(key, (signupMap.get(key) ?? 0) + 1);
+  if (adminAnalyticsInFlight) {
+    return adminAnalyticsInFlight;
   }
-  const signupsLast14Days = Array.from(signupMap.entries()).map(([date, total]) => ({ date, count: total }));
+  const gen = adminStatsCacheGeneration;
+  const loader = (async (): Promise<AdminAnalytics> => {
+    const db = await getDb();
+    if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
 
-  const bucketCounts = new Map<string, number>([
-    ["1-5", 0],
-    ["6-10", 0],
-    ["11-20", 0],
-    ["21-35", 0],
-    ["36+", 0],
-  ]);
-  for (const row of progressXpRows) {
-    const lvl = levelFromXp(Number(row.totalXp ?? 0)).level;
-    const bucket =
-      lvl <= 5 ? "1-5" : lvl <= 10 ? "6-10" : lvl <= 20 ? "11-20" : lvl <= 35 ? "21-35" : "36+";
-    bucketCounts.set(bucket, (bucketCounts.get(bucket) ?? 0) + 1);
-  }
-  const levelBuckets = Array.from(bucketCounts.entries()).map(([range, total]) => ({ range, count: total }));
+    const nowMs = Date.now();
+    const nowDate = new Date(nowMs);
+    const oneDayAgo = new Date(nowMs - 24 * 3600_000);
+    const sevenDaysAgo = new Date(nowMs - 7 * 24 * 3600_000);
+    const thirtyDaysAgo = new Date(nowMs - 30 * 24 * 3600_000);
+    const fourteenDaysAgo = new Date(nowMs - 14 * 24 * 3600_000);
 
-  const roleBreakdown = { user: 0, moderator: 0, admin: 0 };
-  for (const row of roleRows) {
-    if (row.role === "admin" || row.role === "moderator" || row.role === "user") {
-      roleBreakdown[row.role] = Number(row.total ?? 0);
+    const [
+      activityRows,
+      roleRows,
+      recentUsers,
+      progressXpRows,
+      activeGrantsRows,
+      inboxStatsRows,
+    ] = await Promise.all([
+      db
+        .select({
+          dau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${oneDayAgo} then 1 else 0 end), 0)`,
+          wau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${sevenDaysAgo} then 1 else 0 end), 0)`,
+          mau: sql<number>`coalesce(sum(case when ${users.lastSignedIn} >= ${thirtyDaysAgo} then 1 else 0 end), 0)`,
+          muted: sql<number>`coalesce(sum(case when ${users.chatMutedUntil} > ${nowDate} then 1 else 0 end), 0)`,
+        })
+        .from(users),
+      db.select({ role: users.role, total: count() }).from(users).groupBy(users.role),
+      db.select({ createdAt: users.createdAt }).from(users).where(gte(users.createdAt, fourteenDaysAgo)),
+      db.select({ totalXp: playerProgress.totalXp }).from(playerProgress),
+      db
+        .select({ total: count() })
+        .from(playerGrants)
+        .where(and(isNull(playerGrants.revokedAt), or(isNull(playerGrants.expiresAt), gt(playerGrants.expiresAt, nowDate)))),
+      db
+        .select({
+          kind: playerInboxMessages.kind,
+          claimed: sql<number>`sum(case when ${playerInboxMessages.claimedAt} is not null then 1 else 0 end)`,
+          pending: sql<number>`sum(case when ${playerInboxMessages.kind} = 'gift' and ${playerInboxMessages.claimedAt} is null then 1 else 0 end)`,
+          total: count(),
+        })
+        .from(playerInboxMessages)
+        .groupBy(playerInboxMessages.kind),
+    ]);
+
+    const signupMap = new Map<string, number>();
+    for (let i = 13; i >= 0; i--) {
+      const day = new Date(nowMs - i * 24 * 3600_000).toISOString().slice(0, 10);
+      signupMap.set(day, 0);
     }
-  }
+    for (const row of recentUsers) {
+      if (!row.createdAt) continue;
+      const key = new Date(row.createdAt).toISOString().slice(0, 10);
+      if (signupMap.has(key)) signupMap.set(key, (signupMap.get(key) ?? 0) + 1);
+    }
+    const signupsLast14Days = Array.from(signupMap.entries()).map(([date, total]) => ({ date, count: total }));
 
-  let totalMessagesSent = 0;
-  let claimedGiftsCount = 0;
-  let pendingGiftsCount = 0;
-  for (const row of inboxStatsRows) {
-    totalMessagesSent += Number(row.total ?? 0);
-    claimedGiftsCount += Number(row.claimed ?? 0);
-    pendingGiftsCount += Number(row.pending ?? 0);
-  }
+    const bucketCounts = new Map<string, number>([
+      ["1-5", 0],
+      ["6-10", 0],
+      ["11-20", 0],
+      ["21-35", 0],
+      ["36+", 0],
+    ]);
+    for (const row of progressXpRows) {
+      const lvl = levelFromXp(Number(row.totalXp ?? 0)).level;
+      const bucket =
+        lvl <= 5 ? "1-5" : lvl <= 10 ? "6-10" : lvl <= 20 ? "11-20" : lvl <= 35 ? "21-35" : "36+";
+      bucketCounts.set(bucket, (bucketCounts.get(bucket) ?? 0) + 1);
+    }
+    const levelBuckets = Array.from(bucketCounts.entries()).map(([range, total]) => ({ range, count: total }));
 
-  const activity = activityRows[0];
+    const roleBreakdown = { user: 0, moderator: 0, admin: 0 };
+    for (const row of roleRows) {
+      if (row.role === "admin" || row.role === "moderator" || row.role === "user") {
+        roleBreakdown[row.role] = Number(row.total ?? 0);
+      }
+    }
+
+    let totalMessagesSent = 0;
+    let claimedGiftsCount = 0;
+    let pendingGiftsCount = 0;
+    for (const row of inboxStatsRows) {
+      totalMessagesSent += Number(row.total ?? 0);
+      claimedGiftsCount += Number(row.claimed ?? 0);
+      pendingGiftsCount += Number(row.pending ?? 0);
+    }
+
+    const activity = activityRows[0];
+    const data: AdminAnalytics = {
+      dau: Number(activity?.dau ?? 0),
+      wau: Number(activity?.wau ?? 0),
+      mau: Number(activity?.mau ?? 0),
+      mutedUsersCount: Number(activity?.muted ?? 0),
+      roleBreakdown,
+      signupsLast14Days,
+      levelBuckets,
+      activeGrantsCount: Number(activeGrantsRows[0]?.total ?? 0),
+      totalMessagesSent,
+      claimedGiftsCount,
+      pendingGiftsCount,
+    };
+    if (gen === adminStatsCacheGeneration) {
+      adminAnalyticsCache = { data, fetchedAt: Date.now() };
+    }
+    return data;
+  })();
+  adminAnalyticsInFlight = loader.finally(() => {
+    if (adminAnalyticsInFlight === loader) adminAnalyticsInFlight = null;
+  });
+  return adminAnalyticsInFlight;
+}
+
+export async function getAdminAnalyticsFresh(): Promise<AdminAnalytics> {
+  adminAnalyticsCache = null;
+  adminAnalyticsInFlight = null;
+  return getAdminAnalytics();
+}
+
+export const ADMIN_SERVER_CACHE_SCOPES = [
+  "all",
+  "config",
+  "music",
+  "media",
+  "stats",
+  "semantic",
+] as const;
+
+export type AdminServerCacheScope = (typeof ADMIN_SERVER_CACHE_SCOPES)[number];
+
+export interface AdminServerCacheEntrySummary {
+  id: Exclude<AdminServerCacheScope, "all">;
+  label: string;
+  warm: boolean;
+  entries: number;
+  maxEntries: number | null;
+  ttlMs: number;
+  ageMs: number | null;
+  detail: string;
+}
+
+export function getAdminServerCachesSummary(): {
+  generatedAt: number;
+  items: AdminServerCacheEntrySummary[];
+} {
+  const now = Date.now();
+  const configAge = gameConfigCache ? Math.max(0, now - gameConfigCache.fetchedAt) : null;
+  const configWarm = configAge !== null && configAge < GAME_CONFIG_CACHE_TTL_MS;
+
+  const musicAge = musicCatalogCache ? Math.max(0, now - musicCatalogCache.fetchedAt) : null;
+  const musicWarm = musicAge !== null && musicAge < MUSIC_CATALOG_CACHE_TTL_MS;
+
+  const mediaStats = getMediaAssetCacheStats();
+
+  const overviewAge = adminOverviewCache ? Math.max(0, now - adminOverviewCache.fetchedAt) : null;
+  const overviewWarm = overviewAge !== null && overviewAge < ADMIN_OVERVIEW_CACHE_TTL_MS;
+  const analyticsAge = adminAnalyticsCache ? Math.max(0, now - adminAnalyticsCache.fetchedAt) : null;
+  const analyticsWarm = analyticsAge !== null && analyticsAge < ADMIN_ANALYTICS_CACHE_TTL_MS;
+  const statsEntries = (overviewWarm ? 1 : 0) + (analyticsWarm ? 1 : 0);
+  const statsAge =
+    overviewWarm && analyticsWarm
+      ? Math.min(overviewAge!, analyticsAge!)
+      : overviewWarm
+        ? overviewAge
+        : analyticsWarm
+          ? analyticsAge
+          : null;
+
+  const semanticStatus = serverChatSemanticClassifier.getStatus();
+
   return {
-    dau: Number(activity?.dau ?? 0),
-    wau: Number(activity?.wau ?? 0),
-    mau: Number(activity?.mau ?? 0),
-    mutedUsersCount: Number(activity?.muted ?? 0),
-    roleBreakdown,
-    signupsLast14Days,
-    levelBuckets,
-    activeGrantsCount: Number(activeGrantsRows[0]?.total ?? 0),
-    totalMessagesSent,
-    claimedGiftsCount,
-    pendingGiftsCount,
+    generatedAt: now,
+    items: [
+      {
+        id: "config",
+        label: "إعدادات اللعبة (LiveOps)",
+        warm: configWarm,
+        entries: configWarm ? 1 : 0,
+        maxEntries: 1,
+        ttlMs: GAME_CONFIG_CACHE_TTL_MS,
+        ageMs: configWarm ? configAge : null,
+        detail: configWarm && gameConfigCache ? `النسخة v${gameConfigCache.version}` : "فارغ (سيُجلب عند الطلب)",
+      },
+      {
+        id: "music",
+        label: "كتالوج الموسيقى العام",
+        warm: musicWarm,
+        entries: musicWarm && musicCatalogCache ? musicCatalogCache.tracks.length : 0,
+        maxEntries: null,
+        ttlMs: MUSIC_CATALOG_CACHE_TTL_MS,
+        ageMs: musicWarm ? musicAge : null,
+        detail: musicWarm && musicCatalogCache ? `${musicCatalogCache.tracks.length} مقطوعة` : "فارغ",
+      },
+      {
+        id: "media",
+        label: "ميتاداتا الوسائط المرفوعة",
+        warm: mediaStats.entries > 0,
+        entries: mediaStats.entries,
+        maxEntries: mediaStats.maxEntries,
+        ttlMs: mediaStats.ttlMs,
+        ageMs: null,
+        detail: `${mediaStats.entries} / ${mediaStats.maxEntries} ملف (مع ETag / immutable)`,
+      },
+      {
+        id: "stats",
+        label: "ملخص اللوحة والتحليلات",
+        warm: statsEntries > 0,
+        entries: statsEntries,
+        maxEntries: 2,
+        ttlMs: ADMIN_ANALYTICS_CACHE_TTL_MS,
+        ageMs: statsAge,
+        detail: `الملخص: ${overviewWarm ? "دافئ" : "فارغ"} · التحليلات: ${analyticsWarm ? "دافئ" : "فارغ"}`,
+      },
+      {
+        id: "semantic",
+        label: "كاش المصنّف الدلالي (ONNX LRU)",
+        warm: semanticStatus.cacheSize > 0,
+        entries: semanticStatus.cacheSize,
+        maxEntries: 2000,
+        ttlMs: 24 * 60 * 60 * 1000,
+        ageMs: null,
+        detail: `${semanticStatus.cacheSize} عبارة · إصابات اليوم: ${semanticStatus.dailyCacheHits}`,
+      },
+    ],
+  };
+}
+
+export function clearAdminServerCaches(scope: AdminServerCacheScope): {
+  scope: AdminServerCacheScope;
+  summary: ReturnType<typeof getAdminServerCachesSummary>;
+} {
+  if (scope === "all" || scope === "config") {
+    invalidateGameAdminConfigCache();
+  }
+  if (scope === "all" || scope === "music") {
+    invalidateMusicCatalogCache();
+  }
+  if (scope === "all" || scope === "media") {
+    invalidateMediaAssetCache();
+  }
+  if (scope === "all" || scope === "stats") {
+    invalidateAdminStatsCache();
+  }
+  if (scope === "all" || scope === "semantic") {
+    serverChatSemanticClassifier.clearCache();
+  }
+  return {
+    scope,
+    summary: getAdminServerCachesSummary(),
   };
 }
 
@@ -2934,6 +3186,7 @@ export async function getAdminDiagnosticsSummary() {
     mediaTotalBytes,
     configVersion,
     chatClassifier: serverChatSemanticClassifier.getStatus(),
+    serverCaches: getAdminServerCachesSummary(),
   };
 }
 

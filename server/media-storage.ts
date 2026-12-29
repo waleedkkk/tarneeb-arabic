@@ -234,6 +234,23 @@ export function invalidateMediaAssetCache(assetId?: string): void {
   mediaMetaCache.delete(assetId);
 }
 
+export function getMediaAssetCacheStats(): { entries: number; maxEntries: number; ttlMs: number } {
+  const now = Date.now();
+  let fresh = 0;
+  for (const [key, entry] of mediaMetaCache.entries()) {
+    if (now - entry.fetchedAt < MEDIA_META_CACHE_TTL_MS) {
+      fresh += 1;
+    } else {
+      mediaMetaCache.delete(key);
+    }
+  }
+  return {
+    entries: fresh,
+    maxEntries: MEDIA_META_CACHE_MAX,
+    ttlMs: MEDIA_META_CACHE_TTL_MS,
+  };
+}
+
 function cacheMediaMeta(
   asset: Pick<AdminMediaAssetRow, "id" | "storagePath" | "mimeType" | "sha256" | "sizeBytes">,
 ): void {

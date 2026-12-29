@@ -4,6 +4,8 @@ export interface TopBarProps {
   roleLabel: string;
   adminHandle: string;
   activeTabLabel: string;
+  freshnessLabel?: string | null;
+  revalidating?: boolean;
   busy: boolean;
   isConfigDirty: boolean;
   onOpenSections: () => void;
@@ -16,6 +18,8 @@ export function TopBar({
   roleLabel,
   adminHandle,
   activeTabLabel,
+  freshnessLabel,
+  revalidating = false,
   busy,
   isConfigDirty,
   onOpenSections,
@@ -46,6 +50,17 @@ export function TopBar({
           </div>
           <div className="adm-topbar-meta">
             <span>{activeTabLabel}</span>
+            {revalidating ? (
+              <>
+                <span>·</span>
+                <span>تحديث تلقائي…</span>
+              </>
+            ) : freshnessLabel ? (
+              <>
+                <span>·</span>
+                <span>{freshnessLabel}</span>
+              </>
+            ) : null}
             <span>·</span>
             <span>{adminHandle}</span>
             <span className="adm-badge adm-badge-gold">{roleLabel}</span>
@@ -69,11 +84,11 @@ export function TopBar({
           type="button"
           className="adm-icon-btn"
           aria-label="تحديث"
-          title="تحديث"
+          title={freshnessLabel ? `تحديث (${freshnessLabel})` : "تحديث"}
           disabled={busy}
           onClick={onRefresh}
         >
-          <AdminIcon name="refresh" size={16} className={busy ? "adm-spin" : undefined} />
+          <AdminIcon name="refresh" size={16} className={busy || revalidating ? "adm-spin" : undefined} />
         </button>
         <button
           type="button"

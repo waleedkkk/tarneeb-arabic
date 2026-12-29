@@ -1,3 +1,4 @@
+import { ServerCacheCard, type ServerCacheScope } from "../components/ServerCacheCard";
 import { formatUptime } from "../lib/format";
 import type { AdminAnalyticsData, AdminDiagnosticsData } from "../lib/trpc";
 
@@ -5,10 +6,23 @@ export interface AnalyticsTabProps {
   analytics: AdminAnalyticsData | null;
   diagnostics: AdminDiagnosticsData | null;
   busy: boolean;
+  canManageCaches?: boolean;
   onRefresh: () => void;
+  onServerCachesCleared?: (scope: ServerCacheScope) => void;
+  onNotify?: (message: string) => void;
+  onError?: (message: string) => void;
 }
 
-export function AnalyticsTab({ analytics, diagnostics, busy, onRefresh }: AnalyticsTabProps) {
+export function AnalyticsTab({
+  analytics,
+  diagnostics,
+  busy,
+  canManageCaches = false,
+  onRefresh,
+  onServerCachesCleared,
+  onNotify,
+  onError,
+}: AnalyticsTabProps) {
   const maxSignup = Math.max(1, ...(analytics?.signupsLast14Days.map((item) => item.count) ?? [0]));
   const maxBucket = Math.max(1, ...(analytics?.levelBuckets.map((item) => item.count) ?? [0]));
 
@@ -123,6 +137,14 @@ export function AnalyticsTab({ analytics, diagnostics, busy, onRefresh }: Analyt
           </div>
         )}
       </section>
+
+      <ServerCacheCard
+        initialSummary={diagnostics?.serverCaches ?? null}
+        canManage={canManageCaches}
+        onCleared={onServerCachesCleared}
+        onNotify={onNotify}
+        onError={onError}
+      />
     </div>
   );
 }
