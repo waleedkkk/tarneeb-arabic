@@ -271,7 +271,7 @@ export default function SettingsScreen() {
         {/* تبويب 1: اللعب */}
         {activeTab === "game" && (
           <>
-            <Section title="هدف المباراة">
+            <Section index={0} title="هدف المباراة">
               <View style={styles.choiceRow}>
                 {([31, 41, 61] as const).map((score) => (
                   <Choice
@@ -289,7 +289,7 @@ export default function SettingsScreen() {
               )}
             </Section>
 
-            <Section title="مستوى الخصوم">
+            <Section index={1} title="مستوى الخصوم">
               <View style={styles.choiceRow}>
                 {AI_LEVELS.map((level) => (
                   <Choice
@@ -323,7 +323,7 @@ export default function SettingsScreen() {
               </Section>
             )}
 
-            <Section title="مؤقّت الدور">
+            <Section index={3} title="مؤقّت الدور">
               <View style={styles.timerChoiceRow}>
                 {TURN_TIMER_OPTIONS.map((option) => (
                   <Choice
@@ -340,7 +340,7 @@ export default function SettingsScreen() {
             </Section>
 
             {activePartner && (
-              <Section title="شريكك النشط">
+              <Section index={4} title="شريكك النشط">
                 <Text style={[styles.partnerSummaryTitle, { color: appTheme.colors.cream }]}>{activePartner.name}</Text>
                 <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>{getAiPersona(activePartner.id).description}</Text>
                 <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>يجلس شريكك مقابلك على الطاولة ويمكنك تعديله من تبويب «حسابي».</Text>
@@ -349,7 +349,7 @@ export default function SettingsScreen() {
 
             {!isSuperAdmin && (
               <>
-                <Section title="استعادة الإعدادات">
+                <Section index={5} title="استعادة الإعدادات">
                   <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>يعيد خيارات اللعب والمظهر والصوت إلى قيمها الافتراضية، ولا يحذف بياناتك المحلية أو شريكك المخصص.</Text>
                   <DiagnosticAction label="استعادة الإعدادات الافتراضية" onPress={resetSettings} />
                   {resetNotice && <Text style={[diagnosticStyles.notice, { color: appTheme.colors.mint }]}>{resetNotice}</Text>}
@@ -1113,8 +1113,18 @@ function AdminInlineHeader({ label }: { label: string }) {
   );
 }
 
-function Section({ title, adminOnly = false, children }: { title: string; adminOnly?: boolean; children: React.ReactNode }) {
-  return <SectionCard title={title} action={adminOnly ? <AdminBadge /> : undefined}>{children}</SectionCard>;
+function Section({
+  title,
+  adminOnly = false,
+  index = 0,
+  children,
+}: {
+  title: string;
+  adminOnly?: boolean;
+  index?: number;
+  children: React.ReactNode;
+}) {
+  return <SectionCard title={title} index={index} action={adminOnly ? <AdminBadge /> : undefined}>{children}</SectionCard>;
 }
 
 function AppThemeCard({

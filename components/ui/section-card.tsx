@@ -5,6 +5,7 @@ import Animated, {
   FadeInDown,
 } from "react-native-reanimated";
 
+import { useTabFocus } from "@/components/ui/tab-focus-context";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useOptionalGame } from "@/lib/tarneeb/game-context";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, SPACING } from "@/lib/tarneeb/theme-tokens";
@@ -40,7 +41,7 @@ interface SectionCardProps {
   title?: string;
   hint?: string;
   action?: ReactNode;
-  /** ترتيب البطاقة للقائمة للدخول المتدرج (يتجاهل بعد 3). */
+  /** ترتيب البطاقة للقائمة للدخول المتدرج (يتجاهل بعد 3 في الهوية الملموسة و8 في الملكية). */
   index?: number;
   /** إبراز البطاقة بحد ذهبي أقوى وظل أعمق. */
   featured?: boolean;
@@ -55,7 +56,8 @@ interface SectionCardProps {
 
 /**
  * بطاقة قسم موحدة لكل الشاشات الثانوية: تتكيّف مع عائلة التصميم (ملكية بلمعة
- * علوية وحد ذهبي خفيف، أو ملموسة مشمسة بعتبة سفلية ودخول صاعد متدرج).
+ * علوية وحد ذهبي خفيف، أو ملموسة مشمسة بعتبة سفلية ودخول صاعد متدرج)،
+ * وتعيد تشغيل تدرّج دخولها تلقائيًا عند كل عودة للتبويب عبر `visitId` بلا طبقات GPU خاملة.
  */
 export function SectionCard({
   title,
@@ -69,6 +71,7 @@ export function SectionCard({
 }: SectionCardProps) {
   const reduceMotion = useReduceMotion();
   const appTheme = useAppTheme();
+  const { visitId } = useTabFocus();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const clampedIndex = Math.min(Math.max(index, 0), 3);
   const entering =
@@ -80,6 +83,7 @@ export function SectionCard({
 
   return (
     <Animated.View
+      key={entering ? visitId : 0}
       entering={entering}
       style={[
         styles.card,
