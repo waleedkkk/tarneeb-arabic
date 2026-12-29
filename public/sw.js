@@ -142,27 +142,126 @@ function isConstrainedConnection() {
   return effectiveType === "2g" || effectiveType === "slow-2g";
 }
 
-function precacheAssetsInBackground() {
-  if (backgroundPrecache) return backgroundPrecache;
-  backgroundPrecache = (async () => {
-    if (isConstrainedConnection()) {
-      return;
-    }
-    if (precacheAssetUrls.size === 0) {
-      precacheAssetUrls = new Set(await loadPrecacheManifest());
-    }
-    const cache = await caches.open(CACHE_NAME);
-    for (const path of precacheAssetUrls) {
-      if (!shouldPrecacheInBackground(path)) continue;
-      try {
-        if (await cache.match(path)) continue;
-        const response = await fetch(
-          new Request(path, { cache: "default", credentials: "same-origin", priority: "low" }),
-        );
-        if (response.status === 200) await cache.put(path, response);
-      } catch {
-        continue;
+let backgroundPrecacheRunning = false;
+let lastPrecacheStatus = { status: "idle", cached: 0, total: 0 };
+
+function getBackgroundTargetPaths() {
+  const targets = [];
+  for (const path of precacheAssetUrls) {
+    if (shouldPrecacheInBackground(path)) targets.push(path);
+  }
+  return targets;
+}
+
+async function broadcastPrecacheStatus(snapshot) {
+  lastPrecacheStatus = snapshot;
+  if (!self.clients || typeof self.clients.matchAll !== "function") return;
+  try {
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of clients) {
+      if (client && typeof client.postMessage === "function") {
+        client.postMessage({ type: "PRECACHE_STATUS", ...snapshot });
       }
+    }
+  } catch {
+    // تجاهل فشل إشعار النوافذ
+  }
+}
+
+async function computePrecacheStatus() {
+  if (precacheAssetUrls.size === 0) {
+    precacheAssetUrls = new Set(await loadPrecacheManifest());
+  }
+  const targets = getBackgroundTargetPaths();
+  const cache = await caches.open(CACHE_NAME);
+  if (targets.length === 0) {
+    const hasShell = Boolean((await cache.match(SHELL_URL)) || (await cache.match("/")));
+    if (typeof cache.keys === "function") {
+      try {
+        const keys = await cache.keys();
+        const count = keys.length;
+        return {
+          status: backgroundPrecacheRunning ? "caching" : hasShell && count > 0 ? "ready" : "idle",
+          cached: count,
+          total: count,
+        };
+      } catch {
+        // نكمل بالبديل الآمن
+      }
+    }
+    return {
+      status: backgroundPrecacheRunning ? "caching" : hasShell ? "ready" : "idle",
+      cached: hasShell ? 1 : 0,
+      total: hasShell ? 1 : 0,
+    };
+  }
+  let cached = 0;
+  for (const path of targets) {
+    if (await cache.match(path)) cached += 1;
+  }
+  const total = targets.length;
+  const status =
+    cached >= total
+      ? "ready"
+      : backgroundPrecacheRunning
+        ? "caching"
+        : cached > 0
+          ? "partial"
+          : "idle";
+  return { status, cached, total };
+}
+
+function precacheAssetsInBackground(options = {}) {
+  const force = Boolean(options && options.force);
+  if (backgroundPrecache) {
+    if (backgroundPrecacheRunning || !force || lastPrecacheStatus.status === "ready") {
+      return backgroundPrecache;
+    }
+  }
+  backgroundPrecacheRunning = true;
+  backgroundPrecache = (async () => {
+    try {
+      if (!force && isConstrainedConnection()) {
+        return;
+      }
+      if (precacheAssetUrls.size === 0) {
+        precacheAssetUrls = new Set(await loadPrecacheManifest());
+      }
+      const targets = getBackgroundTargetPaths();
+      const total = targets.length;
+      if (total === 0) {
+        await broadcastPrecacheStatus({ status: "idle", cached: 0, total: 0 });
+        return;
+      }
+      const cache = await caches.open(CACHE_NAME);
+      let cached = 0;
+      let checked = 0;
+      await broadcastPrecacheStatus({ status: "caching", cached: 0, total });
+      for (const path of targets) {
+        try {
+          if (await cache.match(path)) {
+            cached += 1;
+          } else {
+            const response = await fetch(
+              new Request(path, { cache: "default", credentials: "same-origin", priority: "low" }),
+            );
+            if (response.status === 200) {
+              await cache.put(path, response);
+              cached += 1;
+            }
+          }
+        } catch {
+          // نكمل بقية الملفات عند تعثر ملف واحد
+        }
+        checked += 1;
+        if (checked % 12 === 0 && checked < total) {
+          await broadcastPrecacheStatus({ status: "caching", cached, total });
+        }
+      }
+      const finalStatus = cached >= total ? "ready" : cached > 0 ? "partial" : "idle";
+      await broadcastPrecacheStatus({ status: finalStatus, cached, total });
+    } finally {
+      backgroundPrecacheRunning = false;
     }
   })().catch(() => undefined);
   return backgroundPrecache;
@@ -301,7 +400,19 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "PRECACHE_ASSETS") {
-    event.waitUntil(precacheAssetsInBackground());
+    event.waitUntil(precacheAssetsInBackground({ force: Boolean(event.data.force) }));
+  }
+  if (event.data && event.data.type === "GET_PRECACHE_STATUS") {
+    const replyTarget = (event.ports && event.ports[0]) || event.source;
+    event.waitUntil(
+      computePrecacheStatus()
+        .then((snapshot) => {
+          if (replyTarget && typeof replyTarget.postMessage === "function") {
+            replyTarget.postMessage(snapshot);
+          }
+        })
+        .catch(() => undefined),
+    );
   }
   if (event.data && event.data.type === "SKIP_WAITING") {
     event.waitUntil(self.skipWaiting());
