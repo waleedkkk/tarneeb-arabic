@@ -149,15 +149,22 @@ describe("PWA service worker policy", () => {
     expect(worker.fetchImplementation).not.toHaveBeenCalled();
   });
 
-  it("uses network-first navigation and returns the cached shell offline", async () => {
+  it("uses stale-while-revalidate navigation for instant cached opens and background refresh", async () => {
     const shell = new Response("<html>shell</html>", { headers: { "Content-Type": "text/html" } });
-    const fetchImplementation = vi.fn(async () => {
-      throw new Error("offline");
+    let resolveNetwork!: (value: Response) => void;
+    const pendingNetwork = new Promise<Response>((resolve) => {
+      resolveNetwork = resolve;
     });
+    const fetchImplementation = vi.fn(() => pendingNetwork);
     const worker = createWorker({ "/index.html": shell }, fetchImplementation as never);
-    const response = await dispatchFetch(worker, { url: `${origin}/settings`, mode: "navigate" });
+    const waits: Promise<unknown>[] = [];
+    const response = await dispatchFetch(worker, { url: `${origin}/settings`, mode: "navigate" }, waits);
     expect(fetchImplementation).toHaveBeenCalledOnce();
     expect(await response?.text()).toBe("<html>shell</html>");
+    expect(waits).toHaveLength(1);
+    resolveNetwork(new Response("<html>fresh-shell</html>", { status: 200, headers: { "Content-Type": "text/html" } }));
+    await Promise.all(waits);
+    expect(await (await worker.cache.match("/index.html"))?.text()).toBe("<html>fresh-shell</html>");
   });
 
   it("serves cached hashed static assets without touching the network", async () => {

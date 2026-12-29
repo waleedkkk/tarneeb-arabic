@@ -144,6 +144,11 @@ const config: ExpoConfig = {
     reactCompiler: true,
   },
   extra: {
+    router: {
+      asyncRoutes: {
+        web: "production",
+      },
+    },
     eas: {
       projectId: "47699aba-9935-42e8-9e2f-9c4ff8acdefc",
     },

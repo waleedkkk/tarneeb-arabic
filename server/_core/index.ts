@@ -113,8 +113,12 @@ async function startServer() {
       enabledThemes: cfg.ui.appThemePolicy.enabledThemes,
     };
     res.setHeader("Content-Type", "application/javascript; charset=utf-8");
-    res.setHeader("Cache-Control", "no-store, max-age=0");
-    res.status(200).send(`window.__TAR_NEEB_SERVER_THEME__=${JSON.stringify(payload)};`);
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res
+      .status(200)
+      .send(
+        `window.__TAR_NEEB_SERVER_THEME__=${JSON.stringify(payload)};if(typeof window.__TAR_NEEB_APPLY_BOOT_THEME__==="function"){window.__TAR_NEEB_APPLY_BOOT_THEME__(window.__TAR_NEEB_SERVER_THEME__);}`,
+      );
   });
 
   app.post("/api/lan/rooms", async (req, res) => {

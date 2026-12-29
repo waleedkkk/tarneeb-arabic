@@ -540,7 +540,7 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
     expect(htmlSrc).toContain('APP_COLORS.ink');
 
     const headScriptMatch = htmlSrc.match(
-      /<script src="\/api\/boot-theme\.js" \/>\s*<script\s+dangerouslySetInnerHTML=\{\{\s*__html:\s*'([\s\S]*?)',\s*\}\}\s*\/>/,
+      /<script src="\/api\/boot-theme\.js"(?:\s+async)? \/>\s*<script\s+dangerouslySetInnerHTML=\{\{\s*__html:\s*'([\s\S]*?)',\s*\}\}\s*\/>/,
     );
     expect(headScriptMatch, "head boot script must remain a single-quoted string").toBeTruthy();
     expect(headScriptMatch?.[1]).not.toContain("`");

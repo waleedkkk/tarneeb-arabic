@@ -238,8 +238,20 @@ async function sendFile(request, response, status, filePath, pathname, method) {
     if (status === 200 && isCompressible) {
       const encoding = selectEncoding(request.headers["accept-encoding"]);
       if (encoding) {
-        const cacheKey = `${filePath}:${info.mtimeMs}:${info.size}:${encoding}`;
-        const compressed = compressBody(cacheKey, body, encoding);
+        let compressed = null;
+        const sidecarPath = `${filePath}.${encoding === "br" ? "br" : "gz"}`;
+        try {
+          const sidecarInfo = await stat(sidecarPath);
+          if (sidecarInfo.isFile() && sidecarInfo.size > 0 && sidecarInfo.size < total && sidecarInfo.mtimeMs >= info.mtimeMs - 5_000) {
+            compressed = await readFile(sidecarPath);
+          }
+        } catch {
+          // لا يوجد ملف مضغوط مسبقًا — ننتقل للضغط اللحظي مع الكاش
+        }
+        if (!compressed) {
+          const cacheKey = `${filePath}:${info.mtimeMs}:${info.size}:${encoding}`;
+          compressed = compressBody(cacheKey, body, encoding);
+        }
         if (compressed.byteLength < total) {
           response.writeHead(status, {
             "Cache-Control": cacheHeader,

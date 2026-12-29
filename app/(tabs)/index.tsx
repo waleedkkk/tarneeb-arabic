@@ -4,7 +4,7 @@ import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigation, useRouter } from "expo-router";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
@@ -23,10 +23,8 @@ import { GUEST_DEFAULT_AVATAR_KEY, isFemalePlayer } from "@/lib/tarneeb/personas
 import { loadWelcomeGateChoice, saveWelcomeGateChoice } from "@/lib/tarneeb/storage";
 import { shouldShowWelcomeGate } from "@/lib/tarneeb/welcome-gate";
 import type { AnimationSpeed, MatchState, Suit } from "@/lib/tarneeb/types";
-import { GameTable } from "@/components/tarneeb/table";
 import type { ChatDrawerEntry } from "@/components/tarneeb/chat-drawer";
-import { BiddingTableStage } from "@/components/tarneeb/bidding-table-stage";
-import { MembershipAuthSheet, type MembershipAuthMode } from "@/components/account/membership-auth-sheet";
+import type { MembershipAuthMode } from "@/components/account/membership-auth-sheet";
 import { WelcomeAuthGate } from "@/components/account/welcome-auth-gate";
 import { TabIcon } from "@/components/ui/tab-icons";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
@@ -34,21 +32,13 @@ import { usePwaInstall } from "@/lib/pwa/use-pwa-install";
 import { resolvePrimaryHomeBanner } from "@/lib/tarneeb/home-banner-priority";
 import * as Clipboard from "expo-clipboard";
 import { exportTranscript, isTranscriptEnabled, recordTranscriptBubble, syncTranscriptGame, transcriptLineCount } from "@/lib/tarneeb/match-transcript";
-import { emitRoundMomentBubble } from "@/lib/tarneeb/chat";
-import { LocalRoomSheet } from "@/components/tarneeb/local-room-sheet";
 import { TAB_BAR_CAPSULE_PADDING_HORIZONTAL, getRoyalTabBarStyle, getTabBarMetrics, isGamePhase } from "@/lib/tarneeb/tab-bar";
 import { getMusicTrackMeta } from "@/lib/tarneeb/music";
 import { determineRoundOutcome } from "@/lib/tarneeb/round-outcome";
 import { formatScoreChange } from "@/lib/tarneeb/score-display";
 import { FINAL_TRICK_ADVANCE_MS, STANDARD_TRICK_ADVANCE_MS, isFinalTrickCompleted } from "@/lib/tarneeb/trick-advance";
 import { ProgressionCard } from "@/components/tarneeb/progression-card";
-import { ChallengesSheet } from "@/components/tarneeb/challenges-sheet";
-import { CampaignSheet } from "@/components/tarneeb/campaign-sheet";
-import { DailyPuzzleSheet } from "@/components/tarneeb/daily-puzzle-sheet";
-import { LeaderboardSheet } from "@/components/tarneeb/leaderboard-sheet";
 import { LevelUpModal } from "@/components/tarneeb/level-up-modal";
-import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
-import { ResultAtmosphere } from "@/components/tarneeb/result-atmosphere";
 import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { getHubIconAsset, getRoundOutcomeArtAsset, resolveResultBackdropMood, resolveRoundOutcomeArtKey } from "@/lib/tarneeb/ui-art";
@@ -78,6 +68,35 @@ import {
   type OnboardingHintId,
 } from "@/lib/tarneeb/onboarding-hints";
 import { isHumanTurn } from "@/lib/tarneeb/table-display";
+
+const loadGameTableModule = () => import("@/components/tarneeb/table");
+const loadBiddingTableStageModule = () => import("@/components/tarneeb/bidding-table-stage");
+const GameTable = lazy(() => loadGameTableModule().then((m) => ({ default: m.GameTable })));
+const BiddingTableStage = lazy(() => loadBiddingTableStageModule().then((m) => ({ default: m.BiddingTableStage })));
+const MembershipAuthSheet = lazy(() =>
+  import("@/components/account/membership-auth-sheet").then((m) => ({ default: m.MembershipAuthSheet })),
+);
+const LocalRoomSheet = lazy(() =>
+  import("@/components/tarneeb/local-room-sheet").then((m) => ({ default: m.LocalRoomSheet })),
+);
+const ChallengesSheet = lazy(() =>
+  import("@/components/tarneeb/challenges-sheet").then((m) => ({ default: m.ChallengesSheet })),
+);
+const CampaignSheet = lazy(() =>
+  import("@/components/tarneeb/campaign-sheet").then((m) => ({ default: m.CampaignSheet })),
+);
+const DailyPuzzleSheet = lazy(() =>
+  import("@/components/tarneeb/daily-puzzle-sheet").then((m) => ({ default: m.DailyPuzzleSheet })),
+);
+const LeaderboardSheet = lazy(() =>
+  import("@/components/tarneeb/leaderboard-sheet").then((m) => ({ default: m.LeaderboardSheet })),
+);
+const CelebrationParticles = lazy(() =>
+  import("@/components/tarneeb/celebration-particles").then((m) => ({ default: m.CelebrationParticles })),
+);
+const ResultAtmosphere = lazy(() =>
+  import("@/components/tarneeb/result-atmosphere").then((m) => ({ default: m.ResultAtmosphere })),
+);
 
 function motionScaleOf(animationSpeed: AnimationSpeed): number {
   return animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
@@ -153,6 +172,25 @@ export default function GameScreen() {
     setHasSignedInUser(true);
     setWelcomeGateState("done");
     setAuthSheetMode(null);
+  }, []);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+    const warm = () => {
+      void loadBiddingTableStageModule().catch(() => undefined);
+      void loadGameTableModule().catch(() => undefined);
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const id = w.requestIdleCallback(warm, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 1500);
+    return () => window.clearTimeout(timer);
   }, []);
   // شاشات اللعب (مزايدة/حكم/طاولة/نتائج) وبوابة الترحيب تخفي شريط التبويب بالكامل عبر
   // خيارات التنقل المركزية — بلا مساحة محجوزة ولا طبقة شفافة.
@@ -304,14 +342,18 @@ export default function GameScreen() {
             guestEnabled={features.guestPlayEnabled}
             registrationEnabled={features.registrationEnabled}
           />
-          <MembershipAuthSheet
-            visible={authSheetMode !== null}
-            initialMode={authSheetMode ?? "register"}
-            controller={accountController}
-            onSuccess={handleAuthSuccess}
-            onClose={() => setAuthSheetMode(null)}
-            registrationEnabled={features.registrationEnabled}
-          />
+          {authSheetMode !== null ? (
+            <Suspense fallback={null}>
+              <MembershipAuthSheet
+                visible
+                initialMode={authSheetMode}
+                controller={accountController}
+                onSuccess={handleAuthSuccess}
+                onClose={() => setAuthSheetMode(null)}
+                registrationEnabled={features.registrationEnabled}
+              />
+            </Suspense>
+          ) : null}
         </>
       );
     }
@@ -326,23 +368,35 @@ export default function GameScreen() {
           onOpenAccount={() => router.push("/(tabs)/account")}
           onOpenRules={() => router.push("/rules")}
         />
-        <LocalRoomSheet visible={roomSheetVisible} onClose={() => setRoomSheetVisible(false)} />
-        <CampaignSheet
-          visible={campaignVisible}
-          onClose={() => setCampaignVisible(false)}
-          onStartStage={(stageId) => {
-            setCampaignVisible(false);
-            game.startCampaignMatch(stageId);
-          }}
-        />
-        <MembershipAuthSheet
-          visible={authSheetMode !== null}
-          initialMode={authSheetMode ?? "login"}
-          controller={accountController}
-          onSuccess={handleAuthSuccess}
-          onClose={() => setAuthSheetMode(null)}
-          registrationEnabled={features.registrationEnabled}
-        />
+        {roomSheetVisible ? (
+          <Suspense fallback={null}>
+            <LocalRoomSheet visible onClose={() => setRoomSheetVisible(false)} />
+          </Suspense>
+        ) : null}
+        {campaignVisible ? (
+          <Suspense fallback={null}>
+            <CampaignSheet
+              visible
+              onClose={() => setCampaignVisible(false)}
+              onStartStage={(stageId) => {
+                setCampaignVisible(false);
+                game.startCampaignMatch(stageId);
+              }}
+            />
+          </Suspense>
+        ) : null}
+        {authSheetMode !== null ? (
+          <Suspense fallback={null}>
+            <MembershipAuthSheet
+              visible
+              initialMode={authSheetMode}
+              controller={accountController}
+              onSuccess={handleAuthSuccess}
+              onClose={() => setAuthSheetMode(null)}
+              registrationEnabled={features.registrationEnabled}
+            />
+          </Suspense>
+        ) : null}
         <LevelUpModal />
       </>
     );
@@ -384,14 +438,18 @@ export default function GameScreen() {
     return (
       <>
         <RoundResult onOpenCampaign={() => setCampaignVisible(true)} onAppendChatEntry={handleAppendChatEntry} />
-        <CampaignSheet
-          visible={campaignVisible}
-          onClose={() => setCampaignVisible(false)}
-          onStartStage={(stageId) => {
-            setCampaignVisible(false);
-            game.startCampaignMatch(stageId);
-          }}
-        />
+        {campaignVisible ? (
+          <Suspense fallback={null}>
+            <CampaignSheet
+              visible
+              onClose={() => setCampaignVisible(false)}
+              onStartStage={(stageId) => {
+                setCampaignVisible(false);
+                game.startCampaignMatch(stageId);
+              }}
+            />
+          </Suspense>
+        ) : null}
       </>
     );
   }
@@ -399,7 +457,9 @@ export default function GameScreen() {
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]}>
       <StatusBar style={liveStatusBarStyle} />
-      <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+      <Suspense fallback={<View style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]} />}>
+        <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={rtcIsActive ? rtc.latestChatMessage : isNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+      </Suspense>
       <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
     </SafeAreaView>
   );
@@ -964,9 +1024,21 @@ function Home({
       </ScrollView>
     </SafeAreaView>
     </View>
-    <ChallengesSheet visible={challengesVisible} onClose={() => setChallengesVisible(false)} />
-    <DailyPuzzleSheet visible={puzzleVisible} onClose={() => setPuzzleVisible(false)} />
-    <LeaderboardSheet visible={leaderboardVisible} onClose={() => setLeaderboardVisible(false)} />
+    {challengesVisible ? (
+      <Suspense fallback={null}>
+        <ChallengesSheet visible onClose={() => setChallengesVisible(false)} />
+      </Suspense>
+    ) : null}
+    {puzzleVisible ? (
+      <Suspense fallback={null}>
+        <DailyPuzzleSheet visible onClose={() => setPuzzleVisible(false)} />
+      </Suspense>
+    ) : null}
+    {leaderboardVisible ? (
+      <Suspense fallback={null}>
+        <LeaderboardSheet visible onClose={() => setLeaderboardVisible(false)} />
+      </Suspense>
+    ) : null}
     </>
   );
 }
@@ -1622,26 +1694,28 @@ function Bidding() {
     [game, room, rtc, state.matchMode],
   );
   return (
-    <BiddingTableStage
-      phase="bidding"
-      state={state}
-      themePack={effectiveThemePack}
-      cardFaceColor={game.settings.cardFaceColor}
-      cardFaceStyle={game.settings.cardFaceStyle}
-      cardBackOverride={game.settings.cardBackOverride}
-      cardBackPattern={activeCardBack}
-      cardFanCurve={game.settings.cardFanCurve}
-      cardPipSize={game.settings.cardPipSize}
-      cardEmblemSize={game.settings.cardEmblemSize}
-      animationSpeed={game.settings.animationSpeed}
-      showStrengthIndicator={game.settings.showStrengthIndicator}
-      strengths={strengths}
-      headerAction={headerAction}
-      strengthInfoButton={strengthInfo}
-      handTitle="أوراقك لهذه الجولة"
-      showHand
-      onBid={handleBid}
-    />
+    <Suspense fallback={null}>
+      <BiddingTableStage
+        phase="bidding"
+        state={state}
+        themePack={effectiveThemePack}
+        cardFaceColor={game.settings.cardFaceColor}
+        cardFaceStyle={game.settings.cardFaceStyle}
+        cardBackOverride={game.settings.cardBackOverride}
+        cardBackPattern={activeCardBack}
+        cardFanCurve={game.settings.cardFanCurve}
+        cardPipSize={game.settings.cardPipSize}
+        cardEmblemSize={game.settings.cardEmblemSize}
+        animationSpeed={game.settings.animationSpeed}
+        showStrengthIndicator={game.settings.showStrengthIndicator}
+        strengths={strengths}
+        headerAction={headerAction}
+        strengthInfoButton={strengthInfo}
+        handTitle="أوراقك لهذه الجولة"
+        showHand
+        onBid={handleBid}
+      />
+    </Suspense>
   );
 }
 
@@ -1690,32 +1764,34 @@ function TrumpSelection() {
     [game, room, rtc, state.matchMode],
   );
   return (
-    <BiddingTableStage
-      phase="trump"
-      state={state}
-      themePack={effectiveThemePack}
-      cardFaceColor={game.settings.cardFaceColor}
-      cardFaceStyle={game.settings.cardFaceStyle}
-      cardBackOverride={game.settings.cardBackOverride}
-      cardBackPattern={activeCardBack}
-      cardFanCurve={game.settings.cardFanCurve}
-      cardPipSize={game.settings.cardPipSize}
-      cardEmblemSize={game.settings.cardEmblemSize}
-      animationSpeed={game.settings.animationSpeed}
-      showStrengthIndicator={game.settings.showStrengthIndicator}
-      strengths={strengths}
-      headerAction={headerAction}
-      strengthInfoButton={strengthInfo}
-      handTitle="أوراقك"
-      showHand={humanIsBidder}
-      onSelectTrump={handleSelectTrump}
-      revealedSuit={revealedSuit}
-      revealerName={revealerName}
-      revealerIsFemale={revealerIsFemale}
-      trumpTitle={humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب"}
-      trumpSubtitle={humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش." : `${bidderName} ${bidderIsFemale ? "تراجع أوراقها…" : "يراجع أوراقه…"}`}
-      bidKickerStyle={styles.trumpBidKicker}
-    />
+    <Suspense fallback={null}>
+      <BiddingTableStage
+        phase="trump"
+        state={state}
+        themePack={effectiveThemePack}
+        cardFaceColor={game.settings.cardFaceColor}
+        cardFaceStyle={game.settings.cardFaceStyle}
+        cardBackOverride={game.settings.cardBackOverride}
+        cardBackPattern={activeCardBack}
+        cardFanCurve={game.settings.cardFanCurve}
+        cardPipSize={game.settings.cardPipSize}
+        cardEmblemSize={game.settings.cardEmblemSize}
+        animationSpeed={game.settings.animationSpeed}
+        showStrengthIndicator={game.settings.showStrengthIndicator}
+        strengths={strengths}
+        headerAction={headerAction}
+        strengthInfoButton={strengthInfo}
+        handTitle="أوراقك"
+        showHand={humanIsBidder}
+        onSelectTrump={handleSelectTrump}
+        revealedSuit={revealedSuit}
+        revealerName={revealerName}
+        revealerIsFemale={revealerIsFemale}
+        trumpTitle={humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب"}
+        trumpSubtitle={humanIsBidder ? "حدد النوع الذي يمنح فريقك أفضل فرصة للفوز باللطوش." : `${bidderName} ${bidderIsFemale ? "تراجع أوراقها…" : "يراجع أوراقه…"}`}
+        bidKickerStyle={styles.trumpBidKicker}
+      />
+    </Suspense>
   );
 }
 
@@ -1800,44 +1876,51 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
     const roundKey = `${state.matchId}-${state.round}`;
     if (roundKey === lastRoundBubbleKey.current) return;
     lastRoundBubbleKey.current = roundKey;
-    try {
-      const bubble = emitRoundMomentBubble({
-        state,
-        chatMuted: game.settings.chatMuted,
-        campaignStageId: game.activeCampaignStageId,
-      });
-      if (!bubble) return;
-      const speakerPlayer = state.players[bubble.speaker];
-      const speakerName = speakerPlayer?.name ?? `اللاعب ${bubble.speaker + 1}`;
-      recordTranscriptBubble({
-        matchId: state.matchId,
-        round: state.round,
-        speakerSeat: bubble.speaker,
-        speakerName,
-        speakerHuman: speakerPlayer?.isHuman === true,
-        targetName: bubble.target === null ? null : (state.players[bubble.target]?.name ?? null),
-        text: bubble.text,
-        category: bubble.category,
-        intent: bubble.intent,
-        importance: bubble.importance,
-      });
-      const speakerRole = bubble.speaker === 0 ? "self" : bubble.speaker === 2 ? "partner" : "opponent";
-      onAppendChatEntry?.(
-        {
-          id: `round-${state.matchId}-${state.round}-${bubble.speaker}`,
+    let cancelled = false;
+    void import("@/lib/tarneeb/chat")
+      .then(({ emitRoundMomentBubble }) => {
+        if (cancelled) return;
+        const bubble = emitRoundMomentBubble({
+          state,
+          chatMuted: game.settings.chatMuted,
+          campaignStageId: game.activeCampaignStageId,
+        });
+        if (!bubble) return;
+        const speakerPlayer = state.players[bubble.speaker];
+        const speakerName = speakerPlayer?.name ?? `اللاعب ${bubble.speaker + 1}`;
+        recordTranscriptBubble({
+          matchId: state.matchId,
+          round: state.round,
           speakerSeat: bubble.speaker,
           speakerName,
-          speakerRole,
+          speakerHuman: speakerPlayer?.isHuman === true,
+          targetName: bubble.target === null ? null : (state.players[bubble.target]?.name ?? null),
           text: bubble.text,
-          emoji: bubble.emoji,
-          round: state.round,
-          timestamp: Date.now(),
-        },
-        speakerRole !== "self",
-      );
-    } catch {
-      // safe fallback
-    }
+          category: bubble.category,
+          intent: bubble.intent,
+          importance: bubble.importance,
+        });
+        const speakerRole = bubble.speaker === 0 ? "self" : bubble.speaker === 2 ? "partner" : "opponent";
+        onAppendChatEntry?.(
+          {
+            id: `round-${state.matchId}-${state.round}-${bubble.speaker}`,
+            speakerSeat: bubble.speaker,
+            speakerName,
+            speakerRole,
+            text: bubble.text,
+            emoji: bubble.emoji,
+            round: state.round,
+            timestamp: Date.now(),
+          },
+          speakerRole !== "self",
+        );
+      })
+      .catch(() => {
+        // safe fallback
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [state, game.settings.chatMuted, game.activeCampaignStageId, onAppendChatEntry]);
 
   useEffect(() => {
@@ -1934,14 +2017,16 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   };
   return (
     <View style={{ flex: 1, backgroundColor: appTheme.colors.ink }}>
-      <ResultAtmosphere
-        mood={backdropMood}
-        isWin={outcome.isWin}
-        isMatchEnd={isMatchEnd}
-        animationSpeed={game.settings.animationSpeed}
-        reduceMotion={reduceMotion}
-        triggerKey={resultAnimKey}
-      />
+      <Suspense fallback={null}>
+        <ResultAtmosphere
+          mood={backdropMood}
+          isWin={outcome.isWin}
+          isMatchEnd={isMatchEnd}
+          animationSpeed={game.settings.animationSpeed}
+          reduceMotion={reduceMotion}
+          triggerKey={resultAnimKey}
+        />
+      </Suspense>
       <SafeAreaView edges={TAB_SCREEN_SAFE_EDGES} style={styles.safe}>
         <ScrollView
           style={styles.formScroll}
@@ -2406,12 +2491,14 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
           </View>
         </View>
       </Modal>
-      <CelebrationParticles
-        active={showVictoryParticles && !celebration}
-        variant={isMatchVictory ? "victory" : "contract13"}
-        animationSpeed={game.settings.animationSpeed}
-        triggerKey={resultAnimKey}
-      />
+      <Suspense fallback={null}>
+        <CelebrationParticles
+          active={showVictoryParticles && !celebration}
+          variant={isMatchVictory ? "victory" : "contract13"}
+          animationSpeed={game.settings.animationSpeed}
+          triggerKey={resultAnimKey}
+        />
+      </Suspense>
     </SafeAreaView>
     </View>
   );

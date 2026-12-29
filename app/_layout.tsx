@@ -66,9 +66,21 @@ function AppThemeBridge({
 
 export default function RootLayout() {
   // تُحمَّل خطوط الثيمة النشطة فقط (لا الكل): التبديل من الإعدادات يعيد
-  // التشغيل فيحمّل الجديد. الفشل يكمل بخط النظام ولا يعلق البداية أبدًا.
-  const [storedFontTheme, setStoredFontTheme] = useState<AppFontTheme | null>(null);
-  const [themeFontsReady, setThemeFontsReady] = useState(false);
+  // التشغيل فيحمّل الجديد. على الويب نبدأ فورًا مع font-display: swap دون انتظار حاجز.
+  const [storedFontTheme, setStoredFontTheme] = useState<AppFontTheme | null>(() => {
+    if (Platform.OS !== "web") return null;
+    try {
+      const raw = typeof window !== "undefined" ? window.localStorage?.getItem("tarneeb.settings.v1") : null;
+      const parsed = raw ? (JSON.parse(raw) as { fontTheme?: unknown }) : null;
+      const resolved = resolveAppFontTheme(parsed?.fontTheme);
+      setAppFontTheme(resolved);
+      return resolved;
+    } catch {
+      setAppFontTheme("plex-cairo");
+      return "plex-cairo";
+    }
+  });
+  const [themeFontsReady, setThemeFontsReady] = useState(Platform.OS === "web");
   const [reduceMotionSetting, setReduceMotionSetting] = useState(false);
   const [appThemeSetting, setAppThemeSetting] = useState<AppThemeId>(() => {
     if (Platform.OS === "web" && typeof document !== "undefined") {
@@ -167,7 +179,7 @@ export default function RootLayout() {
   }, [pathname, webMounted, themeFontsReady]);
   useEffect(() => {
     // عند فشل الخطوط نكمل بخط النظام حتى لا تعلق الشاشة أبدًا.
-    if (themeFontsReady) {
+    if (themeFontsReady && resolveWebMountGate(Platform.OS, webMounted)) {
       void SplashScreen.hideAsync().catch(() => undefined);
       // إزالة لودر التحميل البارد من index.html بسلاسة عند البوابة نفسها (ويب فقط).
       if (typeof document !== "undefined") {
@@ -187,7 +199,7 @@ export default function RootLayout() {
         }
       }
     }
-  }, [themeFontsReady]);
+  }, [themeFontsReady, webMounted]);
   // عند أول تشغيل بعد التثبيت أو بعد تفعيل RTL: إعادة تشغيل كاملة
   // لأن علم forceRTL يُقرأ مرة واحدة عند إنشاء Activity في Android.
   useEffect(() => {
