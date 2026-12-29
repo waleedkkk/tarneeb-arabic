@@ -925,7 +925,30 @@ export const lobbySimulationConfigSchema = z
     customRoomNames: z.array(z.string().trim().min(1).max(30)).max(40),
     customBotNames: z.array(z.string().trim().min(1).max(24)).max(60),
   })
-  .strict();
+  .strict()
+  .superRefine((val, ctx) => {
+    if (val.simulatedInGameRoomsMax < val.simulatedInGameRoomsMin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["simulatedInGameRoomsMax"],
+        message: "الحد الأقصى للغرف الجارية يجب أن يكون أكبر من أو يساوي الحد الأدنى.",
+      });
+    }
+    if (val.simulatedOpenRoomsMax < val.simulatedOpenRoomsMin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["simulatedOpenRoomsMax"],
+        message: "الحد الأقصى للغرف المفتوحة يجب أن يكون أكبر من أو يساوي الحد الأدنى.",
+      });
+    }
+    if (val.simulatedAvailablePlayersMax < val.simulatedAvailablePlayersMin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["simulatedAvailablePlayersMax"],
+        message: "الحد الأقصى للاعبين المتاحين يجب أن يكون أكبر من أو يساوي الحد الأدنى.",
+      });
+    }
+  });
 
 export type LobbySimulationConfig = z.infer<typeof lobbySimulationConfigSchema>;
 

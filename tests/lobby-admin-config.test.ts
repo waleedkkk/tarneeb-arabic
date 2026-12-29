@@ -63,13 +63,48 @@ describe("lobbySimulation admin config schema & defaults", () => {
     expect(lobbySimulationConfigSchema.safeParse({ ...base, extra: true }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, simulatedInGameRoomsMin: -1 }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, simulatedInGameRoomsMax: 16 }).success).toBe(false);
+    expect(lobbySimulationConfigSchema.safeParse({ ...base, simulatedOpenRoomsMin: -1 }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, simulatedOpenRoomsMax: 9 }).success).toBe(false);
+    expect(lobbySimulationConfigSchema.safeParse({ ...base, simulatedAvailablePlayersMin: -1 }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, simulatedAvailablePlayersMax: 21 }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, autoFillGraceSeconds: 1 }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, autoFillGraceSeconds: 61 }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, autoFillStaggerSeconds: 1 }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, autoFillStaggerSeconds: 31 }).success).toBe(false);
+    expect(lobbySimulationConfigSchema.safeParse({ ...base, botInviteAcceptRatePct: -1 }).success).toBe(false);
     expect(lobbySimulationConfigSchema.safeParse({ ...base, botInviteAcceptRatePct: 101 }).success).toBe(false);
+    expect(
+      lobbySimulationConfigSchema.safeParse({
+        ...base,
+        simulatedInGameRoomsMin: 10,
+        simulatedInGameRoomsMax: 2,
+      }).success,
+    ).toBe(false);
+    expect(
+      lobbySimulationConfigSchema.safeParse({
+        ...base,
+        simulatedOpenRoomsMin: 5,
+        simulatedOpenRoomsMax: 4,
+      }).success,
+    ).toBe(false);
+    expect(
+      lobbySimulationConfigSchema.safeParse({
+        ...base,
+        simulatedAvailablePlayersMin: 12,
+        simulatedAvailablePlayersMax: 11,
+      }).success,
+    ).toBe(false);
+    expect(
+      lobbySimulationConfigSchema.safeParse({
+        ...base,
+        simulatedInGameRoomsMin: 5,
+        simulatedInGameRoomsMax: 5,
+        simulatedOpenRoomsMin: 3,
+        simulatedOpenRoomsMax: 3,
+        simulatedAvailablePlayersMin: 8,
+        simulatedAvailablePlayersMax: 8,
+      }).success,
+    ).toBe(true);
     expect(
       lobbySimulationConfigSchema.safeParse({ ...base, customRoomNames: [""] }).success,
     ).toBe(false);
