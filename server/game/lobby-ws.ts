@@ -179,6 +179,7 @@ export class LobbyWsServer {
   private readonly meta = new Map<string, LobbyClientMeta>();
   private readonly playerSockets = new Map<string, Set<string>>();
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
+  private destroyed = false;
 
   constructor(httpServer: Server, options: LobbyWsServerOptions) {
     this.httpServer = httpServer;
@@ -416,6 +417,7 @@ export class LobbyWsServer {
     }
 
     const dispatch = (acceptRatePct?: number) => {
+      if (this.destroyed) return;
       const result = this.inviteManager.sendInvite({
         fromPlayer: {
           playerId: sender.playerId!,
@@ -458,66 +460,58 @@ export class LobbyWsServer {
       return;
     }
     void maybeRate
-      .then((rate) => dispatch(rate))
-      .catch(() => dispatch(DEFAULT_BOT_INVITE_ACCEPT_RATE_PCT));
+      .then((rate) => {
+        if (this.destroyed) return;
+        dispatch(rate);
+      })
+      .catch(() => {
+        if (this.destroyed) return;
+        dispatch(DEFAULT_BOT_INVITE_ACCEPT_RATE_PCT);
+      });
   }
 
   private handleInviteResponse(socketId: string, msg: Record<string, unknown>): void {
     const sender = this.meta.get(socketId);
-    const inviteId = typeof msg.inviteId === "string" ? msg.inviteId : "";
+    const senderWs = this.clients.get(socketId);
+    const inviteId = typeof msg.inviteId === "string" ? msg.inviteId.trim() : "";
     const accepted = typeof msg.accept === "boolean" ? msg.accept : Boolean(msg.accepted);
     if (!sender?.playerId) return;
 
-    if (inviteId) {
-      const result = this.inviteManager.respondInvite({
-        inviteId,
-        targetPlayerId: sender.playerId,
-        accept: accepted,
-        targetName: sender.name ?? "لاعب",
-      });
-      if (!result.ok) {
-        const senderWs = this.clients.get(socketId);
-        if (senderWs) {
-          sendJson(senderWs, {
-            type: "error",
-            code: result.code ?? "INVITE_NOT_FOUND",
-            message: result.error ?? "الدعوة غير موجودة أو منتهية.",
-          });
-        }
-        return;
-      }
-      if (result.joinTicket) {
-        const senderWs = this.clients.get(socketId);
-        if (senderWs) {
-          sendJson(senderWs, {
-            type: "invite_ticket",
-            inviteId,
-            roomId: result.joinTicket.roomId,
-            joinKey: result.joinTicket.joinKey,
-          });
-        }
+    if (!inviteId) {
+      if (senderWs) {
+        sendJson(senderWs, {
+          type: "error",
+          code: "INVALID_INVITE",
+          message: "معرّف الدعوة مطلوب.",
+        });
       }
       return;
     }
 
-    // Legacy fallback when inviteId is omitted
-    const toPlayerId = typeof msg.toPlayerId === "string" ? msg.toPlayerId : "";
-    const roomId = typeof msg.roomId === "string" ? msg.roomId : "";
-    if (!toPlayerId || !roomId) return;
-
-    const recipients = this.playerSockets.get(toPlayerId);
-    if (!recipients) return;
-    for (const sid of recipients) {
-      const targetWs = this.clients.get(sid);
-      if (targetWs) {
-        sendJson(targetWs, {
-          type: "invite_response",
-          targetPlayerId: sender.playerId,
-          roomId,
-          accepted,
-          name: sender.name ?? "لاعب",
+    const result = this.inviteManager.respondInvite({
+      inviteId,
+      targetPlayerId: sender.playerId,
+      accept: accepted,
+      targetName: sender.name ?? "لاعب",
+    });
+    if (!result.ok) {
+      if (senderWs) {
+        sendJson(senderWs, {
+          type: "error",
+          code: result.code ?? "INVITE_NOT_FOUND",
+          message: result.error ?? "الدعوة غير موجودة أو منتهية.",
+          inviteId,
         });
       }
+      return;
+    }
+    if (result.joinTicket && senderWs) {
+      sendJson(senderWs, {
+        type: "invite_ticket",
+        inviteId,
+        roomId: result.joinTicket.roomId,
+        joinKey: result.joinTicket.joinKey,
+      });
     }
   }
 
@@ -593,6 +587,7 @@ export class LobbyWsServer {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.unsubscribeSimulator();
     if (this.heartbeatInterval) {
       clearInterval(this.heartbeatInterval);

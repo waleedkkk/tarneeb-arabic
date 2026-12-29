@@ -59,6 +59,7 @@ async function createLobbyHarness(
   initialConfig?: Partial<GameAdminConfig>,
   opts?: {
     simInviteAcceptDelayMs?: readonly [number, number];
+    getBotInviteAcceptRatePct?: () => number | Promise<number>;
     authenticateHeader?: (authHeader: string | undefined) => { id: string; name: string } | null;
   },
 ): Promise<Harness> {
@@ -130,6 +131,7 @@ async function createLobbyHarness(
     path: LOBBY_WS_PATH,
     guestSecret: "test-guest-secret-12345",
     simInviteAcceptDelayMs: opts?.simInviteAcceptDelayMs ?? [20, 40],
+    getBotInviteAcceptRatePct: opts?.getBotInviteAcceptRatePct,
     authenticateUpgrade,
     onRoomStateChanged: (roomId) => wsTransportRef?.notifyRoomState(roomId),
   });
@@ -536,7 +538,10 @@ describe("Lobby HTTP endpoints & Zero Bot-Leak Guard", () => {
   });
 
   it("consumes invited simulated player from availablePlayers (no double-invite) and pushes online_room_state to /ws", async () => {
-    const h = await createLobbyHarness(undefined, { simInviteAcceptDelayMs: [15, 25] });
+    const h = await createLobbyHarness(undefined, {
+      simInviteAcceptDelayMs: [15, 25],
+      getBotInviteAcceptRatePct: () => 100,
+    });
     const { token: token1, identity: id1 } = mintGuestToken({ name: "مضيف ١" }, "test-guest-secret-12345");
     const { token: token2 } = mintGuestToken({ name: "مضيف ٢" }, "test-guest-secret-12345");
 
@@ -671,5 +676,74 @@ describe("Lobby HTTP endpoints & Zero Bot-Leak Guard", () => {
     });
     const res = await fetch(`${h.baseUrl}/api/lobby/resolve/${room.joinCode}`);
     expect(res.status).toBe(503);
+  });
+
+  it("rejects unsolicited invite_response without inviteId and never relays it to toPlayerId", async () => {
+    const h = await createLobbyHarness();
+    const { token: victimToken, identity: victimId } = mintGuestToken(
+      { name: "ضحية" },
+      "test-guest-secret-12345",
+    );
+    const { token: senderToken } = mintGuestToken(
+      { name: "مرسل" },
+      "test-guest-secret-12345",
+    );
+
+    const victim = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    victim.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: victimToken }));
+    await waitForMsg(victim.log, (m) => m.type === "lobby_snapshot");
+
+    const sender = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    sender.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: senderToken }));
+    await waitForMsg(sender.log, (m) => m.type === "lobby_snapshot");
+
+    sender.ws.send(JSON.stringify({
+      type: "invite_response",
+      toPlayerId: victimId.playerId,
+      roomId: "room-spoof",
+      accepted: true,
+    }));
+
+    const err = await waitForMsg(sender.log, (m) => m.type === "error" && m.code === "INVALID_INVITE");
+    expect(err.code).toBe("INVALID_INVITE");
+    await new Promise((r) => setTimeout(r, 40));
+    expect(victim.log.some((m) => m.type === "invite_response")).toBe(false);
+  });
+
+  it("does not schedule an invite timer when async getBotInviteAcceptRatePct resolves after destroy()", async () => {
+    let resolveRate!: (rate: number) => void;
+    const ratePromise = new Promise<number>((resolve) => {
+      resolveRate = resolve;
+    });
+    const h = await createLobbyHarness(undefined, {
+      simInviteAcceptDelayMs: [10, 20],
+      getBotInviteAcceptRatePct: () => ratePromise,
+    });
+    const { token, identity } = mintGuestToken({ name: "مضيف" }, "test-guest-secret-12345");
+    const room = h.roomManager.createLobbyRoom({
+      hostPlayerId: identity.playerId,
+      hostName: identity.name,
+      visibility: "public",
+      targetScore: 31,
+    });
+    const simPlayer = h.lobbySimulator.getAvailableSimulatedPlayers()[0];
+    const hostWs = await connectWs(`ws://127.0.0.1:${h.port}${LOBBY_WS_PATH}`);
+    hostWs.ws.send(JSON.stringify({ type: "lobby_hello", guestToken: token }));
+    await waitForMsg(hostWs.log, (m) => m.type === "lobby_snapshot");
+
+    hostWs.ws.send(JSON.stringify({
+      type: "invite_player",
+      roomId: room.roomId,
+      targetPlayerId: simPlayer.publicId,
+    }));
+    await new Promise((r) => setTimeout(r, 20));
+
+    h.lobbyWs.destroy();
+    resolveRate(100);
+    await new Promise((r) => setTimeout(r, 60));
+
+    expect(
+      ([1, 2, 3] as const).every((seat) => room.seats[seat] === null),
+    ).toBe(true);
   });
 });

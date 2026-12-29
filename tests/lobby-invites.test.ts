@@ -198,11 +198,48 @@ describe("LobbyInviteManager", () => {
     expect(h.inviteResponses).toHaveLength(1);
     expect(h.inviteResponses[0].fromPlayerId).toBe("u_host");
     expect(h.inviteResponses[0].payload).toMatchObject({
+      inviteId: sendRes.inviteId,
       targetPlayerId: "u_target",
       roomId: room.roomId,
       accepted: true,
       name: "خالد",
     });
+    h.manager.destroy();
+  });
+
+  it("rejects human accept with ROOM_FULL when waiting room has no empty seat or displaceable bot", () => {
+    const h = createManagerHarness({ onlineIds: new Set(["u_target"]) });
+    const room = h.roomManager.createLobbyRoom({
+      hostPlayerId: "u_host",
+      hostName: "أحمد",
+      visibility: "private",
+      targetScore: 31,
+    });
+
+    const sendRes = h.manager.sendInvite({
+      fromPlayer: { playerId: "u_host", name: "أحمد" },
+      room,
+      targetPlayerId: "u_target",
+    });
+    expect(sendRes.ok).toBe(true);
+
+    // Fill all remaining seats with non-displaceable invited bots / humans / reserved seats
+    const b1 = h.playerPool.acquire()!;
+    const b2 = h.playerPool.acquire()!;
+    h.roomManager.addBotToSeat(room.roomId, b1, { seat: 1, invited: true });
+    h.roomManager.addBotToSeat(room.roomId, b2, { seat: 2, invited: true });
+    h.roomManager.setSeatReserved(room.roomId, "u_host", 3, true);
+
+    const fullRes = h.manager.respondInvite({
+      inviteId: sendRes.inviteId!,
+      targetPlayerId: "u_target",
+      accept: true,
+      targetName: "خالد",
+    });
+    expect(fullRes.ok).toBe(false);
+    expect(fullRes.code).toBe("ROOM_FULL");
+    expect(fullRes.joinTicket).toBeUndefined();
+    expect(h.inviteResponses).toHaveLength(0);
     h.manager.destroy();
   });
 
@@ -316,6 +353,7 @@ describe("LobbyInviteManager", () => {
     vi.advanceTimersByTime(2_701);
     expect(h.inviteResponses).toHaveLength(1);
     expect(h.inviteResponses[0].payload).toMatchObject({
+      inviteId: sendRes.inviteId,
       targetPlayerId: simPlayer.publicId,
       roomId: room.roomId,
       accepted: true,
@@ -354,6 +392,7 @@ describe("LobbyInviteManager", () => {
 
     vi.advanceTimersByTime(4_500);
     expect(h.inviteResponses).toHaveLength(1);
+    expect(h.inviteResponses[0].payload.inviteId).toBe(sendRes.inviteId);
     expect(h.inviteResponses[0].payload.accepted).toBe(false);
     expect(typeof h.inviteResponses[0].payload.message).toBe("string");
     expect((h.inviteResponses[0].payload.message as string).length).toBeGreaterThan(0);
@@ -363,6 +402,41 @@ describe("LobbyInviteManager", () => {
     // Cooldown prevents immediate re-invite
     expect(h.manager.getCooldownRemainingMs("u_host", simPlayer.publicId)).toBeGreaterThan(29_000);
     h.manager.destroy();
+  });
+
+  it("clears pending timers, releases consumed simulated players, and blocks new invites on destroy()", () => {
+    const h = createManagerHarness({ rng: () => 0.1 });
+    const releaseSpy = vi.spyOn(h.playerPool, "release");
+    const room = h.roomManager.createLobbyRoom({
+      hostPlayerId: "u_host",
+      hostName: "أحمد",
+      visibility: "public",
+      targetScore: 31,
+    });
+    const simPlayer = h.lobbySimulator.getAvailableSimulatedPlayers()[0];
+
+    const sendRes = h.manager.sendInvite({
+      fromPlayer: { playerId: "u_host", name: "أحمد" },
+      room,
+      targetPlayerId: simPlayer.publicId,
+    });
+    expect(sendRes.ok).toBe(true);
+
+    h.manager.destroy();
+    expect(releaseSpy).toHaveBeenCalledWith(simPlayer.publicId);
+
+    // Advancing past max delay must NOT fire any callback or join the room
+    vi.advanceTimersByTime(30_000);
+    expect(h.inviteResponses).toHaveLength(0);
+    expect(h.botJoins).toHaveLength(0);
+
+    // Post-destroy sendInvite is rejected cleanly
+    const afterDestroy = h.manager.sendInvite({
+      fromPlayer: { playerId: "u_host", name: "أحمد" },
+      room,
+      targetPlayerId: simPlayer.publicId,
+    });
+    expect(afterDestroy.ok).toBe(false);
   });
 
   it("rate-limits the 9th invite within 60 seconds and allows invites again after the window", () => {

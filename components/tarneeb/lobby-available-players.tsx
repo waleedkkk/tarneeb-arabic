@@ -8,7 +8,7 @@ import {
 import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Image,
   Modal,
@@ -55,6 +55,7 @@ export function LobbyAvailablePlayers({
   const [inviteStates, setInviteStates] = useState<Record<string, InviteEntry>>({});
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const lastHandledErrorTsRef = useRef<number | null>(null);
 
   const activeRoomId = roomIdOverride ?? lobby.activeRoom?.roomId ?? null;
 
@@ -96,6 +97,58 @@ export function LobbyAvailablePlayers({
       }
     }
   }, [activeRoomId, lobby.lastInviteResponse]);
+
+  // Roll back optimistic pending state immediately when the server rejects an invite
+  useEffect(() => {
+    const err = lobby.lastInviteError;
+    if (!err || err.timestamp === lastHandledErrorTsRef.current) return;
+    if (activeRoomId && err.roomId && err.roomId !== activeRoomId) return;
+    lastHandledErrorTsRef.current = err.timestamp;
+
+    const current = Date.now();
+    setNowMs(current);
+    setFeedbackMessage(err.message);
+
+    if (err.code === "COOLDOWN" && err.targetPlayerId) {
+      const waitMs =
+        typeof err.retryAfterMs === "number" && err.retryAfterMs > 0
+          ? err.retryAfterMs
+          : INVITE_DECLINE_COOLDOWN_MS;
+      const targetId = err.targetPlayerId;
+      setInviteStates((prev) => ({
+        ...prev,
+        [targetId]: {
+          state: "declined",
+          untilMs: current + waitMs,
+          message: err.message,
+        },
+      }));
+      return;
+    }
+
+    if (
+      err.code === "RATE_LIMITED" ||
+      err.code === "NOT_HOST" ||
+      err.code === "ROOM_NOT_FOUND" ||
+      err.code === "ROOM_FULL" ||
+      err.code === "INVALID_INVITE" ||
+      err.code === "TARGET_UNAVAILABLE"
+    ) {
+      setInviteStates((prev) => {
+        if (err.targetPlayerId) {
+          if (prev[err.targetPlayerId]?.state !== "pending") return prev;
+          const next = { ...prev };
+          delete next[err.targetPlayerId];
+          return next;
+        }
+        const next: Record<string, InviteEntry> = {};
+        for (const [id, entry] of Object.entries(prev)) {
+          if (entry.state !== "pending") next[id] = entry;
+        }
+        return next;
+      });
+    }
+  }, [activeRoomId, lobby.lastInviteError]);
 
   // Tick every second only while at least one player is in pending/cooldown state
   const hasActiveTimers = Object.values(inviteStates).some((entry) => entry.untilMs > nowMs);

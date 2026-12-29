@@ -93,7 +93,7 @@ export interface RespondInviteInput {
 
 export interface RespondInviteResult {
   ok: boolean;
-  code?: "INVITE_NOT_FOUND" | "INVITE_EXPIRED" | "FORBIDDEN" | "ROOM_NOT_FOUND";
+  code?: "INVITE_NOT_FOUND" | "INVITE_EXPIRED" | "FORBIDDEN" | "ROOM_NOT_FOUND" | "ROOM_FULL";
   error?: string;
   joinTicket?: { roomId: string; joinKey: string };
   invite?: {
@@ -181,6 +181,7 @@ export class LobbyInviteManager {
   private readonly pendingInvites = new Map<string, PendingInviteRecord>();
   private readonly senderTimestamps = new Map<string, number[]>();
   private readonly declineCooldowns = new Map<string, number>();
+  private destroyed = false;
 
   constructor(options: LobbyInviteManagerOptions) {
     this.roomManager = options.roomManager;
@@ -250,6 +251,9 @@ export class LobbyInviteManager {
   }
 
   sendInvite(input: SendInviteInput): SendInviteResult {
+    if (this.destroyed) {
+      return { ok: false, code: "TARGET_UNAVAILABLE", error: "الدعوة غير متاحة حاليًا." };
+    }
     const { fromPlayer, room, targetPlayerId, acceptRatePct } = input;
     if (!fromPlayer?.playerId || !targetPlayerId || fromPlayer.playerId === targetPlayerId) {
       return { ok: false, code: "INVALID_INVITE", error: "بيانات الدعوة غير مكتملة." };
@@ -493,6 +497,16 @@ export class LobbyInviteManager {
       return { ok: false, code: "ROOM_NOT_FOUND", error: "الغرفة لم تعد متاحة." };
     }
 
+    const canJoin = ([0, 1, 2, 3] as Seat[]).some((seat) => {
+      const member = room.seats[seat];
+      if (member === null) return true;
+      if (member.playerId === targetPlayerId && member.presence !== "reserved") return true;
+      return member.presence === "bot" && !member.invitedBot;
+    });
+    if (!canJoin) {
+      return { ok: false, code: "ROOM_FULL", error: "الغرفة مكتملة." };
+    }
+
     this.onInviteResponse(record.fromPlayerId, {
       inviteId,
       targetPlayerId,
@@ -518,6 +532,7 @@ export class LobbyInviteManager {
   }
 
   destroy(): void {
+    this.destroyed = true;
     for (const record of this.pendingInvites.values()) {
       if (record.timer) {
         clearTimeout(record.timer);

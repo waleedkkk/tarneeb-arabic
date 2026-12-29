@@ -62,9 +62,10 @@ export function LobbyInviteToast({
   const lobby = useOnlineLobby();
 
   const invite = inviteOverride !== undefined ? inviteOverride : lobby.incomingInvite;
-  const [fallbackExpiresAt, setFallbackExpiresAt] = useState<number>(0);
+  const [fallbackExpiresAt, setFallbackExpiresAt] = useState<number>(() => Date.now() + LOBBY_INVITE_TTL_MS);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const translateY = useSharedValue(reduceMotion ? 0 : -28);
   const opacity = useSharedValue(reduceMotion ? 1 : 0);
@@ -81,6 +82,7 @@ export function LobbyInviteToast({
     const now = Date.now();
     setNowMs(now);
     setBusy(false);
+    setErrorMessage(null);
     if (typeof invite.expiresAt !== "number") {
       setFallbackExpiresAt(now + LOBBY_INVITE_TTL_MS);
     }
@@ -97,28 +99,36 @@ export function LobbyInviteToast({
   }, [inviteId]);
 
   const effectiveInvite =
-    invite && typeof invite.expiresAt !== "number" && fallbackExpiresAt > 0
+    invite && typeof invite.expiresAt !== "number"
       ? { ...invite, expiresAt: fallbackExpiresAt }
       : invite;
 
-  const visible = shouldShowLobbyInviteToast(effectiveInvite, phase, nowMs);
+  const visible =
+    !isActiveMatchPhase(phase) &&
+    Boolean(effectiveInvite) &&
+    (busy || Boolean(errorMessage) || shouldShowLobbyInviteToast(effectiveInvite, phase, nowMs));
 
   useEffect(() => {
-    if (!visible || !inviteId) return;
+    if (!visible || !inviteId || busy || errorMessage) return;
     const interval = setInterval(() => {
       setNowMs(Date.now());
     }, 1_000);
     return () => clearInterval(interval);
-  }, [inviteId, visible]);
+  }, [busy, errorMessage, inviteId, visible]);
 
   const handleRespond = useCallback(
     async (accept: boolean) => {
       if (!invite || busy) return;
       setBusy(true);
+      setErrorMessage(null);
       try {
         const result = await lobby.respondToInvite(invite.inviteId, accept);
-        if (accept && result?.ok) {
-          onAccepted?.(invite.roomId);
+        if (accept) {
+          if (result?.ok) {
+            onAccepted?.(invite.roomId);
+          } else {
+            setErrorMessage(result?.error ?? "تعذر الانضمام إلى الغرفة.");
+          }
         }
       } finally {
         setBusy(false);
@@ -126,6 +136,11 @@ export function LobbyInviteToast({
     },
     [busy, invite, lobby, onAccepted],
   );
+
+  const handleDismiss = useCallback(() => {
+    setErrorMessage(null);
+    lobby.clearIncomingInvite();
+  }, [lobby]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -136,9 +151,10 @@ export function LobbyInviteToast({
     return null;
   }
 
+  const maxSeconds = LOBBY_INVITE_TTL_MS / 1_000;
   const remainingSec = Math.max(
     0,
-    Math.min(25, Math.ceil((targetExpiresAt - nowMs) / 1_000)),
+    Math.min(maxSeconds, Math.ceil((targetExpiresAt - nowMs) / 1_000)),
   );
 
   return (
@@ -158,7 +174,7 @@ export function LobbyInviteToast({
             backgroundColor: isTactile
               ? appTheme.surfaces.cardSurface
               : appTheme.surfaces.cardSurfaceElevated,
-            borderColor: appTheme.colors.gold,
+            borderColor: errorMessage ? appTheme.colors.danger : appTheme.colors.gold,
             borderWidth: isTactile ? 2 : 1.5,
             borderBottomWidth: isTactile ? 4 : 1.5,
           },
@@ -173,62 +189,93 @@ export function LobbyInviteToast({
               {effectiveInvite.roomTitle} · إلى {effectiveInvite.targetScore}
             </Text>
           </View>
-          <View
-            style={[
-              styles.timerBadge,
-              {
-                backgroundColor: appTheme.surfaces.pillSurface,
-                borderColor: appTheme.surfaces.accentBorder,
-              },
-            ]}
-          >
-            <Text style={[styles.timerText, { color: appTheme.colors.goldPale }]}>
-              {remainingSec}ث
-            </Text>
-          </View>
+          {!errorMessage ? (
+            <View
+              style={[
+                styles.timerBadge,
+                {
+                  backgroundColor: appTheme.surfaces.pillSurface,
+                  borderColor: appTheme.surfaces.accentBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.timerText, { color: appTheme.colors.goldPale }]}>
+                {remainingSec}ث
+              </Text>
+            </View>
+          ) : null}
         </View>
 
+        {errorMessage ? (
+          <Text style={[styles.errorText, { color: appTheme.colors.dangerSoft }]} numberOfLines={2}>
+            {errorMessage}
+          </Text>
+        ) : null}
+
         <View style={styles.actionsRow}>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            hitSlop={TOUCH_SLOP}
-            accessibilityRole="button"
-            accessibilityLabel="قبول الدعوة"
-            disabled={busy}
-            onPress={() => void handleRespond(true)}
-            style={[
-              styles.acceptBtn,
-              {
-                backgroundColor: appTheme.colors.gold,
-                borderColor: appTheme.colors.goldPale,
-                opacity: busy ? 0.65 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.acceptText, { color: appTheme.colors.night }]}>
-              {busy ? "جارٍ الدخول…" : "قبول"}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            activeOpacity={0.82}
-            hitSlop={TOUCH_SLOP}
-            accessibilityRole="button"
-            accessibilityLabel="رفض الدعوة"
-            disabled={busy}
-            onPress={() => void handleRespond(false)}
-            style={[
-              styles.declineBtn,
-              {
-                backgroundColor: appTheme.surfaces.pillSurface,
-                borderColor: appTheme.surfaces.pillBorder,
-                opacity: busy ? 0.65 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.declineText, { color: appTheme.colors.cream }]}>
-              رفض
-            </Text>
-          </TouchableOpacity>
+          {errorMessage ? (
+            <TouchableOpacity
+              activeOpacity={0.82}
+              hitSlop={TOUCH_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="إغلاق التنبيه"
+              onPress={handleDismiss}
+              style={[
+                styles.declineBtn,
+                {
+                  backgroundColor: appTheme.surfaces.pillSurface,
+                  borderColor: appTheme.surfaces.pillBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.declineText, { color: appTheme.colors.cream }]}>
+                إغلاق
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                hitSlop={TOUCH_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="قبول الدعوة"
+                disabled={busy}
+                onPress={() => void handleRespond(true)}
+                style={[
+                  styles.acceptBtn,
+                  {
+                    backgroundColor: appTheme.colors.gold,
+                    borderColor: appTheme.colors.goldPale,
+                    opacity: busy ? 0.65 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.acceptText, { color: appTheme.colors.night }]}>
+                  {busy ? "جارٍ الدخول…" : "قبول"}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                hitSlop={TOUCH_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="رفض الدعوة"
+                disabled={busy}
+                onPress={() => void handleRespond(false)}
+                style={[
+                  styles.declineBtn,
+                  {
+                    backgroundColor: appTheme.surfaces.pillSurface,
+                    borderColor: appTheme.surfaces.pillBorder,
+                    opacity: busy ? 0.65 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.declineText, { color: appTheme.colors.cream }]}>
+                  رفض
+                </Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </View>
     </Animated.View>
@@ -270,6 +317,11 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontFamily: APP_FONTS.regular,
+    fontSize: 12,
+    textAlign: rtlTextAlign(),
+  },
+  errorText: {
+    fontFamily: APP_FONTS.bold,
     fontSize: 12,
     textAlign: rtlTextAlign(),
   },
