@@ -11,7 +11,7 @@ import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { getUserInfo } from "@/lib/_core/auth";
-import { openAdminExternalLink } from "@/lib/admin-navigation";
+import { openAdminRoute } from "@/lib/admin-navigation";
 import { useAccountController } from "@/hooks/useAccountController";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
@@ -1308,12 +1308,12 @@ function MatchActions() {
 
                 {isSuperAdmin && (
                   <TouchableOpacity
-                    accessibilityRole="link"
-                    accessibilityLabel="فتح لوحة التحكم في رابط خارجي"
+                    accessibilityRole="button"
+                    accessibilityLabel="فتح لوحة التحكم"
                     activeOpacity={0.82}
                     onPress={() => {
                       close();
-                      void openAdminExternalLink();
+                      openAdminRoute(router);
                     }}
                     style={[styles.matchAction, styles.matchActionDefault, actionCardTactile]}
                   >
@@ -1322,9 +1322,9 @@ function MatchActions() {
                     </View>
                     <View style={styles.matchActionContent}>
                       <Text style={[styles.matchActionTitle, { color: appTheme.colors.cream }]}>لوحة التحكم</Text>
-                      <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>فتح الإدارة في رابط خارجي</Text>
+                      <Text style={[styles.matchActionSubtitle, { color: appTheme.colors.mint }]}>إدارة اللعبة والإعدادات والمستخدمين</Text>
                     </View>
-                    <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>↗</Text>
+                    <Text style={[styles.matchActionChevron, isTactile && { color: appTheme.colors.mint }]}>‹</Text>
                   </TouchableOpacity>
                 )}
 
