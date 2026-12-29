@@ -1,0 +1,1401 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { z } from "zod";
+import { getApiBaseUrl } from "../../constants/oauth";
+import { getSessionToken } from "../_core/auth";
+import { hasCompletePlayerSeats } from "./engine";
+import {
+  MatchStateSchema,
+  PROTOCOL_VERSION,
+  SeatSchema,
+  normalizeServerMessage,
+  type OnlineRoomMember,
+  type ServerMessage,
+} from "./network-protocol";
+import type { MatchState, Seat, Suit } from "./types";
+
+export const GUEST_TOKEN_STORAGE_KEY = "tarneeb_lobby_guest_token_v1";
+const GUEST_PLAYER_STORAGE_KEY = "tarneeb_lobby_guest_player_v1";
+const LOBBY_WS_PATH = "/ws/lobby";
+const DEFAULT_GAME_WS_PATH = "/ws";
+const MAX_CHAT_MESSAGES = 100;
+const MAX_RECONNECT_ATTEMPTS = 5;
+const RECONNECT_BASE_DELAY_MS = 1_200;
+
+export type LobbyConnectionState = "idle" | "connecting" | "open" | "reconnecting" | "closed" | "error";
+
+export interface PublicLobbySeat {
+  seat: Seat;
+  seatState: "occupied" | "open" | "reserved";
+  connected: boolean;
+  name?: string;
+  avatarKey?: string;
+  gender?: "male" | "female";
+  level?: number;
+  title?: string;
+}
+
+export interface PublicLobbyRoomSummary {
+  roomId: string;
+  title: string;
+  targetScore: 31 | 41 | 61;
+  status: "open" | "in_game";
+  occupiedCount: number;
+  round: number;
+  scores: [number, number];
+  seats: PublicLobbySeat[];
+  createdAt: number;
+  joinable: boolean;
+}
+
+export interface PublicLobbyPlayer {
+  id: string;
+  name: string;
+  avatarKey?: string;
+  gender?: "male" | "female";
+  level?: number;
+  title?: string;
+  status: "available";
+}
+
+export interface OnlineLobbySnapshot {
+  rooms: PublicLobbyRoomSummary[];
+  availablePlayers: PublicLobbyPlayer[];
+  onlineCount: number;
+  timestamp: number;
+}
+
+export interface GuestPlayerIdentity {
+  id: string;
+  name: string;
+  avatarKey?: string;
+  issuedAt: number;
+}
+
+export interface OnlineRoomChatMessage {
+  id: string;
+  seat: Seat;
+  senderName: string;
+  text?: string;
+  emoteId?: string;
+  timestamp: number;
+}
+
+export interface OnlineRoomStateSnapshot {
+  roomId: string;
+  joinCode?: string;
+  roomKey?: string;
+  title?: string;
+  visibility?: "public" | "private";
+  targetScore?: 31 | 41 | 61;
+  status?: "waiting" | "in_game" | "finished";
+  hostSeat: Seat | null;
+  autoStartAt: number | null;
+  members: OnlineRoomMember[];
+  canStart: boolean;
+}
+
+export interface IncomingLobbyInvite {
+  inviteId: string;
+  roomId: string;
+  joinCode: string;
+  roomTitle: string;
+  targetScore: 31 | 41 | 61;
+  fromPlayerId: string;
+  fromName: string;
+}
+
+export interface LobbyInviteResponse {
+  targetPlayerId: string;
+  roomId: string;
+  accepted: boolean;
+  name?: string;
+  seat?: Seat;
+}
+
+export interface CreateOnlineRoomInput {
+  title?: string;
+  visibility?: "public" | "private";
+  targetScore?: 31 | 41 | 61;
+  name?: string;
+  avatarKey?: string;
+  gender?: "male" | "female";
+  level?: number;
+  profileTitle?: string;
+}
+
+export interface OnlineRoomJoinResult {
+  ok: boolean;
+  roomId?: string;
+  joinCode?: string;
+  requiresKey?: boolean;
+  error?: string;
+}
+
+export interface LobbySocketLike {
+  readyState: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  onopen: ((event: unknown) => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+  onclose: ((event: unknown) => void) | null;
+}
+
+// ── Zod schemas for /ws/lobby wire payloads ─────────────────────────────────
+
+const TargetScoreSchema = z.union([z.literal(31), z.literal(41), z.literal(61)]);
+
+const PublicLobbySeatSchema = z.object({
+  seat: SeatSchema,
+  seatState: z.enum(["occupied", "open", "reserved"]),
+  connected: z.boolean(),
+  name: z.string().optional(),
+  avatarKey: z.string().optional(),
+  gender: z.enum(["male", "female"]).optional(),
+  level: z.number().int().nonnegative().optional(),
+  title: z.string().optional(),
+});
+
+const PublicLobbyRoomSummarySchema = z.object({
+  roomId: z.string().min(1),
+  title: z.string(),
+  targetScore: TargetScoreSchema,
+  status: z.enum(["open", "in_game"]),
+  occupiedCount: z.number().int().min(0).max(4),
+  round: z.number().int().nonnegative(),
+  scores: z.tuple([z.number(), z.number()]),
+  seats: z.array(PublicLobbySeatSchema).max(4),
+  createdAt: z.number(),
+  joinable: z.boolean(),
+});
+
+const PublicLobbyPlayerSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  avatarKey: z.string().optional(),
+  gender: z.enum(["male", "female"]).optional(),
+  level: z.number().int().nonnegative().optional(),
+  title: z.string().optional(),
+  status: z.literal("available"),
+});
+
+const LobbySnapshotMessageSchema = z.object({
+  type: z.literal("lobby_snapshot"),
+  rooms: z.array(PublicLobbyRoomSummarySchema),
+  availablePlayers: z.array(PublicLobbyPlayerSchema),
+  onlineCount: z.number().int().nonnegative(),
+  timestamp: z.number(),
+});
+
+const InviteReceivedMessageSchema = z.object({
+  type: z.literal("invite_received"),
+  inviteId: z.string().min(1).optional(),
+  roomId: z.string().min(1),
+  joinCode: z.string().min(1),
+  roomTitle: z.string(),
+  targetScore: TargetScoreSchema,
+  fromPlayerId: z.string().min(1),
+  fromName: z.string(),
+});
+
+const InviteResponseMessageSchema = z.object({
+  type: z.literal("invite_response"),
+  targetPlayerId: z.string().min(1),
+  roomId: z.string().min(1),
+  accepted: z.boolean(),
+  name: z.string().optional(),
+  seat: SeatSchema.optional(),
+});
+
+const LobbyPongMessageSchema = z.object({
+  type: z.literal("pong"),
+  timestamp: z.number(),
+});
+
+const LobbyErrorMessageSchema = z.object({
+  type: z.literal("error"),
+  code: z.string().default("ERROR"),
+  message: z.string(),
+});
+
+export type ParsedLobbyServerMessage =
+  | {
+      type: "lobby_snapshot";
+      rooms: PublicLobbyRoomSummary[];
+      availablePlayers: PublicLobbyPlayer[];
+      onlineCount: number;
+      timestamp: number;
+    }
+  | ({ type: "invite_received" } & IncomingLobbyInvite)
+  | ({ type: "invite_response" } & LobbyInviteResponse)
+  | { type: "pong"; timestamp: number }
+  | { type: "error"; code: string; message: string };
+
+// ── Pure helpers (exported for unit tests & SSR safety) ─────────────────────
+
+function safeJsonParse(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function buildLobbyWsUrl(apiBaseUrl: string, path: string = LOBBY_WS_PATH): string {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const trimmedBase = apiBaseUrl.trim().replace(/\/+$/, "");
+
+  if (trimmedBase) {
+    if (trimmedBase.startsWith("https://")) {
+      return `wss://${trimmedBase.slice("https://".length)}${normalizedPath}`;
+    }
+    if (trimmedBase.startsWith("http://")) {
+      return `ws://${trimmedBase.slice("http://".length)}${normalizedPath}`;
+    }
+    if (trimmedBase.startsWith("wss://") || trimmedBase.startsWith("ws://")) {
+      return `${trimmedBase}${normalizedPath}`;
+    }
+    return "";
+  }
+
+  if (typeof window !== "undefined" && window.location && window.location.host) {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${protocol}//${window.location.host}${normalizedPath}`;
+  }
+
+  return "";
+}
+
+export function parseLobbyServerMessage(raw: unknown): ParsedLobbyServerMessage | null {
+  const decoded = safeJsonParse(raw);
+  if (!decoded || typeof decoded !== "object") return null;
+
+  const snapshot = LobbySnapshotMessageSchema.safeParse(decoded);
+  if (snapshot.success) return snapshot.data;
+
+  const invite = InviteReceivedMessageSchema.safeParse(decoded);
+  if (invite.success) {
+    const data = invite.data;
+    return {
+      type: "invite_received",
+      inviteId: data.inviteId ?? `${data.roomId}:${data.fromPlayerId}`,
+      roomId: data.roomId,
+      joinCode: data.joinCode,
+      roomTitle: data.roomTitle,
+      targetScore: data.targetScore,
+      fromPlayerId: data.fromPlayerId,
+      fromName: data.fromName,
+    };
+  }
+
+  const inviteResponse = InviteResponseMessageSchema.safeParse(decoded);
+  if (inviteResponse.success) return inviteResponse.data;
+
+  const pong = LobbyPongMessageSchema.safeParse(decoded);
+  if (pong.success) return pong.data;
+
+  const error = LobbyErrorMessageSchema.safeParse(decoded);
+  if (error.success) return error.data;
+
+  return null;
+}
+
+export function parseOnlineMatchState(raw: unknown): MatchState | null {
+  const decoded = safeJsonParse(raw);
+  if (!decoded || typeof decoded !== "object") return null;
+  const parsed = MatchStateSchema.safeParse(decoded);
+  if (!parsed.success) return null;
+  const candidate = parsed.data as MatchState;
+  if (candidate.matchMode !== "onlineRoom") return null;
+  if (candidate.phase !== "home" && !hasCompletePlayerSeats(candidate)) return null;
+  return candidate;
+}
+
+export function parseGameServerMessage(raw: unknown): ServerMessage | null {
+  const decoded = safeJsonParse(raw);
+  if (!decoded || typeof decoded !== "object") return null;
+  const normalized = normalizeServerMessage(decoded);
+  if (!normalized) return null;
+  if (normalized.type === "game_state") {
+    const validatedState = parseOnlineMatchState(normalized.state);
+    if (!validatedState) return null;
+    return {
+      ...normalized,
+      state: validatedState,
+    };
+  }
+  return normalized;
+}
+
+function defaultSocketFactory(url: string): LobbySocketLike {
+  if (typeof WebSocket !== "function") {
+    throw new Error("WebSocket is not available in this environment");
+  }
+  return new WebSocket(url) as unknown as LobbySocketLike;
+}
+
+function nextRequestId(prefix = "ol"): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+async function readStoredGuest(): Promise<{ token: string | null; player: GuestPlayerIdentity | null }> {
+  try {
+    const [token, rawPlayer] = await Promise.all([
+      AsyncStorage.getItem(GUEST_TOKEN_STORAGE_KEY),
+      AsyncStorage.getItem(GUEST_PLAYER_STORAGE_KEY),
+    ]);
+    let player: GuestPlayerIdentity | null = null;
+    if (rawPlayer) {
+      try {
+        const parsed = JSON.parse(rawPlayer) as GuestPlayerIdentity;
+        if (parsed && typeof parsed.id === "string" && typeof parsed.name === "string") {
+          player = parsed;
+        }
+      } catch {
+        player = null;
+      }
+    }
+    return { token: token && token.length > 0 ? token : null, player };
+  } catch {
+    return { token: null, player: null };
+  }
+}
+
+async function writeStoredGuest(token: string, player: GuestPlayerIdentity): Promise<void> {
+  try {
+    await Promise.all([
+      AsyncStorage.setItem(GUEST_TOKEN_STORAGE_KEY, token),
+      AsyncStorage.setItem(GUEST_PLAYER_STORAGE_KEY, JSON.stringify(player)),
+    ]);
+  } catch {
+    // Best-effort persistence (web private mode / SSR / constrained storage)
+  }
+}
+
+async function clearStoredGuest(): Promise<void> {
+  try {
+    await Promise.all([
+      AsyncStorage.removeItem(GUEST_TOKEN_STORAGE_KEY),
+      AsyncStorage.removeItem(GUEST_PLAYER_STORAGE_KEY),
+    ]);
+  } catch {
+    // Best-effort cleanup
+  }
+}
+
+function safeJsonError(body: unknown, fallback: string): string {
+  if (body && typeof body === "object" && "error" in body && typeof (body as { error?: unknown }).error === "string") {
+    return (body as { error: string }).error;
+  }
+  return fallback;
+}
+
+// ── Context shape ───────────────────────────────────────────────────────────
+
+export interface OnlineLobbyContextValue {
+  // Connection & lobby snapshot
+  lobbyStatus: LobbyConnectionState;
+  roomStatus: LobbyConnectionState;
+  rooms: PublicLobbyRoomSummary[];
+  availablePlayers: PublicLobbyPlayer[];
+  onlineCount: number;
+  lastSnapshotAt: number | null;
+
+  // Identity
+  guestToken: string | null;
+  guestPlayer: GuestPlayerIdentity | null;
+  ensureGuestSession: (name: string, avatarKey?: string) => Promise<GuestPlayerIdentity | null>;
+  clearGuestSession: () => Promise<void>;
+
+  // Active room & match state
+  activeRoom: OnlineRoomStateSnapshot | null;
+  mySeat: Seat | null;
+  matchState: MatchState | null;
+  chatMessages: OnlineRoomChatMessage[];
+  incomingInvite: IncomingLobbyInvite | null;
+  lastInviteResponse: LobbyInviteResponse | null;
+  error: string | null;
+  clearError: () => void;
+
+  // Lobby lifecycle & REST
+  connectLobby: (displayName?: string) => void;
+  disconnectLobby: () => void;
+  refreshSnapshot: () => Promise<OnlineLobbySnapshot | null>;
+
+  // Room lifecycle
+  createRoom: (input?: CreateOnlineRoomInput) => Promise<OnlineRoomJoinResult>;
+  joinRoom: (roomId: string, opts?: { key?: string; name?: string }) => Promise<OnlineRoomJoinResult>;
+  joinByCode: (code: string, opts?: { key?: string; name?: string }) => Promise<OnlineRoomJoinResult>;
+  leaveRoom: () => void;
+
+  // Room & gameplay actions
+  toggleSeatReserve: (seat: Seat, reserved: boolean) => void;
+  startNow: () => void;
+  sendBid: (bid: number | null) => void;
+  chooseTrump: (suit: Suit) => void;
+  playCard: (cardId: string) => void;
+  readyNextRound: () => void;
+  rematch: () => void;
+
+  // Chat & invites
+  sendChat: (text?: string, emoteId?: string) => void;
+  sendInvite: (targetPlayerId: string, roomIdOverride?: string) => void;
+  respondToInvite: (inviteId: string, accept: boolean) => Promise<OnlineRoomJoinResult | null>;
+}
+
+const OnlineLobbyContext = createContext<OnlineLobbyContextValue | null>(null);
+
+export interface OnlineLobbyProviderProps {
+  children: ReactNode;
+  apiBaseUrl?: string;
+  socketFactory?: (url: string) => LobbySocketLike;
+  autoConnect?: boolean;
+  isAuthenticated?: boolean;
+}
+
+const WS_OPEN = 1;
+
+export function OnlineLobbyProvider({
+  children,
+  apiBaseUrl: apiBaseUrlProp,
+  socketFactory = defaultSocketFactory,
+  autoConnect = false,
+  isAuthenticated = false,
+}: OnlineLobbyProviderProps) {
+  const [lobbyStatus, setLobbyStatus] = useState<LobbyConnectionState>("idle");
+  const [roomStatus, setRoomStatus] = useState<LobbyConnectionState>("idle");
+  const [rooms, setRooms] = useState<PublicLobbyRoomSummary[]>([]);
+  const [availablePlayers, setAvailablePlayers] = useState<PublicLobbyPlayer[]>([]);
+  const [onlineCount, setOnlineCount] = useState(0);
+  const [lastSnapshotAt, setLastSnapshotAt] = useState<number | null>(null);
+
+  const [guestToken, setGuestToken] = useState<string | null>(null);
+  const [guestPlayer, setGuestPlayer] = useState<GuestPlayerIdentity | null>(null);
+
+  const [activeRoom, setActiveRoom] = useState<OnlineRoomStateSnapshot | null>(null);
+  const [mySeat, setMySeat] = useState<Seat | null>(null);
+  const [matchState, setMatchState] = useState<MatchState | null>(null);
+  const [chatMessages, setChatMessages] = useState<OnlineRoomChatMessage[]>([]);
+  const [incomingInvite, setIncomingInvite] = useState<IncomingLobbyInvite | null>(null);
+  const [lastInviteResponse, setLastInviteResponse] = useState<LobbyInviteResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const mountedRef = useRef(true);
+  const guestTokenRef = useRef<string | null>(null);
+  const guestPlayerRef = useRef<GuestPlayerIdentity | null>(null);
+  const isAuthenticatedRef = useRef(isAuthenticated);
+  const socketFactoryRef = useRef(socketFactory);
+  const activeRoomRef = useRef<OnlineRoomStateSnapshot | null>(null);
+  const incomingInviteRef = useRef<IncomingLobbyInvite | null>(null);
+  const displayNameRef = useRef<string>("لاعب");
+
+  const lobbySocketRef = useRef<LobbySocketLike | null>(null);
+  const lobbyIntentionalCloseRef = useRef(false);
+  const lobbyReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lobbyReconnectAttemptRef = useRef(0);
+
+  const roomSocketRef = useRef<LobbySocketLike | null>(null);
+  const roomIntentionalCloseRef = useRef(false);
+  const roomReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const roomReconnectAttemptRef = useRef(0);
+  const roomSessionRef = useRef<{
+    roomId: string;
+    roomKey: string;
+    wsPath: string;
+    name: string;
+    playerId: string | null;
+    reconnectToken: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    isAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    socketFactoryRef.current = socketFactory;
+  }, [socketFactory]);
+
+  useEffect(() => {
+    activeRoomRef.current = activeRoom;
+  }, [activeRoom]);
+
+  useEffect(() => {
+    incomingInviteRef.current = incomingInvite;
+  }, [incomingInvite]);
+
+  const resolveApiBase = useCallback((): string => {
+    const base = apiBaseUrlProp !== undefined ? apiBaseUrlProp : getApiBaseUrl();
+    return base.trim().replace(/\/+$/, "");
+  }, [apiBaseUrlProp]);
+
+  const buildHeaders = useCallback(async (includeGuestHeader = true): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const sessionToken = await getSessionToken().catch(() => null);
+    if (sessionToken) {
+      headers.Authorization = `Bearer ${sessionToken}`;
+    }
+    if (includeGuestHeader && !isAuthenticatedRef.current && guestTokenRef.current) {
+      headers["x-guest-token"] = guestTokenRef.current;
+    }
+    return headers;
+  }, []);
+
+  const clearLobbyReconnectTimer = useCallback(() => {
+    if (lobbyReconnectTimerRef.current) {
+      clearTimeout(lobbyReconnectTimerRef.current);
+      lobbyReconnectTimerRef.current = null;
+    }
+  }, []);
+
+  const clearRoomReconnectTimer = useCallback(() => {
+    if (roomReconnectTimerRef.current) {
+      clearTimeout(roomReconnectTimerRef.current);
+      roomReconnectTimerRef.current = null;
+    }
+  }, []);
+
+  const closeLobbySocket = useCallback(
+    (intentional: boolean) => {
+      lobbyIntentionalCloseRef.current = intentional;
+      clearLobbyReconnectTimer();
+      const ws = lobbySocketRef.current;
+      lobbySocketRef.current = null;
+      if (ws) {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        try {
+          ws.close();
+        } catch {
+          // Ignore close errors during teardown
+        }
+      }
+      if (intentional && mountedRef.current) {
+        setLobbyStatus("idle");
+      }
+    },
+    [clearLobbyReconnectTimer],
+  );
+
+  const closeRoomSocket = useCallback(
+    (intentional: boolean) => {
+      roomIntentionalCloseRef.current = intentional;
+      clearRoomReconnectTimer();
+      const ws = roomSocketRef.current;
+      roomSocketRef.current = null;
+      if (ws) {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        try {
+          ws.close();
+        } catch {
+          // Ignore close errors during teardown
+        }
+      }
+      if (intentional && mountedRef.current) {
+        setRoomStatus("idle");
+      }
+    },
+    [clearRoomReconnectTimer],
+  );
+
+  const sendRoomJson = useCallback((payload: Record<string, unknown>): boolean => {
+    const ws = roomSocketRef.current;
+    if (!ws || ws.readyState !== WS_OPEN) return false;
+    try {
+      ws.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const sendLobbyJson = useCallback((payload: Record<string, unknown>): boolean => {
+    const ws = lobbySocketRef.current;
+    if (!ws || ws.readyState !== WS_OPEN) return false;
+    try {
+      ws.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  // Hydrate persisted guest token on mount
+  useEffect(() => {
+    mountedRef.current = true;
+    void readStoredGuest().then(({ token, player }) => {
+      if (!mountedRef.current) return;
+      guestTokenRef.current = token;
+      guestPlayerRef.current = player;
+      setGuestToken(token);
+      setGuestPlayer(player);
+      if (player?.name) {
+        displayNameRef.current = player.name;
+      }
+    });
+
+    return () => {
+      mountedRef.current = false;
+      closeLobbySocket(true);
+      closeRoomSocket(true);
+    };
+  }, [closeLobbySocket, closeRoomSocket]);
+
+  const applyLobbySnapshot = useCallback((snap: OnlineLobbySnapshot) => {
+    setRooms(snap.rooms);
+    setAvailablePlayers(snap.availablePlayers);
+    setOnlineCount(snap.onlineCount);
+    setLastSnapshotAt(snap.timestamp);
+  }, []);
+
+  const refreshSnapshot = useCallback(async (): Promise<OnlineLobbySnapshot | null> => {
+    try {
+      const base = resolveApiBase();
+      const response = await fetch(`${base}/api/lobby/snapshot`, {
+        method: "GET",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        return null;
+      }
+      const data = await response.json();
+      const parsed = parseLobbyServerMessage({ type: "lobby_snapshot", ...data });
+      if (!parsed || parsed.type !== "lobby_snapshot") return null;
+      const snap: OnlineLobbySnapshot = {
+        rooms: parsed.rooms,
+        availablePlayers: parsed.availablePlayers,
+        onlineCount: parsed.onlineCount,
+        timestamp: parsed.timestamp,
+      };
+      if (mountedRef.current) {
+        applyLobbySnapshot(snap);
+      }
+      return snap;
+    } catch {
+      return null;
+    }
+  }, [applyLobbySnapshot, resolveApiBase]);
+
+  const ensureGuestSession = useCallback(
+    async (name: string, avatarKey?: string): Promise<GuestPlayerIdentity | null> => {
+      const trimmedName = name.trim().slice(0, 30);
+      if (!trimmedName) {
+        setError("يرجى إدخال اسم صالح.");
+        return null;
+      }
+      if (guestTokenRef.current && guestPlayerRef.current && guestPlayerRef.current.name === trimmedName) {
+        return guestPlayerRef.current;
+      }
+      try {
+        const base = resolveApiBase();
+        const response = await fetch(`${base}/api/lobby/guest-session`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: trimmedName,
+            ...(avatarKey ? { avatarKey } : {}),
+          }),
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !body || typeof body.token !== "string" || !body.player) {
+          setError(safeJsonError(body, "تعذر إنشاء جلسة الضيف حاليًا."));
+          return null;
+        }
+        const identity: GuestPlayerIdentity = {
+          id: String(body.player.id),
+          name: String(body.player.name),
+          ...(typeof body.player.avatarKey === "string" ? { avatarKey: body.player.avatarKey } : {}),
+          issuedAt: typeof body.player.issuedAt === "number" ? body.player.issuedAt : Date.now(),
+        };
+        guestTokenRef.current = body.token;
+        guestPlayerRef.current = identity;
+        displayNameRef.current = identity.name;
+        await writeStoredGuest(body.token, identity);
+        if (mountedRef.current) {
+          setGuestToken(body.token);
+          setGuestPlayer(identity);
+          setError(null);
+        }
+        // Re-announce presence if /ws/lobby is already open
+        if (lobbySocketRef.current && lobbySocketRef.current.readyState === WS_OPEN && !isAuthenticatedRef.current) {
+          sendLobbyJson({ type: "lobby_hello", guestToken: body.token, name: identity.name });
+        }
+        return identity;
+      } catch {
+        setError("تعذر الاتصال بخادم الردهة.");
+        return null;
+      }
+    },
+    [resolveApiBase, sendLobbyJson],
+  );
+
+  const clearGuestSession = useCallback(async () => {
+    guestTokenRef.current = null;
+    guestPlayerRef.current = null;
+    await clearStoredGuest();
+    if (mountedRef.current) {
+      setGuestToken(null);
+      setGuestPlayer(null);
+    }
+  }, []);
+
+  const connectLobbyInternal = useCallback(() => {
+    const wsUrl = buildLobbyWsUrl(resolveApiBase(), LOBBY_WS_PATH);
+    if (!wsUrl) {
+      if (mountedRef.current) setLobbyStatus("idle");
+      return;
+    }
+
+    closeLobbySocket(false);
+    lobbyIntentionalCloseRef.current = false;
+    if (mountedRef.current) {
+      setLobbyStatus(lobbyReconnectAttemptRef.current > 0 ? "reconnecting" : "connecting");
+    }
+
+    let ws: LobbySocketLike;
+    try {
+      ws = socketFactoryRef.current(wsUrl);
+    } catch {
+      if (mountedRef.current) setLobbyStatus("error");
+      return;
+    }
+    lobbySocketRef.current = ws;
+
+    ws.onopen = () => {
+      if (lobbySocketRef.current !== ws || !mountedRef.current) return;
+      lobbyReconnectAttemptRef.current = 0;
+      setLobbyStatus("open");
+      const tokenToSend = !isAuthenticatedRef.current ? guestTokenRef.current : null;
+      const helloName = guestPlayerRef.current?.name ?? displayNameRef.current;
+      sendLobbyJson({
+        type: "lobby_hello",
+        ...(tokenToSend ? { guestToken: tokenToSend } : {}),
+        ...(helloName ? { name: helloName } : {}),
+      });
+    };
+
+    ws.onmessage = (event) => {
+      if (lobbySocketRef.current !== ws || !mountedRef.current) return;
+      const msg = parseLobbyServerMessage(event?.data);
+      if (!msg) return;
+
+      switch (msg.type) {
+        case "lobby_snapshot":
+          applyLobbySnapshot({
+            rooms: msg.rooms,
+            availablePlayers: msg.availablePlayers,
+            onlineCount: msg.onlineCount,
+            timestamp: msg.timestamp,
+          });
+          break;
+        case "invite_received":
+          setIncomingInvite({
+            inviteId: msg.inviteId,
+            roomId: msg.roomId,
+            joinCode: msg.joinCode,
+            roomTitle: msg.roomTitle,
+            targetScore: msg.targetScore,
+            fromPlayerId: msg.fromPlayerId,
+            fromName: msg.fromName,
+          });
+          break;
+        case "invite_response":
+          setLastInviteResponse({
+            targetPlayerId: msg.targetPlayerId,
+            roomId: msg.roomId,
+            accepted: msg.accepted,
+            ...(msg.name ? { name: msg.name } : {}),
+            ...(msg.seat !== undefined ? { seat: msg.seat } : {}),
+          });
+          break;
+        case "error":
+          setError(msg.message);
+          break;
+        case "pong":
+          break;
+      }
+    };
+
+    ws.onerror = () => {
+      if (lobbySocketRef.current !== ws || !mountedRef.current) return;
+      setLobbyStatus("error");
+    };
+
+    ws.onclose = () => {
+      if (lobbySocketRef.current !== ws) return;
+      lobbySocketRef.current = null;
+      if (lobbyIntentionalCloseRef.current || !mountedRef.current) {
+        if (mountedRef.current) setLobbyStatus("closed");
+        return;
+      }
+      if (lobbyReconnectAttemptRef.current >= MAX_RECONNECT_ATTEMPTS) {
+        setLobbyStatus("closed");
+        return;
+      }
+      const attempt = ++lobbyReconnectAttemptRef.current;
+      const delay = RECONNECT_BASE_DELAY_MS * Math.pow(1.6, attempt - 1);
+      setLobbyStatus("reconnecting");
+      lobbyReconnectTimerRef.current = setTimeout(() => {
+        lobbyReconnectTimerRef.current = null;
+        if (!lobbyIntentionalCloseRef.current && mountedRef.current) {
+          connectLobbyInternal();
+        }
+      }, delay);
+    };
+  }, [applyLobbySnapshot, closeLobbySocket, resolveApiBase, sendLobbyJson]);
+
+  const connectLobby = useCallback(
+    (displayName?: string) => {
+      if (displayName && displayName.trim()) {
+        displayNameRef.current = displayName.trim().slice(0, 30);
+      }
+      lobbyReconnectAttemptRef.current = 0;
+      connectLobbyInternal();
+    },
+    [connectLobbyInternal],
+  );
+
+  const disconnectLobby = useCallback(() => {
+    closeLobbySocket(true);
+  }, [closeLobbySocket]);
+
+  useEffect(() => {
+    if (autoConnect) {
+      connectLobbyInternal();
+    }
+    return () => {
+      if (autoConnect) {
+        closeLobbySocket(true);
+      }
+    };
+  }, [autoConnect, closeLobbySocket, connectLobbyInternal]);
+
+  const connectRoomSocketInternal = useCallback(() => {
+    const session = roomSessionRef.current;
+    if (!session) return;
+    const wsUrl = buildLobbyWsUrl(resolveApiBase(), session.wsPath || DEFAULT_GAME_WS_PATH);
+    if (!wsUrl) {
+      if (mountedRef.current) setRoomStatus("idle");
+      return;
+    }
+
+    closeRoomSocket(false);
+    roomIntentionalCloseRef.current = false;
+    if (mountedRef.current) {
+      setRoomStatus(roomReconnectAttemptRef.current > 0 ? "reconnecting" : "connecting");
+    }
+
+    let ws: LobbySocketLike;
+    try {
+      ws = socketFactoryRef.current(wsUrl);
+    } catch {
+      if (mountedRef.current) setRoomStatus("error");
+      return;
+    }
+    roomSocketRef.current = ws;
+
+    ws.onopen = () => {
+      if (roomSocketRef.current !== ws || !mountedRef.current) return;
+      roomReconnectAttemptRef.current = 0;
+      setRoomStatus("open");
+
+      const current = roomSessionRef.current;
+      if (!current) return;
+
+      if (current.playerId && current.reconnectToken) {
+        sendRoomJson({
+          type: "reconnect",
+          roomId: current.roomId,
+          playerId: current.playerId,
+          reconnectToken: current.reconnectToken,
+        });
+        return;
+      }
+
+      const tokenToSend = !isAuthenticatedRef.current ? guestTokenRef.current : null;
+      sendRoomJson({
+        type: "hello",
+        version: PROTOCOL_VERSION,
+        roomId: current.roomId,
+        key: current.roomKey,
+        name: current.name,
+        ...(tokenToSend ? { guestToken: tokenToSend } : {}),
+      });
+    };
+
+    ws.onmessage = (event) => {
+      if (roomSocketRef.current !== ws || !mountedRef.current) return;
+      const msg = parseGameServerMessage(event?.data);
+      if (!msg) return;
+
+      switch (msg.type) {
+        case "welcome": {
+          if (roomSessionRef.current) {
+            roomSessionRef.current.playerId = msg.playerId;
+            roomSessionRef.current.reconnectToken = msg.reconnectToken;
+          }
+          setMySeat(msg.seat);
+          break;
+        }
+        case "online_room_state": {
+          // Ruling #1: online lobby rooms receive online_room_state (zero bot-leak)
+          const current = roomSessionRef.current;
+          setActiveRoom((prev) => ({
+            roomId: msg.roomId,
+            joinCode: prev?.joinCode,
+            roomKey: current?.roomKey ?? prev?.roomKey,
+            title: msg.title ?? prev?.title,
+            visibility: msg.visibility ?? prev?.visibility,
+            targetScore: msg.targetScore ?? prev?.targetScore,
+            status: msg.status ?? prev?.status,
+            hostSeat: msg.hostSeat ?? null,
+            autoStartAt: msg.autoStartAt ?? null,
+            members: msg.members,
+            canStart: msg.canStart,
+          }));
+          break;
+        }
+        case "game_state": {
+          setMatchState(msg.state);
+          break;
+        }
+        case "chat_message": {
+          const entry: OnlineRoomChatMessage = {
+            id: msg.id,
+            seat: msg.seat,
+            senderName: msg.senderName,
+            ...(msg.text ? { text: msg.text } : {}),
+            ...(msg.emoteId ? { emoteId: msg.emoteId } : {}),
+            timestamp: msg.timestamp,
+          };
+          setChatMessages((prev) => {
+            const next = [...prev, entry];
+            return next.length > MAX_CHAT_MESSAGES ? next.slice(next.length - MAX_CHAT_MESSAGES) : next;
+          });
+          break;
+        }
+        case "error": {
+          setError(msg.message);
+          break;
+        }
+        case "room_state":
+        case "pong":
+          break;
+      }
+    };
+
+    ws.onerror = () => {
+      if (roomSocketRef.current !== ws || !mountedRef.current) return;
+      setRoomStatus("error");
+    };
+
+    ws.onclose = () => {
+      if (roomSocketRef.current !== ws) return;
+      roomSocketRef.current = null;
+      if (roomIntentionalCloseRef.current || !mountedRef.current || !roomSessionRef.current) {
+        if (mountedRef.current) setRoomStatus("closed");
+        return;
+      }
+      if (roomReconnectAttemptRef.current >= MAX_RECONNECT_ATTEMPTS) {
+        setRoomStatus("closed");
+        return;
+      }
+      const attempt = ++roomReconnectAttemptRef.current;
+      const delay = RECONNECT_BASE_DELAY_MS * Math.pow(1.6, attempt - 1);
+      setRoomStatus("reconnecting");
+      roomReconnectTimerRef.current = setTimeout(() => {
+        roomReconnectTimerRef.current = null;
+        if (!roomIntentionalCloseRef.current && mountedRef.current && roomSessionRef.current) {
+          connectRoomSocketInternal();
+        }
+      }, delay);
+    };
+  }, [closeRoomSocket, resolveApiBase, sendRoomJson]);
+
+  const enterRoomSession = useCallback(
+    (params: {
+      roomId: string;
+      joinCode: string;
+      roomKey: string;
+      wsPath?: string;
+      name: string;
+      title?: string;
+      visibility?: "public" | "private";
+      targetScore?: 31 | 41 | 61;
+      status?: "waiting" | "in_game" | "finished";
+    }) => {
+      roomSessionRef.current = {
+        roomId: params.roomId,
+        roomKey: params.roomKey,
+        wsPath: params.wsPath ?? DEFAULT_GAME_WS_PATH,
+        name: params.name,
+        playerId: null,
+        reconnectToken: null,
+      };
+      roomReconnectAttemptRef.current = 0;
+      setChatMessages([]);
+      setMatchState(null);
+      setMySeat(null);
+      setError(null);
+      setActiveRoom({
+        roomId: params.roomId,
+        joinCode: params.joinCode,
+        roomKey: params.roomKey,
+        title: params.title,
+        visibility: params.visibility,
+        targetScore: params.targetScore,
+        status: params.status ?? "waiting",
+        hostSeat: null,
+        autoStartAt: null,
+        members: [],
+        canStart: false,
+      });
+      connectRoomSocketInternal();
+    },
+    [connectRoomSocketInternal],
+  );
+
+  const createRoom = useCallback(
+    async (input: CreateOnlineRoomInput = {}): Promise<OnlineRoomJoinResult> => {
+      try {
+        const base = resolveApiBase();
+        const headers = await buildHeaders(true);
+        const playerName = input.name?.trim() || guestPlayerRef.current?.name || displayNameRef.current;
+        const bodyPayload: Record<string, unknown> = {
+          ...(input.title ? { title: input.title } : {}),
+          ...(input.visibility ? { visibility: input.visibility } : {}),
+          ...(input.targetScore ? { targetScore: input.targetScore } : {}),
+          ...(input.avatarKey ? { avatarKey: input.avatarKey } : {}),
+          ...(input.gender ? { gender: input.gender } : {}),
+          ...(typeof input.level === "number" ? { level: input.level } : {}),
+          ...(input.profileTitle ? { profileTitle: input.profileTitle } : {}),
+          ...(!isAuthenticatedRef.current && guestTokenRef.current ? { guestToken: guestTokenRef.current } : {}),
+        };
+
+        const response = await fetch(`${base}/api/lobby/rooms`, {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: JSON.stringify(bodyPayload),
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !body?.roomId || !body?.roomKey) {
+          const message = safeJsonError(body, "تعذر إنشاء الغرفة.");
+          setError(message);
+          return { ok: false, error: message };
+        }
+
+        enterRoomSession({
+          roomId: String(body.roomId),
+          joinCode: String(body.joinCode ?? ""),
+          roomKey: String(body.roomKey),
+          wsPath: typeof body.wsPath === "string" ? body.wsPath : DEFAULT_GAME_WS_PATH,
+          name: playerName,
+          title: typeof body.title === "string" ? body.title : undefined,
+          visibility: body.visibility === "private" ? "private" : "public",
+          targetScore: body.targetScore === 41 || body.targetScore === 61 ? body.targetScore : 31,
+          status: body.status === "in_game" || body.status === "finished" ? body.status : "waiting",
+        });
+
+        return { ok: true, roomId: String(body.roomId), joinCode: String(body.joinCode ?? "") };
+      } catch {
+        const message = "تعذر الاتصال بخادم الغرف.";
+        setError(message);
+        return { ok: false, error: message };
+      }
+    },
+    [buildHeaders, enterRoomSession, resolveApiBase],
+  );
+
+  const joinRoom = useCallback(
+    async (roomId: string, opts: { key?: string; name?: string } = {}): Promise<OnlineRoomJoinResult> => {
+      try {
+        const base = resolveApiBase();
+        const headers = await buildHeaders(true);
+        const playerName = opts.name?.trim() || guestPlayerRef.current?.name || displayNameRef.current;
+
+        const response = await fetch(`${base}/api/lobby/rooms/${encodeURIComponent(roomId)}/join`, {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({
+            ...(opts.key ? { key: opts.key } : {}),
+            ...(!isAuthenticatedRef.current && guestTokenRef.current ? { guestToken: guestTokenRef.current } : {}),
+          }),
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !body?.roomId || !body?.roomKey) {
+          const message = safeJsonError(body, "تعذر الانضمام للغرفة.");
+          setError(message);
+          return {
+            ok: false,
+            requiresKey: Boolean(body?.requiresKey),
+            error: message,
+          };
+        }
+
+        enterRoomSession({
+          roomId: String(body.roomId),
+          joinCode: String(body.joinCode ?? ""),
+          roomKey: String(body.roomKey),
+          wsPath: typeof body.wsPath === "string" ? body.wsPath : DEFAULT_GAME_WS_PATH,
+          name: playerName,
+        });
+
+        return { ok: true, roomId: String(body.roomId), joinCode: String(body.joinCode ?? "") };
+      } catch {
+        const message = "تعذر الاتصال بخادم الغرف.";
+        setError(message);
+        return { ok: false, error: message };
+      }
+    },
+    [buildHeaders, enterRoomSession, resolveApiBase],
+  );
+
+  const joinByCode = useCallback(
+    async (code: string, opts: { key?: string; name?: string } = {}): Promise<OnlineRoomJoinResult> => {
+      const normalized = code.trim().toUpperCase();
+      if (!normalized) {
+        const message = "يرجى إدخال رمز الغرفة.";
+        setError(message);
+        return { ok: false, error: message };
+      }
+      try {
+        const base = resolveApiBase();
+        const query = opts.key ? `?k=${encodeURIComponent(opts.key)}` : "";
+        const response = await fetch(`${base}/api/lobby/resolve/${encodeURIComponent(normalized)}${query}`, {
+          method: "GET",
+          credentials: "include",
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !body?.roomId) {
+          const message = safeJsonError(body, "رمز الغرفة غير صحيح.");
+          setError(message);
+          return { ok: false, error: message };
+        }
+        if (body.requiresKey) {
+          return { ok: false, roomId: String(body.roomId), requiresKey: true, error: "هذه الغرفة خاصة وتحتاج مفتاح دخول." };
+        }
+        return await joinRoom(String(body.roomId), {
+          key: typeof body.roomKey === "string" ? body.roomKey : opts.key,
+          name: opts.name,
+        });
+      } catch {
+        const message = "تعذر التحقق من رمز الغرفة.";
+        setError(message);
+        return { ok: false, error: message };
+      }
+    },
+    [joinRoom, resolveApiBase],
+  );
+
+  const leaveRoom = useCallback(() => {
+    roomSessionRef.current = null;
+    closeRoomSocket(true);
+    setActiveRoom(null);
+    setMySeat(null);
+    setMatchState(null);
+    setChatMessages([]);
+  }, [closeRoomSocket]);
+
+  const sendIntent = useCallback(
+    (intent: Record<string, unknown>) => {
+      sendRoomJson({
+        type: "intent",
+        requestId: nextRequestId(),
+        intent,
+      });
+    },
+    [sendRoomJson],
+  );
+
+  const toggleSeatReserve = useCallback(
+    (seat: Seat, reserved: boolean) => {
+      sendIntent({ type: "reserveSeat", seat, reserved });
+    },
+    [sendIntent],
+  );
+
+  const startNow = useCallback(() => {
+    sendIntent({ type: "ready" });
+  }, [sendIntent]);
+
+  const sendBid = useCallback(
+    (bid: number | null) => {
+      sendIntent({ type: "bid", bid });
+    },
+    [sendIntent],
+  );
+
+  const chooseTrump = useCallback(
+    (suit: Suit) => {
+      sendIntent({ type: "trump", suit });
+    },
+    [sendIntent],
+  );
+
+  const playCard = useCallback(
+    (cardId: string) => {
+      sendIntent({ type: "playCard", cardId });
+    },
+    [sendIntent],
+  );
+
+  const readyNextRound = useCallback(() => {
+    sendIntent({ type: "readyNextRound" });
+  }, [sendIntent]);
+
+  const rematch = useCallback(() => {
+    sendIntent({ type: "rematch" });
+  }, [sendIntent]);
+
+  const sendChat = useCallback(
+    (text?: string, emoteId?: string) => {
+      const cleanText = typeof text === "string" ? text.trim().slice(0, 120) : "";
+      const cleanEmote = typeof emoteId === "string" ? emoteId.trim().slice(0, 32) : "";
+      if (!cleanText && !cleanEmote) return;
+      sendRoomJson({
+        type: "chat_send",
+        requestId: nextRequestId("chat"),
+        ...(cleanText ? { text: cleanText } : {}),
+        ...(cleanEmote ? { emoteId: cleanEmote } : {}),
+      });
+    },
+    [sendRoomJson],
+  );
+
+  const sendInvite = useCallback(
+    (targetPlayerId: string, roomIdOverride?: string) => {
+      const roomId = roomIdOverride ?? activeRoomRef.current?.roomId;
+      if (!targetPlayerId || !roomId) return;
+      sendLobbyJson({
+        type: "invite_player",
+        targetPlayerId,
+        roomId,
+      });
+    },
+    [sendLobbyJson],
+  );
+
+  const respondToInvite = useCallback(
+    async (inviteId: string, accept: boolean): Promise<OnlineRoomJoinResult | null> => {
+      const invite = incomingInviteRef.current;
+      if (!invite || invite.inviteId !== inviteId) return null;
+      sendLobbyJson({
+        type: "invite_response",
+        toPlayerId: invite.fromPlayerId,
+        roomId: invite.roomId,
+        accepted: accept,
+      });
+      setIncomingInvite(null);
+      if (!accept) return null;
+      return await joinRoom(invite.roomId);
+    },
+    [joinRoom, sendLobbyJson],
+  );
+
+  const clearError = useCallback(() => setError(null), []);
+
+  const value = useMemo<OnlineLobbyContextValue>(
+    () => ({
+      lobbyStatus,
+      roomStatus,
+      rooms,
+      availablePlayers,
+      onlineCount,
+      lastSnapshotAt,
+      guestToken,
+      guestPlayer,
+      ensureGuestSession,
+      clearGuestSession,
+      activeRoom,
+      mySeat,
+      matchState,
+      chatMessages,
+      incomingInvite,
+      lastInviteResponse,
+      error,
+      clearError,
+      connectLobby,
+      disconnectLobby,
+      refreshSnapshot,
+      createRoom,
+      joinRoom,
+      joinByCode,
+      leaveRoom,
+      toggleSeatReserve,
+      startNow,
+      sendBid,
+      chooseTrump,
+      playCard,
+      readyNextRound,
+      rematch,
+      sendChat,
+      sendInvite,
+      respondToInvite,
+    }),
+    [
+      lobbyStatus,
+      roomStatus,
+      rooms,
+      availablePlayers,
+      onlineCount,
+      lastSnapshotAt,
+      guestToken,
+      guestPlayer,
+      ensureGuestSession,
+      clearGuestSession,
+      activeRoom,
+      mySeat,
+      matchState,
+      chatMessages,
+      incomingInvite,
+      lastInviteResponse,
+      error,
+      clearError,
+      connectLobby,
+      disconnectLobby,
+      refreshSnapshot,
+      createRoom,
+      joinRoom,
+      joinByCode,
+      leaveRoom,
+      toggleSeatReserve,
+      startNow,
+      sendBid,
+      chooseTrump,
+      playCard,
+      readyNextRound,
+      rematch,
+      sendChat,
+      sendInvite,
+      respondToInvite,
+    ],
+  );
+
+  return <OnlineLobbyContext.Provider value={value}>{children}</OnlineLobbyContext.Provider>;
+}
+
+export function useOnlineLobby(): OnlineLobbyContextValue {
+  const ctx = useContext(OnlineLobbyContext);
+  if (!ctx) {
+    throw new Error("useOnlineLobby must be used inside OnlineLobbyProvider");
+  }
+  return ctx;
+}

@@ -9,6 +9,9 @@ export function createMatchId(prefix = "match"): string {
 }
 
 function resolveModeAndLevel(state: MatchState, aiLevel: AiLevel): { mode: ProgressionMode; aiLevel: AiLevel | null } {
+  if (state.matchMode === "onlineRoom") {
+    return { mode: "room", aiLevel: null };
+  }
   const hasOtherHuman = state.matchMode === "localRoom" && state.players.some((player) => player.seat !== 0 && player.isHuman);
   if (hasOtherHuman) {
     return { mode: "room", aiLevel: null };
