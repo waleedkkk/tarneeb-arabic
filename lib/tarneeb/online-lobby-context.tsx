@@ -1497,7 +1497,7 @@ export function OnlineLobbyProvider({
 
   const sendChat = useCallback(
     (text?: string, emoteId?: string) => {
-      const cleanText = typeof text === "string" ? text.trim().slice(0, 120) : "";
+      const cleanText = typeof text === "string" ? text.trim().slice(0, 160) : "";
       const cleanEmote = typeof emoteId === "string" ? emoteId.trim().slice(0, 32) : "";
       if (!cleanText && !cleanEmote) return;
       sendRoomJson({

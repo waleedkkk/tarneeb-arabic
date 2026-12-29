@@ -24,10 +24,14 @@ import {
   sanitizeOnlineRoomMembers,
 } from "../../lib/tarneeb/network-protocol";
 import type { ServerMessage } from "../../lib/tarneeb/network-protocol";
-import { sanitizeFriendChatText } from "../../lib/tarneeb/room-chat";
 import type { MatchState, Seat } from "../../lib/tarneeb/types";
 import { verifyGuestToken } from "./guest-token";
 import type { ServerMatchRunner } from "./server-match-runner";
+import {
+  ServerRoomChatCoordinator,
+  type BotSeatDescriptor,
+  type ChatBroadcastMessage,
+} from "./server-room-chat";
 
 export interface VerifiedWsUser {
   id: string;
@@ -45,6 +49,12 @@ export interface WsTransportOptions extends RateLimiterOptions {
   onBotReleased?: (botIds: string[]) => void;
   guestSecret?: string;
   authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
+  /** Injectable toggle controlling simulated player chat replies (default true). */
+  getBotChatEnabled?: () => boolean;
+  /** Injectable blocked-words list from admin moderation settings. */
+  getBlockedWords?: () => readonly string[];
+  /** Optional custom chat coordinator instance (for tests or shared semantic classifier). */
+  chatCoordinator?: ServerRoomChatCoordinator;
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -98,7 +108,8 @@ export class WsTransport {
   private readonly onBotReleased?: (botIds: string[]) => void;
   private readonly guestSecret?: string;
   private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
-  private chatSeq = 0;
+  private readonly getBotChatEnabled: () => boolean;
+  private readonly chatCoordinator: ServerRoomChatCoordinator;
 
   /** Maps socketId → SocketMeta */
   private readonly meta = new Map<string, SocketMeta>();
@@ -128,6 +139,9 @@ export class WsTransport {
       onBotReleased,
       guestSecret,
       authenticateUpgrade,
+      getBotChatEnabled,
+      getBlockedWords,
+      chatCoordinator,
       ...rateLimiterOptions
     } = options ?? {};
     this.trustedProxyCidrs = trustedProxyCidrs;
@@ -136,6 +150,12 @@ export class WsTransport {
     this.onBotReleased = onBotReleased;
     this.guestSecret = guestSecret;
     this.authenticateUpgrade = authenticateUpgrade;
+    this.getBotChatEnabled = getBotChatEnabled ?? (() => true);
+    this.chatCoordinator =
+      chatCoordinator ??
+      new ServerRoomChatCoordinator({
+        getBlockedWords,
+      });
     this.rateLimiter = new WsRateLimiter({ windowMs: 1_000, maxMessages: 30, ...rateLimiterOptions });
     this.rooms = rooms;
     this.matches = matches;
@@ -235,6 +255,7 @@ export class WsTransport {
             }
             if (left.roomClosed) {
               this.matchRunner?.detachRoom(m.roomId);
+              this.chatCoordinator.destroyRoom(m.roomId);
             } else {
               this.broadcastRoomState(m.roomId, socketId);
             }
@@ -669,6 +690,57 @@ export class WsTransport {
     // onStateChange callback broadcasts to all players automatically
   }
 
+  private getBotSeatDescriptors(roomId: string): BotSeatDescriptor[] {
+    const room = this.rooms.getRoom(roomId);
+    if (!room) return [];
+    const bots: BotSeatDescriptor[] = [];
+    for (const seat of [0, 1, 2, 3] as Seat[]) {
+      const member = room.seats[seat];
+      if (member && member.isVirtual && member.presence === "bot") {
+        bots.push({
+          seat,
+          name: member.name,
+          personaId: member.personaId,
+        });
+      }
+    }
+    return bots;
+  }
+
+  private broadcastChatMessage(roomId: string, chat: ChatBroadcastMessage): boolean {
+    const socketIds = this.roomSockets.get(roomId);
+    if (!socketIds || socketIds.size === 0) return false;
+    const cleanPayload: ServerMessage = {
+      type: "chat_message",
+      id: chat.id,
+      seat: chat.seat,
+      senderName: chat.senderName,
+      ...(chat.text ? { text: chat.text } : {}),
+      ...(chat.emoteId ? { emoteId: chat.emoteId } : {}),
+      timestamp: chat.timestamp,
+    };
+    let sentCount = 0;
+    for (const sid of socketIds) {
+      const target = this.sockets.get(sid);
+      if (target) {
+        send(target, cleanPayload);
+        sentCount += 1;
+      }
+    }
+    return sentCount > 0;
+  }
+
+  /**
+   * Broadcasts a sanitized greeting from an invited simulated player joining a lobby room.
+   */
+  public sendBotGreeting(roomId: string, seat: Seat, botName: string, greeting?: string): boolean {
+    const room = this.rooms.getRoom(roomId);
+    if (!room || room.mode !== "lobby") return false;
+    const message = this.chatCoordinator.createBotGreetingMessage(roomId, seat, botName, greeting);
+    if (!message) return false;
+    return this.broadcastChatMessage(roomId, message);
+  }
+
   private handleChatSend(
     socketId: string,
     ws: WebSocket,
@@ -684,23 +756,49 @@ export class WsTransport {
     const socketIds = this.roomSockets.get(m.roomId);
     if (!room || !socketIds) return;
 
-    const cleanText = msg.text ? sanitizeFriendChatText(msg.text) ?? undefined : undefined;
-    const emoteId = msg.emoteId?.trim() || undefined;
-    if (!cleanText && !emoteId) return;
-
     const senderName = room.seats[m.seat]?.name || `لاعب ${m.seat + 1}`;
-    const chatPayload: ServerMessage = {
-      type: "chat_message",
-      id: `chat-${Date.now()}-${++this.chatSeq}`,
-      seat: m.seat,
-      senderName: senderName.slice(0, 30),
-      ...(cleanText ? { text: cleanText } : {}),
-      ...(emoteId ? { emoteId } : {}),
-      timestamp: Date.now(),
-    };
-    for (const sid of socketIds) {
-      const target = this.sockets.get(sid);
-      if (target) send(target, chatPayload);
+    const isLobby = room.mode === "lobby";
+    const botSeats = isLobby ? this.getBotSeatDescriptors(m.roomId) : [];
+    const botChatEnabled = isLobby ? this.getBotChatEnabled() : false;
+    const session = this.matches.getSession(m.roomId);
+    const seatNames: Partial<Record<Seat, string>> = {};
+    for (const seat of [0, 1, 2, 3] as Seat[]) {
+      const member = room.seats[seat];
+      if (member && member.presence !== "reserved" && member.name) {
+        seatNames[seat] = member.name;
+      }
+    }
+
+    const result = this.chatCoordinator.handleHumanMessage(
+      m.roomId,
+      m.seat,
+      senderName,
+      msg.text,
+      msg.emoteId,
+      botSeats,
+      botChatEnabled,
+      {
+        senderKey: m.playerId ?? `seat:${m.seat}`,
+        matchState: session && session.state.phase !== "home" ? session.state : undefined,
+        seatNames,
+      },
+    );
+
+    if (!result.broadcast) {
+      if (result.error) {
+        sendError(ws, result.error, msg.requestId, result.errorCode ?? "CHAT_ERROR");
+      }
+      return;
+    }
+
+    this.broadcastChatMessage(m.roomId, result.broadcast);
+
+    if (result.scheduledBotReply) {
+      const roomId = m.roomId;
+      this.chatCoordinator.scheduleReply(roomId, result.scheduledBotReply, (replyMsg) => {
+        if (!this.rooms.getRoom(roomId)) return;
+        this.broadcastChatMessage(roomId, replyMsg);
+      });
     }
   }
 
@@ -906,6 +1004,7 @@ export class WsTransport {
    * يعيد عدد المقابس التي أُغلقت.
    */
   closeRoomSockets(roomId: string, message: string): number {
+    this.chatCoordinator.destroyRoom(roomId);
     const socketIds = this.roomSockets.get(roomId);
     if (!socketIds || socketIds.size === 0) return 0;
     let closed = 0;
@@ -932,6 +1031,7 @@ export class WsTransport {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
+    this.chatCoordinator.destroy();
     this.rateLimiter.destroy();
     this.httpServer.removeListener("upgrade", this.upgradeHandler);
     this.wss.close();

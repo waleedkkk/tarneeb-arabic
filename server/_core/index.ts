@@ -135,6 +135,9 @@ async function startServer() {
     trustedProxyCidrs,
     authenticateUpgrade: authenticateUpgradeUser,
     onRoomStateChanged: (roomId) => wsTransportRef?.notifyRoomState(roomId),
+    onBotJoinedGreeting: (event) => {
+      wsTransportRef?.sendBotGreeting(event.roomId, event.seat, event.botName, event.greeting);
+    },
   });
   lobbyWsRef = lobbyWs;
   if (adminConfigAtStartup.features.livingLobbyEnabled) {

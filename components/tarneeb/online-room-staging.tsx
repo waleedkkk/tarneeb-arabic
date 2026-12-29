@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
+import { OnlineRoomChat } from "./online-room-chat";
 
 export interface OnlineRoomStagingProps {
   onLeave: () => void;
@@ -530,6 +531,9 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
           <Text style={[styles.lobbyInviteBtnText, { color: appTheme.colors.cream }]}>دعوة من الردهة</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Pre-game Table Chat */}
+      <OnlineRoomChat />
 
       {/* Start / Leave Footer Actions */}
       <View style={styles.footerActions}>

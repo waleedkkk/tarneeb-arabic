@@ -181,7 +181,7 @@ export const ReconnectMessageSchema = z.object({
 export const ChatSendMessageSchema = z.object({
   type: z.literal("chat_send"),
   requestId: z.string().min(1),
-  text: z.string().max(120).optional(),
+  text: z.string().max(160).optional(),
   emoteId: z.string().min(1).max(32).optional(),
 });
 
@@ -342,7 +342,7 @@ export const ChatMessageSchema = z.object({
   id: z.string().min(1),
   seat: SeatSchema,
   senderName: z.string().min(1).max(30),
-  text: z.string().max(120).optional(),
+  text: z.string().max(160).optional(),
   emoteId: z.string().min(1).max(32).optional(),
   timestamp: z.number(),
 });
