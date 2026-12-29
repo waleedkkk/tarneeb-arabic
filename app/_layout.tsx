@@ -27,6 +27,7 @@ import { PwaStatusBanner } from "@/components/tarneeb/pwa-status-banner";
 import { CosmeticsGuard } from "@/components/tarneeb/cosmetics-guard";
 import { ProgressionSyncBridge } from "@/components/tarneeb/progression-sync-bridge";
 import { OnlineProgressionBridge } from "@/components/tarneeb/online-progression-bridge";
+import { OnlineRoomAudioBridge } from "@/components/tarneeb/online-room-audio-bridge";
 import { LocalRoomProvider } from "@/lib/tarneeb/local-room-context";
 import { OnlineLobbyProvider } from "@/lib/tarneeb/online-lobby-context";
 import { RtcRoomProvider } from "@/lib/tarneeb/rtc-room-context";
@@ -311,6 +312,7 @@ export default function RootLayout() {
                     </MaintenanceGate>
                     </AppVersionGate>
                     <DynamicSplashOverlay />
+                    <OnlineRoomAudioBridge />
                    </LocalRoomProvider>
                    </RtcRoomProvider>
                    </OnlineLobbyAuthProvider>

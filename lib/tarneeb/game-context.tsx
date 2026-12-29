@@ -137,6 +137,8 @@ interface GameContextValue {
   nextNetworkTrick: () => void;
   nextNetworkRound: () => void;
   applyNetworkState: (state: MatchState, persist?: boolean) => void;
+  /** يربط حالة مباراة الغرفة المباشرة (onlineRoom) بنظام المؤثرات والموسيقى دون تكرار المشغّلات. */
+  setExternalAudioState: (state: MatchState | null) => void;
   playBubblePop: () => void;
   playLevelUp: () => void;
 }
@@ -187,6 +189,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const remoteConfigRef = useRef(remoteConfig);
   remoteConfigRef.current = remoteConfig;
   const [state, dispatch] = useReducer(reducer, undefined, createHomeState);
+  const [externalAudioState, setExternalAudioState] = useState<MatchState | null>(null);
+  const effectiveAudioState = externalAudioState ?? state;
   const [settings, setSettings] = useReducer(
     (current: GameSettings, patch: Partial<GameSettings>) => ({ ...current, ...patch }),
     DEFAULT_SETTINGS,
@@ -222,8 +226,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     track: settings.musicTrack,
     placement: settings.musicPlacement,
     autoDuck: settings.musicAutoDuck,
-    phase: state.phase,
-    isHighTension: isHighTensionMatchState(state),
+    phase: effectiveAudioState.phase,
+    isHighTension: isHighTensionMatchState(effectiveAudioState),
     catalog: remoteConfig.musicCatalog,
     audioConfig: remoteConfig.config.audio,
     playerLevel: progressionLevel.level,
@@ -749,16 +753,25 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     const prev = prevAudioStateRef.current;
     const prevPendingTrumpSuit = prevPendingTrumpRef.current;
-    const nextPendingTrumpSuit = pendingTrump?.suit ?? null;
+    const nextPendingTrumpSuit = effectiveAudioState.matchMode === "onlineRoom" ? null : (pendingTrump?.suit ?? null);
 
-    const { cues, nextRevealedRoundKey } = resolveStateTransitionSounds(prev, state, {
+    // عند بدء جولة جديدة في غرفة مباشرة (onlineRoom) نشغّل صوت التوزيع والخلط.
+    if (
+      effectiveAudioState.matchMode === "onlineRoom"
+      && effectiveAudioState.phase === "bidding"
+      && (!prev || prev.phase === "home" || prev.matchId !== effectiveAudioState.matchId || prev.round !== effectiveAudioState.round)
+    ) {
+      sounds.playShuffle();
+    }
+
+    const { cues, nextRevealedRoundKey } = resolveStateTransitionSounds(prev, effectiveAudioState, {
       hydrated,
       prevPendingTrumpSuit,
       nextPendingTrumpSuit,
       lastRevealedRoundKey: lastRevealedRoundKeyRef.current,
     });
 
-    prevAudioStateRef.current = state;
+    prevAudioStateRef.current = effectiveAudioState;
     prevPendingTrumpRef.current = nextPendingTrumpSuit;
     lastRevealedRoundKeyRef.current = nextRevealedRoundKey;
 
@@ -807,10 +820,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    if (hasNewTrickResult && state.phase === "trickResult" && state.lastTrick) {
-      const bidderTeam = state.bidding.highestBidder === null ? null : (state.bidding.highestBidder % 2 === 0 ? 0 : 1);
-      if (isContractDecisiveTrick({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon, trick: state.lastTrick })) {
-        const milestone = getContractMilestone({ bidderTeam, bid: state.bidding.highestBid, tricksWon: state.tricksWon });
+    if (hasNewTrickResult && effectiveAudioState.phase === "trickResult" && effectiveAudioState.lastTrick) {
+      const bidderTeam = effectiveAudioState.bidding.highestBidder === null ? null : (effectiveAudioState.bidding.highestBidder % 2 === 0 ? 0 : 1);
+      if (isContractDecisiveTrick({ bidderTeam, bid: effectiveAudioState.bidding.highestBid, tricksWon: effectiveAudioState.tricksWon, trick: effectiveAudioState.lastTrick })) {
+        const milestone = getContractMilestone({ bidderTeam, bid: effectiveAudioState.bidding.highestBid, tricksWon: effectiveAudioState.tricksWon });
         if (milestone) {
           if (settings.contractHapticsEnabled) void haptic.contract(settings.contractHapticsStrength);
           const playMilestoneSound = () => {
@@ -830,7 +843,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         }
       }
     }
-  }, [clearContractTimer, hydrated, pendingTrump, settings.contractHapticsEnabled, settings.contractHapticsStrength, sounds, state]);
+  }, [clearContractTimer, effectiveAudioState, hydrated, pendingTrump, settings.contractHapticsEnabled, settings.contractHapticsStrength, sounds]);
 
   const humanSoloTurn = state.matchMode === "solo" && (
     (state.phase === "bidding" && state.bidding.currentPlayer === 0)
@@ -1100,6 +1113,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
          networkPersistenceRef.current = persist;
          dispatch({ type: "NETWORK_STATE", state: nextState });
        },
+       setExternalAudioState,
        playBubblePop: sounds.playBubblePop,
        playLevelUp: () => {
          musicRef.current.duckForSfx(1450);
@@ -1107,7 +1121,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
        },
 
     }),
-    [activeCampaignStage, activeCampaignStageId, clearContractTimer, effectiveActivePartnerId, evolutionRevision, feedback, hydrated, lastCampaignOutcome, pendingTrump, quickTrainingState, remoteConfig.config.content.campaign, resetLocalData, settings, sounds, startQuickTrainPartner, state],
+    [activeCampaignStage, activeCampaignStageId, clearContractTimer, effectiveActivePartnerId, evolutionRevision, feedback, hydrated, lastCampaignOutcome, pendingTrump, quickTrainingState, remoteConfig.config.content.campaign, resetLocalData, setExternalAudioState, settings, sounds, startQuickTrainPartner, state],
   );
 
   return <GameContext.Provider value={value}><TurnTimerContext.Provider value={turnTimer}>{children}</TurnTimerContext.Provider></GameContext.Provider>;

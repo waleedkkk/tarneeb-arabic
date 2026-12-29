@@ -177,6 +177,39 @@ export function getPersonaAvatarSource(avatarUri: string): any {
         return require("../../assets/images/avatars/avatar-funny-monkey-joker.jpg");
       case "avatar-funny-penguin-tea.jpg":
         return require("../../assets/images/avatars/avatar-funny-penguin-tea.jpg");
+      // Majlis portrait set (16)
+      case "avatar-majlis-male-courtyard.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-male-courtyard.jpg");
+      case "avatar-majlis-male-ghutra.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-male-ghutra.jpg");
+      case "avatar-majlis-male-glasses.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-male-glasses.jpg");
+      case "avatar-majlis-male-bisht.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-male-bisht.jpg");
+      case "avatar-majlis-male-emerald-cafe.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-male-emerald-cafe.jpg");
+      case "avatar-majlis-male-scarf.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-male-scarf.jpg");
+      case "avatar-majlis-male-strategist.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-male-strategist.jpg");
+      case "avatar-majlis-male-keffiyeh.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-male-keffiyeh.jpg");
+      case "avatar-majlis-female-emerald-silk.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-female-emerald-silk.jpg");
+      case "avatar-majlis-female-coral.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-female-coral.jpg");
+      case "avatar-majlis-female-navy-gold.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-female-navy-gold.jpg");
+      case "avatar-majlis-female-pearl.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-female-pearl.jpg");
+      case "avatar-majlis-female-mustard-cafe.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-female-mustard-cafe.jpg");
+      case "avatar-majlis-female-plum-lantern.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-female-plum-lantern.jpg");
+      case "avatar-majlis-female-sage.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-female-sage.jpg");
+      case "avatar-majlis-female-indigo-shawl.jpg":
+        return require("../../assets/images/avatars/avatar-majlis-female-indigo-shawl.jpg");
       default:
         return null;
     }

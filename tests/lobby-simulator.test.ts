@@ -414,4 +414,83 @@ describe("LobbySimulator", () => {
     sim.stop();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("assigns unique avatars per room and realistic Tarneeb round/score progression on spawn", () => {
+    for (const seed of [11, 29, 73, 149, 251]) {
+      const { sim } = createSim(seed);
+      sim.tick(1_700_000_000_000);
+      const rooms = sim.getPublicRooms();
+      expect(rooms.length).toBeGreaterThan(0);
+
+      for (const room of rooms) {
+        const avatarKeys = room.seats
+          .filter((seat) => seat.seatState === "occupied" && typeof seat.avatarKey === "string")
+          .map((seat) => seat.avatarKey!);
+        expect(new Set(avatarKeys).size, `${room.roomId} avatars`).toBe(avatarKeys.length);
+
+        if (room.status === "in_game") {
+          expect(room.round).toBeGreaterThanOrEqual(1);
+          expect(Math.max(room.scores[0], room.scores[1])).toBeLessThan(room.targetScore);
+          const completedHands = room.round - 1;
+          if (completedHands === 0) {
+            expect(room.scores).toEqual([0, 0]);
+          } else {
+            // Maximum achievable points in Tarneeb per hand is 13; never impossible round 1 -> 40-32
+            expect(room.scores[0]).toBeLessThanOrEqual(completedHands * 13);
+            expect(room.scores[1]).toBeLessThanOrEqual(completedHands * 13);
+            expect(room.scores[0] + room.scores[1]).toBeLessThanOrEqual(completedHands * 13);
+          }
+        }
+      }
+    }
+  });
+
+  it("notifies onRoomStateChanged on auto-fill/autoStartAt and pauses auto-fill while invites are pending", () => {
+    const roomManager = new RoomManager();
+    const playerPool = new SimulatedPlayerPool({ rng: makeDeterministicRng(909) });
+    const stateNotifications: string[] = [];
+    let pendingInvite = true;
+
+    const sim = new LobbySimulator({
+      roomManager,
+      playerPool,
+      rng: makeDeterministicRng(910),
+      config: {
+        ...DEFAULT_GAME_ADMIN_CONFIG.lobbySimulation,
+        simulatedInGameRoomsMin: 0,
+        simulatedInGameRoomsMax: 0,
+        simulatedOpenRoomsMin: 0,
+        simulatedOpenRoomsMax: 0,
+        autoFillGraceSeconds: 8,
+        autoFillStaggerSeconds: 5,
+      },
+      onRoomStateChanged: (roomId) => stateNotifications.push(roomId),
+      hasPendingInvites: () => pendingInvite,
+    });
+    activeSimulators.push(sim);
+
+    const t0 = 1_700_000_000_000;
+    const room = roomManager.createLobbyRoom({
+      hostPlayerId: "human-1",
+      hostName: "المضيف",
+      hostProfile: { avatarKey: "avatar-majlis-male-courtyard", gender: "male", level: 10 },
+      visibility: "public",
+      targetScore: 31,
+    });
+
+    // While invite is pending, auto-fill does not steal seats even after grace + stagger
+    sim.tick(t0);
+    sim.tick(t0 + 20_000);
+    expect([1, 2, 3].every((s) => room.seats[s as 1 | 2 | 3] === null)).toBe(true);
+    expect(stateNotifications).toEqual([]);
+
+    // Once invite resolves, auto-fill resumes and pushes online_room_state with unique avatars
+    pendingInvite = false;
+    sim.tick(t0 + 25_000);
+    expect(stateNotifications).toContain(room.roomId);
+    const seatedAvatars = ([0, 1, 2, 3] as const)
+      .map((s) => room.seats[s]?.avatarKey)
+      .filter((k): k is string => Boolean(k));
+    expect(new Set(seatedAvatars).size).toBe(seatedAvatars.length);
+  });
 });

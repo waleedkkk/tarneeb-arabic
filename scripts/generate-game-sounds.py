@@ -873,6 +873,105 @@ def build_contract_failure() -> list[float]:
     return normalize_peak(buf, fade_in_ms=4.0, fade_out_ms=115.0)
 
 
+def build_room_enter() -> list[float]:
+    """Warm welcoming Majlis chime when entering or creating an online/local room."""
+    rng = random.Random(1301)
+    dur = 0.48
+    n = int(round(dur * SR))
+    buf = [0.0] * n
+
+    # Soft welcoming wooden threshold tap + ascending warm oud/qanun fifth (D4 -> A4 -> D5).
+    mix_into(buf, daf_dum(0.16, rng, amp=0.22), 0.004)
+    mix_into(buf, oud_note(293.66, 0.42, rng, decay=0.9958, amp=0.52), 0.012)     # D4
+    mix_into(buf, qanun_note(440.00, 0.36, rng, decay=0.9958, amp=0.58), 0.095)   # A4
+    mix_into(buf, qanun_note(587.33, 0.32, rng, decay=0.9964, amp=0.44), 0.175)   # D5
+    mix_into(buf, bell_chime(880.00, 0.32, amp=0.14, tau_sec=0.14), 0.175)        # A5 gentle halo
+
+    buf = buf[:n]
+    buf = apply_room_reverb(buf, wet=0.20, taps_ms=((16.0, 0.30), (33.0, 0.20), (58.0, 0.11)))
+    return normalize_peak(buf, fade_in_ms=4.0, fade_out_ms=65.0)
+
+
+def build_room_player_join() -> list[float]:
+    """Crisp, upbeat presence chime when another player takes a seat in the room."""
+    rng = random.Random(1302)
+    dur = 0.36
+    n = int(round(dur * SR))
+    buf = [0.0] * n
+
+    # Bright two-note rising qanun greeting (G4 -> D5) with gentle bell sparkle.
+    mix_into(buf, qanun_note(392.00, 0.24, rng, decay=0.9948, amp=0.60), 0.008)   # G4
+    mix_into(buf, qanun_note(587.33, 0.28, rng, decay=0.9958, amp=0.66), 0.088)   # D5
+    mix_into(buf, bell_chime(1174.66, 0.25, amp=0.16, tau_sec=0.10), 0.090)       # D6 crisp ping
+
+    buf = buf[:n]
+    buf = apply_room_reverb(buf, wet=0.16, taps_ms=((14.0, 0.26), (29.0, 0.16)))
+    return normalize_peak(buf, fade_in_ms=3.0, fade_out_ms=50.0)
+
+
+def build_room_player_leave() -> list[float]:
+    """Soft, unobtrusive descending wooden oud cadence when a player leaves a seat."""
+    rng = random.Random(1303)
+    dur = 0.34
+    n = int(round(dur * SR))
+    buf = [0.0] * n
+
+    # Polite gentle descending two-note oud cadence (A3 -> F3).
+    mix_into(buf, oud_note(220.00, 0.22, rng, decay=0.9946, amp=0.58), 0.010)     # A3
+    mix_into(buf, oud_note(174.61, 0.26, rng, decay=0.9952, amp=0.62), 0.092)     # F3
+    mix_into(buf, bell_chime(349.23, 0.20, amp=0.08, tau_sec=0.09), 0.095)        # F4 soft whisper
+
+    buf = buf[:n]
+    buf = apply_room_reverb(buf, wet=0.15, taps_ms=((16.0, 0.24), (31.0, 0.14)))
+    return normalize_peak(buf, fade_in_ms=4.0, fade_out_ms=55.0)
+
+
+def build_room_invite() -> list[float]:
+    """Distinct two-pulse Majlis double-chime for incoming room invitations."""
+    rng = random.Random(1304)
+    dur = 0.56
+    n = int(round(dur * SR))
+    buf = [0.0] * n
+
+    # Pulse 1: graceful ascending pair (A4 -> D5).
+    mix_into(buf, qanun_note(440.00, 0.24, rng, decay=0.9954, amp=0.52), 0.008)   # A4
+    mix_into(buf, qanun_note(587.33, 0.26, rng, decay=0.9958, amp=0.58), 0.072)   # D5
+    mix_into(buf, bell_chime(880.00, 0.24, amp=0.16, tau_sec=0.11), 0.074)        # A5
+
+    # Pulse 2: brighter echo (F#5 -> A5) so invite stands out clearly from chat pop.
+    mix_into(buf, qanun_note(739.99, 0.28, rng, decay=0.9960, amp=0.54), 0.245)   # F#5
+    mix_into(buf, qanun_note(880.00, 0.30, rng, decay=0.9964, amp=0.60), 0.315)   # A5
+    mix_into(buf, bell_chime(1174.66, 0.28, amp=0.18, tau_sec=0.13), 0.318)       # D6 shimmer
+
+    buf = buf[:n]
+    buf = apply_room_reverb(buf, wet=0.22, taps_ms=((17.0, 0.30), (35.0, 0.20), (62.0, 0.12)))
+    return normalize_peak(buf, fade_in_ms=3.0, fade_out_ms=70.0)
+
+
+def build_room_match_start() -> list[float]:
+    """Energetic Majlis call-to-table sting when a room transitions into a live match."""
+    rng = random.Random(1305)
+    dur = 0.72
+    n = int(round(dur * SR))
+    buf = [0.0] * n
+
+    # Warm daf pulse + riq shimmer + bright rising Hijaz qanun flourish (D4 -> F#4 -> A4 -> D5).
+    mix_into(buf, daf_dum(0.32, rng, amp=0.46), 0.008)
+    mix_into(buf, riq_shimmer(0.30, rng, amp=0.28), 0.016)
+    mix_into(buf, oud_note(146.83, 0.62, rng, decay=0.9962, amp=0.34), 0.012)     # D3 anchor
+    mix_into(buf, qanun_note(293.66, 0.36, rng, decay=0.9956, amp=0.54), 0.020)   # D4
+    mix_into(buf, qanun_note(369.99, 0.36, rng, decay=0.9958, amp=0.56), 0.105)   # F#4
+    mix_into(buf, qanun_note(440.00, 0.38, rng, decay=0.9962, amp=0.60), 0.195)   # A4
+    mix_into(buf, daf_dum(0.38, rng, amp=0.40), 0.285)
+    mix_into(buf, qanun_note(587.33, 0.44, rng, decay=0.9968, amp=0.68), 0.290)   # D5 peak
+    mix_into(buf, bell_chime(880.00, 0.42, amp=0.20, tau_sec=0.20), 0.292)        # A5 shimmer
+
+    buf = buf[:n]
+    buf = apply_room_reverb(buf, wet=0.22)
+    buf = soft_clip(buf, 1.10)
+    return normalize_peak(buf, fade_in_ms=3.0, fade_out_ms=85.0)
+
+
 # ---------------------------------------------------------------------------
 # Encoding & CLI
 # ---------------------------------------------------------------------------
@@ -929,15 +1028,31 @@ ASSETS = [
     ("contract-success-glass.mp3", build_contract_success, "80k", 44100, 24 * 1024),
     ("contract-failure-glass.mp3", build_contract_failure, "80k", 44100, 22 * 1024),
     ("majlis-ambience.mp3", build_majlis_ambience, "48k", 32000, 180 * 1024),
+    ("room-enter.mp3", build_room_enter, "64k", 44100, 16 * 1024),
+    ("room-player-join.mp3", build_room_player_join, "64k", 44100, 12 * 1024),
+    ("room-player-leave.mp3", build_room_player_leave, "64k", 44100, 12 * 1024),
+    ("room-invite.mp3", build_room_invite, "64k", 44100, 18 * 1024),
+    ("room-match-start.mp3", build_room_match_start, "80k", 44100, 22 * 1024),
 ]
 
 
 def main() -> None:
+    import sys
+
+    only: set[str] | None = None
+    if "--only" in sys.argv[1:]:
+        idx = sys.argv.index("--only")
+        only = set(sys.argv[idx + 1 :])
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    selected = [entry for entry in ASSETS if only is None or entry[0] in only]
+    if not selected:
+        raise SystemExit("No matching assets for --only filter")
+
     total = 0
     with tempfile.TemporaryDirectory(prefix="tarneeb-audio-") as tmp:
         tmp_dir = Path(tmp)
-        for filename, builder, bitrate, out_sr, max_bytes in ASSETS:
+        for filename, builder, bitrate, out_sr, max_bytes in selected:
             samples = builder()
             peak = max((abs(x) for x in samples), default=0.0)
             rms = math.sqrt(sum(x * x for x in samples) / max(1, len(samples)))
@@ -952,16 +1067,17 @@ def main() -> None:
             rms_db = 20.0 * math.log10(max(1e-9, rms))
             status = "OK" if 1024 < size <= max_bytes else "OVER/SMALL"
             print(
-                f"{filename:20s}  {dur:5.2f}s  {bitrate:>3s}  {out_sr}Hz  "
+                f"{filename:26s}  {dur:5.2f}s  {bitrate:>3s}  {out_sr}Hz  "
                 f"{size:7d} B ({size / 1024:6.2f} KB / {max_bytes / 1024:3.0f} KB)  "
                 f"peak={peak_db:5.1f}dB  rms={rms_db:5.1f}dB  [{status}]"
             )
             if not (1024 < size <= max_bytes):
                 raise SystemExit(f"Budget check failed for {filename}: {size} bytes (max {max_bytes})")
 
-    print(f"{'TOTAL':20s}  {total:7d} B ({total / 1024:6.2f} KB / 380 KB)")
-    if total > 380 * 1024:
-        raise SystemExit(f"Combined budget exceeded: {total} bytes > {380 * 1024}")
+    max_total = 460 * 1024 if only is None else 100 * 1024
+    print(f"{'TOTAL':26s}  {total:7d} B ({total / 1024:6.2f} KB / {max_total / 1024:.0f} KB)")
+    if total > max_total:
+        raise SystemExit(f"Combined budget exceeded: {total} bytes > {max_total}")
 
 
 if __name__ == "__main__":

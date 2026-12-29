@@ -531,6 +531,13 @@ export class LobbyInviteManager {
     };
   }
 
+  hasPendingInvitesForRoom(roomId: string): boolean {
+    for (const record of this.pendingInvites.values()) {
+      if (record.roomId === roomId) return true;
+    }
+    return false;
+  }
+
   destroy(): void {
     this.destroyed = true;
     for (const record of this.pendingInvites.values()) {

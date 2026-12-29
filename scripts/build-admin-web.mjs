@@ -27,6 +27,11 @@ export const ADMIN_BUILTIN_SOUND_FILES = [
   "match-defeat.mp3",
   "level-up.mp3",
   "majlis-ambience.mp3",
+  "room-enter.mp3",
+  "room-player-join.mp3",
+  "room-player-leave.mp3",
+  "room-invite.mp3",
+  "room-match-start.mp3",
 ];
 
 function escapeHtmlAttr(value) {

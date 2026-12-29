@@ -328,7 +328,11 @@ export class LobbyWsServer {
     const m = this.meta.get(socketId);
     if (!m) return;
     if (m.playerId && m.playerId !== player.playerId) {
-      this.playerSockets.get(m.playerId)?.delete(socketId);
+      const oldSockets = this.playerSockets.get(m.playerId);
+      if (oldSockets) {
+        oldSockets.delete(socketId);
+        if (oldSockets.size === 0) this.playerSockets.delete(m.playerId);
+      }
     }
     m.playerId = player.playerId;
     m.name = player.name.trim().slice(0, 30) || "لاعب";
@@ -538,14 +542,29 @@ export class LobbyWsServer {
     }
   }
 
+  hasPendingInvites(roomId: string): boolean {
+    return this.inviteManager.hasPendingInvitesForRoom(roomId);
+  }
+
   buildSnapshot(): LobbySnapshotPayload {
     const rooms = this.lobbySimulator.getPublicRooms();
+    const seatedPlayerIds = new Set<string>();
+    for (const room of this.roomManager.getLobbyRooms()) {
+      if (room.status === "finished") continue;
+      for (const seat of [0, 1, 2, 3] as const) {
+        const member = room.seats[seat];
+        if (member && member.presence !== "reserved" && member.playerId) {
+          seatedPlayerIds.add(member.playerId);
+        }
+      }
+    }
+
     const seenIds = new Set<string>();
     const availablePlayers: PublicLobbyPlayer[] = [];
 
-    // 1. Real connected players on /ws/lobby
+    // 1. Real connected players on /ws/lobby who are NOT currently seated in a room
     for (const m of this.meta.values()) {
-      if (!m.playerId || !m.name || seenIds.has(m.playerId)) continue;
+      if (!m.playerId || !m.name || seenIds.has(m.playerId) || seatedPlayerIds.has(m.playerId)) continue;
       seenIds.add(m.playerId);
       const entry: PublicLobbyPlayer = {
         id: m.playerId,
@@ -561,7 +580,7 @@ export class LobbyWsServer {
 
     // 2. Simulated available players (zero bot-leak: no personaId, no isVirtual, no bot-*)
     for (const sim of this.lobbySimulator.getAvailableSimulatedPlayers()) {
-      if (seenIds.has(sim.publicId)) continue;
+      if (seenIds.has(sim.publicId) || seatedPlayerIds.has(sim.publicId)) continue;
       seenIds.add(sim.publicId);
       availablePlayers.push({
         id: sim.publicId,

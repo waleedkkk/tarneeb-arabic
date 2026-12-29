@@ -67,9 +67,9 @@ afterAll(() => {
 });
 
 describe("Admin live audio preview URL resolution", () => {
-  it("maps every built-in music track and all 17 SFX cues to real bundled assets", () => {
+  it("maps every built-in music track and all 22 SFX cues to real bundled assets", () => {
     const allowedFiles = new Set<string>(ADMIN_BUILTIN_SOUND_FILES);
-    expect(ADMIN_BUILTIN_SOUND_FILES).toHaveLength(20);
+    expect(ADMIN_BUILTIN_SOUND_FILES).toHaveLength(25);
 
     for (const trackId of BUILTIN_MUSIC_TRACK_IDS) {
       const url = BUILTIN_MUSIC_SOUND_URLS[trackId];
@@ -431,7 +431,7 @@ describe("computePreviewSfxState parity with use-game-sounds", () => {
 });
 
 describe("Admin build sound bundling and HTTP serving", () => {
-  it("bundles all 20 built-in sounds without inflating initial JS and serves Range requests", async () => {
+  it("bundles all 25 built-in sounds without inflating initial JS and serves Range requests", async () => {
     const adminDir = makeTempDir("tarneeb-admin-sounds-");
     const gameDir = makeTempDir("tarneeb-game-sounds-");
     mkdirSync(gameDir, { recursive: true });
@@ -439,7 +439,7 @@ describe("Admin build sound bundling and HTTP serving", () => {
 
     const manifest = await buildAdminWeb(adminDir);
     expect(manifest.initialJsGzipBytes).toBeLessThan(140 * 1024);
-    expect(manifest.soundFiles).toHaveLength(20);
+    expect(manifest.soundFiles).toHaveLength(25);
     for (const rel of manifest.soundFiles) {
       expect(existsSync(join(adminDir, rel)), rel).toBe(true);
     }

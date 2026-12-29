@@ -126,6 +126,11 @@ export const SFX_CUE_IDS = [
   "matchDefeat",
   "levelUp",
   "majlisAmbience",
+  "roomEnter",
+  "roomPlayerJoin",
+  "roomPlayerLeave",
+  "roomInvite",
+  "roomMatchStart",
 ] as const;
 
 export type SfxCueId = (typeof SFX_CUE_IDS)[number];
@@ -148,6 +153,11 @@ export const SFX_CUE_LABELS: Record<SfxCueId, string> = {
   matchDefeat: "الخسارة في المباراة",
   levelUp: "الترقية لمستوى جديد",
   majlisAmbience: "أجواء المجلس الخلفية",
+  roomEnter: "دخول أو إنشاء غرفة",
+  roomPlayerJoin: "انضمام لاعب للغرفة",
+  roomPlayerLeave: "مغادرة لاعب من الغرفة",
+  roomInvite: "وصول دعوة غرفة",
+  roomMatchStart: "بدء المباراة من الغرفة",
 };
 
 /** ظهور الورق المجانية المتاحة كافتراضي من لوحة الإدارة ("auto" يتبع الطاولة). */
