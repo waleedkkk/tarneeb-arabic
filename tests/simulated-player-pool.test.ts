@@ -161,6 +161,57 @@ describe("SimulatedPlayerPool", () => {
       seenNames.add(next.name);
     }
   });
+
+  it("prevents duplicate active names and publicId churn when setCustomNames hot-reloads active custom and built-in identities", () => {
+    const pool = new SimulatedPlayerPool({ rng: () => 0 });
+
+    // Acquire a built-in female identity ("سارة") first so it is active.
+    const activeBuiltIn = pool.acquire({ preferredGender: "female" });
+    expect(activeBuiltIn).not.toBeNull();
+    expect(activeBuiltIn!.name).toBe("سارة");
+
+    // Inject custom "أبو فهد" and acquire it so both a built-in and custom identity are active.
+    pool.setCustomNames(["أبو فهد"]);
+    const activeCustom = pool.acquire();
+    expect(activeCustom).not.toBeNull();
+    expect(activeCustom!.name).toBe("أبو فهد");
+
+    // Hot-reload custom names including both active names plus a new one.
+    pool.setCustomNames(["أبو فهد", "سارة", "نور القمر"]);
+
+    // Drain all remaining available identities and verify zero duplicate names or publicIds.
+    const seenIds = new Set([activeBuiltIn!.publicId, activeCustom!.publicId]);
+    const seenNames = new Set([activeBuiltIn!.name, activeCustom!.name]);
+    const drained = [];
+    while (true) {
+      const next = pool.acquire();
+      if (!next) break;
+      expect(seenIds.has(next.publicId)).toBe(false);
+      expect(seenNames.has(next.name)).toBe(false);
+      seenIds.add(next.publicId);
+      seenNames.add(next.name);
+      drained.push(next);
+    }
+
+    // Releasing the active custom & built-in identities and re-acquiring must preserve their publicIds.
+    for (const item of drained) {
+      pool.release(item.publicId);
+    }
+    pool.release(activeCustom!.publicId);
+    pool.release(activeBuiltIn!.publicId);
+
+    const reacquiredFirst = pool.acquire();
+    const reacquiredSecond = pool.acquire();
+    expect(reacquiredFirst).not.toBeNull();
+    expect(reacquiredSecond).not.toBeNull();
+
+    const byName = new Map([
+      [reacquiredFirst!.name, reacquiredFirst!],
+      [reacquiredSecond!.name, reacquiredSecond!],
+    ]);
+    expect(byName.get("أبو فهد")?.publicId).toBe(activeCustom!.publicId);
+    expect(byName.get("سارة")?.publicId).toBe(activeBuiltIn!.publicId);
+  });
 });
 
 describe("guest-token", () => {

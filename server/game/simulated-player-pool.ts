@@ -356,13 +356,23 @@ export class SimulatedPlayerPool {
     const nextCustom: SimulatedIdentity[] = [];
     const nextNamesSet = new Set<string>();
     const usedIds = new Set<string>(this.builtInIdentities.map((item) => item.publicId));
+    const activeByName = new Map<string, SimulatedIdentity>();
 
     for (const existing of this.activeById.values()) {
       usedIds.add(existing.publicId);
+      activeByName.set(existing.name, existing);
     }
 
     for (let i = 0; i < cleaned.length; i += 1) {
       const name = cleaned[i];
+      const existingActive = activeByName.get(name);
+      if (existingActive) {
+        usedIds.add(existingActive.publicId);
+        nextCustom.push(existingActive);
+        nextNamesSet.add(name);
+        continue;
+      }
+
       const gender = inferGenderFromArabicName(name);
       const hashNum = deterministicUint(`custom-level:${name}`);
       const level = 3 + (hashNum % 36);
@@ -397,8 +407,13 @@ export class SimulatedPlayerPool {
     preferredGender?: "male" | "female";
   }): SimulatedIdentity | null {
     const excluded = opts?.excludeIds ? new Set(opts.excludeIds) : null;
+    const activeNames = new Set<string>();
+    for (const active of this.activeById.values()) {
+      activeNames.add(active.name);
+    }
     const isAvailable = (item: SimulatedIdentity): boolean => {
       if (this.activeById.has(item.publicId)) return false;
+      if (activeNames.has(item.name)) return false;
       if (excluded?.has(item.publicId)) return false;
       return true;
     };
