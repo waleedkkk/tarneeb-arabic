@@ -815,6 +815,12 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     recentDecisions.length = 0;
   }
 
+  function clearCache(): number {
+    const cleared = cache.size;
+    cache.clear();
+    return cleared;
+  }
+
   function getStatus(): SemanticClassifierStatus {
     rollDailyCounters();
     return {
@@ -834,7 +840,7 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     };
   }
 
-  return { classify, inspect, warmup, getStatus, getRecentDecisions, clearRecentDecisions };
+  return { classify, inspect, warmup, getStatus, getRecentDecisions, clearRecentDecisions, clearCache };
 }
 
 /** المثيل الموحّد للمصنّف الدلالي على الخادم (تحميل كسول عند التفعيل أو التجهيز فقط). */

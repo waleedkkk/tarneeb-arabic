@@ -413,8 +413,15 @@ export const ADMIN_QUICK_SEARCH_ITEMS: readonly AdminQuickSearchItem[] = [
     id: "chat-insights",
     title: "تعلّم الدردشة: رسائل لم تفهمها الشخصيات",
     subtitle: "المجتمع والتشغيل",
-    keywords: "الدردشة رسائل غير مفهومة معجم كلمات ردود الشخصيات تعلم",
+    keywords: "الدردشة رسائل غير مفهومة معجم كلمات ردود الشخصيات تعلم مصنف دلالي onnx",
     tab: "chat",
+  },
+  {
+    id: "server-caches",
+    title: "إدارة كاش الخادم والذاكرة",
+    subtitle: "التحليلات والتشخيص",
+    keywords: "كاش cache الذاكرة تفريغ مسح الكاش etag swr",
+    tab: "analytics",
   },
 ];
 

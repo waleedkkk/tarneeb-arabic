@@ -18,10 +18,12 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router, staffProcedure } from "./_core/trpc";
 import {
+  ADMIN_SERVER_CACHE_SCOPES,
   AdminActionError,
   adjustUserProgression,
   changeAdminUserRole,
   claimPlayerInboxGift,
+  clearAdminServerCaches,
   closeActiveRoom,
   createAdminMusicTrack,
   deleteAdminMediaAsset,
@@ -30,9 +32,12 @@ import {
   exportAdminUsersCsv,
   getActivePlayerRewardIds,
   getAdminAnalytics,
+  getAdminAnalyticsFresh,
   getAdminDiagnosticsSummary,
   getAdminOverview,
+  getAdminOverviewFresh,
   getAdminPlayerDetail,
+  getAdminServerCachesSummary,
   getGameAdminConfig,
   getGameAdminConfigWithVersion,
   getManagedGameAdminConfigWithVersion,
@@ -543,13 +548,15 @@ export const appRouter = router({
   }),
 
   admin: router({
-    overview: staffProcedure.query(async () => {
-      try {
-        return await getAdminOverview();
-      } catch (error) {
-        mapAdminError(error);
-      }
-    }),
+    overview: staffProcedure
+      .input(z.object({ bypassCache: z.boolean().optional() }).strict().optional())
+      .query(async ({ input }) => {
+        try {
+          return input?.bypassCache ? await getAdminOverviewFresh() : await getAdminOverview();
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
     listUsers: staffProcedure
       .input(
         z.object({
@@ -829,13 +836,15 @@ export const appRouter = router({
           mapAdminError(error);
         }
       }),
-    getAnalytics: staffProcedure.query(async () => {
-      try {
-        return await getAdminAnalytics();
-      } catch (error) {
-        mapAdminError(error);
-      }
-    }),
+    getAnalytics: staffProcedure
+      .input(z.object({ bypassCache: z.boolean().optional() }).strict().optional())
+      .query(async ({ input }) => {
+        try {
+          return input?.bypassCache ? await getAdminAnalyticsFresh() : await getAdminAnalytics();
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
     getDiagnosticsSummary: staffProcedure.query(async () => {
       try {
         return await getAdminDiagnosticsSummary();
@@ -843,6 +852,21 @@ export const appRouter = router({
         mapAdminError(error);
       }
     }),
+    getServerCaches: staffProcedure.query(() => {
+      return getAdminServerCachesSummary();
+    }),
+    clearServerCaches: adminProcedure
+      .input(
+        z
+          .object({
+            scope: z.enum(ADMIN_SERVER_CACHE_SCOPES).default("all"),
+          })
+          .strict()
+          .optional(),
+      )
+      .mutation(({ input }) => {
+        return clearAdminServerCaches(input?.scope ?? "all");
+      }),
     getGameConfig: staffProcedure.query(async () => {
       try {
         const { config, version, updatedAt } = await getManagedGameAdminConfigWithVersion();

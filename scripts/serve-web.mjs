@@ -21,7 +21,7 @@ const COMPRESSIBLE_EXTENSIONS = new Set([
   ".xml",
 ]);
 const MIN_COMPRESS_BYTES = 1024;
-const MAX_COMPRESSED_CACHE_ENTRIES = 64;
+const MAX_COMPRESSED_CACHE_ENTRIES = 192;
 const compressedCache = new Map();
 const types = {
   ".css": "text/css; charset=utf-8",
@@ -171,16 +171,48 @@ function proxyApiRequest(request, response) {
   request.pipe(upstream);
 }
 
+function buildWeakEtag(info) {
+  return `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+}
+
+function matchesIfNoneMatch(headerValue, etag) {
+  if (typeof headerValue !== "string" || headerValue.trim() === "") return false;
+  const trimmed = headerValue.trim();
+  if (trimmed === "*") return true;
+  const bareTarget = etag.replace(/^W\//i, "");
+  return trimmed.split(",").some((token) => {
+    const clean = token.trim();
+    return clean === etag || clean.replace(/^W\//i, "") === bareTarget;
+  });
+}
+
 async function sendFile(request, response, status, filePath, pathname, method) {
   try {
     const info = await stat(filePath);
     if (!info.isFile()) throw new Error("not-file");
-    const body = await readFile(filePath);
-    const total = body.byteLength;
     const ext = extname(filePath).toLowerCase();
     const contentType = types[ext] ?? "application/octet-stream";
+    const cacheHeader = cacheControl(pathname);
+    const etag = buildWeakEtag(info);
+    const lastModified = info.mtime.toUTCString();
     const rangeHeader = typeof request.headers.range === "string" ? request.headers.range : "";
     const rangeMatch = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+    const isCompressible = info.size >= MIN_COMPRESS_BYTES && COMPRESSIBLE_EXTENSIONS.has(ext);
+
+    if (status === 200 && !rangeMatch && matchesIfNoneMatch(request.headers["if-none-match"], etag)) {
+      const notModifiedHeaders = {
+        "Cache-Control": cacheHeader,
+        ETag: etag,
+        "Last-Modified": lastModified,
+      };
+      if (isCompressible) notModifiedHeaders.Vary = "Accept-Encoding";
+      response.writeHead(304, notModifiedHeaders);
+      response.end();
+      return;
+    }
+
+    const body = await readFile(filePath);
+    const total = body.byteLength;
     if (rangeMatch && total > 0) {
       const start = rangeMatch[1] === "" ? Math.max(0, total - Number(rangeMatch[2])) : Number(rangeMatch[1]);
       const end = rangeMatch[2] === "" ? total - 1 : Math.min(total - 1, Number(rangeMatch[2]));
@@ -192,16 +224,17 @@ async function sendFile(request, response, status, filePath, pathname, method) {
       const slice = body.subarray(start, end + 1);
       response.writeHead(206, {
         "Accept-Ranges": "bytes",
-        "Cache-Control": cacheControl(pathname),
+        "Cache-Control": cacheHeader,
         "Content-Range": `bytes ${start}-${end}/${total}`,
         "Content-Length": slice.byteLength,
         "Content-Type": contentType,
+        ETag: etag,
+        "Last-Modified": lastModified,
       });
       if (method === "HEAD") response.end();
       else response.end(slice);
       return;
     }
-    const isCompressible = total >= MIN_COMPRESS_BYTES && COMPRESSIBLE_EXTENSIONS.has(ext);
     if (status === 200 && isCompressible) {
       const encoding = selectEncoding(request.headers["accept-encoding"]);
       if (encoding) {
@@ -209,10 +242,12 @@ async function sendFile(request, response, status, filePath, pathname, method) {
         const compressed = compressBody(cacheKey, body, encoding);
         if (compressed.byteLength < total) {
           response.writeHead(status, {
-            "Cache-Control": cacheControl(pathname),
+            "Cache-Control": cacheHeader,
             "Content-Encoding": encoding,
             "Content-Length": compressed.byteLength,
             "Content-Type": contentType,
+            ETag: etag,
+            "Last-Modified": lastModified,
             Vary: "Accept-Encoding",
           });
           if (method === "HEAD") response.end();
@@ -223,9 +258,11 @@ async function sendFile(request, response, status, filePath, pathname, method) {
     }
     const headers = {
       "Accept-Ranges": "bytes",
-      "Cache-Control": cacheControl(pathname),
+      "Cache-Control": cacheHeader,
       "Content-Length": total,
       "Content-Type": contentType,
+      ETag: etag,
+      "Last-Modified": lastModified,
     };
     if (isCompressible) headers.Vary = "Accept-Encoding";
     response.writeHead(status, headers);

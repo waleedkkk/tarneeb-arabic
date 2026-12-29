@@ -29,6 +29,11 @@ import { logoutAdmin } from "./lib/auth-api";
 import { errorMessage } from "./lib/format";
 import { parseTabFromPathname, syncBrowserPath } from "./lib/routing";
 import {
+  formatUpdatedAgoArabic,
+  getTabLastUpdatedAt,
+  planScopeLoad,
+} from "./lib/scope-cache";
+import {
   adminApi,
   type ActiveRoomsData,
   type AdminAnalyticsData,
@@ -83,11 +88,14 @@ export function App() {
   activeTabRef.current = activeTab;
 
   const bootstrappedRef = useRef(false);
-  const loadedScopesRef = useRef<Set<AdminDataScope>>(new Set());
+  const scopeLoadedAtRef = useRef<Map<AdminDataScope, number>>(new Map());
   const inFlightScopesRef = useRef<Set<AdminDataScope>>(new Set());
   const customNoticeRef = useRef(false);
 
   const [tabLoading, setTabLoading] = useState(false);
+  const [revalidating, setRevalidating] = useState(false);
+  const [scopeTimestamps, setScopeTimestamps] = useState<Partial<Record<AdminDataScope, number>>>({});
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [jumpTarget, setJumpTarget] = useState<({ tab: AdminTabId } & AdminJumpRequest) | null>(null);
@@ -220,19 +228,50 @@ export function App() {
     setConfigUpdatedAt(savedUpdatedAt ?? null);
   }, []);
 
+  const markScopeLoaded = useCallback((scope: AdminDataScope) => {
+    const ts = Date.now();
+    scopeLoadedAtRef.current.set(scope, ts);
+    setScopeTimestamps((current) => ({ ...current, [scope]: ts }));
+  }, []);
+
+  const invalidateScopes = useCallback((scopes: readonly AdminDataScope[]) => {
+    if (scopes.length === 0) return;
+    for (const scope of scopes) {
+      scopeLoadedAtRef.current.delete(scope);
+    }
+    setScopeTimestamps((current) => {
+      const next = { ...current };
+      for (const scope of scopes) delete next[scope];
+      return next;
+    });
+  }, []);
+
+  const clearClientScopeCache = useCallback(() => {
+    scopeLoadedAtRef.current.clear();
+    setScopeTimestamps({});
+  }, []);
+
+  useEffect(() => {
+    if (screenState !== "ready") return;
+    const timer = window.setInterval(() => setClockNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [screenState]);
+
   /**
    * حفظ معجم الدردشة يتم عبر مسار مستقل؛ ندمجه في المسودة واللقطة المحفوظة معًا
    * حتى لا يكتب حفظ إعدادات لاحق فوقه بنسخة قديمة، ودون المساس بتعديلات أخرى غير محفوظة.
    */
-  const applyLexiconSaved = useCallback((lexicon: GameAdminConfig["content"]["chatLexicon"], version: number) => {
-    const patch = (current: GameAdminConfig | null) =>
-      current ? { ...current, content: { ...current.content, chatLexicon: lexicon } } : current;
-    setConfig(patch);
-    setSavedConfigSnapshot(patch);
-    if (version > 0) setConfigVersion(version);
-    loadedScopesRef.current.delete("history");
-    loadedScopesRef.current.delete("audit");
-  }, []);
+  const applyLexiconSaved = useCallback(
+    (lexicon: GameAdminConfig["content"]["chatLexicon"], version: number) => {
+      const patch = (current: GameAdminConfig | null) =>
+        current ? { ...current, content: { ...current.content, chatLexicon: lexicon } } : current;
+      setConfig(patch);
+      setSavedConfigSnapshot(patch);
+      if (version > 0) setConfigVersion(version);
+      invalidateScopes(["history", "audit", "analytics"]);
+    },
+    [invalidateScopes],
+  );
 
   const loadUsers = useCallback(async (append = false, cursor?: number | null) => {
     const page = await adminApi.admin.listUsers.query({
@@ -251,22 +290,25 @@ export function App() {
       requestedScopes: readonly AdminDataScope[],
       options?: { force?: boolean; showInlineLoader?: boolean },
     ) => {
-      const unique = Array.from(new Set(requestedScopes));
-      const toFetch = unique.filter((scope) => {
-        if (inFlightScopesRef.current.has(scope)) return false;
-        if (options?.force) return true;
-        return !loadedScopesRef.current.has(scope);
-      });
+      const force = Boolean(options?.force);
+      const { toFetch, isBackgroundRevalidate } = planScopeLoad(
+        requestedScopes,
+        scopeLoadedAtRef.current,
+        inFlightScopesRef.current,
+        { force },
+      );
       if (toFetch.length === 0) return;
 
       for (const scope of toFetch) inFlightScopesRef.current.add(scope);
       const useInlineLoader = Boolean(options?.showInlineLoader);
-      if (useInlineLoader) {
+      if (isBackgroundRevalidate) {
+        setRevalidating(true);
+      } else if (useInlineLoader) {
         setTabLoading(true);
       } else {
         setBusy(true);
       }
-      setError(null);
+      if (!isBackgroundRevalidate) setError(null);
 
       try {
         const tasks: Promise<void>[] = [];
@@ -274,7 +316,7 @@ export function App() {
           if (scope === "users") {
             tasks.push(
               Promise.all([
-                adminApi.admin.overview.query(),
+                adminApi.admin.overview.query(force ? { bypassCache: true } : undefined),
                 adminApi.admin.listUsers.query({
                   search: searchRef.current.trim() || undefined,
                   status: statusRef.current,
@@ -285,53 +327,53 @@ export function App() {
                 setOverview(ov);
                 setUsers(page.items);
                 setNextCursor(page.nextCursor);
-                loadedScopesRef.current.add("users");
+                markScopeLoaded("users");
               }),
             );
           } else if (scope === "analytics") {
             tasks.push(
               Promise.all([
-                adminApi.admin.getAnalytics.query().catch(() => null),
+                adminApi.admin.getAnalytics.query(force ? { bypassCache: true } : undefined).catch(() => null),
                 adminApi.admin.getDiagnosticsSummary.query().catch(() => null),
               ]).then(([analyticsData, diagnosticsData]) => {
                 setAnalytics(analyticsData);
                 setDiagnostics(diagnosticsData);
-                loadedScopesRef.current.add("analytics");
+                markScopeLoaded("analytics");
               }),
             );
           } else if (scope === "config") {
             tasks.push(
               adminApi.admin.getGameConfig.query().then((savedConfig) => {
                 applySavedConfig(savedConfig);
-                loadedScopesRef.current.add("config");
+                markScopeLoaded("config");
               }),
             );
           } else if (scope === "seasons") {
             tasks.push(
               adminApi.admin.listLeaderboardSeasons.query({ limit: 20 }).then((seasonList) => {
                 setSeasons(seasonList);
-                loadedScopesRef.current.add("seasons");
+                markScopeLoaded("seasons");
               }),
             );
           } else if (scope === "rooms") {
             tasks.push(
               adminApi.admin.listActiveRooms.query().then((roomsData) => {
                 setActiveRooms(roomsData);
-                loadedScopesRef.current.add("rooms");
+                markScopeLoaded("rooms");
               }),
             );
           } else if (scope === "history") {
             tasks.push(
               adminApi.admin.listConfigHistory.query({ limit: 25 }).then((historyData) => {
                 setConfigHistory(historyData);
-                loadedScopesRef.current.add("history");
+                markScopeLoaded("history");
               }),
             );
           } else if (scope === "music") {
             tasks.push(
               adminApi.admin.listMusicTracks.query().then((tracksData) => {
                 setMusicTracks(tracksData);
-                loadedScopesRef.current.add("music");
+                markScopeLoaded("music");
               }),
             );
           } else if (scope === "media") {
@@ -339,31 +381,33 @@ export function App() {
               adminApi.admin.listMediaAssets.query().then((mediaData) => {
                 setMediaAssets(mediaData.items);
                 setMediaTotalBytes(mediaData.totalBytes);
-                loadedScopesRef.current.add("media");
+                markScopeLoaded("media");
               }),
             );
           } else if (scope === "audit") {
             tasks.push(
               adminApi.admin.listAuditLogs.query({ limit: 50 }).then((logs) => {
                 setAuditLogs(logs);
-                loadedScopesRef.current.add("audit");
+                markScopeLoaded("audit");
               }),
             );
           }
         }
         await Promise.all(tasks);
       } catch (cause) {
-        setError(errorMessage(cause));
+        if (!isBackgroundRevalidate) setError(errorMessage(cause));
       } finally {
         for (const scope of toFetch) inFlightScopesRef.current.delete(scope);
-        if (useInlineLoader) {
+        if (isBackgroundRevalidate) {
+          if (inFlightScopesRef.current.size === 0) setRevalidating(false);
+        } else if (useInlineLoader) {
           if (inFlightScopesRef.current.size === 0) setTabLoading(false);
         } else {
           setBusy(false);
         }
       }
     },
-    [applySavedConfig],
+    [applySavedConfig, markScopeLoaded],
   );
 
   const bootstrapAdmin = useCallback(async () => {
@@ -422,7 +466,7 @@ export function App() {
       setOverview(finalOv);
       setUsers(finalPage.items);
       setNextCursor(finalPage.nextCursor);
-      loadedScopesRef.current.add("users");
+      markScopeLoaded("users");
       bootstrappedRef.current = true;
 
       let initialTab = activeTabRef.current;
@@ -444,7 +488,7 @@ export function App() {
     } finally {
       setBusy(false);
     }
-  }, [loadScopes]);
+  }, [loadScopes, markScopeLoaded]);
 
   useEffect(() => {
     void bootstrapAdmin();
@@ -516,8 +560,9 @@ export function App() {
       // ignore cookie-clear failure and return to login gate
     } finally {
       bootstrappedRef.current = false;
-      loadedScopesRef.current.clear();
+      clearClientScopeCache();
       inFlightScopesRef.current.clear();
+      setRevalidating(false);
       setCurrentAdmin(null);
       setDeniedUser(null);
       setDetailUserId(null);
@@ -545,12 +590,12 @@ export function App() {
         setNotice(successText);
       }
       const reloadScopes = opts?.reload ?? getAdminTabScopes(activeTabRef.current);
-      const invalidateScopes = opts?.invalidate ?? ["audit"];
-      for (const scope of invalidateScopes) {
-        if (!reloadScopes.includes(scope)) {
-          loadedScopesRef.current.delete(scope);
-        }
-      }
+      const baseInvalidate = opts?.invalidate ?? ["audit"];
+      const extraInvalidate: AdminDataScope[] = reloadScopes.includes("users") ? ["analytics"] : [];
+      const toInvalidate = [...baseInvalidate, ...extraInvalidate].filter(
+        (scope) => !reloadScopes.includes(scope),
+      );
+      invalidateScopes(toInvalidate);
       await loadScopes(reloadScopes, { force: true });
     } catch (cause) {
       setError(errorMessage(cause));
@@ -741,6 +786,9 @@ export function App() {
   const visibleTabs = getVisibleAdminTabs(isSuperAdmin);
   const visibleGroups = getVisibleAdminGroups(isSuperAdmin);
   const activeTabMeta = getAdminTabMeta(activeTab);
+  const activeTabScopes = getAdminTabScopes(activeTab);
+  const activeTabUpdatedAt = getTabLastUpdatedAt(activeTabScopes, scopeTimestamps);
+  const activeFreshnessLabel = formatUpdatedAgoArabic(activeTabUpdatedAt, clockNow);
   const adminHandleText = currentAdmin?.username
     ? formatAdminHandle(currentAdmin.username)
     : currentAdmin?.name ?? "المدير";
@@ -751,6 +799,8 @@ export function App() {
         roleLabel={currentAdmin ? ROLE_LABELS[currentAdmin.role] : "مشرف"}
         adminHandle={adminHandleText}
         activeTabLabel={activeTabMeta.label}
+        freshnessLabel={activeFreshnessLabel}
+        revalidating={revalidating}
         busy={busy || tabLoading}
         isConfigDirty={isSuperAdmin && isConfigDirty}
         onOpenSections={() => setSectionsOpen(true)}
@@ -832,7 +882,24 @@ export function App() {
                 analytics={analytics}
                 diagnostics={diagnostics}
                 busy={busy || tabLoading}
+                canManageCaches={isSuperAdmin}
                 onRefresh={() => void loadScopes(["analytics"], { force: true })}
+                onServerCachesCleared={(scope) => {
+                  if (scope === "all") {
+                    clearClientScopeCache();
+                  } else if (scope === "config") {
+                    invalidateScopes(["config", "history"]);
+                  } else if (scope === "music") {
+                    invalidateScopes(["music"]);
+                  } else if (scope === "media") {
+                    invalidateScopes(["media"]);
+                  } else if (scope === "stats") {
+                    invalidateScopes(["users", "analytics"]);
+                  }
+                  void loadScopes(["analytics"], { force: true });
+                }}
+                onNotify={pushNotice}
+                onError={pushError}
               />
             </Suspense>
           ) : null}
@@ -991,7 +1058,7 @@ export function App() {
                     setConfig((current) => (current ? { ...current, ui: defaultUi } : current))
                   }
                   onRefreshMedia={async () => {
-                    loadedScopesRef.current.delete("audit");
+                    invalidateScopes(["audit"]);
                     await loadScopes(["media"], { force: true });
                   }}
                   onNotify={pushNotice}
@@ -1038,7 +1105,7 @@ export function App() {
                   }}
                   onSaveConfig={() => void saveConfig()}
                   onRefreshData={async () => {
-                    loadedScopesRef.current.delete("audit");
+                    invalidateScopes(["audit"]);
                     await loadScopes(["media"], { force: true });
                   }}
                   onCreateMusicTrack={async (input) => {
@@ -1118,7 +1185,7 @@ export function App() {
                     )
                   }
                   onRefreshMedia={async () => {
-                    loadedScopesRef.current.delete("audit");
+                    invalidateScopes(["audit"]);
                     await loadScopes(["media"], { force: true });
                   }}
                   onNotify={pushNotice}
@@ -1183,8 +1250,7 @@ export function App() {
             currentAdminId={currentAdmin?.id ?? null}
             onClose={() => setDetailUserId(null)}
             onChanged={() => {
-              loadedScopesRef.current.delete("audit");
-              loadedScopesRef.current.delete("analytics");
+              invalidateScopes(["audit", "analytics"]);
               void loadScopes(["users"], { force: true });
             }}
           />
