@@ -2,10 +2,10 @@ import type { FontDisplay, FontResource, FontSource } from "expo-font";
 
 /**
  * مهلة انتظار تحميل الخطوط على الويب قبل فتح شاشة البداية بخط النظام.
- * عند تفعيل `font-display: swap` يتابع المتصفح التحميل في الخلفية ويبدّل
- * الخط فور جاهزيته دون حبس المستخدم على شاشة التجهيز.
+ * القيمة 0 تفتح الشاشة فورًا دون حجز المستخدم مع `font-display: swap` وتحميل
+ * مسبق للخطوط المضغوطة (WOFF2) بالتوازي مع الجافاسكربت.
  */
-export const WEB_FONT_WAIT_BUDGET_MS = 450;
+export const WEB_FONT_WAIT_BUDGET_MS = 0;
 
 export function withSwapFontDisplay(
   fontMap: Record<string, FontSource>,
@@ -32,8 +32,12 @@ export async function waitForThemeFontsWithBudget(
   budgetMs = WEB_FONT_WAIT_BUDGET_MS,
 ): Promise<void> {
   const safeLoad = Promise.resolve(loadPromise).catch(() => undefined);
-  if (!isWeb || budgetMs <= 0) {
+  if (!isWeb) {
     await safeLoad;
+    return;
+  }
+  if (budgetMs <= 0) {
+    void safeLoad;
     return;
   }
   let timer: ReturnType<typeof setTimeout> | undefined;

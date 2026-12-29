@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -6,9 +7,16 @@ import {
   waitForThemeFontsWithBudget,
   withSwapFontDisplay,
 } from "../lib/tarneeb/boot-fonts";
+import { precompressWebDirectory } from "../scripts/compress-web-dist.mjs";
+import { optimizeExportedHtml } from "../scripts/optimize-web-html.mjs";
+
+const tempDirs: string[] = [];
 
 afterEach(() => {
   vi.useRealTimers();
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 describe("بوابة خطوط الإقلاع غير الحاجبة للويب", () => {
@@ -30,20 +38,26 @@ describe("بوابة خطوط الإقلاع غير الحاجبة للويب", 
     expect(objectSource).toEqual({ uri: "/fonts/cairo.ttf" });
   });
 
-  it("تعود فورًا عندما تجهز الخطوط قبل انتهاء المهلة على الويب", async () => {
-    vi.useFakeTimers();
-    let done = false;
-    const wait = waitForThemeFontsWithBudget(Promise.resolve("ok"), true, WEB_FONT_WAIT_BUDGET_MS).then(() => {
-      done = true;
+  it("لا تحجز الإقلاع على الويب افتراضيًا (WEB_FONT_WAIT_BUDGET_MS = 0) وتمنع unhandled rejection", async () => {
+    expect(WEB_FONT_WAIT_BUDGET_MS).toBe(0);
+    let rejectFont!: (reason?: unknown) => void;
+    const stalledLoad = new Promise<void>((_, reject) => {
+      rejectFont = reject;
     });
-    await Promise.resolve();
-    await Promise.resolve();
-    await wait;
-    expect(done).toBe(true);
-    expect(vi.getTimerCount()).toBe(0);
+    const onUnhandled = vi.fn();
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      await waitForThemeFontsWithBudget(stalledLoad, true);
+      rejectFont(new Error("late font failure"));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(onUnhandled).not.toHaveBeenCalled();
+    } finally {
+      process.removeListener("unhandledRejection", onUnhandled);
+    }
   });
 
-  it("تنهي الانتظار بعد المهلة المحددة على الويب دون unhandled rejection عند رفض لاحق", async () => {
+  it("تنهي الانتظار بعد المهلة المحددة صراحةً على الويب دون unhandled rejection عند رفض لاحق", async () => {
     vi.useFakeTimers();
     let rejectFont!: (reason?: unknown) => void;
     const stalledLoad = new Promise<void>((_, reject) => {
@@ -88,9 +102,68 @@ describe("بوابة خطوط الإقلاع غير الحاجبة للويب", 
     expect(resolved).toBe(true);
   });
 
-  it("يربط app/_layout.tsx الدالتين عند تحميل خطوط الثيمة النشطة", () => {
-    const layoutSrc = readFileSync(join(process.cwd(), "app/_layout.tsx"), "utf8");
+  it("يربط app/_layout.tsx الدالتين عند تحميل خطوط الثيمة النشطة ويوفر خطوط WOFF2 وأيقونة WebP للويب", () => {
+    const root = process.cwd();
+    const layoutSrc = readFileSync(join(root, "app/_layout.tsx"), "utf8");
     expect(layoutSrc).toContain("withSwapFontDisplay(THEME_FONT_FILES[theme], isWeb)");
     expect(layoutSrc).toContain("waitForThemeFontsWithBudget(loadThemeFontsAsync(fontSources), isWeb)");
+
+    const webFontMap = readFileSync(join(root, "lib/tarneeb/theme-font-files.web.ts"), "utf8");
+    for (const file of [
+      "IBMPlexSansArabic_400Regular.woff2",
+      "IBMPlexSansArabic_700Bold.woff2",
+      "Cairo_800ExtraBold.woff2",
+    ]) {
+      expect(webFontMap).toContain(file);
+      const fullPath = join(root, "assets/fonts", file);
+      expect(existsSync(fullPath), file).toBe(true);
+      expect(statSync(fullPath).size).toBeLessThan(60 * 1024);
+    }
+
+    const webpIconPath = join(root, "public/icons/icon-192.webp");
+    expect(existsSync(webpIconPath)).toBe(true);
+    expect(statSync(webpIconPath).size).toBeLessThan(20 * 1024);
+  });
+
+  it("يحسّن optimizeExportedHtml أولويات entry.js والخطوط ويزيل preload المكرر ويولّد ضغط Brotli-11/gzip-9", async () => {
+    const sampleHtml = [
+      '<!DOCTYPE html><html><head>',
+      '<meta name="viewport" content="width=device-width, initial-scale=1"/>',
+      '<link rel="preload" as="image" href="/icons/icon-192.webp"/>',
+      '<link rel="preload" as="image" href="/icons/icon-192.webp"/>',
+      '</head><body>',
+      '<script src="/_expo/static/js/web/entry-abcdef1234.js" defer></script>',
+      '</body></html>',
+    ].join("");
+
+    const optimized = optimizeExportedHtml(sampleHtml, [
+      "/assets/assets/fonts/IBMPlexSansArabic_400Regular.abc.woff2",
+      "/assets/assets/fonts/IBMPlexSansArabic_700Bold.def.woff2",
+    ]);
+
+    expect(optimized.match(/icon-192\.webp/g)?.length).toBe(1);
+    expect(optimized).toContain(
+      '<link rel="preload" href="/_expo/static/js/web/entry-abcdef1234.js" as="script" fetchpriority="high"/>',
+    );
+    expect(optimized).toContain(
+      '<script src="/_expo/static/js/web/entry-abcdef1234.js" defer fetchpriority="high"></script>',
+    );
+    expect(optimized).toContain(
+      '<link rel="preload" href="/assets/assets/fonts/IBMPlexSansArabic_400Regular.abc.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>',
+    );
+
+    const dir = mkdtempSync(join(tmpdir(), "tarneeb-precompress-"));
+    tempDirs.push(dir);
+    mkdirSync(join(dir, "_expo/static/js/web"), { recursive: true });
+    const bigJs = "export const tarneeb = '" + "طرنيب ".repeat(600) + "';\n";
+    const jsPath = join(dir, "_expo/static/js/web/entry-test.js");
+    writeFileSync(jsPath, bigJs, "utf8");
+
+    const stats = await precompressWebDirectory(dir);
+    expect(stats.brotliCount).toBe(1);
+    expect(stats.gzipCount).toBe(1);
+    expect(existsSync(`${jsPath}.br`)).toBe(true);
+    expect(existsSync(`${jsPath}.gz`)).toBe(true);
+    expect(statSync(`${jsPath}.br`).size).toBeLessThan(statSync(`${jsPath}.gz`).size);
   });
 });

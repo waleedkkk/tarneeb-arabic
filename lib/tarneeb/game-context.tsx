@@ -37,7 +37,7 @@ import { usePlayerAccountLive } from "./player-account-live";
 import { resolveEffectiveActivePartnerId } from "./member-perks";
 import { getEffectiveCampaignStage, type CampaignStageId } from "./campaign/stages";
 import type { CampaignMatchOutcome } from "./campaign/state";
-import { setChatDensity } from "./chat";
+import { setChatDensity } from "./chat/state";
 
 type Action =
   | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }

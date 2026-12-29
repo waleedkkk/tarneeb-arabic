@@ -75,10 +75,13 @@ async function exportWebAtomic() {
   try {
     runCommand("pnpm", ["exec", "expo", "export", "--platform", "web", "--output-dir", stagingName]);
     runCommand(process.execPath, ["scripts/build-training-worker.mjs", stagingName]);
+    runCommand(process.execPath, ["scripts/optimize-web-html.mjs", stagingName]);
     runCommand(process.execPath, ["scripts/generate-precache-manifest.mjs", stagingName]);
+    runCommand(process.execPath, ["scripts/compress-web-dist.mjs", stagingName]);
 
     await Promise.all([
       assertNonEmptyFile(path.join(stagingDir, "index.html")),
+      assertNonEmptyFile(path.join(stagingDir, "index.html.br")),
       assertNonEmptyFile(path.join(stagingDir, "sw.js")),
       assertNonEmptyFile(path.join(stagingDir, "precache-manifest.json")),
       assertNonEmptyFile(path.join(stagingDir, "workers", "tarneeb-training.worker.js")),

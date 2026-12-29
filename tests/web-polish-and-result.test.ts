@@ -319,7 +319,8 @@ describe("Task 7: تلميع الشاشة الرئيسية وتطوير شاشة
     const htmlSrc = read("app/+html.tsx");
     const layoutSrc = read("app/_layout.tsx");
 
-    expect(htmlSrc).toContain('rel="preload" as="image" href="/icons/icon-192.png"');
+    expect(htmlSrc).toContain('rel="preload" as="image" href="/icons/icon-192.webp"');
+    expect(htmlSrc).toContain('src="/icons/icon-192.png"');
     expect(htmlSrc).toContain('className="boot-emblem"');
     expect(htmlSrc).toContain('className="boot-suits"');
     expect(htmlSrc).toContain('<progress className="boot-spinner" aria-label="جارٍ تحميل طرنيب" />');

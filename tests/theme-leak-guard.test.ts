@@ -438,14 +438,15 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
     }
   });
 
-  it("Guard 5: إقلاع بلا وميض زمردي في اللعبة ولوحة التحكم عبر /api/boot-theme.js والتمهيد المتزامن", () => {
+  it("Guard 5: إقلاع بلا وميض زمردي في اللعبة ولوحة التحكم عبر /api/boot-theme.js والتمهيد غير الحاجز", () => {
     const serverSrc = readFileSync(join(ROOT, "server/_core/index.ts"), "utf8");
     expect(serverSrc).toContain('"/api/boot-theme.js"');
-    expect(serverSrc).toContain("no-store");
+    expect(serverSrc).toContain("stale-while-revalidate");
     expect(serverSrc).toContain("__TAR_NEEB_SERVER_THEME__");
+    expect(serverSrc).toContain("__TAR_NEEB_APPLY_BOOT_THEME__");
 
     const htmlSrc = readFileSync(join(ROOT, "app/+html.tsx"), "utf8");
-    const bootScriptIdx = htmlSrc.indexOf('<script src="/api/boot-theme.js"');
+    const bootScriptIdx = htmlSrc.indexOf('<script src="/api/boot-theme.js" async');
     const styleIdx = htmlSrc.indexOf("<style>");
     const bodyIdx = htmlSrc.indexOf("<body>");
     const dataAttrIdx = htmlSrc.indexOf('setAttribute("data-app-theme",resolved)');

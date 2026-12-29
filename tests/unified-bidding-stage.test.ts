@@ -214,7 +214,7 @@ describe("Wave 2 (Task 5): عقد مسرح الطاولة الموحّد Bidding
     const biddingSection = src.slice(src.indexOf("function Bidding()"), src.indexOf("function TrumpSelection()"));
     const trumpSection = src.slice(src.indexOf("function TrumpSelection()"), src.indexOf("function RoundResult("));
 
-    expect(src).toContain('from "@/components/tarneeb/bidding-table-stage"');
+    expect(src).toContain('"@/components/tarneeb/bidding-table-stage"');
 
     // Bidding
     expect(biddingSection).toContain("<BiddingTableStage");

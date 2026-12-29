@@ -35,6 +35,7 @@ function isSafeStaticAsset(url) {
 
 const CRITICAL_SHELL_ASSETS = new Set([
   "/_expo/.routes.json",
+  "/icons/icon-192.webp",
   "/icons/icon-192.png",
   "/icons/apple-touch-icon.png",
   "/manifest.webmanifest",
@@ -43,7 +44,6 @@ const CRITICAL_SHELL_ASSETS = new Set([
 
 function isCriticalBootAsset(path) {
   if (CRITICAL_SHELL_ASSETS.has(path)) return true;
-  if (path.startsWith("/_expo/static/js/") && path.endsWith(".js")) return true;
   if (path.startsWith("/_expo/static/css/") && path.endsWith(".css")) return true;
   return false;
 }
@@ -135,10 +135,17 @@ function shouldPrecacheInBackground(path) {
   return true;
 }
 
+function isConstrainedConnection() {
+  if (typeof navigator === "undefined" || !navigator.connection) return false;
+  if (navigator.connection.saveData) return true;
+  const effectiveType = navigator.connection.effectiveType;
+  return effectiveType === "2g" || effectiveType === "slow-2g";
+}
+
 function precacheAssetsInBackground() {
   if (backgroundPrecache) return backgroundPrecache;
   backgroundPrecache = (async () => {
-    if (typeof navigator !== "undefined" && navigator.connection && navigator.connection.saveData) {
+    if (isConstrainedConnection()) {
       return;
     }
     if (precacheAssetUrls.size === 0) {
@@ -166,12 +173,34 @@ async function getCachedShell() {
   return (await cache.match(SHELL_URL)) || (await cache.match("/"));
 }
 
-async function networkFirstNavigation(request) {
-  try {
-    return await fetch(request);
-  } catch {
-    return (await getCachedShell()) || Response.error();
+async function staleWhileRevalidateNavigation(event, request) {
+  const cachedShell = await getCachedShell();
+  const networkPromise = fetch(request)
+    .then(async (response) => {
+      if (response && response.status === 200) {
+        const contentType = response.headers?.get?.("content-type") ?? "";
+        if (!contentType || contentType.includes("text/html")) {
+          try {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(SHELL_URL, response.clone());
+          } catch {
+            // لا نُفشل التصفح إذا تعذر تحديث الكاش في الخلفية
+          }
+        }
+      }
+      return response;
+    })
+    .catch(() => null);
+
+  if (cachedShell) {
+    if (event && typeof event.waitUntil === "function") {
+      event.waitUntil(networkPromise);
+    }
+    return cachedShell;
   }
+
+  const networkResponse = await networkPromise;
+  return networkResponse || Response.error();
 }
 
 async function buildRangeResponseFromCached(cached, rangeHeader) {
@@ -286,7 +315,7 @@ self.addEventListener("fetch", (event) => {
   if (!url || isNetworkOnlyPath(url.pathname)) return;
   if (request.headers && request.headers.get("upgrade")?.toLowerCase() === "websocket") return;
   if (isNavigationRequest(request)) {
-    event.respondWith(networkFirstNavigation(request));
+    event.respondWith(staleWhileRevalidateNavigation(event, request));
     return;
   }
   if (isCacheableStaticAsset(url)) {
