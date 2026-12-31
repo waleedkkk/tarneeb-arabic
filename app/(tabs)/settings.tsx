@@ -306,6 +306,15 @@ export default function SettingsScreen() {
               </Text>
             </Section>
 
+            <Section index={2} title="انسيابية اللعب">
+              <ToggleRow
+                label="رمي الورقة الوحيدة بلمسة"
+                description="عندما تكون لديك ورقة قانونية واحدة فقط، تُلعب مباشرة بلمسة واحدة بدل لمستين."
+                value={settings.quickForcedPlay}
+                onChange={(quickForcedPlay) => updateSettings({ quickForcedPlay })}
+              />
+            </Section>
+
             {isSuperAdmin && (
               <Section title="أسلوب الخصوم" adminOnly>
                 <View style={styles.choiceRow}>

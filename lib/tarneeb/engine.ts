@@ -74,6 +74,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showOpponentProfileCards: true,
   showTranscriptButton: false,
   showTrickAdvanceNotice: false,
+  quickForcedPlay: true,
   cardFanCurve: "balanced",
   fontTheme: "plex-cairo",
   tableTextSize: "normal",
@@ -432,3 +433,92 @@ export function advanceTrick(state: MatchState): MatchState {
     turnStartedAt: Date.now(),
   };
 }
+
+/**
+ * يتحقق بشكل عادل (بالاعتماد على الأوراق الظاهرة في السجل ويد اللاعب فقط)
+ * مما إذا كان صاحب قيادة اللطشة يضمن الفوز بجميع اللطوش المتبقية (لطشتان فأكثر)
+ * في أسوأ توزيع ممكن بين الخصوم.
+ */
+export function canClaimRemainingTricks(state: MatchState, seat: Seat): boolean {
+  if (state.phase !== "playing") return false;
+  if (state.trick.plays.length !== 0) return false;
+  if (state.trick.leaderId !== seat) return false;
+  const trump = state.bidding.trumpSuit;
+  if (!trump) return false;
+  const player = state.players[seat];
+  if (!player || !Array.isArray(player.hand)) return false;
+  const hand = player.hand;
+  const remaining = hand.length;
+  if (remaining < 2) return false;
+  if (state.tricksWon[0] + state.tricksWon[1] + remaining !== 13) return false;
+
+  const seen = new Set<string>();
+  for (const trick of state.matchLog.tricks) {
+    for (const play of trick.plays) {
+      seen.add(`${play.card.suit}:${play.card.rank}`);
+    }
+  }
+  for (const card of hand) {
+    seen.add(`${card.suit}:${card.rank}`);
+  }
+
+  const maxUnseenBySuit: Record<Suit, number> = {
+    spades: 0,
+    hearts: 0,
+    diamonds: 0,
+    clubs: 0,
+  };
+  let unseenTrumpCount = 0;
+  for (const suit of SUITS) {
+    for (const rank of RANKS) {
+      if (!seen.has(`${suit}:${rank}`)) {
+        if (suit === trump) unseenTrumpCount += 1;
+        if (rank > maxUnseenBySuit[suit]) maxUnseenBySuit[suit] = rank;
+      }
+    }
+  }
+
+  const myTrumps = hand.filter((card) => card.suit === trump);
+  const myNonTrumps = hand.filter((card) => card.suit !== trump);
+  const maxUnseenTrump = maxUnseenBySuit[trump];
+
+  // يد كاملة من الطرنيب: أصغر ورقة لدينا يجب أن تتجاوز أعلى طرنيب غير مرئي.
+  if (myNonTrumps.length === 0) {
+    if (unseenTrumpCount === 0) return true;
+    const lowestMyTrump = myTrumps.reduce((min, card) => (card.rank < min ? card.rank : min), 15);
+    return lowestMyTrump > maxUnseenTrump;
+  }
+
+  // يد مختلطة: نحتاج طرنيبات قاطعة تكفي لسحب كل طرنيب غير مرئي،
+  // ثم يجب أن تكون كل ورقة غير طرنيب أعلى من أعلى ورقة غير مرئية في نوعها.
+  const topTrumps = myTrumps.filter((card) => unseenTrumpCount === 0 || card.rank > maxUnseenTrump);
+  if (topTrumps.length < unseenTrumpCount) return false;
+
+  return myNonTrumps.every((card) => card.rank > maxUnseenBySuit[card.suit]);
+}
+
+/**
+ * ينهي الجولة مباشرةً بإسناد جميع اللطوش المتبقية لفريق صاحب اللمّ المضمون
+ * وحساب النقاط عبر scoreRound دون كسر السجل.
+ */
+export function claimRemainingTricks(state: MatchState, seat: Seat): MatchState {
+  if (!canClaimRemainingTricks(state, seat)) return state;
+  const remaining = state.players[seat].hand.length;
+  const claimerTeam = teamOf(seat);
+  const nextTricks: Record<Team, number> = {
+    ...state.tricksWon,
+    [claimerTeam]: state.tricksWon[claimerTeam] + remaining,
+  };
+  const clearedState: MatchState = {
+    ...state,
+    players: state.players.map((player) => ({
+      ...player,
+      hand: [],
+      handCount: 0,
+    })),
+    trick: emptyTrick(seat),
+    lastTrick: null,
+  };
+  return scoreRound(clearedState, nextTricks);
+}
+

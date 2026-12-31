@@ -210,6 +210,8 @@ export interface GameSettings {
   showTranscriptButton: boolean;
   /** إشعار «تبدأ اللطش التالية تلقائيًا» داخل الطاولة بعد حسم اللمّة. */
   showTrickAdvanceNotice: boolean;
+  /** رمي الورقة الإجبارية الوحيدة بلمسة واحدة عند تفعيله. */
+  quickForcedPlay: boolean;
   cardFanCurve: CardFanCurve;
   fontTheme: FontTheme;
   tableTextSize: TableTextSize;
