@@ -88,3 +88,55 @@ describe("التخطيط القصير للذكاء الاصطناعي", () => {
     expect(withLearning.score).toBeGreaterThan(withoutLearning.score);
   });
 });
+
+/**
+ * الحقل الشقيق followsSignal (P2-2، المرحلة 4 من B-4): نفس العيب كان هنا —
+ * لعب ورقة من نوع مُتجنَّب كان يُحتسب اتباعاً. سجل اللمم يبني إشارتين من
+ * تطفيش الشريك (0): سباتي 3 → تجنّب سباتي، ديناري 12 → تشجيع ديناري.
+ */
+describe("مؤشر اتباع الإشارة في مصلحة الشريك", () => {
+  function signalState(): MatchState {
+    const base = stateWith();
+    return {
+      ...base,
+      players: base.players.map((player) => player.id === 2
+        ? { ...player, hand: [card("hearts", 2), card("spades", 5)], handCount: 2 }
+        : player),
+      matchLog: {
+        bids: [],
+        tricks: [
+          {
+            trickNumber: 1, winnerId: 1, winnerName: "P1",
+            plays: [
+              { playerId: 1, card: card("hearts", 14), playerName: "P1" },
+              { playerId: 0, card: card("clubs", 3), playerName: "P0" },
+            ],
+          },
+          {
+            trickNumber: 2, winnerId: 1, winnerName: "P1",
+            plays: [
+              { playerId: 1, card: card("hearts", 13), playerName: "P1" },
+              { playerId: 0, card: card("diamonds", 12), playerName: "P0" },
+            ],
+          },
+        ],
+      },
+    };
+  }
+
+  it("اللعب في نوع مُتجنَّب ليس اتباعاً، والتشجيع اتباع، والمحايد ليس اتباعاً", () => {
+    const state = signalState();
+    expect(scorePartnerCardInterest(state, 2, card("clubs", 3)).followsSignal).toBe(false);
+    expect(scorePartnerCardInterest(state, 2, card("diamonds", 12)).followsSignal).toBe(true);
+    expect(scorePartnerCardInterest(state, 2, card("hearts", 2)).followsSignal).toBe(false);
+  });
+
+  it("الإصلاح لم يغيّر الدرجة: التشجيع أعلى من المحايد أعلى من المتجنَّب", () => {
+    const state = signalState();
+    const avoid = scorePartnerCardInterest(state, 2, card("clubs", 3));
+    const neutral = scorePartnerCardInterest(state, 2, card("hearts", 2));
+    const encourage = scorePartnerCardInterest(state, 2, card("diamonds", 12));
+    expect(encourage.score).toBeGreaterThan(neutral.score);
+    expect(neutral.score).toBeGreaterThan(avoid.score);
+  });
+});

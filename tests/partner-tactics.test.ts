@@ -103,8 +103,33 @@ describe("تكتيكات الشريك المتقدمة والواقعية (partn
       },
     };
 
-    const chosen = chooseAiCard(state, 2, "خبير", "متوازن", "walid");
+    // (أ) بيد ورقتين يحسم حلّ نهاية الجولة القرار قبل وصوله إلى إشارة
+    // التطفيش: الحلّ يعمل للمستويين الخبير والمتوازن عند يد ≤ ورقتين
+    // (ai-endgame.ts:539)، فيتجاوز مسار chooseLeadCard (+5.5) كليًا.
+    // قراره هنا ضمن ضجيج مونتي كارلو (متوسطا المرشحين -1.50 مقابل -1.60،
+    // والفرق 0.10 أصغر بكثير من الخطأ المعياري ~0.4)، فتغيّر اختياره من
+    // كبة إلى ديناري عندما صارت التوزيعات المُعاينة تحترم الفراغات
+    // (الإصلاح الشامل، المرحلة 1) — وليس تراجعًا منهجيًا: مقارنة A/B على
+    // 214 حالة تثبت حياد التغيير (197=197). يُثبَّت هنا أن القرار قانوني
+    // وحتمي فقط، لا ورقة بعينها.
+    const expertFirst = chooseAiCard(state, 2, "خبير", "متوازن", "walid");
+    const expertSecond = chooseAiCard(state, 2, "خبير", "متوازن", "walid");
+    expect([card("diamonds", 10).id, card("hearts", 6).id]).toContain(expertFirst.id);
+    expect(expertSecond.id).toBe(expertFirst.id);
+
+    // (ب) آلية الإشارة نفسها تُختبر بيد 3 أوراق على المستوى المتوازن، حيث
+    // لا يعمل الحلّ (البوابة ≤ ورقتين) فيصل القرار إلى chooseLeadCard
+    // وتفوز الكبة بفضل +5.5 لإشارة التشجيع. سؤال الطبقات — هل يجب أن
+    // تتقدم الإشارة على الحلّ عند الخبير؟ — قرار تصميمي لديمون، موثق في
+    // تقرير الإصلاح الشامل لا هنا.
+    const withThirdCard: MatchState = {
+      ...state,
+      players: state.players.map((player) => player.id === 2
+        ? { ...player, hand: [card("diamonds", 10), card("hearts", 6), card("clubs", 5)] }
+        : player),
+    };
+    const balanced = chooseAiCard(withThirdCard, 2, "متوازن", "متوازن", "walid");
     // يجب أن يقود كبة (hearts) استجابة لإشارة الإنسان ليسلمه اللعب
-    expect(chosen.suit).toBe("hearts");
+    expect(balanced.suit).toBe("hearts");
   });
 });

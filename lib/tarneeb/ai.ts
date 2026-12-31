@@ -384,6 +384,27 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   // طفّش فيه بورقة منخفضة جدًا (ضعيف ولا يريد قيادته له).
   // (المبتدئ عاد مبكرًا أعلاه، فالمستوى هنا متوازن أو خبير دائمًا.)
   const partnerSignals = getPartnerDiscardSignals(state, playerId);
+  // B-5 (P3-2): خطر القطع ومتانة النوع يعتمدان على (النوع، الطرنيب) فقط،
+  // لا على الورقة — فيُحسبان مرة لكل نوع داخل هذا الاستدعاء بدل مرة
+  // لكل ورقة مرشحة. خريطتان محليتان لعمر الاستدعاء فقط؛ لا خطر قِدَم.
+  const riskBySuit = new Map<Suit, number>();
+  const riskFor = (suit: Suit): number => {
+    const cachedRisk = riskBySuit.get(suit);
+    if (cachedRisk !== undefined) return cachedRisk;
+    const risk = distribution && suit !== trump
+      ? estimateOpponentTrumpRisk(state, playerId, suit, trump, distribution)
+      : 0;
+    riskBySuit.set(suit, risk);
+    return risk;
+  };
+  const strengthBySuit = new Map<Suit, number>();
+  const strengthFor = (suit: Suit): number => {
+    const cachedStrength = strengthBySuit.get(suit);
+    if (cachedStrength !== undefined) return cachedStrength;
+    const strength = aiSuitStrength(state.players[playerId].hand, suit);
+    strengthBySuit.set(suit, strength);
+    return strength;
+  };
   const scored = pool.map((card) => {
     const suitCards = cardsOfSuit(state.players[playerId].hand, card.suit);
     const opponentVoidCount = countShownVoids(knowledge, opposingTeam, card.suit);
@@ -397,9 +418,9 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
     const partnerSupport = distribution && card.suit !== trump
       ? estimatePartnerSuitSupport(state, playerId, card.suit, distribution)
       : 0;
-    const trumpRisk = distribution && card.suit !== trump
-      ? estimateOpponentTrumpRisk(state, playerId, card.suit, trump, distribution)
-      : 0;
+    // خطر القطع لكل نوع مرة واحدة (B-5، P3-2) عبر riskFor أعلاه — كان
+    // يُعاد حسابه لكل ورقة مرشحة رغم أنه يعتمد على (النوع، الطرنيب) فقط.
+    const trumpRisk = riskFor(card.suit);
     const partnershipWeight = (posture === "make-contract" || posture === "urgent-attack" ? 1.8 : 1.15) * (0.75 + (persona.partnerSupportBias ?? 0.5) * 0.5);
     const rankIntent = (style === "مبادر" ? card.rank * 0.12 : style === "حذر" ? -card.rank * 0.04 : 0) + card.rank * persona.leadRankBias;
     // تسليم اللعب للشريك صاحب الطلب: أفضلية لقيادة لون يملكه الشريك أو لون خالٍ منه يستطيع قطعه بطرنيبه
@@ -416,7 +437,7 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
 
     return {
       card,
-      score: aiSuitStrength(state.players[playerId].hand, card.suit)
+      score: strengthFor(card.suit)
         + suitCards.length * 0.35
         + rankIntent
         + controlBonus
@@ -425,10 +446,18 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
         + partnerVoidCutBonus
         + discardSignalBonus
         + partnerSupport * adaptive.partnerReliance
+        // ضغط الخصم (P3-4): الإشارة تتبع عدوانية مزايدة الخصم المرصودة
+        // (adaptive-profile.ts): فوق 0.45 يكافئ قيادة نوع يُرجح قطعه —
+        // يجبر مزايدًا عدوانيًا على صرف طرنيب؛ دونها يعاقب إطعام قطع
+        // لمزايد متحفظ. مقيد ±0.15 (MAX_ADJUSTMENT)، والمدى الفعلي
+        // [−0.068، +0.083] لأن معدل العدوانية في [0، 1]؛ وصفر عند
+        // تعطيل الملف التكيفي. حجمه ضئيل بأي حال.
         + (opponentIsBidder ? trumpRisk * adaptive.opponentPressure : 0)
         - (card.suit === trump ? adaptive.trumpPreservation * 0.2 + (persona.preserveTrump ? 1.1 : 0) : 0)
+        // وزن الخطر 3.2 هنا مقابل 0.08 في scoreLeadPlan (ai-planning.ts)
+        // عمدًا (P3-7) — انظر التعليق هناك؛ الخطة كاسر تعادل فقط.
         - trumpRisk * 3.2 * (0.75 + (persona.cutRiskBias ?? 0.5) * 0.5)
-        - exposedVoidPenalty,
+        - (trumpRisk === 0 ? 0 : exposedVoidPenalty),
     };
   });
   const bestScore = Math.max(...scored.map((entry) => entry.score));
@@ -438,10 +467,16 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   const rankedByStaticScore = [...scored].sort((left, right) => right.score - left.score);
   const planIsRelevant = rankedByStaticScore.length > 1
     && rankedByStaticScore[0].score - rankedByStaticScore[1].score <= 0.45;
+  // B-5 (P3-2): ترجيح الخطة نقي في (الحالة، المقعد، الورقة، الخطة) —
+  // فيُحسب مرة لكل ورقة بدل مرتين لكل مقارنة في الـ reduce أدناه.
+  // riskBySuit تُمرَّر فلا يعيد scoreLeadPlan حساب DP لكل ورقة.
+  const planScoreByCard = planIsRelevant
+    ? new Map(rankedByStaticScore.map((entry) => [entry.card, scoreLeadPlan(state, playerId, entry.card, plan, riskBySuit)]))
+    : null;
   const plannedBest = planIsRelevant
     ? rankedByStaticScore.reduce((best, entry) => {
-      const entryScore = entry.score + scoreLeadPlan(state, playerId, entry.card, plan);
-      const bestScoreWithPlan = best.score + scoreLeadPlan(state, playerId, best.card, plan);
+      const entryScore = entry.score + (planScoreByCard?.get(entry.card) ?? 0);
+      const bestScoreWithPlan = best.score + (planScoreByCard?.get(best.card) ?? 0);
       return entryScore > bestScoreWithPlan ? entry : best;
     })
     : null;
