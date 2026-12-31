@@ -21,9 +21,15 @@ import {
 
 const F = makeFailures();
 afterAll(() => {
-  fs.mkdirSync("/home/hatch/workspace/tarneeb-fix-batch1", { recursive: true });
-  fs.writeFileSync("/home/hatch/workspace/tarneeb-fix-batch1/failures-3c-rerun.json", JSON.stringify(F.list, null, 2));
-  console.log(`[batch1-3C] failures recorded: ${F.list.length}`);
+  // Diagnostic artifact only: best-effort write to the local work directory.
+  // Must not fail the suite where that path does not exist (e.g. CI).
+  try {
+    fs.mkdirSync("/home/hatch/workspace/tarneeb-fix-batch1", { recursive: true });
+    fs.writeFileSync("/home/hatch/workspace/tarneeb-fix-batch1/failures-3c-rerun.json", JSON.stringify(F.list, null, 2));
+    console.log(`[batch1-3C] failures recorded: ${F.list.length}`);
+  } catch (e) {
+    console.log(`[batch1-3C] failures artifact skipped (unwritable path): ${(e as Error).message}`);
+  }
 });
 
 interface Scenario {
