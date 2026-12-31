@@ -83,6 +83,8 @@ export interface LobbySimulatorOptions {
   onRoomStateChanged?: (roomId: string) => void;
   /** Returns true while the room has pending player invites so auto-fill does not steal invited seats. */
   hasPendingInvites?: (roomId: string) => boolean;
+  /** Returns live round and scores for an active real lobby room so snapshots never stay stuck at 1 / [0, 0]. */
+  getLiveMatchProgress?: (roomId: string) => { round: number; scores: [number, number] } | null;
 }
 
 interface SimulatedRoomState {
@@ -141,6 +143,7 @@ export class LobbySimulator {
   private readonly onAutoStart?: (room: GameRoom) => void;
   private readonly onRoomStateChanged?: (roomId: string) => void;
   private readonly hasPendingInvites?: (roomId: string) => boolean;
+  private readonly getLiveMatchProgress?: (roomId: string) => { round: number; scores: [number, number] } | null;
 
   private config: LobbySimulationConfig;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -160,6 +163,7 @@ export class LobbySimulator {
     this.onAutoStart = options.onAutoStart;
     this.onRoomStateChanged = options.onRoomStateChanged;
     this.hasPendingInvites = options.hasPendingInvites;
+    this.getLiveMatchProgress = options.getLiveMatchProgress;
     this.config = cloneConfig(options.config ?? DEFAULT_GAME_ADMIN_CONFIG.lobbySimulation);
 
     if (this.config.customBotNames.length > 0) {
@@ -809,14 +813,15 @@ export class LobbySimulator {
       });
 
       const isWaiting = room.status === "waiting";
+      const liveProgress = !isWaiting ? this.getLiveMatchProgress?.(room.roomId) ?? null : null;
       summaries.push({
         roomId: room.roomId,
         title: room.title ?? "مجلس طرنيب",
         targetScore: room.settings.targetScore,
         status: isWaiting ? "open" : "in_game",
         occupiedCount,
-        round: isWaiting ? 0 : 1,
-        scores: [0, 0],
+        round: isWaiting ? 0 : liveProgress?.round ?? 1,
+        scores: isWaiting ? [0, 0] : liveProgress?.scores ?? [0, 0],
         seats,
         createdAt: room.createdAt,
         joinable: isWaiting && (hasOpenSeat || hasDisplaceableBot),

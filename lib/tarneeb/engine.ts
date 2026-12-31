@@ -151,9 +151,9 @@ function dealPlayers(
   }));
 }
 
-function emptyBidding(): BiddingState {
+function emptyBidding(openingSeat: Seat = 0): BiddingState {
   return {
-    currentPlayer: 0,
+    currentPlayer: openingSeat,
     highestBid: null,
     highestBidder: null,
     activeSeats: { 0: true, 1: true, 2: true, 3: true },
@@ -176,7 +176,7 @@ export function createHomeState(options?: { targetScore?: 31 | 41 | 61; ruleset?
     status: "waiting",
     round: 0,
     players: [],
-    bidding: emptyBidding(),
+    bidding: emptyBidding(0),
     trick: emptyTrick(0),
     lastTrick: null,
     tricksWon: { 0: 0, 1: 0 },
@@ -207,6 +207,7 @@ export function createRound(
 ): MatchState {
   const targetScore = options?.targetScore ?? previous.targetScore ?? 31;
   const ruleset = options?.ruleset ?? previous.ruleset ?? (`tarneeb${targetScore}` as TarneebRuleset);
+  const openingSeat: Seat = resetScores ? 0 : ((previous.round % 4) as Seat);
   return {
     matchId: options?.matchId ?? previous.matchId ?? `match-${Date.now()}`,
     roomId: options?.roomId ?? previous.roomId,
@@ -215,8 +216,8 @@ export function createRound(
     status: "active",
     round: previous.round + 1,
     players: dealPlayers(personas, options?.rng, options?.playerNames),
-    bidding: emptyBidding(),
-    trick: emptyTrick(0),
+    bidding: emptyBidding(openingSeat),
+    trick: emptyTrick(openingSeat),
     lastTrick: null,
     tricksWon: { 0: 0, 1: 0 },
     scores: resetScores ? { 0: 0, 1: 0 } : previous.scores,

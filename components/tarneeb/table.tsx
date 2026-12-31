@@ -11,7 +11,7 @@ import { computeTrickAreaVerticalFit, getActiveTrickStreak, getContractMeterStat
 import { getAiPersona, getCustomPersona, GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, upgradeFallbackReplyWithSemanticIntent, type EmotePackId } from "@/lib/tarneeb/chat";
-import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
+import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, ONLINE_ROOM_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
 import { analyzeFreeTextMessage } from "@/lib/tarneeb/chat/free-text";
 import { compileChatLexicon } from "@/lib/tarneeb/chat/lexicon";
 import { requestSemanticChatIntent, startZeroDelaySemanticRace } from "@/lib/tarneeb/chat/semantic-client";
@@ -778,7 +778,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     }
     // فلتر الإشراف قبل أي إرسال (الدفعة 3): رسالة مرفوضة تُبلَّغ لصاحبها
     // برسالة مهذبة ولا تغادر الجهاز.
-    const filtered = filterBlockedChatWords(friendDraft, chatModeration.blockedWords);
+    const maxChatLen = isOnlineRoom ? ONLINE_ROOM_CHAT_MAX_LENGTH : FRIEND_CHAT_MAX_LENGTH;
+    const filtered = filterBlockedChatWords(friendDraft, chatModeration.blockedWords, maxChatLen);
     if (!filtered.allowed) {
       setFriendChatNotice(CHAT_BLOCKED_MESSAGE);
       return;
@@ -1313,7 +1314,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
                     if (friendChatNotice) setFriendChatNotice(null);
                   }}
                   onSubmitEditing={handleSendChatText}
-                  maxLength={FRIEND_CHAT_MAX_LENGTH}
+                  maxLength={isOnlineRoom ? ONLINE_ROOM_CHAT_MAX_LENGTH : FRIEND_CHAT_MAX_LENGTH}
                   placeholder={isNetworkMatch ? "اكتب رسالة قصيرة للأصدقاء…" : "اكتب رسالة قصيرة…"}
                   placeholderTextColor={isTactile ? "rgba(75, 70, 63, 0.62)" : "rgba(217, 238, 228, 0.52)"}
                   returnKeyType="send"

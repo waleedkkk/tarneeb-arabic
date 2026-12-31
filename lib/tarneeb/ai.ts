@@ -400,6 +400,9 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
   // طفّش فيه بورقة منخفضة جدًا (ضعيف ولا يريد قيادته له).
   // (المبتدئ عاد مبكرًا أعلاه، فالمستوى هنا متوازن أو خبير دائمًا.)
   const partnerSignals = getPartnerDiscardSignals(state, playerId);
+  const humanLeadSignal = playerId === 2 ? analyzePartnerSignals(state, 2).humanPreferredLeadSuit : null;
+  const isHumanPartner = playerId === 2;
+  const isOpponentOfHuman = playerId === 1 || playerId === 3;
   // B-5 (P3-2): خطر القطع ومتانة النوع يعتمدان على (النوع، الطرنيب) فقط،
   // لا على الورقة — فيُحسبان مرة لكل نوع داخل هذا الاستدعاء بدل مرة
   // لكل ورقة مرشحة. خريطتان محليتان لعمر الاستدعاء فقط؛ لا خطر قِدَم.
@@ -450,6 +453,23 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
     const discardSignalBonus = card.suit !== trump
       ? partnerSignals.bySuit[card.suit] === "encourage" ? 5.5 : partnerSignals.bySuit[card.suit] === "avoid" ? -3.5 : 0
       : 0;
+    // تفضيل الشريك لسوت افتتحه سابقًا — داخل التقييم بحيث لا يتجاوز سحب الطرنيب أو حظر القطع.
+    const humanPreferredBonus =
+      isHumanPartner &&
+      humanLeadSignal === card.suit &&
+      card.suit !== trump &&
+      trumpRisk < 0.45 &&
+      !knowledge.voidSuitsBySeat[0]?.includes(card.suit)
+        ? 2.8 + Math.max(0, adaptive.partnerReliance) * 2
+        : 0;
+    const defensiveRiskScale =
+      isOpponentOfHuman && (opponentIsBidder || !isBidder)
+        ? 1 + Math.max(0, adaptive.defensive) * 2.5
+        : 1;
+    const opponentRepeatedLeadPenalty =
+      isOpponentOfHuman && adaptive.opponentPressure > 0 && adaptiveProfile?.leadSuitCounts?.[card.suit]
+        ? Math.min(0.6, adaptive.opponentPressure * 2)
+        : 0;
 
     return {
       card,
@@ -461,18 +481,15 @@ function chooseLeadCard(state: MatchState, playerId: Seat, playable: Card[], lev
         + deliverToPartnerBonus
         + partnerVoidCutBonus
         + discardSignalBonus
-        + partnerSupport * adaptive.partnerReliance
-        // ضغط الخصم (P3-4): الإشارة تتبع عدوانية مزايدة الخصم المرصودة
-        // (adaptive-profile.ts): فوق 0.45 يكافئ قيادة نوع يُرجح قطعه —
-        // يجبر مزايدًا عدوانيًا على صرف طرنيب؛ دونها يعاقب إطعام قطع
-        // لمزايد متحفظ. مقيد ±0.15 (MAX_ADJUSTMENT)، والمدى الفعلي
-        // [−0.068، +0.083] لأن معدل العدوانية في [0، 1]؛ وصفر عند
-        // تعطيل الملف التكيفي. حجمه ضئيل بأي حال.
-        + (opponentIsBidder ? trumpRisk * adaptive.opponentPressure : 0)
+        + humanPreferredBonus
+        + (isHumanPartner ? partnerSupport * Math.max(0, adaptive.partnerReliance) : 0)
+        // ضغط الخصم (P3-4): يطبّق للخصمين (1 و3) فقط مقابل مقعد اللاعب.
+        + (isOpponentOfHuman && opponentIsBidder ? trumpRisk * adaptive.opponentPressure : 0)
+        - opponentRepeatedLeadPenalty
         - (card.suit === trump ? adaptive.trumpPreservation * 0.2 + (persona.preserveTrump ? 1.1 : 0) : 0)
         // وزن الخطر 3.2 هنا مقابل 0.08 في scoreLeadPlan (ai-planning.ts)
         // عمدًا (P3-7) — انظر التعليق هناك؛ الخطة كاسر تعادل فقط.
-        - trumpRisk * 3.2 * (0.75 + (persona.cutRiskBias ?? 0.5) * 0.5)
+        - trumpRisk * 3.2 * (0.75 + (persona.cutRiskBias ?? 0.5) * 0.5) * defensiveRiskScale
         - (trumpRisk === 0 ? 0 : exposedVoidPenalty),
     };
   });
@@ -655,18 +672,6 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
     if (endgameLead) {
       if (!(opponentTrumpVoids === 2 && nonTrumpPlayable.length > 0 && endgameLead.card.suit === trumpSuit)) {
         return endgameLead.card;
-      }
-    }
-
-    // استجابة لإشارة الشريك: إذا كان هذا البوت شريك اللاعب (مقعد 2) ولدى اللاعب سوت افتتاحي مفضل مسجّل
-    if (playerId === 2) {
-      const partnerSignals = analyzePartnerSignals(state, 2);
-      if (partnerSignals.humanPreferredLeadSuit) {
-        const matchingCards = playable.filter((c) => c.suit === partnerSignals.humanPreferredLeadSuit);
-        if (matchingCards.length > 0) {
-          // يعيد له نفس السوت الذي طلبه وافتتحه سابقًا بأعلى ورقة متاحة
-          return [...matchingCards].sort(byHighestRank)[0];
-        }
       }
     }
 
