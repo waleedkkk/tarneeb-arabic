@@ -182,25 +182,42 @@ describe("AI 4.0 المرحلة 3 — لفة مونت كارلو للأدوار 
   function midgameState(hand: Card[]): MatchState {
     const round = createRound(createHomeState(), true);
     // 6 لمم مكتملة بأوراق بعيدة عن يد الاختبار، والذكاء (1) يقود لمّة جديدة.
+    // ترتيب اللمم مقصود: الذكاء يتبع نوع القيادة في اللمم الست كلها فلا
+    // يُستنتج له أي فراغ يناقض يده (يده فيها سباتي)؛ والمقعدان 2 و3 لا
+    // يفرغان إلا في السباطي وحده، فيبقى التوزيع ممكنًا بنفس قبول الحالة
+    // الأصلية. أي إعادة ترتيب تكسر أحد الشرطين تعيد اللفة null.
     const pool: Array<[Card["suit"], Card["rank"]]> = [
-      ["clubs", 2], ["clubs", 3], ["clubs", 4], ["clubs", 6],
+      ["clubs", 2], ["clubs", 3], ["spades", 6], ["hearts", 6],
       ["diamonds", 2], ["diamonds", 3], ["diamonds", 4], ["diamonds", 6],
       ["hearts", 2], ["hearts", 3], ["hearts", 4], ["hearts", 5],
       ["spades", 2], ["spades", 3], ["spades", 4], ["spades", 5],
-      ["clubs", 7], ["diamonds", 7], ["hearts", 6], ["hearts", 8],
-      ["clubs", 8], ["diamonds", 8], ["spades", 6], ["spades", 7],
+      ["clubs", 7], ["clubs", 4], ["hearts", 8], ["spades", 7],
+      ["clubs", 8], ["clubs", 6], ["diamonds", 7], ["diamonds", 8],
     ];
     const tricks = Array.from({ length: 6 }, (_, trickIndex) => logTrick(trickIndex + 1, ([0, 1, 2, 3] as const).map((seat, playIndex) => {
       const [suit, rank] = pool[trickIndex * 4 + playIndex];
       return { playerId: seat, card: card(suit, rank) };
     })));
-    return withAiHand({
+    const state = withAiHand({
       ...round,
       phase: "playing",
       bidding: { ...round.bidding, trumpSuit: "spades" },
       matchLog: { ...round.matchLog, tricks },
       trick: { leaderId: 1, leadSuit: null, plays: [] },
     }, 1, hand);
+    // بعد 6 لمم مكتملة يحمل كل خصم 7 أوراق (13−6)، لا 13: عدد الأوراق
+    // المتبقية غير المرئية 22 (52 − 24 في السجل − 6 في يد AI) فيقابل 21
+    // للخصوم (7×3) بتوزيع جزئي قانوني. قبل الإصلاح الشامل كانت 13 لأن
+    // التوزيع التناسبي القديم كان يتسامح مع أي عدد أوراق؛ التوزيع الدقيق
+    // يرفض unseen < مجموع handCount (hand-count-mismatch) فتعيد اللفة
+    // null. تصحيح الجهاز لا السلوك: الأيدي الظاهرة للخصوم لا يقرأها الحلّ
+    // أصلًا (يعتمد handCount فقط).
+    return {
+      ...state,
+      players: state.players.map((player) => player.id === 1
+        ? player
+        : { ...player, handCount: 7 }),
+    };
   }
 
   const midHand = () => [card("hearts", 7), card("hearts", 11), card("clubs", 9), card("clubs", 13), card("diamonds", 9), card("diamonds", 14)];

@@ -228,7 +228,7 @@ describe("ذكاء خصوم طرنيب", () => {
     expect(estimate.expectedSuitCardsBySeat[3].hearts).toBe(0);
   });
 
-  it("يرفع خطر قطع الخصم بالطرنيب فقط عندما كشف فراغه من نوع القيادة", () => {
+  it("يقدّر خطر قطع الخصم بالطرنيب احتمالًا صغيرًا بلا فراغ مؤكد، ويرفعه كثيرًا عند كشف الفراغ", () => {
     const round = createRound(createHomeState(), true);
     const base = withAiHand({
       ...round,
@@ -252,7 +252,15 @@ describe("ذكاء خصوم طرنيب", () => {
       },
     };
 
-    expect(estimateOpponentTrumpRisk(base, 1, "hearts", "spades")).toBe(0);
+    // بلا فراغ مؤكد: الخطر ليس صفرًا — احتمال فوق هندسي صغير (~0.0226) أن
+    // يكون خصم فارغًا من نوع القيادة ويملك طرنيبًا؛ كان 0 قبل الإصلاح بسبب
+    // الجداء على مجموعة فارغة (مجموعة خصوم ثبت فراغهم). أصل القيمة موثق:
+    // الحساب المغلق المستقل في tests/batch1-trump-risk.test.ts (المرحلة 5)
+    // يعطي 0.0226 أيضًا (pVoidLead=0.0114، pHasTrumpGivenVoid=0.9990)؛
+    // ودقة الصيغة نفسها مقابل التوزيع المشترك الدقيق موثقة بالشبكة هناك
+    // (أقصى خطأ 0.0240). ملاحظة: هذه الحالة اصطناعية غير متسقة كلعبة
+    // (withAiHand يُسقط 12 ورقة من يد AI)، فلا ينطبق عليها DP المشترك.
+    expect(estimateOpponentTrumpRisk(base, 1, "hearts", "spades")).toBeCloseTo(0.0226, 3);
     expect(estimateOpponentTrumpRisk(withOpponentVoid, 1, "hearts", "spades")).toBeGreaterThan(0);
   });
 

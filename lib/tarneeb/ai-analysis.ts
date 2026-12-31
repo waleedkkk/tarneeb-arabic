@@ -14,6 +14,8 @@ export interface AiCooperationIndicators {
   partnerProtected: boolean;
   partnerLeadDelivered: boolean;
   partnerSignalFollowed: boolean;
+  /** وُجدت إشارة تجنّب على نوعٍ ما ولم يلعب الذكاء فيه. */
+  partnerAvoidRespected: boolean;
   trumpPreservedForPartner: boolean;
   defensivePressureApplied: boolean;
 }
@@ -37,6 +39,7 @@ export interface AiCooperationSummary {
   partnerProtected: number;
   partnerLeadDelivered: number;
   partnerSignalFollowed: number;
+  partnerAvoidRespected: number;
   trumpPreservedForPartner: number;
   defensivePressureApplied: number;
 }
@@ -54,6 +57,7 @@ const cooperation: AiCooperationSummary = {
   partnerProtected: 0,
   partnerLeadDelivered: 0,
   partnerSignalFollowed: 0,
+  partnerAvoidRespected: 0,
   trumpPreservedForPartner: 0,
   defensivePressureApplied: 0,
 };
@@ -105,7 +109,11 @@ export function recordAiCardDecision(state: MatchState, playerId: 1 | 2 | 3, car
   const signals = getPartnerDiscardSignals(state, playerId);
   const partnerProtected = partnerWinning && winner !== null && !cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit!);
   const partnerLeadDelivered = partnerIsBidder && card.suit !== state.bidding.trumpSuit && (card.rank >= 12 || signals.bySuit[card.suit] === "encourage");
-  const partnerSignalFollowed = signals.bySuit[card.suit] === "encourage" || signals.bySuit[card.suit] === "avoid";
+  const partnerSignalFollowed = signals.bySuit[card.suit] === "encourage";
+  // "تجنّب محترم" يُحتسب فقط عند وجود إشارة تجنّب فعلاً على نوعٍ ما ولم يلعب
+  // الذكاء فيه؛ بلا إشارة تجنّب لا يوجد ما يُحترم، ولو عُدّت كل قرار بلا إشارة
+  // لصار الحقل صحيحاً على كل قرار تقريباً ولأصبح بلا معنى.
+  const partnerAvoidRespected = signals.avoid.length > 0 && signals.bySuit[card.suit] !== "avoid";
   const trumpPreservedForPartner = Boolean(partnerWinning && card.suit !== state.bidding.trumpSuit);
   const defensivePressureApplied = Boolean(
     state.bidding.highestBidder !== null
@@ -124,7 +132,7 @@ export function recordAiCardDecision(state: MatchState, playerId: 1 | 2 | 3, car
     goal,
     confidence: 0.5,
     reasons: baseReasons(state, playerId, card, goal),
-    cooperation: { partnerProtected, partnerLeadDelivered, partnerSignalFollowed, trumpPreservedForPartner, defensivePressureApplied },
+    cooperation: { partnerProtected, partnerLeadDelivered, partnerSignalFollowed, partnerAvoidRespected, trumpPreservedForPartner, defensivePressureApplied },
   };
   appendTrace(trace);
   return trace;
@@ -154,7 +162,7 @@ export function recordAiTrumpDecision(hand: Card[], trump: Suit, playerId: Seat 
 }
 
 function emptyCooperation(): AiCooperationIndicators {
-  return { partnerProtected: false, partnerLeadDelivered: false, partnerSignalFollowed: false, trumpPreservedForPartner: false, defensivePressureApplied: false };
+  return { partnerProtected: false, partnerLeadDelivered: false, partnerSignalFollowed: false, partnerAvoidRespected: false, trumpPreservedForPartner: false, defensivePressureApplied: false };
 }
 
 function appendTrace(trace: AiDecisionTrace): void {
@@ -176,6 +184,7 @@ export function resetAiAnalysis(): void {
   cooperation.partnerProtected = 0;
   cooperation.partnerLeadDelivered = 0;
   cooperation.partnerSignalFollowed = 0;
+  cooperation.partnerAvoidRespected = 0;
   cooperation.trumpPreservedForPartner = 0;
   cooperation.defensivePressureApplied = 0;
 }
