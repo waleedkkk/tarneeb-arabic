@@ -472,6 +472,87 @@ export class RoomManager {
     return { success: true };
   }
 
+  swapLobbySeats(
+    roomId: string,
+    requesterPlayerId: string,
+    fromSeat: Seat,
+    toSeat: Seat,
+  ): { success: boolean; error?: string } {
+    const room = this.rooms.get(roomId);
+    if (!room || room.mode !== "lobby") {
+      return { success: false, error: "الغرفة غير موجودة." };
+    }
+    if (room.status !== "waiting") {
+      return { success: false, error: "لا يمكن تبديل المقاعد بعد بدء المباراة." };
+    }
+    if (fromSeat === toSeat) {
+      return { success: true };
+    }
+
+    const requesterSeat = ([0, 1, 2, 3] as Seat[]).find((s) => {
+      const member = room.seats[s];
+      return member !== null && !member.isVirtual && member.playerId === requesterPlayerId;
+    });
+    if (requesterSeat === undefined) {
+      return { success: false, error: "أنت لست ضمن الغرفة." };
+    }
+
+    const isHost = room.hostPlayerId === requesterPlayerId;
+    if (!isHost) {
+      if (fromSeat !== requesterSeat || room.seats[toSeat] !== null) {
+        return { success: false, error: "يمكنك الانتقال فقط إلى مقعد مفتوح." };
+      }
+    }
+
+    const fromMember = room.seats[fromSeat];
+    const toMember = room.seats[toSeat];
+    room.seats[fromSeat] = toMember;
+    room.seats[toSeat] = fromMember;
+    if (room.seats[fromSeat]?.presence === "reserved") {
+      room.seats[fromSeat] = { ...room.seats[fromSeat]!, playerId: `reserved-${fromSeat}` };
+    }
+    if (room.seats[toSeat]?.presence === "reserved") {
+      room.seats[toSeat] = { ...room.seats[toSeat]!, playerId: `reserved-${toSeat}` };
+    }
+    room.autoStartAt = null;
+    room.updatedAt = Date.now();
+    return { success: true };
+  }
+
+  kickLobbySeat(
+    roomId: string,
+    requesterPlayerId: string,
+    targetSeat: Seat,
+  ): { success: boolean; error?: string; kickedPlayerId?: string; releasedBotIds: string[] } {
+    const room = this.rooms.get(roomId);
+    if (!room || room.mode !== "lobby") {
+      return { success: false, error: "الغرفة غير موجودة.", releasedBotIds: [] };
+    }
+    if (room.status !== "waiting") {
+      return { success: false, error: "لا يمكن إخراج اللاعبين بعد بدء المباراة.", releasedBotIds: [] };
+    }
+    if (room.hostPlayerId !== requesterPlayerId) {
+      return { success: false, error: "فقط مضيف الغرفة يمكنه إخراج اللاعبين.", releasedBotIds: [] };
+    }
+
+    const target = room.seats[targetSeat];
+    if (!target || target.presence === "reserved") {
+      return { success: false, error: "المقعد فارغ أو محجوز.", releasedBotIds: [] };
+    }
+    if (target.playerId === room.hostPlayerId) {
+      return { success: false, error: "لا يمكنك إخراج نفسك.", releasedBotIds: [] };
+    }
+
+    room.seats[targetSeat] = null;
+    room.autoStartAt = null;
+    room.updatedAt = Date.now();
+
+    if (target.isVirtual || target.presence === "bot") {
+      return { success: true, releasedBotIds: [target.playerId] };
+    }
+    return { success: true, kickedPlayerId: target.playerId, releasedBotIds: [] };
+  }
+
   addBotToSeat(
     roomId: string,
     bot: SimulatedIdentity,

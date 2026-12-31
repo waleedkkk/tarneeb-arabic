@@ -77,6 +77,11 @@ const config: ExpoConfig = {
             scheme: env.scheme,
             host: "*",
           },
+          {
+            scheme: "https",
+            host: "tarneb.duckdns.org",
+            pathPrefix: "/",
+          },
         ],
         category: ["BROWSABLE", "DEFAULT"],
       },

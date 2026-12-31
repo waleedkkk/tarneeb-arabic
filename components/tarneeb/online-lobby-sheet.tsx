@@ -2,6 +2,7 @@ import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import {
+  pickQuickPlayRoom,
   useOnlineLobby,
   type PublicLobbyRoomSummary,
   type PublicLobbySeat,
@@ -314,6 +315,40 @@ export function OnlineLobbySheet({
     [executeJoinRoom, lobby.guestPlayer?.name, playerName, profile?.name],
   );
 
+  const handleQuickPlay = useCallback(async () => {
+    const knownName = playerName.trim() || lobby.guestPlayer?.name?.trim() || profile?.name?.trim() || "";
+    if (!knownName) {
+      const candidate = pickQuickPlayRoom(lobby.rooms, targetScore);
+      if (candidate) {
+        setPendingJoinRoom(candidate);
+        setLocalError(null);
+      } else {
+        setView("create");
+        setLocalError("يرجى إدخال اسمك للبدء فورًا.");
+      }
+      return;
+    }
+    setBusy(true);
+    setLocalError(null);
+    try {
+      const readyName = await ensureReadyIdentity(knownName);
+      if (!readyName) return;
+      const result = await lobby.quickPlay({
+        preferredTargetScore: targetScore,
+        name: readyName,
+        avatarKey: effectiveAvatarKey,
+      });
+      if (!result.ok) {
+        setLocalError(result.error || "تعذر الدخول الفوري إلى غرفة.");
+        return;
+      }
+      setPendingJoinRoom(null);
+      setView("list");
+    } finally {
+      setBusy(false);
+    }
+  }, [effectiveAvatarKey, ensureReadyIdentity, lobby, playerName, profile?.name, targetScore]);
+
   const handleLeaveRoom = useCallback(() => {
     lobby.leaveRoom();
     setView("list");
@@ -528,6 +563,29 @@ export function OnlineLobbySheet({
               </View>
 
               {/* Quick Actions */}
+              <View style={styles.quickPlayWrap}>
+                <TouchableOpacity
+                  activeOpacity={0.86}
+                  accessibilityRole="button"
+                  accessibilityLabel="دخول فوري إلى أقرب غرفة متاحة"
+                  disabled={busy}
+                  onPress={() => void handleQuickPlay()}
+                  style={[
+                    styles.actionPrimaryBtn,
+                    {
+                      flex: 0,
+                      width: "100%",
+                      backgroundColor: appTheme.colors.gold,
+                      borderColor: appTheme.colors.goldPale,
+                      opacity: busy ? 0.6 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.actionPrimaryText, { color: appTheme.colors.night }]}>
+                    {busy ? "جارٍ الدخول…" : "دخول فوري"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
               <View style={styles.topActionsRow}>
                 <TouchableOpacity
                   activeOpacity={0.86}
@@ -538,14 +596,14 @@ export function OnlineLobbySheet({
                     setView("create");
                   }}
                   style={[
-                    styles.actionPrimaryBtn,
+                    styles.actionSecondaryBtn,
                     {
-                      backgroundColor: appTheme.colors.gold,
-                      borderColor: appTheme.colors.goldPale,
+                      backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+                      borderColor: appTheme.surfaces.accentBorder,
                     },
                   ]}
                 >
-                  <Text style={[styles.actionPrimaryText, { color: appTheme.colors.night }]}>
+                  <Text style={[styles.actionSecondaryText, { color: accentText }]}>
                     إنشاء غرفة
                   </Text>
                 </TouchableOpacity>
@@ -1261,10 +1319,14 @@ const styles = StyleSheet.create({
     fontFamily: APP_FONTS.bold,
     fontSize: 12,
   },
+  quickPlayWrap: {
+    paddingHorizontal: 14,
+    marginTop: 10,
+  },
   topActionsRow: {
     flexDirection: arabicRow(),
     paddingHorizontal: 14,
-    marginTop: 10,
+    marginTop: 8,
     gap: 8,
   },
   actionPrimaryBtn: {
