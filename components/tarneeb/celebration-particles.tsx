@@ -9,6 +9,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
+import { useReduceMotion } from "@/components/ui/section-card";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
 import type { AnimationSpeed } from "@/lib/tarneeb/types";
@@ -187,7 +188,7 @@ function ParticleItem({
 
 /**
  * طبقة جسيمات احتفالية خفيفة (18 عنصرًا محددًا مسبقًا) تنطلق دفعة واحدة
- * عند الفوز بالمباراة أو نجاح طلب 13 أو الترقية، مع احترام سرعة الحركة ومنع اعتراض اللمس.
+ * عند الفوز بالمباراة أو نجاح طلب 13 أو الترقية، مع احترام سرعة الحركة وتفضيل تقليل الحركة ومنع اعتراض اللمس.
  */
 export function CelebrationParticles({
   active,
@@ -196,13 +197,14 @@ export function CelebrationParticles({
   triggerKey,
 }: CelebrationParticlesProps): JSX.Element | null {
   const appTheme = useAppTheme();
+  const reduceMotion = useReduceMotion();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const [visible, setVisible] = useState(false);
   const progress = useSharedValue(0);
   const motion = motionScaleOf(animationSpeed);
 
   useEffect(() => {
-    if (!active) {
+    if (!active || reduceMotion) {
       cancelAnimation(progress);
       progress.value = 0;
       setVisible(false);
@@ -226,8 +228,9 @@ export function CelebrationParticles({
       clearTimeout(hideTimer);
       cancelAnimation(progress);
     };
-  }, [active, motion, progress, triggerKey, variant]);
+  }, [active, motion, progress, reduceMotion, triggerKey, variant]);
 
+  if (reduceMotion) return null;
   if (!visible) return null;
 
   return (

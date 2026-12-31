@@ -111,3 +111,18 @@ export function applyActiveDay(
     usedFreeze: false,
   };
 }
+
+/**
+ * يوضح حالة درع السلسلة الأسبوعي المجاني (يحفظ السلسلة تلقائيًا عند غياب يوم واحد).
+ */
+export function getStreakShieldStatus(
+  state: Pick<StreakState, "freezeWeek" | "streak">,
+  now: Date = new Date(),
+): { available: boolean; usedThisWeek: boolean } {
+  const usedThisWeek = state.freezeWeek === weekKey(now);
+  return {
+    available: !usedThisWeek,
+    usedThisWeek,
+  };
+}
+

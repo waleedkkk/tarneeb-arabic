@@ -1,6 +1,6 @@
 import { Tabs, usePathname, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import {
@@ -18,11 +18,13 @@ import {
 import { RoyalTabBarBackground, RoyalTabBarButton } from "@/components/ui/royal-tab-bar";
 import { TabIcon } from "@/components/ui/tab-icons";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
+import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const appTheme = useAppTheme();
+  const { unclaimedGiftsCount } = usePlayerAccountLive();
   const router = useRouter();
   const pathname = usePathname();
   const { config } = useRemoteGameConfig();
@@ -99,7 +101,60 @@ export default function TabLayout() {
       <Tabs.Screen name="stats" options={{ title: "الإحصاءات", href: tabs.showStatsTab ? undefined : null, tabBarIcon: ({ color, focused }) => <TabIcon name="chart" color={color} focused={focused} /> }} />
       <Tabs.Screen name="rules" options={{ title: "القواعد", href: tabs.showRulesTab ? undefined : null, tabBarIcon: ({ color, focused }) => <TabIcon name="book" color={color} focused={focused} /> }} />
       <Tabs.Screen name="settings" options={{ title: "الإعدادات", tabBarIcon: ({ color, focused }) => <TabIcon name="gear" color={color} focused={focused} /> }} />
-      <Tabs.Screen name="account" options={{ title: "حسابي", tabBarIcon: ({ color, focused }) => <TabIcon name="profile" color={color} focused={focused} /> }} />
+      <Tabs.Screen
+        name="account"
+        options={{
+          title: "حسابي",
+          tabBarIcon: ({ color, focused }) => (
+            <View style={styles.iconWrap}>
+              <TabIcon name="profile" color={color} focused={focused} />
+              {unclaimedGiftsCount > 0 && (
+                <View
+                  accessibilityLabel={`${unclaimedGiftsCount} هدايا بانتظار الاستلام`}
+                  style={[
+                    styles.giftBadge,
+                    {
+                      backgroundColor: appTheme.colors.gold,
+                      borderColor: appTheme.colors.deepGreen,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.giftBadgeText, { color: appTheme.colors.night }]}>
+                    {unclaimedGiftsCount > 9 ? "9+" : unclaimedGiftsCount}
+                  </Text>
+                </View>
+              )}
+            </View>
+          ),
+        }}
+      />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  iconWrap: {
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  giftBadge: {
+    position: "absolute",
+    top: -5,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  giftBadgeText: {
+    fontSize: 9.5,
+    lineHeight: 11,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: "center",
+  },
+});
