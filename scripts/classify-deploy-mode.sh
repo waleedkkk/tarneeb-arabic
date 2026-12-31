@@ -33,7 +33,7 @@ while IFS= read -r file || [[ -n "$file" ]]; do
   file="${file%$'\r'}"
   [[ -z "${file//[[:space:]]/}" ]] && continue
   case "$file" in
-    Dockerfile|Dockerfile.*|docker-compose.yml|package.json|pnpm-lock.yaml|server/*|shared/*|drizzle/*|scripts/serve-web.mjs|scripts/build-training-worker.mjs|scripts/export-web-atomic.mjs|scripts/build-admin-web.mjs|scripts/export-admin-atomic.mjs|metro.config.js|babel.config.js|app.config.*|eas.json)
+    Dockerfile|Dockerfile.*|docker-compose.yml|package.json|pnpm-lock.yaml|server/*|shared/*|drizzle/*|scripts/classify-deploy-mode.sh|scripts/serve-web.mjs|scripts/build-training-worker.mjs|scripts/export-web-atomic.mjs|scripts/build-admin-web.mjs|scripts/export-admin-atomic.mjs|metro.config.js|babel.config.js|app.config.*|eas.json|lib/tarneeb/ai.ts|lib/tarneeb/ai-*.ts|lib/tarneeb/adaptation-policy.ts|lib/tarneeb/adaptive-profile.ts|lib/tarneeb/learning-stability.ts|lib/tarneeb/partner-signals.ts|lib/tarneeb/player-learning.ts|lib/tarneeb/engine.ts|lib/tarneeb/game-session.ts|lib/tarneeb/local-room-utils.ts|lib/tarneeb/types.ts|lib/tarneeb/network-protocol.ts|lib/tarneeb/network/*|lib/tarneeb/chat/*|lib/tarneeb/room-chat.ts|lib/tarneeb/personas.ts|lib/tarneeb/personas-catalog.ts|lib/tarneeb/persona-dialogue.ts|lib/tarneeb/player-titles.ts|lib/tarneeb/card-labels.ts|lib/tarneeb/progression/*|lib/tarneeb/campaign/*|lib/tarneeb/puzzles/*|lib/tarneeb/leaderboard/*|lib/tarneeb/sync-schemas.ts|lib/tarneeb/country-codes.ts)
       needs_rebuild=true
       break
       ;;
