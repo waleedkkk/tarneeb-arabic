@@ -32,6 +32,7 @@ describe("P0 production hardening static contracts", () => {
   it("hardens CI deploy, fast-deploy excludes, APK signing, deploy classifier, and admin brotli export", () => {
     const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
     expect(ci).toContain('ensure_env_value JWT_SECRET "$(openssl rand -hex 32)"');
+    expect(ci).toContain("-e NODE_ENV=development tarneeb-app pnpm install --frozen-lockfile");
     expect(ci).toContain("pnpm build");
 
     const fastDeploy = readFileSync(join(ROOT, ".github/workflows/fast-deploy.yml"), "utf8");
