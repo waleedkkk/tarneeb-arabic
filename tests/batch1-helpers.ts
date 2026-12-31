@@ -1,4 +1,4 @@
-// Phase 3 helpers — test-only code, lives OUTSIDE the repo (never imported by it).
+// Batch 1 test helpers — test-only utilities (never imported by production code).
 // Builds fully consistent MatchStates through the real engine, an exact
 // full-information minimax oracle for small endgames, and a test-only
 // reference copy of the shipped endgame Monte-Carlo with corrected trick
@@ -9,8 +9,6 @@ import { getPartnerDiscardSignals, type PartnerDiscardSignals } from "../lib/tar
 import type { SimulationResult } from "../lib/tarneeb/ai-endgame";
 import type { Card, MatchState, Rank, Seat, Suit, Team, Trick } from "../lib/tarneeb/types";
 import { SUITS } from "../lib/tarneeb/types";
-
-export const REPO = "/home/hatch/workspace/tarneeb-dynamic-audit/repo";
 
 export function mulberry32(seed: number): () => number {
   let s = seed >>> 0;

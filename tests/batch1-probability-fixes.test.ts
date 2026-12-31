@@ -616,4 +616,27 @@ describe("B-3 — seeded random-state battery: production risk vs count DP", () 
     expect(voidStates).toBeGreaterThan(0);
     expect(multiVoidStates).toBeGreaterThan(0);
   }, 120000);
+
+  it("falls back safely to a finite probability when synthetic handCount exceeds 13 or totalSlots exceeds 52", () => {
+    const base = randomDealState(42, 4, 1);
+    const trump = base.bidding.trumpSuit!;
+    const lead = SUITS.find((s) => s !== trump)!;
+    const oversizedSeat: MatchState = {
+      ...base,
+      players: base.players.map((p) => (p.id === 0 ? { ...p, handCount: 15 } : p)),
+    };
+    const oversizedTotal: MatchState = {
+      ...base,
+      players: base.players.map((p) => (p.id === 1 ? p : { ...p, handCount: 20 })),
+    };
+
+    const r1 = estimateOpponentTrumpRisk(oversizedSeat, 1, lead, trump);
+    const r2 = estimateOpponentTrumpRisk(oversizedTotal, 1, lead, trump);
+    expect(Number.isFinite(r1)).toBe(true);
+    expect(r1).toBeGreaterThanOrEqual(0);
+    expect(r1).toBeLessThanOrEqual(1);
+    expect(Number.isFinite(r2)).toBe(true);
+    expect(r2).toBeGreaterThanOrEqual(0);
+    expect(r2).toBeLessThanOrEqual(1);
+  });
 });

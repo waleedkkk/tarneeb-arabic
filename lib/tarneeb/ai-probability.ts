@@ -397,11 +397,12 @@ function exactOpponentTrumpRisk(inputs: TrumpRiskDealInputs): number {
   const totalUnseen = SUITS.reduce((sum, s) => sum + unseenBySuit[s], 0);
   if (totalSlots === 0) return totalUnseen === 0 ? 0 : NaN;
   if (totalUnseen > totalSlots) return NaN;
+  // حراسة دفاعية لمفتاح أساس 14 (P3-8) وجدول BINOMIALS حتى 52:
+  // في المحرك الحقيقي handCount ≤ 13 دائمًا، لكن أي حالة اصطناعية شاذة
+  // تتجاوز ذلك تعود NaN فتسقط بأمان للتقريب البديل بدل تصادم المفاتيح أو خطأ فهرسة.
+  if (totalSlots > 52 || slots[0] > 13 || slots[1] > 13 || slots[2] > 13) return NaN;
   const leadCount = unseenBySuit[leadSuit];
   const trumpCount = unseenBySuit[trumpSuit];
-  // مفتاح أساس 14 (P3-8): يفترض كل حصة متبقية ≤ 13 (يد المقعد ≤ 13 ورقة
-  // في المحرك) — فلا تتصادم المفاتيح. sanitizeSlot لا يحدّ فوق 13، لكن
-  // handCount من المحرك لا يتجاوزها أصلًا. فك التشفير أدناه بنفس الأساس.
   const keyOf = (r0: number, r1: number, r2: number): number => (r0 * 14 + r1) * 14 + r2;
   const eligibleFor = (suit: Suit): [boolean, boolean, boolean] => [
     !voids[0].has(suit), !voids[1].has(suit), !voids[2].has(suit),
