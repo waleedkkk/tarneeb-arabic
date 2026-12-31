@@ -579,7 +579,7 @@ export default function GameScreen() {
       <>
         <StatusBar style={liveStatusBarStyle} />
         <Bidding />
-        <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
+        <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} placement="bidding" />
         <LevelUpModal />
       </>
     );
@@ -617,7 +617,7 @@ export default function GameScreen() {
         <Suspense fallback={<View style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]} />}>
           <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={isOnlineMatch ? latestOnlineReaction : rtcIsActive ? rtc.latestChatMessage : isLocalNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={isOnlineMatch ? null : game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
         </Suspense>
-        <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} />
+        <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} placement="playing" />
       </SafeAreaView>
     );
   }

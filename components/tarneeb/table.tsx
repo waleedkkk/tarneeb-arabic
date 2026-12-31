@@ -5,7 +5,7 @@ import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
 import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
-import { getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
+import { formatCompactSeatName, getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { computeTrickAreaVerticalFit, getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
 import { getAiPersona, getCustomPersona, GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
@@ -2464,7 +2464,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, trick
           ]}
         >
           <Text style={[styles.playerName, { color: appTheme.colors.cream }, largeText && styles.playerNameLarge]} numberOfLines={1}>
-            {name}
+            {isSideSeat ? formatCompactSeatName(name) : name}
           </Text>
         </View>
       </View>

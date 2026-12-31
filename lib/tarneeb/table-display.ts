@@ -101,3 +101,35 @@ export function getPlayableCardIds(state: Pick<MatchState, "phase" | "trick" | "
 export function collectSweepOpacity(sweep: number): number {
   return 1 - Math.max(0, (sweep - 0.65) / 0.35);
 }
+
+const COMPOUND_ARABIC_PREFIXES = new Set([
+  "أبو",
+  "ابو",
+  "أم",
+  "ام",
+  "عبد",
+  "بن",
+  "بنت",
+  "ابن",
+  "آل",
+  "ذو",
+]);
+
+/**
+ * اسم مختصر لشارات المقاعد الجانبية الضيقة (`maxWidth: 66px`) حتى لا تنقصّ الأسماء
+ * الثنائية في منتصف الكلمة (`نواف الع...` / `كريم الش...`):
+ * - يُبقي الاسم المفرد كما هو (`سارة`، `وليد`).
+ * - يُبقي الكنى والأسماء المركّبة العربية (`أبو طارق`، `عبد السلام`، `أم سارة`).
+ * - يختصر الاسم الثنائي (الاسم + العائلة) إلى الاسم الأول النظيف (`نواف العتيبي` ← `نواف`).
+ */
+export function formatCompactSeatName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return "";
+  const parts = trimmed.split(/\s+/);
+  if (parts.length <= 1) return trimmed;
+  if (COMPOUND_ARABIC_PREFIXES.has(parts[0])) {
+    return `${parts[0]} ${parts[1]}`;
+  }
+  return parts[0];
+}
+

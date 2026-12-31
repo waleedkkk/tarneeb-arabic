@@ -165,12 +165,14 @@ export function registerOAuthRoutes(app: Express) {
 
   // Get current authenticated user - works with both cookie (web) and Bearer token (mobile)
   app.get("/api/auth/me", async (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
     try {
       const user = await sdk.authenticateRequest(req);
-      res.json({ user: buildUserResponse(user) });
-    } catch (error) {
-      console.error("[Auth] /api/auth/me failed:", error);
-      res.status(401).json({ error: "Not authenticated", user: null });
+      res.json({ authenticated: true, user: buildUserResponse(user) });
+    } catch {
+      // Unauthenticated session checks on initial guest load are expected; returning
+      // 200 { authenticated: false, user: null } avoids spurious 401 console errors.
+      res.status(200).json({ authenticated: false, user: null });
     }
   });
 

@@ -29,6 +29,7 @@ import {
 } from "@/lib/tarneeb/personas";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { getBidGridLayout, getStrengthColumns } from "@/lib/tarneeb/responsive-layout";
+import { formatCompactSeatName } from "@/lib/tarneeb/table-display";
 import { useEffectiveViewportWidth } from "@/lib/tarneeb/viewport-width";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -879,7 +880,7 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
         <>
           <View style={[styles.namePill, styles.namePillSide, { backgroundColor: appTheme.chrome.hudPillBg }, tactilePillBorder]}>
             <Text style={[styles.playerName, { color: appTheme.colors.cream }]} numberOfLines={1}>
-              {name}
+              {formatCompactSeatName(name)}
             </Text>
           </View>
           <View style={[styles.seatBadgePill, badgeStyleForKind(badge.kind), badgeThemeStyle]}>
