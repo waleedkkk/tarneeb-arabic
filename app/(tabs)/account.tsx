@@ -29,7 +29,7 @@ import {
   type AccountPendingAction,
   type AccountSyncState,
 } from "@/hooks/useAccountController";
-import { applyTitleRewardOverrides, getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
+import { applyTitleRewardOverrides, computeTitleProgress, getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
@@ -68,15 +68,17 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const controller = useAccountController();
   const playerLive = usePlayerAccountLive();
+  const refreshAccount = controller.refresh;
+  const refreshPlayerLive = playerLive.refresh;
   const [profileEditorVisible, setProfileEditorVisible] = useState(false);
   const [authSheetMode, setAuthSheetMode] = useState<MembershipAuthMode | null>(null);
   const [inboxVisible, setInboxVisible] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      void controller.refresh();
-      void playerLive.refresh();
-    }, [controller.refresh, playerLive.refresh]),
+      void refreshAccount();
+      void refreshPlayerLive();
+    }, [refreshAccount, refreshPlayerLive]),
   );
 
   const { snapshot, loadState } = controller;
@@ -778,9 +780,16 @@ function ProfileHero({
     0,
   );
   const level = useProgression().level.level;
+  const campaignSummary = useCampaign().summary;
   const avatarFrame = useGame().settings.avatarFrame;
   const nextTitle = titles.find((title) => !title.unlocked);
-  const titleProgress = nextTitle ? getTitleProgress(nextTitle.key, career, level) : 100;
+  const titleProgress = nextTitle
+    ? computeTitleProgress(nextTitle.key, career, level, {
+        unlocked: nextTitle.unlocked,
+        campaignCompletedStages: campaignSummary.clearedStages,
+        totalCampaignStages: campaignSummary.totalStages,
+      })
+    : 100;
   const hasInboxHighlight = unclaimedGiftsCount > 0 || unreadCount > 0;
   const inboxBadgeLabel =
     unclaimedGiftsCount > 0
@@ -948,18 +957,6 @@ function ProfileHero({
       </View>
     </View>
   );
-}
-
-const LEVEL_TITLE_TARGETS: Record<string, number> = { rising: 2, "table-owner": 7, master: 15, sheikh: 30 };
-
-function getTitleProgress(key: string, career: CareerSummary, level: number) {
-  const levelTarget = LEVEL_TITLE_TARGETS[key];
-  if (levelTarget) return Math.min(100, Math.round((level / levelTarget) * 100));
-  if (key === "risk-taker") return Math.min(100, Math.round((career.bestBidMade / 11) * 100));
-  if (key === "accountant") return Math.min(100, Math.round((career.ownContractRate / 60) * Math.min(1, career.ownContractAttempts / 10) * 100));
-  if (key === "sniper") return Math.min(100, Math.round((career.opponentBreaks / 5) * 100));
-  if (key === "legend") return Math.min(100, Math.round((career.totalRounds / 50) * 100));
-  return 100;
 }
 
 function TitlePickerSheet({

@@ -42,6 +42,8 @@ export interface VerifiedWsUser {
   gender?: "male" | "female";
   level?: number;
   title?: string;
+  chatMutedUntil?: Date | string | null;
+  chatMuteReason?: string | null;
 }
 
 export interface WsTransportOptions extends RateLimiterOptions {
@@ -59,6 +61,8 @@ export interface WsTransportOptions extends RateLimiterOptions {
   getBlockedWords?: () => readonly string[];
   /** Injectable living-lobby and guest access gates from admin config. */
   getLobbyGates?: () => { livingLobbyEnabled: boolean; allowGuestLobby: boolean };
+  /** Grace period (ms) before closing/leaving a waiting room when its host disconnects briefly. */
+  waitingHostGraceMs?: number;
   /** Optional custom chat coordinator instance (for tests or shared semantic classifier). */
   chatCoordinator?: ServerRoomChatCoordinator;
 }
@@ -117,6 +121,8 @@ export class WsTransport {
   private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
   private readonly getBotChatEnabled: () => boolean;
   private readonly getLobbyGates: () => { livingLobbyEnabled: boolean; allowGuestLobby: boolean };
+  private readonly waitingHostGraceMs: number;
+  private readonly waitingHostGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly chatCoordinator: ServerRoomChatCoordinator;
   private readonly lastChatMomentKeyByRoom = new Map<string, string>();
 
@@ -152,6 +158,7 @@ export class WsTransport {
       getBotChatEnabled,
       getBlockedWords,
       getLobbyGates,
+      waitingHostGraceMs = 20_000,
       chatCoordinator,
       ...rateLimiterOptions
     } = options ?? {};
@@ -162,6 +169,7 @@ export class WsTransport {
     this.acquireBotForSeat = acquireBotForSeat;
     this.guestSecret = guestSecret;
     this.authenticateUpgrade = authenticateUpgrade;
+    this.waitingHostGraceMs = Math.max(0, waitingHostGraceMs);
     this.getBotChatEnabled = getBotChatEnabled ?? (() => true);
     this.getLobbyGates =
       getLobbyGates ?? (() => ({ livingLobbyEnabled: true, allowGuestLobby: true }));
@@ -263,20 +271,56 @@ export class WsTransport {
         const room = this.rooms.getRoom(m.roomId);
         if (room?.mode === "lobby") {
           if (room.status === "waiting") {
-            const left = this.rooms.leaveLobbyRoom(m.roomId, m.playerId ?? "");
-            if (left.releasedBotIds.length > 0) {
-              this.onBotReleased?.(left.releasedBotIds);
-            }
-            if (left.roomClosed) {
-              this.matchRunner?.detachRoom(m.roomId);
-              this.cleanupRoomChat(m.roomId);
+            const isHost = room.hostPlayerId === m.playerId;
+            if (isHost && this.waitingHostGraceMs > 0 && m.playerId) {
+              const roomId = m.roomId;
+              const hostId = m.playerId;
+              this.rooms.markSeatDisconnected(roomId, hostId);
+              this.clearWaitingHostGrace(roomId);
+              const timer = setTimeout(() => {
+                this.waitingHostGraceTimers.delete(roomId);
+                const latestRoom = this.rooms.getRoom(roomId);
+                if (!latestRoom || latestRoom.mode !== "lobby" || latestRoom.status !== "waiting") return;
+                const hostMember = ([0, 1, 2, 3] as Seat[])
+                  .map((s) => latestRoom.seats[s])
+                  .find((member) => member && !member.isVirtual && member.playerId === hostId);
+                if (!hostMember || hostMember.isConnected) return;
+                const left = this.rooms.leaveLobbyRoom(roomId, hostId);
+                if (left.releasedBotIds.length > 0) {
+                  this.onBotReleased?.(left.releasedBotIds);
+                }
+                if (left.roomClosed) {
+                  this.matchRunner?.detachRoom(roomId);
+                  this.cleanupRoomChat(roomId);
+                } else {
+                  this.broadcastRoomState(roomId);
+                }
+                this.onRoomUpdated?.(roomId);
+              }, this.waitingHostGraceMs);
+              timer.unref?.();
+              this.waitingHostGraceTimers.set(roomId, timer);
+              this.broadcastRoomState(roomId, socketId);
+              this.onRoomUpdated?.(roomId);
             } else {
-              this.broadcastRoomState(m.roomId, socketId);
+              const left = this.rooms.leaveLobbyRoom(m.roomId, m.playerId ?? "");
+              if (left.releasedBotIds.length > 0) {
+                this.onBotReleased?.(left.releasedBotIds);
+              }
+              if (left.roomClosed) {
+                this.clearWaitingHostGrace(m.roomId);
+                this.matchRunner?.detachRoom(m.roomId);
+                this.cleanupRoomChat(m.roomId);
+              } else {
+                this.broadcastRoomState(m.roomId, socketId);
+              }
+              this.onRoomUpdated?.(m.roomId);
             }
-            this.onRoomUpdated?.(m.roomId);
           } else {
             this.matches.getSession(m.roomId)?.disconnectPlayer(m.seat);
             this.rooms.markSeatDisconnected(m.roomId, m.playerId ?? "");
+            if (room.hostPlayerId === m.playerId) {
+              this.rooms.migrateHostIfNeeded(m.roomId);
+            }
             this.matchRunner?.handlePlayerDisconnect(m.roomId, m.seat);
             const hasRemainingHuman = ([0, 1, 2, 3] as Seat[]).some((seat) => {
               const member = room.seats[seat];
@@ -426,6 +470,9 @@ export class WsTransport {
       if (joinResult.displacedBotId) {
         this.onBotReleased?.([joinResult.displacedBotId]);
       }
+      if (playerId === room.hostPlayerId) {
+        this.clearWaitingHostGrace(room.roomId);
+      }
       seat = joinResult.seat;
     } else {
       const joinResult = this.rooms.joinRoom(room.joinCode, playerId, displayName, msg.key);
@@ -500,6 +547,10 @@ export class WsTransport {
         state: isLobby ? sanitizeOnlineMatchState(viewerState, room.seats, seat) : viewerState,
       });
     }
+
+    if (isLobby) {
+      this.replayChatHistory(ws, room.roomId);
+    }
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -548,6 +599,9 @@ export class WsTransport {
       sendError(ws, "انتهت صلاحية المقعد، يرجى الانضمام مجددًا.", undefined, "RECONNECT_FAILED");
       return;
     }
+    if (room?.mode === "lobby" && msg.playerId === room.hostPlayerId) {
+      this.clearWaitingHostGrace(msg.roomId);
+    }
 
     // Update socket meta
     const m = this.meta.get(socketId)!;
@@ -583,6 +637,9 @@ export class WsTransport {
     }
 
     this.broadcastRoomState(msg.roomId);
+    if (room?.mode === "lobby") {
+      this.replayChatHistory(ws, msg.roomId);
+    }
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -806,6 +863,21 @@ export class WsTransport {
     const socketIds = this.roomSockets.get(m.roomId);
     if (!room || !socketIds) return;
 
+    const mutedUntilRaw = m.verifiedUser?.chatMutedUntil;
+    if (mutedUntilRaw) {
+      const mutedUntilMs = mutedUntilRaw instanceof Date ? mutedUntilRaw.getTime() : new Date(mutedUntilRaw).getTime();
+      if (Number.isFinite(mutedUntilMs) && mutedUntilMs > Date.now()) {
+        const reason = m.verifiedUser?.chatMuteReason?.trim();
+        sendError(
+          ws,
+          reason ? `المحادثة مكتومة من الإدارة: ${reason}` : "المحادثة مكتومة مؤقتًا من الإدارة.",
+          msg.requestId,
+          "CHAT_MUTED",
+        );
+        return;
+      }
+    }
+
     const senderName = room.seats[m.seat]?.name || `لاعب ${m.seat + 1}`;
     const isLobby = room.mode === "lobby";
     const botSeats = isLobby ? this.getBotSeatDescriptors(m.roomId) : [];
@@ -843,12 +915,50 @@ export class WsTransport {
 
     this.broadcastChatMessage(m.roomId, result.broadcast);
 
+    const roomId = m.roomId;
+    const senderSeat = m.seat;
+    let cancelPendingFallback: (() => void) | null = null;
+    let fallbackFired = false;
+
     if (result.scheduledBotReply) {
-      const roomId = m.roomId;
-      this.chatCoordinator.scheduleReply(roomId, result.scheduledBotReply, (replyMsg) => {
+      cancelPendingFallback = this.chatCoordinator.scheduleReply(roomId, result.scheduledBotReply, (replyMsg) => {
+        fallbackFired = true;
         if (!this.rooms.getRoom(roomId)) return;
         this.broadcastChatMessage(roomId, replyMsg);
       });
+    }
+
+    const shouldTrySemantic =
+      isLobby &&
+      botChatEnabled &&
+      botSeats.length > 0 &&
+      Boolean(result.broadcast.text) &&
+      !result.broadcast.emoteId &&
+      (!result.scheduledBotReply || result.scheduledBotReply.intent === "fallback");
+
+    if (shouldTrySemantic && result.broadcast.text) {
+      const matchState = session && session.state.phase !== "home" ? session.state : undefined;
+      void this.chatCoordinator
+        .classifyWithSemanticFallback(result.broadcast.text)
+        .then((semantic) => {
+          if (!semantic?.intent || fallbackFired || !this.rooms.getRoom(roomId)) return;
+          const upgraded = this.chatCoordinator.buildReplyForSemanticIntent(
+            roomId,
+            semantic.intent,
+            senderSeat,
+            result.broadcast!.senderName,
+            this.getBotSeatDescriptors(roomId),
+            this.getBotChatEnabled(),
+            { matchState, seatNames, ignoreCooldown: Boolean(cancelPendingFallback) },
+          );
+          if (!upgraded) return;
+          cancelPendingFallback?.();
+          this.chatCoordinator.scheduleReply(roomId, upgraded, (replyMsg) => {
+            if (!this.rooms.getRoom(roomId)) return;
+            this.broadcastChatMessage(roomId, replyMsg);
+          });
+        })
+        .catch(() => undefined);
     }
   }
 
@@ -1137,6 +1247,29 @@ export class WsTransport {
     return closed;
   }
 
+  private clearWaitingHostGrace(roomId: string): void {
+    const timer = this.waitingHostGraceTimers.get(roomId);
+    if (!timer) return;
+    clearTimeout(timer);
+    this.waitingHostGraceTimers.delete(roomId);
+  }
+
+  private replayChatHistory(ws: WebSocket, roomId: string): void {
+    const history = this.chatCoordinator.getRoomHistory(roomId);
+    for (const chat of history) {
+      const payload: ServerMessage = {
+        type: "chat_message",
+        id: chat.id,
+        seat: chat.seat,
+        senderName: chat.senderName,
+        ...(chat.text ? { text: chat.text } : {}),
+        ...(chat.emoteId ? { emoteId: chat.emoteId } : {}),
+        timestamp: chat.timestamp,
+      };
+      send(ws, payload);
+    }
+  }
+
   // ──────────────────────────────────────────────────────────────────────────
   // Shutdown
   // ──────────────────────────────────────────────────────────────────────────
@@ -1146,6 +1279,10 @@ export class WsTransport {
       clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
+    for (const timer of this.waitingHostGraceTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.waitingHostGraceTimers.clear();
     this.lastChatMomentKeyByRoom.clear();
     this.chatCoordinator.destroy();
     this.rateLimiter.destroy();

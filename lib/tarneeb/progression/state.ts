@@ -63,6 +63,7 @@ export interface ProgressionResult {
   leveledUpTo: number | null;
   completedChallengeIds: string[];
   unlockedRewards: RewardDef[];
+  usedFreeze?: boolean;
 }
 
 export const MAX_COUNTED_ROUND_KEYS = 50;
@@ -159,6 +160,7 @@ function finalizeResult(
   gains: Gain[],
   completedChallengeIds: string[],
   runtimeConfig?: ProgressionRuntimeConfig,
+  usedFreeze?: boolean,
 ): ProgressionResult {
   const beforeLevel = levelFromXp(prevState.totalXp, runtimeConfig?.xpEconomy).level;
   const afterLevel = levelFromXp(nextState.totalXp, runtimeConfig?.xpEconomy).level;
@@ -172,6 +174,7 @@ function finalizeResult(
     leveledUpTo,
     completedChallengeIds,
     unlockedRewards,
+    ...(usedFreeze !== undefined ? { usedFreeze } : {}),
   };
 }
 
@@ -256,7 +259,7 @@ export function applyRound(
     },
   };
 
-  return finalizeResult(s, nextState, gains, completedChallengeIds, runtimeConfig);
+  return finalizeResult(s, nextState, gains, completedChallengeIds, runtimeConfig, streakRes.usedFreeze);
 }
 
 export function applyMatch(

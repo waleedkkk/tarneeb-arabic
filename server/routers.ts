@@ -3,7 +3,7 @@ import { COOKIE_NAME } from "../shared/const.js";
 import { PersonaGenomeSchema } from "../lib/tarneeb/network-protocol";
 import { getCampaignSummary, mergeCampaignState, type CampaignState } from "../lib/tarneeb/campaign/state";
 import { MAX_PROGRESS_BYTES, ProgressionStateSchema } from "../lib/tarneeb/progression/schema";
-import { mergeProgression } from "../lib/tarneeb/progression/state";
+import { mergeProgression, type ProgressionState } from "../lib/tarneeb/progression/state";
 import { mergePuzzleState } from "../lib/tarneeb/puzzles/state";
 import {
   CampaignStateSchema,
@@ -140,6 +140,30 @@ export const EvolvedPersonasMapSchema = z.partialRecord(
   EvolvedPersonaRecordSchema,
 );
 
+export const MAX_INITIAL_SYNC_XP = 25_000;
+const MIN_XP_SYNC_GAIN = 2_500;
+const MAX_XP_GAIN_PER_HOUR = 1_500;
+
+export function capClientProgressXp(
+  incoming: ProgressionState,
+  existing: { state: ProgressionState; updatedAt?: Date | string | null } | null,
+  nowMs = Date.now(),
+): ProgressionState {
+  if (!existing) {
+    if (incoming.totalXp <= MAX_INITIAL_SYNC_XP) return incoming;
+    return { ...incoming, totalXp: MAX_INITIAL_SYNC_XP };
+  }
+  const updatedMs = existing.updatedAt ? new Date(existing.updatedAt).getTime() : NaN;
+  const elapsedHours = Number.isFinite(updatedMs) ? Math.max(0, (nowMs - updatedMs) / 3_600_000) : 1;
+  const maxGain = Math.min(
+    MAX_INITIAL_SYNC_XP,
+    Math.max(MIN_XP_SYNC_GAIN, Math.ceil(elapsedHours * MAX_XP_GAIN_PER_HOUR)),
+  );
+  const maxAllowed = existing.state.totalXp + maxGain;
+  if (incoming.totalXp <= maxAllowed) return incoming;
+  return { ...incoming, totalXp: maxAllowed };
+}
+
 function mapAdminError(error: unknown): never {
   if (error instanceof AdminActionError) {
     const code =
@@ -234,34 +258,53 @@ export const appRouter = router({
         if (!validated.success) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid progress payload" });
         }
-        let safeState = validated.data;
-        const existing = await db.getPlayerProgress(ctx.user.id);
-        let hasValidExisting = false;
-        if (existing && typeof existing.data === "string") {
-          try {
-            const existingParsed = ProgressionStateSchema.safeParse(JSON.parse(existing.data));
-            if (existingParsed.success) {
-              hasValidExisting = true;
-              const serverRev = existingParsed.data.adminRevision ?? 0;
-              const rawClientRev = validated.data.adminRevision ?? 0;
-              // مراجعة أعلى من الخادم مستحيلة شرعًا (تُرفع إداريًا فقط) — تُعامَل كـ 0 لتغلب نسخة الخادم.
-              const clientRev = rawClientRev <= serverRev ? rawClientRev : 0;
-              const { adminRevision: _ignoredRev, ...clientBase } = validated.data;
-              const cappedClient = clientRev > 0 ? { ...clientBase, adminRevision: clientRev } : clientBase;
-              safeState = mergeProgression(cappedClient, existingParsed.data);
+
+        const mergeAndPersist = async (tx?: db.DbClient) => {
+          let safeState = validated.data;
+          const existing = tx
+            ? await db.getPlayerProgress(ctx.user.id, tx, { forUpdate: true })
+            : await db.getPlayerProgress(ctx.user.id);
+          let hasValidExisting = false;
+          if (existing && typeof existing.data === "string") {
+            try {
+              const existingParsed = ProgressionStateSchema.safeParse(JSON.parse(existing.data));
+              if (existingParsed.success) {
+                hasValidExisting = true;
+                const serverRev = existingParsed.data.adminRevision ?? 0;
+                const rawClientRev = validated.data.adminRevision ?? 0;
+                // مراجعة أعلى من الخادم مستحيلة شرعًا (تُرفع إداريًا فقط) — تُعامَل كـ 0 لتغلب نسخة الخادم.
+                const clientRev = rawClientRev <= serverRev ? rawClientRev : 0;
+                const { adminRevision: _ignoredRev, ...clientBase } = validated.data;
+                const xpCappedClient = capClientProgressXp(clientBase, {
+                  state: existingParsed.data,
+                  updatedAt: existing.updatedAt,
+                });
+                const cappedClient = clientRev > 0 ? { ...xpCappedClient, adminRevision: clientRev } : xpCappedClient;
+                safeState = mergeProgression(cappedClient, existingParsed.data);
+              }
+            } catch {
+              // تجاهل صف تالف سابق واستبدله بالحالة الصالحة الواردة.
             }
-          } catch {
-            // تجاهل صف تالف سابق واستبدله بالحالة الصالحة الواردة.
           }
+          if (!hasValidExisting) {
+            const { adminRevision: _ignoredRev, ...clientBase } = safeState;
+            safeState = capClientProgressXp(clientBase, null);
+          }
+          const totalXp = safeState.totalXp;
+          const data = JSON.stringify(safeState);
+          if (tx) {
+            await db.upsertPlayerProgress({ userId: ctx.user.id, data, totalXp }, tx);
+          } else {
+            await db.upsertPlayerProgress({ userId: ctx.user.id, data, totalXp });
+          }
+          return { ok: true, totalXp } as const;
+        };
+
+        const dbConn = await db.getDb();
+        if (dbConn) {
+          return dbConn.transaction(async (tx) => mergeAndPersist(tx as unknown as db.DbClient));
         }
-        if (!hasValidExisting) {
-          const { adminRevision: _ignoredRev, ...clientBase } = safeState;
-          safeState = clientBase;
-        }
-        const totalXp = safeState.totalXp;
-        const data = JSON.stringify(safeState);
-        await db.upsertPlayerProgress({ userId: ctx.user.id, data, totalXp });
-        return { ok: true, totalXp } as const;
+        return mergeAndPersist();
       }),
     getEvolvedPersonas: protectedProcedure.query(({ ctx }) => db.getEvolvedPersonas(ctx.user.id)),
     saveEvolvedPersonas: protectedProcedure
@@ -880,10 +923,15 @@ export const appRouter = router({
       }
     }),
     updateGameConfig: adminProcedure
-      .input(gameAdminConfigSchema)
+      .input(
+        gameAdminConfigSchema.extend({
+          expectedVersion: z.number().int().positive().optional(),
+        }),
+      )
       .mutation(async ({ ctx, input }) => {
         try {
-          return await updateGameAdminConfig(ctx.user.id, input);
+          const { expectedVersion, ...configPayload } = input;
+          return await updateGameAdminConfig(ctx.user.id, configPayload, { expectedVersion });
         } catch (error) {
           mapAdminError(error);
         }

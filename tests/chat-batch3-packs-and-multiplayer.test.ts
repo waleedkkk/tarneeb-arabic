@@ -151,7 +151,7 @@ describe("الدفعة 3 — حزم الردود المفتوحة بالخبرة
     expect(tableSource).not.toContain("footer={isNetworkMatch ?");
     expect(tableSource).toContain("اكتب رسالة قصيرة…");
     expect(tableSource).toContain("اكتب رسالة قصيرة للأصدقاء…");
-    expect(tableSource).toContain("maxLength={FRIEND_CHAT_MAX_LENGTH}");
+    expect(tableSource).toContain("maxLength={isOnlineRoom ? ONLINE_ROOM_CHAT_MAX_LENGTH : FRIEND_CHAT_MAX_LENGTH}");
 
     const indexSource = read("app/(tabs)/index.tsx");
     expect(indexSource).toContain("isNetworkMatch={isNetworkMatch}");

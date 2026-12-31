@@ -58,9 +58,11 @@ export function selectAdaptationPolicies(summary: PlayerLearningSummary, difficu
 export function deriveAdaptiveProfile(summary: PlayerLearningSummary, difficulty: AiLevel = "متوازن"): AdaptationDecision {
   const confidence = getLearningConfidence(summary);
   const policies = selectAdaptationPolicies(summary, difficulty);
-  const profile = createAdaptiveProfile(difficulty === "مبتدئ" ? 3 : difficulty === "خبير" ? 7 : 5);
+  const windowRounds = difficulty === "مبتدئ" ? 3 : difficulty === "خبير" ? 7 : 5;
+  const profile = createAdaptiveProfile(windowRounds);
   profile.observations = summary.observations;
   profile.roundsObserved = summary.roundsObserved;
+  profile.expiresAfterRounds = Math.max(windowRounds, summary.roundsObserved + windowRounds);
   profile.confidence = confidence;
   profile.style = toAdaptiveStyle(summary);
   profile.lastUpdatedAt = summary.lastUpdatedAt;

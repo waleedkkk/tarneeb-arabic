@@ -70,7 +70,7 @@ import {
   createInitialProgression,
   type ProgressionState,
 } from "../lib/tarneeb/progression/state";
-import { levelFromXp } from "../lib/tarneeb/progression/xp";
+import { getLevelBucketXpThresholds, levelFromXp } from "../lib/tarneeb/progression/xp";
 
 export type AdminUserRole = UserRole;
 export type AdminUserStatus = "active" | "suspended";
@@ -828,7 +828,11 @@ function applyLobbyConfigHotReload(next: GameAdminConfig): void {
   }
 }
 
-export async function updateGameAdminConfig(actorUserId: number, config: GameAdminConfig) {
+export async function updateGameAdminConfig(
+  actorUserId: number,
+  config: GameAdminConfig,
+  options?: { expectedVersion?: number },
+) {
   const db = await getDb();
   if (!db) throw new AdminActionError("DATABASE_UNAVAILABLE", "قاعدة البيانات غير متاحة حاليًا.");
   const validated = gameAdminConfigSchema.parse(config);
@@ -841,6 +845,15 @@ export async function updateGameAdminConfig(actorUserId: number, config: GameAdm
       .limit(1);
     const currentRow = currentRows[0];
     const prevSnapshot = configWithVersionFromRow(currentRow);
+    if (
+      typeof options?.expectedVersion === "number" &&
+      prevSnapshot.version !== options.expectedVersion
+    ) {
+      throw new AdminActionError(
+        "CONFLICT",
+        `تم تعديل الإعدادات من مشرف آخر (النسخة الحالية ${prevSnapshot.version}). يرجى التحديث ثم إعادة الحفظ.`,
+      );
+    }
     const summary = summarizeConfigDiff(prevSnapshot.config, validated);
 
     await tx.insert(adminConfigHistory).values({
@@ -2930,11 +2943,12 @@ export async function getAdminAnalytics(): Promise<AdminAnalytics> {
     const thirtyDaysAgo = new Date(nowMs - 30 * 24 * 3600_000);
     const fourteenDaysAgo = new Date(nowMs - 14 * 24 * 3600_000);
 
+    const thresholds = getLevelBucketXpThresholds();
     const [
       activityRows,
       roleRows,
       recentUsers,
-      progressXpRows,
+      levelBucketRows,
       activeGrantsRows,
       inboxStatsRows,
     ] = await Promise.all([
@@ -2948,7 +2962,15 @@ export async function getAdminAnalytics(): Promise<AdminAnalytics> {
         .from(users),
       db.select({ role: users.role, total: count() }).from(users).groupBy(users.role),
       db.select({ createdAt: users.createdAt }).from(users).where(gte(users.createdAt, fourteenDaysAgo)),
-      db.select({ totalXp: playerProgress.totalXp }).from(playerProgress),
+      db
+        .select({
+          b1_5: sql<number>`coalesce(sum(case when ${playerProgress.totalXp} < ${thresholds.level6} then 1 else 0 end), 0)`,
+          b6_10: sql<number>`coalesce(sum(case when ${playerProgress.totalXp} >= ${thresholds.level6} and ${playerProgress.totalXp} < ${thresholds.level11} then 1 else 0 end), 0)`,
+          b11_20: sql<number>`coalesce(sum(case when ${playerProgress.totalXp} >= ${thresholds.level11} and ${playerProgress.totalXp} < ${thresholds.level21} then 1 else 0 end), 0)`,
+          b21_35: sql<number>`coalesce(sum(case when ${playerProgress.totalXp} >= ${thresholds.level21} and ${playerProgress.totalXp} < ${thresholds.level36} then 1 else 0 end), 0)`,
+          b36_plus: sql<number>`coalesce(sum(case when ${playerProgress.totalXp} >= ${thresholds.level36} then 1 else 0 end), 0)`,
+        })
+        .from(playerProgress),
       db
         .select({ total: count() })
         .from(playerGrants)
@@ -2976,20 +2998,14 @@ export async function getAdminAnalytics(): Promise<AdminAnalytics> {
     }
     const signupsLast14Days = Array.from(signupMap.entries()).map(([date, total]) => ({ date, count: total }));
 
-    const bucketCounts = new Map<string, number>([
-      ["1-5", 0],
-      ["6-10", 0],
-      ["11-20", 0],
-      ["21-35", 0],
-      ["36+", 0],
-    ]);
-    for (const row of progressXpRows) {
-      const lvl = levelFromXp(Number(row.totalXp ?? 0)).level;
-      const bucket =
-        lvl <= 5 ? "1-5" : lvl <= 10 ? "6-10" : lvl <= 20 ? "11-20" : lvl <= 35 ? "21-35" : "36+";
-      bucketCounts.set(bucket, (bucketCounts.get(bucket) ?? 0) + 1);
-    }
-    const levelBuckets = Array.from(bucketCounts.entries()).map(([range, total]) => ({ range, count: total }));
+    const bucketRow = levelBucketRows[0];
+    const levelBuckets = [
+      { range: "1-5", count: Number(bucketRow?.b1_5 ?? 0) },
+      { range: "6-10", count: Number(bucketRow?.b6_10 ?? 0) },
+      { range: "11-20", count: Number(bucketRow?.b11_20 ?? 0) },
+      { range: "21-35", count: Number(bucketRow?.b21_35 ?? 0) },
+      { range: "36+", count: Number(bucketRow?.b36_plus ?? 0) },
+    ];
 
     const roleBreakdown = { user: 0, moderator: 0, admin: 0 };
     for (const row of roleRows) {

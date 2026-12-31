@@ -11,11 +11,16 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 
 import * as Network from "expo-network";
 import { useAccountController } from "@/hooks/useAccountController";
-import { shouldPromptProfileSave } from "@/lib/tarneeb/local-room-utils";
+import {
+  LOCAL_ROOM_JOIN_TIMEOUT_MS,
+  parseManualRoomDetails,
+  resolveRoomInput,
+  roomConnectionCountdownCopy,
+  shouldPromptProfileSave,
+} from "@/lib/tarneeb/local-room-utils";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getApiBaseUrl } from "@/constants/oauth";
-import { LOCAL_ROOM_JOIN_TIMEOUT_MS, parseManualRoomDetails, resolveRoomInput, roomConnectionCountdownCopy } from "@/lib/tarneeb/local-room-utils";
 import { decodeManualRtcPayload, isManualRtcPayload } from "@/lib/tarneeb/network/manual-rtc-signaling";
 import { LOCAL_ROOM_PORT } from "@/lib/tarneeb/local-room-transport";
 import { isShortCode, resolveShortCodeAny } from "@/lib/tarneeb/network/short-code";

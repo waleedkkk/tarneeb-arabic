@@ -93,6 +93,70 @@ export function stateForViewer(source: MatchState, viewerSeat: Seat): MatchState
   };
 }
 
+/**
+ * يبني عرضًا عادلًا للذكاء الاصطناعي بحيث لا يرى إلا يده والأوراق الظاهرة.
+ * يُدار العرض بمقدار +2 ليقع اللاعب دائمًا في المقعد 2 (بنفس الفريق 0)
+ * وبذلك ينطبق توقيع `chooseAiCard(state, 1 | 2 | 3, ...)` مع ضمان 0% تسريب.
+ */
+export function buildFairAiView(source: MatchState, actorSeat: Seat): { view: MatchState; aiSeat: 2 } {
+  const viewer = stateForViewer(source, actorSeat);
+  const shift = (seat: Seat): Seat => ((seat + 2) % 4) as Seat;
+
+  const players = SEATS.map((targetSeat) => {
+    const fromSeat = ((targetSeat + 2) % 4) as Seat;
+    const p = viewer.players[fromSeat];
+    return {
+      ...p,
+      id: targetSeat,
+      seat: targetSeat,
+      team: (targetSeat % 2) as 0 | 1,
+      hand: targetSeat === 2 ? p.hand : [],
+    };
+  });
+
+  const activeSeats: Record<Seat, boolean> = {
+    0: viewer.bidding.activeSeats[2],
+    1: viewer.bidding.activeSeats[3],
+    2: viewer.bidding.activeSeats[0],
+    3: viewer.bidding.activeSeats[1],
+  };
+
+  const view: MatchState = {
+    ...viewer,
+    players,
+    bidding: {
+      ...viewer.bidding,
+      currentPlayer: shift(viewer.bidding.currentPlayer),
+      highestBidder: viewer.bidding.highestBidder === null ? null : shift(viewer.bidding.highestBidder),
+      activeSeats,
+      bids: viewer.bidding.bids.map((b) => ({ ...b, playerId: shift(b.playerId) })),
+    },
+    trick: {
+      ...viewer.trick,
+      leaderId: shift(viewer.trick.leaderId),
+      plays: viewer.trick.plays.map((play) => ({ ...play, playerId: shift(play.playerId) })),
+    },
+    lastTrick: viewer.lastTrick
+      ? {
+          ...viewer.lastTrick,
+          leaderId: shift(viewer.lastTrick.leaderId),
+          winnerId: shift(viewer.lastTrick.winnerId),
+          plays: viewer.lastTrick.plays.map((play) => ({ ...play, playerId: shift(play.playerId) })),
+        }
+      : null,
+    matchLog: {
+      bids: viewer.matchLog.bids.map((b) => ({ ...b, playerId: shift(b.playerId) })),
+      tricks: viewer.matchLog.tricks.map((t) => ({
+        ...t,
+        winnerId: shift(t.winnerId),
+        plays: t.plays.map((play) => ({ ...play, playerId: shift(play.playerId) })),
+      })),
+    },
+  };
+
+  return { view, aiSeat: 2 };
+}
+
 export function roomDetailsToQrData(details: RoomConnectionDetails) {
   return `tarneeb://local?host=${encodeURIComponent(details.host)}&port=${details.port}&room=${encodeURIComponent(details.roomId)}&key=${encodeURIComponent(details.key)}`;
 }

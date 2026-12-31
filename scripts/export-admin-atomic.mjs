@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { buildAdminWeb } from "./build-admin-web.mjs";
+import { precompressWebDirectory } from "./compress-web-dist.mjs";
 import { atomicSwapDirectory, ensureWorldReadable } from "./export-web-atomic.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,6 +29,7 @@ async function exportAdminAtomic() {
       assertNonEmptyFile(path.join(stagingDir, "admin-build-manifest.json")),
       assertNonEmptyFile(path.join(stagingDir, manifest.entryJs)),
     ]);
+    await precompressWebDirectory(stagingDir);
     await ensureWorldReadable(stagingDir);
     await atomicSwapDirectory({ stagingDir, targetDir, backupDir });
     console.log(

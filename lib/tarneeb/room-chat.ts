@@ -26,13 +26,15 @@ export type RoomChatEmoji = (typeof ROOM_CHAT_EMOJIS)[number];
 
 /** الحد الأقصى لرسالة الأصدقاء القصيرة في الغرف الجماعية (LAN/WebRTC). */
 export const FRIEND_CHAT_MAX_LENGTH = 60;
+/** الحد الأقصى للرسائل في غرف الردهة الحية عبر الخادم. */
+export const ONLINE_ROOM_CHAT_MAX_LENGTH = 160;
 
 /**
  * تعقيم نص رسالة الأصدقاء القصيرة:
  * يزيل محارف التحكم وتبديل الاتجاه الخبيثة، ويدمج المسافات المتتالية،
- * ويقتصر على 1..60 حرفًا. يعيد null إن لم يبقَ نص صالح.
+ * ويقتصر على 1..maxLength حرفًا. يعيد null إن لم يبقَ نص صالح.
  */
-export function sanitizeFriendChatText(raw: string): string | null {
+export function sanitizeFriendChatText(raw: string, maxLength = FRIEND_CHAT_MAX_LENGTH): string | null {
   if (typeof raw !== "string") return null;
   const cleaned = raw
     .replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, " ")
@@ -40,8 +42,8 @@ export function sanitizeFriendChatText(raw: string): string | null {
     .trim();
   if (!cleaned) return null;
   const chars = [...cleaned];
-  return chars.length > FRIEND_CHAT_MAX_LENGTH
-    ? chars.slice(0, FRIEND_CHAT_MAX_LENGTH).join("").trim() || null
+  return chars.length > maxLength
+    ? chars.slice(0, maxLength).join("").trim() || null
     : cleaned;
 }
 
@@ -120,8 +122,9 @@ export interface FilteredChatText {
 export function filterBlockedChatWords(
   text: string,
   blockedWords: readonly string[],
+  maxLength = FRIEND_CHAT_MAX_LENGTH,
 ): FilteredChatText {
-  const sanitized = sanitizeFriendChatText(text) ?? "";
+  const sanitized = sanitizeFriendChatText(text, maxLength) ?? "";
   if (!sanitized) return { allowed: false, sanitized: "" };
   if (!blockedWords || blockedWords.length === 0) return { allowed: true, sanitized };
   const normalized = normalizeArabicForFilter(sanitized);

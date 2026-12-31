@@ -502,7 +502,15 @@ export function registerLocalAuthRoutes(app: Express, deps: LocalAuthDeps = defa
     try {
       const nextHash = await hashPassword(validated.newPassword);
       await deps.updateUserPasswordHash(user.id, nextHash);
-      res.json({ success: true });
+      const nextTokenVersion = (user.tokenVersion ?? 1) + 1;
+      const sessionToken = await deps.createSessionToken(user.openId, {
+        name: user.name || user.username || user.openId,
+        expiresInMs: ONE_YEAR_MS,
+        tokenVersion: nextTokenVersion,
+      });
+      const cookieOptions = getSessionCookieOptions(req);
+      res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
+      res.json({ success: true, app_session_id: sessionToken });
     } catch (error) {
       console.error("[Auth] Change password failed:", error);
       res.status(500).json({ error: "تعذر تحديث كلمة المرور حاليًا." });

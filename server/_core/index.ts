@@ -30,6 +30,11 @@ import { SimulatedPlayerPool } from "../game/simulated-player-pool";
 import { LobbySimulator } from "../game/lobby-simulator";
 import { ServerMatchRunner } from "../game/server-match-runner";
 import { LOBBY_WS_PATH, LobbyWsServer, registerLobbyHttpRoutes } from "../game/lobby-ws";
+import { getPlayerProfile, getPlayerProgress, pingDatabase } from "../db";
+import { levelFromXp } from "../../lib/tarneeb/progression/xp";
+import { PLAYER_TITLE_DEFS } from "../../lib/tarneeb/player-titles";
+import { ServerRoomChatCoordinator } from "../game/server-room-chat";
+import { serverChatSemanticClassifier } from "../chat-semantic-classifier";
 import { GameSession } from "../../lib/tarneeb/game-session";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -75,18 +80,35 @@ async function startServer() {
   const adminConfigAtStartup = await getGameAdminConfig();
   let liveLobbyConfig = adminConfigAtStartup;
   const playerPool = new SimulatedPlayerPool();
-  const authenticateUpgradeUser = async (req: import("http").IncomingMessage) => {
+  const resolveVerifiedWsUser = async (req: import("http").IncomingMessage) => {
     try {
       const user = await sdk.authenticateRequest(req as express.Request);
       if (!user) return null;
+      const [profile, progress] = await Promise.all([
+        getPlayerProfile(user.id).catch(() => undefined),
+        getPlayerProgress(user.id).catch(() => undefined),
+      ]);
+      const resolvedTitleLabel = profile?.titleKey
+        ? PLAYER_TITLE_DEFS.find((t) => t.key === profile.titleKey)?.label
+        : undefined;
       return {
         id: `u_${user.id}`,
-        name: user.name?.trim() || "لاعب",
+        name: profile?.name?.trim() || user.name?.trim() || "لاعب",
+        ...(profile?.avatarKey ? { avatarKey: profile.avatarKey } : {}),
+        ...(progress ? { level: levelFromXp(progress.totalXp).level } : {}),
+        ...(resolvedTitleLabel ? { title: resolvedTitleLabel } : {}),
+        chatMutedUntil: user.chatMutedUntil ?? null,
+        chatMuteReason: user.chatMuteReason ?? null,
       };
     } catch {
       return null;
     }
   };
+  const chatCoordinator = new ServerRoomChatCoordinator({
+    getBlockedWords: () => liveLobbyConfig.moderation.blockedWords,
+    semanticClassifier: serverChatSemanticClassifier,
+    getSemanticConfig: () => liveLobbyConfig.content.chatLexicon,
+  });
   let wsTransportRef: WsTransport | null = null;
   const matchRunner = new ServerMatchRunner({
     createSession: (roomId, prevSession) =>
@@ -127,13 +149,14 @@ async function startServer() {
   const wsTransport = new WsTransport(server, roomManager, matchManager, "/ws", {
     trustedProxyCidrs,
     matchRunner,
-    authenticateUpgrade: authenticateUpgradeUser,
+    authenticateUpgrade: resolveVerifiedWsUser,
     getBotChatEnabled: () => liveLobbyConfig.lobbySimulation.botChatEnabled,
     getBlockedWords: () => liveLobbyConfig.moderation.blockedWords,
     getLobbyGates: () => ({
       livingLobbyEnabled: liveLobbyConfig.features.livingLobbyEnabled,
       allowGuestLobby: liveLobbyConfig.lobbySimulation.allowGuestLobby,
     }),
+    chatCoordinator,
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
     acquireBotForSeat: (room) => {
@@ -157,6 +180,12 @@ async function startServer() {
       wsTransport.notifyRoomState(roomId);
     },
     hasPendingInvites: (roomId) => lobbyWsRef?.hasPendingInvites(roomId) ?? false,
+    getLiveMatchProgress: (roomId) => {
+      const state = matchManager.getSession(roomId)?.state;
+      return state && state.phase !== "home"
+        ? { round: state.round, scores: [state.scores[0], state.scores[1]] }
+        : null;
+    },
   });
   const lobbyWs = new LobbyWsServer(server, {
     roomManager,
@@ -164,7 +193,7 @@ async function startServer() {
     playerPool,
     path: LOBBY_WS_PATH,
     trustedProxyCidrs,
-    authenticateUpgrade: authenticateUpgradeUser,
+    authenticateUpgrade: resolveVerifiedWsUser,
     getBotInviteAcceptRatePct: () => liveLobbyConfig.lobbySimulation.botInviteAcceptRatePct,
     getLobbyGates: () => ({
       livingLobbyEnabled: liveLobbyConfig.features.livingLobbyEnabled,
@@ -200,10 +229,18 @@ async function startServer() {
     },
   });
 
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+  });
+
   app.use(createCorsMiddleware(parseCorsAllowedOrigins(ENV.corsAllowedOrigins)));
 
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.use("/api/admin/media/upload", express.json({ limit: "20mb" }));
+  app.use(express.json({ limit: "2mb" }));
+  app.use(express.urlencoded({ limit: "2mb", extended: true }));
 
   registerStorageProxy(app);
   registerMediaRoutes(app);
@@ -212,6 +249,15 @@ async function startServer() {
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, timestamp: Date.now() });
+  });
+
+  app.get("/api/ready", async (_req, res) => {
+    const dbOk = await pingDatabase();
+    res.status(dbOk ? 200 : 503).json({
+      ok: dbOk,
+      db: dbOk ? "ok" : "unavailable",
+      timestamp: Date.now(),
+    });
   });
 
   app.get("/api/boot-theme.js", async (_req, res) => {
@@ -326,18 +372,7 @@ async function startServer() {
     lobbyWs,
     getAdminConfig: getGameAdminConfig,
     countRealActiveRooms: () => countActiveRooms(),
-    authenticateUser: async (req) => {
-      try {
-        const user = await sdk.authenticateRequest(req);
-        if (!user) return null;
-        return {
-          id: `u_${user.id}`,
-          name: user.name?.trim() || "لاعب",
-        };
-      } catch {
-        return null;
-      }
-    },
+    authenticateUser: resolveVerifiedWsUser,
   });
 
   app.use(
@@ -362,6 +397,51 @@ async function startServer() {
     console.log(`[rtc] WebRTC signaling endpoint: ws://localhost:${port}${RTC_SIGNALING_PATH}`);
     console.log(`[lan] WSS room gateway endpoint: wss://localhost:${port}/ws/lan/v2`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[api] received ${signal}; closing servers gracefully`);
+    const forceExit = setTimeout(() => {
+      console.error("[api] graceful shutdown timed out; forcing exit");
+      process.exit(1);
+    }, 8_000);
+    forceExit.unref?.();
+
+    try {
+      lobbySimulator.stop();
+    } catch {
+      // Best-effort cleanup
+    }
+    try {
+      wsTransport.destroy();
+    } catch {
+      // Best-effort cleanup
+    }
+    try {
+      lobbyWs.destroy();
+    } catch {
+      // Best-effort cleanup
+    }
+    try {
+      rtcSignalingServer.destroy();
+    } catch {
+      // Best-effort cleanup
+    }
+    try {
+      _lanRoomGateway.destroy();
+    } catch {
+      // Best-effort cleanup
+    }
+    server.close(() => {
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
+  };
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 }
 
 startServer().catch(console.error);

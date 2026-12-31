@@ -343,6 +343,7 @@ export class RoomManager {
     targetScore: 31 | 41 | 61;
     roomId?: string;
     prefillBots?: SimulatedIdentity[];
+    turnTimerSeconds?: number;
   }): GameRoom {
     const now = Date.now();
     const roomId =
@@ -407,7 +408,7 @@ export class RoomManager {
       settings: {
         targetScore: input.targetScore,
         ruleset: `tarneeb${input.targetScore}` as TarneebRuleset,
-        turnTimerSeconds: 0,
+        turnTimerSeconds: input.turnTimerSeconds ?? 30,
       },
       seats,
       createdAt: now,

@@ -1,6 +1,7 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { getStreakShieldStatus } from "@/lib/tarneeb/progression/streak";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -12,6 +13,7 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { daily, weekly, state } = useProgression();
+  const shieldStatus = getStreakShieldStatus(state);
 
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -41,6 +43,28 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
               <View style={styles.subtitleRow}>
                 <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={14} />
                 <Text style={[styles.subtitle, { color: appTheme.colors.mint }]}>{state.streak} يوم · أكمل التحديات لكسب نقاط خبرة إضافية</Text>
+              </View>
+              <View
+                style={[
+                  styles.shieldPill,
+                  {
+                    backgroundColor: shieldStatus.available
+                      ? appTheme.chrome.homeCardSolvedBg
+                      : appTheme.surfaces.cardSurfaceSubtle,
+                    borderColor: shieldStatus.available
+                      ? appTheme.chrome.memberActiveBorder
+                      : appTheme.surfaces.divider,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.shieldPillText,
+                    { color: shieldStatus.available ? appTheme.colors.cream : appTheme.colors.mint },
+                  ]}
+                >
+                  {shieldStatus.available ? "🛡️ درع السلسلة الأسبوعي جاهز" : "🛡️ استُخدم درع هذا الأسبوع"}
+                </Text>
               </View>
             </View>
             <Pressable
@@ -234,6 +258,23 @@ const styles = StyleSheet.create({
     fontFamily: APP_FONTS.regular,
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
+  },
+  shieldPill: {
+    alignSelf: "flex-end",
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: arabicRow(),
+    alignItems: "center",
+  },
+  shieldPillText: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    writingDirection: "rtl",
+    textAlign: rtlTextAlign(),
   },
   closeButton: {
     width: 34,

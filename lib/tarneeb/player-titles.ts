@@ -121,3 +121,44 @@ export function resolveDisplayTitle(titles: PlayerTitleState[], selectedKey?: st
   const selected = selectedKey ? titles.find((t) => t.key === selectedKey && t.unlocked) : undefined;
   return selected ?? titles.find((t) => t.unlocked) ?? titles[0];
 }
+
+const LEVEL_TITLE_TARGETS: Record<string, number> = {
+  rising: 2,
+  "table-owner": 7,
+  master: 15,
+  sheikh: 30,
+};
+
+/**
+ * يحسب نسبة التقدّم (0–100) نحو فتح لقب معيّن، دون إعادة 100% للقب مقفل مثل «بطل المجلس».
+ */
+export function computeTitleProgress(
+  key: string,
+  career: CareerSummary,
+  level: number,
+  options?: {
+    unlocked?: boolean;
+    campaignCompletedStages?: number;
+    totalCampaignStages?: number;
+  },
+): number {
+  if (options?.unlocked) return 100;
+  const levelTarget = LEVEL_TITLE_TARGETS[key];
+  if (levelTarget) return Math.min(100, Math.max(0, Math.round((level / levelTarget) * 100)));
+  if (key === "risk-taker") return Math.min(100, Math.max(0, Math.round((career.bestBidMade / 11) * 100)));
+  if (key === "accountant") {
+    return Math.min(
+      100,
+      Math.max(0, Math.round((career.ownContractRate / 60) * Math.min(1, career.ownContractAttempts / 10) * 100)),
+    );
+  }
+  if (key === "sniper") return Math.min(100, Math.max(0, Math.round((career.opponentBreaks / 5) * 100)));
+  if (key === "legend") return Math.min(100, Math.max(0, Math.round((career.totalRounds / 50) * 100)));
+  if (key === "council-champion") {
+    const total = options?.totalCampaignStages && options.totalCampaignStages > 0 ? options.totalCampaignStages : 10;
+    const completed = Math.max(0, options?.campaignCompletedStages ?? 0);
+    return Math.min(100, Math.round((completed / total) * 100));
+  }
+  return 0;
+}
+

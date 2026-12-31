@@ -2,7 +2,7 @@ import { advanceTrick, createDeck, createHomeState, createNetworkRound, legalCar
 import { randomInt } from "node:crypto";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { toStrictPersonaId } from "./personas";
-import { stateForViewer } from "./local-room-utils";
+import { buildFairAiView, stateForViewer } from "./local-room-utils";
 import type { IntentPayload } from "./network-protocol";
 import type {
   AiPersonaId,
@@ -82,7 +82,7 @@ export class GameSession {
     this.targetScore = options.targetScore ?? 31;
     this.ruleset = options.ruleset ?? (`tarneeb${this.targetScore}` as TarneebRuleset);
     this.turnTimerSeconds = options.turnTimerSeconds ?? 0;
-    this.reconnectGraceMs = options.reconnectGraceMs ?? 30_000;
+    this.reconnectGraceMs = options.reconnectGraceMs ?? 120_000;
     this._onStateChange = options.onStateChange;
     this._onEvent = options.onEvent;
 
@@ -458,6 +458,7 @@ export class GameSession {
     this._turnTimer = setTimeout(() => {
       this.handleTurnTimeout();
     }, this.turnTimerSeconds * 1000);
+    this._turnTimer.unref?.();
   }
 
   /**
@@ -476,12 +477,19 @@ export class GameSession {
       const bidder = this._state.bidding.highestBidder;
       if (bidder !== null) {
         this.recordEvent("turn_timeout", undefined, { seat: bidder, phase: "trump" });
-        // Pick longest suit or spades by default
         const player = this._state.players[bidder];
-        const suitCounts: Record<Suit, number> = { spades: 0, hearts: 0, clubs: 0, diamonds: 0 };
-        player.hand.forEach((card) => { suitCounts[card.suit] += 1; });
-        const longestSuit = (Object.keys(suitCounts) as Suit[]).sort((a, b) => suitCounts[b] - suitCounts[a])[0];
-        this.handleIntent(bidder, { type: "trump", suit: longestSuit });
+        let chosenSuit: Suit | null = null;
+        try {
+          chosenSuit = chooseAiTrump(player.hand, "متوازن", "متوازن");
+        } catch {
+          chosenSuit = null;
+        }
+        if (!chosenSuit) {
+          const suitCounts: Record<Suit, number> = { spades: 0, hearts: 0, clubs: 0, diamonds: 0 };
+          player.hand.forEach((card) => { suitCounts[card.suit] += 1; });
+          chosenSuit = (Object.keys(suitCounts) as Suit[]).sort((a, b) => suitCounts[b] - suitCounts[a])[0];
+        }
+        this.handleIntent(bidder, { type: "trump", suit: chosenSuit });
       }
       return;
     }
@@ -495,9 +503,20 @@ export class GameSession {
       const player = this._state.players[current];
       const valid = legalCards(player.hand, this._state.trick);
       if (valid.length > 0) {
-        // Play lowest legal card
-        const lowest = [...valid].sort((a, b) => a.rank - b.rank)[0];
-        this.handleIntent(current, { type: "playCard", cardId: lowest.id });
+        let chosenCard: Card | null = null;
+        if (this._state.bidding.trumpSuit) {
+          try {
+            const { view, aiSeat } = buildFairAiView(this._state, current);
+            const candidate = chooseAiCard(view, aiSeat, "متوازن", "متوازن");
+            if (valid.some((card) => card.id === candidate.id)) {
+              chosenCard = candidate;
+            }
+          } catch {
+            chosenCard = null;
+          }
+        }
+        const cardToPlay = chosenCard ?? [...valid].sort((a, b) => a.rank - b.rank)[0];
+        this.handleIntent(current, { type: "playCard", cardId: cardToPlay.id });
       }
     }
   }

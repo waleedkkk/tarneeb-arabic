@@ -100,6 +100,9 @@ jobs:
             --exclude='web-dist/' \
             --exclude='web-dist.next/' \
             --exclude='web-dist.prev/' \
+            --exclude='admin-dist/' \
+            --exclude='admin-dist.next/' \
+            --exclude='admin-dist.prev/' \
             --exclude='dist/' \
             --exclude='android/' \
             --exclude='ios/' \

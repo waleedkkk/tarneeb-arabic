@@ -20,13 +20,14 @@ import {
 import { selectFreeTextReply } from "../../lib/tarneeb/chat/free-text-replies";
 import {
   CHAT_BLOCKED_MESSAGE,
+  ONLINE_ROOM_CHAT_MAX_LENGTH,
   normalizeArabicForFilter,
 } from "../../lib/tarneeb/room-chat";
 import type { MatchState, Seat } from "../../lib/tarneeb/types";
 import type { ChatLexiconConfig } from "../../shared/chat-lexicon";
 import type { SemanticClassifyResult } from "../chat-semantic-classifier";
 
-export const ROOM_CHAT_MAX_LENGTH = 160;
+export const ROOM_CHAT_MAX_LENGTH = ONLINE_ROOM_CHAT_MAX_LENGTH;
 export const ROOM_CHAT_RATE_LIMIT_MAX = 3;
 export const ROOM_CHAT_RATE_LIMIT_WINDOW_MS = 10_000;
 export const ROOM_CHAT_BOT_DELAY_MIN_MS = 1_200;
@@ -675,6 +676,59 @@ export class ServerRoomChatCoordinator {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Builds a delayed reply from an async semantic intent result without blocking the human broadcast.
+   * Respects per-room bot reply cooldown and `botChatEnabled`.
+   */
+  public buildReplyForSemanticIntent(
+    roomId: string,
+    intent: FreeTextIntent,
+    senderSeat: Seat,
+    senderName: string,
+    botSeats: readonly BotSeatDescriptor[],
+    enabled = true,
+    options?: {
+      matchState?: MatchState;
+      seatNames?: Partial<Record<Seat, string>>;
+      ignoreCooldown?: boolean;
+    },
+  ): ScheduledBotReply | null {
+    if (!enabled || botSeats.length === 0 || intent === "fallback") return null;
+    const nowMs = this.now();
+    const state = this.getOrCreateRoomState(roomId);
+    if (!options?.ignoreCooldown && nowMs - state.lastBotReplyAt < this.botReplyCooldownMs) {
+      return null;
+    }
+    const cleanSenderName = sanitizeSenderName(senderName, senderSeat);
+    const matchState =
+      options?.matchState ??
+      createMinimalMatchState(
+        roomId,
+        { [senderSeat]: cleanSenderName, ...(options?.seatNames ?? {}) },
+        botSeats,
+      );
+    const addressee:
+      | { kind: "seat"; seat: Seat }
+      | { kind: "partner" }
+      | { kind: "opponents" }
+      | { kind: "table" } = intent === "taunt" ? { kind: "opponents" } : { kind: "table" };
+    const responder = this.pickResponderBot(state, botSeats, senderSeat, addressee);
+    if (!responder) return null;
+    const reply = this.buildReplyFromIntent(
+      roomId,
+      state,
+      responder,
+      intent,
+      senderSeat,
+      cleanSenderName,
+      nowMs,
+      { matchState },
+    );
+    if (!reply) return null;
+    state.lastBotReplyAt = nowMs;
+    return reply;
   }
 
   /**
