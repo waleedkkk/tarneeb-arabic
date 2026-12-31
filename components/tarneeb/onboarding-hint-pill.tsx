@@ -1,29 +1,44 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
-import type { OnboardingHintDef } from "@/lib/tarneeb/onboarding-hints";
+import {
+  getOnboardingHintTopOffset,
+  type OnboardingHintDef,
+  type OnboardingHintPlacement,
+} from "@/lib/tarneeb/onboarding-hints";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { RoyalSvgIcon } from "./royal-icons";
 
 /**
  * تلميح تفاعلي صغير وغير معطِّل لأول جولة للمبتدئين فقط.
- * يظهر أعلى منطقة اللعب ولا يحجب أوراق اليد أو مركز اللطشة.
+ * يظهر في المساحة المفتوحة أسفل صورة الشريك ولا يحجب الشريط العلوي أو أوراق اليد.
  */
 export function OnboardingHintPill({
   hint,
   onDismiss,
+  placement = "playing",
 }: {
   hint: OnboardingHintDef | null;
   onDismiss: (id: OnboardingHintDef["id"]) => void;
+  placement?: OnboardingHintPlacement;
 }) {
   const appTheme = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { height: viewportHeight } = useWindowDimensions();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   if (!hint) return null;
 
+  const topOffset = getOnboardingHintTopOffset({
+    placement,
+    topInset: insets.top,
+    viewportHeight,
+  });
+
   return (
-    <View pointerEvents="box-none" style={styles.wrap}>
+    <View pointerEvents="box-none" style={[styles.wrap, { top: topOffset }]}>
       <View
         accessibilityRole="text"
         accessibilityLabel={`${hint.title}: ${hint.body}`}
@@ -40,7 +55,7 @@ export function OnboardingHintPill({
         ]}
       >
         <View style={[styles.iconWrap, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
-          <RoyalSvgIcon name="help" size={16} color={accentText} />
+          <RoyalSvgIcon name="help" size={15} color={accentText} />
         </View>
         <View style={styles.copy}>
           <Text style={[styles.title, { color: accentText }]}>{hint.title}</Text>
@@ -68,22 +83,22 @@ export function OnboardingHintPill({
 const styles = StyleSheet.create({
   wrap: {
     position: "absolute",
-    top: 62,
-    left: 12,
-    right: 12,
+    top: 156,
+    left: 14,
+    right: 14,
     zIndex: 80,
     alignItems: "center",
     direction: "ltr",
   },
   pill: {
     width: "100%",
-    maxWidth: 420,
+    maxWidth: 376,
     flexDirection: arabicRow(),
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 15,
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 14,
     backgroundColor: "rgba(9,34,27,0.94)",
     borderWidth: 1,
     borderColor: APP_COLORS.gold,
@@ -94,9 +109,9 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   iconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     backgroundColor: "rgba(227,179,65,0.16)",
     borderWidth: 1,
     borderColor: "rgba(227,179,65,0.4)",
@@ -105,12 +120,12 @@ const styles = StyleSheet.create({
   },
   copy: {
     flex: 1,
-    gap: 2,
+    gap: 1,
     alignItems: "stretch",
   },
   title: {
     color: APP_COLORS.goldPale,
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "900",
     fontFamily: APP_FONTS.extraBold,
     textAlign: rtlTextAlign(),
@@ -118,14 +133,14 @@ const styles = StyleSheet.create({
   },
   body: {
     color: APP_COLORS.cream,
-    fontSize: 11.5,
-    lineHeight: 16.5,
+    fontSize: 11,
+    lineHeight: 15.5,
     fontFamily: APP_FONTS.regular,
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
   },
   dismissBtn: {
-    minHeight: 30,
+    minHeight: 28,
     paddingHorizontal: 10,
     borderRadius: 10,
     backgroundColor: APP_COLORS.gold,

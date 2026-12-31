@@ -89,3 +89,27 @@ export async function saveSeenOnboardingHints(hints: readonly OnboardingHintId[]
     // تجاهل فشل التخزين حتى لا يعيق اللعب.
   }
 }
+
+export type OnboardingHintPlacement = "bidding" | "playing";
+
+/**
+ * يحسب الإزاحة الرأسية الآمنة للافتة التلميح بحيث تستقر أسفل شريط النتيجة
+ * ومؤشر العقد («طلبكم X / 7») وصورة الشريك تمامًا، دون تغطية أي عنصر حيوي.
+ */
+export function getOnboardingHintTopOffset({
+  placement,
+  topInset,
+  viewportHeight,
+}: {
+  placement: OnboardingHintPlacement;
+  topInset: number;
+  viewportHeight: number;
+}): number {
+  const safeTop = Math.max(0, Number.isFinite(topInset) ? topInset : 0);
+  const isCompactHeight = viewportHeight < 720;
+  if (placement === "bidding") {
+    return safeTop + (isCompactHeight ? 132 : 146);
+  }
+  return safeTop + (isCompactHeight ? 142 : 156);
+}
+
