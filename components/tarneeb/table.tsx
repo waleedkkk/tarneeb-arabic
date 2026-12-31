@@ -4,7 +4,7 @@ import { PlayingCard, OpponentSideFan, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
-import { cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
+import { canClaimRemainingTricks, cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
 import { formatCompactSeatName, getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { computeTrickAreaVerticalFit, getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
@@ -51,7 +51,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
   return "bottom";
 }
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, handAction, fanCurve, themePack, cardFaceColor, cardFaceStyle = "auto", cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; handAction?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardFaceStyle?: CardFaceStyle; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, handAction, fanCurve, themePack, cardFaceColor, cardFaceStyle = "auto", cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, quickForcedPlay = true, onClaimRemaining, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; handAction?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardFaceStyle?: CardFaceStyle; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; quickForcedPlay?: boolean; onClaimRemaining?: () => void; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
   const appTheme = useAppTheme();
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
@@ -75,6 +75,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   // مشاركة الرسائل غير المفهومة (مجهولة) — مفعّلة افتراضيًا ما لم يوقفها اللاعب.
   const chatInsightsEnabled = useOptionalGame()?.settings.chatInsightsEnabled !== false;
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
+  const canClaimRemaining = humanTurn && Boolean(onClaimRemaining) && canClaimRemainingTricks(state, 0);
+  const singleTapForcedCard = humanTurn && quickForcedPlay && playable.length === 1;
   const cardBySeat = Object.fromEntries(state.trick.plays.map((play) => [play.playerId, play.card]));
   const trump = state.bidding.trumpSuit;
   // ضربة الطرنيب القاطعة: ورقة طرنيب تُرمى على سوت افتتاحي غير طرنيب (ليست ورقة الافتتاح نفسها)
@@ -1231,11 +1233,32 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
                 color={isChatMuted ? (isTactile ? appTheme.colors.danger : appTheme.colors.dangerSoft) : isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale}
               />
             </TactileIconButton>
+            {canClaimRemaining && (
+              <TouchableOpacity
+                activeOpacity={0.86}
+                accessibilityRole="button"
+                accessibilityLabel="لمّ جميع اللطوش المتبقية"
+                hitSlop={COMPACT_ROW_HIT_SLOP}
+                onPress={onClaimRemaining}
+                style={[
+                  styles.claimPill,
+                  {
+                    backgroundColor: appTheme.colors.gold,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.goldPale,
+                    borderBottomWidth: isTactile ? 2.5 : 1,
+                  },
+                ]}
+              >
+                <Text maxFontSizeMultiplier={1.25} style={[styles.claimPillText, { color: appTheme.colors.night }]}>
+                  ✦ لمّ الباقي
+                </Text>
+              </TouchableOpacity>
+            )}
             {handAction}
             <TurnTimerBadge isReverseCrossPairing={isReverseCrossPairing} />
           </View>
         </View>
-        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={isTactile && fanCurve === "balanced" ? "deep" : fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} />
+        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={isTactile && fanCurve === "balanced" ? "deep" : fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} singleTapForcedCard={singleTapForcedCard} />
       </View>
       <View pointerEvents="none" style={styles.bubbleOverlayLayer}>
         {!isChatMuted && activeReaction && (
@@ -1780,10 +1803,40 @@ function TurnTimerBadge({ isReverseCrossPairing = false }: { isReverseCrossPairi
   );
 }
 
-// DropTarget كان مخططًا له بصريًا فوق الطاولة. أبقيناه كـ no-op stub حتى
-// لا تكسر مرجعيات type في GameTable، وسيُعاد تفعيله لاحقًا ضمن شريط drag&drop.
-function DropTarget(_props: { visible: boolean; progress: SharedValue<number> }) {
-  return null;
+function DropTarget({ visible, progress }: { visible: boolean; progress: SharedValue<number> }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const animatedStyle = useAnimatedStyle(() => {
+    const clamped = Math.max(0, Math.min(1, progress.value));
+    return {
+      opacity: visible ? clamped : 0,
+      transform: [{ scale: 0.92 + clamped * 0.08 }],
+    };
+  }, [visible]);
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.dropTarget,
+        {
+          borderColor: appTheme.colors.gold,
+          backgroundColor: appTheme.surfaces.accentSoft,
+        },
+        animatedStyle,
+      ]}
+    >
+      <Text
+        maxFontSizeMultiplier={1.25}
+        style={[
+          styles.dropTargetText,
+          { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale },
+        ]}
+      >
+        أفلت الورقة هنا
+      </Text>
+    </Animated.View>
+  );
 }
 
 const TRUMP_REVEAL_SPARKS = [
@@ -3144,6 +3197,8 @@ const styles = StyleSheet.create({
   playHintText: { color: APP_COLORS.goldPale, fontSize: 11.5, fontWeight: "800", writingDirection: "rtl", textAlign: "center" },
   handHeader: { alignSelf: "stretch", flexDirection: "row-reverse", justifyContent: "center", alignItems: "center", paddingHorizontal: 4, marginBottom: 4 },
   handMeta: { flexDirection: "row", alignItems: "center", gap: 10 },
+  claimPill: { minHeight: 32, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  claimPillText: { fontSize: 12, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   emoteButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(227, 179, 65, 0.2)", borderWidth: 1, borderColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", position: "relative" },
   muteButtonActive: { backgroundColor: "rgba(196, 68, 58, 0.35)", borderColor: APP_COLORS.dangerSoft },
   emoteButtonText: { fontSize: 13 },

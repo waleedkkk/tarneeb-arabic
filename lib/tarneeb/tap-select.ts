@@ -6,6 +6,16 @@ export type TapSelectAction = "play" | "select";
  * والضغطة الثانية على نفس الورقة المبرزة ترميها — حتى لا تُرمى ورقة
  * بلمسة خاطئة. السحب-إفلات يبقى رميًا مباشرًا (نية صريحة) خارج هذه الدالة.
  */
-export function resolveTapAction(selectedCardId: string | null, tappedCardId: string): TapSelectAction {
+export interface ResolveTapOptions {
+  /** عند وجود ورقة قانونية وحيدة فقط وتفعيل الإعداد، تُرمى بلمسة واحدة مباشرة. */
+  singleLegalPlay?: boolean;
+}
+
+export function resolveTapAction(
+  selectedCardId: string | null,
+  tappedCardId: string,
+  options?: ResolveTapOptions,
+): TapSelectAction {
+  if (options?.singleLegalPlay) return "play";
   return selectedCardId === tappedCardId ? "play" : "select";
 }

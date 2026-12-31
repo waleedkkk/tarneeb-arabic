@@ -6,7 +6,7 @@ import { aiTurnDelayMs } from "./ai-timing";
 import { loadMatchAiBundle } from "./match-ai-loader";
 import { createSyncTransport, pushEvolvedPersonasToCloud, pushPartnerToCloud, pushRoundStatsToCloud } from "./account-sync";
 import { TRUMP_REVEAL_DELAY_MS, type PendingTrumpChoice } from "./trump-reveal";
-import { advanceTrick, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
+import { advanceTrick, claimRemainingTricks, createHomeState, createNetworkRound, createRound, DEFAULT_SETTINGS, playCard, selectTrump, submitBid } from "./engine";
 import { haptic } from "@/lib/haptics";
 import type { AiPersonaId, Card, GameSettings, MatchState, NetworkPlayerConfig, OpponentPersonaAssignments, RoundRecord, Seat, Suit, TurnTimerSeconds } from "./types";
 import { appendRoundRecord, clearAllGameData, clearCustomPartnerTrainingProgress, loadCustomPartnerTrainingProgress, loadCustomPartners, loadEvolvedPersonas, loadPlayerLearning, loadPlayerProfile, loadStoredMatch, loadStoredSettings, loadStoredStats, saveCustomPartnerTrainingProgress, saveCustomPartnersChecked, saveEvolvedPersonas, savePlayerLearning, saveStoredMatch, saveStoredSettings, type EvolvedPersonaMap } from "./storage";
@@ -45,6 +45,7 @@ type Action =
   | { type: "BID"; playerId: Seat; bid: number | null }
   | { type: "TRUMP"; playerId: Seat; suit: Suit }
   | { type: "PLAY"; playerId: Seat; cardId: string }
+  | { type: "CLAIM_REMAINING"; playerId: Seat }
   | { type: "NEXT_TRICK" }
   | { type: "NEXT_ROUND"; personas: OpponentPersonaAssignments }
   | { type: "START_NETWORK_MATCH"; playerConfig: Record<Seat, NetworkPlayerConfig>; targetScore: 31 | 41 | 61 }
@@ -70,6 +71,8 @@ function reducer(state: MatchState, action: Action): MatchState {
       return selectTrump(state, action.playerId, action.suit);
     case "PLAY":
       return playCard(state, action.playerId, action.cardId);
+    case "CLAIM_REMAINING":
+      return claimRemainingTricks(state, action.playerId);
     case "NEXT_TRICK":
       return advanceTrick(state);
     case "NEXT_ROUND":
@@ -125,6 +128,7 @@ interface GameContextValue {
   /** اختيار البوت المعلن قبل إرساله (لإبرازه على الشاشة)، أو null. */
   pendingTrump: PendingTrumpChoice | null;
   playHumanCard: (card: Card) => void;
+  claimHumanRemaining: () => void;
   nextTrick: () => void;
   nextRound: () => void;
   exitMatch: () => void;
@@ -1052,6 +1056,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         // تسجيل ذاكرة أسلوب اللعب الورقي للإنسان (تجميع فقط — الكتابة دفعة نهاية الجولة)
         appendPlayStyleDecision(analyzeHumanDecision(card, state, state.players[0].hand));
         dispatch({ type: "PLAY", playerId: 0, cardId: card.id });
+      },
+      claimHumanRemaining: () => {
+        feedback("success");
+        dispatch({ type: "CLAIM_REMAINING", playerId: 0 });
       },
       nextTrick: () => {
         feedback("success");

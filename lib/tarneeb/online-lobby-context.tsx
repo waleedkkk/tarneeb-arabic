@@ -30,13 +30,14 @@ const DEFAULT_GAME_WS_PATH = "/ws";
 const MAX_CHAT_MESSAGES = 100;
 const MAX_RECONNECT_ATTEMPTS = 5;
 const RECONNECT_BASE_DELAY_MS = 1_200;
-const FATAL_WS_CLOSE_CODES = new Set<number>([1008, 4000]);
+const FATAL_WS_CLOSE_CODES = new Set<number>([1008, 4000, 4001]);
 const TERMINAL_ROOM_ERROR_CODES = new Set<string>([
   "ROOM_CLOSED",
   "ROOM_NOT_FOUND",
   "SESSION_NOT_FOUND",
   "PLAYER_NOT_FOUND",
   "RECONNECT_FAILED",
+  "KICKED",
 ]);
 
 export type LobbyConnectionState = "idle" | "connecting" | "open" | "reconnecting" | "closed" | "error";
@@ -110,6 +111,7 @@ export interface OnlineRoomStateSnapshot {
   autoStartAt: number | null;
   members: OnlineRoomMember[];
   canStart: boolean;
+  rematchVotes?: Seat[];
 }
 
 export interface IncomingLobbyInvite {
@@ -346,6 +348,39 @@ export function parseJoinDeepLinkFromSearch(
   }
 }
 
+export function parseJoinDeepLinkFromUrl(
+  url: string,
+): { code: string; key: string | null } | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  const qIndex = trimmed.indexOf("?");
+  if (qIndex === -1) return null;
+  const afterQ = trimmed.slice(qIndex + 1);
+  const hashIndex = afterQ.indexOf("#");
+  const search = hashIndex === -1 ? afterQ : afterQ.slice(0, hashIndex);
+  return parseJoinDeepLinkFromSearch(search);
+}
+
+export function pickQuickPlayRoom(
+  rooms: readonly PublicLobbyRoomSummary[],
+  preferredTargetScore?: 31 | 41 | 61,
+): PublicLobbyRoomSummary | null {
+  const candidates = rooms.filter((room) => room.status === "open" && room.joinable);
+  if (candidates.length === 0) return null;
+  return [...candidates].sort((a, b) => {
+    const aHasOpenSeat = a.seats.some((seat) => seat.seatState === "open") ? 1 : 0;
+    const bHasOpenSeat = b.seats.some((seat) => seat.seatState === "open") ? 1 : 0;
+    if (aHasOpenSeat !== bHasOpenSeat) return bHasOpenSeat - aHasOpenSeat;
+    if (preferredTargetScore) {
+      const aMatchesTarget = a.targetScore === preferredTargetScore ? 1 : 0;
+      const bMatchesTarget = b.targetScore === preferredTargetScore ? 1 : 0;
+      if (aMatchesTarget !== bMatchesTarget) return bMatchesTarget - aMatchesTarget;
+    }
+    if (a.occupiedCount !== b.occupiedCount) return b.occupiedCount - a.occupiedCount;
+    return a.createdAt - b.createdAt;
+  })[0];
+}
+
 export interface MappedRemoteReaction {
   id: string;
   speakerSeat: Seat;
@@ -563,16 +598,21 @@ export interface OnlineLobbyContextValue {
   createRoom: (input?: CreateOnlineRoomInput) => Promise<OnlineRoomJoinResult>;
   joinRoom: (roomId: string, opts?: { key?: string; name?: string }) => Promise<OnlineRoomJoinResult>;
   joinByCode: (code: string, opts?: { key?: string; name?: string }) => Promise<OnlineRoomJoinResult>;
+  quickPlay: (opts?: { preferredTargetScore?: 31 | 41 | 61; name?: string; avatarKey?: string }) => Promise<OnlineRoomJoinResult>;
   leaveRoom: () => void;
 
   // Room & gameplay actions
   toggleSeatReserve: (seat: Seat, reserved: boolean) => void;
+  swapSeat: (fromSeat: Seat, toSeat: Seat) => void;
+  kickSeat: (seat: Seat) => void;
   startNow: () => void;
   sendBid: (bid: number | null) => void;
   chooseTrump: (suit: Suit) => void;
   playCard: (cardId: string) => void;
+  claimRemaining: () => void;
   readyNextRound: () => void;
   rematch: () => void;
+  voteRematch: (vote?: boolean) => void;
 
   // Chat & invites
   sendChat: (text?: string, emoteId?: string) => void;
@@ -1167,6 +1207,7 @@ export function OnlineLobbyProvider({
             autoStartAt: msg.autoStartAt ?? null,
             members: msg.members,
             canStart: msg.canStart,
+            rematchVotes: msg.rematchVotes ?? (msg.status === "finished" ? prev?.rematchVotes : undefined),
           }));
           break;
         }
@@ -1195,6 +1236,13 @@ export function OnlineLobbyProvider({
             if (roomSessionRef.current) {
               roomSessionRef.current.playerId = null;
               roomSessionRef.current.reconnectToken = null;
+            }
+            if (msg.code === "KICKED") {
+              roomSessionRef.current = null;
+              setActiveRoom(null);
+              setMySeat(null);
+              setMatchState(null);
+              setChatMessages([]);
             }
             roomIntentionalCloseRef.current = true;
             clearRoomReconnectTimer();
@@ -1435,6 +1483,25 @@ export function OnlineLobbyProvider({
     [joinRoom, resolveApiBase],
   );
 
+  const quickPlay = useCallback(
+    async (
+      opts: { preferredTargetScore?: 31 | 41 | 61; name?: string; avatarKey?: string } = {},
+    ): Promise<OnlineRoomJoinResult> => {
+      const latestRooms = (await refreshSnapshot())?.rooms ?? rooms;
+      const picked = pickQuickPlayRoom(latestRooms, opts.preferredTargetScore);
+      if (picked) {
+        return await joinRoom(picked.roomId, { name: opts.name });
+      }
+      return await createRoom({
+        visibility: "public",
+        targetScore: opts.preferredTargetScore ?? 31,
+        name: opts.name,
+        avatarKey: opts.avatarKey,
+      });
+    },
+    [createRoom, joinRoom, refreshSnapshot, rooms],
+  );
+
   const leaveRoom = useCallback(() => {
     roomSessionRef.current = null;
     closeRoomSocket(true);
@@ -1458,6 +1525,20 @@ export function OnlineLobbyProvider({
   const toggleSeatReserve = useCallback(
     (seat: Seat, reserved: boolean) => {
       sendIntent({ type: "reserveSeat", seat, reserved });
+    },
+    [sendIntent],
+  );
+
+  const swapSeat = useCallback(
+    (fromSeat: Seat, toSeat: Seat) => {
+      sendIntent({ type: "swapSeat", fromSeat, toSeat });
+    },
+    [sendIntent],
+  );
+
+  const kickSeat = useCallback(
+    (seat: Seat) => {
+      sendIntent({ type: "kickSeat", seat });
     },
     [sendIntent],
   );
@@ -1487,6 +1568,10 @@ export function OnlineLobbyProvider({
     [sendIntent],
   );
 
+  const claimRemaining = useCallback(() => {
+    sendIntent({ type: "claimRemaining" });
+  }, [sendIntent]);
+
   const readyNextRound = useCallback(() => {
     sendIntent({ type: "readyNextRound" });
   }, [sendIntent]);
@@ -1494,6 +1579,13 @@ export function OnlineLobbyProvider({
   const rematch = useCallback(() => {
     sendIntent({ type: "rematch" });
   }, [sendIntent]);
+
+  const voteRematch = useCallback(
+    (vote = true) => {
+      sendIntent({ type: "rematchVote", vote });
+    },
+    [sendIntent],
+  );
 
   const sendChat = useCallback(
     (text?: string, emoteId?: string) => {
@@ -1616,14 +1708,19 @@ export function OnlineLobbyProvider({
       createRoom,
       joinRoom,
       joinByCode,
+      quickPlay,
       leaveRoom,
       toggleSeatReserve,
+      swapSeat,
+      kickSeat,
       startNow,
       sendBid,
       chooseTrump,
       playCard,
+      claimRemaining,
       readyNextRound,
       rematch,
+      voteRematch,
       sendChat,
       sendInvite,
       respondToInvite,
@@ -1656,14 +1753,19 @@ export function OnlineLobbyProvider({
       createRoom,
       joinRoom,
       joinByCode,
+      quickPlay,
       leaveRoom,
       toggleSeatReserve,
+      swapSeat,
+      kickSeat,
       startNow,
       sendBid,
       chooseTrump,
       playCard,
+      claimRemaining,
       readyNextRound,
       rematch,
+      voteRematch,
       sendChat,
       sendInvite,
       respondToInvite,

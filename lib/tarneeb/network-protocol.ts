@@ -134,6 +134,26 @@ export const RematchIntentSchema = z.object({
   type: z.literal("rematch"),
 });
 
+export const SwapSeatIntentSchema = z.object({
+  type: z.literal("swapSeat"),
+  fromSeat: SeatSchema,
+  toSeat: SeatSchema,
+});
+
+export const KickSeatIntentSchema = z.object({
+  type: z.literal("kickSeat"),
+  seat: SeatSchema,
+});
+
+export const RematchVoteIntentSchema = z.object({
+  type: z.literal("rematchVote"),
+  vote: z.boolean().default(true),
+});
+
+export const ClaimRemainingIntentSchema = z.object({
+  type: z.literal("claimRemaining"),
+});
+
 export const IntentPayloadSchema = z.discriminatedUnion("type", [
   BidIntentSchema,
   TrumpIntentSchema,
@@ -146,6 +166,10 @@ export const IntentPayloadSchema = z.discriminatedUnion("type", [
   ReadyNextRoundIntentSchema,
   ReserveSeatIntentSchema,
   RematchIntentSchema,
+  SwapSeatIntentSchema,
+  KickSeatIntentSchema,
+  RematchVoteIntentSchema,
+  ClaimRemainingIntentSchema,
 ]);
 export type IntentPayload = z.infer<typeof IntentPayloadSchema>;
 
@@ -224,6 +248,7 @@ export const OnlineRoomStateMessageSchema = z.object({
   autoStartAt: z.number().nullable().optional(),
   members: z.array(OnlineRoomMemberSchema),
   canStart: z.boolean(),
+  rematchVotes: z.array(SeatSchema).optional(),
 });
 
 // ── MatchState structural validation (transport boundary) ──────────────
@@ -439,6 +464,27 @@ export function normalizeClientMessage(raw: unknown): ClientMessage | null {
         if (parsedReserve.success) innerIntent = parsedReserve.data;
       } else if (kind === "rematch") {
         innerIntent = { type: "rematch" };
+      } else if (kind === "swapSeat") {
+        const parsedSwap = SwapSeatIntentSchema.safeParse({
+          type: "swapSeat",
+          fromSeat: obj.fromSeat,
+          toSeat: obj.toSeat,
+        });
+        if (parsedSwap.success) innerIntent = parsedSwap.data;
+      } else if (kind === "kickSeat") {
+        const parsedKick = KickSeatIntentSchema.safeParse({
+          type: "kickSeat",
+          seat: obj.seat,
+        });
+        if (parsedKick.success) innerIntent = parsedKick.data;
+      } else if (kind === "rematchVote") {
+        const parsedVote = RematchVoteIntentSchema.safeParse({
+          type: "rematchVote",
+          vote: typeof obj.vote === "boolean" ? obj.vote : true,
+        });
+        if (parsedVote.success) innerIntent = parsedVote.data;
+      } else if (kind === "claimRemaining") {
+        innerIntent = { type: "claimRemaining" };
       }
     } else if (obj.intent && typeof obj.intent === "object") {
       const parsedIntent = IntentPayloadSchema.safeParse(obj.intent);

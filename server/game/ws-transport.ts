@@ -125,6 +125,8 @@ export class WsTransport {
   private readonly waitingHostGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly chatCoordinator: ServerRoomChatCoordinator;
   private readonly lastChatMomentKeyByRoom = new Map<string, string>();
+  private readonly rematchVotesByRoom = new Map<string, Set<Seat>>();
+  private readonly rematchBotTimersByRoom = new Map<string, ReturnType<typeof setTimeout>[]>();
 
   /** Maps socketId → SocketMeta */
   private readonly meta = new Map<string, SocketMeta>();
@@ -290,6 +292,7 @@ export class WsTransport {
                   this.onBotReleased?.(left.releasedBotIds);
                 }
                 if (left.roomClosed) {
+                  this.clearRematchState(roomId);
                   this.matchRunner?.detachRoom(roomId);
                   this.cleanupRoomChat(roomId);
                 } else {
@@ -307,6 +310,7 @@ export class WsTransport {
                 this.onBotReleased?.(left.releasedBotIds);
               }
               if (left.roomClosed) {
+                this.clearRematchState(m.roomId);
                 this.clearWaitingHostGrace(m.roomId);
                 this.matchRunner?.detachRoom(m.roomId);
                 this.cleanupRoomChat(m.roomId);
@@ -318,6 +322,9 @@ export class WsTransport {
           } else {
             this.matches.getSession(m.roomId)?.disconnectPlayer(m.seat);
             this.rooms.markSeatDisconnected(m.roomId, m.playerId ?? "");
+            if (room.status === "finished") {
+              this.rematchVotesByRoom.get(m.roomId)?.delete(m.seat);
+            }
             if (room.hostPlayerId === m.playerId) {
               this.rooms.migrateHostIfNeeded(m.roomId);
             }
@@ -727,39 +734,41 @@ export class WsTransport {
         return;
       }
 
-      if (msg.intent.type === "readyNextRound") {
-        this.matchRunner?.markHumanReadyNextRound(m.roomId, m.seat);
-        return;
-      }
-
-      if (msg.intent.type === "rematch") {
-        if (room.hostPlayerId !== m.playerId) {
-          sendError(ws, "إعادة المباراة من صلاحية المضيف فقط.", msg.requestId, "NOT_HOST");
+      if (msg.intent.type === "swapSeat") {
+        const { fromSeat, toSeat } = msg.intent;
+        const sidA = this.seatSockets.get(`${m.roomId}:${fromSeat}`);
+        const sidB = this.seatSockets.get(`${m.roomId}:${toSeat}`);
+        const res = this.rooms.swapLobbySeats(m.roomId, m.playerId ?? "", fromSeat, toSeat);
+        if (!res.success) {
+          sendError(ws, res.error ?? "تعذر تبديل المقاعد.", msg.requestId, "SWAP_FAILED");
           return;
         }
-        const fresh = this.matchRunner?.rematch(m.roomId);
-        if (!fresh) {
-          sendError(ws, "لا يمكن إعادة المباراة قبل اكتمالها.", msg.requestId, "REMATCH_UNAVAILABLE");
-          return;
-        }
-        if (this.matches.getSession(m.roomId) !== fresh) {
-          this.matches.replaceSession(m.roomId, fresh);
-        }
-        room.status = "in_game";
-        room.updatedAt = Date.now();
-        // Push fresh welcome with updated reconnectToken for each seated socket in the room.
-        const socketIds = this.roomSockets.get(m.roomId);
-        if (socketIds) {
-          for (const sid of socketIds) {
-            const clientMeta = this.meta.get(sid);
-            const clientWs = this.sockets.get(sid);
-            if (!clientWs || clientMeta?.seat === undefined) continue;
-            const seatSession = fresh.getSession(clientMeta.seat);
-            if (seatSession) {
-              send(clientWs, {
+        if (fromSeat !== toSeat) {
+          this.seatSockets.delete(`${m.roomId}:${fromSeat}`);
+          this.seatSockets.delete(`${m.roomId}:${toSeat}`);
+          if (sidA) {
+            this.seatSockets.set(`${m.roomId}:${toSeat}`, sidA);
+            const metaA = this.meta.get(sidA);
+            if (metaA) metaA.seat = toSeat;
+          }
+          if (sidB) {
+            this.seatSockets.set(`${m.roomId}:${fromSeat}`, sidB);
+            const metaB = this.meta.get(sidB);
+            if (metaB) metaB.seat = fromSeat;
+          }
+          session.leaveSeat(fromSeat);
+          session.leaveSeat(toSeat);
+          for (const targetSeat of [fromSeat, toSeat] as Seat[]) {
+            const member = room.seats[targetSeat];
+            if (!member || member.presence === "reserved" || member.isVirtual) continue;
+            const seatSession = session.joinSeat(targetSeat, member.name, member.playerId);
+            const targetSid = this.seatSockets.get(`${m.roomId}:${targetSeat}`);
+            const targetWs = targetSid ? this.sockets.get(targetSid) : undefined;
+            if (targetWs) {
+              send(targetWs, {
                 type: "welcome",
-                sequence: fresh.sequence,
-                seat: clientMeta.seat,
+                sequence: session.sequence,
+                seat: targetSeat,
                 playerId: seatSession.playerId,
                 reconnectToken: seatSession.reconnectToken,
                 roomId: m.roomId,
@@ -768,8 +777,91 @@ export class WsTransport {
           }
         }
         this.broadcastRoomState(m.roomId);
-        this.broadcastGameState(m.roomId);
         this.onRoomUpdated?.(m.roomId);
+        return;
+      }
+
+      if (msg.intent.type === "kickSeat") {
+        const targetSeat = msg.intent.seat;
+        const res = this.rooms.kickLobbySeat(m.roomId, m.playerId ?? "", targetSeat);
+        if (!res.success) {
+          sendError(ws, res.error ?? "تعذر إخراج اللاعب.", msg.requestId, "KICK_FAILED");
+          return;
+        }
+        if (res.releasedBotIds.length > 0) {
+          this.onBotReleased?.(res.releasedBotIds);
+        }
+        session.leaveSeat(targetSeat);
+        if (res.kickedPlayerId) {
+          const seatKey = `${m.roomId}:${targetSeat}`;
+          const targetSid = this.seatSockets.get(seatKey);
+          this.seatSockets.delete(seatKey);
+          if (targetSid) {
+            this.roomSockets.get(m.roomId)?.delete(targetSid);
+            const targetMeta = this.meta.get(targetSid);
+            const targetWs = this.sockets.get(targetSid);
+            if (targetMeta) {
+              targetMeta.state = "closed";
+              targetMeta.roomId = undefined;
+              targetMeta.seat = undefined;
+            }
+            if (targetWs) {
+              sendError(targetWs, "تم إخراجك من الغرفة بواسطة المضيف.", undefined, "KICKED");
+              try {
+                targetWs.close(4001, "KICKED");
+              } catch {
+                // المقبس مغلق أصلًا.
+              }
+            }
+          }
+        }
+        this.broadcastRoomState(m.roomId);
+        this.onRoomUpdated?.(m.roomId);
+        return;
+      }
+
+      if (msg.intent.type === "readyNextRound") {
+        this.matchRunner?.markHumanReadyNextRound(m.roomId, m.seat);
+        return;
+      }
+
+      if (msg.intent.type === "rematchVote") {
+        if (room.status !== "finished") {
+          sendError(ws, "لا يمكن التصويت قبل انتهاء المباراة.", msg.requestId, "REMATCH_UNAVAILABLE");
+          return;
+        }
+        let votes = this.rematchVotesByRoom.get(m.roomId);
+        if (!votes) {
+          votes = new Set<Seat>();
+          this.rematchVotesByRoom.set(m.roomId, votes);
+        }
+        if (msg.intent.vote) {
+          votes.add(m.seat);
+        } else {
+          votes.delete(m.seat);
+        }
+        const connectedHumans = ([0, 1, 2, 3] as Seat[]).filter((seat) => {
+          const member = room.seats[seat];
+          return member !== null && !member.isVirtual && member.presence === "human" && member.isConnected;
+        });
+        if (connectedHumans.length > 0 && connectedHumans.every((seat) => votes!.has(seat))) {
+          if (!this.executeLobbyRematch(m.roomId)) {
+            sendError(ws, "لا يمكن إعادة المباراة قبل اكتمالها.", msg.requestId, "REMATCH_UNAVAILABLE");
+          }
+          return;
+        }
+        this.broadcastRoomState(m.roomId);
+        return;
+      }
+
+      if (msg.intent.type === "rematch") {
+        if (room.hostPlayerId !== m.playerId) {
+          sendError(ws, "إعادة المباراة من صلاحية المضيف فقط.", msg.requestId, "NOT_HOST");
+          return;
+        }
+        if (!this.executeLobbyRematch(m.roomId)) {
+          sendError(ws, "لا يمكن إعادة المباراة قبل اكتمالها.", msg.requestId, "REMATCH_UNAVAILABLE");
+        }
         return;
       }
     }
@@ -786,6 +878,79 @@ export class WsTransport {
       sendError(ws, result.error ?? "حركة غير صالحة.", msg.requestId, "INVALID_INTENT");
     }
     // onStateChange callback broadcasts to all players automatically
+  }
+
+  private clearRematchState(roomId: string): void {
+    const timers = this.rematchBotTimersByRoom.get(roomId);
+    if (timers) {
+      for (const timer of timers) {
+        clearTimeout(timer);
+      }
+      this.rematchBotTimersByRoom.delete(roomId);
+    }
+    this.rematchVotesByRoom.delete(roomId);
+  }
+
+  private scheduleBotRematchVotes(roomId: string): void {
+    const room = this.rooms.getRoom(roomId);
+    if (!room || room.mode !== "lobby" || room.status !== "finished") return;
+    const botSeats = this.getBotSeatDescriptors(roomId);
+    if (botSeats.length === 0) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const bot of botSeats) {
+      const delayMs = 900 + Math.floor(Math.random() * 1300);
+      const timer = setTimeout(() => {
+        const latestRoom = this.rooms.getRoom(roomId);
+        if (!latestRoom || latestRoom.status !== "finished") return;
+        let votes = this.rematchVotesByRoom.get(roomId);
+        if (!votes) {
+          votes = new Set<Seat>();
+          this.rematchVotesByRoom.set(roomId, votes);
+        }
+        votes.add(bot.seat);
+        this.broadcastRoomState(roomId);
+      }, delayMs);
+      timer.unref?.();
+      timers.push(timer);
+    }
+    this.rematchBotTimersByRoom.set(roomId, timers);
+  }
+
+  private executeLobbyRematch(roomId: string): boolean {
+    const room = this.rooms.getRoom(roomId);
+    if (!room || room.mode !== "lobby") return false;
+    this.clearRematchState(roomId);
+    const fresh = this.matchRunner?.rematch(roomId);
+    if (!fresh) return false;
+    if (this.matches.getSession(roomId) !== fresh) {
+      this.matches.replaceSession(roomId, fresh);
+    }
+    room.status = "in_game";
+    room.updatedAt = Date.now();
+    // Push fresh welcome with updated reconnectToken for each seated socket in the room.
+    const socketIds = this.roomSockets.get(roomId);
+    if (socketIds) {
+      for (const sid of socketIds) {
+        const clientMeta = this.meta.get(sid);
+        const clientWs = this.sockets.get(sid);
+        if (!clientWs || clientMeta?.seat === undefined) continue;
+        const seatSession = fresh.getSession(clientMeta.seat);
+        if (seatSession) {
+          send(clientWs, {
+            type: "welcome",
+            sequence: fresh.sequence,
+            seat: clientMeta.seat,
+            playerId: seatSession.playerId,
+            reconnectToken: seatSession.reconnectToken,
+            roomId,
+          });
+        }
+      }
+    }
+    this.broadcastRoomState(roomId);
+    this.broadcastGameState(roomId);
+    this.onRoomUpdated?.(roomId);
+    return true;
   }
 
   private getBotSeatDescriptors(roomId: string): BotSeatDescriptor[] {
@@ -1068,6 +1233,11 @@ export class WsTransport {
         autoStartAt: room.autoStartAt ?? null,
         members: onlineMembers,
         canStart,
+        ...(room.status === "finished"
+          ? {
+              rematchVotes: Array.from(this.rematchVotesByRoom.get(roomId) ?? []).sort((a, b) => a - b),
+            }
+          : {}),
       };
       for (const sid of socketIds) {
         if (sid === excludeSocketId) continue;
@@ -1164,9 +1334,11 @@ export class WsTransport {
   public notifyLobbyStateChange(roomId: string, state: MatchState): void {
     const room = this.rooms.getRoom(roomId);
     if (room?.mode === "lobby" && state.status === "completed" && room.status !== "finished") {
+      this.clearRematchState(roomId);
       room.status = "finished";
       room.updatedAt = Date.now();
       this.broadcastRoomState(roomId);
+      this.scheduleBotRematchVotes(roomId);
       this.onRoomUpdated?.(roomId);
     }
     this.broadcastGameState(roomId);
@@ -1229,6 +1401,7 @@ export class WsTransport {
    * يعيد عدد المقابس التي أُغلقت.
    */
   closeRoomSockets(roomId: string, message: string): number {
+    this.clearRematchState(roomId);
     this.cleanupRoomChat(roomId);
     const socketIds = this.roomSockets.get(roomId);
     if (!socketIds || socketIds.size === 0) return 0;
@@ -1283,6 +1456,13 @@ export class WsTransport {
       clearTimeout(timer);
     }
     this.waitingHostGraceTimers.clear();
+    for (const timers of this.rematchBotTimersByRoom.values()) {
+      for (const timer of timers) {
+        clearTimeout(timer);
+      }
+    }
+    this.rematchBotTimersByRoom.clear();
+    this.rematchVotesByRoom.clear();
     this.lastChatMomentKeyByRoom.clear();
     this.chatCoordinator.destroy();
     this.rateLimiter.destroy();

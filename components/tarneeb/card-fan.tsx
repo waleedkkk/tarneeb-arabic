@@ -55,6 +55,8 @@ interface CurvedCardHandProps {
    * يُستدعى بدل لعب الورقة — الأب يعرض سبب الرفض.
    */
   onIllegalCardPress?: (cardId: string) => void;
+  /** عند وجود ورقة قانونية وحيدة مع تفعيل الإعداد، تُرمى بلمسة واحدة مباشرة. */
+  singleTapForcedCard?: boolean;
 }
 
 /** مرجع ثابت مشترك كي لا يكسر المصفوفة الافتراضية مقارنة memo. */
@@ -83,6 +85,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
   onCardDragStateChange,
   onCardPress,
   onIllegalCardPress,
+  singleTapForcedCard = false,
 }: CurvedCardHandProps) {
   const { width } = useEffectiveViewportWidth();
   const metrics = getResponsiveFanMetrics(width, compactLayout);
@@ -118,9 +121,9 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     onCardPress?.(cardId);
   }, [onCardPress, onSelectedCardChange]);
   const handleTapCard = useCallback((cardId: string) => {
-    if (resolveTapAction(selectedCardId, cardId) === "play") handleConfirmedPlay(cardId);
+    if (resolveTapAction(selectedCardId, cardId, { singleLegalPlay: singleTapForcedCard }) === "play") handleConfirmedPlay(cardId);
     else setSelectedCardId(cardId);
-  }, [selectedCardId, handleConfirmedPlay]);
+  }, [selectedCardId, singleTapForcedCard, handleConfirmedPlay]);
 
   if (!interactive) {
     return (

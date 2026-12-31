@@ -66,11 +66,12 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
 
-  const { activeRoom, mySeat, roomStatus, toggleSeatReserve, startNow } = useOnlineLobby();
+  const { activeRoom, mySeat, roomStatus, toggleSeatReserve, swapSeat, kickSeat, startNow } = useOnlineLobby();
 
   const [copyFeedback, setCopyFeedback] = useState<"link" | "code" | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
+  const [swapFromSeat, setSwapFromSeat] = useState<Seat | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const scheduleFeedbackClear = useCallback((kind: "link" | "code") => {
@@ -102,6 +103,12 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
     const interval = setInterval(update, 500);
     return () => clearInterval(interval);
   }, [activeRoom?.autoStartAt]);
+
+  useEffect(() => {
+    if (activeRoom?.status !== "waiting") {
+      setSwapFromSeat(null);
+    }
+  }, [activeRoom?.roomId, activeRoom?.status]);
 
   const membersBySeat = useMemo(() => {
     const map = new Map<Seat, OnlineRoomMember>();
@@ -280,6 +287,38 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
           </Text>
         </View>
 
+        {swapFromSeat !== null && isHost && activeRoom.status === "waiting" ? (
+          <View
+            style={[
+              styles.swapBanner,
+              {
+                backgroundColor: appTheme.surfaces.accentSoft,
+                borderColor: appTheme.surfaces.accentBorder,
+              },
+            ]}
+          >
+            <Text style={[styles.swapBannerText, { color: accentText }]}>
+              اختر المقعد الآخر لتبديل {SEAT_LABELS[swapFromSeat]}
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.82}
+              hitSlop={TOUCH_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="إلغاء تبديل المقاعد"
+              onPress={() => setSwapFromSeat(null)}
+              style={[
+                styles.seatActionBtn,
+                {
+                  backgroundColor: appTheme.surfaces.pillSurface,
+                  borderColor: appTheme.surfaces.pillBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.seatActionText, { color: appTheme.colors.mintPale }]}>إلغاء</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {SEAT_PAIRS.map((pair, pairIdx) => {
           const isMyTeam = mySeat !== null && pair.includes(mySeat);
           const teamLabel = mySeat !== null ? (isMyTeam ? "فريقك" : "الفريق المقابل") : pairIdx === 0 ? "الفريق ١" : "الفريق ٢";
@@ -304,7 +343,11 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
                   const isReserved = member?.seatState === "reserved";
                   const isMe = mySeat === seat;
                   const isSeatHost = activeRoom.hostSeat === seat;
-                  const canToggleReserve = isHost && !isOccupied;
+                  const isWaiting = activeRoom.status === "waiting";
+                  const canToggleReserve = isHost && !isOccupied && isWaiting;
+                  const isSwapSource = swapFromSeat === seat;
+                  const showSwapTarget = isHost && isWaiting && swapFromSeat !== null && !isSwapSource;
+                  const canGuestSitHere = !isHost && isWaiting && !isOccupied && !isReserved && mySeat !== null;
 
                   return (
                     <View
@@ -315,11 +358,13 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
                           backgroundColor: isOccupied
                             ? appTheme.surfaces.cardSurfaceElevated
                             : appTheme.surfaces.cardSurfaceSubtle,
-                          borderColor: isMe
-                            ? appTheme.colors.gold
-                            : isReserved
-                              ? appTheme.surfaces.accentBorder
-                              : appTheme.surfaces.divider,
+                          borderColor: isSwapSource
+                            ? appTheme.colors.goldBright
+                            : isMe
+                              ? appTheme.colors.gold
+                              : isReserved
+                                ? appTheme.surfaces.accentBorder
+                                : appTheme.surfaces.divider,
                         },
                       ]}
                     >
@@ -344,34 +389,117 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
                       </View>
 
                       {isOccupied && member ? (
-                        <View style={styles.occupiedBody}>
-                          <Image
-                            source={resolveAvatarSource({ avatarKey: member.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY })}
-                            style={[styles.seatAvatar, { backgroundColor: appTheme.colors.deepGreen, borderColor: appTheme.surfaces.accentBorder }]}
-                          />
-                          <View style={styles.seatIdentity}>
-                            <Text style={[styles.seatName, { color: appTheme.colors.cream }]} numberOfLines={1}>
-                              {member.name}
-                            </Text>
-                            <View style={styles.seatTagsRow}>
-                              {isMe ? (
-                                <Text style={[styles.inlineTag, { color: accentText }]}>أنت</Text>
-                              ) : null}
-                              {isSeatHost ? (
-                                <Text style={[styles.inlineTag, { color: appTheme.colors.gold }]}>المضيف</Text>
-                              ) : null}
-                              {typeof member.level === "number" ? (
-                                <Text style={[styles.seatMetaText, { color: appTheme.colors.mint }]}>
-                                  مستوى {member.level}
+                        <View style={styles.occupiedWrap}>
+                          <View style={styles.occupiedBody}>
+                            <Image
+                              source={resolveAvatarSource({ avatarKey: member.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY })}
+                              style={[styles.seatAvatar, { backgroundColor: appTheme.colors.deepGreen, borderColor: appTheme.surfaces.accentBorder }]}
+                            />
+                            <View style={styles.seatIdentity}>
+                              <Text style={[styles.seatName, { color: appTheme.colors.cream }]} numberOfLines={1}>
+                                {member.name}
+                              </Text>
+                              <View style={styles.seatTagsRow}>
+                                {isMe ? (
+                                  <Text style={[styles.inlineTag, { color: accentText }]}>أنت</Text>
+                                ) : null}
+                                {isSeatHost ? (
+                                  <Text style={[styles.inlineTag, { color: appTheme.colors.gold }]}>المضيف</Text>
+                                ) : null}
+                                {typeof member.level === "number" ? (
+                                  <Text style={[styles.seatMetaText, { color: appTheme.colors.mint }]}>
+                                    مستوى {member.level}
+                                  </Text>
+                                ) : null}
+                              </View>
+                              {member.title ? (
+                                <Text style={[styles.seatTitleText, { color: appTheme.colors.mintPale }]} numberOfLines={1}>
+                                  {member.title}
                                 </Text>
                               ) : null}
                             </View>
-                            {member.title ? (
-                              <Text style={[styles.seatTitleText, { color: appTheme.colors.mintPale }]} numberOfLines={1}>
-                                {member.title}
-                              </Text>
-                            ) : null}
                           </View>
+                          {isHost && isWaiting ? (
+                            <View style={styles.seatActionsRow}>
+                              {isSwapSource ? (
+                                <TouchableOpacity
+                                  activeOpacity={0.82}
+                                  hitSlop={TOUCH_SLOP}
+                                  accessibilityRole="button"
+                                  accessibilityLabel="إلغاء تحديد المقعد"
+                                  onPress={() => setSwapFromSeat(null)}
+                                  style={[
+                                    styles.seatActionBtn,
+                                    {
+                                      backgroundColor: appTheme.surfaces.accentSoft,
+                                      borderColor: appTheme.surfaces.accentBorder,
+                                    },
+                                  ]}
+                                >
+                                  <Text style={[styles.seatActionText, { color: accentText }]}>إلغاء</Text>
+                                </TouchableOpacity>
+                              ) : showSwapTarget ? (
+                                <TouchableOpacity
+                                  activeOpacity={0.82}
+                                  hitSlop={TOUCH_SLOP}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`تبديل مع ${SEAT_LABELS[seat]}`}
+                                  onPress={() => {
+                                    if (swapFromSeat !== null) {
+                                      swapSeat(swapFromSeat, seat);
+                                    }
+                                    setSwapFromSeat(null);
+                                  }}
+                                  style={[
+                                    styles.seatActionBtn,
+                                    {
+                                      backgroundColor: appTheme.colors.gold,
+                                      borderColor: appTheme.colors.goldPale,
+                                    },
+                                  ]}
+                                >
+                                  <Text style={[styles.seatActionText, { color: appTheme.colors.night }]}>تبديل هنا</Text>
+                                </TouchableOpacity>
+                              ) : (
+                                <>
+                                  <TouchableOpacity
+                                    activeOpacity={0.82}
+                                    hitSlop={TOUCH_SLOP}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`تبديل ${SEAT_LABELS[seat]}`}
+                                    onPress={() => setSwapFromSeat(seat)}
+                                    style={[
+                                      styles.seatActionBtn,
+                                      {
+                                        backgroundColor: appTheme.surfaces.pillSurface,
+                                        borderColor: appTheme.surfaces.pillBorder,
+                                      },
+                                    ]}
+                                  >
+                                    <Text style={[styles.seatActionText, { color: appTheme.colors.mintPale }]}>تبديل</Text>
+                                  </TouchableOpacity>
+                                  {!isMe && !isSeatHost ? (
+                                    <TouchableOpacity
+                                      activeOpacity={0.82}
+                                      hitSlop={TOUCH_SLOP}
+                                      accessibilityRole="button"
+                                      accessibilityLabel={`إخراج ${member.name}`}
+                                      onPress={() => kickSeat(seat)}
+                                      style={[
+                                        styles.seatActionBtn,
+                                        {
+                                          backgroundColor: appTheme.surfaces.pillSurface,
+                                          borderColor: appTheme.colors.danger,
+                                        },
+                                      ]}
+                                    >
+                                      <Text style={[styles.seatActionText, { color: isTactile ? appTheme.colors.danger : appTheme.colors.dangerSoft }]}>إخراج</Text>
+                                    </TouchableOpacity>
+                                  ) : null}
+                                </>
+                              )}
+                            </View>
+                          ) : null}
                         </View>
                       ) : (
                         <View style={styles.emptySeatBody}>
@@ -391,7 +519,31 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
                           <Text style={[styles.emptySeatLabel, { color: isReserved ? accentText : appTheme.colors.mint }]}>
                             {isReserved ? "مقعد محجوز" : "مقعد مفتوح"}
                           </Text>
-                          {canToggleReserve ? (
+                          {showSwapTarget ? (
+                            <TouchableOpacity
+                              activeOpacity={0.82}
+                              hitSlop={TOUCH_SLOP}
+                              accessibilityRole="button"
+                              accessibilityLabel={`نقل إلى ${SEAT_LABELS[seat]}`}
+                              onPress={() => {
+                                if (swapFromSeat !== null) {
+                                  swapSeat(swapFromSeat, seat);
+                                }
+                                setSwapFromSeat(null);
+                              }}
+                              style={[
+                                styles.reserveBtn,
+                                {
+                                  backgroundColor: appTheme.colors.gold,
+                                  borderColor: appTheme.colors.goldPale,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.reserveBtnText, { color: appTheme.colors.night }]}>
+                                تبديل هنا
+                              </Text>
+                            </TouchableOpacity>
+                          ) : canToggleReserve ? (
                             <TouchableOpacity
                               activeOpacity={0.82}
                               hitSlop={TOUCH_SLOP}
@@ -416,6 +568,25 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
                             >
                               <Text style={[styles.reserveBtnText, { color: isReserved ? accentText : appTheme.colors.mintPale }]}>
                                 {isReserved ? "فتح المقعد" : "حجز المقعد"}
+                              </Text>
+                            </TouchableOpacity>
+                          ) : canGuestSitHere ? (
+                            <TouchableOpacity
+                              activeOpacity={0.82}
+                              hitSlop={TOUCH_SLOP}
+                              accessibilityRole="button"
+                              accessibilityLabel={`الانتقال إلى ${SEAT_LABELS[seat]}`}
+                              onPress={() => swapSeat(mySeat!, seat)}
+                              style={[
+                                styles.reserveBtn,
+                                {
+                                  backgroundColor: appTheme.surfaces.accentSoft,
+                                  borderColor: appTheme.surfaces.accentBorder,
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.reserveBtnText, { color: accentText }]}>
+                                اجلس هنا
                               </Text>
                             </TouchableOpacity>
                           ) : null}
@@ -746,10 +917,45 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
   },
+  swapBanner: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  swapBannerText: {
+    flex: 1,
+    fontFamily: APP_FONTS.bold,
+    fontSize: 12,
+    textAlign: rtlTextAlign(),
+  },
+  occupiedWrap: {
+    gap: 6,
+  },
   occupiedBody: {
     flexDirection: arabicRow(),
     alignItems: "center",
     gap: 8,
+  },
+  seatActionsRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  seatActionBtn: {
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  seatActionText: {
+    fontFamily: APP_FONTS.bold,
+    fontSize: 10,
   },
   seatAvatar: {
     width: 38,

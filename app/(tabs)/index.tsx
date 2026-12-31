@@ -20,6 +20,7 @@ import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
 import {
   mapOnlineChatToRemoteReaction,
   parseJoinDeepLinkFromSearch,
+  parseJoinDeepLinkFromUrl,
   useOnlineLobby,
 } from "@/lib/tarneeb/online-lobby-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
@@ -254,6 +255,28 @@ export default function GameScreen() {
       // Safe fallback if history API is unavailable
     }
   }, [livingLobbyEnabled]);
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const handleNativeUrl = (url: string | null | undefined) => {
+      if (!url || !livingLobbyEnabled) return;
+      const parsed = parseJoinDeepLinkFromUrl(url);
+      if (!parsed) return;
+      setPendingJoinLink(parsed);
+      setOnlineLobbyVisible(true);
+    };
+    if (!handledDeepLinkRef.current) {
+      handledDeepLinkRef.current = true;
+      void Linking.getInitialURL()
+        .then(handleNativeUrl)
+        .catch(() => undefined);
+    }
+    const subscription = Linking.addEventListener("url", (event) => {
+      handleNativeUrl(event.url);
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [livingLobbyEnabled]);
   const handleContinueAsGuest = useCallback(() => {
     void saveWelcomeGateChoice("guest");
     setWelcomeGateState("done");
@@ -401,6 +424,11 @@ export default function GameScreen() {
       else game.playHumanCard(card);
     }
   }, [activeOnboardingHint, dismissOnboardingHint, game, isLocalNetworkMatch, isOnlineMatch, onlineLobby, rtc, rtcIsActive, room, state]);
+
+  const handleClaimRemaining = useCallback(() => {
+    if (isOnlineMatch) onlineLobby.claimRemaining();
+    else if (!isLocalNetworkMatch && !rtcIsActive) game.claimHumanRemaining();
+  }, [game, isLocalNetworkMatch, isOnlineMatch, onlineLobby, rtcIsActive]);
 
   const handleHumanEmote = useCallback((text: string, emoji: string) => {
     if (isOnlineMatch) onlineLobby.sendChat(text, emoji);
@@ -615,7 +643,7 @@ export default function GameScreen() {
       <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]}>
         <StatusBar style={liveStatusBarStyle} />
         <Suspense fallback={<View style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]} />}>
-          <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} onHumanEmote={handleHumanEmote} remoteReaction={isOnlineMatch ? latestOnlineReaction : rtcIsActive ? rtc.latestChatMessage : isLocalNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={isOnlineMatch ? null : game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+          <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} state={state} onCardPress={handleCardPress} quickForcedPlay={game.settings.quickForcedPlay} onClaimRemaining={isOnlineMatch || (!isLocalNetworkMatch && !rtcIsActive) ? handleClaimRemaining : undefined} onHumanEmote={handleHumanEmote} remoteReaction={isOnlineMatch ? latestOnlineReaction : rtcIsActive ? rtc.latestChatMessage : isLocalNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={isOnlineMatch ? null : game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
         </Suspense>
         <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} placement="playing" />
       </SafeAreaView>
@@ -2665,11 +2693,53 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
         )}
 
         {matchWinner ? (
-          canRestart ? (
-            <PrimaryButton label={activeStage ? "إعادة هذه المرحلة" : "مباراة جديدة"} onPress={restart} />
-          ) : (
-            <Text style={[styles.collectionWait, { color: appTheme.colors.mintPale }]}>بانتظار المضيف لبدء مباراة جديدة</Text>
-          )
+          (() => {
+            const rematchVotes = isOnlineMatch ? (onlineLobby.activeRoom?.rematchVotes ?? []) : [];
+            const rematchVoteCount = rematchVotes.length;
+            const hasVotedRematch = isOnlineMatch && onlineLobby.mySeat !== null && rematchVotes.includes(onlineLobby.mySeat);
+            if (canRestart) {
+              return (
+                <>
+                  <PrimaryButton label={activeStage ? "إعادة هذه المرحلة" : "مباراة جديدة"} onPress={restart} />
+                  {isOnlineMatch && rematchVoteCount > 0 ? (
+                    <Text style={[styles.collectionWait, { color: appTheme.colors.mintPale }]}>
+                      جاهزون لإعادة المباراة ({rematchVoteCount}/4)
+                    </Text>
+                  ) : null}
+                </>
+              );
+            }
+            if (isOnlineMatch) {
+              return hasVotedRematch ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="إلغاء الاستعداد للمباراة الجديدة"
+                  activeOpacity={0.82}
+                  onPress={() => onlineLobby.voteRematch(false)}
+                  style={[
+                    styles.campaignMapButton,
+                    {
+                      backgroundColor: appTheme.surfaces.accentSoft,
+                      borderColor: appTheme.surfaces.accentBorder,
+                      borderWidth: 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.campaignMapButtonText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
+                    ✓ جاهز للمباراة الجديدة ({rematchVoteCount}/4) — بانتظار البقية
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <PrimaryButton
+                  label={rematchVoteCount > 0 ? `جاهز لمباراة جديدة (${rematchVoteCount}/4)` : "جاهز لمباراة جديدة"}
+                  onPress={() => onlineLobby.voteRematch(true)}
+                />
+              );
+            }
+            return (
+              <Text style={[styles.collectionWait, { color: appTheme.colors.mintPale }]}>بانتظار المضيف لبدء مباراة جديدة</Text>
+            );
+          })()
         ) : isRoomMatch && (rtcIsRoomMatch ? rtc.role !== "host" : room.role !== "host") ? (
           <Text style={[styles.collectionWait, { color: appTheme.colors.mintPale }]}>بانتظار المضيف للمتابعة</Text>
         ) : (

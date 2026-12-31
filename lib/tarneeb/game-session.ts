@@ -1,4 +1,4 @@
-import { advanceTrick, createDeck, createHomeState, createNetworkRound, legalCards, selectTrump, submitBid, playCard, teamOf } from "./engine";
+import { advanceTrick, claimRemainingTricks, createDeck, createHomeState, createNetworkRound, legalCards, selectTrump, submitBid, playCard, teamOf } from "./engine";
 import { randomInt } from "node:crypto";
 import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { toStrictPersonaId } from "./personas";
@@ -146,6 +146,14 @@ export class GameSession {
     this._sessions.set(seat, session);
     this.recordEvent("player_joined", session.playerId, { seat, name });
     return session;
+  }
+
+  /**
+   * يزيل جلسة مقعد قبل بدء المباراة (عند تبديل المقاعد أو الإخراج في الردهة).
+   */
+  leaveSeat(seat: Seat): boolean {
+    if (this._state.phase !== "home") return false;
+    return this._sessions.delete(seat);
   }
 
   /**
@@ -404,6 +412,35 @@ export class GameSession {
         this._recentRequests.clear();
         this._sequence = this._state.sequence;
         this.recordEvent("round_started", undefined, { round: this._state.round });
+        this.armTurnTimer();
+        this._onStateChange?.(this._state);
+        return { ...remember({ success: true }), state: this._state };
+      }
+
+      case "claimRemaining": {
+        if (this._state.phase !== "playing") {
+          return { success: false, error: "ليست مرحلة لعب الورق." };
+        }
+        if (this._state.trick.plays.length !== 0 || this._state.trick.leaderId !== seat) {
+          return { success: false, error: "يمكن لمّ الباقي فقط عند قيادة اللطشة." };
+        }
+        const nextState = claimRemainingTricks(this._state, seat);
+        if (nextState === this._state) {
+          return { success: false, error: "الفوز ببقية اللطوش غير مضمون بالأوراق الظاهرة." };
+        }
+        this._state = nextState;
+        this._sequence = this._state.sequence;
+        this.recordEvent("round_completed", session?.playerId, {
+          round: this._state.round,
+          scores: this._state.scores,
+          claimedBySeat: seat,
+        });
+        if (this._state.status === "completed") {
+          this.recordEvent("match_completed", undefined, {
+            scores: this._state.scores,
+            targetScore: this.targetScore,
+          });
+        }
         this.armTurnTimer();
         this._onStateChange?.(this._state);
         return { ...remember({ success: true }), state: this._state };
