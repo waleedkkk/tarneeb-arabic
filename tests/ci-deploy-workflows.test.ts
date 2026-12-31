@@ -400,7 +400,7 @@ describe("GitHub Actions workflow security and gating contracts", () => {
     const deployVps = extractJobBlock(readWorkflow("ci.yml"), "deploy-vps");
     const buildIndex = deployVps.indexOf("docker compose build tarneeb-app </dev/null");
     const installIndex = deployVps.indexOf(
-      "docker compose run -T --rm --no-deps tarneeb-app pnpm install --frozen-lockfile </dev/null",
+      "docker compose run -T --rm --no-deps -e NODE_ENV=development tarneeb-app pnpm install --frozen-lockfile </dev/null",
     );
     expect(buildIndex).toBeGreaterThan(-1);
     expect(installIndex).toBeGreaterThan(-1);

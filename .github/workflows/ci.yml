@@ -249,7 +249,7 @@ jobs:
             docker compose config -q </dev/null
             docker compose up -d --wait tarneeb-db </dev/null
             docker compose build tarneeb-app </dev/null
-            docker compose run -T --rm --no-deps tarneeb-app pnpm install --frozen-lockfile </dev/null
+            docker compose run -T --rm --no-deps -e NODE_ENV=development tarneeb-app pnpm install --frozen-lockfile </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm build </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm export:web:atomic </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm export:admin:atomic </dev/null
