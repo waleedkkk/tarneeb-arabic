@@ -51,10 +51,10 @@ function evaluateTrumpSuitTricks(hand: Card[], suit: Suit): number {
   if (hasRank(trumpCards, 10)) trumpTricks += len >= 5 ? 0.15 : 0;
 
   // طول الطرنيب يمنح لمم سيطرة وتقطيع بعد استنزاف طرنيب الخصوم
-  if (len === 4) trumpTricks += 0.85;
-  else if (len === 5) trumpTricks += 1.8;
-  else if (len === 6) trumpTricks += 2.8;
-  else if (len >= 7) trumpTricks += 2.8 + (len - 6) * 0.95;
+  if (len === 4) trumpTricks += 0.88;
+  else if (len === 5) trumpTricks += 1.92;
+  else if (len === 6) trumpTricks += 3.05;
+  else if (len >= 7) trumpTricks += 3.05 + (len - 6) * 0.98;
 
   let sideWinners = 0;
   let ruffBonus = 0;
@@ -67,18 +67,23 @@ function evaluateTrumpSuitTricks(hand: Card[], suit: Suit): number {
     const hasAce = hasRank(otherCards, 14);
     const hasKing = hasRank(otherCards, 13);
     if (hasAce) sideWinners += 0.95;
-    if (hasKing) sideWinners += otherLen >= 2 ? 0.55 : 0.12;
-    if (hasRank(otherCards, 12) && otherLen >= 3 && (hasAce || hasKing)) sideWinners += 0.3;
+    if (hasKing) sideWinners += otherLen >= 2 ? 0.57 : 0.14;
+    if (hasRank(otherCards, 12) && otherLen >= 3 && (hasAce || hasKing)) sideWinners += 0.31;
 
     // قيمة التقطيع للألوان القصيرة (فراغ أو ورقة واحدة) في اليد الكاملة فقط مع طرنيب كافٍ
     if (isFullBiddingHand && len >= 4) {
-      if (otherLen === 0) ruffBonus += 0.65;
-      else if (otherLen === 1 && !hasAce) ruffBonus += 0.3;
+      if (otherLen === 0) ruffBonus += 0.72;
+      else if (otherLen === 1 && !hasAce) ruffBonus += 0.33;
     }
   }
 
-  const cappedRuff = Math.min(ruffBonus, Math.max(0, len - 3) * 0.55);
+  const cappedRuff = Math.min(ruffBonus, Math.max(0, len - 3) * 0.62);
   return trumpTricks + sideWinners + cappedRuff;
+}
+
+/** هامش التقريب عند تحويل تقدير اللمم المستمر إلى سقف طلب صحيح (7–13). */
+function bidRoundingOffset(level: AiLevel): number {
+  return level === "مبتدئ" ? 0.15 : 0.25;
 }
 
 /** يعيد تقديرًا مستمرًا غير مقصوص لعدد اللمم المتوقع للفريق (تُستخدم لاتخاذ قرار التمرير أو المزايدة). */
@@ -94,12 +99,12 @@ function estimateRawBidTricks(
   const bestSuitLength = Math.max(...SUITS.map((suit) => cardsOfSuit(hand, suit).length));
   const aceCount = hand.filter((card) => card.rank === 14).length;
 
-  // مساهمة الشريك تتناسب مع ثلث ما تبقى من اللمم الـ 13 (لا تتجاوز حدود الرزمة)
-  const partnerTricks = Math.max(0.5, (13 - Math.min(13, bestOwnTricks)) * 0.33);
-  const skillOffset = level === "خبير" ? 0.15 : level === "مبتدئ" ? -0.25 : 0;
-  const styleMod = style === "مبادر" ? 0.32 : style === "حذر" ? -0.32 : 0;
+  // مساهمة الشريك تتناسب مع ~34.5% مما تبقى من اللمم الـ 13 عندما يسيطر الفريق على الطرنيب
+  const partnerTricks = Math.max(0.5, (13 - Math.min(13, bestOwnTricks)) * 0.345);
+  const skillOffset = level === "خبير" ? 0.18 : level === "مبتدئ" ? -0.25 : 0.02;
+  const styleMod = style === "مبادر" ? 0.46 : style === "حذر" ? -0.34 : 0;
   const contractConfidence = persona.contractSuccessBias ?? 0.5;
-  const personaMod = persona.bidBias * 0.42 + (contractConfidence - 0.5) * 0.45;
+  const personaMod = persona.bidBias * 0.66 + (contractConfidence - 0.5) * 0.5;
 
   return {
     rawTricks: bestOwnTricks + partnerTricks + skillOffset + styleMod + personaMod,
@@ -111,7 +116,7 @@ function estimateRawBidTricks(
 /** يعيد تقديرًا مُقيَّدًا من 7 إلى 13 قبل مقارنته بالطلب الحالي. */
 export function estimateAiBid(hand: Card[], level: AiLevel, style: AiStyle, personaId?: AiPersonaId | string, personaOverride?: AiPersona): number {
   const { rawTricks } = estimateRawBidTricks(hand, level, style, personaId, personaOverride);
-  return Math.max(7, Math.min(13, Math.floor(rawTricks + 0.15)));
+  return Math.max(7, Math.min(13, Math.floor(rawTricks + bidRoundingOffset(level))));
 }
 
 function chooseAiBidImpl(
@@ -125,6 +130,8 @@ function chooseAiBidImpl(
   seat?: Seat,
   highestBidder?: Seat | null,
 ): number | null {
+  const persona = personaOverride ?? getAiPersona(personaId);
+  const isBoldPersona = persona.bidBias >= 0.4 || style === "مبادر";
   const adjustment = getAdaptiveAdjustments(adaptiveProfile).bidAggression;
   const { rawTricks: baseRawTricks, bestSuitLength, aceCount } = estimateRawBidTricks(
     hand,
@@ -134,7 +141,8 @@ function chooseAiBidImpl(
     personaOverride,
   );
   const rawTricks = baseRawTricks + adjustment * 1.5;
-  const maxBid = Math.max(7, Math.min(13, Math.floor(rawTricks + 0.15)));
+  const rounding = bidRoundingOffset(level);
+  const maxBid = Math.max(7, Math.min(13, Math.floor(rawTricks + rounding)));
 
   // تجنّب المزايدة فوق الشريك عندما يحمل الشريك أعلى طلب (معلومة ظاهرة للجميع)
   const partnerHoldsBid = seat !== undefined
@@ -151,14 +159,22 @@ function chooseAiBidImpl(
     const openThreshold = level === "مبتدئ" ? 7.3 : level === "خبير" ? 6.75 : 6.9;
     const hasTrumpShape = hand.length < 11 || bestSuitLength >= 4 || (aceCount >= 2 && rawTricks >= 7.2);
     if (rawTricks < openThreshold || !hasTrumpShape) return null;
-    // فتح منضبط: لا يحرق السقف الكامل من أول طلب
-    if (maxBid >= 10) return Math.min(maxBid, 9);
-    if (maxBid >= 9) return 8;
+    // فتح حيوي ومنضبط: الأيدي القوية تفتح 8–10 بدل التكدس عند 7 دائمًا
+    if (maxBid >= 11) return Math.min(maxBid, 10);
+    if (maxBid >= 10) return 9;
+    if (maxBid >= 9) return isBoldPersona ? 9 : 8;
+    if (maxBid >= 8 && (rawTricks >= 8.25 || (isBoldPersona && rawTricks >= 7.95))) return 8;
     return 7;
   }
 
+  // دافع تنافسي معتدل للتعلية على طلب 7 الرخيص أو منافسة 8 للشخصيات الجريئة
+  const competitivePush = !partnerHoldsBid && level !== "مبتدئ" && style !== "حذر"
+    ? (highestBid === 7 && persona.bidBias >= 0 ? 0.16 : 0)
+      + (highestBid <= 8 && isBoldPersona ? 0.14 : 0)
+    : 0;
+  const effectiveMaxBid = Math.max(7, Math.min(13, Math.floor(rawTricks + competitivePush + rounding)));
   const requiredMargin = level === "مبتدئ" ? 2 : 1;
-  if (maxBid < highestBid + requiredMargin) return null;
+  if (effectiveMaxBid < highestBid + requiredMargin) return null;
   // المزايدة التدريجية (+1 فوق الطلب الحالي) بدل القفز مباشرة إلى السقف الأقصى
   return Math.min(13, highestBid + 1);
 }

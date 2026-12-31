@@ -222,4 +222,25 @@ describe("المرحلة 2 — منطقية المزايدة وتجنب المز
     expect(bid).not.toBeNull();
     expect(bid!).toBeGreaterThanOrEqual(8);
   });
+
+  it("تنافس الشخصيات الجريئة فوق طلب 7 للخصم وتفتح الأيدي القوية بـ 8–10 بدل التكدس عند 7", () => {
+    const competitiveEightHand: Card[] = [
+      card("spades", 14), card("spades", 13), card("spades", 11), card("spades", 8), card("spades", 4),
+      card("hearts", 14), card("hearts", 6), card("hearts", 2),
+      card("clubs", 13), card("clubs", 5),
+      card("diamonds", 10), card("diamonds", 7), card("diamonds", 3),
+    ];
+
+    // خصم جريء (همام/جهاد) يعلي إلى 8 فوق طلب البشري 7 بيد قوية متماسكة
+    expect(
+      chooseAiBid(competitiveEightHand, 7, "متوازن", "متوازن", "humam", { seat: 1, highestBidder: 0 }),
+    ).toBe(8);
+    expect(
+      chooseAiBid(competitiveEightHand, 7, "متوازن", "متوازن", "jihad", { seat: 1, highestBidder: 0 }),
+    ).toBe(8);
+
+    // الشخصية الجريئة تفتح strongNineHand بـ 9، بينما اليد الاستثنائية تفتح بـ 10
+    expect(chooseAiBid(strongNineHand, null, "خبير", "متوازن", "humam")).toBe(9);
+    expect(chooseAiBid(monsterTenHand, null, "خبير", "متوازن", "walid")).toBeGreaterThanOrEqual(9);
+  });
 });
