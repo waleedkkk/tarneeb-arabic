@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const root = process.cwd();
@@ -79,19 +79,106 @@ describe("scripts/classify-deploy-mode.sh", () => {
     "shared/const.ts",
     "drizzle/schema.ts",
     "app.config.ts",
+    "scripts/classify-deploy-mode.sh",
     "scripts/serve-web.mjs",
     "scripts/build-training-worker.mjs",
     "metro.config.js",
     "babel.config.js",
     "eas.json",
+    "lib/tarneeb/ai.ts",
+    "lib/tarneeb/ai-endgame.ts",
+    "lib/tarneeb/ai-probability.ts",
+    "lib/tarneeb/ai-knowledge.ts",
+    "lib/tarneeb/engine.ts",
+    "lib/tarneeb/game-session.ts",
+    "lib/tarneeb/network-protocol.ts",
+    "lib/tarneeb/chat/free-text.ts",
+    "lib/tarneeb/progression/state.ts",
+    "lib/tarneeb/sync-schemas.ts",
   ])("returns rebuild for push touching %s", (changedPath) => {
     expect(classify("push", `${changedPath}\n`)).toBe("rebuild");
+  });
+
+  it("classifies every lib/ module imported (directly or transitively) by server/ as rebuild", () => {
+    // Pure UI token/metadata files only pulled in by progression/cosmetics or sync-schemas
+    // for cosmetic display metadata; their edits stay on the fast web-only path.
+    const UI_ONLY_ALLOWLIST = new Set([
+      "lib/tarneeb/themes.ts",
+      "lib/tarneeb/theme-tokens.ts",
+      "lib/tarneeb/font-theme.ts",
+      "lib/tarneeb/music.ts",
+      "lib/tarneeb/achievements.ts",
+      "lib/tarneeb/career-stats.ts",
+      "lib/tarneeb/chat-types.ts",
+      "lib/tarneeb/onboarding-hints.ts",
+      "lib/tarneeb/storage.ts",
+      "lib/tarneeb/welcome-gate.ts",
+    ]);
+
+    const walkTs = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkTs(full));
+        else if (/\.(ts|tsx|js|mjs)$/.test(entry.name)) out.push(full);
+      }
+      return out;
+    };
+
+    const resolveImport = (fromFile: string, spec: string): string | null => {
+      let base: string;
+      if (spec.startsWith("@/")) base = join(root, spec.slice(2));
+      else if (spec.startsWith(".")) base = resolve(dirname(fromFile), spec);
+      else return null;
+      for (const cand of [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        `${base}.js`,
+        `${base}.mjs`,
+        join(base, "index.ts"),
+        join(base, "index.tsx"),
+      ]) {
+        if (existsSync(cand) && statSync(cand).isFile()) return cand;
+      }
+      return null;
+    };
+
+    const visited = new Set<string>();
+    const queue = walkTs(join(root, "server"));
+    for (const file of queue) visited.add(file);
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const src = readFileSync(current, "utf8");
+      const importRe = /(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g;
+      let match: RegExpExecArray | null;
+      while ((match = importRe.exec(src)) !== null) {
+        const target = resolveImport(current, match[1]);
+        if (target && !visited.has(target)) {
+          visited.add(target);
+          queue.push(target);
+        }
+      }
+    }
+
+    const serverReachableLibFiles = [...visited]
+      .map((full) => relative(root, full).replace(/\\/g, "/"))
+      .filter((rel) => rel.startsWith("lib/") && !UI_ONLY_ALLOWLIST.has(rel))
+      .sort();
+
+    expect(serverReachableLibFiles.length).toBeGreaterThan(20);
+    const misclassified = serverReachableLibFiles.filter(
+      (rel) => classify("push", `${rel}\n`) !== "rebuild",
+    );
+    expect(misclassified).toEqual([]);
   });
 
   it.each([
     "app/(tabs)/index.tsx",
     "components/tarneeb/table.tsx",
     "lib/tarneeb/themes.ts",
+    "lib/tarneeb/phase-transition.ts",
     "public/sw.js",
     "global.css",
     "tailwind.config.js",
