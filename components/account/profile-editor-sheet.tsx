@@ -40,7 +40,7 @@ export function ProfileEditorSheet({
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { settings, updateSettings } = useGame();
-  const { level: progressionLevelInfo } = useProgression();
+  const { level: progressionLevelInfo, setAvatarFrame } = useProgression();
   const remoteConfig = useRemoteGameConfig();
   const { grantedRewardIds } = usePlayerAccountLive();
   const [name, setName] = useState("");
@@ -127,7 +127,10 @@ export function ProfileEditorSheet({
               level={progressionLevelInfo.level}
               rewardOverrides={remoteConfig.config.progression.unlockMatrix.rewardOverrides}
               grantedRewardIds={grantedRewardIds}
-              onSelect={(avatarFrame) => updateSettings({ avatarFrame })}
+              onSelect={(avatarFrame) => {
+                updateSettings({ avatarFrame });
+                setAvatarFrame(avatarFrame);
+              }}
             />
             {localError && <Text accessibilityLiveRegion="polite" style={[styles.error, { color: appTheme.colors.dangerSoft }]}>{localError}</Text>}
           </ScrollView>

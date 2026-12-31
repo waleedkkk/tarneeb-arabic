@@ -66,7 +66,7 @@ export function AvatarFramePicker({
         })}
       </View>
       <Text style={[styles.hint, { color: appTheme.colors.mint }]}>
-        يظهر الإطار حول صورتك في صفحة الحساب وبطاقة التقدّم الرئيسية.
+        يظهر الإطار حول صورتك على الطاولة وفي لوحة المتصدرين وصفحة الحساب.
       </Text>
     </View>
   );

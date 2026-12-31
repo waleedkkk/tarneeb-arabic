@@ -2,9 +2,12 @@ import { Image, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity,
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
 import { PlayingCard, OpponentSideFan, OpponentTopFan } from "./card";
 import { CurvedCardHand } from "./card-fan";
+import { AvatarFrameRing } from "./avatar-frame-ring";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
 import { canClaimRemainingTricks, cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
+import { resolveTitleLabelByKey } from "@/lib/tarneeb/player-titles";
+import type { AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
 import { formatCompactSeatName, getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
 import { getContractMilestone, isContractDecisiveTrick } from "@/lib/tarneeb/contract-milestone";
 import { computeTrickAreaVerticalFit, getActiveTrickStreak, getContractMeterState, getTrumpRevealMode, TRICK_AREA_WIDTH, TRICK_SIDE_OFFSET, type ContractMeterState, type TrumpRevealMode } from "@/lib/tarneeb/table-ux";
@@ -51,7 +54,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
   return "bottom";
 }
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, handAction, fanCurve, themePack, cardFaceColor, cardFaceStyle = "auto", cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, quickForcedPlay = true, onClaimRemaining, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; handAction?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardFaceStyle?: CardFaceStyle; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; quickForcedPlay?: boolean; onClaimRemaining?: () => void; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, handAction, fanCurve, themePack, cardFaceColor, cardFaceStyle = "auto", cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, avatarFrame, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, quickForcedPlay = true, onClaimRemaining, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; handAction?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardFaceStyle?: CardFaceStyle; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; avatarFrame?: AvatarFrameId | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; quickForcedPlay?: boolean; onClaimRemaining?: () => void; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
   const appTheme = useAppTheme();
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
@@ -74,6 +77,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const reduceMotion = useOptionalGame()?.settings.reduceMotion ?? false;
   // مشاركة الرسائل غير المفهومة (مجهولة) — مفعّلة افتراضيًا ما لم يوقفها اللاعب.
   const chatInsightsEnabled = useOptionalGame()?.settings.chatInsightsEnabled !== false;
+  const fallbackAvatarFrame = useOptionalGame()?.settings.avatarFrame ?? null;
+  const humanAvatarFrame = avatarFrame !== undefined ? avatarFrame : fallbackAvatarFrame;
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
   const canClaimRemaining = humanTurn && Boolean(onClaimRemaining) && canClaimRemainingTricks(state, 0);
   const singleTapForcedCard = humanTurn && quickForcedPlay && playable.length === 1;
@@ -401,6 +406,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     () => resolveAvatarSource(playerProfile ?? { avatarKey: GUEST_DEFAULT_AVATAR_KEY }),
     [playerProfile],
   );
+  const humanTitleLabel = resolveTitleLabelByKey(playerProfile?.titleKey) ?? state.players[0]?.title?.trim() ?? null;
+  const topTitleLabel = isOnlineRoom
+    ? (state.players[2]?.title?.trim() || null)
+    : (state.players[2]?.personaId ? (getAiPersona(state.players[2].personaId).title || null) : null);
   // البوابة المركزية الوحيدة لفقاعات البوت: توثيق + خيط + عرض + رد متابعة.
   // فقاعة اللاعب نفسه (إيموجي المستخدم) خارجها — فعل مستخدم لا قرار بوت.
   const emitBotBubble = useCallback((decision: { speaker: number; category: import("@/lib/tarneeb/chat-types").DialogueCategory; text: string; emoji?: string; target: number | null; intent: import("@/lib/tarneeb/chat-types").DialogueIntent | null; importance: number; isSocialReply?: boolean }) => {
@@ -918,6 +927,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
               name={state.players[2].name}
               persona={!isOnlineRoom && state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined}
               avatarSource={isOnlineRoom ? (resolveAvatarSource({ avatarKey: state.players[2].avatarKey ?? GUEST_DEFAULT_AVATAR_KEY }) ?? undefined) : undefined}
+              titleLabel={topTitleLabel}
               tricksWon={tricksBySeat[2]}
               cards={state.players[2].handCount}
               position="top"
@@ -977,7 +987,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
               onPersonaPress={handleOpponentPress}
               onSeatPress={isOnlineRoom ? () => handleOnlineSeatPress(state.players[1], "opponent") : undefined}
             />
-            <PlayerSeat name={humanDisplayName} avatarSource={humanAvatarSource} tricksWon={tricksBySeat[0]} cards={hand.length} position="bottom" active={humanTurn} isTrickWinner={isHumanTrickWinner} isLeader={state.phase === "playing" && state.trick.leaderId === 0} isHotStreak={Boolean(trickStreak?.isHot && teamOf(0) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={false} onPersonaPress={handlePartnerPress} />
+            <PlayerSeat name={humanDisplayName} avatarSource={humanAvatarSource} avatarFrame={humanAvatarFrame} titleLabel={humanTitleLabel} tricksWon={tricksBySeat[0]} cards={hand.length} position="bottom" active={humanTurn} isTrickWinner={isHumanTrickWinner} isLeader={state.phase === "playing" && state.trick.leaderId === 0} isHotStreak={Boolean(trickStreak?.isHot && teamOf(0) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={false} onPersonaPress={handlePartnerPress} />
 
             <View style={styles.trickArea}>
               <Animated.View style={[styles.trickAreaMotion, trickAreaThumpStyle]}>
@@ -2330,7 +2340,7 @@ function currentSeat(state: MatchState) {
   return state.trick.plays.length === 0 ? state.trick.leaderId : ((state.trick.plays.at(-1)!.playerId + 1) % 4);
 }
 
-const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, onSeatPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; avatarSource?: ImageSourcePropType; tricksWon: number; cards: number; position: "top" | "left" | "right" | "bottom"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; onSeatPress?: () => void }) {
+const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avatarFrame = null, titleLabel = null, tricksWon, cards, position, active, isTrickWinner = false, isLeader = false, isHotStreak = false, animationSpeed = "متوازنة", cardBackPattern, accent = APP_COLORS.gold, density, largeText, showProfileCard, onPersonaPress, onSeatPress }: { name: string; persona?: ReturnType<typeof getAiPersona>; avatarSource?: ImageSourcePropType; avatarFrame?: AvatarFrameId | null; titleLabel?: string | null; tricksWon: number; cards: number; position: "top" | "left" | "right" | "bottom"; active: boolean; isTrickWinner?: boolean; isLeader?: boolean; isHotStreak?: boolean; animationSpeed?: AnimationSpeed; reduceMotion?: boolean; cardBackPattern: CardBackPattern; accent?: string; density: OpponentCardDensity; largeText: boolean; showProfileCard: boolean; onPersonaPress: (persona: ReturnType<typeof getAiPersona>) => void; onSeatPress?: () => void }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isSideSeat = position === "left" || position === "right";
@@ -2434,31 +2444,33 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, trick
           ]}
         />
         <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
-        <TouchableOpacity
-          activeOpacity={0.82}
-          accessibilityRole={(persona || onSeatPress) && showProfileCard ? "button" : undefined}
-          accessibilityLabel={(persona || onSeatPress) && showProfileCard ? `عرض بطاقة ${persona?.name ?? name}` : `الصورة الرمزية للاعب ${name}`}
-          disabled={(!persona && !onSeatPress) || !showProfileCard}
-          onPress={() => {
-            if (!showProfileCard) return;
-            if (onSeatPress) onSeatPress();
-            else if (persona) onPersonaPress(persona);
-          }}
-          style={[
-            styles.avatar,
-            { backgroundColor: appTheme.colors.pine },
-            isTactile && styles.tactileAvatarRim,
-            active && [styles.avatarActive, isTactile && { borderColor: "#FFFDF9" }],
-          ]}
-        >
-          {persona ? (
-            <Image source={persona.avatarSource ?? { uri: persona.avatarUri }} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`} />
-          ) : avatarSource ? (
-            <Image source={avatarSource} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${name}`} />
-          ) : (
-            <Text style={[styles.avatarText, { color: appTheme.colors.cream }]}>{name.slice(0, 1)}</Text>
-          )}
-        </TouchableOpacity>
+        <AvatarFrameRing frame={avatarFrame ?? null} style={styles.seatAvatarFrameWrap}>
+          <TouchableOpacity
+            activeOpacity={0.82}
+            accessibilityRole={(persona || onSeatPress) && showProfileCard ? "button" : undefined}
+            accessibilityLabel={(persona || onSeatPress) && showProfileCard ? `عرض بطاقة ${persona?.name ?? name}` : `الصورة الرمزية للاعب ${name}`}
+            disabled={(!persona && !onSeatPress) || !showProfileCard}
+            onPress={() => {
+              if (!showProfileCard) return;
+              if (onSeatPress) onSeatPress();
+              else if (persona) onPersonaPress(persona);
+            }}
+            style={[
+              styles.avatar,
+              { backgroundColor: appTheme.colors.pine },
+              isTactile && styles.tactileAvatarRim,
+              active && [styles.avatarActive, isTactile && { borderColor: "#FFFDF9" }],
+            ]}
+          >
+            {persona ? (
+              <Image source={persona.avatarSource ?? { uri: persona.avatarUri }} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${persona.name}`} />
+            ) : avatarSource ? (
+              <Image source={avatarSource} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${name}`} />
+            ) : (
+              <Text style={[styles.avatarText, { color: appTheme.colors.cream }]}>{name.slice(0, 1)}</Text>
+            )}
+          </TouchableOpacity>
+        </AvatarFrameRing>
         {isLeader && (
           <View
             pointerEvents="none"
@@ -2520,6 +2532,18 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, trick
           <Text style={[styles.playerName, { color: appTheme.colors.cream }, largeText && styles.playerNameLarge]} numberOfLines={1}>
             {isSideSeat ? formatCompactSeatName(name) : name}
           </Text>
+          {Boolean(titleLabel) && (isBottomSeat || isTopSeat) ? (
+            <Text
+              maxFontSizeMultiplier={1.2}
+              style={[
+                styles.seatTitleText,
+                { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale },
+              ]}
+              numberOfLines={1}
+            >
+              {`✦ ${titleLabel}`}
+            </Text>
+          ) : null}
         </View>
       </View>
     </View>
@@ -3114,6 +3138,7 @@ const styles = StyleSheet.create({
   tactileOuterAvatarRing: { width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: "#332922", backgroundColor: "#B83E25", shadowOpacity: 0, shadowRadius: 0 },
   turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12 },
   trickWinnerRing: { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.95, shadowRadius: 14 },
+  seatAvatarFrameWrap: { width: 57, height: 57, borderRadius: 28.5, alignItems: "center", justifyContent: "center", zIndex: 10 },
   avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream, zIndex: 10 },
   tactileAvatarRim: { borderWidth: 2, borderColor: "#FFFDF9" },
   avatarActive: { borderColor: APP_COLORS.cream, borderWidth: 2.5 },
@@ -3139,6 +3164,7 @@ const styles = StyleSheet.create({
   nameRowBottomLarge: { maxWidth: 112 },
   playerName: { color: APP_COLORS.cream, fontWeight: "800", fontSize: 10, writingDirection: "rtl", textAlign: "center" },
   playerNameLarge: { fontSize: 12.5 },
+  seatTitleText: { fontWeight: "800", fontSize: 8.5, lineHeight: 11, writingDirection: "rtl", textAlign: "center" },
   cardCountPill: { minWidth: 24, paddingHorizontal: 6, paddingVertical: 1.5, backgroundColor: APP_COLORS.gold, borderRadius: 7, alignItems: "center", justifyContent: "center" },
   cardCountText: { color: APP_COLORS.moss, fontSize: 12, fontWeight: "900" },
   cardCountTextLarge: { fontSize: 13.5 },
