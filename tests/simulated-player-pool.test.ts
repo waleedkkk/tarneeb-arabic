@@ -119,7 +119,7 @@ describe("SimulatedPlayerPool", () => {
     expect(next!.gender).toBe("female");
   });
 
-  it("avoids excluded avatarKeys when available and falls back gracefully if all remaining collide", () => {
+  it("avoids excluded avatarKeys when available and falls back to GUEST_DEFAULT_AVATAR_KEY when system avatars are exhausted", () => {
     const pool = new SimulatedPlayerPool({ rng: () => 0 });
     const used = new Set<string>();
     const acquired = [];
@@ -132,9 +132,32 @@ describe("SimulatedPlayerPool", () => {
     }
     expect(used.size).toBe(8);
 
-    // Excluding every known avatar key must still return a valid identity rather than null
+    // Excluding every system avatar key must fall back cleanly to the logo-inspired guest default avatar
     const fallback = pool.acquire({ excludeAvatarKeys: SIMULATED_AVATAR_KEYS });
     expect(fallback).not.toBeNull();
+    expect(fallback!.avatarKey).toBe("guest");
+    expect(pool.get(fallback!.publicId)?.avatarKey).toBe("guest");
+
+    // Draining a fresh lobby pool with avoidActiveAvatars across >58 identities must never duplicate
+    // non-guest avatars and must assign "guest" once all eligible system avatars are exhausted.
+    const busyPool = new SimulatedPlayerPool({
+      rng: () => 0,
+      customNames: Array.from({ length: 12 }, (_, idx) => `سالم المضاف ${idx + 1}`),
+    });
+    const seenNonGuest = new Set<string>();
+    let guestFallbackCount = 0;
+    while (true) {
+      const next = busyPool.acquire({ avoidActiveAvatars: true });
+      if (!next) break;
+      if (next.avatarKey === "guest") {
+        guestFallbackCount += 1;
+      } else {
+        expect(seenNonGuest.has(next.avatarKey)).toBe(false);
+        seenNonGuest.add(next.avatarKey);
+      }
+    }
+    expect(seenNonGuest.size).toBeGreaterThanOrEqual(50);
+    expect(guestFallbackCount).toBeGreaterThan(0);
   });
 
   it("injects custom names via setCustomNames with uniqueness and gender-matched avatars", () => {

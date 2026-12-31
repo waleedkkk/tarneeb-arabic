@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { GUEST_DEFAULT_AVATAR_KEY } from "../../lib/tarneeb/personas-catalog";
 import { PLAYER_TITLE_DEFS } from "../../lib/tarneeb/player-titles";
 import type { AiPersonaId } from "../../lib/tarneeb/types";
 
@@ -422,9 +423,22 @@ export class SimulatedPlayerPool {
     excludeIds?: Iterable<string>;
     excludeAvatarKeys?: Iterable<string>;
     preferredGender?: "male" | "female";
+    avoidActiveAvatars?: boolean;
   }): SimulatedIdentity | null {
     const excluded = opts?.excludeIds ? new Set(opts.excludeIds) : null;
-    const excludedAvatars = opts?.excludeAvatarKeys ? new Set(opts.excludeAvatarKeys) : null;
+    const blockedAvatars = new Set<string>();
+    if (opts?.excludeAvatarKeys) {
+      for (const key of opts.excludeAvatarKeys) {
+        if (key && key !== GUEST_DEFAULT_AVATAR_KEY) blockedAvatars.add(key);
+      }
+    }
+    if (opts?.avoidActiveAvatars) {
+      for (const active of this.activeById.values()) {
+        if (active.avatarKey && active.avatarKey !== GUEST_DEFAULT_AVATAR_KEY) {
+          blockedAvatars.add(active.avatarKey);
+        }
+      }
+    }
     const activeNames = new Set<string>();
     for (const active of this.activeById.values()) {
       activeNames.add(active.name);
@@ -441,19 +455,47 @@ export class SimulatedPlayerPool {
       (item) => isAvailable(item) && !this.customNamesSet.has(item.name),
     );
 
+    const nextUnitRng = (): number => {
+      const raw = this.rng();
+      return Number.isFinite(raw) ? Math.min(0.9999999999, Math.max(0, raw)) : 0;
+    };
+
+    const resolveAvatarKey = (item: SimulatedIdentity): string => {
+      if (blockedAvatars.size === 0 || !blockedAvatars.has(item.avatarKey)) {
+        return item.avatarKey;
+      }
+      const genderPool = item.gender === "female" ? FEMALE_AVATAR_KEYS : MALE_AVATAR_KEYS;
+      const unusedGender = genderPool.filter((key) => !blockedAvatars.has(key));
+      if (unusedGender.length > 0) {
+        return unusedGender[Math.floor(nextUnitRng() * unusedGender.length)];
+      }
+      const unusedNeutral = NEUTRAL_AVATAR_KEYS.filter((key) => !blockedAvatars.has(key));
+      if (unusedNeutral.length > 0) {
+        return unusedNeutral[Math.floor(nextUnitRng() * unusedNeutral.length)];
+      }
+      // استنفاد جميع الصور المناسبة في النظام ← العودة لصورة الشعار الافتراضية
+      return GUEST_DEFAULT_AVATAR_KEY;
+    };
+
     const preferDistinctAvatar = (list: SimulatedIdentity[]): SimulatedIdentity[] => {
-      if (!excludedAvatars || excludedAvatars.size === 0 || list.length === 0) return list;
-      const distinct = list.filter((item) => !excludedAvatars.has(item.avatarKey));
-      return distinct.length > 0 ? distinct : list;
+      if (blockedAvatars.size === 0 || list.length === 0) return list;
+      const distinctOwn = list.filter((item) => !blockedAvatars.has(item.avatarKey));
+      if (distinctOwn.length > 0) return distinctOwn;
+      const hasUnusedGenderPool = (gender: "male" | "female") =>
+        (gender === "female" ? FEMALE_AVATAR_KEYS : MALE_AVATAR_KEYS).some((key) => !blockedAvatars.has(key));
+      const withFreeGenderPool = list.filter((item) => hasUnusedGenderPool(item.gender));
+      return withFreeGenderPool.length > 0 ? withFreeGenderPool : list;
     };
 
     const pickFrom = (list: SimulatedIdentity[]): SimulatedIdentity | null => {
       if (list.length === 0) return null;
-      const raw = this.rng();
-      const clamped = Number.isFinite(raw) ? Math.min(0.9999999999, Math.max(0, raw)) : 0;
-      const chosen = list[Math.floor(clamped * list.length)];
-      this.activeById.set(chosen.publicId, chosen);
-      return { ...chosen };
+      const chosen = list[Math.floor(nextUnitRng() * list.length)];
+      const activeCopy: SimulatedIdentity = {
+        ...chosen,
+        avatarKey: resolveAvatarKey(chosen),
+      };
+      this.activeById.set(activeCopy.publicId, activeCopy);
+      return { ...activeCopy };
     };
 
     const preferred = opts?.preferredGender;
@@ -467,10 +509,10 @@ export class SimulatedPlayerPool {
       if (fromBuiltInGender) return fromBuiltInGender;
     }
 
-    if (excludedAvatars && excludedAvatars.size > 0) {
-      const distinctCustom = availableCustom.filter((item) => !excludedAvatars.has(item.avatarKey));
-      const distinctBuiltIn = availableBuiltIn.filter((item) => !excludedAvatars.has(item.avatarKey));
-      const pickedDistinct = pickFrom(distinctCustom) ?? pickFrom(distinctBuiltIn);
+    if (blockedAvatars.size > 0) {
+      const pickedDistinct =
+        pickFrom(preferDistinctAvatar(availableCustom)) ??
+        pickFrom(preferDistinctAvatar(availableBuiltIn));
       if (pickedDistinct) return pickedDistinct;
     }
 

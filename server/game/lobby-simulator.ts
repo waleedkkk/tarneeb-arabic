@@ -290,7 +290,7 @@ export class LobbySimulator {
     const acquired: SimulatedIdentity[] = [];
     const usedAvatars = new Set<string>();
     for (let i = 0; i < 4; i += 1) {
-      const identity = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
+      const identity = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars, avoidActiveAvatars: true });
       if (!identity) {
         for (const item of acquired) {
           this.playerPool.release(item.publicId);
@@ -333,7 +333,7 @@ export class LobbySimulator {
     const acquired: SimulatedIdentity[] = [];
     const usedAvatars = new Set<string>();
     for (let i = 0; i < desiredCount; i += 1) {
-      const identity = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
+      const identity = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars, avoidActiveAvatars: true });
       if (!identity) break;
       usedAvatars.add(identity.avatarKey);
       acquired.push(identity);
@@ -465,7 +465,7 @@ export class LobbySimulator {
           const av = room.seats[s]?.avatarKey;
           if (av) usedAvatars.add(av);
         }
-        const bot = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
+        const bot = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars, avoidActiveAvatars: true });
         if (!bot) {
           room.autoFillNextAt = now + this.config.autoFillStaggerSeconds * 1000;
           continue;
@@ -535,7 +535,7 @@ export class LobbySimulator {
 
     const usedAvatars = new Set<string>(this.availablePlayers.map((player) => player.avatarKey));
     while (this.availablePlayers.length < desired) {
-      const acquired = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
+      const acquired = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars, avoidActiveAvatars: true });
       if (!acquired) break;
       usedAvatars.add(acquired.avatarKey);
       this.availablePlayers.push(acquired);
@@ -675,7 +675,7 @@ export class LobbySimulator {
                 const av = room.seats[s]?.avatarKey;
                 if (av) usedAvatars.add(av);
               }
-              const newcomer = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars });
+              const newcomer = this.playerPool.acquire({ excludeAvatarKeys: usedAvatars, avoidActiveAvatars: true });
               if (newcomer) {
                 room.seats[openSeat] = newcomer;
                 room.lastActivityAt = now;

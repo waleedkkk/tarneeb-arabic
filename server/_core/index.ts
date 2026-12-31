@@ -142,7 +142,7 @@ async function startServer() {
         const avatarKey = room.seats[seat]?.avatarKey;
         if (avatarKey) usedAvatars.add(avatarKey);
       }
-      return playerPool.acquire({ excludeAvatarKeys: usedAvatars });
+      return playerPool.acquire({ excludeAvatarKeys: usedAvatars, avoidActiveAvatars: true });
     },
   });
   wsTransportRef = wsTransport;
