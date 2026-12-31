@@ -25,6 +25,11 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-tarneeb_local_root}
     volumes:
       - tarneeb-mysql-data:/var/lib/mysql
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
       interval: 5s
@@ -55,7 +60,7 @@ services:
       # مخزن الوسائط الدائم (خارج /app حتى لا يمسّه rsync --delete-delay)
       - tarneeb-media-data:/var/lib/tarneeb-media
     environment:
-      NODE_ENV: development
+      NODE_ENV: production
       PORT: 3000
       EXPO_OFFLINE: 1
       DATABASE_URL: ${DATABASE_URL:-mysql://tarneeb:tarneeb_local_dev@tarneeb-db:3306/tarneeb}
@@ -66,7 +71,12 @@ services:
       TRUST_PROXY_CIDRS: ${TRUST_PROXY_CIDRS:-}
       OWNER_OPEN_ID: ${OWNER_OPEN_ID:-}
       ADMIN_USERNAMES: ${ADMIN_USERNAMES:-}
-    command: ["sh", "-lc", "pnpm dev:server & exec pnpm web:serve"]
+    command: ["node", "scripts/start-container.mjs"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     stdin_open: true
     tty: true
     healthcheck:

@@ -1,41 +1,48 @@
-import { int, mediumtext, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { index, int, mediumtext, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
  * Extend this file with additional tables as your product grows.
  * Columns use camelCase to match both database fields and generated types.
  */
-export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
-  id: int("id").autoincrement().primaryKey(),
-  /** OAuth or local account identifier (openId). Unique per user. */
-  openId: varchar("openId", { length: 64 }).notNull().unique(),
-  username: varchar("username", { length: 32 }).unique(),
-  name: text("name"),
-  email: varchar("email", { length: 320 }).unique(),
-  phone: varchar("phone", { length: 32 }).unique(),
-  phoneCountryCode: varchar("phoneCountryCode", { length: 8 }),
-  passwordHash: varchar("passwordHash", { length: 255 }),
-  loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["user", "moderator", "admin"]).default("user").notNull(),
-  status: mysqlEnum("status", ["active", "suspended"]).default("active").notNull(),
-  /** رقم نسخة الجلسة لإبطال جميع التوكنات السابقة فور رفعه (LiveOps V4 الدفعة 4). */
-  tokenVersion: int("tokenVersion").default(1).notNull(),
-  /** إخفاء من لوحة المتصدرين العامة (الدفعة 2 LiveOps): 0 = ظاهر، 1 = مخفي. */
-  leaderboardHidden: int("leaderboardHidden").default(0).notNull(),
-  suspendedAt: timestamp("suspendedAt"),
-  suspendedUntil: timestamp("suspendedUntil"),
-  suspensionReason: text("suspensionReason"),
-  chatMutedUntil: timestamp("chatMutedUntil"),
-  chatMuteReason: varchar("chatMuteReason", { length: 300 }),
-  adminNotes: text("adminNotes"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
-});
+export const users = mysqlTable(
+  "users",
+  {
+    /**
+     * Surrogate primary key. Auto-incremented numeric value managed by the database.
+     * Use this for relations between tables.
+     */
+    id: int("id").autoincrement().primaryKey(),
+    /** OAuth or local account identifier (openId). Unique per user. */
+    openId: varchar("openId", { length: 64 }).notNull().unique(),
+    username: varchar("username", { length: 32 }).unique(),
+    name: text("name"),
+    email: varchar("email", { length: 320 }).unique(),
+    phone: varchar("phone", { length: 32 }).unique(),
+    phoneCountryCode: varchar("phoneCountryCode", { length: 8 }),
+    passwordHash: varchar("passwordHash", { length: 255 }),
+    loginMethod: varchar("loginMethod", { length: 64 }),
+    role: mysqlEnum("role", ["user", "moderator", "admin"]).default("user").notNull(),
+    status: mysqlEnum("status", ["active", "suspended"]).default("active").notNull(),
+    /** رقم نسخة الجلسة لإبطال جميع التوكنات السابقة فور رفعه (LiveOps V4 الدفعة 4). */
+    tokenVersion: int("tokenVersion").default(1).notNull(),
+    /** إخفاء من لوحة المتصدرين العامة (الدفعة 2 LiveOps): 0 = ظاهر، 1 = مخفي. */
+    leaderboardHidden: int("leaderboardHidden").default(0).notNull(),
+    suspendedAt: timestamp("suspendedAt"),
+    suspendedUntil: timestamp("suspendedUntil"),
+    suspensionReason: text("suspensionReason"),
+    chatMutedUntil: timestamp("chatMutedUntil"),
+    chatMuteReason: varchar("chatMuteReason", { length: 300 }),
+    adminNotes: text("adminNotes"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  },
+  (table) => [
+    index("idx_users_last_signed_in").on(table.lastSignedIn),
+    index("idx_users_created_at").on(table.createdAt),
+  ],
+);
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
@@ -59,17 +66,21 @@ export type InsertPlayerProfile = typeof playerProfiles.$inferInsert;
 /**
  * شركاء مخصصون يحفظهم اللاعب بحسابه (genome كنص JSON لكائن PersonaGenome).
  */
-export const customPartners = mysqlTable("custom_partners", {
-  id: varchar("id", { length: 36 }).primaryKey(),
-  userId: int("userId").notNull(),
-  name: varchar("name", { length: 30 }).notNull(),
-  avatarKey: varchar("avatarKey", { length: 64 }).notNull(),
-  genome: text("genome").notNull(),
-  generation: int("generation").default(0).notNull(),
-  stagnantGenerations: int("stagnantGenerations").default(0).notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+export const customPartners = mysqlTable(
+  "custom_partners",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: int("userId").notNull(),
+    name: varchar("name", { length: 30 }).notNull(),
+    avatarKey: varchar("avatarKey", { length: 64 }).notNull(),
+    genome: text("genome").notNull(),
+    generation: int("generation").default(0).notNull(),
+    stagnantGenerations: int("stagnantGenerations").default(0).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [index("idx_custom_partners_user_id").on(table.userId)],
+);
 
 export type CustomPartner = typeof customPartners.$inferSelect;
 export type InsertCustomPartner = typeof customPartners.$inferInsert;
@@ -77,12 +88,16 @@ export type InsertCustomPartner = typeof customPartners.$inferInsert;
 /**
  * حالة تقدّم لاعب طرنيب (XP، سلسلة أيام، تحديات، إطار الصورة) — صف واحد لكل مستخدم.
  */
-export const playerProgress = mysqlTable("player_progress", {
-  userId: int("userId").notNull().primaryKey(),
-  data: text("data").notNull(),
-  totalXp: int("totalXp").default(0).notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+export const playerProgress = mysqlTable(
+  "player_progress",
+  {
+    userId: int("userId").notNull().primaryKey(),
+    data: text("data").notNull(),
+    totalXp: int("totalXp").default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [index("idx_player_progress_xp_updated").on(table.totalXp, table.updatedAt)],
+);
 
 export type PlayerProgress = typeof playerProgress.$inferSelect;
 export type InsertPlayerProgress = typeof playerProgress.$inferInsert;
@@ -238,14 +253,18 @@ export type InsertAdminLeaderboardSeason = typeof adminLeaderboardSeasons.$infer
 /**
  * سجل التدقيق الإداري لتوثيق تغييرات الأدوار والإيقاف وإعادة تعيين كلمات المرور والحذف والإعدادات.
  */
-export const adminAuditLogs = mysqlTable("admin_audit_logs", {
-  id: int("id").autoincrement().primaryKey(),
-  actorUserId: int("actorUserId").notNull(),
-  targetUserId: int("targetUserId"),
-  action: varchar("action", { length: 64 }).notNull(),
-  details: text("details"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+export const adminAuditLogs = mysqlTable(
+  "admin_audit_logs",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    actorUserId: int("actorUserId").notNull(),
+    targetUserId: int("targetUserId"),
+    action: varchar("action", { length: 64 }).notNull(),
+    details: text("details"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("idx_admin_audit_created_action").on(table.createdAt, table.action)],
+);
 
 export type AdminAuditLog = typeof adminAuditLogs.$inferSelect;
 export type InsertAdminAuditLog = typeof adminAuditLogs.$inferInsert;
@@ -253,16 +272,20 @@ export type InsertAdminAuditLog = typeof adminAuditLogs.$inferInsert;
 /**
  * الامتيازات والمنح المباشرة للاعبين (LiveOps V4 الدفعة 4): فتح مظاهر/ألقاب أو vip-all مع دعم الانتهاء والإلغاء.
  */
-export const playerGrants = mysqlTable("player_grants", {
-  id: varchar("id", { length: 36 }).primaryKey(),
-  userId: int("userId").notNull(),
-  rewardId: varchar("rewardId", { length: 48 }).notNull(),
-  reason: varchar("reason", { length: 240 }),
-  grantedBy: int("grantedBy").notNull(),
-  expiresAt: timestamp("expiresAt"),
-  revokedAt: timestamp("revokedAt"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+export const playerGrants = mysqlTable(
+  "player_grants",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: int("userId").notNull(),
+    rewardId: varchar("rewardId", { length: 48 }).notNull(),
+    reason: varchar("reason", { length: 240 }),
+    grantedBy: int("grantedBy").notNull(),
+    expiresAt: timestamp("expiresAt"),
+    revokedAt: timestamp("revokedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("idx_player_grants_user_id").on(table.userId)],
+);
 
 export type PlayerGrantRow = typeof playerGrants.$inferSelect;
 export type InsertPlayerGrantRow = typeof playerGrants.$inferInsert;
@@ -270,20 +293,24 @@ export type InsertPlayerGrantRow = typeof playerGrants.$inferInsert;
 /**
  * صندوق رسائل وهدايا اللاعب المباشر من لوحة الإدارة (LiveOps V4 الدفعة 4).
  */
-export const playerInboxMessages = mysqlTable("player_inbox_messages", {
-  id: varchar("id", { length: 36 }).primaryKey(),
-  userId: int("userId").notNull(),
-  kind: mysqlEnum("kind", ["notice", "warning", "gift"]).default("notice").notNull(),
-  title: varchar("title", { length: 100 }).notNull(),
-  body: text("body").notNull(),
-  giftXp: int("giftXp").default(0).notNull(),
-  giftRewardId: varchar("giftRewardId", { length: 48 }),
-  sentBy: int("sentBy").notNull(),
-  readAt: timestamp("readAt"),
-  claimedAt: timestamp("claimedAt"),
-  expiresAt: timestamp("expiresAt"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+export const playerInboxMessages = mysqlTable(
+  "player_inbox_messages",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: int("userId").notNull(),
+    kind: mysqlEnum("kind", ["notice", "warning", "gift"]).default("notice").notNull(),
+    title: varchar("title", { length: 100 }).notNull(),
+    body: text("body").notNull(),
+    giftXp: int("giftXp").default(0).notNull(),
+    giftRewardId: varchar("giftRewardId", { length: 48 }),
+    sentBy: int("sentBy").notNull(),
+    readAt: timestamp("readAt"),
+    claimedAt: timestamp("claimedAt"),
+    expiresAt: timestamp("expiresAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (table) => [index("idx_player_inbox_user_id").on(table.userId)],
+);
 
 export type PlayerInboxMessageRow = typeof playerInboxMessages.$inferSelect;
 export type InsertPlayerInboxMessageRow = typeof playerInboxMessages.$inferInsert;
@@ -294,20 +321,24 @@ export type InsertPlayerInboxMessageRow = typeof playerInboxMessages.$inferInser
  * (لا userId ولا IP)، مطبَّعة ومقنَّعة، ومجمّعة حسب hash النص مع عدّاد تكرار.
  * تغذّي تبويب «تعلّم الدردشة» في لوحة الإدارة لتوسيع المعجم.
  */
-export const chatUnmatchedMessages = mysqlTable("chat_unmatched_messages", {
-  id: int("id").autoincrement().primaryKey(),
-  textHash: varchar("textHash", { length: 64 }).notNull().unique(),
-  text: varchar("text", { length: 120 }).notNull(),
-  addressee: varchar("addressee", { length: 16 }).default("table").notNull(),
-  hits: int("hits").default(1).notNull(),
-  status: mysqlEnum("status", ["new", "reviewed", "dismissed"]).default("new").notNull(),
-  /** النية المقترحة من المصنّف الدلالي المحلي عند تجاوز عتبة الثقة (للاعتماد بنقرة في لوحة الإدارة). */
-  suggestedIntent: varchar("suggestedIntent", { length: 24 }),
-  /** نسبة ثقة الاقتراح (0..100) عند وجود suggestedIntent. */
-  suggestedConfidence: int("suggestedConfidence"),
-  firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
-  lastSeenAt: timestamp("lastSeenAt").defaultNow().notNull(),
-});
+export const chatUnmatchedMessages = mysqlTable(
+  "chat_unmatched_messages",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    textHash: varchar("textHash", { length: 64 }).notNull().unique(),
+    text: varchar("text", { length: 120 }).notNull(),
+    addressee: varchar("addressee", { length: 16 }).default("table").notNull(),
+    hits: int("hits").default(1).notNull(),
+    status: mysqlEnum("status", ["new", "reviewed", "dismissed"]).default("new").notNull(),
+    /** النية المقترحة من المصنّف الدلالي المحلي عند تجاوز عتبة الثقة (للاعتماد بنقرة في لوحة الإدارة). */
+    suggestedIntent: varchar("suggestedIntent", { length: 24 }),
+    /** نسبة ثقة الاقتراح (0..100) عند وجود suggestedIntent. */
+    suggestedConfidence: int("suggestedConfidence"),
+    firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
+    lastSeenAt: timestamp("lastSeenAt").defaultNow().notNull(),
+  },
+  (table) => [index("idx_chat_unmatched_status_hits").on(table.status, table.hits)],
+);
 
 export type ChatUnmatchedMessageRow = typeof chatUnmatchedMessages.$inferSelect;
 export type InsertChatUnmatchedMessageRow = typeof chatUnmatchedMessages.$inferInsert;

@@ -19,13 +19,13 @@ ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 COPY package.json pnpm-lock.yaml .npmrc ./
 RUN pnpm install --prefer-offline
 
-# نسخ باقي المشروع
+# نسخ باقي المشروع وبناء حزمة الخادم الإنتاجية
 COPY . .
+RUN pnpm build
 
 EXPOSE 3000 8081
 
-ENV NODE_ENV=development \
+ENV NODE_ENV=production \
     PORT=3000
 
-# pnpm web:serve = نسخة الويب الإنتاجية المصدَّرة (8081)
-CMD ["sh", "-c", "pnpm dev:server & exec pnpm web:serve"]
+CMD ["node", "scripts/start-container.mjs"]

@@ -13,7 +13,7 @@ import { AppState, Platform } from "react-native";
 
 import { getAppApi } from "@/lib/admin-client";
 import * as Api from "@/lib/_core/api";
-import { getUserInfo, setUserInfo } from "@/lib/_core/auth";
+import { getSessionToken, getUserInfo, setUserInfo } from "@/lib/_core/auth";
 import { isSuperAdminRole, type UserRole } from "@/shared/admin-rbac";
 import { useProgression } from "./progression/progression-context";
 import { ProgressionStateSchema } from "./progression/schema";
@@ -108,7 +108,8 @@ export function PlayerAccountLiveProvider({ children }: { children: ReactNode })
     setLoading(true);
     try {
       let user = await getUserInfo().catch(() => null);
-      if (Platform.OS === "web") {
+      const shouldCheckLiveMe = Platform.OS === "web" || user !== null || (await getSessionToken().catch(() => null)) !== null;
+      if (shouldCheckLiveMe) {
         const liveUser = await Api.getMe().catch(() => undefined);
         if (liveUser) {
           user = {

@@ -93,3 +93,24 @@ export function levelFromXp(totalXp: number, economy?: Partial<XpEconomyConfig>)
   }
   return { level, xpIntoLevel: remaining, xpForNext: needed };
 }
+
+export function getLevelBucketXpThresholds(economy?: Partial<XpEconomyConfig>): {
+  level6: number;
+  level11: number;
+  level21: number;
+  level36: number;
+} {
+  let cumulative = 0;
+  let level6 = 0;
+  let level11 = 0;
+  let level21 = 0;
+  let level36 = 0;
+  for (let lvl = 1; lvl < 36; lvl += 1) {
+    cumulative += xpForNextLevel(lvl, economy);
+    if (lvl === 5) level6 = cumulative;
+    if (lvl === 10) level11 = cumulative;
+    if (lvl === 20) level21 = cumulative;
+    if (lvl === 35) level36 = cumulative;
+  }
+  return { level6, level11, level21, level36 };
+}

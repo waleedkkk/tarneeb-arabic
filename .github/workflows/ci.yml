@@ -238,6 +238,7 @@ jobs:
             ensure_env_value MYSQL_USER tarneeb
             ensure_env_value MYSQL_PASSWORD "$(openssl rand -hex 24)"
             ensure_env_value MYSQL_ROOT_PASSWORD "$(openssl rand -hex 24)"
+            ensure_env_value JWT_SECRET "$(openssl rand -hex 32)"
             if ! grep -q '^DATABASE_URL=.\+' .env; then
               mysql_db="$(grep -m1 '^MYSQL_DATABASE=' .env | cut -d= -f2-)"
               mysql_user="$(grep -m1 '^MYSQL_USER=' .env | cut -d= -f2-)"
@@ -249,6 +250,7 @@ jobs:
             docker compose up -d --wait tarneeb-db </dev/null
             docker compose build tarneeb-app </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm install --frozen-lockfile </dev/null
+            docker compose run -T --rm --no-deps tarneeb-app pnpm build </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm export:web:atomic </dev/null
             docker compose run -T --rm --no-deps tarneeb-app pnpm export:admin:atomic </dev/null
             existing_id="$(docker inspect -f '{{.Id}}' tarneeb-app </dev/null 2>/dev/null || true)"

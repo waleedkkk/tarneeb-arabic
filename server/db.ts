@@ -182,7 +182,24 @@ export async function updateUserPasswordHash(userId: number, passwordHash: strin
   if (!db) {
     throw new Error("Database not available");
   }
-  await db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+  await db
+    .update(users)
+    .set({
+      passwordHash,
+      tokenVersion: sql`${users.tokenVersion} + 1`,
+    })
+    .where(eq(users.id, userId));
+}
+
+export async function pingDatabase(): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  try {
+    await db.execute(sql`SELECT 1`);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // TODO: add feature queries here as your schema grows.
@@ -223,13 +240,18 @@ export async function upsertPlayerProfile(profile: InsertPlayerProfile): Promise
   }
 }
 
-export async function getPlayerProgress(userId: number, dbOverride?: DbClient) {
+export async function getPlayerProgress(
+  userId: number,
+  dbOverride?: DbClient,
+  options?: { forUpdate?: boolean },
+) {
   const db = dbOverride ?? (await getDb());
   if (!db) {
     console.warn("[Database] Cannot get player progress: database not available");
     return undefined;
   }
-  const result = await db.select().from(playerProgress).where(eq(playerProgress.userId, userId)).limit(1);
+  const baseQuery = db.select().from(playerProgress).where(eq(playerProgress.userId, userId)).limit(1);
+  const result = options?.forUpdate ? await baseQuery.for("update") : await baseQuery;
   return result.length > 0 ? result[0] : undefined;
 }
 

@@ -727,9 +727,13 @@ export function App() {
       return;
     }
     setConfig(parsed.data);
+    const mutatePayload =
+      typeof configVersion === "number" && configVersion > 0
+        ? { ...parsed.data, expectedVersion: configVersion }
+        : parsed.data;
     await runAction(
       "تم حفظ إعدادات اللعبة العامة بنجاح.",
-      () => adminApi.admin.updateGameConfig.mutate(parsed.data),
+      () => adminApi.admin.updateGameConfig.mutate(mutatePayload),
       { reload: ["config", "history"], invalidate: ["audit"] },
     );
   };
