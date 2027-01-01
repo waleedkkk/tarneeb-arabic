@@ -235,6 +235,7 @@ export const uiWelcomeGateConfigSchema = z
     guestBtnLabel: z.string().trim().min(1).max(48),
     guestBtnHint: z.string().trim().max(100),
     registrationPausedMessage: z.string().trim().max(200),
+    deferUntilEngaged: z.boolean().default(true),
   })
   .strict();
 

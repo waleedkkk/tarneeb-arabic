@@ -320,6 +320,7 @@ export interface UiWelcomeGateConfig {
   guestBtnLabel: string;
   guestBtnHint: string;
   registrationPausedMessage: string;
+  deferUntilEngaged: boolean;
 }
 
 export interface UiAuthPolicyConfig {
@@ -1008,6 +1009,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
       guestBtnLabel: "الدخول كضيف",
       guestBtnHint: "العب فورًا — بياناتك محفوظة على هذا الجهاز",
       registrationPausedMessage: "التسجيل موقوف مؤقتًا من الإدارة — يمكنك تسجيل الدخول بحسابك الحالي.",
+      deferUntilEngaged: true,
     },
     authPolicy: {
       emailRequirement: "required",
@@ -2019,6 +2021,10 @@ export function normalizeGameAdminConfig(raw: unknown): GameAdminConfig {
           uiWelcome.registrationPausedMessage,
           defaults.ui.welcomeGate.registrationPausedMessage,
           200,
+        ),
+        deferUntilEngaged: pickBoolean(
+          uiWelcome.deferUntilEngaged,
+          defaults.ui.welcomeGate.deferUntilEngaged,
         ),
       },
       authPolicy: {

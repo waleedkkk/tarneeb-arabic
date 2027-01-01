@@ -3,7 +3,7 @@ import type { GamePhase, MatchState } from "./types";
 
 export const ONBOARDING_HINTS_KEY = "tarneeb.onboardingHints.v1";
 
-export type OnboardingHintId = "bidding" | "follow-suit" | "trump-cut";
+export type OnboardingHintId = "bidding" | "trump-select" | "lead-trick" | "follow-suit" | "trump-cut";
 
 export interface OnboardingHintDef {
   id: OnboardingHintId;
@@ -16,6 +16,16 @@ export const ONBOARDING_HINTS: Record<OnboardingHintId, OnboardingHintDef> = {
     id: "bidding",
     title: "المزايدة",
     body: "اختر عدد اللطوش التي تتوقع كسبها مع شريكك (7–13)، أو اضغط تمرير إن كانت أوراقك ضعيفة.",
+  },
+  "trump-select": {
+    id: "trump-select",
+    title: "اختيار الطرنيب",
+    body: "اختر النوع الأقوى والأطول في يدك ليكون الطرنيب؛ أوراق الطرنيب تهزم باقي الأنواع.",
+  },
+  "lead-trick": {
+    id: "lead-trick",
+    title: "قيادة اللطشة",
+    body: "الدور لك لفتح اللطشة! اختر أي ورقة من يدك، والنوع الذي ترميه يلتزم به الجميع.",
   },
   "follow-suit": {
     id: "follow-suit",
@@ -44,7 +54,7 @@ export function resolveOnboardingHint({
   seenHints: readonly OnboardingHintId[];
   isBeginner: boolean;
 }): OnboardingHintDef | null {
-  if (!isBeginner || !isHumanTurn || state.matchMode === "localRoom") {
+  if (!isBeginner || !isHumanTurn || state.matchMode === "localRoom" || state.matchMode === "onlineRoom") {
     return null;
   }
 
@@ -52,9 +62,15 @@ export function resolveOnboardingHint({
     return seenHints.includes("bidding") ? null : ONBOARDING_HINTS.bidding;
   }
 
+  if (phase === "trump") {
+    return seenHints.includes("trump-select") ? null : ONBOARDING_HINTS["trump-select"];
+  }
+
   if (phase === "playing") {
     const leadSuit = state.trick.plays[0]?.card.suit ?? null;
-    if (!leadSuit) return null;
+    if (!leadSuit) {
+      return seenHints.includes("lead-trick") ? null : ONBOARDING_HINTS["lead-trick"];
+    }
     const hand = state.players[0]?.hand ?? [];
     const hasLead = hand.some((card) => card.suit === leadSuit);
     if (hasLead) {
@@ -90,7 +106,7 @@ export async function saveSeenOnboardingHints(hints: readonly OnboardingHintId[]
   }
 }
 
-export type OnboardingHintPlacement = "bidding" | "playing";
+export type OnboardingHintPlacement = "bidding" | "trump" | "playing";
 
 /**
  * يحسب الإزاحة الرأسية الآمنة للافتة التلميح بحيث تستقر أسفل شريط النتيجة
@@ -107,9 +123,8 @@ export function getOnboardingHintTopOffset({
 }): number {
   const safeTop = Math.max(0, Number.isFinite(topInset) ? topInset : 0);
   const isCompactHeight = viewportHeight < 720;
-  if (placement === "bidding") {
+  if (placement === "bidding" || placement === "trump") {
     return safeTop + (isCompactHeight ? 132 : 146);
   }
   return safeTop + (isCompactHeight ? 142 : 156);
 }
-

@@ -5,6 +5,7 @@ import {
   type OnlineProgressionTracker,
 } from "@/lib/tarneeb/progression/events";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { trackTelemetryMilestone } from "@/lib/tarneeb/telemetry";
 
 /**
  * جسر تسجيل نقاط الخبرة والتحديات لمباريات الردهة الحيّة (onlineRoom):
@@ -20,14 +21,27 @@ export function OnlineProgressionBridge() {
   });
 
   useEffect(() => {
+    if (matchState && matchState.matchMode === "onlineRoom") {
+      void trackTelemetryMilestone("online_room_joined");
+      void trackTelemetryMilestone("first_round_started");
+    }
+  }, [matchState]);
+
+  useEffect(() => {
     if (!hydrated) return;
     const { roundEvent, matchEvent } = nextOnlineProgressionEvents(
       matchState,
       trackerRef.current,
       Date.now(),
     );
-    if (roundEvent) recordRound(roundEvent);
-    if (matchEvent) recordMatch(matchEvent);
+    if (roundEvent) {
+      recordRound(roundEvent);
+      void trackTelemetryMilestone("first_round_completed");
+    }
+    if (matchEvent) {
+      recordMatch(matchEvent);
+      void trackTelemetryMilestone("first_match_completed");
+    }
   }, [hydrated, matchState, recordMatch, recordRound]);
 
   return null;

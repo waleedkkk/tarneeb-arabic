@@ -76,6 +76,7 @@ import {
   type OnboardingHintId,
 } from "@/lib/tarneeb/onboarding-hints";
 import { isHumanTurn } from "@/lib/tarneeb/table-display";
+import { trackTelemetryMilestone } from "@/lib/tarneeb/telemetry";
 
 import {
   PHASE_FADE_START_OPACITY,
@@ -184,6 +185,9 @@ export default function GameScreen() {
   const navigation = useNavigation();
   const router = useRouter();
   const screenInsets = useSafeAreaInsets();
+  const hasWonFirstRound =
+    progressionState.bests.bestRoundWinStreak > 0 || progressionState.countedMatchIds.length > 0;
+  const deferWelcomeGate = remoteConfig.config.ui.welcomeGate.deferUntilEngaged;
   const syncWelcomeGate = useCallback(async () => {
     const [storedChoice, cachedUser] = await Promise.all([
       loadWelcomeGateChoice().catch(() => null),
@@ -204,9 +208,18 @@ export default function GameScreen() {
       hasActiveMatch: statePhaseRef.current !== "home",
       welcomeGateEnabled: features.welcomeGateEnabled,
       guestPlayEnabled: features.guestPlayEnabled,
+      deferUntilEngaged: deferWelcomeGate,
+      hasWonFirstRound,
+      playerLevel: progressionLevelInfo.level,
     });
     setWelcomeGateState(shouldShow ? "show" : "done");
-  }, [features.welcomeGateEnabled, features.guestPlayEnabled]);
+  }, [
+    deferWelcomeGate,
+    features.guestPlayEnabled,
+    features.welcomeGateEnabled,
+    hasWonFirstRound,
+    progressionLevelInfo.level,
+  ]);
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -218,6 +231,16 @@ export default function GameScreen() {
       };
     }, [syncWelcomeGate]),
   );
+  useEffect(() => {
+    if (state.phase === "home") {
+      void syncWelcomeGate().catch(() => undefined);
+    }
+  }, [state.phase, hasWonFirstRound, progressionLevelInfo.level, deferWelcomeGate, syncWelcomeGate]);
+  useEffect(() => {
+    if (welcomeGateState === "show") {
+      void trackTelemetryMilestone("welcome_gate_shown");
+    }
+  }, [welcomeGateState]);
   const { clearGuestSession } = onlineLobby;
   useEffect(() => {
     if (!prevSignedInRef.current && hasSignedInUser) {
@@ -279,6 +302,7 @@ export default function GameScreen() {
   }, [livingLobbyEnabled]);
   const handleContinueAsGuest = useCallback(() => {
     void saveWelcomeGateChoice("guest");
+    void trackTelemetryMilestone("welcome_gate_guest");
     setWelcomeGateState("done");
   }, []);
   const handleAuthSuccess = useCallback(() => {
@@ -391,10 +415,15 @@ export default function GameScreen() {
     });
   }, []);
   const activeOnboardingHint = useMemo(() => {
+    const currentPhase = state.phase;
     const humanTurnForHint =
-      state.phase === "playing" ? isHumanTurn(state) : state.bidding.currentPlayer === 0;
+      currentPhase === "playing"
+        ? isHumanTurn(state)
+        : currentPhase === "trump"
+          ? state.bidding.highestBidder === 0
+          : state.bidding.currentPlayer === 0;
     return resolveOnboardingHint({
-      phase: state.phase,
+      phase: currentPhase,
       isHumanTurn: humanTurnForHint,
       state,
       seenHints,
@@ -410,12 +439,27 @@ export default function GameScreen() {
       dismissOnboardingHint("bidding");
     }
   }, [dismissOnboardingHint, isBeginner, seenHints, state.bidding.bids]);
+  useEffect(() => {
+    if (
+      isBeginner &&
+      !seenHints.includes("trump-select") &&
+      state.bidding.highestBidder === 0 &&
+      state.bidding.trumpSuit !== null
+    ) {
+      dismissOnboardingHint("trump-select");
+    }
+  }, [dismissOnboardingHint, isBeginner, seenHints, state.bidding.highestBidder, state.bidding.trumpSuit]);
   const handleCardPress = useCallback((cardId: string) => {
     const localPlayer = state.players[0];
     if (!localPlayer || !Array.isArray(localPlayer.hand)) return;
     const card = localPlayer.hand.find((item) => item.id === cardId);
     if (card && legalCards(localPlayer.hand, state.trick).some((item) => item.id === card.id)) {
-      if (activeOnboardingHint && (activeOnboardingHint.id === "follow-suit" || activeOnboardingHint.id === "trump-cut")) {
+      if (
+        activeOnboardingHint &&
+        (activeOnboardingHint.id === "lead-trick" ||
+          activeOnboardingHint.id === "follow-suit" ||
+          activeOnboardingHint.id === "trump-cut")
+      ) {
         dismissOnboardingHint(activeOnboardingHint.id);
       }
       if (isOnlineMatch) onlineLobby.playCard(card.id);
@@ -617,6 +661,7 @@ export default function GameScreen() {
       <>
         <StatusBar style={liveStatusBarStyle} />
         <TrumpSelection />
+        <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} placement="trump" />
       </>
     );
   } else if (state.phase === "roundResult") {

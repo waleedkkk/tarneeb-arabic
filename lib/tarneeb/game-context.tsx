@@ -21,6 +21,7 @@ import { recordPartnershipRound } from "./partnership-ledger";
 import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDecisions, flushPlayStyleMemory, loadPlayStyleMemory, summarizePlayStyle } from "./play-style-memory";
 import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, registerCustomPersona, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
+import { trackTelemetryMilestone } from "./telemetry";
 import { useGameSounds } from "./use-game-sounds";
 import { useBackgroundMusic } from "./use-background-music";
 import { isHighTensionMatchState } from "./music";
@@ -338,9 +339,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const eventAt = Date.now();
     const recordProgressionEvents = () => {
       const roundEvent = roundEventFromState(state, { key: recordKey, aiLevel: effectiveAiLevel, at: eventAt });
-      if (roundEvent) recordRound(roundEvent);
+      if (roundEvent) {
+        recordRound(roundEvent);
+        void trackTelemetryMilestone("first_round_completed");
+      }
       const matchEvent = matchEventFromState(state, { aiLevel: effectiveAiLevel, at: eventAt });
-      if (matchEvent) recordMatch(matchEvent);
+      if (matchEvent) {
+        recordMatch(matchEvent);
+        void trackTelemetryMilestone("first_match_completed");
+      }
       if (activeCampaignStage && state.matchMode === "solo" && state.status === "completed") {
         const outcome = recordStageMatch({
           stageId: activeCampaignStage.id,
@@ -1030,6 +1037,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           effectiveActivePartnerId,
         );
          dispatch({ type: "START_MATCH", personas, targetScore: settings.targetScore });
+         void trackTelemetryMilestone("first_round_started");
       },
       startCampaignMatch: (stageId) => {
         if (!hydrated) return;
@@ -1040,6 +1048,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         feedback();
         sounds.playShuffle();
         dispatch({ type: "START_MATCH", personas: stage.personas, targetScore: stage.targetScore });
+        void trackTelemetryMilestone("first_round_started");
       },
       submitHumanBid: (bid) => {
         feedback();

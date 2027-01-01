@@ -4,6 +4,7 @@ import { rankLabel, suitName, suitSymbol } from "@/lib/tarneeb/engine";
 import { getPuzzleById, PUZZLE_BANK } from "@/lib/tarneeb/puzzles/bank";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 import type { PuzzleKind, PuzzleOption, PuzzleSubmissionResult, TarneebPuzzle } from "@/lib/tarneeb/puzzles/types";
+import { trackTelemetryMilestone } from "@/lib/tarneeb/telemetry";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -16,6 +17,7 @@ import { RoyalBadgeArt } from "./royal-icons";
 export interface DailyPuzzleSheetProps {
   visible: boolean;
   onClose: () => void;
+  initialPuzzleId?: string | null;
 }
 
 const KIND_LABELS: Record<PuzzleKind, string> = {
@@ -28,7 +30,7 @@ function isRedSuit(suit: Suit): boolean {
   return suit === "hearts" || suit === "diamonds";
 }
 
-export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
+export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: DailyPuzzleSheetProps) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
@@ -50,14 +52,15 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
 
   useEffect(() => {
     if (visible) {
+      const target = (initialPuzzleId ? getPuzzleById(initialPuzzleId) : null) ?? dailyPuzzle;
       setTab("daily");
-      setActivePuzzle(dailyPuzzle);
-      setIsDailyMode(true);
+      setActivePuzzle(target);
+      setIsDailyMode(target.id === dailyPuzzle.id);
       setSelectedOptionId(null);
       setResult(null);
       setWrongOptionIds([]);
     }
-  }, [visible, dailyPuzzle]);
+  }, [visible, initialPuzzleId, dailyPuzzle]);
 
   const openPuzzle = (puzzle: TarneebPuzzle, dailyMode: boolean) => {
     setActivePuzzle(puzzle);
@@ -73,7 +76,9 @@ export function DailyPuzzleSheet({ visible, onClose }: DailyPuzzleSheetProps) {
     setSelectedOptionId(option.id);
     const submission = submitAnswer(activePuzzle.id, option.id, isDailyMode);
     setResult(submission);
-    if (!submission.correct) {
+    if (submission.correct) {
+      void trackTelemetryMilestone("training_puzzle_solved");
+    } else {
       setWrongOptionIds((prev) => (prev.includes(option.id) ? prev : [...prev, option.id]));
     }
   };

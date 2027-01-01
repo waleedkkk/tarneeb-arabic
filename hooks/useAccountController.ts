@@ -60,6 +60,7 @@ import {
   type EvolvedPersonaMap,
   type PlayerProfileData,
 } from "@/lib/tarneeb/storage";
+import { trackTelemetryMilestone } from "@/lib/tarneeb/telemetry";
 import type { RoundRecord } from "@/lib/tarneeb/types";
 
 export type AccountLoadState = "loading" | "ready" | "error";
@@ -594,6 +595,7 @@ export function useAccountController(): AccountController {
       }
       await setUserInfo(user);
       void saveWelcomeGateChoice("member");
+      void trackTelemetryMilestone("signup_completed");
       await refresh();
       await refreshPlayerLive().catch(() => undefined);
       await ensureDefaultProfileIfMissing(Platform.OS === "web" ? null : sessionToken, user);
