@@ -76,10 +76,10 @@ export function SystemHistoryTab({
             />
           </label>
           <label className="adm-field">
-            <span className="adm-sub-label">أحدث إصدار متاح (SemVer، مثال: 1.0.47)</span>
+            <span className="adm-sub-label">أحدث إصدار متاح (SemVer، مثال: 1.0.48)</span>
             <input
               className="adm-input adm-ltr"
-              placeholder="1.0.47"
+              placeholder="1.0.48"
               value={appVersion.latestVersion}
               onChange={(e) => updateField("latestVersion", e.target.value.trim())}
             />
