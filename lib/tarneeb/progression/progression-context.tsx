@@ -15,7 +15,7 @@ import { loadProgression, saveProgression } from "./storage";
 import type { LevelInfo, MatchEvent, RoundEvent } from "./types";
 import { levelFromXp } from "./xp";
 import { useRemoteGameConfig } from "../remote-config";
-import { resolveActiveXpMultiplier } from "@/shared/game-admin-config";
+import { resolveActiveXpMultiplier } from "@/shared/game-admin-runtime";
 
 export type { Celebration, LastProgressionGrant, ProgressionPushEvent };
 

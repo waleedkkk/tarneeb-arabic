@@ -52,6 +52,8 @@ jobs:
           }
           console.log(`Verified web export: ${manifest.assets.length} precache assets`);
           NODE
+      - name: Verify web bundle size budget
+        run: pnpm check:web-budget
       - name: Build standalone admin bundle
         run: |
           pnpm build:admin

@@ -197,7 +197,7 @@ export function LevelUpModal() {
             accessible={false}
             importantForAccessibility="no"
           >
-            <Text style={[styles.closeText, { color: appTheme.colors.cream }]}>✕</Text>
+            <Text maxFontSizeMultiplier={1.25} style={[styles.closeText, { color: appTheme.colors.cream }]}>✕</Text>
           </View>
         </View>
 
@@ -242,6 +242,7 @@ export function LevelUpModal() {
                       ]}
                     >
                       <Text
+                        maxFontSizeMultiplier={1.25}
                         style={[
                           styles.equipButtonText,
                           { color: isEquipped ? accentText : appTheme.colors.night },

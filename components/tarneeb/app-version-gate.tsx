@@ -10,7 +10,7 @@ import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { isStaffRole } from "@/shared/admin-rbac";
-import { isSafeHttpsUrl, resolveAppUpdateStatus } from "@/shared/game-admin-config";
+import { isSafeHttpsUrl, resolveAppUpdateStatus } from "@/shared/game-admin-runtime";
 
 const DISMISSED_VERSION_KEY = "tarneeb.dismissed_update_version.v1";
 

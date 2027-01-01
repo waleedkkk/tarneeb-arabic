@@ -1,4 +1,5 @@
 import { createServer, request as httpRequest } from "node:http";
+import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
@@ -65,13 +66,17 @@ function selectEncoding(acceptEncodingHeader) {
   return null;
 }
 
-function compressBody(cacheKey, body, encoding) {
+function getCachedCompressed(cacheKey) {
   const cached = compressedCache.get(cacheKey);
-  if (cached) {
-    compressedCache.delete(cacheKey);
-    compressedCache.set(cacheKey, cached);
-    return cached;
-  }
+  if (!cached) return null;
+  compressedCache.delete(cacheKey);
+  compressedCache.set(cacheKey, cached);
+  return cached;
+}
+
+function compressBody(cacheKey, body, encoding) {
+  const cached = getCachedCompressed(cacheKey);
+  if (cached) return cached;
   const compressed =
     encoding === "br"
       ? brotliCompressSync(body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } })
@@ -82,6 +87,35 @@ function compressBody(cacheKey, body, encoding) {
   }
   compressedCache.set(cacheKey, compressed);
   return compressed;
+}
+
+function streamFileResponse(request, response, status, headers, filePath, options) {
+  const stream = createReadStream(filePath, options);
+  const destroyStream = () => {
+    if (!stream.destroyed) stream.destroy();
+  };
+  const detach = () => {
+    request.removeListener("aborted", destroyStream);
+    response.removeListener("close", destroyStream);
+  };
+  request.once("aborted", destroyStream);
+  response.once("close", destroyStream);
+  stream.once("open", () => {
+    if (!response.headersSent && !response.writableEnded) {
+      response.writeHead(status, headers);
+    }
+    stream.pipe(response);
+  });
+  stream.once("close", detach);
+  stream.once("error", () => {
+    detach();
+    if (!response.headersSent && !response.writableEnded) {
+      response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      response.end("Not found");
+    } else if (!response.writableEnded) {
+      response.destroy();
+    }
+  });
 }
 
 function safePath(pathname) {
@@ -190,6 +224,7 @@ async function sendFile(request, response, status, filePath, pathname, method) {
   try {
     const info = await stat(filePath);
     if (!info.isFile()) throw new Error("not-file");
+    const total = info.size;
     const ext = extname(filePath).toLowerCase();
     const contentType = types[ext] ?? "application/octet-stream";
     const cacheHeader = cacheControl(pathname);
@@ -197,7 +232,7 @@ async function sendFile(request, response, status, filePath, pathname, method) {
     const lastModified = info.mtime.toUTCString();
     const rangeHeader = typeof request.headers.range === "string" ? request.headers.range : "";
     const rangeMatch = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
-    const isCompressible = info.size >= MIN_COMPRESS_BYTES && COMPRESSIBLE_EXTENSIONS.has(ext);
+    const isCompressible = total >= MIN_COMPRESS_BYTES && COMPRESSIBLE_EXTENSIONS.has(ext);
 
     if (status === 200 && !rangeMatch && matchesIfNoneMatch(request.headers["if-none-match"], etag)) {
       const notModifiedHeaders = {
@@ -211,45 +246,93 @@ async function sendFile(request, response, status, filePath, pathname, method) {
       return;
     }
 
-    const body = await readFile(filePath);
-    const total = body.byteLength;
-    if (rangeMatch && total > 0) {
-      const start = rangeMatch[1] === "" ? Math.max(0, total - Number(rangeMatch[2])) : Number(rangeMatch[1]);
-      const end = rangeMatch[2] === "" ? total - 1 : Math.min(total - 1, Number(rangeMatch[2]));
-      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= total) {
+    if (rangeMatch) {
+      if (total === 0) {
+        response.writeHead(416, { "Content-Range": "bytes */0" });
+        response.end();
+        return;
+      }
+      const hasStart = rangeMatch[1] !== "";
+      const hasEnd = rangeMatch[2] !== "";
+      let start;
+      let end;
+      if (!hasStart && !hasEnd) {
         response.writeHead(416, { "Content-Range": `bytes */${total}` });
         response.end();
         return;
       }
-      const slice = body.subarray(start, end + 1);
-      response.writeHead(206, {
+      if (!hasStart) {
+        const suffixLen = Number(rangeMatch[2]);
+        if (!Number.isInteger(suffixLen) || suffixLen <= 0) {
+          response.writeHead(416, { "Content-Range": `bytes */${total}` });
+          response.end();
+          return;
+        }
+        start = Math.max(0, total - suffixLen);
+        end = total - 1;
+      } else {
+        start = Number(rangeMatch[1]);
+        end = hasEnd ? Math.min(total - 1, Number(rangeMatch[2])) : total - 1;
+      }
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || start >= total) {
+        response.writeHead(416, { "Content-Range": `bytes */${total}` });
+        response.end();
+        return;
+      }
+      const sliceHeaders = {
         "Accept-Ranges": "bytes",
         "Cache-Control": cacheHeader,
         "Content-Range": `bytes ${start}-${end}/${total}`,
-        "Content-Length": slice.byteLength,
+        "Content-Length": end - start + 1,
         "Content-Type": contentType,
         ETag: etag,
         "Last-Modified": lastModified,
-      });
-      if (method === "HEAD") response.end();
-      else response.end(slice);
+      };
+      if (method === "HEAD") {
+        response.writeHead(206, sliceHeaders);
+        response.end();
+      } else {
+        streamFileResponse(request, response, 206, sliceHeaders, filePath, { start, end });
+      }
       return;
     }
+
     if (status === 200 && isCompressible) {
       const encoding = selectEncoding(request.headers["accept-encoding"]);
       if (encoding) {
-        let compressed = null;
         const sidecarPath = `${filePath}.${encoding === "br" ? "br" : "gz"}`;
         try {
           const sidecarInfo = await stat(sidecarPath);
-          if (sidecarInfo.isFile() && sidecarInfo.size > 0 && sidecarInfo.size < total && sidecarInfo.mtimeMs >= info.mtimeMs - 5_000) {
-            compressed = await readFile(sidecarPath);
+          if (
+            sidecarInfo.isFile() &&
+            sidecarInfo.size > 0 &&
+            sidecarInfo.size < total &&
+            sidecarInfo.mtimeMs >= info.mtimeMs - 5_000
+          ) {
+            const sidecarHeaders = {
+              "Cache-Control": cacheHeader,
+              "Content-Encoding": encoding,
+              "Content-Length": sidecarInfo.size,
+              "Content-Type": contentType,
+              ETag: etag,
+              "Last-Modified": lastModified,
+              Vary: "Accept-Encoding",
+            };
+            if (method === "HEAD") {
+              response.writeHead(status, sidecarHeaders);
+              response.end();
+            } else {
+              streamFileResponse(request, response, status, sidecarHeaders, sidecarPath);
+            }
+            return;
           }
         } catch {
           // لا يوجد ملف مضغوط مسبقًا — ننتقل للضغط اللحظي مع الكاش
         }
+        const cacheKey = `${filePath}:${info.mtimeMs}:${info.size}:${encoding}`;
+        let compressed = getCachedCompressed(cacheKey);
         if (!compressed) {
-          const cacheKey = `${filePath}:${info.mtimeMs}:${info.size}:${encoding}`;
+          const body = await readFile(filePath);
           compressed = compressBody(cacheKey, body, encoding);
         }
         if (compressed.byteLength < total) {
@@ -268,6 +351,7 @@ async function sendFile(request, response, status, filePath, pathname, method) {
         }
       }
     }
+
     const headers = {
       "Accept-Ranges": "bytes",
       "Cache-Control": cacheHeader,
@@ -277,12 +361,17 @@ async function sendFile(request, response, status, filePath, pathname, method) {
       "Last-Modified": lastModified,
     };
     if (isCompressible) headers.Vary = "Accept-Encoding";
-    response.writeHead(status, headers);
-    if (method === "HEAD") response.end();
-    else response.end(body);
+    if (method === "HEAD") {
+      response.writeHead(status, headers);
+      response.end();
+    } else {
+      streamFileResponse(request, response, status, headers, filePath);
+    }
   } catch {
-    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-    response.end("Not found");
+    if (!response.headersSent && !response.writableEnded) {
+      response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      response.end("Not found");
+    }
   }
 }
 

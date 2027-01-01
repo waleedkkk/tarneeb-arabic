@@ -12,6 +12,7 @@ export interface SettingsLivePreviewProps {
   cardBackOverride: CardBackPattern | null;
   cardFaceColor: CardFaceColor;
   cardFaceStyle?: CardFaceStyle;
+  fourColorDeck?: boolean;
   cardPipSize: CardSymbolSize;
   cardEmblemSize: CardSymbolSize;
   cardFanCurve: CardFanCurve;
@@ -41,6 +42,7 @@ export function SettingsLivePreview({
   cardBackOverride,
   cardFaceColor,
   cardFaceStyle = "auto",
+  fourColorDeck = false,
   cardPipSize,
   cardEmblemSize,
   cardFanCurve,
@@ -52,7 +54,7 @@ export function SettingsLivePreview({
     remoteConfig.config.progression.cosmeticCustomization.themePackOverrides,
   );
   const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
-  const cardFace = resolveCardFace(pack, cardFaceColor);
+  const cardFace = resolveCardFace(pack, cardFaceColor, fourColorDeck);
   const spreadDeg = FAN_SPREAD_DEG[cardFanCurve];
   const edgeDrop = FAN_EDGE_DROP[cardFanCurve];
   const isLargeText = tableTextSize === "large";
@@ -69,13 +71,13 @@ export function SettingsLivePreview({
       <View style={styles.metaColumn}>
         <View style={[styles.playerPill, isLargeText && styles.playerPillLarge, { borderColor: pack.accent }]}>
           <View style={[styles.playerDot, { backgroundColor: pack.accent }]} />
-          <Text numberOfLines={1} style={[styles.playerPillText, isLargeText && styles.playerPillTextLarge]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[styles.playerPillText, isLargeText && styles.playerPillTextLarge]}>
             أنت · 4 لطوش
           </Text>
         </View>
         <View style={styles.liveMetaRow}>
           <View style={styles.liveDot} />
-          <Text numberOfLines={1} style={styles.packLabel}>{pack.label}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={styles.packLabel}>{pack.label}</Text>
         </View>
       </View>
 

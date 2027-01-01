@@ -52,7 +52,7 @@ import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { getHubIconAsset, getRoundOutcomeArtAsset, resolveResultBackdropMood, resolveRoundOutcomeArtKey } from "@/lib/tarneeb/ui-art";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
-import { resolveHomeCustomAssetsForTheme, shouldShowPlayerMusicControls } from "@/shared/game-admin-config";
+import { resolveHomeCustomAssetsForTheme, shouldShowPlayerMusicControls } from "@/shared/game-admin-runtime";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { AnnouncementBanner, useAnnouncementBannerState } from "@/components/tarneeb/announcement-banner";
 import { getCampaignStage, getNextCampaignStage } from "@/lib/tarneeb/campaign/stages";
@@ -643,7 +643,7 @@ export default function GameScreen() {
       <SafeAreaView edges={["top", "left", "right", "bottom"]} style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]}>
         <StatusBar style={liveStatusBarStyle} />
         <Suspense fallback={<View style={[styles.safe, { backgroundColor: resolvedLiveScreenBg }]} />}>
-          <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} avatarFrame={game.settings.avatarFrame} state={state} onCardPress={handleCardPress} quickForcedPlay={game.settings.quickForcedPlay} onClaimRemaining={isOnlineMatch || (!isLocalNetworkMatch && !rtcIsActive) ? handleClaimRemaining : undefined} onHumanEmote={handleHumanEmote} remoteReaction={isOnlineMatch ? latestOnlineReaction : rtcIsActive ? rtc.latestChatMessage : isLocalNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={isOnlineMatch ? null : game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
+          <GameTable action={tableAction} handAction={handMusicAction} fanCurve={game.settings.cardFanCurve} themePack={effectiveThemePack} cardFaceColor={game.settings.cardFaceColor} cardFaceStyle={game.settings.cardFaceStyle} fourColorDeck={game.settings.fourColorDeck} cardPipSize={game.settings.cardPipSize} cardEmblemSize={game.settings.cardEmblemSize} animationSpeed={game.settings.animationSpeed} tableTextSize={game.settings.tableTextSize} opponentCardDensity={game.settings.opponentCardDensity} showOpponentProfileCards={game.settings.showOpponentProfileCards} cardBackOverride={game.settings.cardBackOverride} avatarFrame={game.settings.avatarFrame} state={state} onCardPress={handleCardPress} quickForcedPlay={game.settings.quickForcedPlay} onClaimRemaining={isOnlineMatch || (!isLocalNetworkMatch && !rtcIsActive) ? handleClaimRemaining : undefined} onHumanEmote={handleHumanEmote} remoteReaction={isOnlineMatch ? latestOnlineReaction : rtcIsActive ? rtc.latestChatMessage : isLocalNetworkMatch ? room.latestChatMessage : null} chatMuted={game.settings.chatMuted} dynamicBubblePlacement={game.settings.dynamicBubblePlacement} onToggleChatMuted={handleToggleChatMuted} onBubblePop={game.playBubblePop} campaignStageId={isOnlineMatch ? null : game.activeCampaignStageId} isNetworkMatch={isNetworkMatch} roomChatEnabled={features.roomChatEnabled && !isChatMutedByAdmin} chatModeration={remoteConfig.config.moderation} progressionLevel={progressionLevelInfo.level} bottomNoticeText={trickNoticeText} quickTrainingState={game.quickTrainingState} evolutionRevision={game.evolutionRevision} onQuickTrainPartner={game.startQuickTrainPartner} chatHistory={matchChatHistory} unreadChatCount={matchUnreadChatCount} onAppendChatEntry={handleAppendChatEntry} onMarkChatRead={handleMarkChatRead} />
         </Suspense>
         <OnboardingHintPill hint={activeOnboardingHint} onDismiss={dismissOnboardingHint} placement="playing" />
       </SafeAreaView>
@@ -1985,6 +1985,7 @@ function Bidding() {
         themePack={effectiveThemePack}
         cardFaceColor={game.settings.cardFaceColor}
         cardFaceStyle={game.settings.cardFaceStyle}
+        fourColorDeck={game.settings.fourColorDeck}
         cardBackOverride={game.settings.cardBackOverride}
         cardBackPattern={activeCardBack}
         cardFanCurve={game.settings.cardFanCurve}
@@ -2060,6 +2061,7 @@ function TrumpSelection() {
         themePack={effectiveThemePack}
         cardFaceColor={game.settings.cardFaceColor}
         cardFaceStyle={game.settings.cardFaceStyle}
+        fourColorDeck={game.settings.fourColorDeck}
         cardBackOverride={game.settings.cardBackOverride}
         cardBackPattern={activeCardBack}
         cardFanCurve={game.settings.cardFanCurve}

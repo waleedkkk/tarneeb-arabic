@@ -168,6 +168,8 @@ export interface GameSettings {
   cardFaceColor: CardFaceColor;
   /** نمط رسم وجه الورق: تلقائي حسب الهوية، مجلس (رمز كبير)، أو كلاسيكي مرسوم (نقاط ورسوم إشراقة). */
   cardFaceStyle: CardFaceStyle;
+  /** أوراق بأربعة ألوان (سباتي أخضر، ديناري أزرق) لتمييز مريح لضعاف تمييز الألوان. */
+  fourColorDeck: boolean;
   /** ظهر ورق يختاره اللاعب فوق الحزمة؛ null = حسب الثيم. */
   cardBackOverride: CardBackKey | null;
   /** إطار صورة اللاعب من مكافآت التقدّم؛ null = بلا إطار. */

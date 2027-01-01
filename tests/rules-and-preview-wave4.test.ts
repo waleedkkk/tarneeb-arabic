@@ -36,7 +36,7 @@ describe("Wave 4 — Task 8: معاينة حية مدمجة ومثبتة في ت
 
     expect(src).toContain("getThemePack(themePack)");
     expect(src).toContain("effectiveCardBack(pack, cardBackOverride)");
-    expect(src).toContain("resolveCardFace(pack, cardFaceColor)");
+    expect(src).toContain("resolveCardFace(pack, cardFaceColor, fourColorDeck)");
     expect(src).toContain("pack.table");
     expect(src).toContain("pack.border");
     expect(src).toMatch(/height:\s*104\b/);

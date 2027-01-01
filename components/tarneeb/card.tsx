@@ -7,7 +7,7 @@ import { resolveMediaAssetUri } from "@/lib/tarneeb/music";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
-import { getCardEmblemStyle, getCardPipStyle, isIllustratedCardFace, THEME_PACKS, type CardFacePalette, type CardFaceStyle, type CardSymbolSize } from "@/lib/tarneeb/themes";
+import { getCardEmblemStyle, getCardPipStyle, isIllustratedCardFace, resolveSuitInkColor, THEME_PACKS, type CardFacePalette, type CardFaceStyle, type CardSymbolSize } from "@/lib/tarneeb/themes";
 import { getOpponentDeckMetrics, getOpponentTopFanMetrics } from "@/lib/tarneeb/opponent-card-fan-layout";
 import type { AnimationSpeed, Card as CardType, CardBackPattern, OpponentCardDensity, Suit } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef } from "react";
@@ -63,6 +63,7 @@ const ClassicPipField = memo(function ClassicPipField({
       {coords.map((coord, idx) => (
         <Text
           key={idx}
+          maxFontSizeMultiplier={1.08}
           style={[
             styles.classicPip,
             {
@@ -89,16 +90,13 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isIllustrated = isIllustratedCardFace(cardFaceStyle, isTactile);
-  const red = card.suit === "hearts" || card.suit === "diamonds";
   const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
   const resolvedFaceBg =
     isIllustrated && facePalette.bg === THEME_PACKS.ishraqa.cardFace.bg
       ? "#FAF6EC"
       : facePalette.bg;
   const resolvedFaceBorder = isIllustrated ? "#332922" : (facePalette.rim ?? styles.card.borderColor);
-  const resolvedInkColor = isIllustrated
-    ? (red ? "#C82820" : "#1F2421")
-    : (red ? facePalette.red : facePalette.black);
+  const resolvedInkColor = resolveSuitInkColor(card.suit, facePalette, isIllustrated);
   const faceInk = { color: resolvedInkColor };
   const pipTextStyle = getCardPipStyle(pipSize, compact);
   const emblemTextStyle = getCardEmblemStyle(emblemSize, compact);
@@ -219,8 +217,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         
         {/* Top-left corner index */}
         <View style={styles.cornerIndex}>
-          <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, isIllustrated && (compact ? styles.compactTactileRank : styles.tactileRank), isIllustrated && isTen && styles.tactileRankTen, isIllustrated && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{rankLabel(card.rank)}</Text>
-          <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, isIllustrated ? (compact ? styles.compactTactileSuit : styles.tactileSuit) : pipTextStyle, isIllustrated && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{suitSymbol(card.suit)}</Text>
+          <Text maxFontSizeMultiplier={1.08} numberOfLines={1} style={[styles.rank, compact && styles.compactRank, isIllustrated && (compact ? styles.compactTactileRank : styles.tactileRank), isIllustrated && isTen && styles.tactileRankTen, isIllustrated && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{rankLabel(card.rank)}</Text>
+          <Text maxFontSizeMultiplier={1.08} numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, isIllustrated ? (compact ? styles.compactTactileSuit : styles.tactileSuit) : pipTextStyle, isIllustrated && (compact ? styles.compactTactileCornerText : styles.tactileCornerText), faceInk]}>{suitSymbol(card.suit)}</Text>
         </View>
 
         {/* Center field: classic illustrated court frame, symmetrical pip array, or large Ace/default emblem */}
@@ -228,15 +226,15 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
           <ClassicPipField rank={card.rank} suit={card.suit} color={resolvedInkColor} compact={compact} />
         ) : (
           <View style={[styles.centerEmblem, isIllustrated && styles.tactileAceCenter, !isIllustrated && { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]} pointerEvents="none">
-            <Text style={[styles.centerSuit, compact && styles.compactCenterSuit, !isIllustrated && emblemTextStyle, isIllustrated && (compact ? styles.compactTactileAceSuit : styles.tactileAceSuit), faceInk]}>{suitSymbol(card.suit)}</Text>
+            <Text maxFontSizeMultiplier={1.08} style={[styles.centerSuit, compact && styles.compactCenterSuit, !isIllustrated && emblemTextStyle, isIllustrated && (compact ? styles.compactTactileAceSuit : styles.tactileAceSuit), faceInk]}>{suitSymbol(card.suit)}</Text>
           </View>
         )}
 
         {/* Inverted bottom-right corner index on classic illustrated cards (clear of bottom-left trump star) */}
         {isIllustrated && (
           <View pointerEvents="none" style={[styles.cornerIndexBottomRight, compact && styles.compactCornerIndexBottomRight]}>
-            <Text numberOfLines={1} style={[styles.rank, compact && styles.compactRank, compact ? styles.compactTactileRank : styles.tactileRank, isTen && styles.tactileRankTen, styles.tactileCornerBottomText, faceInk]}>{rankLabel(card.rank)}</Text>
-            <Text numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, compact ? styles.compactTactileSuit : styles.tactileSuit, styles.tactileCornerBottomText, faceInk]}>{suitSymbol(card.suit)}</Text>
+            <Text maxFontSizeMultiplier={1.08} numberOfLines={1} style={[styles.rank, compact && styles.compactRank, compact ? styles.compactTactileRank : styles.tactileRank, isTen && styles.tactileRankTen, styles.tactileCornerBottomText, faceInk]}>{rankLabel(card.rank)}</Text>
+            <Text maxFontSizeMultiplier={1.08} numberOfLines={1} style={[styles.suit, compact && styles.compactSuit, compact ? styles.compactTactileSuit : styles.tactileSuit, styles.tactileCornerBottomText, faceInk]}>{suitSymbol(card.suit)}</Text>
           </View>
         )}
       </Animated.View>
@@ -302,7 +300,7 @@ export const CardBack = memo(function CardBack({ compact = false, horizontal = f
               horizontal && styles.horizontalMedallion,
             ]}>
               <View style={[styles.backMedallionInner, theme.medallionInner]}>
-                <Text style={[styles.backMark, theme.mark, compact && styles.compactBackMark]}>ط</Text>
+                <Text maxFontSizeMultiplier={1.08} style={[styles.backMark, theme.mark, compact && styles.compactBackMark]}>ط</Text>
               </View>
             </View>
           )}
@@ -334,7 +332,7 @@ export const OpponentDeckStack = memo(function OpponentDeckStack({ count = 13, p
       ))}
       {showCountBadge && (
         <View style={[styles.deckCountBadge, { backgroundColor: appTheme.chrome.hudStrongBg, borderColor: appTheme.colors.gold }]}>
-          <Text style={[styles.deckCountText, { color: appTheme.colors.cream }]}>{count}</Text>
+          <Text maxFontSizeMultiplier={1.08} style={[styles.deckCountText, { color: appTheme.colors.cream }]}>{count}</Text>
         </View>
       )}
     </View>

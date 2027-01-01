@@ -102,8 +102,8 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
             },
           ]}
         >
-          <Text style={[styles.rankBadgeValue, { color: accentText }]}>#{council.selfEntry.rank}</Text>
-          <Text style={[styles.rankBadgeLabel, { color: appTheme.colors.mint }]}>في المجلس</Text>
+          <Text maxFontSizeMultiplier={1.25} style={[styles.rankBadgeValue, { color: accentText }]}>#{council.selfEntry.rank}</Text>
+          <Text maxFontSizeMultiplier={1.25} style={[styles.rankBadgeLabel, { color: appTheme.colors.mint }]}>في المجلس</Text>
         </View>
       </View>
 
@@ -132,21 +132,21 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
                   <Image source={avatarSource} style={styles.podiumAvatar} resizeMode="cover" />
                 ) : (
                   <View style={[styles.podiumAvatarFallback, { backgroundColor: appTheme.colors.pine }]}>
-                    <Text style={[styles.podiumAvatarFallbackText, { color: accentText }]}>
+                    <Text maxFontSizeMultiplier={1.25} style={[styles.podiumAvatarFallbackText, { color: accentText }]}>
                       {entry.displayName.slice(0, 1)}
                     </Text>
                   </View>
                 )}
               </AvatarFrameRing>
-              <Text style={[styles.podiumName, { color: appTheme.colors.cream }]} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={1.25} style={[styles.podiumName, { color: appTheme.colors.cream }]} numberOfLines={1}>
                 {entry.displayName}
               </Text>
               {entry.subtitle ? (
-                <Text style={[styles.podiumSubtitle, { color: appTheme.colors.mint }]} numberOfLines={1}>
+                <Text maxFontSizeMultiplier={1.25} style={[styles.podiumSubtitle, { color: appTheme.colors.mint }]} numberOfLines={1}>
                   {entry.subtitle}
                 </Text>
               ) : null}
-              <Text style={[styles.podiumXp, { color: accentText }]}>{entry.totalXp} XP</Text>
+              <Text maxFontSizeMultiplier={1.25} style={[styles.podiumXp, { color: accentText }]}>{entry.totalXp} XP</Text>
             </View>
           );
         })}
