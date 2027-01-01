@@ -302,6 +302,26 @@ export function cardBeats(candidate: Card, current: Card, leadSuit: Suit, trumpS
   return candidate.suit === leadSuit && current.suit !== leadSuit;
 }
 
+export function isWinningTrumpCutPlay(
+  plays: ReadonlyArray<{ card: Card }>,
+  playIndex: number,
+  trumpSuit: Suit | null,
+): boolean {
+  if (!trumpSuit || playIndex <= 0 || playIndex >= plays.length) return false;
+  const leadSuit = plays[0]?.card.suit ?? null;
+  if (!leadSuit || leadSuit === trumpSuit) return false;
+  const candidate = plays[playIndex].card;
+  if (candidate.suit !== trumpSuit) return false;
+  let currentWinner = plays[0].card;
+  for (let i = 1; i < playIndex; i += 1) {
+    const played = plays[i].card;
+    if (cardBeats(played, currentWinner, leadSuit, trumpSuit)) {
+      currentWinner = played;
+    }
+  }
+  return cardBeats(candidate, currentWinner, leadSuit, trumpSuit);
+}
+
 export function resolveTrick(trick: Trick, trumpSuit: Suit | null): ResolvedTrick {
   const leadSuit = trick.leadSuit;
   if (!leadSuit || trick.plays.length !== 4) throw new Error("لا يمكن حسم لمّة غير مكتملة");

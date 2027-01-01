@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { arabicRow } from "@/lib/rtl-style";
-import { cardLabel, rankLabel } from "@/lib/tarneeb/engine";
+import { cardLabel, isWinningTrumpCutPlay, rankLabel } from "@/lib/tarneeb/engine";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import type { Card, Seat, Suit, TrickLogEntry } from "@/lib/tarneeb/types";
 import { RoyalBadgeArt } from "./royal-icons";
@@ -181,7 +181,6 @@ export function TrickHistoryModal({
                 const leadPlay = trick.plays[0];
                 const lastPlay = trick.plays.at(-1);
                 const winnerPlay = trick.plays.find((play) => play.playerId === trick.winnerId);
-                const leadSuit = leadPlay?.card.suit;
                 const isFinalTrick = trickNumber === 13;
                 const followerNames = trick.plays.slice(1).map((play) => play.playerName).join(" ← ");
 
@@ -244,13 +243,7 @@ export function TrickHistoryModal({
                     <View style={styles.playsRow}>
                       {trick.plays.map((play, pIdx) => {
                         const isWinnerCard = play.playerId === trick.winnerId;
-                        const isTrumpCut = Boolean(
-                          pIdx > 0 &&
-                          trumpSuit &&
-                          leadSuit &&
-                          leadSuit !== trumpSuit &&
-                          play.card.suit === trumpSuit
-                        );
+                        const isTrumpCut = isWinningTrumpCutPlay(trick.plays, pIdx, trumpSuit);
                         const seatLabel = SEAT_LABELS[play.playerId as Seat] ?? play.playerName;
                         const roleLabel = pIdx === 0 ? "الافتتاح" : isTrumpCut ? "قطع طرنيب" : "ملاحق";
 
