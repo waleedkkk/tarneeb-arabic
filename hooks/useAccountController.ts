@@ -49,6 +49,7 @@ import {
 import {
   loadCustomPartners,
   loadEvolvedPersonas,
+  loadLifetimeCareer,
   loadPlayerProfile,
   loadStoredStats,
   saveCustomPartners,
@@ -60,6 +61,7 @@ import {
   type EvolvedPersonaMap,
   type PlayerProfileData,
 } from "@/lib/tarneeb/storage";
+import type { LifetimeCareerState } from "@/lib/tarneeb/career-stats";
 import { trackTelemetryMilestone } from "@/lib/tarneeb/telemetry";
 import type { RoundRecord } from "@/lib/tarneeb/types";
 
@@ -82,6 +84,7 @@ export interface AccountSnapshot {
   partners: CustomPartnerData[];
   activePartnerId: string | null;
   records: RoundRecord[];
+  lifetimeCareer?: LifetimeCareerState | null;
   evolvedPersonas: EvolvedPersonaMap;
 }
 
@@ -135,6 +138,7 @@ const EMPTY_SNAPSHOT: AccountSnapshot = {
   partners: [],
   activePartnerId: null,
   records: [],
+  lifetimeCareer: null,
   evolvedPersonas: {},
 };
 
@@ -184,7 +188,14 @@ export function useAccountController(): AccountController {
   const refresh = useCallback(async () => {
     const requestId = ++requestRef.current;
     setLoadState((current) => current === "ready" ? "ready" : "loading");
-    let local: { user: User | null; profile: PlayerProfileData | null; partners: CustomPartnerData[]; records: RoundRecord[]; evolvedPersonas: EvolvedPersonaMap };
+    let local: {
+      user: User | null;
+      profile: PlayerProfileData | null;
+      partners: CustomPartnerData[];
+      records: RoundRecord[];
+      lifetimeCareer: LifetimeCareerState | null;
+      evolvedPersonas: EvolvedPersonaMap;
+    };
     try {
       const [cachedUser, liveUser, profile, partners, records, evolvedPersonas] = await Promise.all([
         getUserInfo().catch(() => null),
@@ -194,6 +205,7 @@ export function useAccountController(): AccountController {
         loadStoredStats().catch(() => [] as RoundRecord[]),
         loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
       ]);
+      const lifetimeCareer = await loadLifetimeCareer(records).catch(() => null);
       let user = cachedUser;
       if (Platform.OS === "web" && liveUser !== undefined) {
         if (liveUser) {
@@ -204,7 +216,7 @@ export function useAccountController(): AccountController {
           await clearUserInfo();
         }
       }
-      local = { user, profile, partners, records, evolvedPersonas };
+      local = { user, profile, partners, records, lifetimeCareer, evolvedPersonas };
     } catch {
       if (requestId === requestRef.current) {
         setLoadState("error");
@@ -220,6 +232,7 @@ export function useAccountController(): AccountController {
       partners: local.partners,
       activePartnerId: settings.activePartnerId,
       records: local.records,
+      lifetimeCareer: local.lifetimeCareer,
       evolvedPersonas: local.evolvedPersonas,
     });
     setLoadState("ready");
@@ -309,6 +322,7 @@ export function useAccountController(): AccountController {
         loadStoredStats().catch(() => [] as RoundRecord[]),
         loadEvolvedPersonas().catch(() => ({} as EvolvedPersonaMap)),
       ]);
+      const freshLifetimeCareer = await loadLifetimeCareer(freshRecords).catch(() => null);
       if (requestId !== requestRef.current) return;
       loadCustomPersonasIntoRegistry(freshPartners);
       const activePartnerId = settings.activePartnerId && freshPartners.some((partner) => partner.id === settings.activePartnerId)
@@ -321,6 +335,7 @@ export function useAccountController(): AccountController {
         partners: freshPartners,
         activePartnerId,
         records: freshRecords,
+        lifetimeCareer: freshLifetimeCareer,
         evolvedPersonas: freshEvolved,
       }));
       setSyncState("synced");

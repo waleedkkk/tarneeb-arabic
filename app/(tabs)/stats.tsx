@@ -2,7 +2,7 @@ import { arabicRow } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { useFocusEffect } from "@react-navigation/native";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -13,8 +13,12 @@ import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { ProgressionSection } from "@/components/tarneeb/progression-section";
 import { StatsTrendChart } from "@/components/tarneeb/stats-trend-chart";
 import { LeaderboardCard } from "@/components/tarneeb/leaderboard-card";
-import { loadStoredStats } from "@/lib/tarneeb/storage";
-import { summarizeRoundRecords } from "@/lib/tarneeb/stats";
+import { loadLifetimeCareer, loadStoredStats } from "@/lib/tarneeb/storage";
+import {
+  seedLifetimeCareerFromRecords,
+  summarizeLifetimeCareer,
+  type LifetimeCareerState,
+} from "@/lib/tarneeb/career-stats";
 import type { RoundRecord } from "@/lib/tarneeb/types";
 
 const LeaderboardSheet = lazy(() =>
@@ -86,23 +90,31 @@ export default function StatsScreen() {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const [records, setRecords] = useState<RoundRecord[]>([]);
+  const [lifetimeCareer, setLifetimeCareer] = useState<LifetimeCareerState | null>(null);
   const [loading, setLoading] = useState(true);
   const [leaderboardVisible, setLeaderboardVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<StatsTabId>("progress");
   const loadStats = useCallback(async () => {
     setLoading(true);
-    setRecords(await loadStoredStats());
+    const nextRecords = await loadStoredStats();
+    const nextCareer = await loadLifetimeCareer(nextRecords);
+    setRecords(nextRecords);
+    setLifetimeCareer(nextCareer);
     setLoading(false);
   }, []);
 
   useFocusEffect(useCallback(() => { void loadStats(); }, [loadStats]));
-  const summary = summarizeRoundRecords(records);
+  const summary = useMemo(
+    () => summarizeLifetimeCareer(lifetimeCareer ?? seedLifetimeCareerFromRecords(records)),
+    [lifetimeCareer, records],
+  );
   const ratePct =
     summary.ownContractAttempts === 0
       ? 0
       : Math.min(100, Math.max(0, Number.isFinite(summary.ownContractRate) ? summary.ownContractRate : 0));
 
-  const historyLabel = records.length > 0 ? `سجل الجولات (${records.length})` : "سجل الجولات";
+  const activeBidRows = summary.bidBreakdown.filter((item) => item.ownAttempts > 0 || item.opponentBroken > 0);
+  const historyLabel = summary.totalRounds > 0 ? `سجل الجولات (${summary.totalRounds})` : "سجل الجولات";
 
   return <TabTransitionView><SafeAreaView edges={["top", "left", "right"]} style={[styles.safe, { backgroundColor: appTheme.colors.ink }]}>
     <RoyalScreenBackdrop />
@@ -149,7 +161,7 @@ export default function StatsScreen() {
         ) : (
           <>
             <View style={styles.metricGrid}>
-              <Metric label="الجولات" value={String(summary.totalRounds)} tone="default" />
+              <Metric label="الجولات" value={String(summary.totalRounds)} detail={summary.roundWins > 0 ? `${summary.roundWins} فوز (${summary.roundWinRate}%)` : undefined} tone="default" />
               <Metric
                 label="نجاح طلباتك"
                 value={summary.ownContractAttempts === 0 ? "—" : `${summary.ownContractRate}%`}
@@ -170,7 +182,177 @@ export default function StatsScreen() {
                 tone={summary.netScoreTeam0 >= 0 ? "olive" : "negative"}
               />
             </View>
+            {summary.totalRounds > 0 ? (
+              <View
+                style={[
+                  styles.highlightsStrip,
+                  {
+                    backgroundColor: appTheme.surfaces.cardSurface,
+                    borderRadius: appTheme.style.cardRadius,
+                    borderWidth: appTheme.style.cardBorderWidth,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                    borderColor: appTheme.style.cardBorderColor,
+                    borderBottomColor: appTheme.style.cardLedgeColor,
+                  },
+                ]}
+              >
+                <View style={styles.highlightItem}>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.highlightValue, { color: appTheme.colors.cream }]}>{summary.longestWinStreak}</Text>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.highlightLabel, { color: appTheme.colors.mint }]}>أطول سلسلة</Text>
+                </View>
+                <View style={[styles.highlightDivider, { backgroundColor: appTheme.surfaces.divider }]} />
+                <View style={styles.highlightItem}>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.highlightValue, { color: appTheme.colors.cream }]}>{summary.bestBidMade > 0 ? summary.bestBidMade : "—"}</Text>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.highlightLabel, { color: appTheme.colors.mint }]}>أعلى طلب ناجح</Text>
+                </View>
+                <View style={[styles.highlightDivider, { backgroundColor: appTheme.surfaces.divider }]} />
+                <View style={styles.highlightItem}>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.highlightValue, { color: appTheme.colors.cream }]}>{summary.opponentBreaks}</Text>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.highlightLabel, { color: appTheme.colors.mint }]}>كسرات الخصم</Text>
+                </View>
+                <View style={[styles.highlightDivider, { backgroundColor: appTheme.surfaces.divider }]} />
+                <View style={styles.highlightItem}>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.highlightValue, { color: appTheme.colors.cream }]}>{summary.kabwaCount}</Text>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.highlightLabel, { color: appTheme.colors.mint }]}>الكبوات</Text>
+                </View>
+              </View>
+            ) : null}
             {records.length >= 2 && <StatsTrendChart records={records} />}
+            {summary.totalRounds > 0 ? (
+              <SectionCard
+                title="أداؤك حسب نوع الطرنيب"
+                hint="نسبة الفوز ونجاح طلبات فريقك لكل طرنيب عبر مسيرتك كاملة."
+                titleStyle={{ textAlign: "right" }}
+                hintStyle={{ textAlign: "right" }}
+              >
+                <View style={styles.breakdownList}>
+                  {summary.suitBreakdown.map((item) => {
+                    const isRedSuit = item.suit === "hearts" || item.suit === "diamonds";
+                    const suitPct = item.rounds === 0 ? 0 : Math.min(100, Math.max(0, item.winRate));
+                    return (
+                      <View key={item.suit} style={styles.breakdownRow}>
+                        <View style={styles.breakdownTop}>
+                          <View style={styles.breakdownLabelWrap}>
+                            <Text
+                              style={[
+                                styles.breakdownSuitSymbol,
+                                {
+                                  color: isRedSuit
+                                    ? appTheme.colors.dangerSoft
+                                    : appTheme.colors.cream,
+                                },
+                              ]}
+                            >
+                              {suitSymbol(item.suit)}
+                            </Text>
+                            <Text maxFontSizeMultiplier={1.25} style={[styles.breakdownTitle, { color: appTheme.colors.cream }]}>
+                              {suitName(item.suit)}
+                            </Text>
+                          </View>
+                          <Text maxFontSizeMultiplier={1.25} style={[styles.breakdownMeta, { color: appTheme.colors.mint }]}>
+                            {item.rounds === 0
+                              ? "بلا جولات"
+                              : `${item.winRate}% فوز · ${item.ownMade}/${item.ownAttempts} طلب`}
+                          </Text>
+                        </View>
+                        <View
+                          accessible
+                          accessibilityRole="progressbar"
+                          accessibilityLabel={`أداؤك في ${suitName(item.suit)}: ${suitPct}%`}
+                          accessibilityValue={{ min: 0, max: 100, now: suitPct }}
+                          style={[styles.breakdownTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}
+                        >
+                          <View
+                            style={[
+                              styles.breakdownFill,
+                              {
+                                width: `${suitPct}%`,
+                                backgroundColor: isRedSuit
+                                  ? appTheme.colors.dangerSoft
+                                  : isTactile
+                                    ? appTheme.colors.slate
+                                    : appTheme.colors.gold,
+                              },
+                            ]}
+                          />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </SectionCard>
+            ) : null}
+            {summary.totalRounds > 0 ? (
+              <SectionCard
+                title="دقة طلباتك حسب المستوى (7–13)"
+                hint="يُحتسب كل طلب قمت به أو كسرته على الخصم في مسيرتك الدائمة."
+                titleStyle={{ textAlign: "right" }}
+                hintStyle={{ textAlign: "right" }}
+              >
+                {activeBidRows.length === 0 ? (
+                  <Text style={[styles.breakdownEmpty, { color: appTheme.colors.mint }]}>
+                    لم تُسجَّل طلبات بعد — اطلب أول عقد لك لتظهر الدقة هنا.
+                  </Text>
+                ) : (
+                  <View style={styles.breakdownList}>
+                    {activeBidRows.map((item) => {
+                      const bidPct = item.ownAttempts === 0 ? 0 : Math.min(100, Math.max(0, item.ownContractRate));
+                      return (
+                        <View key={item.bid} style={styles.breakdownRow}>
+                          <View style={styles.breakdownTop}>
+                            <View style={styles.breakdownLabelWrap}>
+                              <View
+                                style={[
+                                  styles.bidLevelPill,
+                                  {
+                                    backgroundColor: appTheme.surfaces.accentSoft,
+                                    borderColor: appTheme.surfaces.accentBorder,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  maxFontSizeMultiplier={1.25}
+                                  style={[styles.bidLevelPillText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}
+                                >
+                                  طلب {item.bid}
+                                </Text>
+                              </View>
+                              {item.opponentBroken > 0 ? (
+                                <Text maxFontSizeMultiplier={1.25} style={[styles.bidBreakBadge, { color: appTheme.colors.gold }]}>
+                                  كسر {item.opponentBroken}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Text maxFontSizeMultiplier={1.25} style={[styles.breakdownMeta, { color: appTheme.colors.mint }]}>
+                              {item.ownAttempts === 0
+                                ? "دفاع فقط"
+                                : `${item.ownContractRate}% (${item.ownMade}/${item.ownAttempts})`}
+                            </Text>
+                          </View>
+                          <View
+                            accessible
+                            accessibilityRole="progressbar"
+                            accessibilityLabel={`دقة طلب ${item.bid}: ${bidPct}%`}
+                            accessibilityValue={{ min: 0, max: 100, now: bidPct }}
+                            style={[styles.breakdownTrack, { backgroundColor: appTheme.surfaces.segmentedTrack }]}
+                          >
+                            <View
+                              style={[
+                                styles.breakdownFill,
+                                {
+                                  width: `${bidPct}%`,
+                                  backgroundColor: isTactile ? appTheme.colors.slate : appTheme.colors.gold,
+                                },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </SectionCard>
+            ) : null}
             <View style={styles.historyHeader}>
               <Text style={[styles.historyTitle, { color: appTheme.colors.cream }]}>سجل الجولات</Text>
               {records.length > 0 ? (
@@ -181,7 +363,9 @@ export default function StatsScreen() {
                   ]}
                 >
                   <Text style={[styles.historyCountText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
-                    {records.length} جولة
+                    {summary.totalRounds > records.length
+                      ? `آخر ${records.length} من ${summary.totalRounds} جولة`
+                      : `${records.length} جولة`}
                   </Text>
                 </View>
               ) : null}
@@ -423,4 +607,22 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", backgroundColor: APP_SURFACES.cardSurface, borderRadius: 20, borderWidth: 1, borderColor: APP_SURFACES.cardBorder, padding: 26, marginTop: 6 },
   emptyTitle: { color: APP_COLORS.cream, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   emptyText: { color: APP_COLORS.mint, fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 7, writingDirection: "rtl" },
+  highlightsStrip: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", paddingVertical: 12, paddingHorizontal: 8, marginBottom: 14 },
+  highlightItem: { flex: 1, alignItems: "center", gap: 2 },
+  highlightValue: { fontSize: 17, fontWeight: "900", fontFamily: APP_FONTS.extraBold },
+  highlightLabel: { fontSize: 10.5, fontWeight: "700", fontFamily: APP_FONTS.bold, writingDirection: "rtl", textAlign: "center" },
+  highlightDivider: { width: 1, height: 28, opacity: 0.7 },
+  breakdownList: { gap: 11, marginTop: 4 },
+  breakdownRow: { gap: 5 },
+  breakdownTop: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
+  breakdownLabelWrap: { flexDirection: arabicRow(), alignItems: "center", gap: 6 },
+  breakdownSuitSymbol: { fontSize: 15, fontWeight: "800", writingDirection: "ltr" },
+  breakdownTitle: { fontSize: 13.5, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
+  breakdownMeta: { fontSize: 11.5, fontWeight: "700", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
+  breakdownTrack: { width: "100%", height: 7, borderRadius: 999, overflow: "hidden", flexDirection: arabicRow() },
+  breakdownFill: { height: "100%", borderRadius: 999 },
+  breakdownEmpty: { fontSize: 12.5, lineHeight: 19, textAlign: "right", writingDirection: "rtl" },
+  bidLevelPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
+  bidLevelPillText: { fontSize: 11.5, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
+  bidBreakBadge: { fontSize: 11, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
 });
