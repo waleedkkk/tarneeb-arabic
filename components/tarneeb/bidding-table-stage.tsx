@@ -36,6 +36,8 @@ import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useReduceMotion } from "@/components/ui/section-card";
 import {
   effectiveCardBack,
+  FOUR_COLOR_ON_DARK_TOKENS,
+  FOUR_COLOR_SUIT_TOKENS,
   getThemePack,
   resolveCardFace,
   type CardSymbolSize,
@@ -61,6 +63,7 @@ export interface BiddingTableStageProps {
   themePack: ThemePackId;
   cardFaceColor: CardFaceColor;
   cardFaceStyle?: CardFaceStyle;
+  fourColorDeck?: boolean;
   cardBackOverride?: CardBackPattern | null;
   cardBackPattern?: CardBackPattern;
   cardFanCurve: CardFanCurve;
@@ -155,6 +158,7 @@ export function BiddingTableStage({
   themePack,
   cardFaceColor,
   cardFaceStyle = "auto",
+  fourColorDeck = false,
   cardBackOverride = null,
   cardBackPattern,
   cardFanCurve,
@@ -185,7 +189,7 @@ export function BiddingTableStage({
 
   const pack = getThemePack(themePack, remoteConfig.config.progression.cosmeticCustomization.themePackOverrides);
   const resolvedCardBack = cardBackPattern ?? effectiveCardBack(pack, cardBackOverride);
-  const resolvedCardFace = resolveCardFace(pack, cardFaceColor);
+  const resolvedCardFace = resolveCardFace(pack, cardFaceColor, fourColorDeck);
   const motion = motionScaleOf(animationSpeed);
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isLightTableScreen = pack.screenScheme === "light";
@@ -405,6 +409,7 @@ export function BiddingTableStage({
                   revealerIsFemale={revealerIsFemale}
                   animationSpeed={animationSpeed}
                   bidKickerStyle={bidKickerStyle}
+                  fourColorDeck={fourColorDeck}
                 />
               ) : (
                 <View
@@ -489,7 +494,7 @@ export function BiddingTableStage({
             </View>
             <View style={styles.strengthGrid}>
               {strengths.map((strength) => (
-                <SuitStrengthCard key={strength.suit} width={width} {...strength} />
+                <SuitStrengthCard key={strength.suit} width={width} fourColorDeck={fourColorDeck} {...strength} />
               ))}
             </View>
           </Animated.View>
@@ -712,7 +717,15 @@ export function BiddingTableStage({
                       },
                     ]}
                   >
-                    <Text style={[styles.suitSymbol, isTactile && { color: appTheme.colors.cream }, isRed && styles.suitRed]}>
+                    <Text
+                      style={[
+                        styles.suitSymbol,
+                        isTactile && { color: appTheme.colors.cream },
+                        isRed && styles.suitRed,
+                        fourColorDeck && suit === "clubs" && { color: FOUR_COLOR_SUIT_TOKENS.clubs },
+                        fourColorDeck && suit === "diamonds" && { color: FOUR_COLOR_SUIT_TOKENS.diamonds },
+                      ]}
+                    >
                       {suitSymbol(suit)}
                     </Text>
                     <Text maxFontSizeMultiplier={1.35} style={[styles.suitName, { color: appTheme.colors.slate }]} numberOfLines={1} adjustsFontSizeToFit>
@@ -908,6 +921,7 @@ function TrumpRevealCard({
   revealerIsFemale = false,
   animationSpeed,
   bidKickerStyle,
+  fourColorDeck = false,
 }: {
   highestBid: number | null;
   revealedSuit: Suit;
@@ -915,6 +929,7 @@ function TrumpRevealCard({
   revealerIsFemale?: boolean;
   animationSpeed: AnimationSpeed;
   bidKickerStyle?: TextStyle;
+  fourColorDeck?: boolean;
 }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
@@ -963,7 +978,15 @@ function TrumpRevealCard({
           },
         ]}
       >
-        <Text style={[styles.trumpRevealSymbol, isTactile && { color: appTheme.colors.cream }, isRed && styles.suitRed]}>
+        <Text
+          style={[
+            styles.trumpRevealSymbol,
+            isTactile && { color: appTheme.colors.cream },
+            isRed && styles.suitRed,
+            fourColorDeck && revealedSuit === "clubs" && { color: FOUR_COLOR_SUIT_TOKENS.clubs },
+            fourColorDeck && revealedSuit === "diamonds" && { color: FOUR_COLOR_SUIT_TOKENS.diamonds },
+          ]}
+        >
           {suitSymbol(revealedSuit)}
         </Text>
       </View>
@@ -987,7 +1010,8 @@ const SuitStrengthCard = memo(function SuitStrengthCard({
   bars,
   label,
   width,
-}: ReturnType<typeof suitStrength> & { width: number }) {
+  fourColorDeck = false,
+}: ReturnType<typeof suitStrength> & { width: number; fourColorDeck?: boolean }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const red = suit === "hearts" || suit === "diamonds";
@@ -1004,7 +1028,17 @@ const SuitStrengthCard = memo(function SuitStrengthCard({
       ]}
     >
       <View style={styles.strengthCardTop}>
-        <Text style={[styles.strengthSuit, { color: appTheme.colors.cream }, red && [styles.strengthSuitRed, isTactile && { color: appTheme.colors.danger }]]}>{suitSymbol(suit)}</Text>
+        <Text
+          style={[
+            styles.strengthSuit,
+            { color: appTheme.colors.cream },
+            red && [styles.strengthSuitRed, isTactile && { color: appTheme.colors.danger }],
+            fourColorDeck && suit === "clubs" && { color: isTactile ? FOUR_COLOR_SUIT_TOKENS.clubs : FOUR_COLOR_ON_DARK_TOKENS.clubs },
+            fourColorDeck && suit === "diamonds" && { color: isTactile ? FOUR_COLOR_SUIT_TOKENS.diamonds : FOUR_COLOR_ON_DARK_TOKENS.diamonds },
+          ]}
+        >
+          {suitSymbol(suit)}
+        </Text>
         <Text style={[styles.strengthSuitName, { color: appTheme.colors.mintPale }]}>{suitName(suit)}</Text>
         <Text
           style={[

@@ -31,7 +31,7 @@ import { CARD_BACK_LABELS, cosmeticUnlockLevel, isCardBackUnlocked, isThemePackU
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { resolveEffectiveActivePartnerId } from "@/lib/tarneeb/member-perks";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
-import { shouldShowPlayerMusicControls, type CardBackArtOverrides, type RewardUnlockOverrides } from "@/shared/game-admin-config";
+import { shouldShowPlayerMusicControls, type CardBackArtOverrides, type RewardUnlockOverrides } from "@/shared/game-admin-runtime";
 
 /** لون مقبض المفتاح من التوكن (كمعرف مستقل: محلل ESLint يتعثر بصيغة العضو داخل الخاصية). */
 const SWITCH_THUMB_COLOR = APP_COLORS.cream;
@@ -256,6 +256,7 @@ export default function SettingsScreen() {
             cardBackOverride={settings.cardBackOverride}
             cardFaceColor={settings.cardFaceColor}
             cardFaceStyle={settings.cardFaceStyle}
+            fourColorDeck={settings.fourColorDeck}
             cardPipSize={settings.cardPipSize}
             cardEmblemSize={settings.cardEmblemSize}
             cardFanCurve={settings.cardFanCurve}
@@ -463,6 +464,12 @@ export default function SettingsScreen() {
               <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                 العاجي يمنح الأوراق دفئًا كلاسيكيًا مريحًا للعين، والأبيض الناصع يعطي تباينًا حديثًا حادًا.
               </Text>
+              <ToggleRow
+                label="أوراق بأربعة ألوان"
+                description="يلوّن السباتي بالأخضر والديناري بالأزرق (♠ ♥ ♣ ♦) لتمييز سريع ومريح لضعاف تمييز الألوان."
+                value={settings.fourColorDeck}
+                onChange={(fourColorDeck) => updateSettings({ fourColorDeck })}
+              />
             </Section>
 
             <Section title="نمط وجه الورق">

@@ -4,7 +4,7 @@ import { CARD_BACK_KEYS, THEME_PACKS, type ThemePackId } from "./themes";
 import { isAvatarFrameId } from "./progression/cosmetics";
 import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DEFAULT_OPPONENT_PERSONAS, genomeFromPersona, isValidAvatarKey, isValidCustomAvatarUri, type PersonaGenome } from "./personas";
 import { hasCompletePlayerSeats } from "./engine";
-import { APP_THEME_IDS, type AppThemeId } from "../../shared/game-admin-config";
+import { APP_THEME_IDS, type AppThemeId } from "../../shared/game-admin-runtime";
 import { ONBOARDING_HINTS_KEY } from "./onboarding-hints";
 import type { WelcomeGateChoice } from "./welcome-gate";
 import {
@@ -176,6 +176,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       parsed.cardFaceStyle === "majlis" || parsed.cardFaceStyle === "illustrated"
         ? parsed.cardFaceStyle
         : "auto";
+    const fourColorDeck = typeof parsed.fourColorDeck === "boolean" ? parsed.fourColorDeck : false;
     /* الشكل فقط هنا؛ قفل المستوى يفرضه CosmeticsGuard بعد ترطيب التقدّم. */
     const cardBackOverride = typeof parsed.cardBackOverride === "string" && (CARD_BACK_KEYS as readonly string[]).includes(parsed.cardBackOverride)
       ? parsed.cardBackOverride
@@ -223,6 +224,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       opponentSelectionMode,
       cardFaceColor,
       cardFaceStyle,
+      fourColorDeck,
       cardBackOverride,
       avatarFrame,
       cardPipSize,

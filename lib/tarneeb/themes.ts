@@ -4,14 +4,29 @@
  * مرجع التصميم: docs/superpowers/specs/2026-09-26-theme-packs-design.md.
  */
 
-import { HEX_COLOR_RE, type ThemePackOverrides } from "../../shared/game-admin-config";
+import { HEX_COLOR_RE, type ThemePackOverrides } from "../../shared/game-admin-runtime";
 import { APP_COLORS } from "./theme-tokens";
+import type { Suit } from "./types";
 
 export type ThemePackId = "classic" | "cafe" | "midnight" | "majesty" | "desert" | "andalus" | "ishraqa";
 
 /** مفاتيح مجموعات أنماط ظهر البطاقة المتاحة — يطابق مفاتيح CARD_BACK_THEMES في components/tarneeb/card.tsx. */
 export const CARD_BACK_KEYS = ["royal", "navy", "emerald", "walnut", "majesty", "arabesque", "sadu", "palace", "ishraqa"] as const;
 export type CardBackKey = (typeof CARD_BACK_KEYS)[number];
+
+/** ألوان الورق الرباعية (0KB صور — توكنز لونية فقط): بستوني أسود، كبة أحمر، سباتي أخضر، ديناري أزرق. */
+export const FOUR_COLOR_SUIT_TOKENS = {
+  spades: "#14181F",
+  hearts: "#C81E1E",
+  clubs: "#11693E",
+  diamonds: "#1558B0",
+} as const;
+
+/** ألوان السباتي والديناري فوق الأسطح الداكنة (ميدالية الطرنيب وبطاقات القوة). */
+export const FOUR_COLOR_ON_DARK_TOKENS = {
+  clubs: "#34D399",
+  diamonds: "#60A5FA",
+} as const;
 
 export interface CardFacePalette {
   /** خلفية بطاقة الوجه. */
@@ -20,6 +35,10 @@ export interface CardFacePalette {
   black: string;
   /** نص/رمز الكبة والديناري. */
   red: string;
+  /** لون اختياري للسباتي عند تفعيل وضع الألوان الأربعة. */
+  clubs?: string;
+  /** لون اختياري للديناري عند تفعيل وضع الألوان الأربعة. */
+  diamonds?: string;
   /** حواف اختيارية لوجه البطاقة (تستخدمها حزمة majesty). */
   rim?: string;
 }
@@ -169,11 +188,35 @@ export function getThemePack(
 
 /**
  * يحلّ وجه الورق الفعلي فوق الحزمة: العاجي يُبقي لوحة الحزمة كما هي،
- * والأبيض يستبدل الخلفية فقط بأبيض ناصع مع إبقاء ألوان الرموز والإطار.
+ * والأبيض يستبدل الخلفية فقط بأبيض ناصع، وعند تفعيل الألوان الأربعة
+ * يُضاف الأخضر للسباتي والأزرق للديناري.
  */
-export function resolveCardFace(pack: ThemePack, color: string | null | undefined): CardFacePalette {
-  if (color === "white") return { ...pack.cardFace, bg: "#FFFFFF" };
-  return pack.cardFace;
+export function resolveCardFace(
+  pack: ThemePack,
+  color: string | null | undefined,
+  fourColorDeck = false,
+): CardFacePalette {
+  const base = color === "white" ? { ...pack.cardFace, bg: "#FFFFFF" } : pack.cardFace;
+  if (!fourColorDeck) return base;
+  return {
+    ...base,
+    clubs: FOUR_COLOR_SUIT_TOKENS.clubs,
+    diamonds: FOUR_COLOR_SUIT_TOKENS.diamonds,
+  };
+}
+
+/** يعيد لون الحبر المناسب لنوع الورقة مع احترام وضع الألوان الأربعة عند تفعيله. */
+export function resolveSuitInkColor(
+  suit: Suit,
+  cardFace: CardFacePalette,
+  illustrated = false,
+): string {
+  if (suit === "clubs" && cardFace.clubs) return cardFace.clubs;
+  if (suit === "diamonds" && cardFace.diamonds) return cardFace.diamonds;
+  const isRed = suit === "hearts" || suit === "diamonds";
+  return illustrated
+    ? (isRed ? "#C82820" : "#1F2421")
+    : (isRed ? cardFace.red : cardFace.black);
 }
 
 export const CARD_FACE_STYLES = ["auto", "majlis", "illustrated"] as const;

@@ -96,7 +96,7 @@ describe("حزم الثيم الموحّدة", () => {
 
   it("الطاولة تحلّ وجه الورق من اختيار اللاعب لا من الحزمة مباشرة", () => {
     const tableSource = readFileSync(join(process.cwd(), "components/tarneeb/table.tsx"), "utf8");
-    expect(tableSource).toContain("resolveCardFace(pack, cardFaceColor)");
+    expect(tableSource).toContain("resolveCardFace(pack, cardFaceColor, effectiveFourColorDeck)");
   });
 
   it("لون العاجي في كل حزمة يختلف بصريًا بوضوح عن الأبيض الناصع (#FFFFFF)", () => {

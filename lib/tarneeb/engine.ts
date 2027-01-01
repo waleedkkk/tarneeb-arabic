@@ -50,6 +50,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   themePackCustomized: false,
   cardFaceColor: "ivory",
   cardFaceStyle: "auto",
+  fourColorDeck: false,
   cardBackOverride: null,
   avatarFrame: null,
   cardPipSize: "medium",

@@ -119,7 +119,7 @@ export default function TabLayout() {
                     },
                   ]}
                 >
-                  <Text style={[styles.giftBadgeText, { color: appTheme.colors.night }]}>
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.giftBadgeText, { color: appTheme.colors.night }]}>
                     {unclaimedGiftsCount > 9 ? "9+" : unclaimedGiftsCount}
                   </Text>
                 </View>

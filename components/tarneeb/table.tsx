@@ -36,7 +36,7 @@ import { TableFeltSurface } from "./table-felt-surface";
 import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 import { getEmotePackArtAsset, getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import type { AnimationSpeed, Card, CardBackPattern, CardFaceColor, CardFaceStyle, CardFanCurve, MatchState, OpponentCardDensity, Player, Suit, TableTextSize } from "@/lib/tarneeb/types";
-import { effectiveCardBack, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
+import { effectiveCardBack, FOUR_COLOR_ON_DARK_TOKENS, FOUR_COLOR_SUIT_TOKENS, getThemePack, resolveCardFace, type CardFacePalette, type CardSymbolSize, type ThemePackId } from "@/lib/tarneeb/themes";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useWebModalEscape } from "@/hooks/useWebModalEscape";
@@ -54,7 +54,7 @@ function seatPositionOf(playerId: number): BubbleSeatPosition {
   return "bottom";
 }
 
-export const GameTable = memo(function GameTable({ state, onCardPress, action, handAction, fanCurve, themePack, cardFaceColor, cardFaceStyle = "auto", cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, avatarFrame, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, quickForcedPlay = true, onClaimRemaining, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; handAction?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardFaceStyle?: CardFaceStyle; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; avatarFrame?: AvatarFrameId | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; quickForcedPlay?: boolean; onClaimRemaining?: () => void; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
+export const GameTable = memo(function GameTable({ state, onCardPress, action, handAction, fanCurve, themePack, cardFaceColor, cardFaceStyle = "auto", fourColorDeck, cardPipSize, cardEmblemSize, animationSpeed, tableTextSize, opponentCardDensity, showOpponentProfileCards, cardBackOverride = null, avatarFrame, bottomNoticeText, onHumanEmote, remoteReaction, chatMuted, dynamicBubblePlacement = false, onToggleChatMuted, onBubblePop, campaignStageId = null, isNetworkMatch = false, roomChatEnabled = true, chatModeration = DEFAULT_CHAT_MODERATION, progressionLevel = 1, quickTrainingState = null, evolutionRevision = 0, onQuickTrainPartner, quickForcedPlay = true, onClaimRemaining, chatHistory: externalChatHistory, unreadChatCount: externalUnreadChatCount, onAppendChatEntry, onMarkChatRead }: { state: MatchState; onCardPress: (cardId: string) => void; action?: ReactNode; handAction?: ReactNode; fanCurve: CardFanCurve; themePack: ThemePackId; cardFaceColor: CardFaceColor; cardFaceStyle?: CardFaceStyle; fourColorDeck?: boolean; cardPipSize: CardSymbolSize; cardEmblemSize: CardSymbolSize; animationSpeed: AnimationSpeed; tableTextSize: TableTextSize; opponentCardDensity: OpponentCardDensity; showOpponentProfileCards: boolean; cardBackOverride?: CardBackPattern | null; avatarFrame?: AvatarFrameId | null; /** نص إشعار يُرسم أسفل منطقة اللعب داخل الجبال (مثل تقدّم اللطش التالي). */ bottomNoticeText?: string | null; onHumanEmote?: (text: string, emoji: string) => void; remoteReaction?: { id: string; speakerSeat: number; text: string; emoji: string } | null; chatMuted?: boolean; dynamicBubblePlacement?: boolean; onToggleChatMuted?: () => void; onBubblePop?: () => void; campaignStageId?: CampaignStageId | null; isNetworkMatch?: boolean; /** إيقاف دردشة الأصدقاء في الغرف الجماعية من لوحة الإدارة (تفاعلات البوتات المحلية تبقى كما هي). */ roomChatEnabled?: boolean; /** إشراف دردشة الأصدقاء من لوحة الإدارة (كلمات محظورة + محدد معدل). */ chatModeration?: ChatModerationSettings; progressionLevel?: number; quickTrainingState?: { partnerId: string; completedSteps: number; totalSteps: number; percent: number } | null; evolutionRevision?: number; onQuickTrainPartner?: (partnerId: string) => Promise<{ started: boolean; reason?: "busy" | "in_match" | "not_found" | "disabled"; usedShadow?: boolean }>; quickForcedPlay?: boolean; onClaimRemaining?: () => void; chatHistory?: ChatDrawerEntry[]; unreadChatCount?: number; onAppendChatEntry?: (entry: ChatDrawerEntry, countsAsUnread: boolean) => void; onMarkChatRead?: () => void }) {
   const appTheme = useAppTheme();
   const { width, height: windowHeight } = useEffectiveViewportWidth();
   const insets = useSafeAreaInsets();
@@ -79,6 +79,8 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const chatInsightsEnabled = useOptionalGame()?.settings.chatInsightsEnabled !== false;
   const fallbackAvatarFrame = useOptionalGame()?.settings.avatarFrame ?? null;
   const humanAvatarFrame = avatarFrame !== undefined ? avatarFrame : fallbackAvatarFrame;
+  const fallbackFourColorDeck = useOptionalGame()?.settings.fourColorDeck ?? false;
+  const effectiveFourColorDeck = fourColorDeck ?? fallbackFourColorDeck;
   const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
   const canClaimRemaining = humanTurn && Boolean(onClaimRemaining) && canClaimRemainingTricks(state, 0);
   const singleTapForcedCard = humanTurn && quickForcedPlay && playable.length === 1;
@@ -184,7 +186,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const largeText = tableTextSize === "large";
   const pack = getThemePack(themePack, remoteConfig.config.progression.cosmeticCustomization.themePackOverrides);
   const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
-  const cardFace = resolveCardFace(pack, cardFaceColor);
+  const cardFace = resolveCardFace(pack, cardFaceColor, effectiveFourColorDeck);
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isLightTableScreen = pack.screenScheme === "light";
   const isDarkAppWithLightTable = isLightTableScreen && appTheme.style.scheme === "dark";
@@ -820,7 +822,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
         </View>
         <View style={styles.topHudScoreGroup}>
           <TeamScorePod label="نقاط فريقك" score={state.scores[0]} largeText={largeText} isReverseCrossPairing={isReverseCrossPairing} />
-          <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} crestFlashStyle={crestFlashStyle} crestScaleStyle={crestScaleStyle} isReverseCrossPairing={isReverseCrossPairing} />
+          <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} fourColorDeck={effectiveFourColorDeck} crestFlashStyle={crestFlashStyle} crestScaleStyle={crestScaleStyle} isReverseCrossPairing={isReverseCrossPairing} />
           <TeamScorePod label="نقاط الخصم" score={state.scores[1]} largeText={largeText} isReverseCrossPairing={isReverseCrossPairing} />
         </View>
         <View style={styles.topHudActionSlotPlaceholder}>
@@ -1020,7 +1022,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
                 </View>
               </Animated.View>
             </View>
-            <TrumpRevealBurst suit={trump} mode={trumpRevealMode} revealKey={trumpRevealKey} enabled={completedTricksCount === 0} animationSpeed={animationSpeed} />
+            <TrumpRevealBurst suit={trump} mode={trumpRevealMode} revealKey={trumpRevealKey} enabled={completedTricksCount === 0} animationSpeed={animationSpeed} fourColorDeck={effectiveFourColorDeck} />
           </View>
         </View>
       </View>
@@ -1208,7 +1210,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
               <RoyalSvgIcon name="scroll" size={15} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale} />
               {unreadChatCount > 0 && (
                 <View style={[styles.chatUnreadBadge, { backgroundColor: appTheme.colors.gold, borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.ink }]}>
-                  <Text style={[styles.chatUnreadBadgeText, { color: isTactile ? appTheme.colors.night : appTheme.colors.ink }]}>{unreadChatCount > 9 ? "9+" : unreadChatCount}</Text>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.chatUnreadBadgeText, { color: isTactile ? appTheme.colors.night : appTheme.colors.ink }]}>{unreadChatCount > 9 ? "9+" : unreadChatCount}</Text>
                 </View>
               )}
             </TactileIconButton>
@@ -1480,26 +1482,43 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
   );
 });
 
-function TrumpSuitCrestEmblem({ suit, bid }: { suit: Suit | null; bid: number | null }) {
+function TrumpSuitCrestEmblem({ suit, bid, fourColorDeck = false }: { suit: Suit | null; bid: number | null; fourColorDeck?: boolean }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const activeSuit: Suit = suit ?? "spades";
   const isRed = activeSuit === "hearts" || activeSuit === "diamonds";
+  const fourColorFill =
+    fourColorDeck && suit !== null
+      ? (activeSuit === "clubs"
+          ? FOUR_COLOR_SUIT_TOKENS.clubs
+          : activeSuit === "diamonds"
+            ? FOUR_COLOR_SUIT_TOKENS.diamonds
+            : null)
+      : null;
   const suitFill =
-    isTactile && suit !== null
+    fourColorFill ??
+    (isTactile && suit !== null
       ? "#FFFDF9"
       : isRed
         ? "#DC2626"
         : isTactile
           ? appTheme.colors.goldDeep
-          : APP_COLORS.goldPale;
+          : APP_COLORS.goldPale);
   const suitStroke =
-    isTactile && suit !== null
-      ? "rgba(51,41,34,0.22)"
+    fourColorFill
+      ? "rgba(255,248,231,0.48)"
+      : isTactile && suit !== null
+        ? "rgba(51,41,34,0.22)"
+        : isRed
+          ? "rgba(255,248,231,0.48)"
+          : "rgba(16,45,35,0.45)";
+  const bidFill = fourColorFill
+    ? APP_COLORS.cream
+    : isTactile && suit !== null
+      ? appTheme.colors.gold
       : isRed
-        ? "rgba(255,248,231,0.48)"
-        : "rgba(16,45,35,0.45)";
-  const bidFill = isTactile && suit !== null ? appTheme.colors.gold : isRed ? APP_COLORS.cream : "#1C1008";
+        ? APP_COLORS.cream
+        : "#1C1008";
   const bidY =
     activeSuit === "hearts"
       ? 18.4
@@ -1570,7 +1589,7 @@ function TrumpSuitCrestEmblem({ suit, bid }: { suit: Suit | null; bid: number | 
   );
 }
 
-function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, crestScaleStyle, isReverseCrossPairing = false }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean; crestFlashStyle?: AnimatedStyle<ViewStyle>; crestScaleStyle?: AnimatedStyle<ViewStyle>; isReverseCrossPairing?: boolean }) {
+function TrumpCrestShield({ trump, bid, bidderName, largeText, fourColorDeck = false, crestFlashStyle, crestScaleStyle, isReverseCrossPairing = false }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean; fourColorDeck?: boolean; crestFlashStyle?: AnimatedStyle<ViewStyle>; crestScaleStyle?: AnimatedStyle<ViewStyle>; isReverseCrossPairing?: boolean }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const bidderLabel = bidderName ?? (trump ? "طرنيب" : "المزايدة");
@@ -1610,7 +1629,7 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, crestFlashStyle, 
           crestScaleStyle,
         ]}
       >
-        <TrumpSuitCrestEmblem suit={trump} bid={bid} />
+        <TrumpSuitCrestEmblem suit={trump} bid={bid} fourColorDeck={fourColorDeck} />
         <Text
           maxFontSizeMultiplier={1.35}
           style={[
@@ -1862,12 +1881,14 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
   revealKey,
   enabled,
   animationSpeed,
+  fourColorDeck = false,
 }: {
   suit: Suit | null;
   mode: TrumpRevealMode;
   revealKey: string | null;
   enabled: boolean;
   animationSpeed: AnimationSpeed;
+  fourColorDeck?: boolean;
 }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
@@ -1930,7 +1951,15 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
         <TrumpRevealSpark key={spark.id} dx={spark.dx} dy={spark.dy} progress={progress} />
       ))}
       <Animated.View pointerEvents="none" style={[styles.trumpRevealMedallion, { backgroundColor: appTheme.chrome.hudStrongBg }, isTactile && { borderColor: appTheme.colors.gold, borderWidth: 2, borderBottomWidth: 4 }, medallionStyle]}>
-        <Text style={[styles.trumpRevealSymbol, { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale }, isRed && styles.crestSuitRed]}>
+        <Text
+          style={[
+            styles.trumpRevealSymbol,
+            { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale },
+            isRed && styles.crestSuitRed,
+            fourColorDeck && suit === "clubs" && { color: isTactile ? FOUR_COLOR_SUIT_TOKENS.clubs : FOUR_COLOR_ON_DARK_TOKENS.clubs },
+            fourColorDeck && suit === "diamonds" && { color: isTactile ? FOUR_COLOR_SUIT_TOKENS.diamonds : FOUR_COLOR_ON_DARK_TOKENS.diamonds },
+          ]}
+        >
           {suitSymbol(suit)}
         </Text>
         <Text style={[styles.trumpRevealLabel, { color: appTheme.colors.cream }]}>{suitName(suit)}</Text>
@@ -2467,7 +2496,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
             ) : avatarSource ? (
               <Image source={avatarSource} style={styles.avatarImage} accessibilityLabel={`الصورة الرمزية للاعب ${name}`} />
             ) : (
-              <Text style={[styles.avatarText, { color: appTheme.colors.cream }]}>{name.slice(0, 1)}</Text>
+              <Text maxFontSizeMultiplier={1.25} style={[styles.avatarText, { color: appTheme.colors.cream }]}>{name.slice(0, 1)}</Text>
             )}
           </TouchableOpacity>
         </AvatarFrameRing>
@@ -2481,7 +2510,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
               position === "left" || isTopSeat || isBottomSeat ? styles.leaderChipLeft : styles.leaderChipRight,
             ]}
           >
-            <Text style={[styles.leaderChipText, isTactile && { color: appTheme.colors.night }]}>◈</Text>
+            <Text maxFontSizeMultiplier={1.25} style={[styles.leaderChipText, isTactile && { color: appTheme.colors.night }]}>◈</Text>
           </View>
         )}
         <View
@@ -2529,7 +2558,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
             isBottomSeat && largeText && styles.nameRowBottomLarge,
           ]}
         >
-          <Text style={[styles.playerName, { color: appTheme.colors.cream }, largeText && styles.playerNameLarge]} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={1.25} style={[styles.playerName, { color: appTheme.colors.cream }, largeText && styles.playerNameLarge]} numberOfLines={1}>
             {isSideSeat ? formatCompactSeatName(name) : name}
           </Text>
           {Boolean(titleLabel) && (isBottomSeat || isTopSeat) ? (
