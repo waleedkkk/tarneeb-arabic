@@ -145,6 +145,9 @@ const DailyPuzzleSheet = lazy(() =>
 const LeaderboardSheet = lazy(() =>
   import("@/components/tarneeb/leaderboard-sheet").then((m) => ({ default: m.LeaderboardSheet })),
 );
+const TacticalCoachSheet = lazy(() =>
+  import("@/components/tarneeb/tactical-coach-sheet").then((m) => ({ default: m.TacticalCoachSheet })),
+);
 
 function motionScaleOf(animationSpeed: AnimationSpeed): number {
   return animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
@@ -2159,6 +2162,9 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   });
   const [exitConfirmationVisible, setExitConfirmationVisible] = useState(false);
   const [restartConfirmationVisible, setRestartConfirmationVisible] = useState(false);
+  const [coachSheetVisible, setCoachSheetVisible] = useState(false);
+  const [coachInitialTab, setCoachInitialTab] = useState<"coach" | "turningPoint">("coach");
+  const hasTacticalCoachData = state.matchLog.tricks.length > 0 && state.bidding.trumpSuit !== null;
   const isRoomMatch = !isOnlineMatch && state.matchMode === "localRoom";
   const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
   const isOnlineHost =
@@ -2804,6 +2810,61 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
           />
         )}
 
+        {hasTacticalCoachData ? (
+          <View style={styles.coachActionsRow}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="فتح المدرّب التكتيكي لتحليل الجولة"
+              activeOpacity={0.82}
+              onPress={() => {
+                setCoachInitialTab("coach");
+                setCoachSheetVisible(true);
+              }}
+              style={[
+                styles.coachActionButton,
+                {
+                  backgroundColor: appTheme.surfaces.cardSurface,
+                  borderColor: appTheme.surfaces.accentBorder,
+                  borderBottomWidth: isTactile ? 3 : 1,
+                  borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.accentBorder,
+                },
+              ]}
+            >
+              <RoyalSvgIcon name="sparkle" size={15} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale} />
+              <Text maxFontSizeMultiplier={1.25} style={[styles.coachActionText, { color: appTheme.colors.cream }]} numberOfLines={1}>
+                المدرّب التكتيكي
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="فتح بطاقة نقطة التحوّل"
+              activeOpacity={0.82}
+              onPress={() => {
+                setCoachInitialTab("turningPoint");
+                setCoachSheetVisible(true);
+              }}
+              style={[
+                styles.coachActionButton,
+                {
+                  backgroundColor: appTheme.surfaces.accentSoft,
+                  borderColor: appTheme.colors.gold,
+                  borderBottomWidth: isTactile ? 3 : 1,
+                  borderBottomColor: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold,
+                },
+              ]}
+            >
+              <RoyalSvgIcon name="share" size={15} color={isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale} />
+              <Text
+                maxFontSizeMultiplier={1.25}
+                style={[styles.coachActionText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}
+                numberOfLines={1}
+              >
+                بطاقة التحوّل
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         <View style={styles.roundShortcutRow}>
           {!matchWinner && (
             <TouchableOpacity
@@ -2907,6 +2968,17 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
           triggerKey={resultAnimKey}
         />
       </Suspense>
+      {coachSheetVisible && hasTacticalCoachData ? (
+        <Suspense fallback={null}>
+          <TacticalCoachSheet
+            visible
+            onClose={() => setCoachSheetVisible(false)}
+            state={state}
+            seat={0}
+            initialTab={coachInitialTab}
+          />
+        </Suspense>
+      ) : null}
     </SafeAreaView>
     </View>
   );
@@ -3466,4 +3538,7 @@ const styles = StyleSheet.create({
   roundChallengeCount: { color: APP_COLORS.goldPale, fontSize: 11, fontWeight: "800", writingDirection: "ltr" },
   roundChallengeTrack: { width: "100%", height: 4, borderRadius: 999, backgroundColor: "rgba(255,248,231,0.14)", overflow: "hidden", flexDirection: arabicRow() },
   roundChallengeFill: { height: "100%", borderRadius: 999, backgroundColor: APP_COLORS.gold },
+  coachActionsRow: { width: "100%", maxWidth: 340, flexDirection: arabicRow(), gap: 8, marginTop: 10 },
+  coachActionButton: { flex: 1, minHeight: 42, borderRadius: 13, borderWidth: 1, flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 10 },
+  coachActionText: { fontSize: 12.5, fontWeight: "800", fontFamily: APP_FONTS.bold, writingDirection: "rtl" },
 });
