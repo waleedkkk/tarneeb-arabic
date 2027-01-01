@@ -4,6 +4,11 @@ import type {
   XpEconomyConfig,
 } from "../../../shared/game-admin-config";
 import {
+  claimAttendanceDay,
+  createInitialAttendance,
+  type AttendanceState,
+} from "./attendance";
+import {
   getChallenge,
   pickDaily,
   pickWeekly,
@@ -22,6 +27,8 @@ import {
 import type { MatchEvent, RoundEvent } from "./types";
 import { levelFromXp, matchXp, roundXp } from "./xp";
 
+export const DAILY_ALL_CHALLENGES_BONUS_XP = 75;
+
 export interface ProgressionRuntimeConfig {
   xpEconomy?: Partial<XpEconomyConfig>;
   rewardOverrides?: RewardUnlockOverrides;
@@ -39,17 +46,19 @@ export interface ProgressionState extends StreakState {
   schemaVersion: 1;
   totalXp: number;
   seededAt: number | null;
-  day: { key: string; challenges: ChallengeProgress[]; xp: number } | null;
+  day: { key: string; challenges: ChallengeProgress[]; xp: number; allBonusClaimed?: boolean } | null;
   week: { key: string; challenge: ChallengeProgress } | null;
   countedRoundKeys: string[];
   countedMatchIds: string[];
   bests: PersonalBests;
   avatarFrame: AvatarFrameId | null;
+  /** تقويم حضور غير عقابي من 7 أيام (اختياري للتوافق الرجعي). */
+  attendance?: AttendanceState;
   /** رقم مراجعة إدارية يُرفع عند التصفير/التخفيض حتى لا تعيد المزامنة الـ XP القديم. */
   adminRevision?: number;
 }
 
-export type GainKind = "round" | "match" | "challenge" | "streak" | "campaign";
+export type GainKind = "round" | "match" | "challenge" | "streak" | "campaign" | "attendance" | "daily-chest";
 
 export interface Gain {
   kind: GainKind;
@@ -221,7 +230,22 @@ export function applyRound(
       if (res.completed) completedChallengeIds.push(entry.id);
       return res.entry;
     });
-    nextDay = { ...nextDay, challenges: updatedChallenges };
+    const allDone =
+      !nextDay.allBonusClaimed &&
+      updatedChallenges.length >= 3 &&
+      updatedChallenges.every((c) => c.completed);
+    if (allDone) {
+      gains.push({
+        kind: "daily-chest",
+        xp: DAILY_ALL_CHALLENGES_BONUS_XP,
+        label: "صندوق إتمام التحديات اليومية",
+      });
+    }
+    nextDay = {
+      ...nextDay,
+      challenges: updatedChallenges,
+      ...(allDone ? { allBonusClaimed: true } : {}),
+    };
   }
 
   let nextWeek = ensured.week;
@@ -291,7 +315,22 @@ export function applyMatch(
       if (res.completed) completedChallengeIds.push(entry.id);
       return res.entry;
     });
-    nextDay = { ...nextDay, challenges: updatedChallenges };
+    const allDone =
+      !nextDay.allBonusClaimed &&
+      updatedChallenges.length >= 3 &&
+      updatedChallenges.every((c) => c.completed);
+    if (allDone) {
+      gains.push({
+        kind: "daily-chest",
+        xp: DAILY_ALL_CHALLENGES_BONUS_XP,
+        label: "صندوق إتمام التحديات اليومية",
+      });
+    }
+    nextDay = {
+      ...nextDay,
+      challenges: updatedChallenges,
+      ...(allDone ? { allBonusClaimed: true } : {}),
+    };
   }
 
   let nextWeek = ensured.week;
@@ -352,6 +391,44 @@ export function applyBonusXp(
   };
 
   return finalizeResult(s, nextState, [{ kind: "campaign", xp: safeXp, label: input.label }], [], runtimeConfig);
+}
+
+/** يستلم مكافأة تقويم الحضور لليوم (مرة واحدة لكل يوم ميلادي بدورة 1..7). */
+export function applyAttendanceClaim(
+  s: ProgressionState,
+  at: number,
+  runtimeConfig?: ProgressionRuntimeConfig,
+): ProgressionResult {
+  const now = new Date(Number.isFinite(at) ? at : Date.now());
+  const claim = claimAttendanceDay(s.attendance ?? createInitialAttendance(), now);
+  if (!claim.claimed || !claim.reward) return emptyResult(s);
+
+  const today = dayKey(now);
+  const ensured = ensureDay(s, now, runtimeConfig);
+  let nextDay = ensured.day;
+  const isSameDay = nextDay !== null && daysBetween(nextDay.key, today) === 0;
+  if (isSameDay && nextDay) {
+    nextDay = { ...nextDay, xp: nextDay.xp + claim.reward.xp };
+  }
+
+  const nextState: ProgressionState = {
+    ...ensured,
+    totalXp: ensured.totalXp + claim.reward.xp,
+    day: nextDay,
+    attendance: claim.next,
+    bests: {
+      ...ensured.bests,
+      mostXpInDay: isSameDay && nextDay ? Math.max(ensured.bests.mostXpInDay, nextDay.xp) : ensured.bests.mostXpInDay,
+    },
+  };
+
+  return finalizeResult(
+    s,
+    nextState,
+    [{ kind: "attendance", xp: claim.reward.xp, label: `حضور اليوم ${claim.reward.day}: ${claim.reward.label}` }],
+    [],
+    runtimeConfig,
+  );
 }
 
 export function seedFromLegacy(
@@ -422,11 +499,17 @@ function pickPrimarySide(local: ProgressionState, remote: ProgressionState): { p
 }
 
 function mergeDay(primary: ProgressionState, secondary: ProgressionState): ProgressionState["day"] {
-  if (!primary.day) return secondary.day ? { key: secondary.day.key, xp: secondary.day.xp, challenges: secondary.day.challenges.map((c) => ({ ...c })) } : null;
-  if (!secondary.day) return { key: primary.day.key, xp: primary.day.xp, challenges: primary.day.challenges.map((c) => ({ ...c })) };
+  const cloneDay = (d: NonNullable<ProgressionState["day"]>) => ({
+    key: d.key,
+    xp: d.xp,
+    challenges: d.challenges.map((c) => ({ ...c })),
+    ...(d.allBonusClaimed === true ? { allBonusClaimed: true } : {}),
+  });
+  if (!primary.day) return secondary.day ? cloneDay(secondary.day) : null;
+  if (!secondary.day) return cloneDay(primary.day);
   const diff = daysBetween(primary.day.key, secondary.day.key);
-  if (diff > 0) return { key: secondary.day.key, xp: secondary.day.xp, challenges: secondary.day.challenges.map((c) => ({ ...c })) };
-  if (diff < 0) return { key: primary.day.key, xp: primary.day.xp, challenges: primary.day.challenges.map((c) => ({ ...c })) };
+  if (diff > 0) return cloneDay(secondary.day);
+  if (diff < 0) return cloneDay(primary.day);
   const byId = new Map<string, ChallengeProgress>();
   for (const entry of primary.day.challenges) {
     byId.set(entry.id, { ...entry });
@@ -435,10 +518,49 @@ function mergeDay(primary: ProgressionState, secondary: ProgressionState): Progr
     const existing = byId.get(entry.id);
     byId.set(entry.id, existing ? mergeChallengeEntry(existing, entry) : { ...entry });
   }
+  const allBonusClaimed = primary.day.allBonusClaimed === true || secondary.day.allBonusClaimed === true;
   return {
     key: primary.day.key,
     xp: Math.max(primary.day.xp, secondary.day.xp),
     challenges: Array.from(byId.values()),
+    ...(allBonusClaimed ? { allBonusClaimed: true } : {}),
+  };
+}
+
+function mergeAttendance(
+  local: ProgressionState["attendance"],
+  remote: ProgressionState["attendance"],
+): ProgressionState["attendance"] {
+  if (!local && !remote) return undefined;
+  if (!local) return { ...remote! };
+  if (!remote) return { ...local };
+  if (local.lastClaimDay && remote.lastClaimDay) {
+    const diff = daysBetween(local.lastClaimDay, remote.lastClaimDay);
+    if (diff > 0) {
+      return {
+        cycleDay: remote.cycleDay,
+        lastClaimDay: remote.lastClaimDay,
+        totalClaims: Math.max(local.totalClaims, remote.totalClaims),
+      };
+    }
+    if (diff < 0) {
+      return {
+        cycleDay: local.cycleDay,
+        lastClaimDay: local.lastClaimDay,
+        totalClaims: Math.max(local.totalClaims, remote.totalClaims),
+      };
+    }
+    return {
+      cycleDay: Math.max(local.cycleDay, remote.cycleDay),
+      lastClaimDay: local.lastClaimDay,
+      totalClaims: Math.max(local.totalClaims, remote.totalClaims),
+    };
+  }
+  const winner = remote.lastClaimDay ? remote : local;
+  return {
+    cycleDay: winner.cycleDay,
+    lastClaimDay: winner.lastClaimDay,
+    totalClaims: Math.max(local.totalClaims, remote.totalClaims),
   };
 }
 
@@ -497,6 +619,7 @@ export function mergeProgression(local: ProgressionState, remote: ProgressionSta
     primary.avatarFrame && isAvatarFrameUnlocked(primary.avatarFrame, mergedLevel)
       ? primary.avatarFrame
       : null;
+  const mergedAttendance = mergeAttendance(local.attendance, remote.attendance);
 
   return {
     schemaVersion: 1,
@@ -517,6 +640,7 @@ export function mergeProgression(local: ProgressionState, remote: ProgressionSta
       mostXpInDay: Math.max(local.bests.mostXpInDay, remote.bests.mostXpInDay),
     },
     avatarFrame,
+    ...(mergedAttendance ? { attendance: mergedAttendance } : {}),
     ...(localRev > 0 ? { adminRevision: localRev } : {}),
   };
 }

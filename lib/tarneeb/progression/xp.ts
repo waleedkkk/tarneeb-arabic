@@ -114,3 +114,96 @@ export function getLevelBucketXpThresholds(economy?: Partial<XpEconomyConfig>): 
   }
   return { level6, level11, level21, level36 };
 }
+
+export const PRESTIGE_UNLOCK_LEVEL = 30;
+
+export interface PrestigeInfo {
+  unlocked: boolean;
+  tier: number;
+  numeral: string;
+  title: string;
+  nextTierLevel: number;
+  progressToNextTier: number;
+}
+
+const ROMAN_NUMERALS = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+
+function toPrestigeNumeral(tier: number): string {
+  if (tier <= 0) return "";
+  return ROMAN_NUMERALS[tier] ?? String(tier);
+}
+
+/**
+ * شارات البرستيج بعد المستوى 30 دون المساس بـ `levelFromXp` أو إطارات اللاعبين.
+ */
+export function prestigeFromLevel(level: number): PrestigeInfo {
+  const safeLevel = Number.isFinite(level) && level >= 1 ? Math.floor(level) : 1;
+  if (safeLevel < PRESTIGE_UNLOCK_LEVEL) {
+    return {
+      unlocked: false,
+      tier: 0,
+      numeral: "",
+      title: "",
+      nextTierLevel: PRESTIGE_UNLOCK_LEVEL,
+      progressToNextTier: Math.min(1, Math.max(0, (safeLevel - 1) / (PRESTIGE_UNLOCK_LEVEL - 1))),
+    };
+  }
+  if (safeLevel < 35) {
+    return {
+      unlocked: true,
+      tier: 1,
+      numeral: "I",
+      title: "نجمة المجلس I",
+      nextTierLevel: 35,
+      progressToNextTier: Math.min(1, (safeLevel - 30) / 5),
+    };
+  }
+  if (safeLevel < 40) {
+    return {
+      unlocked: true,
+      tier: 2,
+      numeral: "II",
+      title: "نجمة المجلس II",
+      nextTierLevel: 40,
+      progressToNextTier: Math.min(1, (safeLevel - 35) / 5),
+    };
+  }
+  if (safeLevel < 50) {
+    return {
+      unlocked: true,
+      tier: 3,
+      numeral: "III",
+      title: "عميد المجلس III",
+      nextTierLevel: 50,
+      progressToNextTier: Math.min(1, (safeLevel - 40) / 10),
+    };
+  }
+  if (safeLevel < 65) {
+    return {
+      unlocked: true,
+      tier: 4,
+      numeral: "IV",
+      title: "تاج المجلس IV",
+      nextTierLevel: 65,
+      progressToNextTier: Math.min(1, (safeLevel - 50) / 15),
+    };
+  }
+  const extraSteps = Math.floor((safeLevel - 65) / 15);
+  const tier = 5 + extraSteps;
+  const numeral = toPrestigeNumeral(tier);
+  const tierStart = 65 + extraSteps * 15;
+  const nextTierLevel = tierStart + 15;
+  return {
+    unlocked: true,
+    tier,
+    numeral,
+    title: `أسطورة المجلس ${numeral}`,
+    nextTierLevel,
+    progressToNextTier: Math.min(1, (safeLevel - tierStart) / 15),
+  };
+}
+
+export function prestigeFromXp(totalXp: number, economy?: Partial<XpEconomyConfig>): PrestigeInfo {
+  return prestigeFromLevel(levelFromXp(totalXp, economy).level);
+}
+

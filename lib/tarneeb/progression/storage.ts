@@ -64,6 +64,7 @@ export function normalizeProgression(raw: unknown): ProgressionState | null {
           key,
           xp: nonNegativeInt(raw.day.xp),
           challenges: normalized,
+          ...(raw.day.allBonusClaimed === true ? { allBonusClaimed: true } : {}),
         };
       }
     }
@@ -76,6 +77,14 @@ export function normalizeProgression(raw: unknown): ProgressionState | null {
     if (key && challenge) {
       week = { key, challenge };
     }
+  }
+
+  let attendance: ProgressionState["attendance"];
+  if (isRecord(raw.attendance)) {
+    const cycleDay = Math.min(7, nonNegativeInt(raw.attendance.cycleDay));
+    const lastClaimDay = optionalDayKey(raw.attendance.lastClaimDay);
+    const totalClaims = nonNegativeInt(raw.attendance.totalClaims);
+    attendance = { cycleDay, lastClaimDay, totalClaims };
   }
 
   const rawBests = isRecord(raw.bests) ? raw.bests : {};
@@ -100,6 +109,7 @@ export function normalizeProgression(raw: unknown): ProgressionState | null {
       mostXpInDay: nonNegativeInt(rawBests.mostXpInDay),
     },
     avatarFrame: isAvatarFrameId(raw.avatarFrame) ? raw.avatarFrame : null,
+    ...(attendance ? { attendance } : {}),
     ...(adminRevision > 0 ? { adminRevision } : {}),
   };
 }
