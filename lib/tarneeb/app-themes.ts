@@ -2,7 +2,7 @@ import {
   APP_THEME_IDS,
   canPlayerSwitchAppTheme,
   resolveEffectiveAppThemeId,
-} from "../../shared/game-admin-config";
+} from "../../shared/game-admin-runtime";
 import { useOptionalGame } from "./game-context";
 import { useRemoteGameConfig } from "./remote-config";
 import {

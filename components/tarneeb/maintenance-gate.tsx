@@ -10,7 +10,7 @@ import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { isStaffRole } from "@/shared/admin-rbac";
-import { isScheduledWindowActive } from "@/shared/game-admin-config";
+import { isScheduledWindowActive } from "@/shared/game-admin-runtime";
 
 const MembershipAuthSheet = lazy(() =>
   import("@/components/account/membership-auth-sheet").then((m) => ({ default: m.MembershipAuthSheet })),

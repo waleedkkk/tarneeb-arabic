@@ -12,6 +12,7 @@
     "check": "tsc --noEmit",
     "export:web": "expo export --platform web --output-dir web-dist && node scripts/build-training-worker.mjs && node scripts/optimize-web-html.mjs web-dist && node scripts/generate-precache-manifest.mjs web-dist && node scripts/compress-web-dist.mjs web-dist",
     "export:web:atomic": "node scripts/export-web-atomic.mjs",
+    "check:web-budget": "node scripts/check-web-bundle-budget.mjs web-dist",
     "build:admin": "node scripts/build-admin-web.mjs",
     "export:admin:atomic": "node scripts/export-admin-atomic.mjs",
     "test:haptics:performance": "node scripts/test-haptics-performance.mjs",

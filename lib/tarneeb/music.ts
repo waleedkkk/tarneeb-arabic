@@ -6,7 +6,7 @@ import {
   type BuiltinMusicTrackId,
   type GameAdminConfig,
   type PublicMusicTrack,
-} from "../../shared/game-admin-config";
+} from "../../shared/game-admin-runtime";
 
 /**
  * منطق موسيقى الخلفية العربية (نقي وقابل للاختبار — بلا React).

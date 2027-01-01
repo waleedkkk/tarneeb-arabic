@@ -10,10 +10,10 @@ import {
   DEFAULT_GAME_ADMIN_CONFIG,
   DEFAULT_PUBLIC_MUSIC_CATALOG,
   normalizeGameAdminConfig,
-  publicMusicTrackSchema,
+  normalizePublicMusicTrack,
   type GameAdminConfig,
   type PublicMusicTrack,
-} from "@/shared/game-admin-config";
+} from "@/shared/game-admin-runtime";
 import {
   REMOTE_CONFIG_REFRESH_MS,
   REMOTE_CONFIG_STORAGE_KEY,
@@ -63,8 +63,8 @@ function normalizeMusicCatalog(raw: unknown): PublicMusicTrack[] {
   if (!Array.isArray(raw)) return DEFAULT_PUBLIC_MUSIC_CATALOG;
   const out: PublicMusicTrack[] = [];
   for (const item of raw) {
-    const parsed = publicMusicTrackSchema.safeParse(item);
-    if (parsed.success) out.push(parsed.data);
+    const parsed = normalizePublicMusicTrack(item);
+    if (parsed) out.push(parsed);
   }
   return out.length > 0 ? out : DEFAULT_PUBLIC_MUSIC_CATALOG;
 }

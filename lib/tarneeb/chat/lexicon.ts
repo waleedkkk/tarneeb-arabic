@@ -13,7 +13,7 @@ import {
   type ChatLexiconConfig,
   type ChatLexiconIntent,
   type ChatLexiconReply,
-} from "../../../shared/chat-lexicon";
+} from "../../../shared/chat-lexicon-runtime";
 import type { DialogueMood } from "../chat-types";
 import { extractEmbeddedEmoji, normalizeArabicChatInput, type FreeTextIntent } from "./free-text";
 import type { FreeTextReplyLine } from "./free-text-replies";

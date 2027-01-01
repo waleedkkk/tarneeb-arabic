@@ -7,7 +7,7 @@ import { APP_THEMES, useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, SPACING, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { REMOTE_ANNOUNCEMENT_DISMISSED_KEY } from "@/lib/tarneeb/remote-config-store";
-import { isScheduledWindowActive, type GameAdminConfig } from "@/shared/game-admin-config";
+import { isScheduledWindowActive, type GameAdminConfig } from "@/shared/game-admin-runtime";
 
 type AnnouncementTone = GameAdminConfig["announcement"]["tone"];
 
