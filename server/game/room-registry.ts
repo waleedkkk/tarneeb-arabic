@@ -41,6 +41,8 @@ export interface LiveRoomInfrastructure {
   lobbySimulator: LobbySimulator | null;
   /** خطّاف اختياري لتحديث ذاكرة الإعدادات الحية في جذر التركيب فور الحفظ. */
   onLobbyConfigUpdated?: ((next: GameAdminConfig) => void) | null;
+  /** يعيد معرّفات الحسابات المسجّلة المتصلة حاليًا عبر /ws/lobby لحالة حضور الأصدقاء. */
+  getOnlineUserIds?: (() => Set<number>) | null;
 }
 
 export const liveRoomInfrastructure: LiveRoomInfrastructure = {
@@ -51,6 +53,7 @@ export const liveRoomInfrastructure: LiveRoomInfrastructure = {
   rtcShortCodes: null,
   lobbySimulator: null,
   onLobbyConfigUpdated: null,
+  getOnlineUserIds: null,
 };
 
 /** يسجّل جذر التركيب (server/_core/index.ts) البنية الحية عند الإقلاع. */
@@ -67,4 +70,5 @@ export function resetLiveRoomInfrastructureForTests(): void {
   liveRoomInfrastructure.rtcShortCodes = null;
   liveRoomInfrastructure.lobbySimulator = null;
   liveRoomInfrastructure.onLobbyConfigUpdated = null;
+  liveRoomInfrastructure.getOnlineUserIds = null;
 }
