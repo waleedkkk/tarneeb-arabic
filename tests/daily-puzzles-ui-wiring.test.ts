@@ -25,4 +25,16 @@ describe("ربط واجهة الألغاز اليومية وعقد RTL", () => {
     expect(layout.indexOf("<ProgressionProvider>")).toBeLessThan(layout.indexOf("<PuzzleProvider>"));
     expect(layout.indexOf("<PuzzleProvider>")).toBeLessThan(layout.indexOf("<GameProvider>"));
   });
+
+  it("يدعم أوراق الألوان الأربعة ويعزل شارات +XP باتجاه LTR", () => {
+    const sheet = read("components/tarneeb/daily-puzzle-sheet.tsx");
+    expect(sheet).toContain("useOptionalGame");
+    expect(sheet).toContain("FOUR_COLOR_SUIT_TOKENS");
+    expect(sheet).toContain("FOUR_COLOR_ON_DARK_TOKENS");
+    expect(sheet).toContain("fourColorDeck={fourColorDeck}");
+    expect(sheet).toContain("!summary.dailySolved && styles.ltrToken");
+    expect(sheet).toContain("!solved && styles.ltrToken");
+    expect(sheet).toMatch(/ltrToken:\s*\{\s*writingDirection:\s*"ltr"/);
+    expect(sheet).toMatch(/xpAwardPill:\s*\{[^}]*writingDirection:\s*"ltr"/);
+  });
 });

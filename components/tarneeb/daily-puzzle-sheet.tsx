@@ -1,10 +1,12 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { rankLabel, suitName, suitSymbol } from "@/lib/tarneeb/engine";
+import { useOptionalGame } from "@/lib/tarneeb/game-context";
 import { getPuzzleById, PUZZLE_BANK } from "@/lib/tarneeb/puzzles/bank";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 import type { PuzzleKind, PuzzleOption, PuzzleSubmissionResult, TarneebPuzzle } from "@/lib/tarneeb/puzzles/types";
 import { trackTelemetryMilestone } from "@/lib/tarneeb/telemetry";
+import { FOUR_COLOR_ON_DARK_TOKENS, FOUR_COLOR_SUIT_TOKENS } from "@/lib/tarneeb/themes";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
@@ -30,8 +32,28 @@ function isRedSuit(suit: Suit): boolean {
   return suit === "hearts" || suit === "diamonds";
 }
 
+function getPuzzleSuitColor(
+  suit: Suit,
+  fourColorDeck: boolean,
+  onLightCard: boolean,
+  isTactile: boolean,
+  dangerText: string,
+): string | undefined {
+  if (onLightCard) {
+    return fourColorDeck ? FOUR_COLOR_SUIT_TOKENS[suit] : undefined;
+  }
+  if (fourColorDeck && suit === "clubs") {
+    return isTactile ? FOUR_COLOR_SUIT_TOKENS.clubs : FOUR_COLOR_ON_DARK_TOKENS.clubs;
+  }
+  if (fourColorDeck && suit === "diamonds") {
+    return isTactile ? FOUR_COLOR_SUIT_TOKENS.diamonds : FOUR_COLOR_ON_DARK_TOKENS.diamonds;
+  }
+  return isRedSuit(suit) ? dangerText : undefined;
+}
+
 export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: DailyPuzzleSheetProps) {
   const appTheme = useAppTheme();
+  const fourColorDeck = useOptionalGame()?.settings.fourColorDeck ?? false;
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const goodText = isTactile ? appTheme.colors.slate : "#6EE7B7";
@@ -163,7 +185,7 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
                 summary.dailySolved && [styles.summaryPillDone, { backgroundColor: goodBg, borderColor: goodBorder }],
               ]}
             >
-              <Text style={[styles.summaryValue, { color: summary.dailySolved ? goodText : accentText }]}>
+              <Text style={[styles.summaryValue, !summary.dailySolved && styles.ltrToken, { color: summary.dailySolved ? goodText : accentText }]}>
                 {summary.dailySolved ? "تم ✓" : `\u2066+${xpRewards.dailyFirstTry} XP\u2069`}
               </Text>
               <Text style={[styles.summaryLabel, { color: appTheme.colors.mint }]}>مكافأة اليوم</Text>
@@ -264,7 +286,7 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
                         </Text>
                       </View>
                     </View>
-                    <Text style={[styles.archiveStatus, { color: accentText }, solved && [styles.archiveStatusDone, { color: goodText }]]}>
+                    <Text style={[styles.archiveStatus, !solved && styles.ltrToken, { color: accentText }, solved && [styles.archiveStatusDone, { color: goodText }]]}>
                       {solved ? "محلول ✓" : `\u2066+${isToday ? xpRewards.dailyFirstTry : xpRewards.archive} XP\u2069`}
                     </Text>
                   </Pressable>
@@ -286,11 +308,12 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
                       style={[
                         styles.trumpBadge,
                         {
-                          color: appTheme.colors.cream,
+                          color:
+                            getPuzzleSuitColor(activePuzzle.trumpSuit, fourColorDeck, false, isTactile, dangerText)
+                            ?? appTheme.colors.cream,
                           backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.colors.pine,
                           borderColor: appTheme.surfaces.accentBorder,
                         },
-                        isRedSuit(activePuzzle.trumpSuit) && [styles.trumpBadgeRed, { color: dangerText }],
                       ]}
                     >
                       الطرنيب: {suitSymbol(activePuzzle.trumpSuit)} {suitName(activePuzzle.trumpSuit)}
@@ -338,7 +361,7 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
                         <Text style={[styles.tableSeatLabel, { color: appTheme.colors.mintPale }, play.isPartner && [styles.tableSeatPartner, { color: accentText }]]}>
                           {play.seatLabel}
                         </Text>
-                        <MiniCard card={play.card} />
+                        <MiniCard card={play.card} fourColorDeck={fourColorDeck} />
                       </View>
                     ))}
                   </View>
@@ -362,9 +385,10 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
                       const cards = activePuzzle.hand
                         .filter((card) => card.suit === suit)
                         .sort((a, b) => b.rank - a.rank);
+                      const suitInk = getPuzzleSuitColor(suit, fourColorDeck, false, isTactile, dangerText);
                       return (
                         <View key={suit} style={[styles.suitRow, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]}>
-                          <Text style={[styles.suitRowHead, { color: appTheme.colors.cream }, isRedSuit(suit) && [styles.redText, { color: dangerText }]]}>
+                          <Text style={[styles.suitRowHead, { color: suitInk ?? appTheme.colors.cream }]}>
                             {suitSymbol(suit)} ({cards.length})
                           </Text>
                           <Text style={[styles.suitRowCards, { color: appTheme.colors.mintPale }]}>
@@ -400,10 +424,14 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
                           pressed && !showSolvedState && styles.pressed,
                         ]}
                       >
-                        <MiniCard card={option.card} large />
+                        <MiniCard card={option.card} large fourColorDeck={fourColorDeck} />
                       </Pressable>
                     );
                   }
+
+                  const optionSuitInk = option.suit
+                    ? getPuzzleSuitColor(option.suit, fourColorDeck, false, isTactile, dangerText)
+                    : undefined;
 
                   return (
                     <Pressable
@@ -428,8 +456,7 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
                       <Text
                         style={[
                           styles.choiceButtonText,
-                          { color: appTheme.colors.cream },
-                          option.suit && isRedSuit(option.suit) && [styles.redChoiceText, { color: dangerText }],
+                          { color: optionSuitInk ?? appTheme.colors.cream },
                           isCorrectSelected && [styles.choiceCorrectText, { color: goodText }],
                         ]}
                       >
@@ -499,14 +526,15 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
   );
 }
 
-function MiniCard({ card, large = false }: { card: Card; large?: boolean }) {
+function MiniCard({ card, large = false, fourColorDeck = false }: { card: Card; large?: boolean; fourColorDeck?: boolean }) {
   const red = isRedSuit(card.suit);
+  const fourColorInk = getPuzzleSuitColor(card.suit, fourColorDeck, true, false, "");
   return (
     <View style={[styles.miniCard, large && styles.miniCardLarge]}>
-      <Text style={[styles.miniCardRank, large && styles.miniCardRankLarge, red && styles.redCardInk]}>
+      <Text style={[styles.miniCardRank, large && styles.miniCardRankLarge, red && styles.redCardInk, fourColorInk && { color: fourColorInk }]}>
         {rankLabel(card.rank)}
       </Text>
-      <Text style={[styles.miniCardSuit, large && styles.miniCardSuitLarge, red && styles.redCardInk]}>
+      <Text style={[styles.miniCardSuit, large && styles.miniCardSuitLarge, red && styles.redCardInk, fourColorInk && { color: fourColorInk }]}>
         {suitSymbol(card.suit)}
       </Text>
     </View>
@@ -960,6 +988,10 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     fontSize: 11,
     fontWeight: "900",
+    writingDirection: "ltr",
+  },
+  ltrToken: {
+    writingDirection: "ltr",
   },
   feedbackBody: {
     color: APP_COLORS.cream,

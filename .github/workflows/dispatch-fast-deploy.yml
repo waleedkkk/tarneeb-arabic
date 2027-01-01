@@ -48,7 +48,7 @@ jobs:
           [[ "$MONITOR_INTERVAL" =~ ^[0-9]+$ && "$MONITOR_INTERVAL" -gt 0 ]] || { echo "Invalid interval_seconds." >&2; exit 64; }
 
       - name: Checkout monitoring script
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
           fetch-depth: 1

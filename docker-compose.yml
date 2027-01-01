@@ -71,6 +71,8 @@ services:
       TRUST_PROXY_CIDRS: ${TRUST_PROXY_CIDRS:-}
       OWNER_OPEN_ID: ${OWNER_OPEN_ID:-}
       ADMIN_USERNAMES: ${ADMIN_USERNAMES:-}
+      ANDROID_APP_PACKAGE_NAME: ${ANDROID_APP_PACKAGE_NAME:-com.app.tarneebarabic}
+      ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS: ${ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS:-}
     command: ["node", "scripts/start-container.mjs"]
     logging:
       driver: json-file
