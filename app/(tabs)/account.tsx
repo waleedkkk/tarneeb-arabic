@@ -463,7 +463,15 @@ function GuestAccountShowcase({
                 { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
               ]}
             >
-              <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>{risk.totalRounds} جولة</Text>
+              <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>
+                {risk.totalRounds === 1
+                  ? "جولة واحدة"
+                  : risk.totalRounds === 2
+                    ? "جولتان"
+                    : risk.totalRounds >= 3 && risk.totalRounds <= 10
+                      ? `${risk.totalRounds} جولات`
+                      : `${risk.totalRounds} جولة`}
+              </Text>
             </View>
             <View
               style={[
@@ -471,7 +479,15 @@ function GuestAccountShowcase({
                 { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
               ]}
             >
-              <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>{risk.unlockedBadges} أوسمة</Text>
+              <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>
+                {risk.unlockedBadges === 1
+                  ? "وسام واحد"
+                  : risk.unlockedBadges === 2
+                    ? "وسامان"
+                    : risk.unlockedBadges >= 3 && risk.unlockedBadges <= 10
+                      ? `${risk.unlockedBadges} أوسمة`
+                      : `${risk.unlockedBadges} وسام`}
+              </Text>
             </View>
             {risk.savedPartnersCount > 0 ? (
               <View
@@ -480,7 +496,15 @@ function GuestAccountShowcase({
                   { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
                 ]}
               >
-                <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>{risk.savedPartnersCount} شريك محفوظ</Text>
+                <Text style={[styles.guestRiskPillText, { color: appTheme.colors.cream }]}>
+                  {risk.savedPartnersCount === 1
+                    ? "شريك واحد محفوظ"
+                    : risk.savedPartnersCount === 2
+                      ? "شريكان محفوظان"
+                      : risk.savedPartnersCount >= 3 && risk.savedPartnersCount <= 10
+                        ? `${risk.savedPartnersCount} شركاء محفوظين`
+                        : `${risk.savedPartnersCount} شريكًا محفوظًا`}
+                </Text>
               </View>
             ) : null}
           </View>

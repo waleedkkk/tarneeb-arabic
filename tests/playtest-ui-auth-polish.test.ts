@@ -39,14 +39,14 @@ describe("تحسينات الفحص الحي: أسماء المقاعد الجا
   });
 
   it("getOnboardingHintTopOffset يضع التلميح أسفل شريط العقد وصورة الشريك على 412x915 و360x800", () => {
-    // 412x915 web (topInset=0): partner seat + HUD finishes around ~136px in bidding and ~148px in playing
+    // 412x915 web (topInset=0): clears partner seat + HUD (~146px bidding) and Wave 1.3 title badge + speech bubble (~214px playing)
     expect(getOnboardingHintTopOffset({ placement: "bidding", topInset: 0, viewportHeight: 915 })).toBe(146);
-    expect(getOnboardingHintTopOffset({ placement: "playing", topInset: 0, viewportHeight: 915 })).toBe(156);
+    expect(getOnboardingHintTopOffset({ placement: "playing", topInset: 0, viewportHeight: 915 })).toBe(214);
 
     // Compact height (<720) and Android/iOS safe-area top inset
     expect(getOnboardingHintTopOffset({ placement: "bidding", topInset: 24, viewportHeight: 680 })).toBe(156);
-    expect(getOnboardingHintTopOffset({ placement: "playing", topInset: 24, viewportHeight: 680 })).toBe(166);
-    expect(getOnboardingHintTopOffset({ placement: "playing", topInset: -10, viewportHeight: 800 })).toBe(156);
+    expect(getOnboardingHintTopOffset({ placement: "playing", topInset: 24, viewportHeight: 680 })).toBe(220);
+    expect(getOnboardingHintTopOffset({ placement: "playing", topInset: -10, viewportHeight: 800 })).toBe(214);
 
     const indexSrc = readFileSync(join(process.cwd(), "app/(tabs)/index.tsx"), "utf8");
     expect(indexSrc).toContain('placement="bidding"');

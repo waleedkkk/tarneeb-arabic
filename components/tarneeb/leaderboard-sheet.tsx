@@ -294,7 +294,7 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
                 </Pressable>
               </View>
               <Text style={[styles.seasonRewardHint, { color: appTheme.colors.mint }]}>
-                مكافآت الختام: #1 +500 XP · #2–3 +300 XP · #4–10 +150 XP لصندوق الهدايا
+                {"مكافآت الختام: المركز 1 (\u2066+500 XP\u2069) · المراكز 2–3 (\u2066+300 XP\u2069) · المراكز 4–10 (\u2066+150 XP\u2069) لصندوق الهدايا"}
               </Text>
               {seasonData?.myEntry ? (
                 <Text style={[styles.seasonSelfSummary, { color: appTheme.colors.cream }]}>
@@ -312,7 +312,7 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
                   : globalData?.available
                     ? globalData.myEntry
                       ? `ترتيبك العالمي: #${globalData.myEntry.rank} · ${globalData.myEntry.totalXp} XP`
-                      : `أفضل ${globalData.entries.length} لاعبًا مسجلًا حسب XP`
+                      : formatRegisteredPlayersCount(globalData.entries.length)
                     : "الترتيب العالمي يتطلب اتصال السيرفر وقاعدة البيانات"}
               </Text>
               <Pressable
@@ -493,6 +493,13 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
   );
 }
 
+function formatRegisteredPlayersCount(count: number): string {
+  if (count === 1) return "أفضل لاعب مسجّل حسب XP";
+  if (count === 2) return "أفضل لاعبين مسجّلين حسب XP";
+  if (count >= 3 && count <= 10) return `أفضل ${count} لاعبين مسجّلين حسب XP`;
+  return `أفضل ${count} لاعبًا مسجّلًا حسب XP`;
+}
+
 function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
@@ -577,8 +584,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
             </Text>
           ) : null}
           {entry.streak > 0 && (
-            <View style={styles.streakMeta}>
-              <Text style={[styles.metaText, { color: appTheme.colors.mint }]}>·</Text>
+            <View style={[styles.streakMeta, { backgroundColor: appTheme.surfaces.pillSurface }]}>
               <RoyalBadgeArt source={getHubIconAsset("streak")} fallback="🔥" size={12} />
               <Text style={[styles.metaText, { color: appTheme.colors.mint }]}>{entry.streak}</Text>
             </View>
@@ -1006,6 +1012,9 @@ const styles = StyleSheet.create({
     flexDirection: arabicRow(),
     alignItems: "center",
     gap: 2,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
   },
   metaText: {
     color: APP_COLORS.mint,

@@ -33,6 +33,10 @@ export const ADMIN_BUILTIN_SOUND_FILES = [
   "room-invite.mp3",
   "room-match-start.mp3",
 ];
+export const ADMIN_BUILTIN_FONT_FILES = [
+  "IBMPlexSansArabic_400Regular.woff2",
+  "IBMPlexSansArabic_700Bold.woff2",
+];
 
 function escapeHtmlAttr(value) {
   return String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
@@ -53,23 +57,13 @@ function renderAdminHtml({ entryJs, entryCss, preloadJs }) {
     <meta name="theme-color" content="#070B14" />
     <meta name="google" content="notranslate" />
     <title>لوحة إدارة طرنيب</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap"
-      media="print"
-      onload="this.media='all'"
-    />
-    <noscript>
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap"
-      />
-    </noscript>${cssLink}${preloadLinks}
+    <link rel="preload" href="/admin/fonts/IBMPlexSansArabic_400Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/admin/fonts/IBMPlexSansArabic_700Bold.woff2" as="font" type="font/woff2" crossorigin />${cssLink}${preloadLinks}
     <script src="/api/boot-theme.js"></script>
     <script>try{var m={emerald:"#0E3B2E",sapphire:"#0B1B34",ishraqa:"#FAF4E8"};var srv=window.__TAR_NEEB_SERVER_THEME__;var s=srv&&typeof srv.defaultAppTheme==="string"&&m[srv.defaultAppTheme]?srv.defaultAppTheme:localStorage.getItem("tarneeb.admin_ui_theme_resolved.v1");var t=s&&m[s]?s:"emerald";document.documentElement.setAttribute("data-admin-theme",t);var mt=document.querySelector('meta[name="theme-color"]');if(mt){mt.setAttribute("content",m[t])}localStorage.setItem("tarneeb.admin_ui_theme_resolved.v1",t)}catch(e){}</script>
     <style>
+      @font-face{font-family:"IBM Plex Sans Arabic";font-style:normal;font-weight:400;font-display:swap;src:url("/admin/fonts/IBMPlexSansArabic_400Regular.woff2") format("woff2")}
+      @font-face{font-family:"IBM Plex Sans Arabic";font-style:normal;font-weight:600 700;font-display:swap;src:url("/admin/fonts/IBMPlexSansArabic_700Bold.woff2") format("woff2")}
       html,body{margin:0;background:#070B14;color:#FFF8E7;font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,sans-serif;direction:rtl}
       .adm-boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#070B14}
       html[data-admin-theme="emerald"],html[data-admin-theme="emerald"] body,html[data-admin-theme="emerald"] .adm-boot{background:#09221B}
@@ -217,6 +211,15 @@ export async function buildAdminWeb(outputDir = "admin-dist") {
   );
   const soundFiles = ADMIN_BUILTIN_SOUND_FILES.map((file) => `sounds/${file}`);
 
+  const fontsOutDir = path.join(targetDir, "fonts");
+  await mkdir(fontsOutDir, { recursive: true });
+  await Promise.all(
+    ADMIN_BUILTIN_FONT_FILES.map((file) =>
+      copyFile(path.join(projectRoot, "assets", "fonts", file), path.join(fontsOutDir, file)),
+    ),
+  );
+  const fontFiles = ADMIN_BUILTIN_FONT_FILES.map((file) => `fonts/${file}`);
+
   const html = renderAdminHtml({ entryJs, entryCss, preloadJs });
   await writeFile(path.join(targetDir, "index.html"), html, "utf8");
 
@@ -231,6 +234,7 @@ export async function buildAdminWeb(outputDir = "admin-dist") {
     entryCssBytes,
     chunks: chunks.sort(),
     soundFiles,
+    fontFiles,
   };
   await writeFile(
     path.join(targetDir, "admin-build-manifest.json"),

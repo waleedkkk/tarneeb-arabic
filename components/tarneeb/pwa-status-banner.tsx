@@ -29,6 +29,7 @@ export function PwaStatusBanner() {
   const game = useOptionalGame();
   const insets = useSafeAreaInsets();
   const phase = game?.state.phase;
+  const isInActiveMatch = Boolean(phase && phase !== "home");
   const hideOfflineInPlay = phase === "playing" || phase === "trickResult";
 
   const kind = resolvePwaStatusBannerKind({
@@ -44,7 +45,10 @@ export function PwaStatusBanner() {
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.overlay, { top: Math.max(insets.top, 8) + 6 }]}
+      style={[
+        styles.overlay,
+        { bottom: Math.max(insets.bottom, 10) + (isInActiveMatch ? 12 : 84) },
+      ]}
     >
       {kind === "update" ? (
         <View

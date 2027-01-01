@@ -164,7 +164,7 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
               ]}
             >
               <Text style={[styles.summaryValue, { color: summary.dailySolved ? goodText : accentText }]}>
-                {summary.dailySolved ? "تم ✓" : `+${xpRewards.dailyFirstTry} XP`}
+                {summary.dailySolved ? "تم ✓" : `\u2066+${xpRewards.dailyFirstTry} XP\u2069`}
               </Text>
               <Text style={[styles.summaryLabel, { color: appTheme.colors.mint }]}>مكافأة اليوم</Text>
             </View>
@@ -265,7 +265,7 @@ export function DailyPuzzleSheet({ visible, onClose, initialPuzzleId = null }: D
                       </View>
                     </View>
                     <Text style={[styles.archiveStatus, { color: accentText }, solved && [styles.archiveStatusDone, { color: goodText }]]}>
-                      {solved ? "محلول ✓" : `+${isToday ? xpRewards.dailyFirstTry : xpRewards.archive} XP`}
+                      {solved ? "محلول ✓" : `\u2066+${isToday ? xpRewards.dailyFirstTry : xpRewards.archive} XP\u2069`}
                     </Text>
                   </Pressable>
                 );

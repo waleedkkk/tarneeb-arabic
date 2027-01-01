@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -18,7 +19,6 @@ import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/per
 import { loadRecentPlaymates } from "@/lib/tarneeb/recent-playmates";
 import { APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { SectionCard } from "@/components/ui/section-card";
-import { Platform } from "react-native";
 import type {
   FriendEntry,
   FriendRequestEntry,
