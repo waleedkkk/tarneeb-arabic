@@ -3,8 +3,8 @@ import { APP_THEMES, useAppTheme, useEffectiveThemePackId } from "@/lib/tarneeb/
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, Platform, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
-import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffectiveViewportWidth, WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useNavigation, useRouter } from "expo-router";
 import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import type { BottomTabNavigationOptions } from "@react-navigation/bottom-tabs";
@@ -21,7 +21,7 @@ import {
   mapOnlineChatToRemoteReaction,
   parseJoinDeepLinkFromSearch,
   parseJoinDeepLinkFromUrl,
-  useOnlineLobby,
+  useOnlineRoom,
 } from "@/lib/tarneeb/online-lobby-context";
 import { useRtcRoom } from "@/lib/tarneeb/rtc-room-context";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
@@ -154,6 +154,7 @@ function motionScaleOf(animationSpeed: AnimationSpeed): number {
 }
 
 const MAX_MATCH_CHAT_HISTORY_ENTRIES = 80;
+const NOOP = () => undefined;
 
 export default function GameScreen() {
   const game = useGame();
@@ -166,7 +167,7 @@ export default function GameScreen() {
   const accountController = useAccountController();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
-  const onlineLobby = useOnlineLobby();
+  const onlineLobby = useOnlineRoom();
   const { level: progressionLevelInfo, state: progressionState } = useProgression();
   const isOnlineMatch =
     onlineLobby.matchState !== null && onlineLobby.matchState.matchMode === "onlineRoom";
@@ -245,6 +246,12 @@ export default function GameScreen() {
     }
   }, [welcomeGateState]);
   const { clearGuestSession } = onlineLobby;
+  const disconnectLobby = onlineLobby.disconnectLobby;
+  useEffect(() => {
+    if (isGamePhase(state.phase)) {
+      disconnectLobby();
+    }
+  }, [disconnectLobby, state.phase]);
   useEffect(() => {
     if (!prevSignedInRef.current && hasSignedInUser) {
       void clearGuestSession();
@@ -452,6 +459,10 @@ export default function GameScreen() {
       dismissOnboardingHint("trump-select");
     }
   }, [dismissOnboardingHint, isBeginner, seenHints, state.bidding.highestBidder, state.bidding.trumpSuit]);
+  const onlinePlayCard = onlineLobby.playCard;
+  const onlineClaimRemaining = onlineLobby.claimRemaining;
+  const onlineSendChat = onlineLobby.sendChat;
+
   const handleCardPress = useCallback((cardId: string) => {
     const localPlayer = state.players[0];
     if (!localPlayer || !Array.isArray(localPlayer.hand)) return;
@@ -465,27 +476,51 @@ export default function GameScreen() {
       ) {
         dismissOnboardingHint(activeOnboardingHint.id);
       }
-      if (isOnlineMatch) onlineLobby.playCard(card.id);
+      if (isOnlineMatch) onlinePlayCard(card.id);
       else if (rtcIsActive) rtc.requestCard(card.id);
       else if (isLocalNetworkMatch) room.requestCard(card.id);
       else game.playHumanCard(card);
     }
-  }, [activeOnboardingHint, dismissOnboardingHint, game, isLocalNetworkMatch, isOnlineMatch, onlineLobby, rtc, rtcIsActive, room, state]);
+  }, [activeOnboardingHint, dismissOnboardingHint, game, isLocalNetworkMatch, isOnlineMatch, onlinePlayCard, rtc, rtcIsActive, room, state]);
 
   const handleClaimRemaining = useCallback(() => {
-    if (isOnlineMatch) onlineLobby.claimRemaining();
+    if (isOnlineMatch) onlineClaimRemaining();
     else if (!isLocalNetworkMatch && !rtcIsActive) game.claimHumanRemaining();
-  }, [game, isLocalNetworkMatch, isOnlineMatch, onlineLobby, rtcIsActive]);
+  }, [game, isLocalNetworkMatch, isOnlineMatch, onlineClaimRemaining, rtcIsActive]);
 
   const handleHumanEmote = useCallback((text: string, emoji: string) => {
-    if (isOnlineMatch) onlineLobby.sendChat(text, emoji);
+    if (isOnlineMatch) onlineSendChat(text, emoji);
     else if (rtcIsActive) rtc.sendChat(text, emoji);
     else if (isLocalNetworkMatch) room.sendChat(text, emoji);
-  }, [isLocalNetworkMatch, isOnlineMatch, onlineLobby, room, rtc, rtcIsActive]);
+  }, [isLocalNetworkMatch, isOnlineMatch, onlineSendChat, room, rtc, rtcIsActive]);
 
   const handleToggleChatMuted = useCallback(() => {
     game.updateSettings({ chatMuted: !game.settings.chatMuted });
   }, [game]);
+
+  const handleOpenLocalOrLobby = useCallback(() => {
+    if (livingLobbyEnabled) setOnlineLobbyVisible(true);
+    else setRoomSheetVisible(true);
+  }, [livingLobbyEnabled]);
+
+  const handleOpenCampaign = useCallback(() => {
+    if (features.campaignEnabled) setCampaignVisible(true);
+  }, [features.campaignEnabled]);
+
+  const handleOpenAuth = useCallback((mode: "login" | "register") => {
+    setAuthSheetMode(mode);
+  }, []);
+
+  const handleOpenAccount = useCallback(() => {
+    router.push("/(tabs)/account");
+  }, [router]);
+
+  const handleOpenRules = useCallback(() => {
+    router.push("/rules");
+  }, [router]);
+
+  const homeHasOpenModal =
+    onlineLobbyVisible || roomSheetVisible || campaignVisible || authSheetMode !== null;
 
   useEffect(() => {
     if (!hasPlayableSeats) game.exitMatch();
@@ -505,7 +540,7 @@ export default function GameScreen() {
   const trickNoticeText = useTrickAdvanceNotice({
     state,
     onNext: isOnlineMatch
-      ? () => undefined
+      ? NOOP
       : rtcIsActive
         ? rtc.requestNextTrick
         : isLocalNetworkMatch
@@ -551,7 +586,7 @@ export default function GameScreen() {
       phaseContent = (
         <>
           <WelcomeAuthGate
-            onOpenAuth={(mode) => setAuthSheetMode(mode)}
+            onOpenAuth={handleOpenAuth}
             onContinueAsGuest={handleContinueAsGuest}
             guestEnabled={features.guestPlayEnabled}
             registrationEnabled={features.registrationEnabled}
@@ -575,15 +610,13 @@ export default function GameScreen() {
         <>
           <Home
             onStart={game.startMatch}
-            onLocal={() => {
-              if (livingLobbyEnabled) setOnlineLobbyVisible(true);
-              else setRoomSheetVisible(true);
-            }}
-            onCampaign={() => { if (features.campaignEnabled) setCampaignVisible(true); }}
+            onLocal={handleOpenLocalOrLobby}
+            onCampaign={handleOpenCampaign}
             isGuest={!hasSignedInUser}
-            onOpenAuth={(mode) => setAuthSheetMode(mode)}
-            onOpenAccount={() => router.push("/(tabs)/account")}
-            onOpenRules={() => router.push("/rules")}
+            hasOpenModal={homeHasOpenModal}
+            onOpenAuth={handleOpenAuth}
+            onOpenAccount={handleOpenAccount}
+            onOpenRules={handleOpenRules}
           />
           {onlineLobbyVisible ? (
             <Suspense fallback={null}>
@@ -858,11 +891,12 @@ function HomeInteractiveCard({
   );
 }
 
-function Home({
+const Home = memo(function Home({
   onStart,
   onLocal,
   onCampaign,
   isGuest = false,
+  hasOpenModal = false,
   onOpenAuth,
   onOpenAccount,
   onOpenRules,
@@ -871,6 +905,7 @@ function Home({
   onLocal: () => void;
   onCampaign: () => void;
   isGuest?: boolean;
+  hasOpenModal?: boolean;
   onOpenAuth?: (mode: "login" | "register") => void;
   onOpenAccount?: () => void;
   onOpenRules?: () => void;
@@ -883,6 +918,15 @@ function Home({
   const promo = homeUi.promoCard;
   const reduceMotion = useReduceMotion();
   const isFocused = useIsFocused();
+  const [isPageVisible, setIsPageVisible] = useState(
+    () => Platform.OS !== "web" || typeof document === "undefined" || !document.hidden,
+  );
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const onVis = () => setIsPageVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
   const playIntroRef = useRef(!hasPlayedHomeIntro());
   useEffect(() => {
     markHomeIntroPlayed();
@@ -895,7 +939,6 @@ function Home({
     }),
     [reduceMotion, settings.animationSpeed, homeUi.enableIntroAnimation],
   );
-  const allowHomeAmbient = timings.allowAmbientMotion && homeUi.enableAmbientMotes && isFocused;
   const topBarStyle = useHomeEntranceStyle(timings.shouldAnimate, Math.round(timings.copyDelayMs / 2), timings.staggerDurationMs, 10);
   const copyStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.copyDelayMs, timings.staggerDurationMs, 12);
   const progressionStyle = useHomeEntranceStyle(timings.shouldAnimate, timings.progressionDelayMs, timings.staggerDurationMs, 16);
@@ -913,6 +956,9 @@ function Home({
   const [challengesVisible, setChallengesVisible] = useState(false);
   const [puzzleVisible, setPuzzleVisible] = useState(false);
   const [leaderboardVisible, setLeaderboardVisible] = useState(false);
+  const anyModalOpen = Boolean(hasOpenModal || challengesVisible || puzzleVisible || leaderboardVisible);
+  const allowHomeAmbient =
+    timings.allowAmbientMotion && homeUi.enableAmbientMotes && isFocused && !anyModalOpen && isPageVisible;
   const councilRank = useMemo(
     () =>
       buildCouncilLeaderboard({
@@ -1350,7 +1396,7 @@ function Home({
     ) : null}
     </>
   );
-}
+});
 
 function ConnectionLostScreen({ message, onReturn }: { message: string; onReturn: () => void }) {
   const appTheme = useAppTheme();
@@ -1414,7 +1460,7 @@ function MatchActions() {
   const isReverseCrossPairing = false;
   const room = useLocalRoom();
   const rtc = useRtcRoom();
-  const onlineLobby = useOnlineLobby();
+  const onlineLobby = useOnlineRoom();
   const [visible, setVisible] = useState(false);
   const [confirmation, setConfirmation] = useState<"restart" | "exit" | null>(null);
   const router = useRouter();
@@ -1803,7 +1849,7 @@ function MatchActions() {
 function MatchLogButton({ compact = false, pillLabel }: { compact?: boolean; pillLabel?: string }) {
   const appTheme = useAppTheme();
   const { state: gameState } = useGame();
-  const onlineLobby = useOnlineLobby();
+  const onlineLobby = useOnlineRoom();
   const state =
     onlineLobby.matchState !== null && onlineLobby.matchState.matchMode === "onlineRoom"
       ? onlineLobby.matchState
@@ -1853,7 +1899,7 @@ function MatchLogButton({ compact = false, pillLabel }: { compact?: boolean; pil
           </Text>
         )}
       </TouchableOpacity>
-      <Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}>
+      <Modal transparent visible={visible} animationType={WEB_SAFE_MODAL_ANIMATION} onRequestClose={() => setVisible(false)}>
         <View style={styles.gameMenuModal}>
           <Pressable
             accessibilityRole="button"
@@ -1992,7 +2038,7 @@ function Bidding() {
   const effectiveThemePack = useEffectiveThemePackId();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
-  const onlineLobby = useOnlineLobby();
+  const onlineLobby = useOnlineRoom();
   const remoteGameConfig = useRemoteGameConfig();
   const isOnlineMatch =
     onlineLobby.matchState !== null && onlineLobby.matchState.matchMode === "onlineRoom";
@@ -2016,14 +2062,15 @@ function Bidding() {
     [],
   );
   const strengthInfo = useMemo(() => <StrengthInfoButton />, []);
+  const onlineSendBid = onlineLobby.sendBid;
   const handleBid = useCallback(
     (bid: number | null) => {
-      if (isOnlineMatch) onlineLobby.sendBid(bid);
+      if (isOnlineMatch) onlineSendBid(bid);
       else if (state.matchMode === "localRoom" && rtc.isActive) rtc.requestBid(bid);
       else if (state.matchMode === "localRoom") room.requestBid(bid);
       else game.submitHumanBid(bid);
     },
-    [game, isOnlineMatch, onlineLobby, room, rtc, state.matchMode],
+    [game, isOnlineMatch, onlineSendBid, room, rtc, state.matchMode],
   );
   return (
     <Suspense fallback={<View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} />}>
@@ -2058,7 +2105,7 @@ function TrumpSelection() {
   const effectiveThemePack = useEffectiveThemePackId();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
-  const onlineLobby = useOnlineLobby();
+  const onlineLobby = useOnlineRoom();
   const remoteGameConfig = useRemoteGameConfig();
   const isOnlineMatch =
     onlineLobby.matchState !== null && onlineLobby.matchState.matchMode === "onlineRoom";
@@ -2093,14 +2140,15 @@ function TrumpSelection() {
     [],
   );
   const strengthInfo = useMemo(() => <StrengthInfoButton />, []);
+  const onlineChooseTrump = onlineLobby.chooseTrump;
   const handleSelectTrump = useCallback(
     (suit: Suit | null) => {
-      if (isOnlineMatch) onlineLobby.chooseTrump(suit);
+      if (isOnlineMatch) onlineChooseTrump(suit);
       else if (state.matchMode === "localRoom" && rtc.isActive) rtc.requestTrump(suit);
       else if (state.matchMode === "localRoom") room.requestTrump(suit);
       else game.selectHumanTrump(suit);
     },
-    [game, isOnlineMatch, onlineLobby, room, rtc, state.matchMode],
+    [game, isOnlineMatch, onlineChooseTrump, room, rtc, state.matchMode],
   );
   return (
     <Suspense fallback={<View style={[styles.safe, { backgroundColor: appTheme.colors.ink }]} />}>
@@ -2141,7 +2189,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   const appTheme = useAppTheme();
   const room = useLocalRoom();
   const rtc = useRtcRoom();
-  const onlineLobby = useOnlineLobby();
+  const onlineLobby = useOnlineRoom();
   const { celebration } = useProgression();
   const { lastGrant, daily, xpEvent } = useProgression();
   const isOnlineMatch =

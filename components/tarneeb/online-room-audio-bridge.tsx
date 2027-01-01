@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { useLocalRoom } from "@/lib/tarneeb/local-room-context";
-import { useOnlineLobby } from "@/lib/tarneeb/online-lobby-context";
+import { useOnlineRoom } from "@/lib/tarneeb/online-lobby-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import {
   buildOnlineRoomAudioSnapshot,
@@ -24,7 +24,7 @@ import { useRoomSounds } from "@/lib/tarneeb/use-room-sounds";
 export function OnlineRoomAudioBridge() {
   const { settings, state: gameState, setExternalAudioState } = useGame();
   const remoteConfig = useRemoteGameConfig();
-  const onlineLobby = useOnlineLobby();
+  const onlineLobby = useOnlineRoom();
   const localRoom = useLocalRoom();
   const rtcRoom = useRtcRoom();
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useOnlineLobby } from "@/lib/tarneeb/online-lobby-context";
+import { useOnlineRoom } from "@/lib/tarneeb/online-lobby-context";
 import {
   nextOnlineProgressionEvents,
   type OnlineProgressionTracker,
@@ -13,7 +13,7 @@ import { trackTelemetryMilestone } from "@/lib/tarneeb/telemetry";
  * مع منع التكرار على مستوى الجولة والمباراة.
  */
 export function OnlineProgressionBridge() {
-  const { matchState } = useOnlineLobby();
+  const { matchState } = useOnlineRoom();
   const { hydrated, recordRound, recordMatch } = useProgression();
   const trackerRef = useRef<OnlineProgressionTracker>({
     lastRoundKey: null,

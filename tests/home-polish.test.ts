@@ -60,8 +60,9 @@ describe("تلميع الشاشة الرئيسية", () => {
 
   it("يبقي عناصر زر البدء/المحلي بلا تغيير أفعالها", () => {
     expect(source).toContain("onStart={game.startMatch}");
+    expect(source).toContain("onLocal={handleOpenLocalOrLobby}");
     expect(source).toMatch(
-      /onLocal=\{\(\) => \{\s*if \(livingLobbyEnabled\) setOnlineLobbyVisible\(true\);\s*else setRoomSheetVisible\(true\);\s*\}\}/,
+      /const handleOpenLocalOrLobby = useCallback\(\(\) => \{\s*if \(livingLobbyEnabled\) setOnlineLobbyVisible\(true\);\s*else setRoomSheetVisible\(true\);\s*\}, \[livingLobbyEnabled\]\);/,
     );
   });
 });

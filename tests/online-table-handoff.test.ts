@@ -32,7 +32,8 @@ describe("Task 7: ربط الردهة الحية، رابط الانضمام ا�
   it("app/(tabs)/index.tsx يمرّر onlineLobby.matchState للطاولة والمزايدة ونتيجة الجولة ويكتم فقاعات البوتات المحلية", () => {
     const home = read("app/(tabs)/index.tsx");
 
-    expect(home).toContain("useOnlineLobby(");
+    expect(home).toContain("useOnlineRoom(");
+    expect(home).not.toContain("useOnlineLobby(");
     expect(home).toContain('matchMode === "onlineRoom"');
     expect(home).toContain("onlineLobby.playCard");
     expect(home).toContain("onlineLobby.sendBid");

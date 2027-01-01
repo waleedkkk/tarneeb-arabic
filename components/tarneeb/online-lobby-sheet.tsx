@@ -2,6 +2,7 @@ import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import {
+  formatLobbyRoomScore,
   pickQuickPlayRoom,
   useOnlineLobby,
   type PublicLobbyRoomSummary,
@@ -10,12 +11,13 @@ import {
 import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
 import { APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,6 +28,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LobbyAvailablePlayers } from "./lobby-available-players";
 import { OnlineRoomStaging } from "./online-room-staging";
+
+export { formatLobbyRoomScore };
 
 export interface OnlineLobbySheetProps {
   visible: boolean;
@@ -138,8 +142,12 @@ export function OnlineLobbySheet({
       lobby.lobbyStatus === "error"
     ) {
       lobby.connectLobby(lobby.guestPlayer?.name || playerName.trim() || undefined);
+      if (lobby.rooms.length === 0) {
+        void lobby.refreshSnapshot();
+      }
+    } else if (lobby.lobbyStatus === "open" && lobby.rooms.length === 0) {
+      void lobby.refreshSnapshot();
     }
-    void lobby.refreshSnapshot();
 
     return () => {
       active = false;
@@ -302,18 +310,25 @@ export function OnlineLobbySheet({
     [ensureReadyIdentity, lobby],
   );
 
-  const handleJoinOpenRoom = useCallback(
-    (room: PublicLobbyRoomSummary) => {
-      const knownName = playerName.trim() || lobby.guestPlayer?.name?.trim() || profile?.name?.trim() || "";
-      if (!knownName) {
-        setPendingJoinRoom(room);
-        setLocalError(null);
-        return;
-      }
-      void executeJoinRoom(room, knownName);
-    },
-    [executeJoinRoom, lobby.guestPlayer?.name, playerName, profile?.name],
-  );
+  const playerNameRef = useRef(playerName);
+  playerNameRef.current = playerName;
+  const guestNameRef = useRef(lobby.guestPlayer?.name ?? "");
+  guestNameRef.current = lobby.guestPlayer?.name ?? "";
+  const profileNameRef = useRef(profile?.name ?? "");
+  profileNameRef.current = profile?.name ?? "";
+  const executeJoinRoomRef = useRef(executeJoinRoom);
+  executeJoinRoomRef.current = executeJoinRoom;
+
+  const handleJoinOpenRoom = useCallback((room: PublicLobbyRoomSummary) => {
+    const knownName =
+      playerNameRef.current.trim() || guestNameRef.current.trim() || profileNameRef.current.trim() || "";
+    if (!knownName) {
+      setPendingJoinRoom(room);
+      setLocalError(null);
+      return;
+    }
+    void executeJoinRoomRef.current(room, knownName);
+  }, []);
 
   const handleQuickPlay = useCallback(async () => {
     const knownName = playerName.trim() || lobby.guestPlayer?.name?.trim() || profile?.name?.trim() || "";
@@ -407,9 +422,10 @@ export function OnlineLobbySheet({
 
   return (
     <Modal
+      transparent
       visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
+      animationType={WEB_SAFE_MODAL_ANIMATION}
+      presentationStyle="overFullScreen"
       onRequestClose={handleClose}
     >
       <View style={[styles.backdrop, { backgroundColor: appTheme.chrome.desktopBackdrop }]}>
@@ -571,10 +587,8 @@ export function OnlineLobbySheet({
                   disabled={busy}
                   onPress={() => void handleQuickPlay()}
                   style={[
-                    styles.actionPrimaryBtn,
+                    styles.quickPlayBtn,
                     {
-                      flex: 0,
-                      width: "100%",
                       backgroundColor: appTheme.colors.gold,
                       borderColor: appTheme.colors.goldPale,
                       opacity: busy ? 0.6 : 1,
@@ -708,7 +722,7 @@ export function OnlineLobbySheet({
                       key={room.roomId}
                       room={room}
                       busy={busy}
-                      onJoin={() => handleJoinOpenRoom(room)}
+                      onJoin={handleJoinOpenRoom}
                     />
                   ))
                 )}
@@ -1010,14 +1024,14 @@ export function OnlineLobbySheet({
   );
 }
 
-function RoomSummaryCard({
+const RoomSummaryCard = memo(function RoomSummaryCard({
   room,
   busy,
   onJoin,
 }: {
   room: PublicLobbyRoomSummary;
   busy: boolean;
-  onJoin: () => void;
+  onJoin: (room: PublicLobbyRoomSummary) => void;
 }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
@@ -1160,7 +1174,7 @@ function RoomSummaryCard({
                 جولة {room.round}
               </Text>
               <Text style={[styles.liveScoreText, { color: accentText }]}>
-                {room.scores[0]} – {room.scores[1]}
+                {formatLobbyRoomScore(room.scores[0], room.scores[1])}
               </Text>
             </View>
             <View
@@ -1187,7 +1201,7 @@ function RoomSummaryCard({
               accessibilityRole="button"
               accessibilityLabel={`انضم الآن إلى ${room.title}`}
               disabled={busy}
-              onPress={onJoin}
+              onPress={() => onJoin(room)}
               style={[
                 styles.joinNowBtn,
                 {
@@ -1206,7 +1220,7 @@ function RoomSummaryCard({
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   flex: {
@@ -1322,6 +1336,16 @@ const styles = StyleSheet.create({
   quickPlayWrap: {
     paddingHorizontal: 14,
     marginTop: 10,
+  },
+  quickPlayBtn: {
+    width: "100%",
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: "center",
+    justifyContent: "center",
   },
   topActionsRow: {
     flexDirection: arabicRow(),
@@ -1466,6 +1490,7 @@ const styles = StyleSheet.create({
     fontFamily: APP_FONTS.extraBold,
     fontSize: 13,
     writingDirection: "ltr",
+    ...(Platform.OS === "web" ? ({ direction: "ltr" } as const) : null),
   },
   displayOnlyPill: {
     borderRadius: 999,

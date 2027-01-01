@@ -14,9 +14,9 @@ import type {
 
 const SEATS: readonly Seat[] = [0, 1, 2, 3];
 
-export const DEFAULT_AI_BID_DELAY_MS: readonly [number, number] = [900, 2_400];
-export const DEFAULT_AI_PLAY_DELAY_MS: readonly [number, number] = [700, 1_900];
-export const DEFAULT_TRICK_ADVANCE_MS = 1_400;
+export const DEFAULT_AI_BID_DELAY_MS: readonly [number, number] = [500, 1_150];
+export const DEFAULT_AI_PLAY_DELAY_MS: readonly [number, number] = [420, 950];
+export const DEFAULT_TRICK_ADVANCE_MS = 1_150;
 export const DEFAULT_ROUND_ADVANCE_MS = 5_000;
 export const DEFAULT_RECONNECT_TAKEOVER_MS = 45_000;
 

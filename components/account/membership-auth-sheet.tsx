@@ -23,7 +23,7 @@ import {
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import type { AccountController } from "@/hooks/useAccountController";
 import { useWebModalEscape } from "@/hooks/useWebModalEscape";
@@ -188,7 +188,7 @@ export function MembershipAuthSheet({
   if (!visible) return null;
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal transparent visible={visible} animationType={WEB_SAFE_MODAL_ANIMATION} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
         <Pressable accessibilityLabel="إغلاق نافذة الحساب" onPress={onClose} style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} />
         <View

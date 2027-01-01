@@ -13,7 +13,7 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { usePlayerAccountLive, type PlayerInboxItem } from "@/lib/tarneeb/player-account-live";
 import { APP_COLORS, APP_FONTS, SPACING } from "@/lib/tarneeb/theme-tokens";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import { GRANTABLE_REWARD_LABELS, type GrantableRewardId } from "@/shared/admin-rbac";
 import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 
@@ -105,7 +105,7 @@ export function PlayerInboxSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType={WEB_SAFE_MODAL_ANIMATION} onRequestClose={onClose}>
       <View style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]}>
         <View
           style={[

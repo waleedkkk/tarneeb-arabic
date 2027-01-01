@@ -7,7 +7,7 @@ import {
 } from "@/lib/tarneeb/online-lobby-context";
 import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
@@ -469,9 +469,10 @@ export function LobbyAvailablePlayers({
 
   return (
     <Modal
+      transparent
       visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
+      animationType={WEB_SAFE_MODAL_ANIMATION}
+      presentationStyle="overFullScreen"
       onRequestClose={onClose}
     >
       <View style={[styles.backdrop, { backgroundColor: appTheme.chrome.desktopBackdrop }]}>

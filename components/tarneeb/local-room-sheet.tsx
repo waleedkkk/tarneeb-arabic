@@ -1,7 +1,7 @@
 import { arabicRow } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS } from "@/lib/tarneeb/theme-tokens";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import { CameraView, type BarcodeScanningResult, useCameraPermissions } from "expo-camera";
 import QRCode from "react-native-qrcode-svg";
 import { useEffect, useRef, useState } from "react";
@@ -331,7 +331,7 @@ export function LocalRoomSheet({ visible, onClose }: { visible: boolean; onClose
 
   const isTactile = appTheme.style.styleFamily === "tactile";
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => void closeOrLeave()}>
+    <Modal transparent visible={visible} animationType={WEB_SAFE_MODAL_ANIMATION} presentationStyle="overFullScreen" onRequestClose={() => void closeOrLeave()}>
       <View style={[styles.modalBackdrop, { backgroundColor: appTheme.chrome.desktopBackdrop }]}>
       <SafeAreaView style={[styles.page, { backgroundColor: appTheme.colors.ink }, WEB_MODAL_SHEET_FRAME]} edges={["top", "left", "right", "bottom"]}>
         <View style={[styles.header, { borderColor: appTheme.surfaces.divider }]}>

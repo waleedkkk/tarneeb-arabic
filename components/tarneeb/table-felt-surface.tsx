@@ -1,21 +1,22 @@
-import { useId, type ReactElement } from "react";
+import { memo, useId, type ReactElement } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { TABLE_FELT_GRAIN_ASSET, TABLE_WATERMARK_ASSET } from "@/lib/tarneeb/card-art";
 import type { ThemePack } from "@/lib/tarneeb/themes";
 
-export function TableFeltSurface({
-  pack,
+const TableFeltLayers = memo(function TableFeltLayers({
+  tableColor,
+  isLightTable,
   borderRadius,
-  showWatermark = false,
+  showWatermark,
+  gradientId,
 }: {
-  pack: ThemePack;
+  tableColor: string;
+  isLightTable: boolean;
   borderRadius: number;
-  showWatermark?: boolean;
+  showWatermark: boolean;
+  gradientId: string;
 }): ReactElement {
-  const rawId = useId();
-  const gradientId = `felt-spotlight-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const isLightTable = pack.screenScheme === "light";
   const effectiveRadius = isLightTable ? Math.min(borderRadius, 46) : borderRadius;
   const centerSpotlightOpacity = isLightTable ? 0.24 : 0.16;
   const outerVignetteOpacity = isLightTable ? 0.16 : 0.34;
@@ -29,7 +30,7 @@ export function TableFeltSurface({
       style={[
         StyleSheet.absoluteFillObject,
         styles.clip,
-        { borderRadius: effectiveRadius, backgroundColor: pack.table },
+        { borderRadius: effectiveRadius, backgroundColor: tableColor },
       ]}
     >
       {TABLE_FELT_GRAIN_ASSET ? (
@@ -68,6 +69,30 @@ export function TableFeltSurface({
         </View>
       ) : null}
     </View>
+  );
+});
+
+export function TableFeltSurface({
+  pack,
+  borderRadius,
+  showWatermark = false,
+}: {
+  pack: ThemePack;
+  borderRadius: number;
+  showWatermark?: boolean;
+}): ReactElement {
+  const rawId = useId();
+  const gradientId = `felt-spotlight-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const isLightTable = pack.screenScheme === "light";
+
+  return (
+    <TableFeltLayers
+      tableColor={pack.table}
+      isLightTable={isLightTable}
+      borderRadius={borderRadius}
+      showWatermark={showWatermark}
+      gradientId={gradientId}
+    />
   );
 }
 

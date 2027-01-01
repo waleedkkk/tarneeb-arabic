@@ -92,7 +92,7 @@ describe("ServerMatchRunner", () => {
     runner.destroy();
   });
 
-  it("auto-advances trickResult after 1400ms and roundResult after 5000ms", () => {
+  it("auto-advances trickResult after 1150ms and roundResult after 5000ms", () => {
     const runner = new ServerMatchRunner({ rng: () => 0.5 });
     const { session, bindRunner } = createRoomSession("room-timers", { targetScore: 61, humanSeat: 0 });
     bindRunner(runner);
@@ -110,7 +110,7 @@ describe("ServerMatchRunner", () => {
     }
 
     expect(session.state.phase).toBe("trickResult");
-    vi.advanceTimersByTime(1399);
+    vi.advanceTimersByTime(1149);
     expect(session.state.phase).toBe("trickResult");
     vi.advanceTimersByTime(1);
     expect(session.state.phase).toBe("playing");

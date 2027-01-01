@@ -10,7 +10,7 @@ import {
 } from "@/lib/tarneeb/tactical-coach";
 import { APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import type { MatchState, Seat } from "@/lib/tarneeb/types";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import { useWebModalEscape } from "@/hooks/useWebModalEscape";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -114,7 +114,7 @@ export function TacticalCoachSheet({
   const accuracyPct = report ? Math.min(100, Math.max(0, report.accuracyScore)) : 0;
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal transparent visible={visible} animationType={WEB_SAFE_MODAL_ANIMATION} onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable
           accessibilityRole="button"

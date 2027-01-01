@@ -17,7 +17,7 @@ import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset, getRankMedalAsset } from "@/lib/tarneeb/ui-art";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import type { SeasonLeaderboardEntry } from "@/shared/seasons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -88,7 +88,7 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
   const activeEntries = tab === "council" ? council.entries : (globalData?.entries ?? []);
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal transparent visible={visible} animationType={WEB_SAFE_MODAL_ANIMATION} onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable
           accessibilityRole="button"

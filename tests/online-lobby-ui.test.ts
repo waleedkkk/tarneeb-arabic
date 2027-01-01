@@ -52,12 +52,15 @@ function extractTextInputTags(src: string): string[] {
 
 describe("واجهة الردهة الحيّة وتنسيق الغرفة (OnlineLobbySheet & OnlineRoomStaging)", () => {
   it("كلا الملفين يلتزمان بعقود useAppTheme وarabicRow وdirection ltr وplaceholderTextColor ومنع الشروط الثنائية", () => {
-    for (const [label, path] of [
-      ["online-lobby-sheet.tsx", SHEET_PATH],
-      ["online-room-staging.tsx", STAGING_PATH],
+    for (const [label, path, expectedHook] of [
+      ["online-lobby-sheet.tsx", SHEET_PATH, "useOnlineLobby("],
+      ["online-room-staging.tsx", STAGING_PATH, "useOnlineRoom("],
     ] as const) {
       const src = readSource(path);
-      expect(src, `${label}: useOnlineLobby`).toContain("useOnlineLobby(");
+      expect(src, `${label}: ${expectedHook}`).toContain(expectedHook);
+      if (label === "online-room-staging.tsx") {
+        expect(src, `${label}: must not subscribe to full lobby snapshots`).not.toContain("useOnlineLobby(");
+      }
       expect(src, `${label}: useAppTheme`).toContain("useAppTheme(");
       expect(src, `${label}: arabicRow`).toContain("arabicRow()");
       expect(src, `${label}: direction ltr`).toContain('direction: "ltr"');
