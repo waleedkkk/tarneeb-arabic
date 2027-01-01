@@ -15,8 +15,8 @@ export type SoundCue =
 
 export interface SoundTransitionContext {
   hydrated: boolean;
-  prevPendingTrumpSuit: Suit | null;
-  nextPendingTrumpSuit: Suit | null;
+  prevPendingTrumpSuit: Suit | "sun" | null;
+  nextPendingTrumpSuit: Suit | "sun" | null;
   lastRevealedRoundKey: string | null;
 }
 
@@ -63,7 +63,7 @@ export function resolveStateTransitionSounds(
   }
 
   const roundKey = `${next.matchId}-${next.round}`;
-  const hasTrump = next.bidding.trumpSuit !== null || context.nextPendingTrumpSuit !== null;
+  const hasTrump = next.bidding.trumpSuit !== null || next.bidding.isSun === true || context.nextPendingTrumpSuit !== null;
 
   // Cold hydration, initial network snapshot out of home, or jumping across rounds/matches
   // must stay silent while still recording an already-revealed trump for this round.
@@ -82,7 +82,9 @@ export function resolveStateTransitionSounds(
   }
 
   const pendingTrumpAppeared = context.prevPendingTrumpSuit === null && context.nextPendingTrumpSuit !== null;
-  const trumpCommitted = prev.bidding.trumpSuit === null && next.bidding.trumpSuit !== null;
+  const trumpCommitted =
+    (prev.bidding.trumpSuit === null && next.bidding.trumpSuit !== null)
+    || (prev.bidding.isSun !== true && next.bidding.isSun === true);
   if ((pendingTrumpAppeared || trumpCommitted) && nextRevealedRoundKey !== roundKey) {
     cues.push({ type: "trumpReveal" });
     nextRevealedRoundKey = roundKey;

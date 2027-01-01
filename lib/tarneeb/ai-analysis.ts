@@ -75,8 +75,8 @@ function goalFromState(state: MatchState, playerId: Seat): AiPlanGoal {
 }
 
 function currentWinner(state: MatchState) {
-  if (state.trick.plays.length === 0 || !state.trick.leadSuit || !state.bidding.trumpSuit) return null;
-  return state.trick.plays.reduce((winner, play) => cardBeats(play.card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit!) ? play : winner);
+  if (state.trick.plays.length === 0 || !state.trick.leadSuit || (!state.bidding.trumpSuit && !state.bidding.isSun)) return null;
+  return state.trick.plays.reduce((winner, play) => cardBeats(play.card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit) ? play : winner);
 }
 
 function baseReasons(state: MatchState, playerId: Seat, card: Card, goal: AiPlanGoal): AiDecisionReason[] {
@@ -87,14 +87,14 @@ function baseReasons(state: MatchState, playerId: Seat, card: Card, goal: AiPlan
   if (partnerIsBidder && card.suit !== state.bidding.trumpSuit) reasons.push({ code: "deliver-lead-to-bidder", weight: 0.9 });
   if (signals.bySuit[card.suit] === "encourage") reasons.push({ code: "follow-partner-encouragement", weight: 0.8 });
   if (signals.bySuit[card.suit] === "avoid") reasons.push({ code: "avoid-partner-warning", weight: 0.7 });
-  if (card.suit === state.bidding.trumpSuit) reasons.push({ code: "use-trump-control", weight: 0.6 });
+  if (state.bidding.trumpSuit !== null && card.suit === state.bidding.trumpSuit) reasons.push({ code: "use-trump-control", weight: 0.6 });
   const knowledge = buildAiVisibleKnowledge(state, playerId);
   if (knowledge.voidSuitsBySeat[partner].includes(card.suit)) reasons.push({ code: "partner-can-cut-suit", weight: 0.85 });
   const winner = currentWinner(state);
-  if (winner && teamOf(winner.playerId) === teamOf(playerId) && !cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit!)) {
+  if (winner && teamOf(winner.playerId) === teamOf(playerId) && !cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit)) {
     reasons.push({ code: "protect-partner-winning-trick", weight: 1 });
   }
-  if (winner && teamOf(winner.playerId) !== teamOf(playerId) && cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit!)) {
+  if (winner && teamOf(winner.playerId) !== teamOf(playerId) && cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit)) {
     reasons.push({ code: "secure-or-pressure-trick", weight: 1 });
   }
   return reasons;
@@ -107,20 +107,20 @@ export function recordAiCardDecision(state: MatchState, playerId: 1 | 2 | 3, car
   const partnerWinning = winner !== null && teamOf(winner.playerId) === teamOf(playerId);
   const partnerIsBidder = state.bidding.highestBidder === partner;
   const signals = getPartnerDiscardSignals(state, playerId);
-  const partnerProtected = partnerWinning && winner !== null && !cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit!);
+  const partnerProtected = partnerWinning && winner !== null && !cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit);
   const partnerLeadDelivered = partnerIsBidder && card.suit !== state.bidding.trumpSuit && (card.rank >= 12 || signals.bySuit[card.suit] === "encourage");
   const partnerSignalFollowed = signals.bySuit[card.suit] === "encourage";
   // "تجنّب محترم" يُحتسب فقط عند وجود إشارة تجنّب فعلاً على نوعٍ ما ولم يلعب
   // الذكاء فيه؛ بلا إشارة تجنّب لا يوجد ما يُحترم، ولو عُدّت كل قرار بلا إشارة
   // لصار الحقل صحيحاً على كل قرار تقريباً ولأصبح بلا معنى.
   const partnerAvoidRespected = signals.avoid.length > 0 && signals.bySuit[card.suit] !== "avoid";
-  const trumpPreservedForPartner = Boolean(partnerWinning && card.suit !== state.bidding.trumpSuit);
+  const trumpPreservedForPartner = Boolean(partnerWinning && state.bidding.trumpSuit !== null && card.suit !== state.bidding.trumpSuit);
   const defensivePressureApplied = Boolean(
     state.bidding.highestBidder !== null
     && teamOf(state.bidding.highestBidder) !== teamOf(playerId)
     && winner !== null
     && teamOf(winner.playerId) !== teamOf(playerId)
-    && cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit!),
+    && cardBeats(card, winner.card, state.trick.leadSuit!, state.bidding.trumpSuit),
   );
   const trace: AiDecisionTrace = {
     at: Date.now(),

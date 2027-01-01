@@ -59,7 +59,8 @@ export async function recordPartnershipRound(
  */
 export function getWeightedPartnerCandidate(
   ledger: PartnershipLedger,
-  availableIds: AiPersonaId[] = AVAILABLE_AI_PERSONA_IDS
+  availableIds: AiPersonaId[] = AVAILABLE_AI_PERSONA_IDS,
+  rng: () => number = Math.random,
 ): AiPersonaId {
   const weights = availableIds.map((id) => {
     const stats = ledger[id];
@@ -70,7 +71,7 @@ export function getWeightedPartnerCandidate(
   });
 
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
-  let random = Math.random() * totalWeight;
+  let random = rng() * totalWeight;
 
   for (let i = 0; i < availableIds.length; i++) {
     random -= weights[i];

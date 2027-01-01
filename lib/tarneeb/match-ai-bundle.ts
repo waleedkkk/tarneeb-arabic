@@ -3,7 +3,7 @@
  * في chunk واحد عند بدء المباراة أو التطور، حتى لا يرفع Metro محرك `ai.ts` المشترك
  * بينهما إلى الحزمة الأولية `__common`.
  */
-export { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
+export { chooseAiBid, chooseAiCard, chooseAiTrump, chooseAiTrumpOrSun } from "./ai";
 export {
   createCustomPartnerTrainingProgress,
   evolveOnePersona,
