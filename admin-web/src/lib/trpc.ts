@@ -30,6 +30,7 @@ export type ActiveRoomsTotals = ActiveRoomsData["totals"];
 export type ActiveRoomItem = ActiveRoomsData["rooms"][number];
 export type AdminAnalyticsData = Awaited<ReturnType<typeof adminApi.admin.getAnalytics.query>>;
 export type AdminTelemetrySummaryData = Awaited<ReturnType<typeof adminApi.admin.getTelemetrySummary.query>>;
+export type AdminCrashSummaryData = Awaited<ReturnType<typeof adminApi.admin.getCrashSummary.query>>;
 export type AdminDiagnosticsData = Awaited<ReturnType<typeof adminApi.admin.getDiagnosticsSummary.query>>;
 export type ConfigHistoryEntry = Awaited<ReturnType<typeof adminApi.admin.listConfigHistory.query>>[number];
 export type MediaAssetsResponse = Awaited<ReturnType<typeof adminApi.admin.listMediaAssets.query>>;

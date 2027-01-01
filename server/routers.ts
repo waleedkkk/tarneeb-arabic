@@ -104,6 +104,21 @@ import {
 } from "./chat-semantic-classifier";
 import { TelemetryEventBatchSchema } from "../shared/telemetry";
 import { getTelemetrySummary, recordTelemetryEvents } from "./telemetry-db";
+import { CrashReportBatchSchema } from "../shared/crash-telemetry";
+import { getCrashTelemetrySummary, recordCrashReports } from "./crash-telemetry-db";
+import {
+  FriendRespondInputSchema,
+  FriendSearchInputSchema,
+  FriendTargetInputSchema,
+} from "../shared/friends";
+import {
+  listFriendsSnapshot,
+  removeFriendship,
+  respondFriendRequest,
+  searchPlayersForFriends,
+  sendFriendRequest,
+} from "./friends-db";
+import { liveRoomInfrastructure } from "./game/room-registry";
 import { createHttpRateLimiter } from "./game/http-rate-limit";
 import { z } from "zod";
 
@@ -115,6 +130,11 @@ const unmatchedChatReportAllowed = createHttpRateLimiter({ windowMs: 60_000, max
 const chatSemanticClassifyAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 6 });
 /** 20 دفعة/دقيقة لكل IP لأحداث قمع التجربة الأولى المجهولة. */
 const telemetryReportAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 20 });
+/** 20 دفعة/دقيقة لكل IP لتقارير الأعطال المجهولة. */
+const crashReportAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 20 });
+/** حدود البحث وطلبات الصداقة لكل مستخدم. */
+const friendSearchAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 20 });
+const friendRequestAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 15 });
 
 export const MAX_PARTNER_GENOME_BYTES = 4096;
 export const MAX_EVOLVED_PERSONAS_BYTES = 16_384;
@@ -521,6 +541,91 @@ export const appRouter = router({
         if (!telemetryReportAllowed(key)) return { accepted: 0 };
         return recordTelemetryEvents(input.items);
       }),
+    /**
+     * تقرير أعطال مجهول مجمّع (بلا userId ولا IP ولا نصوص خام).
+     */
+    reportCrash: publicProcedure
+      .input(CrashReportBatchSchema)
+      .mutation(async ({ ctx, input }) => {
+        const key = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
+        if (!crashReportAllowed(key)) return { accepted: 0 };
+        return recordCrashReports(input.items);
+      }),
+    /**
+     * سحب موحّد لحالة الحساب كاملةً في طلب واحد مع دعم sinceVersion وشواهد حذف الشركاء.
+     */
+    syncBootstrap: protectedProcedure
+      .input(z.object({ sinceVersion: z.number().int().min(0).optional() }).optional())
+      .query(async ({ ctx, input }) => {
+        const meta = await db.getUserSyncMeta(ctx.user.id);
+        if (
+          input?.sinceVersion !== undefined &&
+          input.sinceVersion > 0 &&
+          input.sinceVersion === meta.syncVersion
+        ) {
+          return {
+            unchanged: true as const,
+            syncVersion: meta.syncVersion,
+            deletedPartners: meta.deletedPartners,
+          };
+        }
+        const [profile, partners, progress, evolvedPersonas, campaign, puzzles, roundStats] =
+          await Promise.all([
+            db.getPlayerProfile(ctx.user.id),
+            db.getCustomPartners(ctx.user.id),
+            db.getPlayerProgress(ctx.user.id),
+            db.getEvolvedPersonas(ctx.user.id),
+            db.getPlayerCampaign(ctx.user.id),
+            db.getPlayerPuzzles(ctx.user.id),
+            db.getPlayerRoundStats(ctx.user.id),
+          ]);
+        return {
+          unchanged: false as const,
+          syncVersion: meta.syncVersion,
+          deletedPartners: meta.deletedPartners,
+          profile: profile ?? null,
+          partners,
+          progress: progress ?? null,
+          evolvedPersonas: evolvedPersonas ?? null,
+          campaign: campaign ?? null,
+          puzzles: puzzles ?? null,
+          roundStats: roundStats ?? null,
+        };
+      }),
+    /**
+     * الأصدقاء والزملاء (Wave 2.5) — بيانات عامة فقط بدون أي PII أو إشارات داخلية.
+     */
+    listFriends: protectedProcedure.query(({ ctx }) =>
+      listFriendsSnapshot(ctx.user.id, liveRoomInfrastructure.getOnlineUserIds?.()),
+    ),
+    searchPlayers: protectedProcedure
+      .input(FriendSearchInputSchema)
+      .query(({ ctx, input }) => {
+        if (!friendSearchAllowed(`u_${ctx.user.id}`)) {
+          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "عمليات بحث كثيرة جدًا، حاول بعد لحظات." });
+        }
+        return searchPlayersForFriends(
+          ctx.user.id,
+          input.query,
+          liveRoomInfrastructure.getOnlineUserIds?.(),
+        );
+      }),
+    sendFriendRequest: protectedProcedure
+      .input(FriendTargetInputSchema)
+      .mutation(({ ctx, input }) => {
+        if (!friendRequestAllowed(`u_${ctx.user.id}`)) {
+          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "طلبات صداقة كثيرة جدًا، حاول بعد دقيقة." });
+        }
+        return sendFriendRequest(ctx.user.id, input.targetUserId);
+      }),
+    respondFriendRequest: protectedProcedure
+      .input(FriendRespondInputSchema)
+      .mutation(({ ctx, input }) =>
+        respondFriendRequest(ctx.user.id, input.requesterId, input.action),
+      ),
+    removeFriend: protectedProcedure
+      .input(FriendTargetInputSchema)
+      .mutation(({ ctx, input }) => removeFriendship(ctx.user.id, input.targetUserId)),
     /**
      * تصنيف دلالي محلي (ONNX INT8 على الخادم) للرسائل التي لم يفهمها المحلّل المحلي.
      * مجهول الهوية، مقنّع، محدد بـ 6/دقيقة لكل IP ومهلة 900ms؛ أي خطأ يعيد intent: null بهدوء.
@@ -941,6 +1046,23 @@ export const appRouter = router({
       .query(async ({ input }) => {
         try {
           return await getTelemetrySummary(input?.days ?? 14, { bypassCache: input?.bypassCache });
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    getCrashSummary: staffProcedure
+      .input(
+        z
+          .object({
+            days: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(14),
+            bypassCache: z.boolean().optional(),
+          })
+          .strict()
+          .optional(),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await getCrashTelemetrySummary(input?.days ?? 14, { bypassCache: input?.bypassCache });
         } catch (error) {
           mapAdminError(error);
         }

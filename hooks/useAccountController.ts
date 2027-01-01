@@ -15,7 +15,9 @@ import {
 import { useGame } from "@/lib/tarneeb/game-context";
 import {
   createSyncTransport,
+  executeSyncOutboxOp,
   pullAccountData,
+  pullBootstrapFromCloud,
   pullCampaignFromCloud,
   pullEvolvedPersonasFromCloud,
   pullProgressFromCloud,
@@ -25,6 +27,17 @@ import {
   pushPartnerToCloud,
   pushProfileToCloud,
 } from "@/lib/tarneeb/account-sync";
+import {
+  clearPartnerTombstone,
+  clearSyncOutbox,
+  drainStoredSyncOutbox,
+  enqueueSyncOutboxOp,
+  loadPartnerTombstones,
+  readSyncOutbox,
+  recordPartnerTombstone,
+  saveLastSyncVersion,
+  savePartnerTombstones,
+} from "@/lib/tarneeb/sync-outbox";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { loadCampaignState } from "@/lib/tarneeb/campaign/storage";
 import { applyStoredGenomesToRegistry } from "@/lib/tarneeb/persona-evolution-config";
@@ -111,6 +124,7 @@ export interface AccountController {
   snapshot: AccountSnapshot;
   loadState: AccountLoadState;
   syncState: AccountSyncState;
+  pendingSyncCount: number;
   pendingAction: AccountPendingAction;
   notice: string | null;
   refresh: () => Promise<void>;
@@ -176,6 +190,7 @@ export function useAccountController(): AccountController {
   const [snapshot, setSnapshot] = useState<AccountSnapshot>(EMPTY_SNAPSHOT);
   const [loadState, setLoadState] = useState<AccountLoadState>("loading");
   const [syncState, setSyncState] = useState<AccountSyncState>("idle");
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [pendingAction, setPendingAction] = useState<AccountPendingAction>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const requestRef = useRef(0);
@@ -247,59 +262,104 @@ export function useAccountController(): AccountController {
     }
     setSyncState("syncing");
     try {
-      const [{ pulled }, progressPull, evolvedPull] = await Promise.all([
-        pullAccountData({
-          sessionToken,
-          allowCookieAuth: Platform.OS === "web",
-          transport,
-          loadProfile: loadPlayerProfile,
-          loadPartners: loadCustomPartners,
-          saveProfile: savePlayerProfile,
-          savePartners: saveCustomPartners,
-        }),
-        pullProgressFromCloud({
-          sessionToken,
-          allowCookieAuth: Platform.OS === "web",
-          transport,
-          loadProgression,
-          applyMerged: mergeRemoteProgression,
-        }),
-        pullEvolvedPersonasFromCloud({
-          sessionToken,
-          allowCookieAuth: Platform.OS === "web",
-          transport,
-          loadEvolvedPersonas,
-          saveEvolvedPersonas,
-        }),
-        pullCampaignFromCloud({
-          sessionToken,
-          allowCookieAuth: Platform.OS === "web",
-          transport,
-          loadCampaign: loadCampaignState,
-          applyMerged: mergeRemoteCampaign,
-        }),
-        pullPuzzlesFromCloud({
-          sessionToken,
-          allowCookieAuth: Platform.OS === "web",
-          transport,
-          loadPuzzles: loadPuzzleState,
-          applyMerged: mergeRemotePuzzles,
-        }),
-        pullRoundStatsFromCloud({
-          sessionToken,
-          allowCookieAuth: Platform.OS === "web",
-          transport,
-          loadStats: loadStoredStats,
-          saveStats: saveStoredStats,
-        }),
-      ]);
-      if (requestId !== requestRef.current) return;
-      if (evolvedPull.pulled && Object.keys(evolvedPull.map).length > 0) {
-        applyStoredGenomesToRegistry(evolvedPull.map);
+      await drainStoredSyncOutbox(
+        (payload) =>
+          executeSyncOutboxOp(
+            { sessionToken, allowCookieAuth: Platform.OS === "web", transport },
+            payload,
+          ),
+        { ignoreBackoff: true },
+      );
+
+      const boot = await pullBootstrapFromCloud({
+        sessionToken,
+        allowCookieAuth: Platform.OS === "web",
+        transport,
+        sinceVersion: 0,
+        loadProfile: loadPlayerProfile,
+        saveProfile: savePlayerProfile,
+        loadPartners: loadCustomPartners,
+        savePartners: saveCustomPartners,
+        loadTombstones: loadPartnerTombstones,
+        saveTombstones: savePartnerTombstones,
+        saveLastSyncVersion,
+        loadProgression,
+        applyMergedProgression: mergeRemoteProgression,
+        loadEvolvedPersonas,
+        saveEvolvedPersonas,
+        loadCampaign: loadCampaignState,
+        applyMergedCampaign: mergeRemoteCampaign,
+        loadPuzzles: loadPuzzleState,
+        applyMergedPuzzles: mergeRemotePuzzles,
+        loadStats: loadStoredStats,
+        saveStats: saveStoredStats,
+      });
+
+      let pulled = boot.pulled;
+      let progressState = boot.progressionState ?? null;
+      let evolvedMap = boot.evolvedMap;
+
+      if (!boot.supported) {
+        const [accountRes, progressPull, evolvedPull] = await Promise.all([
+          pullAccountData({
+            sessionToken,
+            allowCookieAuth: Platform.OS === "web",
+            transport,
+            loadProfile: loadPlayerProfile,
+            loadPartners: loadCustomPartners,
+            saveProfile: savePlayerProfile,
+            savePartners: saveCustomPartners,
+            loadTombstones: loadPartnerTombstones,
+            saveTombstones: savePartnerTombstones,
+          }),
+          pullProgressFromCloud({
+            sessionToken,
+            allowCookieAuth: Platform.OS === "web",
+            transport,
+            loadProgression,
+            applyMerged: mergeRemoteProgression,
+          }),
+          pullEvolvedPersonasFromCloud({
+            sessionToken,
+            allowCookieAuth: Platform.OS === "web",
+            transport,
+            loadEvolvedPersonas,
+            saveEvolvedPersonas,
+          }),
+          pullCampaignFromCloud({
+            sessionToken,
+            allowCookieAuth: Platform.OS === "web",
+            transport,
+            loadCampaign: loadCampaignState,
+            applyMerged: mergeRemoteCampaign,
+          }),
+          pullPuzzlesFromCloud({
+            sessionToken,
+            allowCookieAuth: Platform.OS === "web",
+            transport,
+            loadPuzzles: loadPuzzleState,
+            applyMerged: mergeRemotePuzzles,
+          }),
+          pullRoundStatsFromCloud({
+            sessionToken,
+            allowCookieAuth: Platform.OS === "web",
+            transport,
+            loadStats: loadStoredStats,
+            saveStats: saveStoredStats,
+          }),
+        ]);
+        pulled = accountRes.pulled;
+        progressState = progressPull.pulled ? progressPull.state : null;
+        evolvedMap = evolvedPull.pulled ? evolvedPull.map : undefined;
       }
-      if (progressPull.pulled && progressPull.state) {
-        const mergedFrame = progressPull.state.avatarFrame;
-        const mergedLevel = levelFromXp(progressPull.state.totalXp).level;
+
+      if (requestId !== requestRef.current) return;
+      if (evolvedMap && Object.keys(evolvedMap).length > 0) {
+        applyStoredGenomesToRegistry(evolvedMap);
+      }
+      if (progressState) {
+        const mergedFrame = progressState.avatarFrame;
+        const mergedLevel = levelFromXp(progressState.totalXp).level;
         const allowed =
           mergedFrame === null ||
           isAvatarFrameUnlocked(
@@ -312,6 +372,9 @@ export function useAccountController(): AccountController {
           updateSettings({ avatarFrame: mergedFrame });
         }
       }
+      const remainingOutbox = await readSyncOutbox();
+      if (requestId !== requestRef.current) return;
+      setPendingSyncCount(remainingOutbox.length);
       if (!pulled) {
         setSyncState("error");
         return;
@@ -338,7 +401,7 @@ export function useAccountController(): AccountController {
         lifetimeCareer: freshLifetimeCareer,
         evolvedPersonas: freshEvolved,
       }));
-      setSyncState("synced");
+      setSyncState(remainingOutbox.length > 0 ? "pending" : "synced");
     } catch {
       if (requestId === requestRef.current) setSyncState("error");
     }
@@ -362,6 +425,9 @@ export function useAccountController(): AccountController {
           allowCookieAuth: Platform.OS === "web",
           transport,
         }, profile);
+        if (!result.uploaded) {
+          setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "profile", profile }));
+        }
         setSyncState(result.uploaded ? "synced" : "pending");
         setNotice(result.uploaded ? "تم حفظ اللقب ومزامنته." : "تم حفظ اللقب على هذا الجهاز، والمزامنة معلقة.");
         return true;
@@ -377,6 +443,7 @@ export function useAccountController(): AccountController {
   const saveProfile = useCallback(async (input: AccountProfileInput) => {
     setPendingAction("profile");
     let localSaved = false;
+    let savedProfile: PlayerProfileData | null = null;
     try {
       const name = input.name.trim().slice(0, 30);
       if (!name) {
@@ -391,6 +458,7 @@ export function useAccountController(): AccountController {
         updatedAt: Date.now(),
       };
       await savePlayerProfile(profile);
+      savedProfile = profile;
       localSaved = true;
       setSnapshot((state) => ({ ...state, profile }));
       const sessionToken = await getSessionToken().catch(() => null);
@@ -408,6 +476,9 @@ export function useAccountController(): AccountController {
           void recordDiagnostic({ kind: "network", message: entry.message });
         },
       }, profile);
+      if (!result.uploaded) {
+        setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "profile", profile }));
+      }
       setSyncState(result.uploaded ? "synced" : "pending");
       setNotice(result.uploaded
         ? input.avatarUri
@@ -416,6 +487,9 @@ export function useAccountController(): AccountController {
         : "تم الحفظ على الجهاز، والمزامنة معلقة.");
       return true;
     } catch {
+      if (savedProfile && snapshot.user) {
+        setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "profile", profile: savedProfile }));
+      }
       setSyncState(localSaved ? "pending" : "error");
       setNotice(localSaved ? "تم الحفظ على الجهاز، والمزامنة معلقة." : "تعذر حفظ البروفايل.");
       return localSaved;
@@ -427,6 +501,7 @@ export function useAccountController(): AccountController {
   const createPartner = useCallback(async (input: AccountPartnerInput) => {
     setPendingAction("partner-create");
     let localSaved = false;
+    let savedPartner: CustomPartnerData | null = null;
     try {
       const name = input.name.trim().slice(0, 30);
       const templateId = input.templateId && input.templateId in AI_PERSONAS ? input.templateId : "walid";
@@ -458,6 +533,8 @@ export function useAccountController(): AccountController {
       };
       const partners = [partner, ...snapshot.partners];
       await saveCustomPartners(partners);
+      await clearPartnerTombstone(partner.id);
+      savedPartner = partner;
       localSaved = true;
       registerCustomPersona(partner);
       setSnapshot((state) => ({ ...state, partners }));
@@ -475,10 +552,16 @@ export function useAccountController(): AccountController {
           void recordDiagnostic({ kind: "network", message: entry.message });
         },
       }, partner);
+      if (!result.uploaded) {
+        setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "partner-save", partner }));
+      }
       setSyncState(result.uploaded ? "synced" : "pending");
       setNotice(result.uploaded ? "تم إنشاء الشريك ومزامنته." : "تم إنشاء الشريك، والمزامنة معلقة.");
       return true;
     } catch {
+      if (savedPartner && snapshot.user) {
+        setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "partner-save", partner: savedPartner }));
+      }
       setSyncState(localSaved ? "pending" : "error");
       setNotice(localSaved ? "تم إنشاء الشريك على الجهاز، والمزامنة معلقة." : "تعذر إنشاء الشريك.");
       return localSaved;
@@ -494,6 +577,7 @@ export function useAccountController(): AccountController {
   ) => {
     setPendingAction("partner-rename");
     let localSaved = false;
+    let updatedPartner: CustomPartnerData | null = null;
     try {
       const clean = name.trim().slice(0, 30);
       if (!clean) {
@@ -520,6 +604,8 @@ export function useAccountController(): AccountController {
       const updated = partners.find((partner) => partner.id === partnerId) ?? null;
       if (!updated) return false;
       await saveCustomPartners(partners);
+      await clearPartnerTombstone(updated.id);
+      updatedPartner = updated;
       localSaved = true;
       registerCustomPersona(updated);
       setSnapshot((state) => ({ ...state, partners }));
@@ -533,11 +619,17 @@ export function useAccountController(): AccountController {
             void recordDiagnostic({ kind: "network", message: entry.message });
           },
         }, updated);
+        if (!result.uploaded) {
+          setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "partner-save", partner: updated }));
+        }
         setSyncState(result.uploaded ? "synced" : "pending");
       }
       setNotice("تم تحديث بيانات الشريك.");
       return true;
     } catch {
+      if (updatedPartner && snapshot.user) {
+        setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "partner-save", partner: updatedPartner }));
+      }
       setSyncState(localSaved ? "pending" : "error");
       setNotice(localSaved ? "تمت إعادة التسمية محليًا، والمزامنة معلقة." : "تعذر إعادة تسمية الشريك.");
       return localSaved;
@@ -549,9 +641,11 @@ export function useAccountController(): AccountController {
   const deletePartner = useCallback(async (partnerId: string) => {
     setPendingAction("partner-delete");
     let localSaved = false;
+    const deletedAt = Date.now();
     try {
       const partners = snapshot.partners.filter((partner) => partner.id !== partnerId);
       await saveCustomPartners(partners);
+      await recordPartnerTombstone(partnerId, deletedAt);
       localSaved = true;
       unregisterCustomPersona(partnerId);
       if (snapshot.activePartnerId === partnerId) setActivePartner(null);
@@ -567,10 +661,16 @@ export function useAccountController(): AccountController {
         allowCookieAuth: Platform.OS === "web",
         transport,
       }, partnerId);
+      if (!cloudDeleted) {
+        setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "partner-delete", partnerId, deletedAt }));
+      }
       setSyncState(cloudDeleted ? "synced" : "pending");
       setNotice(cloudDeleted ? "تم حذف الشريك ومزامنته." : "تم الحذف من الجهاز، والمزامنة معلقة.");
       return true;
     } catch {
+      if (snapshot.user) {
+        setPendingSyncCount(await enqueueSyncOutboxOp({ kind: "partner-delete", partnerId, deletedAt }));
+      }
       setSyncState(localSaved ? "pending" : "error");
       setNotice(localSaved ? "تم الحذف من الجهاز، والمزامنة معلقة." : "تعذر حذف الشريك.");
       return localSaved;
@@ -683,6 +783,9 @@ export function useAccountController(): AccountController {
       }
       await clearUserInfo();
       await removeSessionToken();
+      await clearSyncOutbox();
+      await saveLastSyncVersion(0);
+      setPendingSyncCount(0);
       void saveWelcomeGateChoice("guest");
       setSnapshot((state) => ({ ...state, user: null }));
       await refreshPlayerLive().catch(() => undefined);
@@ -700,6 +803,7 @@ export function useAccountController(): AccountController {
     snapshot,
     loadState,
     syncState,
+    pendingSyncCount,
     pendingAction,
     notice,
     refresh,

@@ -22,6 +22,7 @@ import {
   parsePuzzleJson,
   parseRoundStatsJson,
 } from "./sync-schemas";
+import { mergePartnerTombstones, type SyncOutboxPayload } from "./sync-outbox";
 import type { RoundRecord } from "./types";
 
 /**
@@ -36,11 +37,48 @@ import type { RoundRecord } from "./types";
  * دون React Native أو AsyncStorage.
  */
 
+export type RemotePartnerRecord = {
+  id: string;
+  name: string;
+  avatarKey: string;
+  genome: string;
+  generation: number;
+  stagnantGenerations: number;
+  createdAt: number | Date;
+  updatedAt: number | Date;
+};
+
+export type RemoteProfileRecord = {
+  name: string;
+  avatarKey: string;
+  titleKey?: string | null;
+  updatedAt: number | Date;
+};
+
+export type SyncBootstrapResponse =
+  | {
+      unchanged: true;
+      syncVersion: number;
+      deletedPartners: Record<string, number>;
+    }
+  | {
+      unchanged: false;
+      syncVersion: number;
+      deletedPartners: Record<string, number>;
+      profile: RemoteProfileRecord | null | undefined;
+      partners: RemotePartnerRecord[];
+      progress: { data: string; totalXp: number; updatedAt: number | Date } | null | undefined;
+      evolvedPersonas: { data: string; updatedAt: number | Date } | null | undefined;
+      campaign: { data: string; totalStars: number; updatedAt: number | Date } | null | undefined;
+      puzzles: { data: string; solvedCount: number; updatedAt: number | Date } | null | undefined;
+      roundStats: { data: string; totalRounds: number; updatedAt: number | Date } | null | undefined;
+    };
+
 export interface SyncTransport {
   logout: () => Promise<unknown>;
   deletePartner: (id: string) => Promise<unknown>;
-  getProfile: () => Promise<{ name: string; avatarKey: string; titleKey?: string | null; updatedAt: number | Date } | null | undefined>;
-  listPartners: () => Promise<Array<{ id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number; createdAt: number | Date; updatedAt: number | Date }>>;
+  getProfile: () => Promise<RemoteProfileRecord | null | undefined>;
+  listPartners: () => Promise<RemotePartnerRecord[]>;
   saveProfile: (input: { name: string; avatarKey: string; titleKey?: string | null }) => Promise<unknown>;
   savePartner: (input: { id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number }) => Promise<unknown>;
   getProgress?: () => Promise<{ data: string; totalXp: number; updatedAt: number | Date } | null | undefined>;
@@ -53,6 +91,7 @@ export interface SyncTransport {
   savePuzzles?: (input: { data: string }) => Promise<unknown>;
   getRoundStats?: () => Promise<{ data: string; totalRounds: number; updatedAt: number | Date } | null | undefined>;
   saveRoundStats?: (input: { data: string }) => Promise<unknown>;
+  syncBootstrap?: (input?: { sinceVersion?: number }) => Promise<SyncBootstrapResponse>;
 }
 
 export function createSyncTransport(options: { apiBaseUrl: string; getToken: () => Promise<string | null>; webCookieAuth?: boolean }): SyncTransport {
@@ -94,6 +133,7 @@ export function createSyncTransport(options: { apiBaseUrl: string; getToken: () 
     savePuzzles: (input) => proxy().tarneeb.savePuzzles.mutate(input),
     getRoundStats: () => proxy().tarneeb.getRoundStats.query(),
     saveRoundStats: (input) => proxy().tarneeb.saveRoundStats.mutate(input),
+    syncBootstrap: (input) => proxy().tarneeb.syncBootstrap.query(input),
   };
 }
 
@@ -177,6 +217,7 @@ export interface PartnersMerge {
   partners: CustomPartnerData[];
   saveLocal: boolean;
   toUpload: CustomPartnerData[];
+  toDeleteRemote: string[];
 }
 
 function serializePartnerGenome(partner: Pick<CustomPartnerData, "genome" | "gender">): string {
@@ -185,18 +226,37 @@ function serializePartnerGenome(partner: Pick<CustomPartnerData, "genome" | "gen
   );
 }
 
-/** اتحاد حسب المعرف مع فوز الأحدث لكل شريك. */
+/** اتحاد حسب المعرف مع فوز الأحدث لكل شريك واحترام شواهد الحذف (tombstones). */
 export function mergePartners(
   local: CustomPartnerData[],
-  remote: Array<{ id: string; name: string; avatarKey: string; genome: string; generation: number; stagnantGenerations: number; createdAt: number | Date; updatedAt: number | Date }>,
+  remote: RemotePartnerRecord[],
+  tombstones?: Readonly<Record<string, number>>,
 ): PartnersMerge {
+  const isDeletedAt = (id: string, updatedAtMs: number): boolean => {
+    const deletedAt = tombstones?.[id];
+    return typeof deletedAt === "number" && Number.isFinite(deletedAt) && deletedAt >= updatedAtMs;
+  };
+
   const byId = new Map<string, CustomPartnerData>();
-  for (const entry of local) byId.set(entry.id, entry);
+  for (const entry of local) {
+    if (isDeletedAt(entry.id, entry.updatedAt)) continue;
+    byId.set(entry.id, entry);
+  }
   const toUpload: CustomPartnerData[] = [];
+  const toDeleteRemote: string[] = [];
   const seenRemote = new Set<string>();
+  const suppressedRemote = new Set<string>();
   for (const entry of remote) {
     seenRemote.add(entry.id);
     const current = byId.get(entry.id);
+    const remoteUpdatedAt = toMs(entry.updatedAt);
+    if (isDeletedAt(entry.id, remoteUpdatedAt)) {
+      suppressedRemote.add(entry.id);
+      if (!current) {
+        toDeleteRemote.push(entry.id);
+      }
+      continue;
+    }
     let genome: CustomPartnerData["genome"];
     let remoteGender: "male" | "female" | undefined;
     try {
@@ -224,7 +284,7 @@ export function mergePartners(
       ...(current?.lastFitness !== undefined ? { lastFitness: current.lastFitness } : {}),
       ...(current?.lastNote !== undefined ? { lastNote: current.lastNote } : {}),
       createdAt: toMs(entry.createdAt),
-      updatedAt: toMs(entry.updatedAt),
+      updatedAt: remoteUpdatedAt,
     };
     if (!current || normalized.updatedAt > current.updatedAt) {
       byId.set(entry.id, normalized);
@@ -234,10 +294,11 @@ export function mergePartners(
   }
   const partners = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   for (const entry of local) {
-    if (!seenRemote.has(entry.id)) toUpload.push(entry);
+    if (isDeletedAt(entry.id, entry.updatedAt)) continue;
+    if (!seenRemote.has(entry.id) || suppressedRemote.has(entry.id)) toUpload.push(entry);
   }
   const saveLocal = JSON.stringify(partners) !== JSON.stringify(local);
-  return { partners, saveLocal, toUpload };
+  return { partners, saveLocal, toUpload, toDeleteRemote };
 }
 
 export interface SyncDeps {
@@ -248,15 +309,18 @@ export interface SyncDeps {
   loadPartners: () => Promise<CustomPartnerData[]>;
   saveProfile: (profile: PlayerProfileData) => Promise<void>;
   savePartners: (partners: CustomPartnerData[]) => Promise<void>;
+  loadTombstones?: () => Promise<Record<string, number>>;
+  saveTombstones?: (map: Record<string, number>) => Promise<void>;
 }
 
 /** سحب عند الدخول: دمج ثم حفظ محلي ورفع ما فاز محليًا. صامت تمامًا عند الفشل. */
 export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean }> {
   if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) return { pulled: false };
   try {
-    const [localProfile, localPartners, remoteProfile, remotePartners] = await Promise.all([
+    const [localProfile, localPartners, localTombstones, remoteProfile, remotePartners] = await Promise.all([
       deps.loadProfile(),
       deps.loadPartners(),
+      deps.loadTombstones ? deps.loadTombstones() : Promise.resolve({} as Record<string, number>),
       deps.transport.getProfile(),
       deps.transport.listPartners(),
     ]);
@@ -272,8 +336,11 @@ export async function pullAccountData(deps: SyncDeps): Promise<{ pulled: boolean
         })
         .catch(() => undefined);
     }
-    const partnersMerge = mergePartners(localPartners, remotePartners);
+    const partnersMerge = mergePartners(localPartners, remotePartners, localTombstones);
     if (partnersMerge.saveLocal) await deps.savePartners(partnersMerge.partners);
+    for (const id of partnersMerge.toDeleteRemote) {
+      await deps.transport.deletePartner(id).catch(() => undefined);
+    }
     for (const partner of partnersMerge.toUpload) {
       const guarded = sanitizeAvatarKeyForSync(partner.avatarKey);
       await deps.transport.savePartner({
@@ -744,3 +811,270 @@ export async function pushRoundStatsToCloud(
   }
 }
 
+/** ينفّذ عملية واحدة من صف المزامنة المحلي ويعيد true فقط عند نجاح الرفع. */
+export async function executeSyncOutboxOp(
+  deps: { sessionToken: string | null; allowCookieAuth?: boolean; transport: SyncTransport },
+  payload: SyncOutboxPayload,
+): Promise<boolean> {
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) return false;
+  switch (payload.kind) {
+    case "profile":
+      return (await pushProfileToCloud(deps, payload.profile)).uploaded;
+    case "partner-save":
+      return (await pushPartnerToCloud(deps, payload.partner)).uploaded;
+    case "partner-delete":
+      return pushPartnerDeletionToCloud(deps, payload.partnerId);
+    case "progress":
+      return (await pushProgressToCloud(deps, payload.state)).uploaded;
+    case "evolved":
+      return (await pushEvolvedPersonasToCloud(deps, payload.map)).uploaded;
+    case "campaign":
+      return (await pushCampaignToCloud(deps, payload.state)).uploaded;
+    case "puzzles":
+      return (await pushPuzzlesToCloud(deps, payload.state)).uploaded;
+    case "roundStats":
+      return (await pushRoundStatsToCloud(deps, payload.records)).uploaded;
+  }
+}
+
+export interface BootstrapSyncDeps {
+  sessionToken: string | null;
+  allowCookieAuth?: boolean;
+  transport: SyncTransport;
+  sinceVersion?: number;
+  drainOutbox?: () => Promise<void>;
+  loadProfile: () => Promise<PlayerProfileData | null>;
+  saveProfile: (profile: PlayerProfileData) => Promise<void>;
+  loadPartners: () => Promise<CustomPartnerData[]>;
+  savePartners: (partners: CustomPartnerData[]) => Promise<void>;
+  loadTombstones?: () => Promise<Record<string, number>>;
+  saveTombstones?: (map: Record<string, number>) => Promise<void>;
+  saveLastSyncVersion?: (version: number) => Promise<void>;
+  loadProgression?: () => Promise<ProgressionState | null>;
+  applyMergedProgression?: (remote: ProgressionState) => Promise<ProgressionState>;
+  loadEvolvedPersonas?: () => Promise<EvolvedPersonaMap>;
+  saveEvolvedPersonas?: (map: EvolvedPersonaMap) => Promise<void>;
+  loadCampaign?: () => Promise<CampaignState | null>;
+  applyMergedCampaign?: (remote: CampaignState) => Promise<CampaignState>;
+  loadPuzzles?: () => Promise<PuzzleState | null>;
+  applyMergedPuzzles?: (remote: PuzzleState) => Promise<PuzzleState>;
+  loadStats?: () => Promise<RoundRecord[]>;
+  saveStats?: (records: RoundRecord[]) => Promise<void>;
+}
+
+export interface BootstrapPullResult {
+  supported: boolean;
+  pulled: boolean;
+  unchanged: boolean;
+  syncVersion: number;
+  progressionState?: ProgressionState | null;
+  evolvedMap?: EvolvedPersonaMap;
+}
+
+/**
+ * سحب موحّد لحالة الحساب كاملةً عبر طلب واحد `syncBootstrap` مع دعم `sinceVersion`
+ * وشواهد حذف الشركاء (tombstones). إذا لم يدعم النقل `syncBootstrap` يعيد `supported: false`.
+ */
+export async function pullBootstrapFromCloud(
+  deps: BootstrapSyncDeps,
+): Promise<BootstrapPullResult> {
+  if (!deps.transport.syncBootstrap) {
+    return { supported: false, pulled: false, unchanged: false, syncVersion: 0 };
+  }
+  if (!shouldSync(deps.sessionToken, deps.allowCookieAuth)) {
+    return { supported: true, pulled: false, unchanged: false, syncVersion: 0 };
+  }
+  try {
+    if (deps.drainOutbox) {
+      await deps.drainOutbox().catch(() => undefined);
+    }
+    const boot = await deps.transport.syncBootstrap(
+      deps.sinceVersion !== undefined ? { sinceVersion: deps.sinceVersion } : undefined,
+    );
+    const localTombstones = deps.loadTombstones ? await deps.loadTombstones() : {};
+    const mergedTombstones = mergePartnerTombstones(localTombstones, boot.deletedPartners ?? {});
+    if (deps.saveTombstones && Object.keys(mergedTombstones).length > 0) {
+      await deps.saveTombstones(mergedTombstones);
+    }
+
+    if (boot.unchanged) {
+      if (deps.saveLastSyncVersion && boot.syncVersion > 0) {
+        await deps.saveLastSyncVersion(boot.syncVersion);
+      }
+      return {
+        supported: true,
+        pulled: true,
+        unchanged: true,
+        syncVersion: boot.syncVersion,
+      };
+    }
+
+    // 1. البروفايل
+    const localProfile = await deps.loadProfile();
+    const profileMerge = mergeProfile(localProfile, boot.profile);
+    if (profileMerge.saveLocal && profileMerge.profile) {
+      await deps.saveProfile(profileMerge.profile);
+    }
+    if (profileMerge.upload && profileMerge.profile) {
+      const guarded = sanitizeAvatarKeyForSync(profileMerge.profile.avatarKey);
+      await deps.transport
+        .saveProfile({
+          name: profileMerge.profile.name,
+          avatarKey: guarded.avatarKey,
+          ...(profileMerge.profile.titleKey ? { titleKey: profileMerge.profile.titleKey } : {}),
+        })
+        .catch(() => undefined);
+    }
+
+    // 2. الشركاء المخصصون مع شواهد الحذف
+    const localPartners = await deps.loadPartners();
+    const partnersMerge = mergePartners(localPartners, boot.partners, mergedTombstones);
+    if (partnersMerge.saveLocal) {
+      await deps.savePartners(partnersMerge.partners);
+    }
+    for (const id of partnersMerge.toDeleteRemote) {
+      await deps.transport.deletePartner(id).catch(() => undefined);
+    }
+    for (const partner of partnersMerge.toUpload) {
+      const guarded = sanitizeAvatarKeyForSync(partner.avatarKey);
+      await deps.transport
+        .savePartner({
+          id: partner.id,
+          name: partner.name,
+          avatarKey: guarded.avatarKey,
+          genome: serializePartnerGenome(partner),
+          generation: partner.generation,
+          stagnantGenerations: partner.stagnantGenerations,
+        })
+        .catch(() => undefined);
+    }
+
+    // 3. التقدّم
+    let progressionState: ProgressionState | null = null;
+    if (deps.loadProgression) {
+      const localProgress = await deps.loadProgression();
+      let remoteProgress: ProgressionState | null = null;
+      if (boot.progress && typeof boot.progress.data === "string") {
+        try {
+          remoteProgress = normalizeProgression(JSON.parse(boot.progress.data));
+        } catch {
+          remoteProgress = null;
+        }
+      }
+      if (remoteProgress) {
+        progressionState = deps.applyMergedProgression
+          ? await deps.applyMergedProgression(remoteProgress)
+          : localProgress
+            ? mergeProgression(localProgress, remoteProgress)
+            : remoteProgress;
+        if (deps.transport.saveProgress && JSON.stringify(progressionState) !== JSON.stringify(remoteProgress)) {
+          await deps.transport.saveProgress({ data: JSON.stringify(progressionState) }).catch(() => undefined);
+        }
+      } else {
+        progressionState = localProgress;
+        if (localProgress && hasMeaningfulProgress(localProgress) && deps.transport.saveProgress) {
+          await deps.transport.saveProgress({ data: JSON.stringify(localProgress) }).catch(() => undefined);
+        }
+      }
+    }
+
+    // 4. الشخصيات المتطورة
+    let evolvedMap: EvolvedPersonaMap | undefined;
+    if (deps.loadEvolvedPersonas && deps.saveEvolvedPersonas) {
+      const localMap = await deps.loadEvolvedPersonas();
+      let remoteMap: EvolvedPersonaMap = {};
+      if (boot.evolvedPersonas && typeof boot.evolvedPersonas.data === "string") {
+        try {
+          const parsed = JSON.parse(boot.evolvedPersonas.data);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            remoteMap = parsed as EvolvedPersonaMap;
+          }
+        } catch {
+          remoteMap = {};
+        }
+      }
+      if (Object.keys(remoteMap).length > 0) {
+        const mergedEvolved = mergeEvolvedPersonas(localMap, remoteMap);
+        if (mergedEvolved.saveLocal) await deps.saveEvolvedPersonas(mergedEvolved.merged);
+        if (mergedEvolved.upload && deps.transport.saveEvolvedPersonas) {
+          await deps.transport.saveEvolvedPersonas({ data: JSON.stringify(mergedEvolved.merged) }).catch(() => undefined);
+        }
+        evolvedMap = mergedEvolved.merged;
+      } else {
+        if (Object.keys(localMap).length > 0 && deps.transport.saveEvolvedPersonas) {
+          await deps.transport.saveEvolvedPersonas({ data: JSON.stringify(localMap) }).catch(() => undefined);
+        }
+        evolvedMap = localMap;
+      }
+    }
+
+    // 5. الحملة
+    if (deps.loadCampaign && deps.applyMergedCampaign) {
+      const localCampaign = await deps.loadCampaign();
+      const remoteCampaign =
+        boot.campaign && typeof boot.campaign.data === "string"
+          ? parseCampaignJson(boot.campaign.data)
+          : null;
+      if (remoteCampaign) {
+        const merged = await deps.applyMergedCampaign(remoteCampaign);
+        if (deps.transport.saveCampaign && JSON.stringify(merged) !== JSON.stringify(remoteCampaign)) {
+          await deps.transport.saveCampaign({ data: JSON.stringify(merged) }).catch(() => undefined);
+        }
+      } else if (localCampaign && hasMeaningfulCampaignProgress(localCampaign) && deps.transport.saveCampaign) {
+        await deps.transport.saveCampaign({ data: JSON.stringify(localCampaign) }).catch(() => undefined);
+      }
+    }
+
+    // 6. الألغاز
+    if (deps.loadPuzzles && deps.applyMergedPuzzles) {
+      const localPuzzles = await deps.loadPuzzles();
+      const remotePuzzles =
+        boot.puzzles && typeof boot.puzzles.data === "string"
+          ? parsePuzzleJson(boot.puzzles.data)
+          : null;
+      if (remotePuzzles) {
+        const merged = await deps.applyMergedPuzzles(remotePuzzles);
+        if (deps.transport.savePuzzles && JSON.stringify(merged) !== JSON.stringify(remotePuzzles)) {
+          await deps.transport.savePuzzles({ data: JSON.stringify(merged) }).catch(() => undefined);
+        }
+      } else if (localPuzzles && hasMeaningfulPuzzleProgress(localPuzzles) && deps.transport.savePuzzles) {
+        await deps.transport.savePuzzles({ data: JSON.stringify(localPuzzles) }).catch(() => undefined);
+      }
+    }
+
+    // 7. سجل الجولات
+    if (deps.loadStats && deps.saveStats) {
+      const localRecords = await deps.loadStats();
+      const remoteRecords =
+        boot.roundStats && typeof boot.roundStats.data === "string"
+          ? parseRoundStatsJson(boot.roundStats.data)
+          : null;
+      if (remoteRecords) {
+        const merged = mergeRoundRecords(localRecords, remoteRecords);
+        if (JSON.stringify(merged) !== JSON.stringify(localRecords)) {
+          await deps.saveStats(merged);
+        }
+        if (deps.transport.saveRoundStats && JSON.stringify(merged) !== JSON.stringify(remoteRecords)) {
+          await deps.transport.saveRoundStats({ data: JSON.stringify(merged) }).catch(() => undefined);
+        }
+      } else if (localRecords.length > 0 && deps.transport.saveRoundStats) {
+        await deps.transport.saveRoundStats({ data: JSON.stringify(localRecords) }).catch(() => undefined);
+      }
+    }
+
+    if (deps.saveLastSyncVersion && boot.syncVersion > 0) {
+      await deps.saveLastSyncVersion(boot.syncVersion);
+    }
+
+    return {
+      supported: true,
+      pulled: true,
+      unchanged: false,
+      syncVersion: boot.syncVersion,
+      progressionState,
+      evolvedMap,
+    };
+  } catch {
+    return { supported: true, pulled: false, unchanged: false, syncVersion: 0 };
+  }
+}

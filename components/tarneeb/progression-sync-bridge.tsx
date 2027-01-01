@@ -1,10 +1,12 @@
 import { usePathname } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { getSessionToken, getUserInfo } from "@/lib/_core/auth";
 import {
   createSyncTransport,
+  executeSyncOutboxOp,
+  pullBootstrapFromCloud,
   pullCampaignFromCloud,
   pullProgressFromCloud,
   pullPuzzlesFromCloud,
@@ -27,13 +29,32 @@ import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
 import { loadPuzzleState } from "@/lib/tarneeb/puzzles/storage";
 import type { PuzzleState } from "@/lib/tarneeb/puzzles/types";
-import { loadStoredStats, saveStoredStats } from "@/lib/tarneeb/storage";
+import {
+  clearSyncOutbox,
+  drainStoredSyncOutbox,
+  enqueueSyncOutboxOp,
+  loadLastSyncVersion,
+  loadPartnerTombstones,
+  saveLastSyncVersion,
+  savePartnerTombstones,
+} from "@/lib/tarneeb/sync-outbox";
+import {
+  loadCustomPartners,
+  loadEvolvedPersonas,
+  loadPlayerProfile,
+  loadStoredStats,
+  saveCustomPartners,
+  saveEvolvedPersonas,
+  savePlayerProfile,
+  saveStoredStats,
+} from "@/lib/tarneeb/storage";
 
 /**
  * جسر مزامنة التقدّم والحملة والألغاز وسجل الجولات مع السيرفر:
- * - يسحب عند الإقلاع مرة واحدة فقط للمسجّلين (صفر شبكة للزوار حتى على الويب).
- * - يرفع بمهلة تجميع (debounce) بعد نهاية المباراة أو ارتقاء المستوى أو تغيير الإطار أو تقدم الحملة/الألغاز.
- * - يلغي أي رفع معلّق عند مسح البيانات المحلية حتى لا تُمسح السحابة.
+ * - يفرّغ صف المزامنة المحلي (SyncOutbox) عند الإقلاع وعودة الاتصال/الواجهة.
+ * - يسحب عند الإقلاع بطلب واحد موحّد (`syncBootstrap` + `sinceVersion` + tombstones).
+ * - يرفع بمهلة تجميع (debounce) ويحفظ في SyncOutbox عند فشل الشبكة حتى لا تضيع أي تغييرات.
+ * - يلغي أي رفع معلّق ويصفّر الصف عند مسح البيانات المحلية حتى لا تُمسح السحابة.
  */
 export function ProgressionSyncBridge() {
   const pathname = usePathname();
@@ -65,6 +86,37 @@ export function ProgressionSyncBridge() {
   }), []);
 
   useEffect(() => {
+    if (isAdminRoute) return;
+    const drain = async () => {
+      const user = await getUserInfo().catch(() => null);
+      if (!user) return;
+      const sessionToken = await getSessionToken().catch(() => null);
+      if (!sessionToken && Platform.OS !== "web") return;
+      await drainStoredSyncOutbox((payload) =>
+        executeSyncOutboxOp(
+          { sessionToken, allowCookieAuth: Platform.OS === "web", transport },
+          payload,
+        ),
+      );
+    };
+
+    if (Platform.OS === "web" && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      const onOnline = () => {
+        void drain();
+      };
+      window.addEventListener("online", onOnline);
+      return () => window.removeEventListener("online", onOnline);
+    }
+
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void drain();
+      }
+    });
+    return () => sub.remove();
+  }, [isAdminRoute, transport]);
+
+  useEffect(() => {
     const pusher = createDebouncedProgressPusher({
       delayMs: 2000,
       push: async (nextState) => {
@@ -72,17 +124,21 @@ export function ProgressionSyncBridge() {
         if (!user) return;
         const sessionToken = await getSessionToken().catch(() => null);
         if (!sessionToken && Platform.OS !== "web") return;
-        await pushProgressToCloud({
+        const res = await pushProgressToCloud({
           sessionToken,
           allowCookieAuth: Platform.OS === "web",
           transport,
         }, nextState);
+        if (!res.uploaded) {
+          void enqueueSyncOutboxOp({ kind: "progress", state: nextState });
+        }
       },
     });
 
     const unsubscribe = subscribePush((event) => {
       if (event.reason === "reset") {
         pusher.cancel();
+        void clearSyncOutbox();
         return;
       }
       pusher.schedule(event.state);
@@ -102,17 +158,21 @@ export function ProgressionSyncBridge() {
         if (!user) return;
         const sessionToken = await getSessionToken().catch(() => null);
         if (!sessionToken && Platform.OS !== "web") return;
-        await pushCampaignToCloud({
+        const res = await pushCampaignToCloud({
           sessionToken,
           allowCookieAuth: Platform.OS === "web",
           transport,
         }, nextState);
+        if (!res.uploaded) {
+          void enqueueSyncOutboxOp({ kind: "campaign", state: nextState });
+        }
       },
     });
 
     const unsubscribe = subscribeCampaignPush((event) => {
       if (event.reason === "reset") {
         pusher.cancel();
+        void clearSyncOutbox();
         return;
       }
       pusher.schedule(event.state);
@@ -132,17 +192,21 @@ export function ProgressionSyncBridge() {
         if (!user) return;
         const sessionToken = await getSessionToken().catch(() => null);
         if (!sessionToken && Platform.OS !== "web") return;
-        await pushPuzzlesToCloud({
+        const res = await pushPuzzlesToCloud({
           sessionToken,
           allowCookieAuth: Platform.OS === "web",
           transport,
         }, nextState);
+        if (!res.uploaded) {
+          void enqueueSyncOutboxOp({ kind: "puzzles", state: nextState });
+        }
       },
     });
 
     const unsubscribe = subscribePuzzlesPush((event) => {
       if (event.reason === "reset") {
         pusher.cancel();
+        void clearSyncOutbox();
         return;
       }
       pusher.schedule(event.state);
@@ -164,39 +228,78 @@ export function ProgressionSyncBridge() {
         if (!user) return;
         const sessionToken = await getSessionToken().catch(() => null);
         if (!sessionToken && Platform.OS !== "web") return;
-        const [result] = await Promise.all([
-          pullProgressFromCloud({
-            sessionToken,
-            allowCookieAuth: Platform.OS === "web",
-            transport,
-            loadProgression,
-            applyMerged: mergeRemote,
-          }),
-          pullCampaignFromCloud({
-            sessionToken,
-            allowCookieAuth: Platform.OS === "web",
-            transport,
-            loadCampaign: loadCampaignState,
-            applyMerged: mergeRemoteCampaign,
-          }),
-          pullPuzzlesFromCloud({
-            sessionToken,
-            allowCookieAuth: Platform.OS === "web",
-            transport,
-            loadPuzzles: loadPuzzleState,
-            applyMerged: mergeRemotePuzzles,
-          }),
-          pullRoundStatsFromCloud({
-            sessionToken,
-            allowCookieAuth: Platform.OS === "web",
-            transport,
-            loadStats: loadStoredStats,
-            saveStats: saveStoredStats,
-          }),
-        ]);
-        if (!active || !result.pulled || !result.state) return;
-        const mergedFrame = result.state.avatarFrame;
-        const mergedLevel = levelFromXp(result.state.totalXp).level;
+
+        const sinceVersion = await loadLastSyncVersion();
+        const boot = await pullBootstrapFromCloud({
+          sessionToken,
+          allowCookieAuth: Platform.OS === "web",
+          transport,
+          sinceVersion,
+          drainOutbox: async () => {
+            await drainStoredSyncOutbox((payload) =>
+              executeSyncOutboxOp(
+                { sessionToken, allowCookieAuth: Platform.OS === "web", transport },
+                payload,
+              ),
+            );
+          },
+          loadProfile: loadPlayerProfile,
+          saveProfile: savePlayerProfile,
+          loadPartners: loadCustomPartners,
+          savePartners: saveCustomPartners,
+          loadTombstones: loadPartnerTombstones,
+          saveTombstones: savePartnerTombstones,
+          saveLastSyncVersion,
+          loadProgression,
+          applyMergedProgression: mergeRemote,
+          loadEvolvedPersonas,
+          saveEvolvedPersonas,
+          loadCampaign: loadCampaignState,
+          applyMergedCampaign: mergeRemoteCampaign,
+          loadPuzzles: loadPuzzleState,
+          applyMergedPuzzles: mergeRemotePuzzles,
+          loadStats: loadStoredStats,
+          saveStats: saveStoredStats,
+        });
+
+        let pulledProgressState = boot.progressionState ?? null;
+        if (!boot.supported) {
+          const [result] = await Promise.all([
+            pullProgressFromCloud({
+              sessionToken,
+              allowCookieAuth: Platform.OS === "web",
+              transport,
+              loadProgression,
+              applyMerged: mergeRemote,
+            }),
+            pullCampaignFromCloud({
+              sessionToken,
+              allowCookieAuth: Platform.OS === "web",
+              transport,
+              loadCampaign: loadCampaignState,
+              applyMerged: mergeRemoteCampaign,
+            }),
+            pullPuzzlesFromCloud({
+              sessionToken,
+              allowCookieAuth: Platform.OS === "web",
+              transport,
+              loadPuzzles: loadPuzzleState,
+              applyMerged: mergeRemotePuzzles,
+            }),
+            pullRoundStatsFromCloud({
+              sessionToken,
+              allowCookieAuth: Platform.OS === "web",
+              transport,
+              loadStats: loadStoredStats,
+              saveStats: saveStoredStats,
+            }),
+          ]);
+          pulledProgressState = result.pulled ? result.state : null;
+        }
+
+        if (!active || !pulledProgressState) return;
+        const mergedFrame = pulledProgressState.avatarFrame;
+        const mergedLevel = levelFromXp(pulledProgressState.totalXp).level;
         const allowed =
           mergedFrame === null ||
           isAvatarFrameUnlocked(

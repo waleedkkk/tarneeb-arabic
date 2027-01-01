@@ -16,6 +16,7 @@ import {
   playerProgress,
   playerPuzzles,
   playerRoundStats,
+  userSyncMeta,
   users,
 } from "../drizzle/schema";
 import {
@@ -205,6 +206,113 @@ export async function pingDatabase(): Promise<boolean> {
 
 // TODO: add feature queries here as your schema grows.
 
+const MAX_SERVER_TOMBSTONES = 100;
+
+export function parseTombstonesJson(raw: string | null | undefined): Record<string, number> {
+  if (!raw || typeof raw !== "string") return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const valid: Array<[string, number]> = [];
+    for (const [id, ts] of Object.entries(parsed)) {
+      if (id && typeof ts === "number" && Number.isFinite(ts) && ts > 0) {
+        valid.push([id, ts]);
+      }
+    }
+    valid.sort((a, b) => b[1] - a[1]);
+    const out: Record<string, number> = {};
+    for (const [id, ts] of valid.slice(0, MAX_SERVER_TOMBSTONES)) out[id] = ts;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export async function getUserSyncMeta(
+  userId: number,
+  dbOverride?: DbClient,
+): Promise<{ syncVersion: number; deletedPartners: Record<string, number> }> {
+  const db = dbOverride ?? (await getDb());
+  if (!db) return { syncVersion: 1, deletedPartners: {} };
+  try {
+    const rows = await db
+      .select({
+        syncVersion: userSyncMeta.syncVersion,
+        deletedPartnersJson: userSyncMeta.deletedPartnersJson,
+      })
+      .from(userSyncMeta)
+      .where(eq(userSyncMeta.userId, userId))
+      .limit(1);
+    if (rows.length === 0) return { syncVersion: 1, deletedPartners: {} };
+    return {
+      syncVersion: Math.max(1, Number(rows[0].syncVersion) || 1),
+      deletedPartners: parseTombstonesJson(rows[0].deletedPartnersJson),
+    };
+  } catch {
+    return { syncVersion: 1, deletedPartners: {} };
+  }
+}
+
+export async function bumpUserSyncMeta(
+  userId: number,
+  opts?: {
+    addTombstone?: { partnerId: string; deletedAt: number };
+    removeTombstone?: string;
+    dbOverride?: DbClient;
+  },
+): Promise<number> {
+  const db = opts?.dbOverride ?? (await getDb());
+  if (!db) return 1;
+  try {
+    const existing = await db
+      .select({
+        syncVersion: userSyncMeta.syncVersion,
+        deletedPartnersJson: userSyncMeta.deletedPartnersJson,
+      })
+      .from(userSyncMeta)
+      .where(eq(userSyncMeta.userId, userId))
+      .limit(1);
+
+    const nextVersion = existing.length > 0 ? Math.max(1, Number(existing[0].syncVersion) || 1) + 1 : 2;
+    const tombstones = parseTombstonesJson(existing[0]?.deletedPartnersJson);
+    let tombstonesChanged = false;
+    if (opts?.addTombstone?.partnerId) {
+      const prev = tombstones[opts.addTombstone.partnerId] ?? 0;
+      tombstones[opts.addTombstone.partnerId] = Math.max(prev, opts.addTombstone.deletedAt);
+      tombstonesChanged = true;
+    }
+    if (opts?.removeTombstone && opts.removeTombstone in tombstones) {
+      delete tombstones[opts.removeTombstone];
+      tombstonesChanged = true;
+    }
+    const pruned = parseTombstonesJson(JSON.stringify(tombstones));
+    const deletedPartnersJson = Object.keys(pruned).length > 0 ? JSON.stringify(pruned) : null;
+
+    if (existing.length === 0) {
+      await db
+        .insert(userSyncMeta)
+        .values({ userId, syncVersion: nextVersion, deletedPartnersJson })
+        .onDuplicateKeyUpdate({
+          set: {
+            syncVersion: sql`${userSyncMeta.syncVersion} + 1`,
+            ...(tombstonesChanged ? { deletedPartnersJson } : {}),
+          },
+        });
+    } else {
+      await db
+        .update(userSyncMeta)
+        .set({
+          syncVersion: nextVersion,
+          ...(tombstonesChanged ? { deletedPartnersJson } : {}),
+        })
+        .where(eq(userSyncMeta.userId, userId));
+    }
+    return nextVersion;
+  } catch {
+    return 1;
+  }
+}
+
 export async function getPlayerProfile(userId: number) {
   const db = await getDb();
   if (!db) {
@@ -235,6 +343,7 @@ export async function upsertPlayerProfile(profile: InsertPlayerProfile): Promise
       .onDuplicateKeyUpdate({
         set: updateSet,
       });
+    await bumpUserSyncMeta(profile.userId);
   } catch (error) {
     console.error("[Database] Failed to upsert player profile:", error);
     throw error;
@@ -269,6 +378,7 @@ export async function upsertPlayerProgress(progress: InsertPlayerProgress, dbOve
       .onDuplicateKeyUpdate({
         set: { data: progress.data, totalXp: progress.totalXp },
       });
+    if (!dbOverride) await bumpUserSyncMeta(progress.userId);
   } catch (error) {
     console.error("[Database] Failed to upsert player progress:", error);
     throw error;
@@ -302,6 +412,7 @@ export async function upsertEvolvedPersonas(row: InsertEvolvedPersonasRow): Prom
       .onDuplicateKeyUpdate({
         set: { data: row.data },
       });
+    await bumpUserSyncMeta(row.userId);
   } catch (error) {
     console.error("[Database] Failed to upsert evolved personas:", error);
     throw error;
@@ -335,6 +446,7 @@ export async function upsertPlayerCampaign(row: InsertPlayerCampaign, dbOverride
       .onDuplicateKeyUpdate({
         set: { data: row.data, totalStars: row.totalStars },
       });
+    if (!dbOverride) await bumpUserSyncMeta(row.userId);
   } catch (error) {
     console.error("[Database] Failed to upsert player campaign:", error);
     throw error;
@@ -368,6 +480,7 @@ export async function upsertPlayerPuzzles(row: InsertPlayerPuzzles, dbOverride?:
       .onDuplicateKeyUpdate({
         set: { data: row.data, solvedCount: row.solvedCount },
       });
+    if (!dbOverride) await bumpUserSyncMeta(row.userId);
   } catch (error) {
     console.error("[Database] Failed to upsert player puzzles:", error);
     throw error;
@@ -401,6 +514,7 @@ export async function upsertPlayerRoundStats(row: InsertPlayerRoundStats, dbOver
       .onDuplicateKeyUpdate({
         set: { data: row.data, totalRounds: row.totalRounds },
       });
+    if (!dbOverride) await bumpUserSyncMeta(row.userId);
   } catch (error) {
     console.error("[Database] Failed to upsert player round stats:", error);
     throw error;
@@ -538,6 +652,7 @@ export async function deleteCustomPartner(userId: number, partnerId: string): Pr
   }
   try {
     await db.delete(customPartners).where(and(eq(customPartners.userId, userId), eq(customPartners.id, partnerId)));
+    await bumpUserSyncMeta(userId, { addTombstone: { partnerId, deletedAt: Date.now() } });
   } catch (error) {
     console.error("[Database] Failed to delete custom partner:", error);
     throw error;
@@ -596,10 +711,12 @@ export async function upsertCustomPartner(partner: InsertCustomPartner, dbOverri
         throw new CustomPartnerOwnershipError();
       }
       await updateOwnedPartner();
+      if (!dbOverride) await bumpUserSyncMeta(partner.userId, { removeTombstone: partner.id });
       return;
     }
 
     await db.insert(customPartners).values(partner);
+    if (!dbOverride) await bumpUserSyncMeta(partner.userId, { removeTombstone: partner.id });
   } catch (error) {
     if (isDuplicateKeyError(error)) {
       const raced = await db
@@ -609,6 +726,7 @@ export async function upsertCustomPartner(partner: InsertCustomPartner, dbOverri
         .limit(1);
       if (raced.length > 0 && raced[0].userId === partner.userId) {
         await updateOwnedPartner();
+        if (!dbOverride) await bumpUserSyncMeta(partner.userId, { removeTombstone: partner.id });
         return;
       }
       throw new CustomPartnerOwnershipError();

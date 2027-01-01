@@ -2,6 +2,7 @@ import { ServerCacheCard, type ServerCacheScope } from "../components/ServerCach
 import { formatUptime } from "../lib/format";
 import type {
   AdminAnalyticsData,
+  AdminCrashSummaryData,
   AdminDiagnosticsData,
   AdminTelemetrySummaryData,
 } from "../lib/trpc";
@@ -12,6 +13,7 @@ export interface AnalyticsTabProps {
   analytics: AdminAnalyticsData | null;
   diagnostics: AdminDiagnosticsData | null;
   telemetrySummary?: AdminTelemetrySummaryData | null;
+  crashSummary?: AdminCrashSummaryData | null;
   telemetryDays?: TelemetryDaysRange;
   onChangeTelemetryDays?: (days: TelemetryDaysRange) => void;
   busy: boolean;
@@ -32,6 +34,7 @@ export function AnalyticsTab({
   analytics,
   diagnostics,
   telemetrySummary = null,
+  crashSummary = null,
   telemetryDays = 14,
   onChangeTelemetryDays,
   busy,
@@ -209,6 +212,53 @@ export function AnalyticsTab({
       </section>
 
       <section className="adm-card">
+        <div className="adm-card-header">
+          <h2 className="adm-card-title">مراقبة الأعطال المجهولة (Crash Telemetry)</h2>
+          <span className="adm-badge adm-badge-neutral">{telemetryDays} يومًا</span>
+        </div>
+        <p className="adm-hint">
+          بصمات أعطال مجمّعة ومقنّعة بدون أي معرّفات مستخدم أو عناوين IP أو نصوص خام.
+        </p>
+        {!crashSummary ? (
+          <p className="adm-empty">لا توجد تقارير أعطال مسجّلة حاليًا.</p>
+        ) : (
+          <>
+            <div className="adm-kpi-grid">
+              <StatTile
+                label="إجمالي الأعطال"
+                value={`${crashSummary.totalCrashes}`}
+                tone={crashSummary.totalCrashes > 0 ? "danger" : "default"}
+              />
+              <StatTile
+                label="الأعطال الحرجة (Fatal)"
+                value={`${crashSummary.fatalCrashes}`}
+                tone={crashSummary.fatalCrashes > 0 ? "danger" : "default"}
+              />
+              <StatTile label="البصمات الفريدة" value={`${crashSummary.uniqueFingerprints}`} />
+            </div>
+
+            {crashSummary.topFingerprints.length === 0 ? (
+              <p className="adm-empty">لا توجد أعطال في الفترة المحددة — الحالة ممتازة.</p>
+            ) : (
+              <div className="adm-item-box">
+                <h3 className="adm-sub-label">أكثر البصمات تكرارًا</h3>
+                <div className="adm-diag-list">
+                  {crashSummary.topFingerprints.map((item) => (
+                    <DiagRow
+                      key={`${item.platform}-${item.appVersion}-${item.fingerprint}`}
+                      label={`${item.kind} · ${item.platform} v${item.appVersion}${item.fatal ? " (حرج)" : ""}`}
+                      value={`${item.hits}× · ${item.sampleMessage}`}
+                      tone={item.fatal ? "danger" : "default"}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="adm-card">
         <h2 className="adm-card-title">تشخيص الخادم وصحة النظام</h2>
         {!diagnostics ? (
           <p className="adm-empty">تعذر قراءة مؤشرات تشخيص الخادم حاليًا.</p>
@@ -238,6 +288,17 @@ export function AnalyticsTab({
               label="مكتبة الوسائط المرفوعة"
               value={`${diagnostics.mediaAssetCount} ملف · ${(diagnostics.mediaTotalBytes / (1024 * 1024)).toFixed(2)} MB`}
             />
+            {diagnostics.chatClassifier ? (
+              <DiagRow
+                label="المصنّف الدلالي (ONNX)"
+                value={`${diagnostics.chatClassifier.status} · ${
+                  diagnostics.chatClassifier.workerIsolated ? "Worker Thread معزول" : "داخل العملية"
+                }${diagnostics.chatClassifier.backend ? ` · ${diagnostics.chatClassifier.backend}` : ""} · إعادة تشغيل: ${
+                  diagnostics.chatClassifier.workerRestarts ?? 0
+                }`}
+                tone={diagnostics.chatClassifier.status === "ready" ? "ok" : "default"}
+              />
+            ) : null}
             <DiagRow label="نسخة إعدادات LiveOps" value={`v${diagnostics.configVersion}`} ltr />
           </div>
         )}
