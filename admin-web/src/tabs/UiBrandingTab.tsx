@@ -1269,6 +1269,13 @@ export function UiBrandingTab({
               checked={features.welcomeGateEnabled}
               onChange={(v) => onChangeFeature("welcomeGateEnabled", v)}
             />
+            <ToggleSwitch
+              label="تأجيل بوابة الترحيب لما بعد أول فوز أو المستوى 2 (موصى به)"
+              description="يبدأ الضيف اللعب فورًا ولا تظهر بوابة التسجيل إلا بعد أول جولة رابحة أو بلوغ المستوى 2 (يتجاوز إذا أُلزم تسجيل الدخول)."
+              scopeBadge="live"
+              checked={ui.welcomeGate.deferUntilEngaged}
+              onChange={(v) => updateWelcome("deferUntilEngaged", v)}
+            />
             <div className="adm-divider" />
             <div className="adm-grid-2">
               <label className="adm-field">

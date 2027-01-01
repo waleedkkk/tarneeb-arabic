@@ -1,3 +1,4 @@
+import { lazy, Suspense, useState } from "react";
 import { arabicRow } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -9,6 +10,14 @@ import { RoyalScreenBackdrop, RoyalScreenHeader } from "@/components/ui/royal-sc
 import { SectionCard, useTactilePress } from "@/components/ui/section-card";
 import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import { usePuzzles } from "@/lib/tarneeb/puzzles/puzzle-context";
+import { trackTelemetryMilestone } from "@/lib/tarneeb/telemetry";
+
+export const RULES_TRAINING_PUZZLE_ID = "p01";
+
+const DailyPuzzleSheet = lazy(() =>
+  import("@/components/tarneeb/daily-puzzle-sheet").then((m) => ({ default: m.DailyPuzzleSheet })),
+);
 
 type DiagramKind = "rankLadder" | "trumpCutDemo" | "scoringDemo";
 
@@ -245,8 +254,17 @@ export default function RulesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { config } = useRemoteGameConfig();
+  const { isSolved } = usePuzzles();
+  const [trainingPuzzleVisible, setTrainingPuzzleVisible] = useState(false);
+  const trainingSolved = isSolved(RULES_TRAINING_PUZZLE_ID);
+  const showTrainingPuzzle = config.features.dailyPuzzlesEnabled;
+  const trainingPress = useTactilePress(isTactile);
   const extraCards = config.ui.rules.extraCards;
   const showBackButton = !config.ui.tabs.showRulesTab;
+  const handleOpenTrainingPuzzle = () => {
+    void trackTelemetryMilestone("training_puzzle_opened");
+    setTrainingPuzzleVisible(true);
+  };
   const handleBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace("/");
@@ -333,6 +351,55 @@ export default function RulesScreen() {
             </View>
           </SectionCard>
         ))}
+        {showTrainingPuzzle ? (
+          <View
+            style={[
+              styles.trainingCard,
+              {
+                backgroundColor: appTheme.surfaces.cardSurfaceElevated,
+                borderRadius: appTheme.style.cardRadius,
+                borderWidth: appTheme.style.cardBorderWidth,
+                borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
+                borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.surfaces.accentBorder,
+                borderBottomColor: isTactile ? appTheme.style.cardLedgeColor : appTheme.surfaces.accentBorder,
+              },
+            ]}
+          >
+            <View style={styles.trainingHeaderRow}>
+              <Text style={[styles.trainingTitle, { color: appTheme.colors.cream }]}>جرّب أول لغز تدريبي</Text>
+              {trainingSolved ? (
+                <View style={[styles.trainingSolvedBadge, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder }]}>
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.trainingSolvedText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>تم إتمامه ✓</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text style={[styles.trainingBody, { color: appTheme.colors.mintPale }]}>
+              طبّق قواعد اتباع النوع وحماية لطشة الشريك في موقف عملي سريع من جولة حقيقية.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="فتح أول لغز تدريبي"
+              onPress={handleOpenTrainingPuzzle}
+              onPressIn={trainingPress.onPressIn}
+              onPressOut={trainingPress.onPressOut}
+            >
+              <View
+                style={[
+                  styles.trainingButton,
+                  {
+                    backgroundColor: appTheme.colors.gold,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.goldBright,
+                  },
+                  trainingPress.animatedStyle,
+                ]}
+              >
+                <Text maxFontSizeMultiplier={1.25} style={[styles.trainingButtonText, { color: appTheme.colors.night }]}>
+                  {trainingSolved ? "إعادة اللغز التدريبي" : "ابدأ اللغز التدريبي"}
+                </Text>
+              </View>
+            </Pressable>
+          </View>
+        ) : null}
         <View
           style={[
             styles.tip,
@@ -353,6 +420,15 @@ export default function RulesScreen() {
           <Text style={[styles.tipText, { color: appTheme.colors.cream }]}>راقب الأنواع التي خرجت، واحفظ أوراق الطرنيب القوية لانتزاع اللطوش الحاسمة في اللحظة المناسبة.</Text>
         </View>
       </ScrollView>
+      {trainingPuzzleVisible ? (
+        <Suspense fallback={null}>
+          <DailyPuzzleSheet
+            visible
+            initialPuzzleId={RULES_TRAINING_PUZZLE_ID}
+            onClose={() => setTrainingPuzzleVisible(false)}
+          />
+        </Suspense>
+      ) : null}
     </SafeAreaView>
     </TabTransitionView>
   );
@@ -477,6 +553,14 @@ const styles = StyleSheet.create({
   opponentNoteRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "flex-start", gap: 4 },
   opponentDeltaText: { color: "#9EE0C6", fontSize: 11, fontWeight: "900" },
   tip: { backgroundColor: APP_SURFACES.cardSurfaceElevated, borderRadius: 20, borderWidth: 1, borderColor: APP_SURFACES.cardBorderStrong, padding: 16, marginTop: 10, overflow: "hidden" },
+  trainingCard: { padding: 16, marginTop: 10, gap: 10, overflow: "hidden" },
+  trainingHeaderRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8 },
+  trainingTitle: { flexShrink: 1, fontSize: 15.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
+  trainingSolvedBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
+  trainingSolvedText: { fontSize: 11, fontWeight: "800", writingDirection: "rtl" },
+  trainingBody: { fontSize: 13, lineHeight: 20, textAlign: "right", writingDirection: "rtl" },
+  trainingButton: { minHeight: 42, borderRadius: 12, borderWidth: 1, borderBottomWidth: 2.5, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  trainingButtonText: { fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   tipSheen: { position: "absolute", top: 0, left: 20, right: 20, height: 1.4, borderRadius: 1, backgroundColor: APP_SURFACES.cardTopSheen },
   tipTitle: { color: APP_COLORS.goldPale, fontSize: 15, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "right", writingDirection: "rtl" },
   tipText: { color: APP_COLORS.cream, fontSize: 13, lineHeight: 20, marginTop: 4, textAlign: "right", writingDirection: "rtl" },
