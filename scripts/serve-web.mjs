@@ -10,6 +10,32 @@ const port = Number(process.env.WEB_PORT ?? 8081);
 const host = process.env.WEB_HOST ?? "0.0.0.0";
 const apiHost = process.env.API_HOST ?? "127.0.0.1";
 const apiPort = Number(process.env.API_PORT ?? process.env.PORT ?? 3000);
+const androidAppPackageName = (process.env.ANDROID_APP_PACKAGE_NAME ?? "com.app.tarneebarabic").trim() || "com.app.tarneebarabic";
+const ANDROID_SHA256_FINGERPRINT_RE = /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/i;
+function parseAndroidSha256Fingerprints(raw) {
+  if (typeof raw !== "string" || raw.trim() === "") return [];
+  const seen = new Set();
+  for (const token of raw.split(/[\s,]+/)) {
+    const clean = token.trim().toUpperCase();
+    if (ANDROID_SHA256_FINGERPRINT_RE.test(clean)) {
+      seen.add(clean);
+    }
+  }
+  return [...seen];
+}
+const androidSha256Fingerprints = parseAndroidSha256Fingerprints(process.env.ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS);
+const androidAssetLinksJson = androidSha256Fingerprints.length > 0
+  ? JSON.stringify([
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: {
+          namespace: "android_app",
+          package_name: androidAppPackageName,
+          sha256_cert_fingerprints: androidSha256Fingerprints,
+        },
+      },
+    ])
+  : null;
 const COMPRESSIBLE_EXTENSIONS = new Set([
   ".css",
   ".html",
@@ -386,6 +412,40 @@ const server = createServer(async (request, response) => {
   if (request.method !== "GET" && request.method !== "HEAD") {
     response.writeHead(405, { Allow: "GET, HEAD" });
     response.end();
+    return;
+  }
+  if (pathname === "/.well-known/assetlinks.json") {
+    if (androidAssetLinksJson) {
+      const body = Buffer.from(androidAssetLinksJson, "utf8");
+      response.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        "Content-Length": body.byteLength,
+      });
+      if (request.method === "HEAD") response.end();
+      else response.end(body);
+      return;
+    }
+    const staticAssetLinks = safePath(pathname);
+    if (staticAssetLinks) {
+      try {
+        const info = await stat(staticAssetLinks);
+        if (info.isFile()) {
+          await sendFile(request, response, 200, staticAssetLinks, pathname, request.method);
+          return;
+        }
+      } catch {
+        // Fallback to empty Digital Asset Links array below.
+      }
+    }
+    const emptyBody = Buffer.from("[]", "utf8");
+    response.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      "Content-Length": emptyBody.byteLength,
+    });
+    if (request.method === "HEAD") response.end();
+    else response.end(emptyBody);
     return;
   }
   if (isAdminPath(pathname)) {

@@ -236,5 +236,13 @@ describe("Wave 4 — Task 9: قواعد الطرنيب المصوّرة وشرا
     expect(src).toMatch(/tricksRatioBar:\s*\{[^}]*flexDirection:\s*arabicRow\(\)/);
     expect(src).not.toContain("اللمم");
   });
+
+  it("تدعم rules.tsx وضع الألوان الأربعة في سلم قوة الأوراق RankLadderDiagram", () => {
+    const src = readRules();
+    expect(src).toContain("useOptionalGame");
+    expect(src).toContain("FOUR_COLOR_SUIT_TOKENS");
+    expect(src).toContain("suitKey");
+    expect(src).toContain("fourColorDeck");
+  });
 });
 

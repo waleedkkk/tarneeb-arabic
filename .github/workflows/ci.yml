@@ -12,15 +12,15 @@ jobs:
     outputs:
       deploy_mode: ${{ steps.deploy-mode.outputs.deploy_mode }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
         with:
           version: 9.12.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -96,7 +96,7 @@ jobs:
           esac
       - name: Upload web export for debugging
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: web-export-debug
           path: web-dist/
@@ -152,7 +152,7 @@ jobs:
 
       - name: Checkout source
         if: steps.config.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Guard against deploying stale commit
         id: freshness
@@ -340,7 +340,7 @@ jobs:
 
       - name: Checkout source
         if: steps.config.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Guard against deploying stale commit
         id: freshness
@@ -487,7 +487,7 @@ jobs:
 
       - name: Checkout source
         if: steps.config.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Guard against deploying stale commit
         id: freshness

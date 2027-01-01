@@ -1,7 +1,10 @@
 import { lazy, Suspense, useState } from "react";
 import { arabicRow } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
+import { useOptionalGame } from "@/lib/tarneeb/game-context";
+import { FOUR_COLOR_SUIT_TOKENS } from "@/lib/tarneeb/themes";
 import { APP_COLORS, APP_FONTS, APP_SURFACES, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
+import type { Suit } from "@/lib/tarneeb/types";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -56,23 +59,25 @@ const RULES: readonly RuleEntry[] = [
 interface RankChip {
   label: string;
   suit?: string;
+  suitKey?: Suit;
   isRed?: boolean;
   isAce?: boolean;
   isEllipsis?: boolean;
 }
 
 const RANK_LADDER_ITEMS: readonly RankChip[] = [
-  { label: "A", suit: "♠", isAce: true },
-  { label: "K", suit: "♥", isRed: true },
-  { label: "Q", suit: "♣" },
-  { label: "J", suit: "♦", isRed: true },
-  { label: "10", suit: "♠" },
+  { label: "A", suit: "♠", suitKey: "spades", isAce: true },
+  { label: "K", suit: "♥", suitKey: "hearts", isRed: true },
+  { label: "Q", suit: "♣", suitKey: "clubs" },
+  { label: "J", suit: "♦", suitKey: "diamonds", isRed: true },
+  { label: "10", suit: "♠", suitKey: "spades" },
   { label: "…", isEllipsis: true },
-  { label: "2", suit: "♥", isRed: true },
+  { label: "2", suit: "♥", suitKey: "hearts", isRed: true },
 ];
 
 function RankLadderDiagram() {
   const appTheme = useAppTheme();
+  const fourColorDeck = useOptionalGame()?.settings.fourColorDeck ?? false;
   return (
     <View accessible style={styles.rankLadder} accessibilityLabel="ترتيب قوة الأوراق من الأقوى A إلى الأضعف 2">
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: appTheme.surfaces.cardSurfaceSubtle }]} />
@@ -81,12 +86,19 @@ function RankLadderDiagram() {
         <Text style={[styles.diagramCueWeak, { color: appTheme.colors.mint }]}>الأضعف</Text>
       </View>
       <View style={styles.rankLadderRow}>
-        {RANK_LADDER_ITEMS.map((item) =>
-          item.isEllipsis ? (
-            <Text key="ellipsis" style={[styles.rankEllipsis, { color: appTheme.colors.goldPale }]}>
-              {item.label}
-            </Text>
-          ) : (
+        {RANK_LADDER_ITEMS.map((item) => {
+          if (item.isEllipsis) {
+            return (
+              <Text key="ellipsis" style={[styles.rankEllipsis, { color: appTheme.colors.goldPale }]}>
+                {item.label}
+              </Text>
+            );
+          }
+          const fourColorOverride =
+            fourColorDeck && (item.suitKey === "clubs" || item.suitKey === "diamonds")
+              ? { color: FOUR_COLOR_SUIT_TOKENS[item.suitKey] }
+              : null;
+          return (
             <View
               key={item.label}
               style={[
@@ -94,17 +106,17 @@ function RankLadderDiagram() {
                 item.isAce && [styles.rankChipAce, { borderColor: appTheme.colors.gold }],
               ]}
             >
-              <Text style={[styles.ltrToken, styles.rankChipText, item.isRed ? styles.suitRed : styles.suitBlack]}>
+              <Text style={[styles.ltrToken, styles.rankChipText, item.isRed ? styles.suitRed : styles.suitBlack, fourColorOverride]}>
                 {item.label}
               </Text>
               {item.suit ? (
-                <Text style={[styles.ltrToken, styles.rankChipSuit, item.isRed ? styles.suitRed : styles.suitBlack]}>
+                <Text style={[styles.ltrToken, styles.rankChipSuit, item.isRed ? styles.suitRed : styles.suitBlack, fourColorOverride]}>
                   {item.suit}
                 </Text>
               ) : null}
             </View>
-          ),
-        )}
+          );
+        })}
       </View>
     </View>
   );

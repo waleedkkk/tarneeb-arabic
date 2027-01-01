@@ -56,7 +56,7 @@ jobs:
 
       - name: Checkout source
         if: steps.config.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 

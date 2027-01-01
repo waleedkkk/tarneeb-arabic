@@ -157,4 +157,121 @@ describe("scripts/serve-web.mjs /api reverse proxy", () => {
       await new Promise<void>((resolve) => apiServer.close(() => resolve()));
     }
   });
+
+  it("serves empty [] for /.well-known/assetlinks.json when env var is unset or malformed", async () => {
+    const webDir = mkdtempSync(join(tmpdir(), "tarneeb-assetlinks-empty-"));
+    tempDirs.push(webDir);
+    writeFileSync(join(webDir, "index.html"), "<html><body>spa</body></html>");
+
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", () => resolve()));
+    const probeAddr = probe.address();
+    const webPort = typeof probeAddr === "object" && probeAddr ? probeAddr.port : 0;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+
+    const child = spawn(process.execPath, [join(root, "scripts/serve-web.mjs")], {
+      env: {
+        ...process.env,
+        WEB_DIST_DIR: webDir,
+        WEB_HOST: "127.0.0.1",
+        WEB_PORT: String(webPort),
+        ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS: "not-a-fingerprint,12:34",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("serve-web.mjs did not start in time")), 5000);
+        child.stdout?.on("data", (buf: Buffer) => {
+          if (buf.toString("utf8").includes("Web server listening")) {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+        child.on("exit", (code) => {
+          clearTimeout(timer);
+          reject(new Error(`serve-web.mjs exited early with code ${code}`));
+        });
+      });
+
+      const res = await fetch(`http://127.0.0.1:${webPort}/.well-known/assetlinks.json`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+      expect(await res.json()).toEqual([]);
+
+      const headRes = await fetch(`http://127.0.0.1:${webPort}/.well-known/assetlinks.json`, { method: "HEAD" });
+      expect(headRes.status).toBe(200);
+      expect(headRes.headers.get("content-type")).toContain("application/json");
+      expect(headRes.headers.get("content-length")).toBe("2");
+    } finally {
+      child.kill("SIGTERM");
+    }
+  });
+
+  it("serves normalized deduplicated fingerprints for /.well-known/assetlinks.json when configured", async () => {
+    const webDir = mkdtempSync(join(tmpdir(), "tarneeb-assetlinks-cfg-"));
+    tempDirs.push(webDir);
+    writeFileSync(join(webDir, "index.html"), "<html><body>spa</body></html>");
+
+    const fpLower = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, "0")).join(":");
+    const fpUpper = fpLower.toUpperCase();
+    const fpSecond = Array.from({ length: 32 }, (_, i) => (i + 16).toString(16).padStart(2, "0")).join(":").toUpperCase();
+
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", () => resolve()));
+    const probeAddr = probe.address();
+    const webPort = typeof probeAddr === "object" && probeAddr ? probeAddr.port : 0;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+
+    const child = spawn(process.execPath, [join(root, "scripts/serve-web.mjs")], {
+      env: {
+        ...process.env,
+        WEB_DIST_DIR: webDir,
+        WEB_HOST: "127.0.0.1",
+        WEB_PORT: String(webPort),
+        ANDROID_APP_PACKAGE_NAME: "com.app.tarneebarabic",
+        ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS: `${fpLower}, bad-token ${fpUpper}\n${fpSecond}`,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("serve-web.mjs did not start in time")), 5000);
+        child.stdout?.on("data", (buf: Buffer) => {
+          if (buf.toString("utf8").includes("Web server listening")) {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+        child.on("exit", (code) => {
+          clearTimeout(timer);
+          reject(new Error(`serve-web.mjs exited early with code ${code}`));
+        });
+      });
+
+      const res = await fetch(`http://127.0.0.1:${webPort}/.well-known/assetlinks.json`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("application/json");
+      expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+      expect(await res.json()).toEqual([
+        {
+          relation: ["delegate_permission/common.handle_all_urls"],
+          target: {
+            namespace: "android_app",
+            package_name: "com.app.tarneebarabic",
+            sha256_cert_fingerprints: [fpUpper, fpSecond],
+          },
+        },
+      ]);
+
+      const headRes = await fetch(`http://127.0.0.1:${webPort}/.well-known/assetlinks.json`, { method: "HEAD" });
+      expect(headRes.status).toBe(200);
+      expect(headRes.headers.get("content-type")).toContain("application/json");
+    } finally {
+      child.kill("SIGTERM");
+    }
+  });
 });
