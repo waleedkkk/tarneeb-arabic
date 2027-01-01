@@ -2,14 +2,16 @@ import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { buildCouncilLeaderboard } from "@/lib/tarneeb/leaderboard/council";
-import { GUEST_DEFAULT_AVATAR_KEY } from "@/lib/tarneeb/personas";
+import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
+import { resolveTitleLabelByKey } from "@/lib/tarneeb/player-titles";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { loadPlayerProfile } from "@/lib/tarneeb/storage";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset, getRankMedalAsset } from "@/lib/tarneeb/ui-art";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { AvatarFrameRing } from "./avatar-frame-ring";
 import { RoyalBadgeArt } from "./royal-icons";
 
 export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
@@ -18,7 +20,7 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { state } = useProgression();
   const { settings } = useGame();
-  const [profile, setProfile] = useState<{ name: string; avatarKey: string }>({
+  const [profile, setProfile] = useState<{ name: string; avatarKey: string; titleKey?: string }>({
     name: "أنت",
     avatarKey: GUEST_DEFAULT_AVATAR_KEY,
   });
@@ -30,6 +32,7 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
       setProfile({
         name: loaded.name?.trim() || "أنت",
         avatarKey: loaded.avatarKey || GUEST_DEFAULT_AVATAR_KEY,
+        titleKey: loaded.titleKey,
       });
     });
     return () => {
@@ -45,8 +48,9 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
         avatarFrame: settings.avatarFrame ?? state.avatarFrame ?? null,
         totalXp: state.totalXp,
         streak: state.streak,
+        subtitle: resolveTitleLabelByKey(profile.titleKey) ?? undefined,
       }),
-    [profile.avatarKey, profile.name, settings.avatarFrame, state.avatarFrame, state.totalXp, state.streak],
+    [profile.avatarKey, profile.name, profile.titleKey, settings.avatarFrame, state.avatarFrame, state.totalXp, state.streak],
   );
 
   return (
@@ -104,29 +108,48 @@ export function LeaderboardCard({ onOpen }: { onOpen: () => void }) {
       </View>
 
       <View style={styles.topThreeRow}>
-        {council.entries.slice(0, 3).map((entry) => (
-          <View
-            key={entry.id}
-            style={[
-              styles.podiumChip,
-              {
-                backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
-                borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
-              },
-            ]}
-          >
-            <RoyalBadgeArt
-              source={getRankMedalAsset(entry.rank)}
-              fallback={entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : "🥉"}
-              size={24}
-              fallbackStyle={styles.podiumRank}
-            />
-            <Text style={[styles.podiumName, { color: appTheme.colors.cream }]} numberOfLines={1}>
-              {entry.displayName}
-            </Text>
-            <Text style={[styles.podiumXp, { color: accentText }]}>{entry.totalXp} XP</Text>
-          </View>
-        ))}
+        {council.entries.slice(0, 3).map((entry) => {
+          const avatarSource = resolveAvatarSource({ avatarKey: entry.avatarKey });
+          return (
+            <View
+              key={entry.id}
+              style={[
+                styles.podiumChip,
+                {
+                  backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                  borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.pillBorder,
+                },
+              ]}
+            >
+              <RoyalBadgeArt
+                source={getRankMedalAsset(entry.rank)}
+                fallback={entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : "🥉"}
+                size={20}
+                fallbackStyle={styles.podiumRank}
+              />
+              <AvatarFrameRing frame={entry.avatarFrame} style={styles.podiumAvatarRing}>
+                {avatarSource ? (
+                  <Image source={avatarSource} style={styles.podiumAvatar} resizeMode="cover" />
+                ) : (
+                  <View style={[styles.podiumAvatarFallback, { backgroundColor: appTheme.colors.pine }]}>
+                    <Text style={[styles.podiumAvatarFallbackText, { color: accentText }]}>
+                      {entry.displayName.slice(0, 1)}
+                    </Text>
+                  </View>
+                )}
+              </AvatarFrameRing>
+              <Text style={[styles.podiumName, { color: appTheme.colors.cream }]} numberOfLines={1}>
+                {entry.displayName}
+              </Text>
+              {entry.subtitle ? (
+                <Text style={[styles.podiumSubtitle, { color: appTheme.colors.mint }]} numberOfLines={1}>
+                  {entry.subtitle}
+                </Text>
+              ) : null}
+              <Text style={[styles.podiumXp, { color: accentText }]}>{entry.totalXp} XP</Text>
+            </View>
+          );
+        })}
       </View>
 
       <View style={styles.footerRow}>
@@ -241,12 +264,44 @@ const styles = StyleSheet.create({
   podiumRank: {
     fontSize: 15,
   },
+  podiumAvatarRing: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    marginTop: 4,
+    marginBottom: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  podiumAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+  },
+  podiumAvatarFallback: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  podiumAvatarFallbackText: {
+    fontSize: 12,
+    fontWeight: "900",
+  },
   podiumName: {
     color: APP_COLORS.cream,
     fontSize: 11,
     fontWeight: "900",
     marginTop: 2,
     writingDirection: "rtl",
+  },
+  podiumSubtitle: {
+    fontSize: 9,
+    fontWeight: "700",
+    marginTop: 1,
+    writingDirection: "rtl",
+    textAlign: "center",
   },
   podiumXp: {
     color: APP_COLORS.goldPale,

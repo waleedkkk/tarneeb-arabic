@@ -162,3 +162,18 @@ export function computeTitleProgress(
   return 0;
 }
 
+/** يعيد تسمية اللقب العربية المقابلة للمفتاح أو null عند عدم وجوده. */
+export function resolveTitleLabelByKey(titleKey?: string | null): string | null {
+  const key = titleKey?.trim();
+  if (!key) return null;
+  return PLAYER_TITLE_DEFS.find((t) => t.key === key)?.label ?? null;
+}
+
+/** يعيد مفتاح اللقب المقابل لمعرّف مكافأة التقدّم أو null. */
+export function titleKeyFromRewardId(rewardId: string): string | null {
+  for (const [key, mappedRewardId] of Object.entries(TITLE_REWARD_MAP)) {
+    if (mappedRewardId === rewardId) return key;
+  }
+  return null;
+}
+

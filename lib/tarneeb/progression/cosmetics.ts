@@ -5,7 +5,8 @@
 import type { RewardUnlockOverrides } from "../../../shared/game-admin-config";
 import { APP_COLORS } from "../theme-tokens";
 import { THEME_PACKS, type CardBackKey, type ThemePackId } from "../themes";
-import { getEffectiveReward, isRewardUnlocked } from "./rewards";
+import { titleKeyFromRewardId } from "../player-titles";
+import { getEffectiveReward, isRewardUnlocked, type RewardKind } from "./rewards";
 
 export const AVATAR_FRAME_IDS = ["bronze", "silver", "gold", "diamond"] as const;
 export type AvatarFrameId = (typeof AVATAR_FRAME_IDS)[number];
@@ -117,4 +118,31 @@ export function lockedCosmeticsPatch(
   if (selection.cardBackOverride && !isCardBackUnlocked(selection.cardBackOverride, level, overrides, grantedRewardIds)) patch.cardBackOverride = null;
   if (selection.avatarFrame && !isAvatarFrameUnlocked(selection.avatarFrame, level, overrides, grantedRewardIds)) patch.avatarFrame = null;
   return patch;
+}
+
+export type RewardEquipAction =
+  | { kind: "avatarFrame"; frameId: AvatarFrameId }
+  | { kind: "cardBack"; cardBack: CardBackKey }
+  | { kind: "themePack"; themePack: ThemePackId }
+  | { kind: "title"; titleKey: string };
+
+/** يحوّل مكافأة تقدّم إلى إجراء تجهيز مباشر قابل للتطبيق من إشعار الترقية. */
+export function resolveRewardEquipAction(reward: { id: string; kind: RewardKind }): RewardEquipAction | null {
+  if (reward.kind === "avatarFrame") {
+    const frameId = AVATAR_FRAME_IDS.find((id) => AVATAR_FRAMES[id].rewardId === reward.id);
+    return frameId ? { kind: "avatarFrame", frameId } : null;
+  }
+  if (reward.kind === "cardBack") {
+    const entry = Object.entries(COSMETIC_CARD_BACK_REWARDS).find(([, rid]) => rid === reward.id);
+    return entry ? { kind: "cardBack", cardBack: entry[0] as CardBackKey } : null;
+  }
+  if (reward.kind === "themePack") {
+    const pack = Object.values(THEME_PACKS).find((item) => item.rewardId === reward.id);
+    return pack ? { kind: "themePack", themePack: pack.id } : null;
+  }
+  if (reward.kind === "title") {
+    const titleKey = titleKeyFromRewardId(reward.id);
+    return titleKey ? { kind: "title", titleKey } : null;
+  }
+  return null;
 }

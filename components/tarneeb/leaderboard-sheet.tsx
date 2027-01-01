@@ -4,6 +4,7 @@ import { useGame } from "@/lib/tarneeb/game-context";
 import { fetchDefaultGlobalLeaderboard, type GlobalLeaderboardFetchResult } from "@/lib/tarneeb/leaderboard/client";
 import { buildCouncilLeaderboard, type LeaderboardEntry } from "@/lib/tarneeb/leaderboard/council";
 import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
+import { resolveTitleLabelByKey } from "@/lib/tarneeb/player-titles";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
@@ -61,6 +62,7 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
         avatarFrame: settings.avatarFrame ?? progression.avatarFrame ?? null,
         totalXp: progression.totalXp,
         streak: progression.streak,
+        subtitle: resolveTitleLabelByKey(profile?.titleKey) ?? undefined,
       }),
     [profile, settings.avatarFrame, progression.avatarFrame, progression.totalXp, progression.streak],
   );
@@ -379,8 +381,18 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
         <View style={styles.metaRow}>
           <Text style={[styles.metaText, { color: appTheme.colors.mint }]} numberOfLines={1}>
             المستوى {entry.level}
-            {entry.subtitle ? ` · ${entry.subtitle}` : ""}
           </Text>
+          {entry.subtitle ? (
+            <Text
+              style={[
+                styles.metaTitleText,
+                { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale },
+              ]}
+              numberOfLines={1}
+            >
+              {`· ✦ ${entry.subtitle}`}
+            </Text>
+          ) : null}
           {entry.streak > 0 && (
             <View style={styles.streakMeta}>
               <Text style={[styles.metaText, { color: appTheme.colors.mint }]}>·</Text>
@@ -720,6 +732,12 @@ const styles = StyleSheet.create({
   metaText: {
     color: APP_COLORS.mint,
     fontSize: 10,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  metaTitleText: {
+    fontSize: 10,
+    fontWeight: "800",
     textAlign: rtlTextAlign(),
     writingDirection: "rtl",
   },

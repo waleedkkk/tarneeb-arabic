@@ -24,6 +24,7 @@ import {
   type GlobalLeaderboardResponse,
   type LeaderboardEntry,
 } from "../lib/tarneeb/leaderboard/council";
+import { resolveTitleLabelByKey } from "../lib/tarneeb/player-titles";
 import { levelFromXp } from "../lib/tarneeb/progression/xp";
 import { isConfiguredOwnerOrAdmin } from "./_core/env";
 
@@ -436,6 +437,7 @@ export async function getGlobalLeaderboard(
         data: playerProgress.data,
         profileName: playerProfiles.name,
         avatarKey: playerProfiles.avatarKey,
+        titleKey: playerProfiles.titleKey,
         userName: users.name,
       })
       .from(playerProgress)
@@ -448,6 +450,7 @@ export async function getGlobalLeaderboard(
     const entries: LeaderboardEntry[] = rows.map((row, idx) => {
       const meta = extractPublicProgressMeta(row.data);
       const totalXp = Math.max(0, Number(row.totalXp) || 0);
+      const subtitle = resolveTitleLabelByKey(row.titleKey);
       return {
         id: `u:${idx + 1}`,
         rank: idx + 1,
@@ -457,6 +460,7 @@ export async function getGlobalLeaderboard(
         totalXp,
         level: levelFromXp(totalXp).level,
         streak: meta.streak,
+        ...(subtitle ? { subtitle } : {}),
         isSelf: currentUserId !== undefined && currentUserId !== null && row.userId === currentUserId,
         isAi: false,
       };
@@ -472,6 +476,7 @@ export async function getGlobalLeaderboard(
           data: playerProgress.data,
           profileName: playerProfiles.name,
           avatarKey: playerProfiles.avatarKey,
+          titleKey: playerProfiles.titleKey,
           userName: users.name,
         })
         .from(playerProgress)
@@ -492,6 +497,7 @@ export async function getGlobalLeaderboard(
           );
         const rank = Number(higher[0]?.count ?? 0) + 1;
         const meta = extractPublicProgressMeta(row.data);
+        const subtitle = resolveTitleLabelByKey(row.titleKey);
         myEntry = {
           id: `u:self`,
           rank,
@@ -501,6 +507,7 @@ export async function getGlobalLeaderboard(
           totalXp,
           level: levelFromXp(totalXp).level,
           streak: meta.streak,
+          ...(subtitle ? { subtitle } : {}),
           isSelf: true,
           isAi: false,
         };

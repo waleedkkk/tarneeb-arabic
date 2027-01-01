@@ -2,12 +2,15 @@ import { haptic } from "@/lib/haptics";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
+import { GUEST_DEFAULT_AVATAR_KEY } from "@/lib/tarneeb/personas";
 import { getChallenge } from "@/lib/tarneeb/progression/challenges";
+import { resolveRewardEquipAction } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { LEVEL_UP_WITH_MATCH_END_DELAY_MS, shouldDeferLevelUpSound } from "@/lib/tarneeb/sound-events";
+import { loadPlayerProfile, savePlayerProfile } from "@/lib/tarneeb/storage";
 import { APP_COLORS, APP_FONTS } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CelebrationParticles } from "@/components/tarneeb/celebration-particles";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
@@ -33,8 +36,8 @@ export function LevelUpModal() {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
-  const { celebration, dismissCelebration } = useProgression();
-  const { settings, state, playLevelUp } = useGame();
+  const { celebration, dismissCelebration, setAvatarFrame } = useProgression();
+  const { settings, state, playLevelUp, updateSettings } = useGame();
   const insets = useSafeAreaInsets();
   const hapticKeyRef = useRef<string | null>(null);
   const soundKeyRef = useRef<string | null>(null);
@@ -42,6 +45,7 @@ export function LevelUpModal() {
   const shownAtRef = useRef(0);
   const dismissCelebrationRef = useRef(dismissCelebration);
   dismissCelebrationRef.current = dismissCelebration;
+  const [equippedIds, setEquippedIds] = useState<Record<string, boolean>>({});
 
   const celebrationKey = celebration
     ? `${celebration.leveledUpTo ?? "none"}:${celebration.completedChallengeIds.join(",")}`
@@ -49,6 +53,39 @@ export function LevelUpModal() {
   celebrationKeyRef.current = celebrationKey;
 
   const autoDismissMs = celebration ? getCelebrationAutoDismissMs(celebration) : CELEBRATION_TOAST_AUTO_DISMISS_MS;
+
+  useEffect(() => {
+    setEquippedIds({});
+  }, [celebrationKey]);
+
+  const handleEquipReward = (reward: { id: string; kind: "title" | "avatarFrame" | "cardBack" | "themePack" }) => {
+    const action = resolveRewardEquipAction(reward);
+    if (!action) return;
+    if (action.kind === "avatarFrame") {
+      updateSettings({ avatarFrame: action.frameId });
+      setAvatarFrame(action.frameId);
+    } else if (action.kind === "cardBack") {
+      updateSettings({ cardBackOverride: action.cardBack });
+    } else if (action.kind === "themePack") {
+      updateSettings({ themePack: action.themePack });
+    } else if (action.kind === "title") {
+      void loadPlayerProfile()
+        .then((loaded) =>
+          savePlayerProfile({
+            name: loaded?.name?.trim() || "أنت",
+            avatarKey: loaded?.avatarKey || GUEST_DEFAULT_AVATAR_KEY,
+            avatarUri: loaded?.avatarUri,
+            titleKey: action.titleKey,
+            updatedAt: Date.now(),
+          }),
+        )
+        .catch(() => undefined);
+    }
+    if (settings.hapticsEnabled) {
+      haptic.success();
+    }
+    setEquippedIds((prev) => ({ ...prev, [reward.id]: true }));
+  };
 
   useEffect(() => {
     if (!celebration || !celebrationKey) {
@@ -166,21 +203,57 @@ export function LevelUpModal() {
 
         {hasDetails ? (
           <View style={styles.list}>
-            {celebration.unlockedRewards.map((reward) => (
-              <View
-                key={reward.id}
-                style={[
-                  styles.itemRow,
-                  {
-                    backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
-                    borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.accentBorder,
-                  },
-                ]}
-              >
-                <Text style={[styles.itemDot, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold }]}>✦</Text>
-                <Text style={[styles.itemText, { color: appTheme.colors.cream }]}>فتحت: {reward.label}</Text>
-              </View>
-            ))}
+            {celebration.unlockedRewards.map((reward) => {
+              const equipAction = resolveRewardEquipAction(reward);
+              const isEquipped = Boolean(equippedIds[reward.id]);
+              return (
+                <View
+                  key={reward.id}
+                  style={[
+                    styles.itemRow,
+                    {
+                      backgroundColor: isTactile ? appTheme.surfaces.cardSurfaceSubtle : "rgba(255,248,231,0.08)",
+                      borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.accentBorder,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.itemDot, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold }]}>✦</Text>
+                  <Text style={[styles.itemText, { color: appTheme.colors.cream }]}>فتحت: {reward.label}</Text>
+                  {equipAction ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={isEquipped ? `تم تجهيز ${reward.label}` : `جهّز ${reward.label} الآن`}
+                      disabled={isEquipped}
+                      onPress={(event) => {
+                        event.stopPropagation?.();
+                        handleEquipReward(reward);
+                      }}
+                      style={({ pressed }) => [
+                        styles.equipButton,
+                        {
+                          backgroundColor: isEquipped
+                            ? appTheme.surfaces.accentSoft
+                            : appTheme.colors.gold,
+                          borderColor: isEquipped
+                            ? appTheme.colors.gold
+                            : (isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold),
+                        },
+                        pressed && !isEquipped && styles.pressed,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.equipButtonText,
+                          { color: isEquipped ? accentText : appTheme.colors.night },
+                        ]}
+                      >
+                        {isEquipped ? "✓ مُجهَّز" : "جهّز الآن"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              );
+            })}
 
             {celebration.completedChallengeIds.map((id) => {
               const title = getChallenge(id)?.title ?? id;
@@ -306,6 +379,21 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontFamily: APP_FONTS.bold,
     textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  equipButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  equipButtonText: {
+    fontSize: 11,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
     writingDirection: "rtl",
   },
   pressed: {

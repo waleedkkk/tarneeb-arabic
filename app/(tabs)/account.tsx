@@ -16,6 +16,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { AccountManagementSection } from "@/components/account/account-management-section";
+import { AvatarFramePicker } from "@/components/account/avatar-frame-picker";
 import type { MembershipAuthMode } from "@/components/account/membership-auth-sheet";
 import { ProfileEditorSheet } from "@/components/account/profile-editor-sheet";
 import { openAdminRoute } from "@/lib/admin-navigation";
@@ -32,9 +33,11 @@ import {
 import { applyTitleRewardOverrides, computeTitleProgress, getUnlockedTitles, resolveDisplayTitle, withCampaignTitle, type PlayerTitleState } from "@/lib/tarneeb/player-titles";
 import { useGame } from "@/lib/tarneeb/game-context";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
+import { AVATAR_FRAMES } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { useCampaign } from "@/lib/tarneeb/campaign/campaign-context";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
+import type { RewardUnlockOverrides } from "@/shared/game-admin-config";
 import { AvatarFrameRing } from "@/components/tarneeb/avatar-frame-ring";
 import { PlayerInboxSheet } from "@/components/tarneeb/player-inbox-sheet";
 import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
@@ -216,6 +219,8 @@ export default function AccountScreen() {
           <GuestAccountShowcase
             risk={guestRisk}
             registrationEnabled={registrationEnabled}
+            rewardOverrides={rewardOverrides}
+            grantedRewardIds={playerLive.grantedRewardIds}
             onOpenRegister={() => setAuthSheetMode("register")}
             onOpenLogin={() => setAuthSheetMode("login")}
           />
@@ -358,11 +363,15 @@ function GuestPerkRow({
 function GuestAccountShowcase({
   risk,
   registrationEnabled,
+  rewardOverrides,
+  grantedRewardIds,
   onOpenRegister,
   onOpenLogin,
 }: {
   risk: GuestAccountRiskSummary;
   registrationEnabled: boolean;
+  rewardOverrides?: RewardUnlockOverrides;
+  grantedRewardIds?: readonly string[];
   onOpenRegister: () => void;
   onOpenLogin: () => void;
 }) {
@@ -370,6 +379,14 @@ function GuestAccountShowcase({
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isLight = appTheme.style.scheme === "light";
   const accentLabelColor = isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
+  const accentOnCard = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  const { settings, updateSettings } = useGame();
+  const { setAvatarFrame } = useProgression();
+  const activeFrame = settings.avatarFrame ?? null;
+  const guestAvatarSource = useMemo(
+    () => resolveAvatarSource({ avatarKey: GUEST_DEFAULT_AVATAR_KEY }),
+    [],
+  );
   const primaryPress = useTactilePress(isTactile);
   const secondaryPress = useTactilePress(isTactile);
   const handlePerkPress = registrationEnabled ? onOpenRegister : onOpenLogin;
@@ -523,6 +540,47 @@ function GuestAccountShowcase({
         </View>
         </View>
       </View>
+
+      <SectionCard
+        title="إطار صورتك المحلي"
+        hint="جهّز الإطارات المفتوحة بمستواك مباشرة — يتزامن اختيارك تلقائيًا بعد التسجيل."
+        titleStyle={sectionTextAlign}
+        hintStyle={sectionTextAlign}
+      >
+        <View
+          style={[
+            styles.guestFramePreviewRow,
+            {
+              backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+              borderColor: isTactile ? appTheme.surfaces.divider : appTheme.surfaces.cardBorder,
+            },
+          ]}
+        >
+          <AvatarFrameRing frame={activeFrame} style={styles.guestFrameRing}>
+            {guestAvatarSource ? (
+              <Image source={guestAvatarSource} style={styles.guestFrameAvatar} resizeMode="cover" />
+            ) : null}
+          </AvatarFrameRing>
+          <View style={styles.guestFramePreviewCopy}>
+            <Text style={[styles.guestFramePreviewTitle, { color: accentOnCard }]}>
+              {activeFrame ? `إطار ${AVATAR_FRAMES[activeFrame].label}` : "بلا إطار حالياً"}
+            </Text>
+            <Text style={[styles.guestFramePreviewSub, { color: appTheme.colors.mint }]}>
+              المستوى {risk.level} • يظهر الإطار على الطاولة وفي لوحة المتصدرين
+            </Text>
+          </View>
+        </View>
+        <AvatarFramePicker
+          selected={activeFrame}
+          level={risk.level}
+          rewardOverrides={rewardOverrides}
+          grantedRewardIds={grantedRewardIds}
+          onSelect={(avatarFrame) => {
+            updateSettings({ avatarFrame });
+            setAvatarFrame(avatarFrame);
+          }}
+        />
+      </SectionCard>
 
       <SectionCard
         title="مزايا تُفتح فور التسجيل"
@@ -1756,6 +1814,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: APP_SURFACES.accentBorder,
     flexShrink: 0,
+  },
+  guestFramePreviewRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  guestFrameRing: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  guestFrameAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+  },
+  guestFramePreviewCopy: {
+    flex: 1,
+    alignItems: "flex-end",
+    gap: 2,
+  },
+  guestFramePreviewTitle: {
+    fontSize: 13.5,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  guestFramePreviewSub: {
+    fontSize: 11.5,
+    lineHeight: 17,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
   },
   guestPerkTagText: {
     color: APP_COLORS.goldPale,
