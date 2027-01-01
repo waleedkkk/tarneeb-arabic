@@ -152,7 +152,8 @@ function cacheControl(pathname) {
   if (
     pathname.startsWith("/_expo/static/") ||
     pathname.startsWith("/assets/") ||
-    pathname.startsWith("/admin/assets/")
+    pathname.startsWith("/admin/assets/") ||
+    pathname.startsWith("/admin/fonts/")
   ) {
     return "public, max-age=31536000, immutable";
   }

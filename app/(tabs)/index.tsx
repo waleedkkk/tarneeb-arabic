@@ -1319,7 +1319,7 @@ function Home({
                     {!features.networkRoomsEnabled
                       ? "موقوف مؤقتًا من الإدارة"
                       : features.livingLobbyEnabled !== false
-                        ? "مجالس طرنيب · غرف اللعب"
+                        ? "غرف مفتوحة · العب مع أصدقائك"
                         : "غرفة خاصة · أونلاين أو محلي"}
                   </Text>
                 </HomeInteractiveCard>
@@ -3334,7 +3334,7 @@ const styles = StyleSheet.create({
   glassCardInnerRim: { position: "absolute", top: 3, right: 3, bottom: 3, left: 3, borderRadius: 13, borderWidth: 1, borderColor: "rgba(246, 217, 134, 0.14)" },
   homeWelcome: { color: APP_COLORS.goldPale, fontSize: 20, lineHeight: 26, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: "center", writingDirection: "rtl" },
   subtitle: { color: APP_COLORS.cream, fontSize: 14.5, lineHeight: 22, fontWeight: "700", textAlign: "center", marginTop: 4, maxWidth: 332, writingDirection: "rtl", opacity: 0.94 },
-  homeFootnote: { color: APP_COLORS.mint, fontSize: 11.5, textAlign: "center", lineHeight: 17, marginTop: 11, writingDirection: "rtl", opacity: 0.9 },
+  homeFootnote: { color: APP_COLORS.mint, fontSize: 11.5, textAlign: "center", lineHeight: 17, marginTop: 11, marginBottom: 8, writingDirection: "rtl", opacity: 0.9 },
   primaryButton: { minWidth: 240, minHeight: 52, paddingHorizontal: 18, borderRadius: 16, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 5, elevation: 3 },
   primaryButtonLarge: { alignSelf: "stretch" },
   primaryButtonText: { color: APP_COLORS.night, fontSize: 16, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },

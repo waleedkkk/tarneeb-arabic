@@ -126,5 +126,6 @@ export function getOnboardingHintTopOffset({
   if (placement === "bidding" || placement === "trump") {
     return safeTop + (isCompactHeight ? 132 : 146);
   }
-  return safeTop + (isCompactHeight ? 142 : 156);
+  // Clears Wave 1.3 partner avatar + title badge + speech bubble on 412x915 / 360x800
+  return safeTop + (isCompactHeight ? 196 : 214);
 }

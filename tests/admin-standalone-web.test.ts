@@ -169,11 +169,18 @@ describe("Standalone /admin web app contracts", () => {
       expect(adminRes.status).toBe(200);
       const adminHtml = await adminRes.text();
       expect(adminHtml).toContain(`/admin/${manifest.entryJs}`);
+      expect(adminHtml).toContain("/admin/fonts/IBMPlexSansArabic_400Regular.woff2");
+      expect(adminHtml).not.toContain("fonts.googleapis.com");
       expect(adminHtml).not.toContain("GAME_SHELL");
 
       const deepRes = await fetch(`${base}/admin/analytics`, { headers: { Accept: "text/html" } });
       expect(deepRes.status).toBe(200);
       expect(await deepRes.text()).toContain(`/admin/${manifest.entryJs}`);
+
+      const fontRes = await fetch(`${base}/admin/fonts/IBMPlexSansArabic_400Regular.woff2`);
+      expect(fontRes.status).toBe(200);
+      expect(fontRes.headers.get("content-type") ?? "").toContain("font/woff2");
+      expect(fontRes.headers.get("cache-control") ?? "").toContain("immutable");
 
       const assetRes = await fetch(`${base}/admin/${manifest.entryJs}`);
       expect(assetRes.status).toBe(200);
