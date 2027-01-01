@@ -25,7 +25,7 @@ export interface TacticalMoment {
   summary: string;
   advice: string;
   leadSuit: Suit;
-  trumpSuit: Suit;
+  trumpSuit: Suit | null;
   seat: Seat;
   playedCard: Card;
   suggestedCard: Card;
@@ -56,7 +56,7 @@ export interface RoundTacticalReport {
   bid: number;
   bidderName: string;
   bidderTeam: Team;
-  trumpSuit: Suit;
+  trumpSuit: Suit | null;
   madeContract: boolean;
   roundTricks: Record<Team, number>;
   scores: Record<Team, number>;
@@ -75,7 +75,7 @@ export interface TurningPointShareInput {
   bid: number;
   bidderName: string;
   bidderTeam: Team;
-  trumpSuit: Suit;
+  trumpSuit: Suit | null;
   madeContract: boolean;
   isMatchVictory: boolean;
   scores: readonly [number, number];
@@ -108,8 +108,8 @@ function sortDescByRank(cards: Card[]): Card[] {
   return [...cards].sort((a, b) => b.rank - a.rank);
 }
 
-function pickLowestDisposable(options: Card[], trumpSuit: Suit): Card {
-  const nonTrumps = options.filter((card) => card.suit !== trumpSuit);
+function pickLowestDisposable(options: Card[], trumpSuit: Suit | null): Card {
+  const nonTrumps = trumpSuit ? options.filter((card) => card.suit !== trumpSuit) : options;
   const pool = nonTrumps.length > 0 ? nonTrumps : options;
   return sortAscByRank(pool)[0];
 }
@@ -117,11 +117,11 @@ function pickLowestDisposable(options: Card[], trumpSuit: Suit): Card {
 function pickCheapestWinner(
   winningOptions: Card[],
   leadSuit: Suit,
-  trumpSuit: Suit,
+  trumpSuit: Suit | null,
   isFourthSeat: boolean,
   seenCardsBefore: Card[],
 ): Card {
-  const nonTrumpWinners = winningOptions.filter((card) => card.suit !== trumpSuit);
+  const nonTrumpWinners = trumpSuit ? winningOptions.filter((card) => card.suit !== trumpSuit) : winningOptions;
   if (nonTrumpWinners.length > 0) {
     if (!isFourthSeat) {
       const bossRank = getActiveBossCard(seenCardsBefore, leadSuit);
@@ -133,7 +133,7 @@ function pickCheapestWinner(
   return sortAscByRank(winningOptions)[0];
 }
 
-function currentWinningPlay(playsBefore: TacticalPlayEntry[], leadSuit: Suit, trumpSuit: Suit): TacticalPlayEntry {
+function currentWinningPlay(playsBefore: TacticalPlayEntry[], leadSuit: Suit, trumpSuit: Suit | null): TacticalPlayEntry {
   let winner = playsBefore[0];
   for (let i = 1; i < playsBefore.length; i += 1) {
     if (cardBeats(playsBefore[i].card, winner.card, leadSuit, trumpSuit)) {
@@ -180,7 +180,7 @@ function evaluateTurnFairly(params: {
   legalOptions: Card[];
   playsBeforeSeat: TacticalPlayEntry[];
   leadSuit: Suit;
-  trumpSuit: Suit;
+  trumpSuit: Suit | null;
   seat: Seat;
   myTeam: Team;
   bid: number;
@@ -210,12 +210,12 @@ function evaluateTurnFairly(params: {
   const isFourthSeat = playsBeforeSeat.length === 3;
   const openBonus = isContractStillOpen(tricksBefore, bid, bidderTeam) ? 14 : 0;
   const thresholdBonus = isThresholdTrick(tricksBefore, bid, bidderTeam, myTeam) ? 20 : 0;
-  const unseenTrumps = countUnseenCardsInSuit(trumpSuit, seenCardsBefore, myRemainingHand);
-  const myTrumps = legalOptions.filter((card) => card.suit === trumpSuit);
+  const unseenTrumps = trumpSuit ? countUnseenCardsInSuit(trumpSuit, seenCardsBefore, myRemainingHand) : 0;
+  const myTrumps = trumpSuit ? legalOptions.filter((card) => card.suit === trumpSuit) : [];
   const oppSeats = SEATS.filter((candidate) => teamOf(candidate) !== myTeam);
 
   if (isLead) {
-    if (playedCard.suit !== trumpSuit) {
+    if (trumpSuit && playedCard.suit !== trumpSuit) {
       const oppVoidInLead = oppSeats.some(
         (opp) => voidsBefore[opp].has(playedCard.suit) && !voidsBefore[opp].has(trumpSuit),
       );
@@ -269,11 +269,12 @@ function evaluateTurnFairly(params: {
   const winningOptions = legalOptions.filter((card) => cardBeats(card, currWinner.card, leadSuit, trumpSuit));
 
   if (partnerLeading && playedBeatsCurrent) {
-    const partnerPlayingTrump = currWinner.card.suit === trumpSuit;
+    const partnerPlayingTrump = trumpSuit !== null && currWinner.card.suit === trumpSuit;
     const partnerBoss =
       currWinner.card.suit === leadSuit &&
       currWinner.card.rank === getActiveBossCard(seenCardsBefore, leadSuit);
     const overcutWithTrump =
+      trumpSuit !== null &&
       playedCard.suit === trumpSuit &&
       leadSuit !== trumpSuit &&
       lowestDisposable.suit !== trumpSuit &&
@@ -300,6 +301,7 @@ function evaluateTurnFairly(params: {
 
   if (!partnerLeading && !playedBeatsCurrent && winningOptions.length > 0) {
     const onlySingletonTrumpAce =
+      trumpSuit !== null &&
       playsBeforeSeat.length === 1 &&
       leadSuit !== trumpSuit &&
       myTrumps.length === 1 &&
@@ -333,7 +335,7 @@ function evaluateTurnFairly(params: {
 
   if (isFourthSeat && playedBeatsCurrent && winningOptions.length >= 2) {
     const cheapestWinner = pickCheapestWinner(winningOptions, leadSuit, trumpSuit, true, seenCardsBefore);
-    const wastedTrump = playedCard.suit === trumpSuit && cheapestWinner.suit !== trumpSuit;
+    const wastedTrump = trumpSuit !== null && playedCard.suit === trumpSuit && cheapestWinner.suit !== trumpSuit;
     const wastedHighRank =
       playedCard.suit === cheapestWinner.suit &&
       playedCard.rank >= 11 &&
@@ -356,6 +358,7 @@ function evaluateTurnFairly(params: {
 
   if (!playedBeatsCurrent) {
     const discardedTrump =
+      trumpSuit !== null &&
       playedCard.suit === trumpSuit &&
       leadSuit !== trumpSuit &&
       lowestDisposable.suit !== trumpSuit;
@@ -365,8 +368,7 @@ function evaluateTurnFairly(params: {
       playedCard.rank - lowestDisposable.rank >= 3;
     const crossSuitHighDump =
       playedCard.suit !== leadSuit &&
-      playedCard.suit !== trumpSuit &&
-      lowestDisposable.suit !== trumpSuit &&
+      (trumpSuit === null || (playedCard.suit !== trumpSuit && lowestDisposable.suit !== trumpSuit)) &&
       playedCard.rank >= 11 &&
       playedCard.rank - lowestDisposable.rank >= 3;
 
@@ -385,6 +387,7 @@ function evaluateTurnFairly(params: {
 
   if (!partnerLeading && playedBeatsCurrent) {
     const cutHonorWithTrump =
+      trumpSuit !== null &&
       leadSuit !== trumpSuit &&
       playedCard.suit === trumpSuit &&
       currWinner.card.suit !== trumpSuit &&
@@ -429,7 +432,7 @@ function buildDecisiveFallbackMoment(params: {
   myTeam: Team;
   bid: number;
   bidderTeam: Team;
-  trumpSuit: Suit;
+  trumpSuit: Suit | null;
 }): TacticalMoment | null {
   const { state, seat, myTeam, bid, bidderTeam, trumpSuit } = params;
   const tricks = state.matchLog.tricks;
@@ -460,7 +463,7 @@ function buildDecisiveFallbackMoment(params: {
   const seatPlayIndex = entry.plays.findIndex((play) => play.playerId === seat);
   const seatPlay = seatPlayIndex >= 0 ? entry.plays[seatPlayIndex] : entry.plays[0];
   const playsBeforeSeat = seatPlayIndex >= 0 ? entry.plays.slice(0, seatPlayIndex) : [];
-  const leadSuit = entry.plays[0]?.card.suit ?? trumpSuit;
+  const leadSuit = entry.plays[0]?.card.suit ?? trumpSuit ?? "spades";
   const myRemainingHand = tricks
     .slice(pickedIndex)
     .map((trick) => trick.plays.find((play) => play.playerId === seat)?.card)
@@ -512,7 +515,7 @@ export function analyzeRoundTactics(state: MatchState, seat: Seat = 0): RoundTac
   const trumpSuit = state.bidding.trumpSuit;
   const bid = state.bidding.highestBid;
   const bidderSeat = state.bidding.highestBidder;
-  if (!summary || !trumpSuit || bid === null || bidderSeat === null) return null;
+  if (!summary || (!trumpSuit && !state.bidding.isSun) || bid === null || bidderSeat === null) return null;
   if (!state.matchLog?.tricks || state.matchLog.tricks.length === 0) return null;
 
   const myTeam = teamOf(seat);
@@ -854,7 +857,7 @@ export function formatTurningPointShareText(
   input: TurningPointShareInput,
   publicUrl = DEFAULT_TACTICAL_SHARE_URL,
 ): string {
-  const trump = ` ${suitSymbol(input.trumpSuit)}`;
+  const trump = input.trumpSuit ? ` ${suitSymbol(input.trumpSuit)}` : " صن ☀";
   const contractLead = input.bidderName === "أنت" ? "طلبت" : `طلب ${input.bidderName}`;
   const headline = input.isMatchVictory
     ? `🏆 لقطة الفوز في طرنيب (${input.scores[0]}–${input.scores[1]})`

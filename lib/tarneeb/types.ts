@@ -1,8 +1,9 @@
 import type { CardBackKey, CardFaceStyle, CardSymbolSize, ThemePackId } from "./themes";
 import type { AvatarFrameId } from "./progression/cosmetics";
 import type { MusicPlacement, MusicTrackId } from "./music";
+import type { MajlisRulesConfig, RulesetPresetId } from "./rulesets";
 
-export type { CardFaceStyle, CardSymbolSize, MusicPlacement, MusicTrackId };
+export type { CardFaceStyle, CardSymbolSize, MajlisRulesConfig, MusicPlacement, MusicTrackId, RulesetPresetId };
 
 export const SUITS = ["clubs", "diamonds", "hearts", "spades"] as const;
 export type Suit = (typeof SUITS)[number];
@@ -103,6 +104,8 @@ export interface BiddingState {
   activeSeats: Record<Seat, boolean>;
   bids: Array<{ playerId: Seat; bid: number | null }>;
   trumpSuit: Suit | null;
+  isSun?: boolean;
+  misdealCount?: number;
 }
 
 /** سجل مزايدة يظل متاحًا حتى بعد انتهاء مرحلة المزايدة. */
@@ -131,6 +134,9 @@ export interface RoundSummary {
   madeContract: boolean;
   roundTricks: Record<Team, number>;
   scoreChange: Record<Team, number>;
+  kaboot?: boolean;
+  kabootBonus?: number;
+  isSun?: boolean;
 }
 
 /** لقطة خفيفة قابلة للحفظ لنتيجة جولة مكتملة على هذا الجهاز. */
@@ -146,10 +152,13 @@ export interface RoundRecord {
   scoreChange0: number;
   scoreChange1: number;
   timestamp: number;
+  isSun?: boolean;
+  kaboot?: boolean;
 }
 
 export interface GameSettings {
   targetScore: 31 | 41 | 61;
+  majlisRules: MajlisRulesConfig;
   aiLevel: AiLevel;
   aiStyle: AiStyle;
   opponentSelectionMode: OpponentSelectionMode;
@@ -239,6 +248,7 @@ export interface MatchState {
   scores: Record<Team, number>;
   targetScore: 31 | 41 | 61;
   ruleset: TarneebRuleset;
+  majlisRules?: MajlisRulesConfig;
   turnStartedAt: number | null;
   turnDeadline: number | null;
   /**

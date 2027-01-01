@@ -24,7 +24,7 @@ export function roundEventFromState(
   opts: { key: string; aiLevel: AiLevel; at: number },
 ): RoundEvent | null {
   const { roundSummary, bidding } = state;
-  if (!roundSummary || bidding.highestBidder === null || !bidding.trumpSuit) {
+  if (!roundSummary || bidding.highestBidder === null || (!bidding.trumpSuit && !bidding.isSun)) {
     return null;
   }
   const { mode, aiLevel } = resolveModeAndLevel(state, opts.aiLevel);
@@ -79,7 +79,7 @@ export function nextOnlineProgressionEvents(
     tracker.lastRoundKey = null;
     return { roundEvent: null, matchEvent: null };
   }
-  if (!state.roundSummary || state.bidding.highestBidder === null || !state.bidding.trumpSuit) {
+  if (!state.roundSummary || state.bidding.highestBidder === null || (!state.bidding.trumpSuit && !state.bidding.isSun)) {
     return { roundEvent: null, matchEvent: null };
   }
 

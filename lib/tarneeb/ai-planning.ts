@@ -109,11 +109,12 @@ export function scorePartnerCardInterest(state: MatchState, playerId: Seat, card
   const belief = buildPartnerBeliefs(state, playerId).find((item) => item.suit === card.suit);
   const partnerIsBidder = state.bidding.highestBidder === partner;
   const signal = signals.bySuit[card.suit];
-  const winner = state.trick.plays.length > 0 && state.trick.leadSuit && trump
+  const hasTrumpOrSun = trump !== null || state.bidding.isSun === true;
+  const winner = state.trick.plays.length > 0 && state.trick.leadSuit && hasTrumpOrSun
     ? state.trick.plays.reduce((current, play) => cardBeats(play.card, current.card, state.trick.leadSuit!, trump) ? play : current)
     : null;
-  const protectsWinningPartner = Boolean(winner && teamOf(winner.playerId) === partnerTeam && !cardBeats(card, winner.card, state.trick.leadSuit!, trump!));
-  const avoidsUnnecessaryPartnerCut = Boolean(winner && teamOf(winner.playerId) === partnerTeam && !protectsWinningPartner && card.suit === trump);
+  const protectsWinningPartner = Boolean(winner && teamOf(winner.playerId) === partnerTeam && !cardBeats(card, winner.card, state.trick.leadSuit!, trump));
+  const avoidsUnnecessaryPartnerCut = Boolean(winner && teamOf(winner.playerId) === partnerTeam && !protectsWinningPartner && trump !== null && card.suit === trump);
   const preservesTrump = Boolean(partnerIsBidder && trump && card.suit !== trump);
   const followsSignal = signal === "encourage";
   const partnerVoid = knowledge.voidSuitsBySeat[partner]?.includes(card.suit) ?? false;

@@ -607,7 +607,7 @@ export interface OnlineLobbyContextValue {
   kickSeat: (seat: Seat) => void;
   startNow: () => void;
   sendBid: (bid: number | null) => void;
-  chooseTrump: (suit: Suit) => void;
+  chooseTrump: (suit: Suit | null) => void;
   playCard: (cardId: string) => void;
   claimRemaining: () => void;
   readyNextRound: () => void;
@@ -1555,7 +1555,7 @@ export function OnlineLobbyProvider({
   );
 
   const chooseTrump = useCallback(
-    (suit: Suit) => {
+    (suit: Suit | null) => {
       sendIntent({ type: "trump", suit });
     },
     [sendIntent],

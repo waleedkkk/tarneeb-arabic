@@ -22,6 +22,7 @@ interface TrickHistoryModalProps {
   onClose: () => void;
   tricks: TrickLogEntry[];
   trumpSuit: Suit | null;
+  isSun?: boolean;
   currentRound: number;
 }
 
@@ -84,6 +85,7 @@ export function TrickHistoryModal({
   onClose,
   tricks,
   trumpSuit,
+  isSun = false,
   currentRound,
 }: TrickHistoryModalProps) {
   useWebModalEscape(visible, onClose);
@@ -126,14 +128,18 @@ export function TrickHistoryModal({
           >
             <View style={styles.headerTitles}>
               <Text style={[styles.title, { color: appTheme.colors.cream }]}>سجل لطوش الجولة {currentRound}</Text>
-              {trumpSuit && (
+              {trumpSuit ? (
                 <Text style={[styles.trumpSubtitle, { color: appTheme.colors.mintPale }]}>
                   الطرنيب:{" "}
                   <Text style={{ color: trumpHeaderColor, fontWeight: "900" }}>
                     {SUIT_SYMBOLS[trumpSuit]} {SUIT_NAMES[trumpSuit]}
                   </Text>
                 </Text>
-              )}
+              ) : isSun ? (
+                <Text style={[styles.trumpSubtitle, { color: appTheme.colors.goldPale }]}>
+                  ☀ صن (بلا طرنيب)
+                </Text>
+              ) : null}
             </View>
             <TouchableOpacity
               activeOpacity={0.8}

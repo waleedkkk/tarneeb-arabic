@@ -1,4 +1,4 @@
-import type { Card, MatchState, Seat, Suit } from "./types";
+import type { Card, MatchState, Seat, Suit, Team } from "./types";
 import type { AdaptiveProfile } from "./adaptive-profile";
 import type { PlayerLearningSummary } from "./player-learning";
 import type { AiPersona } from "./personas";
@@ -24,6 +24,11 @@ export interface AiDecisionOptions {
   seat?: Seat;
   /** صاحب أعلى طلب حاليًا في المزايدة (معلومة عامة). */
   highestBidder?: Seat | null;
+  /** نتيجة المباراة الحالية وهدفها للمزايدة الواعية بالنتيجة (معلومات عامة). */
+  scores?: Record<Team, number>;
+  targetScore?: number;
+  /** تفعيل اختيار «صن» بلا طرنيب في قواعد المجلس. */
+  allowSun?: boolean;
 }
 
 export interface AiPerformanceSnapshot {

@@ -2073,6 +2073,7 @@ function TrumpSelection() {
   const strengths = useMemo(() => getHandStrengths(trumpHand), [trumpHand]);
   // اختيار الخصم المعلن (يظهر مظللًا نحو ثانية قبل إرساله وانتقال الطور).
   const revealedSuit = isOnlineMatch ? null : (game.pendingTrump?.suit ?? null);
+  const revealedIsSun = !isOnlineMatch && game.pendingTrump !== null && game.pendingTrump.suit === null;
   const revealerPlayer = !isOnlineMatch && game.pendingTrump ? state.players[game.pendingTrump.playerId] : null;
   const revealerName = revealerPlayer?.name ?? null;
   const revealerIsFemale = revealerPlayer?.gender === "female" || isFemalePlayer(revealerPlayer);
@@ -2093,7 +2094,7 @@ function TrumpSelection() {
   );
   const strengthInfo = useMemo(() => <StrengthInfoButton />, []);
   const handleSelectTrump = useCallback(
-    (suit: Suit) => {
+    (suit: Suit | null) => {
       if (isOnlineMatch) onlineLobby.chooseTrump(suit);
       else if (state.matchMode === "localRoom" && rtc.isActive) rtc.requestTrump(suit);
       else if (state.matchMode === "localRoom") room.requestTrump(suit);
@@ -2124,6 +2125,7 @@ function TrumpSelection() {
         showHand={humanIsBidder}
         onSelectTrump={handleSelectTrump}
         revealedSuit={revealedSuit}
+        revealedIsSun={revealedIsSun}
         revealerName={revealerName}
         revealerIsFemale={revealerIsFemale}
         trumpTitle={humanIsBidder ? "اختر الطرنيب" : bidderIsPartner ? "يختار شريكك الطرنيب" : "يختار الخصم الطرنيب"}
@@ -2152,6 +2154,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
     ? game.lastCampaignOutcome
     : null;
   const matchWinner = state.scores[0] >= state.targetScore ? "فريقك" : state.scores[1] >= state.targetScore ? "الفريق المنافس" : null;
+  const isSunRoundResult = Boolean(summary.isSun ?? state.bidding.isSun);
   const outcome = determineRoundOutcome({
     bidderTeam: summary.bidderTeam,
     madeContract: summary.madeContract,
@@ -2159,12 +2162,15 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
     roundTricks: summary.roundTricks,
     scoreChange: summary.scoreChange,
     matchWinner,
+    kaboot: summary.kaboot,
+    kabootBonus: summary.kabootBonus,
+    isSun: isSunRoundResult,
   });
   const [exitConfirmationVisible, setExitConfirmationVisible] = useState(false);
   const [restartConfirmationVisible, setRestartConfirmationVisible] = useState(false);
   const [coachSheetVisible, setCoachSheetVisible] = useState(false);
   const [coachInitialTab, setCoachInitialTab] = useState<"coach" | "turningPoint">("coach");
-  const hasTacticalCoachData = state.matchLog.tricks.length > 0 && state.bidding.trumpSuit !== null;
+  const hasTacticalCoachData = state.matchLog.tricks.length > 0 && (state.bidding.trumpSuit !== null || isSunRoundResult);
   const isRoomMatch = !isOnlineMatch && state.matchMode === "localRoom";
   const rtcIsRoomMatch = isRoomMatch && rtc.isActive;
   const isOnlineHost =
@@ -2180,8 +2186,8 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
   const bidderName = bidderPlayer?.name ?? (summary.bidderTeam === 0 ? "فريقك" : "الخصم");
   const contractLead = bidderName === "أنت" ? "طلبت" : `${bidderName} ${bidderPlayer?.gender === "female" || isFemalePlayer(bidderPlayer) ? "طلبت" : "طلب"}`;
   const trumpSuit = state.bidding.trumpSuit;
-  const trumpDisplay = trumpSuit ? ` ${suitSymbol(trumpSuit)}` : "";
-  const trumpSpoken = trumpSuit ? ` ${suitName(trumpSuit)}` : "";
+  const trumpDisplay = isSunRoundResult ? " ☀ صن" : trumpSuit ? ` ${suitSymbol(trumpSuit)}` : "";
+  const trumpSpoken = isSunRoundResult ? " صن بلا طرنيب" : trumpSuit ? ` ${suitName(trumpSuit)}` : "";
   const motion = motionScaleOf(game.settings.animationSpeed);
   const isMatchVictory = matchWinner === "فريقك";
   const outcomeArtKey = resolveRoundOutcomeArtKey({
@@ -2190,9 +2196,16 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
     matchWinner,
   });
   const outcomeArt = getRoundOutcomeArtAsset(outcomeArtKey);
+  const ourTeamKaboot = Boolean(
+    summary.kaboot && (
+      (summary.bidderTeam === 0 && summary.madeContract)
+      || (summary.bidderTeam === 1 && !summary.madeContract)
+    ),
+  );
   const showVictoryParticles =
     isMatchVictory ||
-    (summary.bid === 13 && summary.madeContract && summary.bidderTeam === 0);
+    (summary.bid === 13 && summary.madeContract && summary.bidderTeam === 0) ||
+    ourTeamKaboot;
   const completedChallengeThisGrant = lastGrant
     ? daily.find((item) => lastGrant.completedChallengeIds.includes(item.id)) ?? null
     : null;
@@ -2621,18 +2634,29 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               {contractLead} {summary.bid}
               <Text
                 style={{
-                  color: isRedTrump
+                  color: isSunRoundResult
                     ? isTactile
-                      ? appTheme.colors.danger
-                      : appTheme.colors.dangerSoft
-                    : isTactile
-                      ? appTheme.colors.cream
-                      : appTheme.colors.goldPale,
+                      ? appTheme.colors.goldDeep
+                      : appTheme.colors.goldBright
+                    : isRedTrump
+                      ? isTactile
+                        ? appTheme.colors.danger
+                        : appTheme.colors.dangerSoft
+                      : isTactile
+                        ? appTheme.colors.cream
+                        : appTheme.colors.goldPale,
                 }}
               >
                 {trumpDisplay}
               </Text>
             </Text>
+            {summary.kaboot && summary.kabootBonus ? (
+              <View style={[styles.kabootPill, { backgroundColor: appTheme.colors.gold }]}>
+                <Text style={[styles.kabootPillText, { color: appTheme.colors.night }]}>
+                  كبوت 13/13 (+{summary.kabootBonus})
+                </Text>
+              </View>
+            ) : null}
             <Text style={[styles.roundContractTricksText, { color: appTheme.colors.mintPale }]}>
               لطوشك {summary.roundTricks[0]} · الخصم {summary.roundTricks[1]}
             </Text>
@@ -3382,6 +3406,8 @@ const styles = StyleSheet.create({
   roundContractRecap: { width: "100%", flexDirection: arabicRow(), alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: "rgba(0,0,0,0.18)", borderBottomWidth: 1, borderBottomColor: "rgba(255,248,231,0.12)" },
   roundContractRecapText: { color: APP_COLORS.goldPale, fontSize: 12.5, fontWeight: "900", writingDirection: "rtl" },
   roundContractTricksText: { fontSize: 12, fontWeight: "800", writingDirection: "rtl" },
+  kabootPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  kabootPillText: { fontSize: 10.5, fontWeight: "900", writingDirection: "rtl" },
   scoreBlock: { flex: 1, alignItems: "center" },
   scoreBlockLabelRow: { flexDirection: arabicRow(), alignItems: "center", justifyContent: "center", gap: 4 },
   scoreBlockLabel: { color: APP_COLORS.mint, fontSize: 12.5, fontWeight: "800", writingDirection: "rtl" },

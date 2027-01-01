@@ -8,7 +8,7 @@ export interface RoundEvent {
   bidderTeam: Team;
   madeContract: boolean;
   tricksTeam0: number;
-  trump: Suit;
+  trump: Suit | null;
   mode: ProgressionMode;
   aiLevel: AiLevel | null;
   at: number;

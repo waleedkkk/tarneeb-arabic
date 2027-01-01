@@ -25,8 +25,11 @@ export function determineRoundOutcome(params: {
   roundTricks: Record<0 | 1, number>;
   scoreChange: Record<0 | 1, number>;
   matchWinner: string | null;
+  kaboot?: boolean;
+  kabootBonus?: number;
+  isSun?: boolean;
 }): RoundOutcomeConfig {
-  const { bidderTeam, madeContract, bid, roundTricks, matchWinner } = params;
+  const { bidderTeam, madeContract, bid, roundTricks, matchWinner, kaboot, kabootBonus, isSun } = params;
 
   // إذا انتهت المباراة كاملة، فالمعيار هو الفائز بالمباراة
   if (matchWinner !== null) {
@@ -43,12 +46,37 @@ export function determineRoundOutcome(params: {
     };
   }
 
+  const sunTag = isSun ? " (صن ☀)" : "";
+
+  if (kaboot) {
+    const ourKaboot = roundTricks[0] === 13;
+    const bonus = kabootBonus ?? 3;
+    if (ourKaboot) {
+      return {
+        isWin: true,
+        title: `كبوت 13/13!${sunTag}`,
+        subtitle: `حصد فريقكم كل اللطوش الـ 13 وكسبتم +${13 + bonus} نقطة كاملة!`,
+        badge: "👑",
+        badgeText: `كبوت +${bonus}`,
+        iconName: "crown",
+      };
+    }
+    return {
+      isWin: false,
+      title: `كبوت الخصم 13/13!${sunTag}`,
+      subtitle: `حصد الخصم كل اللطوش الـ 13 في جولة قاسية.`,
+      badge: "⚠️",
+      badgeText: `كبوت +${bonus}`,
+      iconName: "shield-crack",
+    };
+  }
+
   // 1. فريق المستخدم هو صاحب الطلب
   if (bidderTeam === 0) {
     if (madeContract) {
       return {
         isWin: true,
-        title: "حققتم الطلب بنجاح!",
+        title: `حققتم الطلب بنجاح!${sunTag}`,
         subtitle: `طلبكم (${bid}) وحصدتم ${roundTricks[0]} لطوش مقابل ${roundTricks[1]} للخصم.`,
         badge: "✨",
         badgeText: "طلب ناجح",
@@ -57,7 +85,7 @@ export function determineRoundOutcome(params: {
     } else {
       return {
         isWin: false,
-        title: "للأسف، خسر الطلب!",
+        title: `للأسف، خسر الطلب!${sunTag}`,
         subtitle: `كان المطلوب ${bid} لطوش وحصلتم على ${roundTricks[0]} فقط، وخُصمت قيمة الطلب.`,
         badge: "⚠️",
         badgeText: "طلب خاسر",
@@ -70,7 +98,7 @@ export function determineRoundOutcome(params: {
   if (madeContract) {
     return {
       isWin: false,
-      title: "نجح الخصم في طلبه!",
+      title: `نجح الخصم في طلبه!${sunTag}`,
       subtitle: `طلب الخصم (${bid}) وحصد ${roundTricks[1]} لطوش مقابل ${roundTricks[0]} لفريقكم.`,
       badge: "🛡️",
       badgeText: "كسب الخصم",
@@ -79,7 +107,7 @@ export function determineRoundOutcome(params: {
   } else {
     return {
       isWin: true,
-      title: "كسرتم طلب الخصم!",
+      title: `كسرتم طلب الخصم!${sunTag}`,
       subtitle: `فشل الخصم في تحقيق طلبه (${bid}) بعد أن انتزعتم ${roundTricks[0]} لطوش وخسر نقاطه!`,
       badge: "🔥",
       badgeText: "كسر الطلب",

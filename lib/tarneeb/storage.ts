@@ -23,6 +23,7 @@ import {
   normalizeMusicTrack,
   normalizeMusicVolume,
 } from "./music";
+import { normalizeMajlisRules } from "./rulesets";
 
 const MATCH_KEY = "tarneeb.match.v1";
 const SETTINGS_KEY = "tarneeb.settings.v1";
@@ -158,6 +159,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
     const personaFor = (seat: 1 | 2 | 3) => storedPersonas?.[seat] && storedPersonas[seat] in AI_PERSONAS ? storedPersonas[seat] : DEFAULT_OPPONENT_PERSONAS[seat];
     const opponentPersonas = { 1: personaFor(1), 2: personaFor(2), 3: personaFor(3) };
     const targetScore = parsed.targetScore === 41 || parsed.targetScore === 61 ? parsed.targetScore : 31;
+    const majlisRules = normalizeMajlisRules((parsed as { majlisRules?: unknown }).majlisRules);
     const hapticsEnabled = typeof parsed.hapticsEnabled === "boolean" ? parsed.hapticsEnabled : true;
     const contractHapticsEnabled = typeof parsed.contractHapticsEnabled === "boolean" ? parsed.contractHapticsEnabled : true;
     const contractHapticsStrength = parsed.contractHapticsStrength === "هادئة" || parsed.contractHapticsStrength === "بارزة" ? parsed.contractHapticsStrength : "متوازنة";
@@ -202,6 +204,7 @@ export async function loadStoredSettings(): Promise<Partial<GameSettings> | null
       themePack,
       themePackCustomized,
       targetScore,
+      majlisRules,
       aiLevel,
       aiStyle,
       hapticsEnabled,

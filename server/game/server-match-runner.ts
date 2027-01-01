@@ -1,8 +1,9 @@
-import { chooseAiBid, chooseAiCard, chooseAiTrump } from "../../lib/tarneeb/ai";
+import { chooseAiBid, chooseAiCard, chooseAiTrumpOrSun } from "../../lib/tarneeb/ai";
 import { GameSession } from "../../lib/tarneeb/game-session";
 import { buildFairAiView } from "../../lib/tarneeb/local-room-utils";
 import { toStrictPersonaId } from "../../lib/tarneeb/personas";
 import { legalCards } from "../../lib/tarneeb/engine";
+import { resolveMajlisRules } from "../../lib/tarneeb/rulesets";
 import type {
   AiLevel,
   AiStyle,
@@ -192,6 +193,8 @@ export class ServerMatchRunner {
       let bid = chooseAiBid(player.hand, state.bidding.highestBid, this.aiLevel, this.aiStyle, personaId, {
         seat,
         highestBidder: state.bidding.highestBidder,
+        scores: state.scores,
+        targetScore: state.targetScore,
         rng: this.rng,
         recordDecision: false,
         recordMetrics: false,
@@ -209,7 +212,8 @@ export class ServerMatchRunner {
 
     if (phase === "trump") {
       if (state.bidding.highestBidder !== seat) return;
-      const suit = chooseAiTrump(player.hand, this.aiLevel, this.aiStyle, personaId, {
+      const suit = chooseAiTrumpOrSun(player.hand, this.aiLevel, this.aiStyle, personaId, {
+        allowSun: resolveMajlisRules(state).allowSun,
         rng: this.rng,
         recordDecision: false,
         recordMetrics: false,
@@ -443,6 +447,7 @@ export class ServerMatchRunner {
           roomId,
           targetScore: oldSession.targetScore,
           ruleset: oldSession.ruleset,
+          majlisRules: oldSession.majlisRules,
           turnTimerSeconds: oldSession.turnTimerSeconds,
           onStateChange: (state) => this.onStateChange(roomId, state),
         });

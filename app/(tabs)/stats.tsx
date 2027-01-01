@@ -527,7 +527,7 @@ function RoundHistoryCard({ record, index }: { record: RoundRecord; index: numbe
       </View>
     </View>
     <Text style={[styles.contract, { color: appTheme.colors.goldPale }]}>
-      {record.bidderName} طلب {record.bid} · {suitName(record.trump)} {suitSymbol(record.trump)}
+      {record.bidderName} طلب {record.bid} · {record.isSun ? "صن ☀" : `${suitName(record.trump)} ${suitSymbol(record.trump)}`}{record.kaboot ? " · كبوت" : ""}
     </Text>
     <View
       accessible

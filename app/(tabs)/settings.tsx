@@ -18,6 +18,7 @@ import { TabTransitionView } from "@/components/ui/tab-transition-view";
 import { TabIcon, type TabIconName } from "@/components/ui/tab-icons";
 import { getAiPersona, getCustomPersona } from "@/lib/tarneeb/personas";
 import { DEFAULT_SETTINGS } from "@/lib/tarneeb/engine";
+import { CLASSIC_MAJLIS_RULES, FULL_MAJLIS_RULES, getRulesetPresetId } from "@/lib/tarneeb/rulesets";
 import { clearDiagnostics, formatDiagnosticReport, readDiagnostics, type DiagnosticEntry } from "@/lib/tarneeb/diagnostics";
 import { FONT_THEMES, type AppFontTheme } from "@/lib/tarneeb/font-theme";
 import { saveStoredSettings } from "@/lib/tarneeb/storage";
@@ -287,6 +288,44 @@ export default function SettingsScreen() {
               {state.phase !== "home" && (
                 <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
                   التغيير يُطبّق على المباراة التالية؛ هدف المباراة الحالية يبقى {state.targetScore}.
+                </Text>
+              )}
+            </Section>
+
+            <Section title="قواعد المجلس">
+              <View style={styles.choiceRow}>
+                <Choice
+                  label="كلاسيك (افتراضي)"
+                  active={getRulesetPresetId(settings.majlisRules) === "classic"}
+                  onPress={() => updateSettings({ majlisRules: { ...CLASSIC_MAJLIS_RULES } })}
+                />
+                <Choice
+                  label="قواعد المجلس"
+                  active={getRulesetPresetId(settings.majlisRules) === "majlis"}
+                  onPress={() => updateSettings({ majlisRules: { ...FULL_MAJLIS_RULES } })}
+                />
+              </View>
+              <ToggleRow
+                label="مكافأة الكبوت (13/13)"
+                description="عند حسم جميع اللطوش (13/13) يحصل الفريق على مكافأة كبوت (+16 طبيعي أو +26 معلن)."
+                value={settings.majlisRules.kabootBonus}
+                onChange={(kabootBonus) => updateSettings({ majlisRules: { ...settings.majlisRules, kabootBonus } })}
+              />
+              <ToggleRow
+                label="إعادة التوزيع عند التمرير"
+                description="إذا مرّر الجميع دون طلب تُعاد الأوراق مع تدوير المقعد البادئ (حتى 3 مرات متتالية)."
+                value={settings.majlisRules.misdealOnAllPass}
+                onChange={(misdealOnAllPass) => updateSettings({ majlisRules: { ...settings.majlisRules, misdealOnAllPass } })}
+              />
+              <ToggleRow
+                label="اللعب بلا طرنيب (صن ☀)"
+                description="يتيح لصاحب الطلب اختيار اللعب بصن دون حكم طرنيب خلال الجولة."
+                value={settings.majlisRules.allowSun}
+                onChange={(allowSun) => updateSettings({ majlisRules: { ...settings.majlisRules, allowSun } })}
+              />
+              {state.phase !== "home" && (
+                <Text style={[styles.curveDescription, { color: appTheme.colors.mint }]}>
+                  التغيير يُطبّق على المباراة التالية؛ القواعد الحالية مستمرة حتى نهايتها.
                 </Text>
               )}
             </Section>

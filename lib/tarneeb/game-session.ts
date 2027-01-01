@@ -4,6 +4,7 @@ import { chooseAiBid, chooseAiCard, chooseAiTrump } from "./ai";
 import { toStrictPersonaId } from "./personas";
 import { buildFairAiView, stateForViewer } from "./local-room-utils";
 import type { IntentPayload } from "./network-protocol";
+import { CLASSIC_MAJLIS_RULES, type MajlisRulesConfig } from "./rulesets";
 import type {
   AiPersonaId,
   Card,
@@ -22,6 +23,7 @@ export interface GameSessionOptions {
   roomId?: string;
   targetScore?: 31 | 41 | 61;
   ruleset?: TarneebRuleset;
+  majlisRules?: MajlisRulesConfig;
   turnTimerSeconds?: number;
   reconnectGraceMs?: number;
   onStateChange?: (state: MatchState) => void;
@@ -53,6 +55,7 @@ export class GameSession {
   readonly roomId: string;
   readonly targetScore: 31 | 41 | 61;
   readonly ruleset: TarneebRuleset;
+  readonly majlisRules: MajlisRulesConfig;
   readonly turnTimerSeconds: number;
   readonly reconnectGraceMs: number;
 
@@ -81,6 +84,7 @@ export class GameSession {
     this.roomId = options.roomId ?? `room-${generateRandomToken(6)}`;
     this.targetScore = options.targetScore ?? 31;
     this.ruleset = options.ruleset ?? (`tarneeb${this.targetScore}` as TarneebRuleset);
+    this.majlisRules = options.majlisRules ?? CLASSIC_MAJLIS_RULES;
     this.turnTimerSeconds = options.turnTimerSeconds ?? 0;
     this.reconnectGraceMs = options.reconnectGraceMs ?? 120_000;
     this._onStateChange = options.onStateChange;
@@ -90,6 +94,7 @@ export class GameSession {
       targetScore: this.targetScore,
       ruleset: this.ruleset,
       matchId: this.matchId,
+      majlisRules: this.majlisRules,
     });
     this._state.roomId = this.roomId;
 
@@ -212,6 +217,7 @@ export class GameSession {
       ruleset: this.ruleset,
       matchId: this.matchId,
       roomId: this.roomId,
+      majlisRules: this.majlisRules,
     });
     this._sequence = this._state.sequence;
     this.recordEvent("match_started", undefined, { round: this._state.round });

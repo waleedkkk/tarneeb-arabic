@@ -536,9 +536,19 @@ export function currentSoloPersonas(
   return { 1: personFor(1), 2: personFor(2), 3: personFor(3) };
 }
 
-export function randomizeOpponentPersonas(): OpponentPersonaAssignments {
+export function randomizeOpponentPersonas(
+  preferredPartnerPicker?: (pool: AiPersonaId[]) => AiPersonaId,
+): OpponentPersonaAssignments {
   const enabled = AVAILABLE_AI_PERSONA_IDS.filter((id) => remotePersonaOverrides[id]?.enabled !== false);
   const pool = enabled.length >= 3 ? [...enabled] : [...AVAILABLE_AI_PERSONA_IDS];
-  const pick = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
-  return { 1: pick(), 2: pick(), 3: pick() };
+  const pickRandom = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+  let partner: AiPersonaId;
+  if (preferredPartnerPicker && pool.length >= 3) {
+    const candidate = preferredPartnerPicker([...pool]);
+    const idx = pool.indexOf(candidate);
+    partner = idx >= 0 ? pool.splice(idx, 1)[0] : pickRandom();
+  } else {
+    partner = pickRandom();
+  }
+  return { 1: pickRandom(), 2: partner, 3: pickRandom() };
 }

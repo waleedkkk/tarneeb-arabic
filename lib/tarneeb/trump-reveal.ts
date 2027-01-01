@@ -12,6 +12,7 @@ import type { Seat, Suit } from "./types";
 export const TRUMP_REVEAL_DELAY_MS = 1000;
 
 export interface PendingTrumpChoice {
-  suit: Suit;
+  suit: Suit | null;
+  isSun?: boolean;
   playerId: Seat;
 }

@@ -34,6 +34,7 @@ import { parseRoomDescriptor, serializeRoomDescriptor, type RoomDescriptor } fro
 import { LAN_ROOM_GATEWAY_PATH } from "./network/protocol-v2";
 import type { RoomTransport } from "./network/room-transport";
 import type { AiPersonaId, LocalRoomMember, MatchState, PlayerSession, Seat, Suit } from "./types";
+import { resolveMajlisRules } from "./rulesets";
 import {
   normalizeClientMessage,
   normalizeServerMessage,
@@ -77,7 +78,7 @@ interface LocalRoomContextValue {
   discoverRooms: () => void;
   stopDiscovering: () => void;
   requestBid: (bid: number | null) => void;
-  requestTrump: (suit: Suit) => void;
+  requestTrump: (suit: Suit | null) => void;
   requestCard: (cardId: string) => void;
   requestNextTrick: () => void;
   requestNextRound: () => void;
@@ -290,7 +291,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
   const dispatchHostIntent = useCallback((seat: Seat, message: LocalRoomSocketMessage, socket?: Socket) => {
     let intentKind = "";
     let bidVal: number | null = null;
-    let suitVal: Suit | null = null;
+    let suitVal: Suit | null | undefined = undefined;
     let cardIdVal: string | null = null;
     let personaIdVal: AiPersonaId | null = null;
     let partnerChoiceVal: unknown = null;
@@ -300,14 +301,18 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
         const intentObj = message.intent as Record<string, unknown>;
         intentKind = String(intentObj.type);
         if (intentKind === "bid") bidVal = (intentObj.bid as number | null) ?? null;
-        if (intentKind === "trump") suitVal = intentObj.suit as Suit;
+        if (intentKind === "trump" && "suit" in intentObj) {
+          suitVal = intentObj.suit === null ? null : (intentObj.suit as Suit | undefined);
+        }
         if (intentKind === "playCard" || intentKind === "card") cardIdVal = intentObj.cardId as string;
         if (intentKind === "virtualPersona") personaIdVal = intentObj.personaId as AiPersonaId;
         if (intentKind === "partnerChoice") partnerChoiceVal = intentObj;
       } else if (typeof message.intent === "string") {
         intentKind = message.intent;
         if (intentKind === "bid") bidVal = (message.bid as number | null) ?? null;
-        if (intentKind === "trump") suitVal = message.suit as Suit;
+        if (intentKind === "trump" && "suit" in message) {
+          suitVal = message.suit === null ? null : (message.suit as Suit | undefined);
+        }
         if (intentKind === "card" || intentKind === "playCard") cardIdVal = message.cardId as string;
         if (intentKind === "virtualPersona") personaIdVal = message.personaId as AiPersonaId;
         if (intentKind === "partnerChoice") {
@@ -325,7 +330,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     if (intentKind === "bid" && (typeof bidVal === "number" || bidVal === null)) {
       game.submitNetworkBid(seat, bidVal);
     }
-    if (intentKind === "trump" && suitVal && ["spades", "hearts", "diamonds", "clubs"].includes(suitVal)) {
+    if (intentKind === "trump" && ((suitVal && ["spades", "hearts", "diamonds", "clubs"].includes(suitVal)) || (suitVal === null && resolveMajlisRules(game.state).allowSun))) {
       game.selectNetworkTrump(seat, suitVal);
     }
     if ((intentKind === "card" || intentKind === "playCard") && typeof cardIdVal === "string") {
@@ -970,7 +975,7 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     const bundlePromise = loadMatchAiBundle();
     const delay = aiTurnDelayMs(virtualTurn.kind === "card" ? "play" : "bid", game.settings.aiLevel, game.settings.animationSpeed);
     const timeout = setTimeout(() => {
-      void bundlePromise.then(({ chooseAiBid, chooseAiCard, chooseAiTrump }) => {
+      void bundlePromise.then(({ chooseAiBid, chooseAiCard, chooseAiTrumpOrSun }) => {
         if (cancelled) return;
         const player = game.state.players[virtualTurn.seat];
         const secureSession = secureSessionRef.current;
@@ -978,13 +983,17 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
           const bid = chooseAiBid(player.hand, game.state.bidding.highestBid, game.settings.aiLevel, game.settings.aiStyle, player.personaId, {
             seat: virtualTurn.seat,
             highestBidder: game.state.bidding.highestBidder,
+            scores: game.state.scores,
+            targetScore: game.state.targetScore,
           });
           if (secureSession) secureSession.sendIntent(randomToken(8), { type: "bid", bid });
           else game.submitNetworkBid(virtualTurn.seat, bid);
           return;
         }
         if (virtualTurn.kind === "trump") {
-          const suit = chooseAiTrump(player.hand, game.settings.aiLevel, game.settings.aiStyle, player.personaId);
+          const suit = chooseAiTrumpOrSun(player.hand, game.settings.aiLevel, game.settings.aiStyle, player.personaId, {
+            allowSun: resolveMajlisRules(game.state).allowSun,
+          });
           if (secureSession) secureSession.sendIntent(randomToken(8), { type: "trump", suit });
           else game.selectNetworkTrump(virtualTurn.seat, suit);
           return;
@@ -1093,8 +1102,10 @@ export function LocalRoomProvider({ children }: { children: React.ReactNode }) {
     else sendIntent({ type: "intent", requestId: randomToken(8), intent: { type: "bid", bid } });
   }, [game, role, sendIntent]);
 
-  const requestTrump = useCallback((suit: Suit) => {
-    appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
+  const requestTrump = useCallback((suit: Suit | null) => {
+    if (suit !== null) {
+      appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
+    }
     const secureSession = secureSessionRef.current;
     if (secureSession) {
       secureSession.sendIntent(randomToken(8), { type: "trump", suit });

@@ -14,6 +14,7 @@ import { computeTrickAreaVerticalFit, getActiveTrickStreak, getContractMeterStat
 import { getAiPersona, getCustomPersona, GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { type PersonaReaction } from "@/lib/tarneeb/persona-dialogue";
 import { commitSpokenLine, EMOTE_PACKS, evaluateBidMoment, evaluateTrickMoment, commitBanterReply, getCampaignOpeningReaction, getEffectiveEmotePacks, getEmotePack, isEmotePackUnlocked, registerSpokenTurn, revalidateBanterTicket, revalidateEmojiTicket, scheduleBanterReply, scheduleEmojiReaction, trickKeyOf, upgradeFallbackReplyWithSemanticIntent, type EmotePackId } from "@/lib/tarneeb/chat";
+import { detectPartnerSignalFollowUp, getPartnerSignalComment } from "@/lib/tarneeb/partner-signal-comments";
 import { CHAT_BLOCKED_MESSAGE, DEFAULT_CHAT_MODERATION, FRIEND_CHAT_MAX_LENGTH, ONLINE_ROOM_CHAT_MAX_LENGTH, FriendChatRateLimiter, filterBlockedChatWords, type ChatModerationSettings } from "@/lib/tarneeb/room-chat";
 import { analyzeFreeTextMessage } from "@/lib/tarneeb/chat/free-text";
 import { compileChatLexicon } from "@/lib/tarneeb/chat/lexicon";
@@ -86,6 +87,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const singleTapForcedCard = humanTurn && quickForcedPlay && playable.length === 1;
   const cardBySeat = Object.fromEntries(state.trick.plays.map((play) => [play.playerId, play.card]));
   const trump = state.bidding.trumpSuit;
+  const isSun = Boolean(state.bidding.isSun);
   // ضربة الطرنيب القاطعة: ورقة طرنيب تُرمى على سوت افتتاحي غير طرنيب (ليست ورقة الافتتاح نفسها)
   const leadSuit = state.trick.plays.length > 0 ? state.trick.plays[0].card.suit : null;
   const isTrumpCutBySeat = (seat: 0 | 1 | 2 | 3) => {
@@ -523,6 +525,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
 
   // مفتاح آخر لمّة قيّمها المخرج — يمنع إعادة التقييم على نفس الحدث عند rerender.
   const lastEvaluatedTrickKey = useRef<string | null>(null);
+  const lastSignalCommentRoundRef = useRef<string | null>(null);
 
   useEffect(() => {
     const current = stateRef.current;
@@ -535,6 +538,15 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
       const decision = evaluateTrickMoment({ state: current, lastTrick: current.lastTrick, humanName: profileName ?? undefined, campaignStageId });
       if (decision.shouldSpeak && decision.speaker !== null && decision.category !== null && decision.text) {
         emitBotBubble({ speaker: decision.speaker, category: decision.category, text: decision.text, emoji: decision.emoji, target: decision.target, intent: decision.intent, importance: decision.importance });
+      } else if (current.matchMode === "solo") {
+        const roundKey = `${current.matchId}-${current.round}`;
+        if (lastSignalCommentRoundRef.current !== roundKey) {
+          const signalKind = detectPartnerSignalFollowUp(current, current.lastTrick);
+          if (signalKind) {
+            lastSignalCommentRoundRef.current = roundKey;
+            emitBotBubble({ speaker: 2, category: "partner", text: getPartnerSignalComment(signalKind), target: 0, intent: "PRAISE", importance: 55 });
+          }
+        }
       }
     } catch {
       // safe fallback
@@ -587,12 +599,17 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
 
   // مؤثرات الموجة الثانية: ومضة الشعار/كشف الطرنيب، رجّة القطع، سلسلة اللمّات، و+1 الطافية
   const trumpRevealMode = getTrumpRevealMode(state.bidding.highestBidder, state.matchMode);
-  const trumpRevealKey = trump ? `${state.matchId}-${state.round}-${trump}` : null;
+  const hasContractChoice = Boolean(trump || isSun);
+  const trumpRevealKey = trump
+    ? `${state.matchId}-${state.round}-${trump}`
+    : isSun
+      ? `${state.matchId}-${state.round}-sun`
+      : null;
   const lastTrumpRevealKeyRef = useRef<string | null>(null);
   const crestFlash = useSharedValue(0);
 
   useEffect(() => {
-    if (!trump || !trumpRevealKey) return;
+    if (!hasContractChoice || !trumpRevealKey) return;
     if (lastTrumpRevealKeyRef.current === trumpRevealKey) return;
     lastTrumpRevealKeyRef.current = trumpRevealKey;
     if (completedTricksCount > 0) return;
@@ -606,7 +623,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
       withTiming(0.85, { duration: 140 * milestoneMotion, easing: Easing.out(Easing.cubic) }),
       withTiming(0, { duration: 360 * milestoneMotion, easing: Easing.inOut(Easing.cubic) }),
     );
-  }, [completedTricksCount, crestFlash, milestoneMotion, trump, trumpRevealKey]);
+  }, [completedTricksCount, crestFlash, hasContractChoice, milestoneMotion, trumpRevealKey]);
 
   useEffect(() => () => cancelAnimation(crestFlash), [crestFlash]);
 
@@ -822,7 +839,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
         </View>
         <View style={styles.topHudScoreGroup}>
           <TeamScorePod label="نقاط فريقك" score={state.scores[0]} largeText={largeText} isReverseCrossPairing={isReverseCrossPairing} />
-          <TrumpCrestShield trump={trump} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} fourColorDeck={effectiveFourColorDeck} crestFlashStyle={crestFlashStyle} crestScaleStyle={crestScaleStyle} isReverseCrossPairing={isReverseCrossPairing} />
+          <TrumpCrestShield trump={trump} isSun={isSun} bid={state.bidding.highestBid} bidderName={bidder ? bidder.name : null} largeText={largeText} fourColorDeck={effectiveFourColorDeck} crestFlashStyle={crestFlashStyle} crestScaleStyle={crestScaleStyle} isReverseCrossPairing={isReverseCrossPairing} />
           <TeamScorePod label="نقاط الخصم" score={state.scores[1]} largeText={largeText} isReverseCrossPairing={isReverseCrossPairing} />
         </View>
         <View style={styles.topHudActionSlotPlaceholder}>
@@ -1022,7 +1039,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
                 </View>
               </Animated.View>
             </View>
-            <TrumpRevealBurst suit={trump} mode={trumpRevealMode} revealKey={trumpRevealKey} enabled={completedTricksCount === 0} animationSpeed={animationSpeed} fourColorDeck={effectiveFourColorDeck} />
+            <TrumpRevealBurst suit={trump} isSun={isSun} mode={trumpRevealMode} revealKey={trumpRevealKey} enabled={completedTricksCount === 0} animationSpeed={animationSpeed} fourColorDeck={effectiveFourColorDeck} />
           </View>
         </View>
       </View>
@@ -1317,6 +1334,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
         onClose={() => setShowTrickHistory(false)}
         tricks={state.matchLog?.tricks ?? []}
         trumpSuit={state.bidding?.trumpSuit ?? null}
+        isSun={isSun}
         currentRound={state.round}
       />
       <ChatDrawer
@@ -1482,9 +1500,40 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
   );
 });
 
-function TrumpSuitCrestEmblem({ suit, bid, fourColorDeck = false }: { suit: Suit | null; bid: number | null; fourColorDeck?: boolean }) {
+function TrumpSuitCrestEmblem({ suit, isSun = false, bid, fourColorDeck = false }: { suit: Suit | null; isSun?: boolean; bid: number | null; fourColorDeck?: boolean }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
+  if (isSun && !suit) {
+    return (
+      <Svg width={36} height={36} viewBox="0 0 40 40" accessibilityElementsHidden importantForAccessibility="no">
+        <Circle cx={20} cy={20} r={17} fill={appTheme.colors.gold} stroke={appTheme.colors.goldDeep} strokeWidth={1.4} />
+        <SvgText
+          x={20}
+          y={bid !== null ? 13 : 20}
+          dy="0.35em"
+          fill={appTheme.colors.night}
+          fontSize={bid !== null ? 12 : 18}
+          fontWeight="900"
+          textAnchor="middle"
+        >
+          ☀
+        </SvgText>
+        {bid !== null && (
+          <SvgText
+            x={20}
+            y={26.5}
+            dy="0.35em"
+            fill={appTheme.colors.night}
+            fontSize={bid >= 10 ? 11.5 : 13}
+            fontWeight="900"
+            textAnchor="middle"
+          >
+            {String(bid)}
+          </SvgText>
+        )}
+      </Svg>
+    );
+  }
   const activeSuit: Suit = suit ?? "spades";
   const isRed = activeSuit === "hearts" || activeSuit === "diamonds";
   const fourColorFill =
@@ -1589,13 +1638,16 @@ function TrumpSuitCrestEmblem({ suit, bid, fourColorDeck = false }: { suit: Suit
   );
 }
 
-function TrumpCrestShield({ trump, bid, bidderName, largeText, fourColorDeck = false, crestFlashStyle, crestScaleStyle, isReverseCrossPairing = false }: { trump: Suit | null; bid: number | null; bidderName: string | null; largeText: boolean; fourColorDeck?: boolean; crestFlashStyle?: AnimatedStyle<ViewStyle>; crestScaleStyle?: AnimatedStyle<ViewStyle>; isReverseCrossPairing?: boolean }) {
+function TrumpCrestShield({ trump, isSun = false, bid, bidderName, largeText, fourColorDeck = false, crestFlashStyle, crestScaleStyle, isReverseCrossPairing = false }: { trump: Suit | null; isSun?: boolean; bid: number | null; bidderName: string | null; largeText: boolean; fourColorDeck?: boolean; crestFlashStyle?: AnimatedStyle<ViewStyle>; crestScaleStyle?: AnimatedStyle<ViewStyle>; isReverseCrossPairing?: boolean }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
-  const bidderLabel = bidderName ?? (trump ? "طرنيب" : "المزايدة");
-  const a11yLabel = trump
-    ? `الطرنيب ${suitName(trump)}${bid ? `، الطلب ${bid}` : ""}${bidderName ? `، صاحب الطلب ${bidderName}` : ""}`
-    : "المزايدة";
+  const hasChoice = Boolean(trump || isSun);
+  const bidderLabel = bidderName ?? (isSun ? "صن ☀" : trump ? "طرنيب" : "المزايدة");
+  const a11yLabel = isSun
+    ? `صن بلا طرنيب${bid ? `، الطلب ${bid}` : ""}${bidderName ? `، صاحب الطلب ${bidderName}` : ""}`
+    : trump
+      ? `الطرنيب ${suitName(trump)}${bid ? `، الطلب ${bid}` : ""}${bidderName ? `، صاحب الطلب ${bidderName}` : ""}`
+      : "المزايدة";
   return (
     <View style={styles.crestShield} accessible accessibilityLabel={a11yLabel}>
       {crestFlashStyle && (
@@ -1613,8 +1665,8 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, fourColorDeck = f
         style={[
           styles.crestBody,
           { backgroundColor: appTheme.chrome.hudPillBg },
-          isReverseCrossPairing && !trump && { backgroundColor: "rgba(12, 24, 20, 0.86)", borderColor: APP_COLORS.gold },
-          trump && [
+          isReverseCrossPairing && !hasChoice && { backgroundColor: "rgba(12, 24, 20, 0.86)", borderColor: APP_COLORS.gold },
+          hasChoice && [
             styles.crestBodyActive,
             isTactile && {
               backgroundColor: appTheme.colors.gold,
@@ -1629,12 +1681,12 @@ function TrumpCrestShield({ trump, bid, bidderName, largeText, fourColorDeck = f
           crestScaleStyle,
         ]}
       >
-        <TrumpSuitCrestEmblem suit={trump} bid={bid} fourColorDeck={fourColorDeck} />
+        <TrumpSuitCrestEmblem suit={trump} isSun={isSun} bid={bid} fourColorDeck={fourColorDeck} />
         <Text
           maxFontSizeMultiplier={1.35}
           style={[
             styles.crestBidText,
-            { color: trump && isTactile ? appTheme.colors.night : isTactile ? appTheme.colors.cream : appTheme.colors.goldPale },
+            { color: hasChoice && isTactile ? appTheme.colors.night : isTactile ? appTheme.colors.cream : appTheme.colors.goldPale },
             largeText && styles.crestBidTextLarge,
           ]}
           numberOfLines={1}
@@ -1877,6 +1929,7 @@ const TRUMP_REVEAL_SPARKS = [
 
 const TrumpRevealBurst = memo(function TrumpRevealBurst({
   suit,
+  isSun = false,
   mode,
   revealKey,
   enabled,
@@ -1884,6 +1937,7 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
   fourColorDeck = false,
 }: {
   suit: Suit | null;
+  isSun?: boolean;
   mode: TrumpRevealMode;
   revealKey: string | null;
   enabled: boolean;
@@ -1897,9 +1951,10 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
   const lastRevealKeyRef = useRef<string | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const motion = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
+  const active = Boolean(suit || isSun);
 
   useEffect(() => {
-    if (!enabled || !suit || !revealKey || mode === "crest-flash") return;
+    if (!enabled || !active || !revealKey || mode === "crest-flash") return;
     if (lastRevealKeyRef.current === revealKey) return;
     lastRevealKeyRef.current = revealKey;
 
@@ -1914,7 +1969,7 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
       setVisible(false);
       hideTimerRef.current = null;
     }, duration + 60);
-  }, [enabled, mode, motion, progress, revealKey, suit]);
+  }, [active, enabled, isSun, mode, motion, progress, revealKey, suit]);
 
   useEffect(() => {
     return () => {
@@ -1935,8 +1990,9 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
     return { opacity, transform: [{ scale }] };
   });
 
-  if (mode === "crest-flash" || !suit || !visible) return null;
+  if (mode === "crest-flash" || !active || !visible) return null;
 
+  const isSunBurst = isSun && !suit;
   const isRed = suit === "hearts" || suit === "diamonds";
 
   return (
@@ -1951,18 +2007,34 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
         <TrumpRevealSpark key={spark.id} dx={spark.dx} dy={spark.dy} progress={progress} />
       ))}
       <Animated.View pointerEvents="none" style={[styles.trumpRevealMedallion, { backgroundColor: appTheme.chrome.hudStrongBg }, isTactile && { borderColor: appTheme.colors.gold, borderWidth: 2, borderBottomWidth: 4 }, medallionStyle]}>
-        <Text
-          style={[
-            styles.trumpRevealSymbol,
-            { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale },
-            isRed && styles.crestSuitRed,
-            fourColorDeck && suit === "clubs" && { color: isTactile ? FOUR_COLOR_SUIT_TOKENS.clubs : FOUR_COLOR_ON_DARK_TOKENS.clubs },
-            fourColorDeck && suit === "diamonds" && { color: isTactile ? FOUR_COLOR_SUIT_TOKENS.diamonds : FOUR_COLOR_ON_DARK_TOKENS.diamonds },
-          ]}
-        >
-          {suitSymbol(suit)}
-        </Text>
-        <Text style={[styles.trumpRevealLabel, { color: appTheme.colors.cream }]}>{suitName(suit)}</Text>
+        {isSunBurst ? (
+          <>
+            <Text
+              style={[
+                styles.trumpRevealSymbol,
+                { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldBright },
+              ]}
+            >
+              ☀
+            </Text>
+            <Text style={[styles.trumpRevealLabel, { color: appTheme.colors.cream }]}>صن · بلا طرنيب</Text>
+          </>
+        ) : suit ? (
+          <>
+            <Text
+              style={[
+                styles.trumpRevealSymbol,
+                { color: isTactile ? appTheme.colors.cream : appTheme.colors.goldPale },
+                isRed && styles.crestSuitRed,
+                fourColorDeck && suit === "clubs" && { color: isTactile ? FOUR_COLOR_SUIT_TOKENS.clubs : FOUR_COLOR_ON_DARK_TOKENS.clubs },
+                fourColorDeck && suit === "diamonds" && { color: isTactile ? FOUR_COLOR_SUIT_TOKENS.diamonds : FOUR_COLOR_ON_DARK_TOKENS.diamonds },
+              ]}
+            >
+              {suitSymbol(suit)}
+            </Text>
+            <Text style={[styles.trumpRevealLabel, { color: appTheme.colors.cream }]}>{suitName(suit)}</Text>
+          </>
+        ) : null}
       </Animated.View>
     </View>
   );

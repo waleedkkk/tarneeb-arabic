@@ -418,7 +418,7 @@ export function simulateOpponentResponse(
   simHands: SimHands,
   seat: Seat,
   trick: Trick,
-  trumpSuit: Suit,
+  trumpSuit: Suit | null,
   rngSeed: number,
   partnerTeam: Team | null = null,
 ): Card | null {
@@ -515,7 +515,7 @@ export function simulateFromCard(
   rngBase: number,
   maxTricks?: number,
 ): SimulationResult {
-  const trumpSuit = state.bidding.trumpSuit!;
+  const trumpSuit = state.bidding.trumpSuit;
   const team = teamOf(playerId);
   const hands: Record<Seat, Card[]> = {
     0: simHands.hands[0].map((card) => ({ ...card })),
@@ -679,7 +679,7 @@ export function solveEndgame(
 ): EndgameDecision | null {
   const isExpert = level === "خبير" || (level === "متوازن" && state.players[playerId].hand.length <= 2);
   if (!isExpert) { return null; }
-  if (state.phase !== "playing" || !state.bidding.trumpSuit) { return null; }
+  if (state.phase !== "playing" || (!state.bidding.trumpSuit && !state.bidding.isSun)) { return null; }
   if (state.players[playerId].hand.length > 4) { return null; }
 
   // فحص دفاعي: الحلّ يُستدعى فقط في دور اللاعب. في اللعب الحي يُستدعى
@@ -716,7 +716,7 @@ export function solveEndgame(
   const handSize = hand.length;
   const sampleCount = handSize <= 2 ? 28 : handSize <= 3 ? 20 : 16;
 
-  const trumpSuit = state.bidding.trumpSuit!;
+  const trumpSuit = state.bidding.trumpSuit;
   const team = teamOf(playerId);
   // تُولَّد عينات التوزيع بنفس البذور عبر الأوراق كلها حتى تُوازن ظروف اللعب
   // بين البدائل (يغيّر سلوك الخصوم داخل العينة نفسها، لا توزيعها)، ويُثبَّت
@@ -805,7 +805,7 @@ export function solveEndgame(
     // خصمٌ رمى نوعًا آخر بعد قيادة هذا النوع ثم بقيت أوراق منه تعني أن
     // الخصم سيفرغه بالطرنيب فور قيادتها.
     const exposedVoidPenalty = (() => {
-      if (card.suit === trumpSuit) return 0;
+      if (!trumpSuit || card.suit === trumpSuit) return 0;
       // حارس القطع المستحيل (B-4، بنطاق اللمّة الجديدة): لمّة جديدة فقط
       // (الإنتاج لا ينادي الحلّ إلا على لمّة فارغة — ai.ts:587-605)، وكلا
       // الخصمين مؤكداً فراغهما من الطرنيب، فلا قطع ممكناً.
@@ -839,7 +839,7 @@ export function solveEndgame(
     const contractSignal = bidderTeam === null
       ? 0
       : team === bidderTeam ? (expectedDiff >= 0 ? 1 : -1) : (expectedDiff < 0 ? 1 : -1);
-    const trumpWaste = card.suit === trumpSuit && card.rank <= 10 ? 0.12 : 0;
+    const trumpWaste = trumpSuit !== null && card.suit === trumpSuit && card.rank <= 10 ? 0.12 : 0;
     const weightedScore = expectedDiff * (0.7 + trickWeight * 0.6)
       + contractSignal * contractWeight * 0.35
       + certaintyBoost
@@ -907,7 +907,7 @@ export function solveMidgameRollout(
   options: MidgameRolloutOptions = {},
 ): EndgameDecision | null {
   if (level !== "خبير") return null;
-  if (state.phase !== "playing" || !state.bidding.trumpSuit) return null;
+  if (state.phase !== "playing" || (!state.bidding.trumpSuit && !state.bidding.isSun)) return null;
   if (state.trick.plays.length !== 0) return null;
   // اللمّة فارغة: التالي هو القائد، فيجب أن يكون اللاعب هو القائد.
   if (state.trick.leaderId !== playerId) return null;
