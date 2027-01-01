@@ -50,7 +50,7 @@ export function AppVersionGate({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  const currentVersion = Constants.expoConfig?.version ?? "1.0.47";
+  const currentVersion = Constants.expoConfig?.version ?? "1.0.48";
   const status = resolveAppUpdateStatus(config.appVersion, currentVersion);
   const canOpenDownload = isSafeHttpsUrl(config.appVersion.androidDownloadUrl);
 

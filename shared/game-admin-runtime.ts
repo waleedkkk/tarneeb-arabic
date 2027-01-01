@@ -1032,7 +1032,7 @@ export const DEFAULT_GAME_ADMIN_CONFIG: GameAdminConfig = {
   },
   appVersion: {
     minSupportedVersion: "1.0.0",
-    latestVersion: "1.0.47",
+    latestVersion: "1.0.48",
     updateMode: "off",
     androidDownloadUrl: "",
     releaseNotes: "",

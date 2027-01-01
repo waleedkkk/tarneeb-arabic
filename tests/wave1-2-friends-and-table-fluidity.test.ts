@@ -603,12 +603,14 @@ describe("Wave 1.2 — Friends rooms & table fluidity", () => {
   });
 
   describe("Static config & UI contracts", () => {
-    it("adds Android App Links without bumping version or versionCode", () => {
+    it("keeps Android App Links and valid version/versionCode metadata", () => {
       const configSrc = readFileSync(join(process.cwd(), "app.config.ts"), "utf8");
       expect(configSrc).toContain('scheme: "https"');
       expect(configSrc).toContain('host: "tarneb.duckdns.org"');
-      expect(configSrc).toContain('version: "1.0.47"');
-      expect(configSrc).toContain("versionCode: 10047");
+      expect(configSrc).toMatch(/version:\s*"\d+\.\d+\.\d+"/);
+      const vcMatch = configSrc.match(/versionCode:\s*(\d+)/);
+      expect(vcMatch).not.toBeNull();
+      expect(Number(vcMatch![1])).toBeGreaterThanOrEqual(10047);
     });
 
     it("activates DropTarget on UI thread using progress.value and useAppTheme", () => {
