@@ -8,10 +8,11 @@ import {
 import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,6 +20,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { getApiBaseUrl } from "@/constants/oauth";
+import { getSessionToken } from "@/lib/_core/auth";
+import { createFriendsClient } from "@/lib/tarneeb/friends-client";
+import type { FriendEntry } from "../../shared/friends-runtime";
 
 const INVITE_PENDING_MS = 25_000;
 const INVITE_DECLINE_COOLDOWN_MS = 30_000;
@@ -58,6 +63,16 @@ export function LobbyAvailablePlayers({
   const lastHandledErrorTsRef = useRef<number | null>(null);
 
   const activeRoomId = roomIdOverride ?? lobby.activeRoom?.roomId ?? null;
+  const [onlineFriends, setOnlineFriends] = useState<FriendEntry[]>([]);
+  const friendsClient = useMemo(
+    () =>
+      createFriendsClient({
+        apiBaseUrl: getApiBaseUrl(),
+        getToken: () => getSessionToken().catch(() => null),
+        webCookieAuth: Platform.OS === "web",
+      }),
+    [],
+  );
 
   useWebModalEscape(Boolean(visible && !inline), onClose);
 
@@ -66,6 +81,33 @@ export function LobbyAvailablePlayers({
     setInviteStates({});
     setFeedbackMessage(null);
   }, [activeRoomId]);
+
+  useEffect(() => {
+    if (!visible || !lobby.isAuthenticated || !activeRoomId) {
+      setOnlineFriends([]);
+      return;
+    }
+    let alive = true;
+    void friendsClient
+      .listFriends()
+      .then((snap) => {
+        if (!alive) return;
+        const seatedNames = new Set(
+          (lobby.activeRoom?.members ?? [])
+            .filter((m) => m.seatState === "occupied")
+            .map((m) => m.name.trim()),
+        );
+        setOnlineFriends(
+          snap.friends.filter((f) => f.isOnline && !seatedNames.has(f.displayName.trim())),
+        );
+      })
+      .catch(() => {
+        if (alive) setOnlineFriends([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeRoomId, friendsClient, lobby.activeRoom?.members, lobby.isAuthenticated, visible]);
 
   // Sync incoming invite responses (accept / polite decline + 30s cooldown)
   useEffect(() => {
@@ -237,6 +279,96 @@ export function LobbyAvailablePlayers({
           >
             <Text style={[styles.feedbackDismiss, { color: appTheme.colors.mint }]}>×</Text>
           </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {onlineFriends.length > 0 && activeRoomId ? (
+        <View style={{ gap: 8, marginBottom: 12 }}>
+          <Text
+            style={{
+              color: appTheme.colors.goldPale,
+              fontSize: 12,
+              fontFamily: APP_FONTS.bold,
+              textAlign: rtlTextAlign(),
+              writingDirection: "rtl",
+            }}
+          >
+            أصدقاؤك المتصلون ({onlineFriends.length})
+          </Text>
+          {onlineFriends.map((friend) => {
+            const targetId = `u_${friend.userId}`;
+            const entry = inviteStates[targetId];
+            const remainingSec = entry ? Math.max(0, Math.ceil((entry.untilMs - nowMs) / 1_000)) : 0;
+            const isAccepted = entry?.state === "accepted";
+            const isPending = entry?.state === "pending" && remainingSec > 0;
+            const isCooldown = entry?.state === "declined" && remainingSec > 0;
+            const disabled = isAccepted || isPending || isCooldown;
+            const buttonLabel = isAccepted
+              ? "انضم للغرفة"
+              : isPending
+                ? `تمت الدعوة (${remainingSec}ث)`
+                : isCooldown
+                  ? `انتظر ${remainingSec}ث`
+                  : "دعوة";
+            return (
+              <View key={`friend-invite-${friend.userId}`} style={[styles.playerCard, cardSurfaceStyle]}>
+                <Image
+                  source={resolveAvatarSource({
+                    avatarKey: friend.avatarKey || GUEST_DEFAULT_AVATAR_KEY,
+                  })}
+                  style={[
+                    styles.playerAvatar,
+                    {
+                      backgroundColor: appTheme.colors.deepGreen,
+                      borderColor: appTheme.surfaces.accentBorder,
+                    },
+                  ]}
+                />
+                <View style={styles.playerInfo}>
+                  <Text style={[styles.playerName, { color: appTheme.colors.cream }]} numberOfLines={1}>
+                    {friend.displayName}
+                  </Text>
+                  <Text style={[styles.playerMeta, { color: appTheme.colors.goldPale }]} numberOfLines={1}>
+                    صديق متصل · مستوى {friend.level}
+                    {friend.titleLabel ? ` · ${friend.titleLabel}` : ""}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel={`دعوة الصديق ${friend.displayName}`}
+                  disabled={disabled}
+                  onPress={() =>
+                    handleInvite({
+                      id: targetId,
+                      name: friend.displayName,
+                      avatarKey: friend.avatarKey,
+                      level: friend.level,
+                      ...(friend.titleLabel ? { title: friend.titleLabel } : {}),
+                      status: "available",
+                    })
+                  }
+                  style={[
+                    styles.inviteBtn,
+                    {
+                      backgroundColor: disabled ? appTheme.surfaces.pillSurface : appTheme.colors.gold,
+                      borderColor: disabled ? appTheme.surfaces.divider : appTheme.colors.goldPale,
+                      opacity: disabled ? 0.72 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.inviteBtnText,
+                      { color: disabled ? appTheme.colors.mint : appTheme.colors.night },
+                    ]}
+                  >
+                    {buttonLabel}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })}
         </View>
       ) : null}
 

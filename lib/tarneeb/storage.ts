@@ -57,6 +57,10 @@ export const LOCAL_GAME_DATA_KEYS = [
   WELCOME_GATE_KEY,
   ONBOARDING_HINTS_KEY,
   TELEMETRY_STATE_KEY,
+  "tarneeb.recentPlaymates.v1",
+  "tarneeb.syncOutbox.v1",
+  "tarneeb.partnerTombstones.v1",
+  "tarneeb.syncVersion.v1",
 ] as const;
 
 export async function loadStoredMatch(): Promise<MatchState | null> {

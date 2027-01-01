@@ -370,6 +370,45 @@ export type SeasonScoreRow = typeof seasonScores.$inferSelect;
 export type InsertSeasonScoreRow = typeof seasonScores.$inferInsert;
 
 /**
+ * علاقات الصداقة وطلبات الصداقة بين اللاعبين المسجّلين (Wave 2.5).
+ * الزوج مرتّب دائمًا (userLowId < userHighId) لمنع التكرار الثنائي.
+ */
+export const userFriendships = mysqlTable(
+  "user_friendships",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userLowId: int("userLowId").notNull(),
+    userHighId: int("userHighId").notNull(),
+    requesterId: int("requesterId").notNull(),
+    status: mysqlEnum("status", ["pending", "accepted", "blocked"]).default("pending").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_user_friendships_pair").on(table.userLowId, table.userHighId),
+    index("idx_user_friendships_low").on(table.userLowId, table.status),
+    index("idx_user_friendships_high").on(table.userHighId, table.status),
+  ],
+);
+
+export type UserFriendshipRow = typeof userFriendships.$inferSelect;
+export type InsertUserFriendshipRow = typeof userFriendships.$inferInsert;
+
+/**
+ * بيانات المزامنة التفاضلية وشواهد حذف الشركاء المخصصين لكل حساب (Wave 2.5).
+ * تدعم syncBootstrap بـ sinceVersion وتمنع إحياء الشركاء المحذوفين.
+ */
+export const userSyncMeta = mysqlTable("user_sync_meta", {
+  userId: int("userId").notNull().primaryKey(),
+  syncVersion: int("syncVersion").default(1).notNull(),
+  deletedPartnersJson: text("deletedPartnersJson"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type UserSyncMetaRow = typeof userSyncMeta.$inferSelect;
+export type InsertUserSyncMetaRow = typeof userSyncMeta.$inferInsert;
+
+/**
  * تجميعات يومية مجهولة لقمع التجربة الأولى والاحتفاظ (Wave 2.1).
  * لا تخزّن أي معرّف مستخدم أو IP أو نص حر — أعداد مجمّعة فقط لكل (dayKey, platform, event).
  */
@@ -392,4 +431,35 @@ export const dailyTelemetryRollups = mysqlTable(
 export type DailyTelemetryRollupRow = typeof dailyTelemetryRollups.$inferSelect;
 export type InsertDailyTelemetryRollupRow = typeof dailyTelemetryRollups.$inferInsert;
 
+/**
+ * تجميعات يومية مجهولة لبصمات الأعطال (Wave 2.5).
+ * خالية تمامًا من البيانات الشخصية — بدون معرّفات حساب أو عناوين شبكة أو نصوص خام.
+ */
+export const dailyCrashRollups = mysqlTable(
+  "daily_crash_rollups",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    dayKey: varchar("dayKey", { length: 10 }).notNull(),
+    platform: varchar("platform", { length: 16 }).notNull(),
+    appVersion: varchar("appVersion", { length: 24 }).notNull(),
+    kind: varchar("kind", { length: 20 }).notNull(),
+    fatal: int("fatal").default(0).notNull(),
+    fingerprint: varchar("fingerprint", { length: 64 }).notNull(),
+    sampleMessage: varchar("sampleMessage", { length: 180 }).notNull(),
+    hits: int("hits").default(1).notNull(),
+    firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
+    lastSeenAt: timestamp("lastSeenAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_crash_day_plat_ver_fp").on(
+      table.dayKey,
+      table.platform,
+      table.appVersion,
+      table.fingerprint,
+    ),
+    index("idx_crash_day_key").on(table.dayKey),
+  ],
+);
 
+export type DailyCrashRollupRow = typeof dailyCrashRollups.$inferSelect;
+export type InsertDailyCrashRollupRow = typeof dailyCrashRollups.$inferInsert;

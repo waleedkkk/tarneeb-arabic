@@ -120,6 +120,13 @@
       "when": 1798769000000,
       "tag": "0016_council_seasons_and_elo",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1798776000000,
+      "tag": "0017_wave2_5_friends_sync_crashes",
+      "breakpoints": true
     }
   ]
 }

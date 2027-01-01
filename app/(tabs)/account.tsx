@@ -61,6 +61,9 @@ import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/
 const MembershipAuthSheet = lazy(() =>
   import("@/components/account/membership-auth-sheet").then((m) => ({ default: m.MembershipAuthSheet })),
 );
+const FriendsSection = lazy(() =>
+  import("@/components/account/friends-section").then((m) => ({ default: m.FriendsSection })),
+);
 
 /** محاذاة عناوين البطاقات المشتركة — شاشة حسابي شجرة RTL غير مثبتة. */
 const sectionTextAlign = { textAlign: rtlTextAlign() };
@@ -229,7 +232,11 @@ export default function AccountScreen() {
           />
         ) : (
           <>
-            <SyncStatus state={controller.syncState} pendingAction={controller.pendingAction} />
+            <SyncStatus
+              state={controller.syncState}
+              pendingAction={controller.pendingAction}
+              pendingSyncCount={controller.pendingSyncCount}
+            />
 
             <ProfileHero
               controller={controller}
@@ -244,6 +251,10 @@ export default function AccountScreen() {
             />
 
             <AccountManagementSection controller={controller} />
+
+            <Suspense fallback={null}>
+              <FriendsSection userId={snapshot.user.id} />
+            </Suspense>
 
             <CareerSection career={career} />
             <AchievementsSection badges={badges} unlockedCount={unlockedBadges} />
@@ -601,10 +612,18 @@ function GuestAccountShowcase({
   );
 }
 
-function SyncStatus({ state, pendingAction }: { state: AccountSyncState; pendingAction: AccountPendingAction }) {
+function SyncStatus({
+  state,
+  pendingAction,
+  pendingSyncCount = 0,
+}: {
+  state: AccountSyncState;
+  pendingAction: AccountPendingAction;
+  pendingSyncCount?: number;
+}) {
   const appTheme = useAppTheme();
   const isLight = appTheme.style.scheme === "light";
-  if (state === "idle") return null;
+  if (state === "idle" && pendingSyncCount === 0) return null;
   const action = pendingAction === "profile"
     ? "جارٍ حفظ البروفايل"
     : pendingAction === "partner-create"
@@ -616,15 +635,19 @@ function SyncStatus({ state, pendingAction }: { state: AccountSyncState; pending
           : state === "syncing"
             ? "جارٍ المزامنة"
             : null;
-  const text = state === "synced"
-    ? "متزامن مع الحساب السحابي"
-    : state === "pending"
-      ? "محفوظ على الجهاز · المزامنة معلقة"
-      : state === "offline"
-        ? "غير متصل · ستُعاد المزامنة لاحقًا"
-        : state === "error"
-          ? "تعذر الاتصال · البيانات المحلية سليمة"
-          : action ?? "جارٍ المزامنة";
+  const text = state === "syncing"
+    ? action ?? "جارٍ المزامنة"
+    : pendingSyncCount > 0
+      ? `تغييرات بانتظار المزامنة (${pendingSyncCount}) — ستُرفع تلقائيًا عند الاتصال`
+      : state === "synced"
+        ? "متزامن مع الحساب السحابي"
+        : state === "pending"
+          ? "محفوظ على الجهاز · المزامنة معلقة"
+          : state === "offline"
+            ? "غير متصل · ستُعاد المزامنة لاحقًا"
+            : state === "error"
+              ? "تعذر الاتصال · البيانات المحلية سليمة"
+              : action ?? "جارٍ المزامنة";
   const isIssue = state === "error" || state === "offline";
   return (
     <View

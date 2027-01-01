@@ -22,6 +22,7 @@ import {
   type ServerMessage,
 } from "./network-protocol";
 import type { MatchState, Seat, Suit } from "./types";
+import { recordRecentPlaymatesFromRoom } from "./recent-playmates";
 
 export const GUEST_TOKEN_STORAGE_KEY = "tarneeb_lobby_guest_token_v1";
 const GUEST_PLAYER_STORAGE_KEY = "tarneeb_lobby_guest_player_v1";
@@ -1678,6 +1679,21 @@ export function OnlineLobbyProvider({
     }
     setIncomingInvite(null);
   }, []);
+
+  const recordedMatchIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      !matchState ||
+      matchState.status !== "completed" ||
+      !activeRoom ||
+      activeRoom.members.length === 0
+    ) {
+      return;
+    }
+    if (recordedMatchIdRef.current === matchState.matchId) return;
+    recordedMatchIdRef.current = matchState.matchId;
+    void recordRecentPlaymatesFromRoom(activeRoom.members, mySeat);
+  }, [activeRoom, matchState, mySeat]);
 
   const value = useMemo<OnlineLobbyContextValue>(
     () => ({

@@ -4,6 +4,7 @@ import type { IncomingMessage, Server } from "http";
 import type { Duplex } from "stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { sanitizeOnlineRoomMembers } from "../../lib/tarneeb/network-protocol";
+import { parseRegisteredUserIdFromLobbyPlayerId } from "../../shared/friends-runtime";
 import type { GameAdminConfig } from "../../shared/game-admin-config";
 import { resolveClientIp } from "../_core/client-ip";
 import { isRoomLimitReached } from "./active-rooms";
@@ -544,6 +545,17 @@ export class LobbyWsServer {
 
   hasPendingInvites(roomId: string): boolean {
     return this.inviteManager.hasPendingInvitesForRoom(roomId);
+  }
+
+  /** يعيد معرّفات الحسابات المسجّلة المتصلة حاليًا عبر /ws/lobby دون كشف الضيوف أو غيرهم. */
+  getConnectedUserIds(): Set<number> {
+    const ids = new Set<number>();
+    for (const [playerId, sockets] of this.playerSockets.entries()) {
+      if (sockets.size === 0) continue;
+      const userId = parseRegisteredUserIdFromLobbyPlayerId(playerId);
+      if (userId !== null) ids.add(userId);
+    }
+    return ids;
   }
 
   buildSnapshot(): LobbySnapshotPayload {

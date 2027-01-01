@@ -37,6 +37,7 @@ import {
   adminApi,
   type ActiveRoomsData,
   type AdminAnalyticsData,
+  type AdminCrashSummaryData,
   type AdminDiagnosticsData,
   type AdminMediaAssetItem,
   type AdminTelemetrySummaryData,
@@ -112,6 +113,7 @@ export function App() {
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
   const [telemetrySummary, setTelemetrySummary] = useState<AdminTelemetrySummaryData | null>(null);
+  const [crashSummary, setCrashSummary] = useState<AdminCrashSummaryData | null>(null);
   const [telemetryDays, setTelemetryDays] = useState<7 | 14 | 30>(14);
   const telemetryDaysRef = useRef<7 | 14 | 30>(14);
   const [diagnostics, setDiagnostics] = useState<AdminDiagnosticsData | null>(null);
@@ -383,10 +385,14 @@ export function App() {
                 adminApi.admin.getTelemetrySummary
                   .query({ days: telemetryDaysRef.current, bypassCache: force || undefined })
                   .catch(() => null),
-              ]).then(([analyticsData, diagnosticsData, telemetryData]) => {
+                adminApi.admin.getCrashSummary
+                  .query({ days: telemetryDaysRef.current, bypassCache: force || undefined })
+                  .catch(() => null),
+              ]).then(([analyticsData, diagnosticsData, telemetryData, crashData]) => {
                 setAnalytics(analyticsData);
                 setDiagnostics(diagnosticsData);
                 setTelemetrySummary(telemetryData);
+                setCrashSummary(crashData);
                 markScopeLoaded("analytics");
               }),
             );
@@ -935,6 +941,7 @@ export function App() {
                 analytics={analytics}
                 diagnostics={diagnostics}
                 telemetrySummary={telemetrySummary}
+                crashSummary={crashSummary}
                 telemetryDays={telemetryDays}
                 onChangeTelemetryDays={(nextDays) => {
                   telemetryDaysRef.current = nextDays;
@@ -942,6 +949,10 @@ export function App() {
                   void adminApi.admin.getTelemetrySummary
                     .query({ days: nextDays })
                     .then((data) => setTelemetrySummary(data))
+                    .catch(() => undefined);
+                  void adminApi.admin.getCrashSummary
+                    .query({ days: nextDays })
+                    .then((data) => setCrashSummary(data))
                     .catch(() => undefined);
                 }}
                 busy={busy || tabLoading}

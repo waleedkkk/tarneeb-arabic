@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 import { serverChatSemanticClassifier } from "./chat-semantic-classifier";
 import { clearTelemetrySummaryCache } from "./telemetry-db";
+import { clearCrashSummaryCache } from "./crash-telemetry-db";
 import { distributeSeasonClosureRewards } from "./seasons-db";
 
 import {
@@ -3224,6 +3225,7 @@ export function clearAdminServerCaches(scope: AdminServerCacheScope): {
   if (scope === "all" || scope === "stats") {
     invalidateAdminStatsCache();
     clearTelemetrySummaryCache();
+    clearCrashSummaryCache();
   }
   if (scope === "all" || scope === "semantic") {
     serverChatSemanticClassifier.clearCache();
