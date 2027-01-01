@@ -229,6 +229,7 @@ async function startServer() {
     onLobbyConfigUpdated: (next) => {
       liveLobbyConfig = next;
     },
+    getOnlineUserIds: () => lobbyWs.getConnectedUserIds(),
   });
 
   app.use((_req, res, next) => {
@@ -433,6 +434,11 @@ async function startServer() {
     }
     try {
       _lanRoomGateway.destroy();
+    } catch {
+      // Best-effort cleanup
+    }
+    try {
+      void serverChatSemanticClassifier.dispose().catch(() => undefined);
     } catch {
       // Best-effort cleanup
     }

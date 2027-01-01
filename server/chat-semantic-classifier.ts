@@ -16,6 +16,11 @@ import {
   type ChatLexiconIntent,
 } from "../shared/chat-lexicon";
 import { sanitizeUnmatchedChatText } from "../lib/tarneeb/chat/unmatched-report";
+import {
+  createOnnxWorkerClient,
+  resolveSemanticWorkerScriptPath,
+  type OnnxWorkerClient,
+} from "./chat-semantic-worker-client";
 
 export const SEMANTIC_MODEL_ID = "Xenova/multilingual-e5-small";
 export const SEMANTIC_TIMEOUT_MS = 900;
@@ -88,6 +93,8 @@ export interface SemanticClassifierStatus {
   dailyAccepted: number;
   dailyErrors: number;
   avgLatencyMs: number;
+  workerIsolated: boolean;
+  workerRestarts: number;
 }
 
 /** أمثلة دلالية فلسطينية/شامية لكل نية (تُدمج مع عبارات المشرف في الخطوة 2). */
@@ -211,6 +218,10 @@ export interface SemanticClassifierOptions {
   cacheMax?: number;
   /** عمر عنصر الذاكرة المؤقتة بالمللي ثانية. */
   cacheTtlMs?: number;
+  /** تفعيل العزل داخل worker_threads عند توفر ملف العامل المبني (افتراضيًا true). */
+  useWorker?: boolean;
+  /** مسار مخصص لملف العامل (للاختبارات أو التهيئة المخصصة). */
+  workerScriptPath?: string;
 }
 
 interface CacheEntry {
@@ -320,6 +331,8 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
   let lastError: string | null = null;
   let embedder: TextEmbedder | null = options.embedTexts ?? null;
   let loadPromise: Promise<TextEmbedder | null> | null = null;
+  let workerClient: OnnxWorkerClient | null = null;
+  let workerIsolated = false;
 
   let indexedLexiconKey: string | null = null;
   let prototypeIndex: PrototypeEntry[] = [];
@@ -400,6 +413,34 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
     lastError = null;
     loadPromise = (async () => {
       try {
+        if (!options.embedTexts && options.useWorker !== false) {
+          const scriptPath = resolveSemanticWorkerScriptPath(options.workerScriptPath);
+          if (scriptPath) {
+            const client = createOnnxWorkerClient({
+              workerScriptPath: scriptPath,
+              modelId: SEMANTIC_MODEL_ID,
+              cacheDir: modelCacheDir(),
+              embedTimeoutMs: Math.max(timeoutMs, 3_000),
+            });
+            try {
+              const detectedBackend = await client.init();
+              workerClient = client;
+              workerIsolated = true;
+              backend = detectedBackend;
+              const fn: TextEmbedder = (texts) => client.embed(texts);
+              embedder = fn;
+              status = "ready";
+              return fn;
+            } catch (workerError) {
+              await client.dispose().catch(() => undefined);
+              if (options.workerScriptPath) {
+                throw workerError;
+              }
+              // احتياط تلقائي للعمل داخل العملية في بيئات التطوير أو عند تعذر إنشاء خيط عامل.
+            }
+          }
+        }
+
         const transformers = await import("@huggingface/transformers");
         transformers.env.cacheDir = modelCacheDir();
         transformers.env.allowLocalModels = true;
@@ -443,12 +484,14 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
           return vectors;
         };
 
+        workerIsolated = false;
         embedder = fn;
         status = "ready";
         return fn;
       } catch (error) {
         status = "unavailable";
         backend = null;
+        workerIsolated = false;
         lastError = error instanceof Error ? error.message.slice(0, 180) : "تعذّر تحميل نموذج ONNX.";
         return null;
       } finally {
@@ -837,10 +880,21 @@ export function createSemanticChatClassifier(options: SemanticClassifierOptions 
       dailyAccepted,
       dailyErrors,
       avgLatencyMs: latencySamples > 0 ? Math.round(totalLatencyMs / latencySamples) : 0,
+      workerIsolated,
+      workerRestarts: workerClient?.getStats().restarts ?? 0,
     };
   }
 
-  return { classify, inspect, warmup, getStatus, getRecentDecisions, clearRecentDecisions, clearCache };
+  async function dispose(): Promise<void> {
+    const active = workerClient;
+    workerClient = null;
+    workerIsolated = false;
+    if (active) {
+      await active.dispose().catch(() => undefined);
+    }
+  }
+
+  return { classify, inspect, warmup, getStatus, getRecentDecisions, clearRecentDecisions, clearCache, dispose };
 }
 
 /** المثيل الموحّد للمصنّف الدلالي على الخادم (تحميل كسول عند التفعيل أو التجهيز فقط). */
