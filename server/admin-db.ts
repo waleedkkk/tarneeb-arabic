@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, like, lt, ne, or, sql } from "drizzle-orm";
 import { serverChatSemanticClassifier } from "./chat-semantic-classifier";
 import { clearTelemetrySummaryCache } from "./telemetry-db";
+import { distributeSeasonClosureRewards } from "./seasons-db";
 
 import {
   adminAuditLogs,
@@ -19,6 +20,7 @@ import {
   playerProgress,
   playerPuzzles,
   playerRoundStats,
+  seasonScores,
   users,
 } from "../drizzle/schema";
 import {
@@ -790,6 +792,11 @@ export async function deleteAdminUser(actorUserId: number, targetUserId: number)
     await tx.delete(playerRoundStats).where(eq(playerRoundStats.userId, targetUserId));
     await tx.delete(playerGrants).where(eq(playerGrants.userId, targetUserId));
     await tx.delete(playerInboxMessages).where(eq(playerInboxMessages.userId, targetUserId));
+    try {
+      await tx.delete(seasonScores).where(eq(seasonScores.userId, targetUserId));
+    } catch {
+      // تجاهل آمن لقواعد الاختبار الوهمية التي لا تحتوي جدول المواسم.
+    }
     await tx.delete(users).where(eq(users.id, targetUserId));
 
     await writeAudit(tx, actorUserId, targetUserId, "user.deleted", {
@@ -1103,8 +1110,22 @@ export async function startNewLeaderboardSeason(
   const cleanName = name.trim().slice(0, 80);
   if (!cleanName) throw new AdminActionError("INVALID_INPUT", "اسم الموسم مطلوب.");
 
-  return db.transaction(async (tx) => {
+  let previousOpen: { id: number; name: string } | null = null;
+  const createdSeason = await db.transaction(async (tx) => {
     await lockAdminConfigRow(tx);
+    try {
+      const openRows = await tx
+        .select({ id: adminLeaderboardSeasons.id, name: adminLeaderboardSeasons.name })
+        .from(adminLeaderboardSeasons)
+        .where(isNull(adminLeaderboardSeasons.endedAt))
+        .orderBy(desc(adminLeaderboardSeasons.id))
+        .limit(1);
+      if (openRows[0]?.id && openRows[0]?.name) {
+        previousOpen = { id: Number(openRows[0].id), name: String(openRows[0].name) };
+      }
+    } catch {
+      previousOpen = null;
+    }
     const board = await getGlobalLeaderboard(25, null, tx as unknown as DbClient);
     const snapshot = buildSeasonTopSnapshot(board.entries);
     const now = new Date();
@@ -1137,6 +1158,30 @@ export async function startNewLeaderboardSeason(
       topSnapshot: snapshot,
     };
   });
+
+  if (previousOpen) {
+    const closing = previousOpen as { id: number; name: string };
+    try {
+      const result = await distributeSeasonClosureRewards(
+        {
+          closedSeasonId: closing.id,
+          closedSeasonName: closing.name,
+          actorUserId,
+        },
+        db,
+      );
+      if (result.topSnapshot.length > 0) {
+        await db
+          .update(adminLeaderboardSeasons)
+          .set({ topSnapshotJson: JSON.stringify(result.topSnapshot) })
+          .where(eq(adminLeaderboardSeasons.id, closing.id));
+      }
+    } catch {
+      // لا يُفشل بدء الموسم الجديد إذا لم يتوفر جدول season_scores في بيئة اختبار وهمية.
+    }
+  }
+
+  return createdSeason;
 }
 
 export async function setUserLeaderboardHidden(

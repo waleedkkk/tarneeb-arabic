@@ -28,6 +28,7 @@ import type { MatchState, Seat } from "../../lib/tarneeb/types";
 import { verifyGuestToken } from "./guest-token";
 import type { ServerMatchRunner } from "./server-match-runner";
 import type { SimulatedIdentity } from "./simulated-player-pool";
+import type { OnlineMatchCompletedEvent } from "../seasons-db";
 import {
   ServerRoomChatCoordinator,
   type BotSeatDescriptor,
@@ -51,6 +52,7 @@ export interface WsTransportOptions extends RateLimiterOptions {
   matchRunner?: ServerMatchRunner;
   onRoomUpdated?: (roomId: string) => void;
   onBotReleased?: (botIds: string[]) => void;
+  onOnlineMatchCompleted?: (event: OnlineMatchCompletedEvent) => void | Promise<unknown>;
   /** Acquires a realistic simulated player identity for open/reserved seats when a lobby match starts early. */
   acquireBotForSeat?: (room: GameRoom, seat: Seat) => SimulatedIdentity | null;
   guestSecret?: string;
@@ -116,6 +118,7 @@ export class WsTransport {
   private readonly matchRunner?: ServerMatchRunner;
   private readonly onRoomUpdated?: (roomId: string) => void;
   private readonly onBotReleased?: (botIds: string[]) => void;
+  private readonly onOnlineMatchCompleted?: (event: OnlineMatchCompletedEvent) => void | Promise<unknown>;
   private readonly acquireBotForSeat?: (room: GameRoom, seat: Seat) => SimulatedIdentity | null;
   private readonly guestSecret?: string;
   private readonly authenticateUpgrade?: (req: IncomingMessage) => Promise<VerifiedWsUser | null>;
@@ -154,6 +157,7 @@ export class WsTransport {
       matchRunner,
       onRoomUpdated,
       onBotReleased,
+      onOnlineMatchCompleted,
       acquireBotForSeat,
       guestSecret,
       authenticateUpgrade,
@@ -168,6 +172,7 @@ export class WsTransport {
     this.matchRunner = matchRunner;
     this.onRoomUpdated = onRoomUpdated;
     this.onBotReleased = onBotReleased;
+    this.onOnlineMatchCompleted = onOnlineMatchCompleted;
     this.acquireBotForSeat = acquireBotForSeat;
     this.guestSecret = guestSecret;
     this.authenticateUpgrade = authenticateUpgrade;
@@ -1340,6 +1345,28 @@ export class WsTransport {
       this.broadcastRoomState(roomId);
       this.scheduleBotRematchVotes(roomId);
       this.onRoomUpdated?.(roomId);
+      if (this.onOnlineMatchCompleted) {
+        const winnerTeam: 0 | 1 = state.scores[0] >= state.scores[1] ? 0 : 1;
+        const seats = ([0, 1, 2, 3] as Seat[]).flatMap((seat) => {
+          const member = room.seats[seat];
+          if (!member) return [];
+          return [{
+            seat,
+            playerId: member.playerId,
+            isVirtual: member.isVirtual,
+            presence: member.presence,
+          }];
+        });
+        void Promise.resolve(
+          this.onOnlineMatchCompleted({
+            roomId,
+            matchId: state.matchId,
+            winnerTeam,
+            scores: [state.scores[0], state.scores[1]],
+            seats,
+          }),
+        ).catch(() => undefined);
+      }
     }
     this.broadcastGameState(roomId);
     if (room?.mode === "lobby") {

@@ -70,6 +70,7 @@ import {
   updateGameAdminConfig,
 } from "./admin-db";
 import * as db from "./db";
+import { getSeasonLeaderboard, recordSeasonXpDelta } from "./seasons-db";
 import { GRANTABLE_REWARD_IDS } from "../shared/admin-rbac";
 import {
   gameAdminConfigSchema,
@@ -269,11 +270,13 @@ export const appRouter = router({
             ? await db.getPlayerProgress(ctx.user.id, tx, { forUpdate: true })
             : await db.getPlayerProgress(ctx.user.id);
           let hasValidExisting = false;
+          let prevTotalXp = 0;
           if (existing && typeof existing.data === "string") {
             try {
               const existingParsed = ProgressionStateSchema.safeParse(JSON.parse(existing.data));
               if (existingParsed.success) {
                 hasValidExisting = true;
+                prevTotalXp = existingParsed.data.totalXp;
                 const serverRev = existingParsed.data.adminRevision ?? 0;
                 const rawClientRev = validated.data.adminRevision ?? 0;
                 // مراجعة أعلى من الخادم مستحيلة شرعًا (تُرفع إداريًا فقط) — تُعامَل كـ 0 لتغلب نسخة الخادم.
@@ -301,14 +304,17 @@ export const appRouter = router({
           } else {
             await db.upsertPlayerProgress({ userId: ctx.user.id, data, totalXp });
           }
-          return { ok: true, totalXp } as const;
+          return { ok: true, totalXp, xpDelta: Math.max(0, totalXp - prevTotalXp) } as const;
         };
 
         const dbConn = await db.getDb();
-        if (dbConn) {
-          return dbConn.transaction(async (tx) => mergeAndPersist(tx as unknown as db.DbClient));
+        const result = dbConn
+          ? await dbConn.transaction(async (tx) => mergeAndPersist(tx as unknown as db.DbClient))
+          : await mergeAndPersist();
+        if (dbConn && result.xpDelta > 0) {
+          void recordSeasonXpDelta(ctx.user.id, Math.min(2500, result.xpDelta)).catch(() => undefined);
         }
-        return mergeAndPersist();
+        return { ok: result.ok, totalXp: result.totalXp } as const;
       }),
     getEvolvedPersonas: protectedProcedure.query(({ ctx }) => db.getEvolvedPersonas(ctx.user.id)),
     saveEvolvedPersonas: protectedProcedure
@@ -470,6 +476,22 @@ export const appRouter = router({
           };
         }
         return db.getGlobalLeaderboard(input?.limit ?? 25, ctx.user?.id ?? null);
+      }),
+    getSeasonLeaderboard: publicProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(50).optional() }).optional())
+      .query(async ({ ctx, input }) => {
+        const config = await getGameAdminConfig();
+        if (!config.features.leaderboardEnabled) {
+          return {
+            available: false,
+            season: null,
+            entries: [],
+            myEntry: null,
+            hallOfFame: [],
+            disabledReason: "تم إيقاف لوحة المتصدرين مؤقتًا من الإدارة.",
+          };
+        }
+        return getSeasonLeaderboard(input?.limit ?? 25, ctx.user?.id ?? null);
       }),
     getPublicConfig: publicProcedure.query(async () => {
       const [{ config, version }, musicCatalog] = await Promise.all([
