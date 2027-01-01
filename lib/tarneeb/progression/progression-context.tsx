@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { evaluateAchievements } from "../achievements";
 import { loadCustomPartners, loadStoredStats } from "../storage";
+import { getAttendanceCalendarView, type AttendanceCalendarView } from "./attendance";
 import { getChallenge, type ChallengeDef, type ChallengeProgress } from "./challenges";
 import type { AvatarFrameId } from "./cosmetics";
 import {
@@ -13,7 +14,7 @@ import {
 import { seedFromLegacy, type ProgressionState } from "./state";
 import { loadProgression, saveProgression } from "./storage";
 import type { LevelInfo, MatchEvent, RoundEvent } from "./types";
-import { levelFromXp } from "./xp";
+import { levelFromXp, prestigeFromLevel, type PrestigeInfo } from "./xp";
 import { useRemoteGameConfig } from "../remote-config";
 import { resolveActiveXpMultiplier } from "@/shared/game-admin-runtime";
 
@@ -29,6 +30,8 @@ export interface ProgressionContextValue {
   hydrated: boolean;
   state: ProgressionState;
   level: LevelInfo;
+  prestige: PrestigeInfo;
+  attendanceCalendar: AttendanceCalendarView;
   /** مضاعف خبرة الفعالية الحي (من إعدادات LiveOps البعيدة). */
   xpEvent: XpEventInfo;
   daily: Array<ChallengeProgress & { def: ChallengeDef }>;
@@ -36,6 +39,7 @@ export interface ProgressionContextValue {
   recordRound: (e: RoundEvent) => void;
   recordMatch: (e: MatchEvent) => void;
   grantBonusXp: (xp: number, label: string, at?: number) => void;
+  claimDailyAttendance: (at?: number) => void;
   mergeRemote: (remote: ProgressionState) => Promise<ProgressionState>;
   setAvatarFrame: (frame: AvatarFrameId | null) => void;
   subscribePush: (listener: (event: ProgressionPushEvent) => void) => () => void;
@@ -112,6 +116,10 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     controller.grantBonusXp(xp, label, at);
   }, [controller]);
 
+  const claimDailyAttendance = useCallback((at?: number) => {
+    controller.claimDailyAttendance(at);
+  }, [controller]);
+
   const mergeRemote = useCallback((remote: ProgressionState) => {
     return controller.applyMerged(remote);
   }, [controller]);
@@ -137,6 +145,16 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     [snap.state.totalXp, progressionAdmin.xpEconomy],
   );
 
+  const prestige = useMemo(
+    () => prestigeFromLevel(level.level),
+    [level.level],
+  );
+
+  const attendanceCalendar = useMemo(
+    () => getAttendanceCalendarView(snap.state.attendance),
+    [snap.state.attendance],
+  );
+
   const daily = useMemo(() => {
     const list = snap.state.day?.challenges ?? [];
     return list
@@ -158,12 +176,15 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     hydrated: snap.hydrated,
     state: snap.state,
     level,
+    prestige,
+    attendanceCalendar,
     xpEvent,
     daily,
     weekly,
     recordRound,
     recordMatch,
     grantBonusXp,
+    claimDailyAttendance,
     mergeRemote,
     setAvatarFrame,
     subscribePush,
@@ -171,7 +192,7 @@ export function ProgressionProvider({ children }: { children: React.ReactNode })
     lastGrant: snap.lastGrant,
     dismissCelebration,
     reset,
-  }), [snap, level, xpEvent, daily, weekly, recordRound, recordMatch, grantBonusXp, mergeRemote, setAvatarFrame, subscribePush, dismissCelebration, reset]);
+  }), [snap, level, prestige, attendanceCalendar, xpEvent, daily, weekly, recordRound, recordMatch, grantBonusXp, claimDailyAttendance, mergeRemote, setAvatarFrame, subscribePush, dismissCelebration, reset]);
 
   return <ProgressionContext.Provider value={value}>{children}</ProgressionContext.Provider>;
 }

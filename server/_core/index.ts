@@ -35,6 +35,7 @@ import { levelFromXp } from "../../lib/tarneeb/progression/xp";
 import { PLAYER_TITLE_DEFS } from "../../lib/tarneeb/player-titles";
 import { ServerRoomChatCoordinator } from "../game/server-room-chat";
 import { serverChatSemanticClassifier } from "../chat-semantic-classifier";
+import { recordOnlineMatchElo } from "../seasons-db";
 import { GameSession } from "../../lib/tarneeb/game-session";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -159,6 +160,7 @@ async function startServer() {
     chatCoordinator,
     onRoomUpdated: () => lobbyWsRef?.broadcastSnapshot(),
     onBotReleased: (ids) => ids.forEach((id) => playerPool.release(id)),
+    onOnlineMatchCompleted: (event) => recordOnlineMatchElo(event),
     acquireBotForSeat: (room) => {
       const usedAvatars = new Set<string>();
       for (const seat of [0, 1, 2, 3] as const) {

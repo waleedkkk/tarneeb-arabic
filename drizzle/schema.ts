@@ -344,6 +344,32 @@ export type ChatUnmatchedMessageRow = typeof chatUnmatchedMessages.$inferSelect;
 export type InsertChatUnmatchedMessageRow = typeof chatUnmatchedMessages.$inferInsert;
 
 /**
+ * نقاط وتصنيف المهارة (Elo-lite) لكل موسم مجلس ولكل لاعب مسجّل (Wave 2.3).
+ * يحفظ أداء الموسم الحالي دون مساس بتقدّم اللاعب التراكمي في `player_progress`.
+ */
+export const seasonScores = mysqlTable(
+  "season_scores",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    seasonId: int("seasonId").notNull(),
+    userId: int("userId").notNull(),
+    seasonXp: int("seasonXp").default(0).notNull(),
+    rating: int("rating").default(1200).notNull(),
+    peakRating: int("peakRating").default(1200).notNull(),
+    onlineMatches: int("onlineMatches").default(0).notNull(),
+    onlineWins: int("onlineWins").default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_season_scores_season_user").on(table.seasonId, table.userId),
+    index("idx_season_scores_rank").on(table.seasonId, table.rating, table.seasonXp),
+  ],
+);
+
+export type SeasonScoreRow = typeof seasonScores.$inferSelect;
+export type InsertSeasonScoreRow = typeof seasonScores.$inferInsert;
+
+/**
  * تجميعات يومية مجهولة لقمع التجربة الأولى والاحتفاظ (Wave 2.1).
  * لا تخزّن أي معرّف مستخدم أو IP أو نص حر — أعداد مجمّعة فقط لكل (dayKey, platform, event).
  */
@@ -365,4 +391,5 @@ export const dailyTelemetryRollups = mysqlTable(
 
 export type DailyTelemetryRollupRow = typeof dailyTelemetryRollups.$inferSelect;
 export type InsertDailyTelemetryRollupRow = typeof dailyTelemetryRollups.$inferInsert;
+
 

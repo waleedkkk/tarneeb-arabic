@@ -1,19 +1,22 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { DAILY_ALL_CHALLENGES_BONUS_XP } from "@/lib/tarneeb/progression/state";
 import { getStreakShieldStatus } from "@/lib/tarneeb/progression/streak";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { RoyalBadgeArt } from "./royal-icons";
+import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
 export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
-  const { daily, weekly, state } = useProgression();
+  const { daily, weekly, state, attendanceCalendar, claimDailyAttendance } = useProgression();
   const shieldStatus = getStreakShieldStatus(state);
+  const dailyCompletedCount = daily.filter((item) => item.completed).length;
+  const dailyChestClaimed = state.day?.allBonusClaimed === true;
 
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -86,6 +89,89 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+            <View
+              style={[
+                styles.attendanceCard,
+                {
+                  backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                  borderColor: attendanceCalendar.canClaimToday ? appTheme.colors.gold : appTheme.surfaces.divider,
+                },
+              ]}
+            >
+              <View style={styles.attendanceStrip}>
+                {attendanceCalendar.slots.map((slot) => {
+                  const claimed = slot.status === "claimed";
+                  const claimable = slot.status === "claimable";
+                  return (
+                    <View
+                      key={slot.day}
+                      style={[
+                        styles.attendanceMiniSlot,
+                        {
+                          backgroundColor: claimable
+                            ? appTheme.surfaces.accentSoft
+                            : claimed
+                              ? appTheme.chrome.homeCardSolvedBg
+                              : appTheme.surfaces.cardSurface,
+                          borderColor: claimable
+                            ? appTheme.colors.gold
+                            : claimed
+                              ? appTheme.chrome.memberActiveBorder
+                              : appTheme.surfaces.divider,
+                        },
+                      ]}
+                    >
+                      <Text maxFontSizeMultiplier={1.15} style={[styles.attendanceMiniDay, { color: claimable ? accentText : appTheme.colors.mint }]}>
+                        {slot.day}
+                      </Text>
+                      <Text maxFontSizeMultiplier={1.15} style={[styles.attendanceMiniXp, { color: appTheme.colors.cream }]}>
+                        {claimed ? "✓" : `+${slot.xp}`}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+              {attendanceCalendar.canClaimToday ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`استلام مكافأة حضور اليوم بقيمة ${attendanceCalendar.nextReward.xp} نقطة خبرة`}
+                  onPress={() => claimDailyAttendance()}
+                  style={[
+                    styles.attendanceClaimBtn,
+                    { backgroundColor: appTheme.colors.gold, borderColor: appTheme.colors.goldDeep },
+                  ]}
+                >
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.attendanceClaimBtnText, { color: appTheme.colors.night }]}>
+                    {`استلام حضور اليوم (+${attendanceCalendar.nextReward.xp} XP)`}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text maxFontSizeMultiplier={1.2} style={[styles.attendanceDoneText, { color: appTheme.colors.mint }]}>
+                  تم استلام حضور اليوم ✓
+                </Text>
+              )}
+            </View>
+
+            {daily.length >= 3 ? (
+              <View
+                style={[
+                  styles.bonusChestCard,
+                  {
+                    backgroundColor: dailyChestClaimed ? appTheme.chrome.homeCardSolvedBg : appTheme.surfaces.accentSoft,
+                    borderColor: dailyChestClaimed ? appTheme.chrome.memberActiveBorder : appTheme.colors.gold,
+                  },
+                ]}
+              >
+                <RoyalSvgIcon name="trophy" size={16} color={accentText} />
+                <Text maxFontSizeMultiplier={1.2} style={[styles.bonusChestTitle, { color: appTheme.colors.cream }]}>
+                  {`صندوق التحديات الثلاثة (+${DAILY_ALL_CHALLENGES_BONUS_XP} XP)`}
+                </Text>
+                <Text maxFontSizeMultiplier={1.2} style={[styles.bonusChestStatus, { color: accentText }]}>
+                  {dailyChestClaimed ? "مكتمل ✓" : `${dailyCompletedCount}/3`}
+                </Text>
+              </View>
+            ) : null}
+
             {daily.map((item) => (
               <ChallengeRow
                 key={item.id}
@@ -390,5 +476,78 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  attendanceCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 10,
+    gap: 8,
+  },
+  attendanceStrip: {
+    flexDirection: arabicRow(),
+    gap: 4,
+  },
+  attendanceMiniSlot: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 1,
+  },
+  attendanceMiniDay: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    fontFamily: APP_FONTS.bold,
+  },
+  attendanceMiniXp: {
+    fontSize: 10.5,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+  },
+  attendanceClaimBtn: {
+    minHeight: 38,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  attendanceClaimBtnText: {
+    fontSize: 12.5,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    writingDirection: "rtl",
+  },
+  attendanceDoneText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    fontFamily: APP_FONTS.bold,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  bonusChestCard: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  bonusChestTitle: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  bonusChestStatus: {
+    fontSize: 11.5,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    writingDirection: "rtl",
   },
 });

@@ -65,6 +65,7 @@ export const ProgressionStateSchema = z
         key: CalendarDaySchema,
         xp: z.number().int().min(0).max(MAX_DAY_XP),
         challenges: z.array(ChallengeProgressSchema).min(1).max(5),
+        allBonusClaimed: z.boolean().optional(),
       })
       .strict()
       .nullable(),
@@ -86,6 +87,14 @@ export const ProgressionStateSchema = z
       })
       .strict(),
     avatarFrame: z.enum(AVATAR_FRAME_IDS).nullable().optional().transform((v) => v ?? null),
+    attendance: z
+      .object({
+        cycleDay: z.number().int().min(0).max(7),
+        lastClaimDay: CalendarDaySchema.nullable(),
+        totalClaims: z.number().int().min(0).max(100_000),
+      })
+      .strict()
+      .optional(),
     adminRevision: z.number().int().min(0).max(1_000_000).optional(),
   })
   .strict();

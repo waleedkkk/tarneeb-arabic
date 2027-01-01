@@ -1,6 +1,7 @@
 import type { AvatarFrameId } from "./cosmetics";
 import type { RewardDef } from "./rewards";
 import {
+  applyAttendanceClaim,
   applyBonusXp,
   applyMatch,
   applyRound,
@@ -43,7 +44,8 @@ export interface ProgressionPushEvent {
 type PendingEvent =
   | { kind: "round"; event: RoundEvent; eventMultiplier: number }
   | { kind: "match"; event: MatchEvent; eventMultiplier: number }
-  | { kind: "bonus"; xp: number; label: string; at: number };
+  | { kind: "bonus"; xp: number; label: string; at: number }
+  | { kind: "attendance"; at: number };
 
 export interface ProgressionControllerDeps {
   load: () => Promise<ProgressionState | null>;
@@ -132,7 +134,9 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
           ? applyRound(current, item.event, item.eventMultiplier, progressionConfig)
           : item.kind === "match"
             ? applyMatch(current, item.event, item.eventMultiplier, progressionConfig)
-            : applyBonusXp(current, { xp: item.xp, label: item.label, at: item.at }, progressionConfig);
+            : item.kind === "attendance"
+              ? applyAttendanceClaim(current, item.at, progressionConfig)
+              : applyBonusXp(current, { xp: item.xp, label: item.label, at: item.at }, progressionConfig);
         if (res.state === current) return;
         const grantNowMs = now().getTime();
         let nextLastGrant = snapshot.lastGrant;
@@ -164,7 +168,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
           lastGrant: nextLastGrant,
         };
         emit();
-        if (item.kind === "match" || item.kind === "bonus") {
+        if (item.kind === "match" || item.kind === "bonus" || item.kind === "attendance") {
           emitPush({ reason: "match", state: res.state });
         } else if (res.leveledUpTo !== null) {
           emitPush({ reason: "levelUp", state: res.state });
@@ -220,6 +224,15 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
 
   const grantBonusXp = (xp: number, label: string, at?: number) => {
     const item: PendingEvent = { kind: "bonus", xp, label, at: at ?? now().getTime() };
+    if (!snapshot.hydrated) {
+      pending.push(item);
+      return;
+    }
+    enqueue(item);
+  };
+
+  const claimDailyAttendance = (at?: number) => {
+    const item: PendingEvent = { kind: "attendance", at: at ?? now().getTime() };
     if (!snapshot.hydrated) {
       pending.push(item);
       return;
@@ -326,6 +339,7 @@ export function createProgressionController(deps: ProgressionControllerDeps) {
     setEventMultiplier,
     setProgressionConfig,
     grantBonusXp,
+    claimDailyAttendance,
     applyMerged,
     setAvatarFrame,
     dismissCelebration,

@@ -1,16 +1,24 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { useGame } from "@/lib/tarneeb/game-context";
-import { fetchDefaultGlobalLeaderboard, type GlobalLeaderboardFetchResult } from "@/lib/tarneeb/leaderboard/client";
+import {
+  fetchDefaultGlobalLeaderboard,
+  fetchDefaultSeasonLeaderboard,
+  type GlobalLeaderboardFetchResult,
+  type SeasonLeaderboardFetchResult,
+} from "@/lib/tarneeb/leaderboard/client";
 import { buildCouncilLeaderboard, type LeaderboardEntry } from "@/lib/tarneeb/leaderboard/council";
 import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { resolveTitleLabelByKey } from "@/lib/tarneeb/player-titles";
+import { isAvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
+import { prestigeFromLevel } from "@/lib/tarneeb/progression/xp";
 import { loadPlayerProfile, type PlayerProfileData } from "@/lib/tarneeb/storage";
 import { VICTORY_CREST_ASSET } from "@/lib/tarneeb/card-art";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset, getRankMedalAsset } from "@/lib/tarneeb/ui-art";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import type { SeasonLeaderboardEntry } from "@/shared/seasons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AvatarFrameRing } from "./avatar-frame-ring";
@@ -19,7 +27,7 @@ import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 export interface LeaderboardSheetProps {
   visible: boolean;
   onClose: () => void;
-  initialTab?: "council" | "global";
+  initialTab?: "council" | "season" | "global";
 }
 
 function rankBadgeText(rank: number): string {
@@ -35,10 +43,12 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const { state: progression } = useProgression();
   const { settings } = useGame();
-  const [tab, setTab] = useState<"council" | "global">(initialTab);
+  const [tab, setTab] = useState<"council" | "season" | "global">(initialTab);
   const [profile, setProfile] = useState<PlayerProfileData | null>(null);
   const [globalLoading, setGlobalLoading] = useState(false);
   const [globalData, setGlobalData] = useState<GlobalLeaderboardFetchResult | null>(null);
+  const [seasonLoading, setSeasonLoading] = useState(false);
+  const [seasonData, setSeasonData] = useState<SeasonLeaderboardFetchResult | null>(null);
 
   const loadGlobal = useCallback(async () => {
     setGlobalLoading(true);
@@ -47,12 +57,20 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
     setGlobalLoading(false);
   }, []);
 
+  const loadSeason = useCallback(async () => {
+    setSeasonLoading(true);
+    const res = await fetchDefaultSeasonLeaderboard(25);
+    setSeasonData(res);
+    setSeasonLoading(false);
+  }, []);
+
   useEffect(() => {
     if (!visible) return;
     setTab(initialTab);
     void loadPlayerProfile().then(setProfile).catch(() => undefined);
     void loadGlobal();
-  }, [visible, initialTab, loadGlobal]);
+    void loadSeason();
+  }, [visible, initialTab, loadGlobal, loadSeason]);
 
   const council = useMemo(
     () =>
@@ -152,6 +170,36 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
             </Pressable>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="الموسم الحالي وقاعة الشرف"
+              onPress={() => setTab("season")}
+              style={[
+                styles.tabButton,
+                {
+                  backgroundColor: isTactile ? appTheme.surfaces.cardSurface : "rgba(255,248,231,0.06)",
+                  borderColor: isTactile ? appTheme.surfaces.divider : "rgba(255,248,231,0.16)",
+                },
+                tab === "season" && [
+                  styles.tabButtonActive,
+                  {
+                    backgroundColor: appTheme.surfaces.accentSoft,
+                    borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
+                    borderBottomWidth: isTactile ? 3 : 1,
+                  },
+                ],
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: appTheme.colors.mintPale },
+                  tab === "season" && [styles.tabTextActive, { color: accentText }],
+                ]}
+              >
+                الموسم
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="المتصدرون عالميًا"
               onPress={() => setTab("global")}
               style={[
@@ -215,6 +263,47 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
             </View>
           )}
 
+          {tab === "season" && (
+            <View
+              style={[
+                styles.seasonBanner,
+                {
+                  backgroundColor: appTheme.surfaces.accentSoft,
+                  borderColor: appTheme.surfaces.accentBorder,
+                },
+              ]}
+            >
+              <View style={styles.seasonBannerTop}>
+                <Text style={[styles.seasonBannerTitle, { color: accentText }]}>
+                  {seasonData?.season?.name ?? "الموسم الحالي"}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="تحديث تصنيف الموسم"
+                  disabled={seasonLoading}
+                  onPress={() => void loadSeason()}
+                  style={[
+                    styles.refreshButton,
+                    {
+                      backgroundColor: appTheme.surfaces.cardSurface,
+                      borderColor: appTheme.surfaces.accentBorder,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.refreshText, { color: accentText }]}>↻ تحديث</Text>
+                </Pressable>
+              </View>
+              <Text style={[styles.seasonRewardHint, { color: appTheme.colors.mint }]}>
+                مكافآت الختام: #1 +500 XP · #2–3 +300 XP · #4–10 +150 XP لصندوق الهدايا
+              </Text>
+              {seasonData?.myEntry ? (
+                <Text style={[styles.seasonSelfSummary, { color: appTheme.colors.cream }]}>
+                  {`مركزك #${seasonData.myEntry.rank} · تصنيف ${seasonData.myEntry.rating} (${seasonData.myEntry.tierLabel}) · ${seasonData.myEntry.onlineWins}/${seasonData.myEntry.onlineMatches} فوز`}
+                </Text>
+              ) : null}
+            </View>
+          )}
+
           {tab === "global" && (
             <View style={styles.globalTopBar}>
               <Text style={[styles.globalStatusText, { color: appTheme.colors.mintPale }]}>
@@ -245,7 +334,95 @@ export function LeaderboardSheet({ visible, onClose, initialTab = "council" }: L
             </View>
           )}
 
-          {tab === "global" && globalLoading ? (
+          {tab === "season" ? (
+            seasonLoading ? (
+              <View style={styles.loadingWrap}>
+                <ActivityIndicator color={appTheme.colors.gold} size="large" />
+                <Text style={[styles.loadingText, { color: appTheme.colors.mint }]}>نحمّل تصنيف الموسم…</Text>
+              </View>
+            ) : !seasonData?.available ? (
+              <View
+                style={[
+                  styles.emptyGlobal,
+                  {
+                    backgroundColor: appTheme.surfaces.cardSurface,
+                    borderColor: appTheme.surfaces.divider,
+                  },
+                ]}
+              >
+                <RoyalSvgIcon name="trophy" size={34} color={accentText} />
+                <Text style={[styles.emptyGlobalTitle, { color: appTheme.colors.cream }]}>
+                  تصنيف الموسم غير متاح حاليًا
+                </Text>
+                <Text style={[styles.emptyGlobalText, { color: appTheme.colors.mint }]}>
+                  {seasonData?.disabledReason ?? "تأكد من الاتصال بالخادم للاطلاع على ترتيب الموسم وقاعة الشرف."}
+                </Text>
+              </View>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.listContent}>
+                {seasonData.entries.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyGlobal,
+                      {
+                        backgroundColor: appTheme.surfaces.cardSurface,
+                        borderColor: appTheme.surfaces.divider,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.emptyGlobalTitle, { color: appTheme.colors.cream }]}>
+                      لم تُسجَّل نقاط في هذا الموسم بعد
+                    </Text>
+                    <Text style={[styles.emptyGlobalText, { color: appTheme.colors.mint }]}>
+                      العب مباراة أونلاين أو اجمع XP لتدخل منافسة تصنيف Elo!
+                    </Text>
+                  </View>
+                ) : (
+                  seasonData.entries.map((entry) => (
+                    <SeasonLeaderboardRow key={entry.id} entry={entry} />
+                  ))
+                )}
+
+                {seasonData.hallOfFame.length > 0 ? (
+                  <View style={styles.hofSection}>
+                    <Text style={[styles.hofTitle, { color: accentText }]}>قاعة الشرف</Text>
+                    {seasonData.hallOfFame.map((past) => (
+                      <View
+                        key={past.id}
+                        style={[
+                          styles.hofCard,
+                          {
+                            backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                            borderColor: appTheme.surfaces.divider,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.hofSeasonName, { color: appTheme.colors.cream }]}>
+                          {past.name}
+                        </Text>
+                        {past.champions.length === 0 ? (
+                          <Text style={[styles.hofEmpty, { color: appTheme.colors.mint }]}>
+                            بلا أبطال مؤرشفين لهذا الموسم.
+                          </Text>
+                        ) : (
+                          past.champions.slice(0, 3).map((champ) => (
+                            <View key={`${past.id}-${champ.rank}`} style={styles.hofChampRow}>
+                              <Text style={[styles.hofChampName, { color: appTheme.colors.cream }]} numberOfLines={1}>
+                                {`${rankBadgeText(champ.rank)} ${champ.displayName}`}
+                              </Text>
+                              <Text style={[styles.hofChampScore, { color: accentText }]}>
+                                {champ.rating ? `${champ.rating} Elo · ${champ.totalXp} XP` : `${champ.totalXp} XP`}
+                              </Text>
+                            </View>
+                          ))
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </ScrollView>
+            )
+          ) : tab === "global" && globalLoading ? (
             <View style={styles.loadingWrap}>
               <ActivityIndicator color={appTheme.colors.gold} size="large" />
               <Text style={[styles.loadingText, { color: appTheme.colors.mint }]}>نحمّل لوحة المتصدرين العالمية…</Text>
@@ -322,6 +499,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
   const avatarSource = resolveAvatarSource({ avatarKey: entry.avatarKey });
   const isTop3 = entry.rank <= 3;
+  const prestige = prestigeFromLevel(entry.level);
 
   return (
     <View
@@ -382,6 +560,11 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
           <Text style={[styles.metaText, { color: appTheme.colors.mint }]} numberOfLines={1}>
             المستوى {entry.level}
           </Text>
+          {prestige.unlocked ? (
+            <Text style={[styles.prestigeInline, { color: accentText }]} numberOfLines={1}>
+              {`★ ${prestige.numeral}`}
+            </Text>
+          ) : null}
           {entry.subtitle ? (
             <Text
               style={[
@@ -406,6 +589,101 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
       <View style={styles.xpCol}>
         <Text style={[styles.xpValue, { color: accentText }]}>{entry.totalXp}</Text>
         <Text style={[styles.xpUnit, { color: appTheme.colors.mint }]}>XP</Text>
+      </View>
+    </View>
+  );
+}
+
+function SeasonLeaderboardRow({ entry }: { entry: SeasonLeaderboardEntry }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
+  const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
+  const avatarSource = resolveAvatarSource({ avatarKey: entry.avatarKey });
+  const isTop3 = entry.rank <= 3;
+  const prestige = prestigeFromLevel(entry.level);
+  const safeFrame = isAvatarFrameId(entry.avatarFrame) ? entry.avatarFrame : null;
+
+  return (
+    <View
+      style={[
+        styles.row,
+        {
+          backgroundColor: appTheme.surfaces.cardSurface,
+          borderColor: appTheme.surfaces.divider,
+        },
+        isTop3 && [
+          styles.rowTop,
+          { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.surfaces.accentBorder },
+        ],
+        entry.isSelf && {
+          backgroundColor: isTactile ? appTheme.chrome.homeCardSolvedBg : appTheme.surfaces.accentSoft,
+          borderColor: isTactile ? appTheme.chrome.memberActiveBorder : appTheme.colors.goldBright,
+          borderWidth: 1.5,
+        },
+      ]}
+    >
+      <View style={styles.rankCol}>
+        {isTop3 ? (
+          <RoyalBadgeArt
+            source={getRankMedalAsset(entry.rank)}
+            fallback={rankBadgeText(entry.rank)}
+            size={24}
+            fallbackStyle={styles.rankTextMedal}
+          />
+        ) : (
+          <Text style={[styles.rankText, { color: appTheme.colors.mintPale }]}>{rankBadgeText(entry.rank)}</Text>
+        )}
+      </View>
+
+      <AvatarFrameRing frame={safeFrame} style={styles.avatarRing}>
+        {avatarSource ? (
+          <Image source={avatarSource} style={styles.avatar} resizeMode="cover" />
+        ) : (
+          <View style={[styles.avatarFallback, { backgroundColor: appTheme.colors.pine }]}>
+            <Text style={[styles.avatarFallbackText, { color: accentText }]}>{entry.displayName.slice(0, 1)}</Text>
+          </View>
+        )}
+      </AvatarFrameRing>
+
+      <View style={styles.nameCol}>
+        <Text
+          style={[
+            styles.nameText,
+            { color: entry.isSelf ? (isTactile ? appTheme.colors.slate : appTheme.colors.goldBright) : appTheme.colors.cream },
+          ]}
+          numberOfLines={1}
+        >
+          {entry.displayName} {entry.isSelf ? "(أنت)" : ""}
+        </Text>
+        <View style={styles.metaRow}>
+          <Text style={[styles.metaText, { color: appTheme.colors.mint }]} numberOfLines={1}>
+            المستوى {entry.level}
+          </Text>
+          {prestige.unlocked ? (
+            <Text style={[styles.prestigeInline, { color: accentText }]} numberOfLines={1}>
+              {`★ ${prestige.numeral}`}
+            </Text>
+          ) : null}
+          <Text style={[styles.metaText, { color: appTheme.colors.mintPale }]} numberOfLines={1}>
+            {`· ${entry.tierLabel}`}
+          </Text>
+          {entry.subtitle ? (
+            <Text style={[styles.metaTitleText, { color: accentText }]} numberOfLines={1}>
+              {`· ✦ ${entry.subtitle}`}
+            </Text>
+          ) : null}
+          {entry.onlineMatches > 0 ? (
+            <Text style={[styles.metaText, { color: appTheme.colors.mint }]} numberOfLines={1}>
+              {`· ${entry.onlineWins}/${entry.onlineMatches} فوز`}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      <View style={styles.eloCol}>
+        <Text style={[styles.eloValue, { color: accentText }]}>{entry.rating}</Text>
+        <Text style={[styles.eloSub, { color: appTheme.colors.mintPale }]}>Elo</Text>
+        <Text style={[styles.eloSub, { color: appTheme.colors.mint }]}>{`${entry.seasonXp} XP`}</Text>
       </View>
     </View>
   );
@@ -770,6 +1048,104 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "900",
     writingDirection: "rtl",
+  },
+  seasonBanner: {
+    borderRadius: 14,
+    padding: 11,
+    marginBottom: 10,
+    borderWidth: 1,
+    gap: 5,
+  },
+  seasonBannerTop: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  seasonBannerTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  seasonRewardHint: {
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  seasonSelfSummary: {
+    fontSize: 11,
+    fontWeight: "800",
+    lineHeight: 16,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  hofSection: {
+    marginTop: 12,
+    gap: 8,
+  },
+  hofTitle: {
+    fontSize: 14,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  hofCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 11,
+    gap: 5,
+  },
+  hofSeasonName: {
+    fontSize: 12,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.bold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  hofEmpty: {
+    fontSize: 11,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  hofChampRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  hofChampName: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "800",
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  hofChampScore: {
+    fontSize: 11,
+    fontWeight: "900",
+  },
+  prestigeInline: {
+    fontSize: 10,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+  },
+  eloCol: {
+    alignItems: "center",
+    minWidth: 56,
+  },
+  eloValue: {
+    fontSize: 14,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+  },
+  eloSub: {
+    fontSize: 9,
+    fontWeight: "800",
   },
   pressed: {
     opacity: 0.78,
