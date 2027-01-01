@@ -5,6 +5,7 @@ import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { usePlayerAccountLive } from "@/lib/tarneeb/player-account-live";
 import { useProgression } from "@/lib/tarneeb/progression/progression-context";
 import { getEffectiveRewards, isRewardGranted, isRewardUnlocked } from "@/lib/tarneeb/progression/rewards";
+import { DAILY_ALL_CHALLENGES_BONUS_XP } from "@/lib/tarneeb/progression/state";
 import { levelFromXp } from "@/lib/tarneeb/progression/xp";
 import { useRemoteGameConfig } from "@/lib/tarneeb/remote-config";
 import { APP_COLORS, APP_FONTS, APP_SURFACES } from "@/lib/tarneeb/theme-tokens";
@@ -16,7 +17,7 @@ import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 export function ProgressionSection() {
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
-  const { state, daily, weekly } = useProgression();
+  const { state, daily, weekly, prestige, attendanceCalendar, claimDailyAttendance } = useProgression();
   const remoteConfig = useRemoteGameConfig();
   const { grantedRewardIds } = usePlayerAccountLive();
   const [rewardsExpanded, setRewardsExpanded] = useState(false);
@@ -24,6 +25,8 @@ export function ProgressionSection() {
   const xpEconomy = remoteConfig.config.progression.xpEconomy;
   const level = levelFromXp(state.totalXp, xpEconomy);
   const ratio = level.xpForNext > 0 ? Math.min(1, Math.max(0, level.xpIntoLevel / level.xpForNext)) : 0;
+  const dailyCompletedCount = daily.filter((item) => item.completed).length;
+  const dailyChestClaimed = state.day?.allBonusClaimed === true;
   const visibleRewards = getEffectiveRewards(rewardOverrides).filter(
     (reward) => !reward.disabled || isRewardGranted(reward.id, grantedRewardIds),
   );
@@ -62,6 +65,26 @@ export function ProgressionSection() {
               <Text style={[styles.levelSub, { color: appTheme.colors.mint }]}>
                 {state.totalXp} XP إجمالي · {level.xpIntoLevel} / {level.xpForNext} للمستوى التالي
               </Text>
+              {prestige.unlocked ? (
+                <View style={styles.prestigeRow}>
+                  <View
+                    style={[
+                      styles.prestigePill,
+                      {
+                        backgroundColor: appTheme.surfaces.accentSoft,
+                        borderColor: appTheme.colors.gold,
+                      },
+                    ]}
+                  >
+                    <Text maxFontSizeMultiplier={1.25} style={[styles.prestigeText, { color: accentLabelColor }]}>
+                      {`★ ${prestige.title}`}
+                    </Text>
+                  </View>
+                  <Text maxFontSizeMultiplier={1.25} style={[styles.prestigeHint, { color: appTheme.colors.mint }]}>
+                    التالي: مستوى {prestige.nextTierLevel}
+                  </Text>
+                </View>
+              ) : null}
             </View>
             <View
               style={[
@@ -79,8 +102,94 @@ export function ProgressionSection() {
         </SectionCard>
       </View>
 
-      <SectionCard title="التحديات" index={1}>
+      <SectionCard title="تقويم الحضور (7 أيام)" hint="ادخل كل يوم لاستلام مكافأتك دون فقدان التقدّم." index={1}>
+        <View style={styles.attendanceGrid}>
+          {attendanceCalendar.slots.map((slot) => {
+            const isClaimed = slot.status === "claimed";
+            const isClaimable = slot.status === "claimable";
+            return (
+              <View
+                key={slot.day}
+                style={[
+                  styles.attendanceSlot,
+                  {
+                    backgroundColor: isClaimable
+                      ? appTheme.surfaces.accentSoft
+                      : isClaimed
+                        ? appTheme.chrome.homeCardSolvedBg
+                        : appTheme.surfaces.cardSurfaceSubtle,
+                    borderColor: isClaimable
+                      ? appTheme.colors.gold
+                      : isClaimed
+                        ? appTheme.chrome.memberActiveBorder
+                        : appTheme.surfaces.divider,
+                  },
+                ]}
+              >
+                <Text maxFontSizeMultiplier={1.2} style={[styles.attendanceDay, { color: isClaimable ? accentLabelColor : appTheme.colors.mint }]}>
+                  {slot.day}
+                </Text>
+                <Text maxFontSizeMultiplier={1.15} style={[styles.attendanceXp, { color: appTheme.colors.cream }]}>
+                  {isClaimed ? "✓" : `+${slot.xp}`}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={
+            attendanceCalendar.canClaimToday
+              ? `استلام مكافأة حضور اليوم ${attendanceCalendar.nextReward.day} بقيمة ${attendanceCalendar.nextReward.xp} نقطة خبرة`
+              : "تم استلام حضور اليوم"
+          }
+          disabled={!attendanceCalendar.canClaimToday}
+          activeOpacity={0.82}
+          onPress={() => claimDailyAttendance()}
+          style={[
+            styles.attendanceClaimButton,
+            {
+              backgroundColor: attendanceCalendar.canClaimToday ? appTheme.colors.gold : appTheme.surfaces.cardSurfaceSubtle,
+              borderColor: attendanceCalendar.canClaimToday ? appTheme.colors.goldDeep : appTheme.surfaces.divider,
+              borderBottomWidth: attendanceCalendar.canClaimToday && isTactile ? 3 : 1,
+            },
+          ]}
+        >
+          <Text
+            maxFontSizeMultiplier={1.25}
+            style={[
+              styles.attendanceClaimText,
+              { color: attendanceCalendar.canClaimToday ? appTheme.colors.night : appTheme.colors.mint },
+            ]}
+          >
+            {attendanceCalendar.canClaimToday
+              ? `استلام مكافأة اليوم (+${attendanceCalendar.nextReward.xp} XP)`
+              : "تم استلام حضور اليوم ✓"}
+          </Text>
+        </TouchableOpacity>
+      </SectionCard>
+
+      <SectionCard title="التحديات" index={2}>
         <View style={styles.challengesList}>
+          {daily.length >= 3 ? (
+            <View
+              style={[
+                styles.dailyChestBanner,
+                {
+                  backgroundColor: dailyChestClaimed ? appTheme.chrome.homeCardSolvedBg : appTheme.surfaces.accentSoft,
+                  borderColor: dailyChestClaimed ? appTheme.chrome.memberActiveBorder : appTheme.colors.gold,
+                },
+              ]}
+            >
+              <RoyalSvgIcon name="trophy" size={16} color={accentLabelColor} />
+              <Text maxFontSizeMultiplier={1.25} style={[styles.dailyChestText, { color: appTheme.colors.cream }]}>
+                {`صندوق التحديات الثلاثة (+${DAILY_ALL_CHALLENGES_BONUS_XP} XP)`}
+              </Text>
+              <Text maxFontSizeMultiplier={1.25} style={[styles.dailyChestCount, { color: accentLabelColor }]}>
+                {dailyChestClaimed ? "تم استلام الصندوق ✓" : `${dailyCompletedCount}/3`}
+              </Text>
+            </View>
+          ) : null}
           {daily.map((item) => (
             <ChallengeItem
               key={item.id}
@@ -104,7 +213,7 @@ export function ProgressionSection() {
         </View>
       </SectionCard>
 
-      <SectionCard title="أفضل أرقامي" index={2}>
+      <SectionCard title="أفضل أرقامي" index={3}>
         <View style={styles.bestsGrid}>
           <BestMetric label="أفضل سلسلة أيام" value={`${state.bestStreak}`} />
           <BestMetric label="أعلى طلب محقق" value={state.bests.bestBidMade > 0 ? `${state.bests.bestBidMade}` : "—"} />
@@ -539,5 +648,90 @@ const styles = StyleSheet.create({
   },
   rewardStatusLocked: {
     color: APP_COLORS.mint,
+  },
+  prestigeRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 6,
+    marginTop: 5,
+    flexWrap: "wrap",
+  },
+  prestigePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  prestigeText: {
+    fontSize: 10.5,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.bold,
+    writingDirection: "rtl",
+  },
+  prestigeHint: {
+    fontSize: 10.5,
+    writingDirection: "rtl",
+  },
+  attendanceGrid: {
+    flexDirection: arabicRow(),
+    gap: 5,
+    marginBottom: 10,
+  },
+  attendanceSlot: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    paddingVertical: 4,
+  },
+  attendanceDay: {
+    fontSize: 10,
+    fontWeight: "700",
+    fontFamily: APP_FONTS.bold,
+  },
+  attendanceXp: {
+    fontSize: 11,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+  },
+  attendanceClaimButton: {
+    minHeight: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  attendanceClaimText: {
+    fontSize: 13,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    writingDirection: "rtl",
+  },
+  dailyChestBanner: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  dailyChestText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "800",
+    fontFamily: APP_FONTS.bold,
+    textAlign: rtlTextAlign(),
+    writingDirection: "rtl",
+  },
+  dailyChestCount: {
+    fontSize: 11.5,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+    writingDirection: "rtl",
   },
 });

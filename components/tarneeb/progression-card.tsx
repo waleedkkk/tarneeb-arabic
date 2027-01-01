@@ -30,7 +30,7 @@ export function ProgressionCard({
   const appTheme = useAppTheme();
   const isTactile = appTheme.style.styleFamily === "tactile";
   const { settings } = useGame();
-  const { state, level, daily, xpEvent } = useProgression();
+  const { state, level, prestige, attendanceCalendar, daily, xpEvent } = useProgression();
   const reduceMotion = useReduceMotion();
   const ratio = level.xpForNext > 0 ? Math.min(1, Math.max(0, level.xpIntoLevel / level.xpForNext)) : 0;
   const targetPct = Math.round(ratio * 100);
@@ -112,9 +112,16 @@ export function ProgressionCard({
               </View>
             </AvatarFrameRing>
             <View style={styles.levelMeta}>
-              <Text maxFontSizeMultiplier={1.35} style={[styles.levelTitle, { color: appTheme.colors.cream }]}>
-                المستوى {level.level}
-              </Text>
+              <View style={styles.levelTitleRow}>
+                <Text maxFontSizeMultiplier={1.35} style={[styles.levelTitle, { color: appTheme.colors.cream }]}>
+                  المستوى {level.level}
+                </Text>
+                {prestige.unlocked ? (
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.prestigeStar, { color: appTheme.colors.gold }]}>
+                    {`★ ${prestige.numeral}`}
+                  </Text>
+                ) : null}
+              </View>
               <Text maxFontSizeMultiplier={1.35} style={[styles.xpText, { color: appTheme.colors.goldPale }]}>
                 {level.xpIntoLevel} / {level.xpForNext} XP
               </Text>
@@ -137,6 +144,14 @@ export function ProgressionCard({
               </Text>
             </View>
             <View style={styles.dotsRow} accessible accessibilityLabel={`مكتمل ${completedCount} من ${daily.length} من تحديات اليوم`}>
+              {attendanceCalendar.canClaimToday ? (
+                <View
+                  style={[
+                    styles.attendanceDot,
+                    { backgroundColor: appTheme.colors.goldBright, borderColor: appTheme.colors.goldDeep },
+                  ]}
+                />
+              ) : null}
               {daily.slice(0, 3).map((item) => (
                 <View
                   key={item.id}
@@ -294,6 +309,16 @@ const styles = StyleSheet.create({
   levelMeta: {
     alignItems: "stretch",
   },
+  levelTitleRow: {
+    flexDirection: arabicRow(),
+    alignItems: "center",
+    gap: 5,
+  },
+  prestigeStar: {
+    fontSize: 11,
+    fontWeight: "900",
+    fontFamily: APP_FONTS.extraBold,
+  },
   levelTitle: {
     fontSize: 13.5,
     fontWeight: "900",
@@ -335,6 +360,12 @@ const styles = StyleSheet.create({
     flexDirection: arabicRow(),
     alignItems: "center",
     gap: 4,
+  },
+  attendanceDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   dot: {
     width: 8,
