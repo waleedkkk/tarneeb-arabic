@@ -24,6 +24,13 @@ import {
   DEFAULT_MUSIC_TRACK,
   DEFAULT_MUSIC_VOLUME,
 } from "./music";
+import {
+  CLASSIC_MAJLIS_RULES,
+  MAX_CONSECUTIVE_MISDEALS,
+  computeRoundScore,
+  resolveMajlisRules,
+  type MajlisRulesConfig,
+} from "./rulesets";
 
 const RANKS: Rank[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const SEATS: Seat[] = [0, 1, 2, 3];
@@ -40,6 +47,7 @@ export function hasCompletePlayerSeats(state: Pick<MatchState, "players">): bool
 
 export const DEFAULT_SETTINGS: GameSettings = {
   targetScore: 31,
+  majlisRules: CLASSIC_MAJLIS_RULES,
   aiLevel: "متوازن",
   aiStyle: "متوازن",
   opponentSelectionMode: "random",
@@ -168,7 +176,12 @@ function emptyTrick(leaderId: Seat): Trick {
   return { leaderId, leadSuit: null, plays: [] };
 }
 
-export function createHomeState(options?: { targetScore?: 31 | 41 | 61; ruleset?: TarneebRuleset; matchId?: string }): MatchState {
+export function createHomeState(options?: {
+  targetScore?: 31 | 41 | 61;
+  ruleset?: TarneebRuleset;
+  matchId?: string;
+  majlisRules?: MajlisRulesConfig;
+}): MatchState {
   const targetScore = options?.targetScore ?? 31;
   const ruleset = options?.ruleset ?? (`tarneeb${targetScore}` as TarneebRuleset);
   return {
@@ -185,6 +198,7 @@ export function createHomeState(options?: { targetScore?: 31 | 41 | 61; ruleset?
     scores: { 0: 0, 1: 0 },
     targetScore,
     ruleset,
+    ...(options?.majlisRules ? { majlisRules: options.majlisRules } : {}),
     turnStartedAt: null,
     turnDeadline: null,
     sequence: 0,
@@ -205,10 +219,12 @@ export function createRound(
     rng?: () => number;
     turnStartedAt?: number;
     playerNames?: Partial<Record<Seat, string>>;
+    majlisRules?: MajlisRulesConfig;
   },
 ): MatchState {
   const targetScore = options?.targetScore ?? previous.targetScore ?? 31;
   const ruleset = options?.ruleset ?? previous.ruleset ?? (`tarneeb${targetScore}` as TarneebRuleset);
+  const majlisRules = options?.majlisRules ?? previous.majlisRules;
   const openingSeat: Seat = resetScores ? 0 : ((previous.round % 4) as Seat);
   return {
     matchId: options?.matchId ?? previous.matchId ?? `match-${Date.now()}`,
@@ -225,6 +241,7 @@ export function createRound(
     scores: resetScores ? { 0: 0, 1: 0 } : previous.scores,
     targetScore,
     ruleset,
+    ...(majlisRules ? { majlisRules } : {}),
     turnStartedAt: options?.turnStartedAt ?? Date.now(),
     turnDeadline: null,
     sequence: (previous.sequence ?? 0) + 1,
@@ -238,7 +255,13 @@ export function createNetworkRound(
   previous: MatchState,
   playerConfig: Record<Seat, NetworkPlayerConfig>,
   resetScores = false,
-  options?: { targetScore?: 31 | 41 | 61; ruleset?: TarneebRuleset; matchId?: string; roomId?: string },
+  options?: {
+    targetScore?: 31 | 41 | 61;
+    ruleset?: TarneebRuleset;
+    matchId?: string;
+    roomId?: string;
+    majlisRules?: MajlisRulesConfig;
+  },
 ): MatchState {
   const round = createRound(previous, resetScores, DEFAULT_OPPONENT_PERSONAS, options);
   return {
@@ -270,14 +293,16 @@ export function legalCards(hand: Card[], trick: Trick): Card[] {
   return followingSuit.length > 0 ? followingSuit : hand;
 }
 
-export function cardBeats(candidate: Card, current: Card, leadSuit: Suit, trumpSuit: Suit): boolean {
+export function cardBeats(candidate: Card, current: Card, leadSuit: Suit, trumpSuit: Suit | null): boolean {
   if (candidate.suit === current.suit) return candidate.rank > current.rank;
-  if (candidate.suit === trumpSuit && current.suit !== trumpSuit) return true;
-  if (current.suit === trumpSuit) return false;
+  if (trumpSuit !== null) {
+    if (candidate.suit === trumpSuit && current.suit !== trumpSuit) return true;
+    if (current.suit === trumpSuit) return false;
+  }
   return candidate.suit === leadSuit && current.suit !== leadSuit;
 }
 
-export function resolveTrick(trick: Trick, trumpSuit: Suit): ResolvedTrick {
+export function resolveTrick(trick: Trick, trumpSuit: Suit | null): ResolvedTrick {
   const leadSuit = trick.leadSuit;
   if (!leadSuit || trick.plays.length !== 4) throw new Error("لا يمكن حسم لمّة غير مكتملة");
   let winningPlay = trick.plays[0];
@@ -287,11 +312,44 @@ export function resolveTrick(trick: Trick, trumpSuit: Suit): ResolvedTrick {
   return { ...trick, winnerId: winningPlay.playerId };
 }
 
-export function submitBid(state: MatchState, playerId: Seat, proposedBid: number | null): MatchState {
+export function submitBid(
+  state: MatchState,
+  playerId: Seat,
+  proposedBid: number | null,
+  rng: () => number = Math.random,
+): MatchState {
   if (state.phase !== "bidding" || state.bidding.currentPlayer !== playerId || !state.bidding.activeSeats[playerId]) return state;
 
   const isLastActive = activeCount(state.bidding) === 1;
   const minBid = (state.bidding.highestBid ?? 6) + 1;
+  if (proposedBid === null && isLastActive && state.bidding.highestBidder === null) {
+    const rules = resolveMajlisRules(state);
+    const currentMisdeals = state.bidding.misdealCount ?? 0;
+    if (rules.misdealOnAllPass && currentMisdeals < MAX_CONSECUTIVE_MISDEALS) {
+      const deck = shuffle(createDeck(), rng);
+      const nextOpening = nextSeat(state.bidding.bids[0]?.playerId ?? state.trick.leaderId);
+      const redealtPlayers = state.players.map((player, idx) => ({
+        ...player,
+        hand: sortHand(deck.slice(idx * 13, idx * 13 + 13)),
+        handCount: 13,
+      }));
+      return {
+        ...state,
+        phase: "bidding",
+        players: redealtPlayers,
+        bidding: {
+          ...emptyBidding(nextOpening),
+          misdealCount: currentMisdeals + 1,
+        },
+        trick: emptyTrick(nextOpening),
+        lastTrick: null,
+        tricksWon: { 0: 0, 1: 0 },
+        matchLog: { bids: [], tricks: [] },
+        sequence: (state.sequence ?? 0) + 1,
+        turnStartedAt: Date.now(),
+      };
+    }
+  }
   const bid = proposedBid === null && isLastActive && state.bidding.highestBidder === null ? 7 : proposedBid;
   if (bid !== null && (bid < minBid || bid > 13)) return state;
 
@@ -321,9 +379,12 @@ export function submitBid(state: MatchState, playerId: Seat, proposedBid: number
   return { ...state, bidding, matchLog, sequence: (state.sequence ?? 0) + 1, turnStartedAt: Date.now() };
 }
 
-export function selectTrump(state: MatchState, playerId: Seat, trumpSuit: Suit): MatchState {
+export function selectTrump(state: MatchState, playerId: Seat, trumpSuit: Suit | null): MatchState {
   if (state.phase !== "trump" || state.bidding.highestBidder !== playerId) return state;
-  const bidding = { ...state.bidding, trumpSuit };
+  if (trumpSuit === null && !resolveMajlisRules(state).allowSun) return state;
+  const bidding: BiddingState = trumpSuit === null
+    ? { ...state.bidding, trumpSuit: null, isSun: true }
+    : { ...state.bidding, trumpSuit };
   return {
     ...state,
     phase: "playing",
@@ -340,14 +401,12 @@ function scoreRound(state: MatchState, nextTricks: Record<Team, number>): MatchS
   const bid = state.bidding.highestBid;
   if (bidder === null || bid === null) return state;
   const bidderTeam = teamOf(bidder);
-  const opponentTeam = bidderTeam === 0 ? 1 : 0;
-  const madeContract = nextTricks[bidderTeam] >= bid;
-  const scoreChange: Record<Team, number> = {
-    0: 0,
-    1: 0,
-  };
-  scoreChange[bidderTeam] = madeContract ? nextTricks[bidderTeam] : -bid;
-  scoreChange[opponentTeam] = madeContract ? 0 : nextTricks[opponentTeam];
+  const { madeContract, scoreChange, kaboot, kabootBonus } = computeRoundScore({
+    bid,
+    bidderTeam,
+    nextTricks,
+    rules: resolveMajlisRules(state),
+  });
   const newScores = {
     0: state.scores[0] + scoreChange[0],
     1: state.scores[1] + scoreChange[1],
@@ -362,7 +421,15 @@ function scoreRound(state: MatchState, nextTricks: Record<Team, number>): MatchS
     tricksWon: nextTricks,
     scores: newScores,
     sequence: (state.sequence ?? 0) + 1,
-    roundSummary: { bid, bidderTeam, madeContract, roundTricks: nextTricks, scoreChange },
+    roundSummary: {
+      bid,
+      bidderTeam,
+      madeContract,
+      roundTricks: nextTricks,
+      scoreChange,
+      ...(kaboot ? { kaboot: true, kabootBonus } : {}),
+      ...(state.bidding.isSun ? { isSun: true } : {}),
+    },
   };
 }
 
@@ -390,7 +457,7 @@ export function playCard(state: MatchState, playerId: Seat, cardId: string): Mat
     return { ...state, players, trick, sequence: (state.sequence ?? 0) + 1, turnStartedAt: Date.now() };
   }
 
-  const resolved = resolveTrick(trick, state.bidding.trumpSuit!);
+  const resolved = resolveTrick(trick, state.bidding.trumpSuit);
   const winnerTeam = teamOf(resolved.winnerId);
   const nextTricks: Record<Team, number> = { ...state.tricksWon, [winnerTeam]: state.tricksWon[winnerTeam] + 1 };
   const completed = state.tricksWon[0] + state.tricksWon[1] + 1;
@@ -445,7 +512,8 @@ export function canClaimRemainingTricks(state: MatchState, seat: Seat): boolean 
   if (state.trick.plays.length !== 0) return false;
   if (state.trick.leaderId !== seat) return false;
   const trump = state.bidding.trumpSuit;
-  if (!trump) return false;
+  const isSun = state.bidding.isSun === true;
+  if (!trump && !isSun) return false;
   const player = state.players[seat];
   if (!player || !Array.isArray(player.hand)) return false;
   const hand = player.hand;
@@ -473,10 +541,14 @@ export function canClaimRemainingTricks(state: MatchState, seat: Seat): boolean 
   for (const suit of SUITS) {
     for (const rank of RANKS) {
       if (!seen.has(`${suit}:${rank}`)) {
-        if (suit === trump) unseenTrumpCount += 1;
+        if (trump && suit === trump) unseenTrumpCount += 1;
         if (rank > maxUnseenBySuit[suit]) maxUnseenBySuit[suit] = rank;
       }
     }
+  }
+
+  if (isSun || !trump) {
+    return hand.every((card) => card.rank > maxUnseenBySuit[card.suit]);
   }
 
   const myTrumps = hand.filter((card) => card.suit === trump);

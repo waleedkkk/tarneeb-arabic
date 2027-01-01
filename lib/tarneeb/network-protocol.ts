@@ -82,7 +82,7 @@ export const BidIntentSchema = z.object({
 
 export const TrumpIntentSchema = z.object({
   type: z.literal("trump"),
-  suit: SuitSchema,
+  suit: SuitSchema.nullable(),
 });
 
 export const PlayCardIntentSchema = z.object({
@@ -311,6 +311,8 @@ const BiddingSchema = z.object({
   }),
   bids: z.array(z.object({ playerId: SeatSchema, bid: z.number().int().nullable() })),
   trumpSuit: SuitSchema.nullable(),
+  isSun: z.boolean().optional(),
+  misdealCount: z.number().int().nonnegative().optional(),
 });
 
 const TrickLogEntrySchema = z.object({
@@ -331,6 +333,9 @@ const RoundSummarySchema = z.object({
   madeContract: z.boolean(),
   roundTricks: z.object({ 0: z.number().int().nonnegative(), 1: z.number().int().nonnegative() }),
   scoreChange: z.object({ 0: z.number().int(), 1: z.number().int() }),
+  kaboot: z.boolean().optional(),
+  kabootBonus: z.number().int().nonnegative().optional(),
+  isSun: z.boolean().optional(),
 });
 
 export const MatchStateSchema = z.object({
@@ -348,6 +353,13 @@ export const MatchStateSchema = z.object({
   scores: z.object({ 0: z.number().int(), 1: z.number().int() }),
   targetScore: z.union([z.literal(31), z.literal(41), z.literal(61)]),
   ruleset: z.enum(["tarneeb31", "tarneeb41", "tarneeb61"]),
+  majlisRules: z
+    .object({
+      kabootBonus: z.boolean(),
+      misdealOnAllPass: z.boolean(),
+      allowSun: z.boolean(),
+    })
+    .optional(),
   turnStartedAt: z.number().nullable(),
   turnDeadline: z.number().nullable(),
   sequence: z.number().int().nonnegative(),

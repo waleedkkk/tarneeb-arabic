@@ -32,6 +32,8 @@ export const RoundRecordSchema = z
     scoreChange0: z.number().int().min(-26).max(26),
     scoreChange1: z.number().int().min(-26).max(26),
     timestamp: TimestampSchema,
+    isSun: z.boolean().optional(),
+    kaboot: z.boolean().optional(),
   })
   .strict();
 
