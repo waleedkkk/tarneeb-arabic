@@ -1,6 +1,6 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
-import { useOnlineLobby } from "@/lib/tarneeb/online-lobby-context";
+import { useOnlineRoom } from "@/lib/tarneeb/online-lobby-context";
 import type { OnlineRoomMember } from "@/lib/tarneeb/network-protocol";
 import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource } from "@/lib/tarneeb/personas";
 import { TARNEEB_PUBLIC_URL } from "@/lib/tarneeb/share-result";
@@ -66,7 +66,7 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
 
-  const { activeRoom, mySeat, roomStatus, toggleSeatReserve, swapSeat, kickSeat, startNow } = useOnlineLobby();
+  const { activeRoom, mySeat, roomStatus, toggleSeatReserve, swapSeat, kickSeat, startNow } = useOnlineRoom();
 
   const [copyFeedback, setCopyFeedback] = useState<"link" | "code" | null>(null);
   const [shareBusy, setShareBusy] = useState(false);

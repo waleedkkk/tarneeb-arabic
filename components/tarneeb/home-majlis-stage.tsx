@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
   cancelAnimation,
@@ -463,7 +463,9 @@ export function HomeRoyalLogoStage({
       );
     } else {
       cancelAnimation(haloRotate);
+      cancelAnimation(haloOpacity);
       haloRotate.value = 0;
+      haloOpacity.value = 0.86;
     }
     return () => {
       cancelAnimation(logoProgress);
@@ -744,10 +746,14 @@ const styles = StyleSheet.create({
   goldMote: {
     position: "absolute",
     backgroundColor: "#F9E29C",
-    shadowColor: "#F6D986",
-    shadowOpacity: 0.75,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 0 },
+    ...(Platform.OS !== "web"
+      ? {
+          shadowColor: "#F6D986",
+          shadowOpacity: 0.75,
+          shadowRadius: 4,
+          shadowOffset: { width: 0, height: 0 },
+        }
+      : null),
   },
   sunlitSparkle: {
     position: "absolute",

@@ -5,7 +5,7 @@ import { DAILY_ALL_CHALLENGES_BONUS_XP } from "@/lib/tarneeb/progression/state";
 import { getStreakShieldStatus } from "@/lib/tarneeb/progression/streak";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
@@ -19,7 +19,7 @@ export function ChallengesSheet({ visible, onClose }: { visible: boolean; onClos
   const dailyChestClaimed = state.day?.allBonusClaimed === true;
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal transparent visible={visible} animationType={WEB_SAFE_MODAL_ANIMATION} onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable
           accessibilityRole="button"

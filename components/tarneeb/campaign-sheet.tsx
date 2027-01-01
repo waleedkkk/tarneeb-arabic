@@ -6,7 +6,7 @@ import type { CampaignStars } from "@/lib/tarneeb/campaign/state";
 import { getEffectivePersona, getPersonaAvatarSource } from "@/lib/tarneeb/personas";
 import { APP_COLORS, APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { getHubIconAsset } from "@/lib/tarneeb/ui-art";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { RoyalBadgeArt, RoyalSvgIcon } from "./royal-icons";
 
@@ -27,7 +27,7 @@ export function CampaignSheet({ visible, onClose, onStartStage }: CampaignSheetP
   const { state, stages, summary, isUnlocked } = useCampaign();
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal transparent visible={visible} animationType={WEB_SAFE_MODAL_ANIMATION} onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable
           accessibilityRole="button"

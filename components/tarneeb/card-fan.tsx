@@ -108,6 +108,9 @@ export const CurvedCardHand = memo(function CurvedCardHand({
 
   // الإبراز قبل الرمي: الضغطة الأولى ترفع الورقة، والثانية على نفسها ترميها.
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const selectedCardIdRef = useRef<string | null>(selectedCardId);
+  selectedCardIdRef.current = selectedCardId;
+  const disabledCardSet = useMemo(() => new Set(disabledCardIds), [disabledCardIds]);
   // مسح الإبراز عند تغيّر اليد أو انتهاء الدور (الطول يكفي: اللعب ينقصه دائمًا).
   useEffect(() => {
     setSelectedCardId(null);
@@ -121,9 +124,9 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     onCardPress?.(cardId);
   }, [onCardPress, onSelectedCardChange]);
   const handleTapCard = useCallback((cardId: string) => {
-    if (resolveTapAction(selectedCardId, cardId, { singleLegalPlay: singleTapForcedCard }) === "play") handleConfirmedPlay(cardId);
+    if (resolveTapAction(selectedCardIdRef.current, cardId, { singleLegalPlay: singleTapForcedCard }) === "play") handleConfirmedPlay(cardId);
     else setSelectedCardId(cardId);
-  }, [selectedCardId, singleTapForcedCard, handleConfirmedPlay]);
+  }, [singleTapForcedCard, handleConfirmedPlay]);
 
   if (!interactive) {
     return (
@@ -157,7 +160,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
               emblemSize={emblemSize}
               animationSpeed={animationSpeed}
               dealFlip={dealFlip}
-              disabled={disabledCardIds.includes(card.id)}
+              disabled={disabledCardSet.has(card.id)}
               isTrump={Boolean(trumpSuit && card.suit === trumpSuit)}
               edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)}
             />
@@ -173,7 +176,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
       style={[styles.fan, { width: metrics.fanWidth, height: metrics.fanHeight }]}
     >
       {cards.map((card, index) => {
-        const disabled = disabledCardIds.includes(card.id);
+        const disabled = disabledCardSet.has(card.id);
         return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? handleConfirmedPlay : undefined} onDisabledTap={onIllegalCardPress} />;
       })}
     </View>

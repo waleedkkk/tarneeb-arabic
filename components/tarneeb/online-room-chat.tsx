@@ -1,6 +1,6 @@
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
-import { useOnlineLobby } from "@/lib/tarneeb/online-lobby-context";
+import { useOnlineRoom } from "@/lib/tarneeb/online-lobby-context";
 import { APP_FONTS, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -33,7 +33,7 @@ export function OnlineRoomChat({ maxListHeight = 148 }: OnlineRoomChatProps) {
   const isTactile = appTheme.style.styleFamily === "tactile";
   const accentText = isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale;
 
-  const { chatMessages, mySeat, sendChat, roomStatus } = useOnlineLobby();
+  const { chatMessages, mySeat, sendChat, roomStatus } = useOnlineRoom();
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<ScrollView | null>(null);
   const canSend = roomStatus === "open";

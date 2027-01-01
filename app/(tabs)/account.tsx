@@ -41,7 +41,7 @@ import type { RewardUnlockOverrides } from "@/shared/game-admin-config";
 import { AvatarFrameRing } from "@/components/tarneeb/avatar-frame-ring";
 import { PlayerInboxSheet } from "@/components/tarneeb/player-inbox-sheet";
 import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
-import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
+import { WEB_MODAL_SHEET_FRAME, WEB_SAFE_MODAL_ANIMATION } from "@/lib/tarneeb/viewport-width";
 import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievements";
 import { summarizeCareer, summarizeLifetimeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
@@ -1083,7 +1083,7 @@ function TitlePickerSheet({
   const appTheme = useAppTheme();
   const isLight = appTheme.style.scheme === "light";
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal transparent visible={visible} animationType={WEB_SAFE_MODAL_ANIMATION} onRequestClose={onClose}>
       <View style={styles.sheetModal}>
         <Pressable accessibilityLabel="إغلاق اختيار اللقب" style={[styles.backdrop, { backgroundColor: appTheme.chrome.modalBackdrop }]} onPress={onClose} />
         <View

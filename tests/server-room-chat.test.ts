@@ -537,7 +537,7 @@ describe("OnlineRoomChat UI contracts & wiring", () => {
     const chatSrc = readFileSync(chatPath, "utf8");
     const stagingSrc = readFileSync(stagingPath, "utf8");
 
-    expect(chatSrc).toContain("useOnlineLobby(");
+    expect(chatSrc).toContain("useOnlineRoom(");
     expect(chatSrc).toContain("useAppTheme(");
     expect(chatSrc).toContain("arabicRow()");
     expect(chatSrc).toContain('direction: "ltr"');

@@ -47,6 +47,7 @@ import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, type AnimatedStyle,
 const MAX_CHAT_HISTORY_ENTRIES = 80;
 const EMOTE_COOLDOWN_MS = 2500;
 const COMPACT_ROW_HIT_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
+const EMPTY_CARD_IDS: string[] = [];
 
 function seatPositionOf(playerId: number): BubbleSeatPosition {
   if (playerId === 2) return "top";
@@ -82,7 +83,16 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const humanAvatarFrame = avatarFrame !== undefined ? avatarFrame : fallbackAvatarFrame;
   const fallbackFourColorDeck = useOptionalGame()?.settings.fourColorDeck ?? false;
   const effectiveFourColorDeck = fourColorDeck ?? fallbackFourColorDeck;
-  const playable = humanTurn ? legalCards(state.players[0].hand, state.trick).map((card) => card.id) : [];
+  const hand = state.players[0].hand;
+  const playable = useMemo(
+    () => (humanTurn ? legalCards(hand, state.trick).map((card) => card.id) : EMPTY_CARD_IDS),
+    [humanTurn, hand, state.trick],
+  );
+  const disabledCardIds = useMemo(() => {
+    if (!humanTurn) return hand.map((card) => card.id);
+    const playableSet = new Set(playable);
+    return hand.filter((card) => !playableSet.has(card.id)).map((card) => card.id);
+  }, [humanTurn, hand, playable]);
   const canClaimRemaining = humanTurn && Boolean(onClaimRemaining) && canClaimRemainingTricks(state, 0);
   const singleTapForcedCard = humanTurn && quickForcedPlay && playable.length === 1;
   const cardBySeat = Object.fromEntries(state.trick.plays.map((play) => [play.playerId, play.card]));
@@ -160,7 +170,6 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   }, [humanTurn]);
   const isHumanTrickWinner = state.phase === "trickResult" && state.lastTrick?.winnerId === 0;
   const bidder = state.bidding.highestBidder === null ? null : state.players[state.bidding.highestBidder];
-  const hand = state.players[0].hand;
   const dragProgress = useSharedValue(0);
   const isOnlineRoom = state.matchMode === "onlineRoom";
   const [selectedSeatProfile, setSelectedSeatProfile] = useState<{
@@ -186,9 +195,16 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
     [effectiveEmotePacks],
   );
   const largeText = tableTextSize === "large";
-  const pack = getThemePack(themePack, remoteConfig.config.progression.cosmeticCustomization.themePackOverrides);
+  const themePackOverrides = remoteConfig.config.progression.cosmeticCustomization.themePackOverrides;
+  const pack = useMemo(
+    () => getThemePack(themePack, themePackOverrides),
+    [themePack, themePackOverrides],
+  );
   const cardBackPattern = effectiveCardBack(pack, cardBackOverride);
-  const cardFace = resolveCardFace(pack, cardFaceColor, effectiveFourColorDeck);
+  const cardFace = useMemo(
+    () => resolveCardFace(pack, cardFaceColor, effectiveFourColorDeck),
+    [pack, cardFaceColor, effectiveFourColorDeck],
+  );
   const isTactile = appTheme.style.styleFamily === "tactile";
   const isLightTableScreen = pack.screenScheme === "light";
   const isDarkAppWithLightTable = isLightTableScreen && appTheme.style.scheme === "dark";
@@ -297,6 +313,15 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   onBubblePopRef.current = onBubblePop;
   const stateRef = useRef(state);
   stateRef.current = state;
+  const handleTopOnlineSeatPress = useCallback(() => {
+    handleOnlineSeatPress(stateRef.current.players[2], "partner");
+  }, [handleOnlineSeatPress]);
+  const handleLeftOnlineSeatPress = useCallback(() => {
+    handleOnlineSeatPress(stateRef.current.players[3], "opponent");
+  }, [handleOnlineSeatPress]);
+  const handleRightOnlineSeatPress = useCallback(() => {
+    handleOnlineSeatPress(stateRef.current.players[1], "opponent");
+  }, [handleOnlineSeatPress]);
   // تغذية راجعة فورية عند النقر على ورقة غير قانونية: كانت النقرة
   // تُبتلع بصمت (الإيماءة معطلة) فيظن اللاعب أن اللعبة تجمدت.
   // التلميح يشرح السبب ويختفي تلقائياً بعد لحظات.
@@ -409,6 +434,21 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const humanAvatarSource = useMemo(
     () => resolveAvatarSource(playerProfile ?? { avatarKey: GUEST_DEFAULT_AVATAR_KEY }),
     [playerProfile],
+  );
+  const topAvatarKey = state.players[2]?.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY;
+  const leftAvatarKey = state.players[3]?.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY;
+  const rightAvatarKey = state.players[1]?.avatarKey ?? GUEST_DEFAULT_AVATAR_KEY;
+  const topAvatarSource = useMemo(
+    () => (isOnlineRoom ? (resolveAvatarSource({ avatarKey: topAvatarKey }) ?? undefined) : undefined),
+    [isOnlineRoom, topAvatarKey],
+  );
+  const leftAvatarSource = useMemo(
+    () => (isOnlineRoom ? (resolveAvatarSource({ avatarKey: leftAvatarKey }) ?? undefined) : undefined),
+    [isOnlineRoom, leftAvatarKey],
+  );
+  const rightAvatarSource = useMemo(
+    () => (isOnlineRoom ? (resolveAvatarSource({ avatarKey: rightAvatarKey }) ?? undefined) : undefined),
+    [isOnlineRoom, rightAvatarKey],
   );
   const humanTitleLabel = resolveTitleLabelByKey(playerProfile?.titleKey) ?? state.players[0]?.title?.trim() ?? null;
   const topTitleLabel = isOnlineRoom
@@ -945,7 +985,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
             <PlayerSeat
               name={state.players[2].name}
               persona={!isOnlineRoom && state.players[2].personaId ? getAiPersona(state.players[2].personaId) : undefined}
-              avatarSource={isOnlineRoom ? (resolveAvatarSource({ avatarKey: state.players[2].avatarKey ?? GUEST_DEFAULT_AVATAR_KEY }) ?? undefined) : undefined}
+              avatarSource={topAvatarSource}
               titleLabel={topTitleLabel}
               tricksWon={tricksBySeat[2]}
               cards={state.players[2].handCount}
@@ -962,12 +1002,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
               largeText={largeText}
               showProfileCard={showOpponentProfileCards}
               onPersonaPress={handlePartnerPress}
-              onSeatPress={isOnlineRoom ? () => handleOnlineSeatPress(state.players[2], "partner") : undefined}
+              onSeatPress={isOnlineRoom ? handleTopOnlineSeatPress : undefined}
             />
             <PlayerSeat
               name={state.players[3].name}
               persona={!isOnlineRoom && state.players[3].personaId ? getAiPersona(state.players[3].personaId) : undefined}
-              avatarSource={isOnlineRoom ? (resolveAvatarSource({ avatarKey: state.players[3].avatarKey ?? GUEST_DEFAULT_AVATAR_KEY }) ?? undefined) : undefined}
+              avatarSource={leftAvatarSource}
               tricksWon={tricksBySeat[3]}
               cards={state.players[3].handCount}
               position="left"
@@ -983,12 +1023,12 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
               largeText={largeText}
               showProfileCard={showOpponentProfileCards}
               onPersonaPress={handleOpponentPress}
-              onSeatPress={isOnlineRoom ? () => handleOnlineSeatPress(state.players[3], "opponent") : undefined}
+              onSeatPress={isOnlineRoom ? handleLeftOnlineSeatPress : undefined}
             />
             <PlayerSeat
               name={state.players[1].name}
               persona={!isOnlineRoom && state.players[1].personaId ? getAiPersona(state.players[1].personaId) : undefined}
-              avatarSource={isOnlineRoom ? (resolveAvatarSource({ avatarKey: state.players[1].avatarKey ?? GUEST_DEFAULT_AVATAR_KEY }) ?? undefined) : undefined}
+              avatarSource={rightAvatarSource}
               tricksWon={tricksBySeat[1]}
               cards={state.players[1].handCount}
               position="right"
@@ -1004,7 +1044,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
               largeText={largeText}
               showProfileCard={showOpponentProfileCards}
               onPersonaPress={handleOpponentPress}
-              onSeatPress={isOnlineRoom ? () => handleOnlineSeatPress(state.players[1], "opponent") : undefined}
+              onSeatPress={isOnlineRoom ? handleRightOnlineSeatPress : undefined}
             />
             <PlayerSeat name={humanDisplayName} avatarSource={humanAvatarSource} avatarFrame={humanAvatarFrame} titleLabel={humanTitleLabel} tricksWon={tricksBySeat[0]} cards={hand.length} position="bottom" active={humanTurn} isTrickWinner={isHumanTrickWinner} isLeader={state.phase === "playing" && state.trick.leaderId === 0} isHotStreak={Boolean(trickStreak?.isHot && teamOf(0) === trickStreak.team)} animationSpeed={animationSpeed} reduceMotion={reduceMotion} cardBackPattern={cardBackPattern} accent={pack.accent} density={opponentCardDensity} largeText={largeText} showProfileCard={false} onPersonaPress={handlePartnerPress} />
 
@@ -1287,7 +1327,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
             <TurnTimerBadge isReverseCrossPairing={isReverseCrossPairing} />
           </View>
         </View>
-        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={isTactile && fanCurve === "balanced" ? "deep" : fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={!humanTurn ? hand.map((card) => card.id) : hand.filter((card) => !playable.includes(card.id)).map((card) => card.id)} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} singleTapForcedCard={singleTapForcedCard} />
+        <CurvedCardHand cards={hand} accessibilityLabel="أوراقك في يدك" compactLayout={nativeLayout.compact} dragEnabled={humanTurn} entranceStep={26} curveStrength={isTactile && fanCurve === "balanced" ? "deep" : fanCurve} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={cardPipSize} emblemSize={cardEmblemSize} animationSpeed={animationSpeed} dealFlip={false} trumpSuit={trump} onSelectedCardChange={setSelectedHandCard} disabledCardIds={disabledCardIds} dragProgress={dragProgress} onCardPress={onCardPress} onIllegalCardPress={handleIllegalCardPress} singleTapForcedCard={singleTapForcedCard} />
       </View>
       <View pointerEvents="none" style={styles.bubbleOverlayLayer}>
         {!isChatMuted && activeReaction && (

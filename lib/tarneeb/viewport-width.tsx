@@ -58,3 +58,13 @@ export const WEB_MODAL_SHEET_FRAME =
         alignSelf: "center" as const,
       }
     : undefined;
+
+/**
+ * نوع حركة Modal الآمن على الويب: يتجنّب `slide` في react-native-web لأنه يثبّت
+ * `transform: translateY(0%)` بشكل دائم على الحاوية الثابتة ويسبّب بطء التمرير
+ * وتشوه البلاطات الرسومية (GPU tile glitches) على Chrome Android.
+ * على Android وiOS الأصليين يبقى `"slide"` كما هو.
+ */
+export const WEB_SAFE_MODAL_ANIMATION: "fade" | "slide" =
+  Platform.OS === "web" ? "fade" : "slide";
+

@@ -35,6 +35,7 @@ vi.mock("@/lib/tarneeb/app-themes", () => ({
 }));
 vi.mock("@/lib/tarneeb/online-lobby-context", () => ({
   useOnlineLobby: () => ({ incomingInvite: null, respondToInvite: vi.fn() }),
+  useOnlineRoom: () => ({ incomingInvite: null, respondToInvite: vi.fn() }),
 }));
 vi.mock("@/lib/tarneeb/theme-tokens", () => ({
   APP_FONTS: { regular: "sans", bold: "sans", extraBold: "sans" },
@@ -503,13 +504,13 @@ describe("LobbyInviteToast & LobbyAvailablePlayers", () => {
   });
 
   it("follows Theme, RTL, and zero bot-leak contracts across invite UI components", () => {
-    for (const [label, path] of [
-      ["lobby-available-players.tsx", AVAILABLE_PLAYERS_PATH],
-      ["lobby-invite-toast.tsx", INVITE_TOAST_PATH],
+    for (const [label, path, expectedHook] of [
+      ["lobby-available-players.tsx", AVAILABLE_PLAYERS_PATH, "useOnlineLobby("],
+      ["lobby-invite-toast.tsx", INVITE_TOAST_PATH, "useOnlineRoom("],
     ] as const) {
       const src = readFileSync(path, "utf8");
       expect(src, `${label}: useAppTheme`).toContain("useAppTheme(");
-      expect(src, `${label}: useOnlineLobby`).toContain("useOnlineLobby(");
+      expect(src, `${label}: ${expectedHook}`).toContain(expectedHook);
       expect(src, `${label}: arabicRow`).toContain("arabicRow()");
       expect(src, `${label}: direction ltr`).toContain('direction: "ltr"');
       expect(src, `${label}: no binary theme check`).not.toMatch(BINARY_THEME_CHECK_RE);

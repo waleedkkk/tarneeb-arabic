@@ -432,42 +432,155 @@ export function buildLobbyWsUrl(apiBaseUrl: string, path: string = LOBBY_WS_PATH
   return "";
 }
 
+function sameLobbySeat(a: PublicLobbySeat, b: PublicLobbySeat): boolean {
+  return (
+    a.seat === b.seat &&
+    a.seatState === b.seatState &&
+    a.connected === b.connected &&
+    a.name === b.name &&
+    a.avatarKey === b.avatarKey &&
+    a.gender === b.gender &&
+    a.level === b.level &&
+    a.title === b.title
+  );
+}
+
+function sameLobbyRoom(a: PublicLobbyRoomSummary, b: PublicLobbyRoomSummary): boolean {
+  if (
+    a.roomId !== b.roomId ||
+    a.title !== b.title ||
+    a.targetScore !== b.targetScore ||
+    a.status !== b.status ||
+    a.occupiedCount !== b.occupiedCount ||
+    a.round !== b.round ||
+    a.scores[0] !== b.scores[0] ||
+    a.scores[1] !== b.scores[1] ||
+    a.createdAt !== b.createdAt ||
+    a.joinable !== b.joinable ||
+    a.seats.length !== b.seats.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.seats.length; i += 1) {
+    if (!sameLobbySeat(a.seats[i], b.seats[i])) return false;
+  }
+  return true;
+}
+
+const LRI = "\u2066";
+const PDI = "\u2069";
+
+export function formatLobbyRoomScore(score0: number, score1: number): string {
+  const left = score0 < 0 ? `${LRI}-${Math.abs(score0)}${PDI}` : `${LRI}${score0}${PDI}`;
+  const right = score1 < 0 ? `${LRI}-${Math.abs(score1)}${PDI}` : `${LRI}${score1}${PDI}`;
+  return `${LRI}${left} – ${right}${PDI}`;
+}
+
+export function reconcileLobbyRooms(
+  prev: PublicLobbyRoomSummary[],
+  next: PublicLobbyRoomSummary[],
+): PublicLobbyRoomSummary[] {
+  if (prev.length === 0 && next.length === 0) return prev;
+  const prevById = new Map<string, PublicLobbyRoomSummary>();
+  for (const room of prev) {
+    prevById.set(room.roomId, room);
+  }
+  let allSame = prev.length === next.length;
+  const reconciled = next.map((room, idx) => {
+    const existing = prevById.get(room.roomId);
+    if (existing && sameLobbyRoom(existing, room)) {
+      if (allSame && prev[idx] !== existing) {
+        allSame = false;
+      }
+      return existing;
+    }
+    allSame = false;
+    return room;
+  });
+  return allSame ? prev : reconciled;
+}
+
+function sameLobbyPlayer(a: PublicLobbyPlayer, b: PublicLobbyPlayer): boolean {
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.avatarKey === b.avatarKey &&
+    a.gender === b.gender &&
+    a.level === b.level &&
+    a.title === b.title &&
+    a.status === b.status
+  );
+}
+
+export function reconcileLobbyPlayers(
+  prev: PublicLobbyPlayer[],
+  next: PublicLobbyPlayer[],
+): PublicLobbyPlayer[] {
+  if (prev.length === 0 && next.length === 0) return prev;
+  const prevById = new Map<string, PublicLobbyPlayer>();
+  for (const player of prev) {
+    prevById.set(player.id, player);
+  }
+  let allSame = prev.length === next.length;
+  const reconciled = next.map((player, idx) => {
+    const existing = prevById.get(player.id);
+    if (existing && sameLobbyPlayer(existing, player)) {
+      if (allSame && prev[idx] !== existing) {
+        allSame = false;
+      }
+      return existing;
+    }
+    allSame = false;
+    return player;
+  });
+  return allSame ? prev : reconciled;
+}
+
 export function parseLobbyServerMessage(raw: unknown): ParsedLobbyServerMessage | null {
   const decoded = safeJsonParse(raw);
   if (!decoded || typeof decoded !== "object") return null;
 
-  const snapshot = LobbySnapshotMessageSchema.safeParse(decoded);
-  if (snapshot.success) return snapshot.data;
-
-  const invite = InviteReceivedMessageSchema.safeParse(decoded);
-  if (invite.success) {
-    const data = invite.data;
-    return {
-      type: "invite_received",
-      inviteId: data.inviteId ?? `${data.roomId}:${data.fromPlayerId}`,
-      roomId: data.roomId,
-      joinCode: data.joinCode,
-      roomTitle: data.roomTitle,
-      targetScore: data.targetScore,
-      fromPlayerId: data.fromPlayerId,
-      fromName: data.fromName,
-      ...(typeof data.expiresAt === "number" ? { expiresAt: data.expiresAt } : {}),
-    };
+  const msgType = (decoded as { type?: unknown }).type;
+  switch (msgType) {
+    case "lobby_snapshot": {
+      const snapshot = LobbySnapshotMessageSchema.safeParse(decoded);
+      return snapshot.success ? snapshot.data : null;
+    }
+    case "invite_received": {
+      const invite = InviteReceivedMessageSchema.safeParse(decoded);
+      if (!invite.success) return null;
+      const data = invite.data;
+      return {
+        type: "invite_received",
+        inviteId: data.inviteId ?? `${data.roomId}:${data.fromPlayerId}`,
+        roomId: data.roomId,
+        joinCode: data.joinCode,
+        roomTitle: data.roomTitle,
+        targetScore: data.targetScore,
+        fromPlayerId: data.fromPlayerId,
+        fromName: data.fromName,
+        ...(typeof data.expiresAt === "number" ? { expiresAt: data.expiresAt } : {}),
+      };
+    }
+    case "invite_response": {
+      const inviteResponse = InviteResponseMessageSchema.safeParse(decoded);
+      return inviteResponse.success ? inviteResponse.data : null;
+    }
+    case "invite_ticket": {
+      const inviteTicket = InviteTicketMessageSchema.safeParse(decoded);
+      return inviteTicket.success ? inviteTicket.data : null;
+    }
+    case "pong": {
+      const pong = LobbyPongMessageSchema.safeParse(decoded);
+      return pong.success ? pong.data : null;
+    }
+    case "error": {
+      const error = LobbyErrorMessageSchema.safeParse(decoded);
+      return error.success ? error.data : null;
+    }
+    default:
+      return null;
   }
-
-  const inviteResponse = InviteResponseMessageSchema.safeParse(decoded);
-  if (inviteResponse.success) return inviteResponse.data;
-
-  const inviteTicket = InviteTicketMessageSchema.safeParse(decoded);
-  if (inviteTicket.success) return inviteTicket.data;
-
-  const pong = LobbyPongMessageSchema.safeParse(decoded);
-  if (pong.success) return pong.data;
-
-  const error = LobbyErrorMessageSchema.safeParse(decoded);
-  if (error.success) return error.data;
-
-  return null;
 }
 
 export function parseOnlineMatchState(raw: unknown): MatchState | null {
@@ -621,7 +734,13 @@ export interface OnlineLobbyContextValue {
   respondToInvite: (inviteId: string, accept: boolean) => Promise<OnlineRoomJoinResult | null>;
 }
 
+export type OnlineRoomContextValue = Omit<
+  OnlineLobbyContextValue,
+  "lobbyStatus" | "rooms" | "availablePlayers" | "onlineCount" | "lastSnapshotAt"
+>;
+
 const OnlineLobbyContext = createContext<OnlineLobbyContextValue | null>(null);
+const OnlineRoomContext = createContext<OnlineRoomContextValue | null>(null);
 
 export interface OnlineLobbyProviderProps {
   children: ReactNode;
@@ -660,6 +779,10 @@ export function OnlineLobbyProvider({
   const [error, setError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
+  const roomsRef = useRef<PublicLobbyRoomSummary[]>([]);
+  const availablePlayersRef = useRef<PublicLobbyPlayer[]>([]);
+  const onlineCountRef = useRef(0);
+  const lastSnapshotAtRef = useRef<number | null>(null);
   const guestTokenRef = useRef<string | null>(null);
   const guestPlayerRef = useRef<GuestPlayerIdentity | null>(null);
   const isAuthenticatedRef = useRef(isAuthenticated);
@@ -840,10 +963,29 @@ export function OnlineLobbyProvider({
   }, [closeLobbySocket, closeRoomSocket, sendLobbyJson]);
 
   const applyLobbySnapshot = useCallback((snap: OnlineLobbySnapshot) => {
-    setRooms(snap.rooms);
-    setAvailablePlayers(snap.availablePlayers);
-    setOnlineCount(snap.onlineCount);
-    setLastSnapshotAt(snap.timestamp);
+    const nextRooms = reconcileLobbyRooms(roomsRef.current, snap.rooms);
+    const nextPlayers = reconcileLobbyPlayers(availablePlayersRef.current, snap.availablePlayers);
+    const roomsChanged = nextRooms !== roomsRef.current;
+    const playersChanged = nextPlayers !== availablePlayersRef.current;
+    const countChanged = snap.onlineCount !== onlineCountRef.current;
+    const firstSnapshot = lastSnapshotAtRef.current === null;
+
+    if (roomsChanged) {
+      roomsRef.current = nextRooms;
+      setRooms(nextRooms);
+    }
+    if (playersChanged) {
+      availablePlayersRef.current = nextPlayers;
+      setAvailablePlayers(nextPlayers);
+    }
+    if (countChanged) {
+      onlineCountRef.current = snap.onlineCount;
+      setOnlineCount(snap.onlineCount);
+    }
+    if (roomsChanged || playersChanged || countChanged || firstSnapshot) {
+      lastSnapshotAtRef.current = snap.timestamp;
+      setLastSnapshotAt(snap.timestamp);
+    }
   }, []);
 
   const refreshSnapshot = useCallback(async (): Promise<OnlineLobbySnapshot | null> => {
@@ -1488,7 +1630,7 @@ export function OnlineLobbyProvider({
     async (
       opts: { preferredTargetScore?: 31 | 41 | 61; name?: string; avatarKey?: string } = {},
     ): Promise<OnlineRoomJoinResult> => {
-      const latestRooms = (await refreshSnapshot())?.rooms ?? rooms;
+      const latestRooms = (await refreshSnapshot())?.rooms ?? roomsRef.current;
       const picked = pickQuickPlayRoom(latestRooms, opts.preferredTargetScore);
       if (picked) {
         return await joinRoom(picked.roomId, { name: opts.name });
@@ -1500,7 +1642,7 @@ export function OnlineLobbyProvider({
         avatarKey: opts.avatarKey,
       });
     },
-    [createRoom, joinRoom, refreshSnapshot, rooms],
+    [createRoom, joinRoom, refreshSnapshot],
   );
 
   const leaveRoom = useCallback(() => {
@@ -1695,14 +1837,9 @@ export function OnlineLobbyProvider({
     void recordRecentPlaymatesFromRoom(activeRoom.members, mySeat);
   }, [activeRoom, matchState, mySeat]);
 
-  const value = useMemo<OnlineLobbyContextValue>(
+  const roomValue = useMemo<OnlineRoomContextValue>(
     () => ({
-      lobbyStatus,
       roomStatus,
-      rooms,
-      availablePlayers,
-      onlineCount,
-      lastSnapshotAt,
       isAuthenticated,
       guestToken,
       guestPlayer,
@@ -1742,12 +1879,7 @@ export function OnlineLobbyProvider({
       respondToInvite,
     }),
     [
-      lobbyStatus,
       roomStatus,
-      rooms,
-      availablePlayers,
-      onlineCount,
-      lastSnapshotAt,
       isAuthenticated,
       guestToken,
       guestPlayer,
@@ -1788,13 +1920,37 @@ export function OnlineLobbyProvider({
     ],
   );
 
-  return <OnlineLobbyContext.Provider value={value}>{children}</OnlineLobbyContext.Provider>;
+  const value = useMemo<OnlineLobbyContextValue>(
+    () => ({
+      ...roomValue,
+      lobbyStatus,
+      rooms,
+      availablePlayers,
+      onlineCount,
+      lastSnapshotAt,
+    }),
+    [roomValue, lobbyStatus, rooms, availablePlayers, onlineCount, lastSnapshotAt],
+  );
+
+  return (
+    <OnlineLobbyContext.Provider value={value}>
+      <OnlineRoomContext.Provider value={roomValue}>{children}</OnlineRoomContext.Provider>
+    </OnlineLobbyContext.Provider>
+  );
 }
 
 export function useOnlineLobby(): OnlineLobbyContextValue {
   const ctx = useContext(OnlineLobbyContext);
   if (!ctx) {
     throw new Error("useOnlineLobby must be used inside OnlineLobbyProvider");
+  }
+  return ctx;
+}
+
+export function useOnlineRoom(): OnlineRoomContextValue {
+  const ctx = useContext(OnlineRoomContext);
+  if (!ctx) {
+    throw new Error("useOnlineRoom must be used inside OnlineLobbyProvider");
   }
   return ctx;
 }

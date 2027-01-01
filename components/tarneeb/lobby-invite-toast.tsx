@@ -2,7 +2,7 @@ import { useReduceMotion } from "@/components/ui/section-card";
 import { arabicRow, rtlTextAlign } from "@/lib/rtl-style";
 import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import {
-  useOnlineLobby,
+  useOnlineRoom,
   type IncomingLobbyInvite,
 } from "@/lib/tarneeb/online-lobby-context";
 import { APP_FONTS, SPACING, TOUCH_SLOP } from "@/lib/tarneeb/theme-tokens";
@@ -59,7 +59,7 @@ export function LobbyInviteToast({
   const isTactile = appTheme.style.styleFamily === "tactile";
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
-  const lobby = useOnlineLobby();
+  const lobby = useOnlineRoom();
 
   const invite = inviteOverride !== undefined ? inviteOverride : lobby.incomingInvite;
   const [fallbackExpiresAt, setFallbackExpiresAt] = useState<number>(() => Date.now() + LOBBY_INVITE_TTL_MS);
