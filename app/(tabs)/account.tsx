@@ -43,7 +43,7 @@ import { PlayerInboxSheet } from "@/components/tarneeb/player-inbox-sheet";
 import { RoyalBadgeArt, RoyalSvgIcon } from "@/components/tarneeb/royal-icons";
 import { WEB_MODAL_SHEET_FRAME } from "@/lib/tarneeb/viewport-width";
 import { evaluateAchievements, type BadgeState } from "@/lib/tarneeb/achievements";
-import { summarizeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
+import { summarizeCareer, summarizeLifetimeCareer, type CareerSummary } from "@/lib/tarneeb/career-stats";
 import { formatEvolutionSummary } from "@/lib/tarneeb/evolution-display";
 import { suitSymbol } from "@/lib/tarneeb/engine";
 import { GUEST_DEFAULT_AVATAR_KEY, resolveAvatarSource, getAiPersona, AVAILABLE_AI_PERSONAS } from "@/lib/tarneeb/personas";
@@ -85,7 +85,10 @@ export default function AccountScreen() {
   );
 
   const { snapshot, loadState } = controller;
-  const career = useMemo(() => summarizeCareer(snapshot.records), [snapshot.records]);
+  const career = useMemo(
+    () => (snapshot.lifetimeCareer ? summarizeLifetimeCareer(snapshot.lifetimeCareer) : summarizeCareer(snapshot.records)),
+    [snapshot.lifetimeCareer, snapshot.records],
+  );
   const progressionLevel = useProgression().level.level;
   const campaignCompleted = useCampaign().isCompleted;
   const remoteConfig = useRemoteGameConfig();

@@ -65,3 +65,6 @@ export async function shareRoundResultText(
     return "failed";
   }
 }
+
+export { formatTurningPointShareText, type TurningPointShareInput } from "./tactical-coach";
+

@@ -7,6 +7,14 @@ import { hasCompletePlayerSeats } from "./engine";
 import { APP_THEME_IDS, type AppThemeId } from "../../shared/game-admin-runtime";
 import { ONBOARDING_HINTS_KEY } from "./onboarding-hints";
 import { TELEMETRY_STATE_KEY } from "../../shared/telemetry-runtime";
+import {
+  CAREER_LIFETIME_KEY,
+  applyRoundToLifetimeCareer,
+  mergeLifetimeCareerWithRecords,
+  sanitizeLifetimeCareer,
+  seedLifetimeCareerFromRecords,
+  type LifetimeCareerState,
+} from "./career-stats";
 import type { WelcomeGateChoice } from "./welcome-gate";
 import {
   DEFAULT_MUSIC_AUTO_DUCK,
@@ -28,11 +36,12 @@ export const CAMPAIGN_KEY = "tarneeb.campaign.v1";
 export const PUZZLES_KEY = "tarneeb.puzzles.v1";
 export const PLAYER_LEARNING_KEY = "tarneeb.playerLearning.v1";
 export const WELCOME_GATE_KEY = "tarneeb.welcomeGate.v1";
-export { ONBOARDING_HINTS_KEY, TELEMETRY_STATE_KEY };
+export { CAREER_LIFETIME_KEY, ONBOARDING_HINTS_KEY, TELEMETRY_STATE_KEY };
 export const LOCAL_GAME_DATA_KEYS = [
   MATCH_KEY,
   SETTINGS_KEY,
   STATS_KEY,
+  CAREER_LIFETIME_KEY,
   EVOLVED_PERSONAS_KEY,
   "tarneeb.diagnostics.v1",
   "tarneeb.playStyleMemory.v1",
@@ -258,20 +267,54 @@ export async function loadStoredStats(): Promise<RoundRecord[]> {
   }
 }
 
-/** يضيف نتيجة الجولة المكتملة مع الاحتفاظ بأحدث مئة جولة فقط. */
+/** يقرأ سجل المسيرة الدائم من التخزين المحلي مع ترحيل تلقائي من آخر 100 جولة عند غيابه. */
+export async function loadLifetimeCareer(fallbackRecords?: RoundRecord[]): Promise<LifetimeCareerState> {
+  try {
+    const raw = await AsyncStorage.getItem(CAREER_LIFETIME_KEY);
+    const stored = raw ? sanitizeLifetimeCareer(JSON.parse(raw)) : null;
+    const records = fallbackRecords ?? (await loadStoredStats());
+    const merged = mergeLifetimeCareerWithRecords(stored, records);
+    if (!stored || merged.totalRounds !== stored.totalRounds || merged.updatedAt !== stored.updatedAt) {
+      await AsyncStorage.setItem(CAREER_LIFETIME_KEY, JSON.stringify(merged));
+    }
+    return merged;
+  } catch {
+    return seedLifetimeCareerFromRecords(fallbackRecords ?? []);
+  }
+}
+
+/** يحفظ سجل المسيرة الدائم محليًا بعد التحقق منه. */
+export async function saveLifetimeCareer(career: LifetimeCareerState): Promise<void> {
+  try {
+    const sanitized = sanitizeLifetimeCareer(career);
+    if (!sanitized) return;
+    await AsyncStorage.setItem(CAREER_LIFETIME_KEY, JSON.stringify(sanitized));
+  } catch {
+    // تعذر الحفظ المحلي لا يوقف اللعب.
+  }
+}
+
+/** يضيف نتيجة الجولة المكتملة مع الاحتفاظ بأحدث مئة جولة في السجل التفصيلي وتراكم المسيرة الدائمة. */
 export async function appendRoundRecord(record: RoundRecord): Promise<void> {
   try {
     const current = await loadStoredStats();
     await AsyncStorage.setItem(STATS_KEY, JSON.stringify([record, ...current].slice(0, 100)));
+    const baseCareer = await loadLifetimeCareer(current);
+    const nextCareer = applyRoundToLifetimeCareer(baseCareer, record);
+    await AsyncStorage.setItem(CAREER_LIFETIME_KEY, JSON.stringify(nextCareer));
   } catch {
     // تبقى نتيجة الجولة ظاهرة حتى إن تعذر حفظ الإحصاءات على الجهاز.
   }
 }
 
-/** يحفظ سجل الجولات المدمج محليًا مع الاحتفاظ بأحدث مئة جولة فقط. */
+/** يحفظ سجل الجولات المدمج محليًا مع الاحتفاظ بأحدث مئة جولة فقط ودمجها بالمسيرة الدائمة دون تكرار. */
 export async function saveStoredStats(records: RoundRecord[]): Promise<void> {
   try {
     await AsyncStorage.setItem(STATS_KEY, JSON.stringify(records.slice(0, 100)));
+    const raw = await AsyncStorage.getItem(CAREER_LIFETIME_KEY);
+    const existing = raw ? sanitizeLifetimeCareer(JSON.parse(raw)) : null;
+    const merged = mergeLifetimeCareerWithRecords(existing, records);
+    await AsyncStorage.setItem(CAREER_LIFETIME_KEY, JSON.stringify(merged));
   } catch {
     // تعذر الحفظ المحلي لا يوقف اللعب.
   }
@@ -279,7 +322,7 @@ export async function saveStoredStats(records: RoundRecord[]): Promise<void> {
 
 export async function clearStoredStats(): Promise<void> {
   try {
-    await AsyncStorage.removeItem(STATS_KEY);
+    await AsyncStorage.multiRemove([STATS_KEY, CAREER_LIFETIME_KEY]);
   } catch {
     // لا نعرض خطأ يقطع شاشة الإحصاءات عند تعذر مسح التخزين.
   }
