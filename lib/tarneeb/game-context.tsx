@@ -17,7 +17,8 @@ import { extractRoundLearningObservation } from "./live-learning-observer";
 import { createPlayerLearningSummary, observeLearningEvent, type PlayerLearningSummary } from "./player-learning";
 import { clearAdaptiveReports, recordLearningSummary } from "./adaptive-memory";
 import { formatRoundTimings } from "./perf-format";
-import { recordPartnershipRound } from "./partnership-ledger";
+import { loadPartnershipLedger, getWeightedPartnerCandidate, recordPartnershipRound, type PartnershipLedger } from "./partnership-ledger";
+import { CLASSIC_MAJLIS_RULES, resolveMajlisRules, type MajlisRulesConfig } from "./rulesets";
 import { analyzeHumanDecision, appendPlayStyleDecision, clearPendingPlayStyleDecisions, flushPlayStyleMemory, loadPlayStyleMemory, summarizePlayStyle } from "./play-style-memory";
 import { clearCustomPersonas, clearPersonaGenomeOverrides, currentSoloPersonas, getCustomPersona, loadCustomPersonasIntoRegistry, randomizeOpponentPersonas, registerCustomPersona, selectSoloPersonas, toStrictPersonaId, type PersonaGenome } from "./personas";
 import { recordDiagnostic } from "./diagnostics";
@@ -42,14 +43,14 @@ import type { CampaignMatchOutcome } from "./campaign/state";
 import { setChatDensity } from "./chat/density";
 
 type Action =
-  | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61 }
+  | { type: "START_MATCH"; personas: OpponentPersonaAssignments; targetScore: 31 | 41 | 61; majlisRules: MajlisRulesConfig }
   | { type: "BID"; playerId: Seat; bid: number | null }
-  | { type: "TRUMP"; playerId: Seat; suit: Suit }
+  | { type: "TRUMP"; playerId: Seat; suit: Suit | null }
   | { type: "PLAY"; playerId: Seat; cardId: string }
   | { type: "CLAIM_REMAINING"; playerId: Seat }
   | { type: "NEXT_TRICK" }
   | { type: "NEXT_ROUND"; personas: OpponentPersonaAssignments }
-  | { type: "START_NETWORK_MATCH"; playerConfig: Record<Seat, NetworkPlayerConfig>; targetScore: 31 | 41 | 61 }
+  | { type: "START_NETWORK_MATCH"; playerConfig: Record<Seat, NetworkPlayerConfig>; targetScore: 31 | 41 | 61; majlisRules: MajlisRulesConfig }
   | { type: "NEXT_NETWORK_ROUND" }
   | { type: "NETWORK_STATE"; state: MatchState }
   | { type: "EXIT" }
@@ -65,7 +66,7 @@ interface TurnTimerState {
 function reducer(state: MatchState, action: Action): MatchState {
   switch (action.type) {
     case "START_MATCH":
-      return createRound(createHomeState({ targetScore: action.targetScore, matchId: createMatchId() }), true, action.personas);
+      return createRound(createHomeState({ targetScore: action.targetScore, matchId: createMatchId(), majlisRules: action.majlisRules }), true, action.personas);
     case "BID":
       return submitBid(state, action.playerId, action.bid);
     case "TRUMP":
@@ -79,7 +80,7 @@ function reducer(state: MatchState, action: Action): MatchState {
     case "NEXT_ROUND":
       return createRound(state, false, action.personas);
     case "START_NETWORK_MATCH":
-      return createNetworkRound(createHomeState({ targetScore: action.targetScore, matchId: createMatchId() }), action.playerConfig, true);
+      return createNetworkRound(createHomeState({ targetScore: action.targetScore, matchId: createMatchId(), majlisRules: action.majlisRules }), action.playerConfig, true);
     case "NEXT_NETWORK_ROUND": {
       // تُحفَظ الشخصيات كما هي — بما فيها الشركاء المخصصون المسجلون على
       // المضيف — فالتضييق للثابتة فقط كان يُسقط الشريك المخصص من الجولة الثانية.
@@ -125,7 +126,7 @@ interface GameContextValue {
   startMatch: () => void;
   startCampaignMatch: (stageId: CampaignStageId) => void;
   submitHumanBid: (bid: number | null) => void;
-  selectHumanTrump: (suit: Suit) => void;
+  selectHumanTrump: (suit: Suit | null) => void;
   /** اختيار البوت المعلن قبل إرساله (لإبرازه على الشاشة)، أو null. */
   pendingTrump: PendingTrumpChoice | null;
   playHumanCard: (card: Card) => void;
@@ -137,7 +138,7 @@ interface GameContextValue {
   resetLocalData: () => Promise<void>;
   startNetworkMatch: (playerConfig: Record<Seat, NetworkPlayerConfig>) => void;
   submitNetworkBid: (playerId: Seat, bid: number | null) => void;
-  selectNetworkTrump: (playerId: Seat, suit: Suit) => void;
+  selectNetworkTrump: (playerId: Seat, suit: Suit | null) => void;
   playNetworkCard: (playerId: Seat, cardId: string) => void;
   nextNetworkTrick: () => void;
   nextNetworkRound: () => void;
@@ -247,7 +248,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
   const prevAudioStateRef = useRef<MatchState | null>(null);
-  const prevPendingTrumpRef = useRef<Suit | null>(null);
+  const prevPendingTrumpRef = useRef<Suit | "sun" | null>(null);
   const lastRevealedRoundKeyRef = useRef<string | null>(null);
   const recordedRoundKey = useRef<string | null>(null);
   const readyToRecordStats = useRef(false);
@@ -257,6 +258,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const evoQueueRoundRef = useRef<string | null>(null);
   const evoShadowRef = useRef<{ key: string; shadow: PersonaGenome | null } | null>(null);
   const learningSummaryRef = useRef<PlayerLearningSummary>(createPlayerLearningSummary("human-seat-0"));
+  const partnershipLedgerRef = useRef<PartnershipLedger>({});
   const quickTrainingPartnerRef = useRef<string | null>(null);
   const customTrainingRoundRef = useRef<string | null>(null);
   const evoTimingsRef = useRef<{ round: number; timings: { name: string; ms: number }[] } | null>(null);
@@ -295,6 +297,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     void loadPlayerLearning().then((summary) => {
       if (mounted) learningSummaryRef.current = summary;
     });
+    void loadPartnershipLedger().then((ledger) => {
+      if (mounted) partnershipLedgerRef.current = ledger;
+    }).catch(() => undefined);
     return () => { mounted = false; };
   }, []);
 
@@ -333,7 +338,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       customTrainingRoundRef.current = null;
       return;
     }
-    if (!state.roundSummary || state.bidding.highestBidder === null || !state.bidding.trumpSuit) return;
+    if (!state.roundSummary || state.bidding.highestBidder === null || (!state.bidding.trumpSuit && !state.bidding.isSun)) return;
 
     const recordKey = `${state.matchId}-${state.round}-${state.scores[0]}-${state.scores[1]}`;
     const eventAt = Date.now();
@@ -379,7 +384,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       bid: state.roundSummary.bid,
       bidderName: bidder?.name ?? `اللاعب ${(state.bidding.highestBidder ?? 0) + 1}`,
       bidderTeam: state.roundSummary.bidderTeam,
-      trump: state.bidding.trumpSuit,
+      trump: state.bidding.trumpSuit ?? "spades",
+      ...(state.bidding.isSun ? { isSun: true } : {}),
+      ...(state.roundSummary.kaboot ? { kaboot: true } : {}),
       madeContract: state.roundSummary.madeContract,
       tricksTeam0: state.roundSummary.roundTricks[0],
       tricksTeam1: state.roundSummary.roundTricks[1],
@@ -394,7 +401,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     const partnerId = state.players[2]?.personaId;
     if (partnerId) {
       const isWin = (record.bidderTeam === 0 && record.madeContract) || (record.bidderTeam === 1 && !record.madeContract);
-      void recordPartnershipRound(partnerId, isWin);
+      void recordPartnershipRound(partnerId, isWin).then((updated) => {
+        partnershipLedgerRef.current = updated;
+      }).catch(() => undefined);
     }
     const roundObservation = extractRoundLearningObservation(state);
     learningSummaryRef.current = observeLearningEvent(learningSummaryRef.current, roundObservation, { now: eventAt });
@@ -764,7 +773,11 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     const prev = prevAudioStateRef.current;
     const prevPendingTrumpSuit = prevPendingTrumpRef.current;
-    const nextPendingTrumpSuit = effectiveAudioState.matchMode === "onlineRoom" ? null : (pendingTrump?.suit ?? null);
+    const nextPendingTrumpSuit = effectiveAudioState.matchMode === "onlineRoom"
+      ? null
+      : pendingTrump
+        ? (pendingTrump.suit ?? "sun")
+        : null;
 
     // عند بدء جولة جديدة في غرفة مباشرة (onlineRoom) نشغّل صوت التوزيع والخلط.
     if (
@@ -921,6 +934,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     clearPendingPlayStyleDecisions();
     clearAdaptiveReports();
     learningSummaryRef.current = createPlayerLearningSummary("human-seat-0");
+    partnershipLedgerRef.current = {};
     quickTrainingPartnerRef.current = null;
     setQuickTrainingState(null);
     clearContractTimer();
@@ -964,9 +978,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     if (isAiTrumpTurn) {
       const playerId = state.bidding.highestBidder as 1 | 2 | 3;
       let revealTimer: ReturnType<typeof setTimeout> | null = null;
-      void bundlePromise.then(({ chooseAiTrump }) => {
+      void bundlePromise.then(({ chooseAiTrumpOrSun }) => {
         if (cancelled) return;
-        const suit = chooseAiTrump(state.players[playerId].hand, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
+        const suit = chooseAiTrumpOrSun(state.players[playerId].hand, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
+          allowSun: resolveMajlisRules(state).allowSun,
           learningSummary: learningSummaryRef.current,
         });
         setPendingTrump({ suit, playerId });
@@ -990,6 +1005,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
           const bid = chooseAiBid(state.players[playerId].hand, state.bidding.highestBid, effectiveAiLevel, effectiveAiStyle, state.players[playerId].personaId, {
             seat: playerId,
             highestBidder: state.bidding.highestBidder,
+            scores: state.scores,
+            targetScore: state.targetScore,
             learningSummary: learningSummaryRef.current,
           });
           dispatch({ type: "BID", playerId, bid });
@@ -1033,10 +1050,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         // الشريك النشط (إن وُجد) يبقى في المقعد 2 عبر compose داخل selectSoloPersonas.
         const personas = selectSoloPersonas(
           "random",
-          randomizeOpponentPersonas(),
+          randomizeOpponentPersonas((pool) => getWeightedPartnerCandidate(partnershipLedgerRef.current, pool)),
           effectiveActivePartnerId,
         );
-         dispatch({ type: "START_MATCH", personas, targetScore: settings.targetScore });
+         dispatch({ type: "START_MATCH", personas, targetScore: settings.targetScore, majlisRules: settings.majlisRules });
          void trackTelemetryMilestone("first_round_started");
       },
       startCampaignMatch: (stageId) => {
@@ -1047,7 +1064,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setLastCampaignOutcome(null);
         feedback();
         sounds.playShuffle();
-        dispatch({ type: "START_MATCH", personas: stage.personas, targetScore: stage.targetScore });
+        dispatch({ type: "START_MATCH", personas: stage.personas, targetScore: stage.targetScore, majlisRules: CLASSIC_MAJLIS_RULES });
         void trackTelemetryMilestone("first_round_started");
       },
       submitHumanBid: (bid) => {
@@ -1057,7 +1074,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       },
       selectHumanTrump: (suit) => {
         feedback();
-        appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
+        if (suit !== null) {
+          appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
+        }
         dispatch({ type: "TRUMP", playerId: 0, suit });
       },
       playHumanCard: (card) => {
@@ -1103,7 +1122,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
          feedback("success");
 
         sounds.playShuffle();
-         dispatch({ type: "START_NETWORK_MATCH", playerConfig, targetScore: settings.targetScore });
+         dispatch({ type: "START_NETWORK_MATCH", playerConfig, targetScore: settings.targetScore, majlisRules: settings.majlisRules });
       },
       submitNetworkBid: (playerId, bid) => {
         feedback();

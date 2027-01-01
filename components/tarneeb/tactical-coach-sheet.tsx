@@ -312,8 +312,14 @@ export function TacticalCoachSheet({
                       الفرص: {report.lessonCount}
                     </Text>
                     <Text maxFontSizeMultiplier={1.25} style={[styles.summaryMeta, { color: accentText }]}>
-                      الطرنيب: {suitName(report.trumpSuit)}{" "}
-                      <Text style={styles.ltrInline}>{suitSymbol(report.trumpSuit)}</Text>
+                      {report.trumpSuit ? (
+                        <>
+                          الطرنيب: {suitName(report.trumpSuit)}{" "}
+                          <Text style={styles.ltrInline}>{suitSymbol(report.trumpSuit)}</Text>
+                        </>
+                      ) : (
+                        "اللعب: صن ☀"
+                      )}
                     </Text>
                   </View>
                 </View>
@@ -634,7 +640,7 @@ export function TacticalCoachSheet({
                     <View style={styles.showcaseMetaItem}>
                       <Text maxFontSizeMultiplier={1.25} style={[styles.showcaseMetaValue, { color: appTheme.colors.cream }]}>
                         {report.bid}{" "}
-                        <Text style={styles.ltrInline}>{suitSymbol(report.trumpSuit)}</Text>
+                        <Text style={styles.ltrInline}>{report.trumpSuit ? suitSymbol(report.trumpSuit) : "صن ☀"}</Text>
                       </Text>
                       <Text maxFontSizeMultiplier={1.25} style={[styles.showcaseMetaLabel, { color: appTheme.colors.mint }]}>
                         {report.madeContract ? "طلب ناجح" : "طلب منكسر"}

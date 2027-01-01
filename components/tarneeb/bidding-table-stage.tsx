@@ -20,6 +20,7 @@ import {
   type SeatBidBadge,
 } from "@/lib/tarneeb/bidding-stage";
 import { suitName, suitStrength, suitSymbol } from "@/lib/tarneeb/engine";
+import { resolveMajlisRules } from "@/lib/tarneeb/rulesets";
 import { getTabScreenBottomPadding, TAB_SCREEN_SAFE_EDGES } from "@/lib/tarneeb/native-screen-layout";
 import {
   getAiPersona,
@@ -77,8 +78,9 @@ export interface BiddingTableStageProps {
   handTitle?: string;
   showHand?: boolean;
   onBid?: (bid: number | null) => void;
-  onSelectTrump?: (suit: Suit) => void;
+  onSelectTrump?: (suit: Suit | null) => void;
   revealedSuit?: Suit | null;
+  revealedIsSun?: boolean;
   revealerName?: string | null;
   revealerIsFemale?: boolean;
   trumpTitle?: string;
@@ -174,6 +176,7 @@ export function BiddingTableStage({
   onBid,
   onSelectTrump,
   revealedSuit = null,
+  revealedIsSun = false,
   revealerName = null,
   revealerIsFemale = false,
   trumpTitle,
@@ -205,10 +208,18 @@ export function BiddingTableStage({
     : null;
   const reverseBackdropStyle = null;
 
+  const majlisRules = resolveMajlisRules(state);
+  const misdealCount = state.bidding.misdealCount ?? 0;
   const highest = state.bidding.highestBid;
   const bidderSeat = state.bidding.highestBidder;
   const minBid = (highest ?? 6) + 1;
   const isHumanTurn = state.bidding.currentPlayer === 0;
+  const isLastActivePass =
+    phase === "bidding" &&
+    highest === null &&
+    Object.values(state.bidding.activeSeats).filter((active) => !active).length >= 3 &&
+    majlisRules.misdealOnAllPass &&
+    misdealCount < 3;
   const humanIsBidder = bidderSeat === 0;
   const bidderIsPartner = bidderSeat !== null && bidderSeat !== 0 && bidderSeat % 2 === 0;
   const shouldShowHand = showHand ?? (phase === "bidding" || humanIsBidder);
@@ -368,6 +379,13 @@ export function BiddingTableStage({
                       ? "لا يوجد عرض"
                       : state.players[bidderSeat]?.name ?? ""}
                   </Text>
+                  {misdealCount > 0 && (
+                    <View style={[styles.misdealPill, { backgroundColor: appTheme.surfaces.accentSoft, borderColor: appTheme.colors.gold }]}>
+                      <Text maxFontSizeMultiplier={1.25} style={[styles.misdealPillText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]} numberOfLines={1}>
+                        إعادة توزيع تلقائية ({misdealCount}/3)
+                      </Text>
+                    </View>
+                  )}
                   <View
                     style={[
                       styles.medallionTurnPill,
@@ -401,10 +419,11 @@ export function BiddingTableStage({
                     </Text>
                   </View>
                 </View>
-              ) : revealedSuit !== null ? (
+              ) : revealedSuit !== null || revealedIsSun ? (
                 <TrumpRevealCard
                   highestBid={highest}
                   revealedSuit={revealedSuit}
+                  revealedIsSun={revealedIsSun}
                   revealerName={revealerName}
                   revealerIsFemale={revealerIsFemale}
                   animationSpeed={animationSpeed}
@@ -607,7 +626,9 @@ export function BiddingTableStage({
                   !isHumanTurn && styles.buttonDisabled,
                 ]}
               >
-                <Text style={[styles.passButtonText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>مرّر (تمرير الدور)</Text>
+                <Text style={[styles.passButtonText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
+                  {isLastActivePass ? "مرّر (إعادة توزيع)" : "مرّر (تمرير الدور)"}
+                </Text>
               </TouchableOpacity>
 
               {showStrengthIndicator && (
@@ -735,6 +756,39 @@ export function BiddingTableStage({
                 );
               })}
             </View>
+            {majlisRules.allowSun && (
+              <TouchableOpacity
+                activeOpacity={0.82}
+                disabled={!humanIsBidder}
+                accessibilityRole="button"
+                accessibilityLabel="اختيار صن بلا طرنيب"
+                onPress={() => onSelectTrump?.(null)}
+                style={[
+                  styles.sunButton,
+                  {
+                    backgroundColor: revealedIsSun ? appTheme.colors.gold : appTheme.surfaces.accentSoft,
+                    borderColor: appTheme.colors.gold,
+                  },
+                  isTactile && {
+                    borderWidth: appTheme.style.cardBorderWidth,
+                    borderBottomWidth: 3,
+                    borderBottomColor: appTheme.colors.goldDeep,
+                  },
+                  !humanIsBidder && !revealedIsSun && styles.buttonDisabled,
+                ]}
+              >
+                <Text
+                  maxFontSizeMultiplier={1.25}
+                  style={[
+                    styles.sunButtonText,
+                    { color: revealedIsSun || isTactile ? appTheme.colors.night : appTheme.colors.goldPale },
+                  ]}
+                  numberOfLines={1}
+                >
+                  صن ☀ — بلا طرنيب
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </View>
@@ -917,6 +971,7 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
 function TrumpRevealCard({
   highestBid,
   revealedSuit,
+  revealedIsSun = false,
   revealerName,
   revealerIsFemale = false,
   animationSpeed,
@@ -924,7 +979,8 @@ function TrumpRevealCard({
   fourColorDeck = false,
 }: {
   highestBid: number | null;
-  revealedSuit: Suit;
+  revealedSuit: Suit | null;
+  revealedIsSun?: boolean;
   revealerName: string | null;
   revealerIsFemale?: boolean;
   animationSpeed: AnimationSpeed;
@@ -936,6 +992,7 @@ function TrumpRevealCard({
   const scale = useSharedValue(0.72);
   const opacity = useSharedValue(0);
   const motion = motionScaleOf(animationSpeed);
+  const isSunChoice = revealedIsSun || !revealedSuit;
   const isRed = revealedSuit === "hearts" || revealedSuit === "diamonds";
 
   useEffect(() => {
@@ -946,7 +1003,7 @@ function TrumpRevealCard({
       withTiming(1.06, { duration: 220 * motion, easing: Easing.out(Easing.cubic) }),
       withTiming(1, { duration: 160 * motion, easing: Easing.inOut(Easing.cubic) }),
     );
-  }, [motion, opacity, revealedSuit, scale]);
+  }, [motion, opacity, revealedIsSun, revealedSuit, scale]);
 
   const popStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -978,26 +1035,41 @@ function TrumpRevealCard({
           },
         ]}
       >
-        <Text
-          style={[
-            styles.trumpRevealSymbol,
-            isTactile && { color: appTheme.colors.cream },
-            isRed && styles.suitRed,
-            fourColorDeck && revealedSuit === "clubs" && { color: FOUR_COLOR_SUIT_TOKENS.clubs },
-            fourColorDeck && revealedSuit === "diamonds" && { color: FOUR_COLOR_SUIT_TOKENS.diamonds },
-          ]}
-        >
-          {suitSymbol(revealedSuit)}
-        </Text>
+        {isSunChoice ? (
+          <Text
+            style={[
+              styles.trumpRevealSymbol,
+              { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.gold },
+            ]}
+          >
+            ☀
+          </Text>
+        ) : (
+          <Text
+            style={[
+              styles.trumpRevealSymbol,
+              isTactile && { color: appTheme.colors.cream },
+              isRed && styles.suitRed,
+              fourColorDeck && revealedSuit === "clubs" && { color: FOUR_COLOR_SUIT_TOKENS.clubs },
+              fourColorDeck && revealedSuit === "diamonds" && { color: FOUR_COLOR_SUIT_TOKENS.diamonds },
+            ]}
+          >
+            {suitSymbol(revealedSuit)}
+          </Text>
+        )}
       </View>
       <Text
         style={[styles.trumpRevealText, { color: appTheme.colors.goldPale }]}
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
       >
-        {revealerName
-          ? `${revealerName} ${revealerIsFemale ? "اختارت" : "اختار"} ${suitName(revealedSuit)}`
-          : `الطرنيب ${suitName(revealedSuit)}`}
+        {isSunChoice
+          ? revealerName
+            ? `${revealerName} ${revealerIsFemale ? "اختارت" : "اختار"} صن (بلا طرنيب)`
+            : "اللعب صن (بلا طرنيب)"
+          : revealerName
+            ? `${revealerName} ${revealerIsFemale ? "اختارت" : "اختار"} ${suitName(revealedSuit)}`
+            : `الطرنيب ${suitName(revealedSuit)}`}
       </Text>
     </Animated.View>
   );
@@ -1965,6 +2037,34 @@ const styles = StyleSheet.create({
     color: APP_COLORS.goldPale,
     fontSize: 12,
     fontWeight: "800",
+    writingDirection: "rtl",
+  },
+  misdealPill: {
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  misdealPillText: {
+    fontSize: 10,
+    fontWeight: "800",
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  sunButton: {
+    marginTop: 8,
+    minHeight: 40,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  sunButtonText: {
+    fontSize: 13.5,
+    fontWeight: "900",
+    textAlign: "center",
     writingDirection: "rtl",
   },
 });

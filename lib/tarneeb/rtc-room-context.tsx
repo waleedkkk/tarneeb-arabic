@@ -61,7 +61,7 @@ export interface RtcRoomContextValue {
   rtcCustomPartnerName: string | null;
   setRtcPartnerChoice: (useCustom: boolean) => void;
   requestBid: (bid: number | null) => void;
-  requestTrump: (suit: Suit) => void;
+  requestTrump: (suit: Suit | null) => void;
   requestCard: (cardId: string) => void;
   requestNextTrick: () => void;
   requestNextRound: () => void;
@@ -630,8 +630,10 @@ export function RtcRoomProvider({ children }: { children: React.ReactNode }) {
     appendPlayStyleDecision({ kind: "bid", bid, timestamp: Date.now() });
     sessionRef.current?.sendIntent(randomToken(8), { type: "bid", bid });
   }, []);
-  const requestTrump = useCallback((suit: Suit) => {
-    appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
+  const requestTrump = useCallback((suit: Suit | null) => {
+    if (suit !== null) {
+      appendPlayStyleDecision({ kind: "trump", suit, timestamp: Date.now() });
+    }
     sessionRef.current?.sendIntent(randomToken(8), { type: "trump", suit });
   }, []);
   const requestCard = useCallback((cardId: string) => {
