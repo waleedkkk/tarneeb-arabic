@@ -1,10 +1,19 @@
 import { ServerCacheCard, type ServerCacheScope } from "../components/ServerCacheCard";
 import { formatUptime } from "../lib/format";
-import type { AdminAnalyticsData, AdminDiagnosticsData } from "../lib/trpc";
+import type {
+  AdminAnalyticsData,
+  AdminDiagnosticsData,
+  AdminTelemetrySummaryData,
+} from "../lib/trpc";
+
+export type TelemetryDaysRange = 7 | 14 | 30;
 
 export interface AnalyticsTabProps {
   analytics: AdminAnalyticsData | null;
   diagnostics: AdminDiagnosticsData | null;
+  telemetrySummary?: AdminTelemetrySummaryData | null;
+  telemetryDays?: TelemetryDaysRange;
+  onChangeTelemetryDays?: (days: TelemetryDaysRange) => void;
   busy: boolean;
   canManageCaches?: boolean;
   onRefresh: () => void;
@@ -13,9 +22,18 @@ export interface AnalyticsTabProps {
   onError?: (message: string) => void;
 }
 
+const TELEMETRY_RANGE_OPTIONS: readonly { days: TelemetryDaysRange; label: string }[] = [
+  { days: 7, label: "7 أيام" },
+  { days: 14, label: "14 يومًا" },
+  { days: 30, label: "30 يومًا" },
+];
+
 export function AnalyticsTab({
   analytics,
   diagnostics,
+  telemetrySummary = null,
+  telemetryDays = 14,
+  onChangeTelemetryDays,
   busy,
   canManageCaches = false,
   onRefresh,
@@ -25,6 +43,7 @@ export function AnalyticsTab({
 }: AnalyticsTabProps) {
   const maxSignup = Math.max(1, ...(analytics?.signupsLast14Days.map((item) => item.count) ?? [0]));
   const maxBucket = Math.max(1, ...(analytics?.levelBuckets.map((item) => item.count) ?? [0]));
+  const maxFunnel = Math.max(1, ...(telemetrySummary?.funnel.map((step) => step.count) ?? [0]));
 
   return (
     <div className="adm-stack">
@@ -97,6 +116,92 @@ export function AnalyticsTab({
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="adm-card">
+        <div className="adm-card-header">
+          <h2 className="adm-card-title">قمع التجربة الأولى والاحتفاظ (Telemetry مجهول)</h2>
+          <div className="adm-badge-row">
+            {TELEMETRY_RANGE_OPTIONS.map((option) => (
+              <button
+                key={option.days}
+                type="button"
+                className={`adm-btn adm-btn-sm ${
+                  telemetryDays === option.days ? "adm-btn-primary" : "adm-btn-secondary"
+                }`}
+                disabled={busy}
+                onClick={() => onChangeTelemetryDays?.(option.days)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <p className="adm-hint">
+          تجميعات يومية مجهولة بالكامل لكل (اليوم · المنصة · الحدث) — لا يُحفظ أي معرّف مستخدم أو IP أو نصوص حرة.
+        </p>
+
+        {!telemetrySummary ? (
+          <p className="adm-empty">لا توجد بيانات قمع متاحة حاليًا.</p>
+        ) : (
+          <>
+            <div className="adm-kpi-grid">
+              <StatTile label="فتحات التطبيق" value={`${telemetrySummary.retention.appOpen}`} tone="gold" />
+              <StatTile label="عودة D1" value={`${telemetrySummary.retention.d1Pct}%`} tone="gold" />
+              <StatTile label="عودة D7" value={`${telemetrySummary.retention.d7Pct}%`} />
+              <StatTile
+                label="إكمال أول جولة"
+                value={`${telemetrySummary.totals.first_round_completed}`}
+              />
+              <StatTile
+                label="التسجيلات المكتملة"
+                value={`${telemetrySummary.totals.signup_completed}`}
+              />
+              <StatTile
+                label="دخول غرف أونلاين"
+                value={`${telemetrySummary.totals.online_room_joined}`}
+              />
+              <StatTile
+                label="حل لغز التدريب"
+                value={`${telemetrySummary.totals.training_puzzle_solved}`}
+              />
+            </div>
+
+            <div className="adm-item-box">
+              <h3 className="adm-sub-label">معدّل التحويل عبر القمع ({telemetrySummary.days} يومًا)</h3>
+              <div className="adm-bars-list">
+                {telemetrySummary.funnel.map((step) => {
+                  const pct = Math.max(step.count > 0 ? 6 : 0, Math.round((step.count / maxFunnel) * 100));
+                  return (
+                    <div key={step.event} className="adm-bar-row">
+                      <span className="adm-bar-label">{step.label}</span>
+                      <div className="adm-bar-track">
+                        <div className="adm-bar-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="adm-bar-value">
+                        {step.count} ({step.conversionPct}%)
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="adm-item-box">
+              <h3 className="adm-sub-label">توزيع المنصات (ويب · PWA · أندرويد · iOS)</h3>
+              <div className="adm-diag-list">
+                {telemetrySummary.byPlatform.map((item) => (
+                  <DiagRow
+                    key={item.platform}
+                    label={item.label}
+                    value={`فتح ${item.appOpen} · جولة ${item.firstRoundCompleted} · تسجيل ${item.signupCompleted} · أونلاين ${item.onlineRoomJoined} · D1 ${item.returnD1} · D7 ${item.returnD7}`}
+                  />
+                ))}
               </div>
             </div>
           </>

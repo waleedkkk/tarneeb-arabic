@@ -39,6 +39,7 @@ import {
   type AdminAnalyticsData,
   type AdminDiagnosticsData,
   type AdminMediaAssetItem,
+  type AdminTelemetrySummaryData,
   type AdminUser,
   type AuditLogs,
   type ConfigHistoryEntry,
@@ -110,6 +111,9 @@ export function App() {
 
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
+  const [telemetrySummary, setTelemetrySummary] = useState<AdminTelemetrySummaryData | null>(null);
+  const [telemetryDays, setTelemetryDays] = useState<7 | 14 | 30>(14);
+  const telemetryDaysRef = useRef<7 | 14 | 30>(14);
   const [diagnostics, setDiagnostics] = useState<AdminDiagnosticsData | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [nextCursor, setNextCursor] = useState<number | null>(null);
@@ -376,9 +380,13 @@ export function App() {
               Promise.all([
                 adminApi.admin.getAnalytics.query(force ? { bypassCache: true } : undefined).catch(() => null),
                 adminApi.admin.getDiagnosticsSummary.query().catch(() => null),
-              ]).then(([analyticsData, diagnosticsData]) => {
+                adminApi.admin.getTelemetrySummary
+                  .query({ days: telemetryDaysRef.current, bypassCache: force || undefined })
+                  .catch(() => null),
+              ]).then(([analyticsData, diagnosticsData, telemetryData]) => {
                 setAnalytics(analyticsData);
                 setDiagnostics(diagnosticsData);
+                setTelemetrySummary(telemetryData);
                 markScopeLoaded("analytics");
               }),
             );
@@ -926,6 +934,16 @@ export function App() {
               <AnalyticsTab
                 analytics={analytics}
                 diagnostics={diagnostics}
+                telemetrySummary={telemetrySummary}
+                telemetryDays={telemetryDays}
+                onChangeTelemetryDays={(nextDays) => {
+                  telemetryDaysRef.current = nextDays;
+                  setTelemetryDays(nextDays);
+                  void adminApi.admin.getTelemetrySummary
+                    .query({ days: nextDays })
+                    .then((data) => setTelemetrySummary(data))
+                    .catch(() => undefined);
+                }}
                 busy={busy || tabLoading}
                 canManageCaches={isSuperAdmin}
                 onRefresh={() => void loadScopes(["analytics"], { force: true })}

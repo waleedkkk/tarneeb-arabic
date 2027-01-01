@@ -6,6 +6,7 @@ import { AI_PERSONAS, AVAILABLE_AI_PERSONA_IDS, avatarUriForKey, clampGenome, DE
 import { hasCompletePlayerSeats } from "./engine";
 import { APP_THEME_IDS, type AppThemeId } from "../../shared/game-admin-runtime";
 import { ONBOARDING_HINTS_KEY } from "./onboarding-hints";
+import { TELEMETRY_STATE_KEY } from "../../shared/telemetry-runtime";
 import type { WelcomeGateChoice } from "./welcome-gate";
 import {
   DEFAULT_MUSIC_AUTO_DUCK,
@@ -27,7 +28,7 @@ export const CAMPAIGN_KEY = "tarneeb.campaign.v1";
 export const PUZZLES_KEY = "tarneeb.puzzles.v1";
 export const PLAYER_LEARNING_KEY = "tarneeb.playerLearning.v1";
 export const WELCOME_GATE_KEY = "tarneeb.welcomeGate.v1";
-export { ONBOARDING_HINTS_KEY };
+export { ONBOARDING_HINTS_KEY, TELEMETRY_STATE_KEY };
 export const LOCAL_GAME_DATA_KEYS = [
   MATCH_KEY,
   SETTINGS_KEY,
@@ -45,6 +46,7 @@ export const LOCAL_GAME_DATA_KEYS = [
   PLAYER_LEARNING_KEY,
   WELCOME_GATE_KEY,
   ONBOARDING_HINTS_KEY,
+  TELEMETRY_STATE_KEY,
 ] as const;
 
 export async function loadStoredMatch(): Promise<MatchState | null> {

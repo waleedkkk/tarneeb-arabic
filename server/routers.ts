@@ -101,6 +101,8 @@ import {
   SEMANTIC_DECISION_LOG_MAX,
   serverChatSemanticClassifier,
 } from "./chat-semantic-classifier";
+import { TelemetryEventBatchSchema } from "../shared/telemetry";
+import { getTelemetrySummary, recordTelemetryEvents } from "./telemetry-db";
 import { createHttpRateLimiter } from "./game/http-rate-limit";
 import { z } from "zod";
 
@@ -110,6 +112,8 @@ const GrantableRewardIdSchema = z.enum(GRANTABLE_REWARD_IDS);
 const unmatchedChatReportAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 6 });
 /** 6 طلبات تصنيف دلالي/دقيقة لكل IP (للرسائل منخفضة الثقة فقط). */
 const chatSemanticClassifyAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 6 });
+/** 20 دفعة/دقيقة لكل IP لأحداث قمع التجربة الأولى المجهولة. */
+const telemetryReportAllowed = createHttpRateLimiter({ windowMs: 60_000, max: 20 });
 
 export const MAX_PARTNER_GENOME_BYTES = 4096;
 export const MAX_EVOLVED_PERSONAS_BYTES = 16_384;
@@ -484,6 +488,16 @@ export const appRouter = router({
         const key = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
         if (!unmatchedChatReportAllowed(key)) return { accepted: 0 };
         return recordUnmatchedChatMessages(input.items);
+      }),
+    /**
+     * تقرير مجهول مجمّع لأحداث قمع التجربة الأولى والاحتفاظ (بلا userId ولا IP ولا نصوص حرة).
+     */
+    reportTelemetry: publicProcedure
+      .input(TelemetryEventBatchSchema)
+      .mutation(async ({ ctx, input }) => {
+        const key = ctx.req.ip || ctx.req.socket?.remoteAddress || "unknown";
+        if (!telemetryReportAllowed(key)) return { accepted: 0 };
+        return recordTelemetryEvents(input.items);
       }),
     /**
      * تصنيف دلالي محلي (ONNX INT8 على الخادم) للرسائل التي لم يفهمها المحلّل المحلي.
@@ -888,6 +902,23 @@ export const appRouter = router({
       .query(async ({ input }) => {
         try {
           return input?.bypassCache ? await getAdminAnalyticsFresh() : await getAdminAnalytics();
+        } catch (error) {
+          mapAdminError(error);
+        }
+      }),
+    getTelemetrySummary: staffProcedure
+      .input(
+        z
+          .object({
+            days: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(14),
+            bypassCache: z.boolean().optional(),
+          })
+          .strict()
+          .optional(),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await getTelemetrySummary(input?.days ?? 14, { bypassCache: input?.bypassCache });
         } catch (error) {
           mapAdminError(error);
         }

@@ -43,6 +43,7 @@ import { resolveAppFontTheme, setAppFontTheme, type AppFontTheme } from "@/lib/t
 import { APP_THEME_CUSTOMIZED_WEB_CACHE_KEY, APP_THEME_WEB_CACHE_KEY, getAppTheme, resolveAppThemeId, useAppTheme, type AppThemeId } from "@/lib/tarneeb/app-themes";
 import { THEME_FONT_FILES } from "@/lib/tarneeb/theme-font-files";
 import { waitForThemeFontsWithBudget, withSwapFontDisplay } from "@/lib/tarneeb/boot-fonts";
+import { trackAppOpen } from "@/lib/tarneeb/telemetry";
 import { DESKTOP_FRAME_MAX_WIDTH, useEffectiveViewportWidth, WEB_DOCUMENT_TITLE } from "@/lib/tarneeb/viewport-width";
 
 // تفعيل RTL على مستوى native فور تحميل الملف، قبل أي رندر.
@@ -146,6 +147,9 @@ export default function RootLayout() {
     return () => {
       mounted = false;
     };
+  }, []);
+  useEffect(() => {
+    void trackAppOpen();
   }, []);
   const activeAppTheme = getAppTheme(appThemeSetting);
   const navigationTheme = useMemo<NavigationTheme>(() => {

@@ -1,4 +1,4 @@
-import { index, int, mediumtext, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { index, int, mediumtext, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
@@ -342,3 +342,27 @@ export const chatUnmatchedMessages = mysqlTable(
 
 export type ChatUnmatchedMessageRow = typeof chatUnmatchedMessages.$inferSelect;
 export type InsertChatUnmatchedMessageRow = typeof chatUnmatchedMessages.$inferInsert;
+
+/**
+ * تجميعات يومية مجهولة لقمع التجربة الأولى والاحتفاظ (Wave 2.1).
+ * لا تخزّن أي معرّف مستخدم أو IP أو نص حر — أعداد مجمّعة فقط لكل (dayKey, platform, event).
+ */
+export const dailyTelemetryRollups = mysqlTable(
+  "daily_telemetry_rollups",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    dayKey: varchar("dayKey", { length: 10 }).notNull(),
+    platform: varchar("platform", { length: 16 }).notNull(),
+    event: varchar("event", { length: 40 }).notNull(),
+    hits: int("hits").default(1).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uq_telemetry_day_platform_event").on(table.dayKey, table.platform, table.event),
+    index("idx_telemetry_day_key").on(table.dayKey),
+  ],
+);
+
+export type DailyTelemetryRollupRow = typeof dailyTelemetryRollups.$inferSelect;
+export type InsertDailyTelemetryRollupRow = typeof dailyTelemetryRollups.$inferInsert;
+
