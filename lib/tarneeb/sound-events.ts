@@ -1,4 +1,4 @@
-import { teamOf } from "./engine";
+import { isWinningTrumpCutPlay, teamOf } from "./engine";
 import type { Card, MatchState, ResolvedTrick, Suit } from "./types";
 
 export type SoundCue =
@@ -31,12 +31,18 @@ export function shouldDeferLevelUpSound(
 }
 
 function classifyCardPlay(
-  card: Card,
+  plays: ReadonlyArray<{ card: Card }>,
+  playIndex: number,
   leadSuit: Suit | null,
   trumpSuit: Suit | null,
 ): "trumpCut" | "cardSlam" | "cardPlay" {
-  if (trumpSuit && card.suit === trumpSuit && leadSuit && leadSuit !== trumpSuit) {
+  const card = plays[playIndex]?.card;
+  if (!card) return "cardPlay";
+  if (isWinningTrumpCutPlay(plays, playIndex, trumpSuit)) {
     return "trumpCut";
+  }
+  if (trumpSuit && card.suit === trumpSuit && leadSuit && leadSuit !== trumpSuit) {
+    return card.rank >= 13 ? "cardSlam" : "cardPlay";
   }
   if (card.rank >= 13 || (trumpSuit && card.suit === trumpSuit)) {
     return "cardSlam";
@@ -98,7 +104,12 @@ export function resolveStateTransitionSounds(
     const fourthPlay = next.lastTrick.plays.at(-1);
     if (fourthPlay && prev.trick.plays.at(-1)?.card.id !== fourthPlay.card.id) {
       cues.push({
-        type: classifyCardPlay(fourthPlay.card, next.lastTrick.leadSuit, next.bidding.trumpSuit),
+        type: classifyCardPlay(
+          next.lastTrick.plays,
+          next.lastTrick.plays.length - 1,
+          next.lastTrick.leadSuit,
+          next.bidding.trumpSuit,
+        ),
       });
     }
     cues.push({
@@ -118,7 +129,12 @@ export function resolveStateTransitionSounds(
     );
     if (isNewPlay && latestPlay) {
       cues.push({
-        type: classifyCardPlay(latestPlay.card, next.trick.leadSuit, next.bidding.trumpSuit),
+        type: classifyCardPlay(
+          next.trick.plays,
+          next.trick.plays.length - 1,
+          next.trick.leadSuit,
+          next.bidding.trumpSuit,
+        ),
       });
     }
   }

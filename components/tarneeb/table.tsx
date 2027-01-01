@@ -5,7 +5,7 @@ import { CurvedCardHand } from "./card-fan";
 import { AvatarFrameRing } from "./avatar-frame-ring";
 import { SpeechBubble } from "./speech-bubble";
 import { pickSeatSpotIndex, type BubbleSeatPosition, type BubbleTableRect } from "@/lib/tarneeb/bubble-layout";
-import { canClaimRemainingTricks, cardLabel, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
+import { canClaimRemainingTricks, cardLabel, isWinningTrumpCutPlay, legalCards, suitName, suitSymbol, teamOf } from "@/lib/tarneeb/engine";
 import { resolveTitleLabelByKey } from "@/lib/tarneeb/player-titles";
 import type { AvatarFrameId } from "@/lib/tarneeb/progression/cosmetics";
 import { formatCompactSeatName, getIllegalCardReason, isHumanTurn } from "@/lib/tarneeb/table-display";
@@ -98,11 +98,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
   const cardBySeat = Object.fromEntries(state.trick.plays.map((play) => [play.playerId, play.card]));
   const trump = state.bidding.trumpSuit;
   const isSun = Boolean(state.bidding.isSun);
-  // ضربة الطرنيب القاطعة: ورقة طرنيب تُرمى على سوت افتتاحي غير طرنيب (ليست ورقة الافتتاح نفسها)
-  const leadSuit = state.trick.plays.length > 0 ? state.trick.plays[0].card.suit : null;
+  // ضربة الطرنيب القاطعة: ورقة طرنيب رابحة تُرمى على سوت افتتاحي غير طرنيب (أول قطع أو قطع فوقي أعلى فقط)
   const isTrumpCutBySeat = (seat: 0 | 1 | 2 | 3) => {
-    const played = cardBySeat[seat];
-    return Boolean(played && trump && leadSuit && played.suit === trump && leadSuit !== trump);
+    const playIndex = state.trick.plays.findIndex((play) => play.playerId === seat);
+    return playIndex > 0 && isWinningTrumpCutPlay(state.trick.plays, playIndex, trump);
   };
   // لحظة حسم العقد أثناء اللعب: بانر خاطف يظهر مرة واحدة لكل جولة
   const milestoneBidderTeam = state.bidding.highestBidder === null ? null : teamOf(state.bidding.highestBidder);
@@ -678,9 +677,10 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
 
   const trickStreak = useMemo(() => getActiveTrickStreak(state.matchLog?.tricks ?? []), [state.matchLog?.tricks]);
 
-  const latestTrickPlay = state.trick.plays.length > 0 ? state.trick.plays[state.trick.plays.length - 1] : null;
+  const latestTrickPlayIndex = state.trick.plays.length - 1;
+  const latestTrickPlay = latestTrickPlayIndex >= 0 ? state.trick.plays[latestTrickPlayIndex] : null;
   const trumpCutPulseKey =
-    latestTrickPlay && trump && leadSuit && latestTrickPlay.card.suit === trump && leadSuit !== trump
+    latestTrickPlay && isWinningTrumpCutPlay(state.trick.plays, latestTrickPlayIndex, trump)
       ? `${state.matchId}-${state.round}-${latestTrickPlay.card.id}`
       : null;
   const didInitTrumpCutRef = useRef(false);

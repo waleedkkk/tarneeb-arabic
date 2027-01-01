@@ -923,16 +923,41 @@ function chooseAiCardImpl(state: MatchState, playerId: 1 | 2 | 3, level: AiLevel
     const signalDiscard = chooseSignalingDiscard(state, playerId, playable, level, style, trumpSuit);
     if (signalDiscard) return signalDiscard;
   }
+  const followsLeadSuit = playable.some((card) => card.suit === leadSuit);
+  if (followsLeadSuit) {
+    // عند اتباع النوع مع العجز عن الفوز، نرمي دائمًا أدنى ورقة قانونية (لا نحرق K/Q/J/10 تحت ورقة رابحة أعلى).
+    return [...playable].sort(byLowestRank)[0];
+  }
+  const nonTrump = trumpSuit ? playable.filter((card) => card.suit !== trumpSuit) : playable;
+  const pool = nonTrump.length > 0 ? nonTrump : playable;
   if (level === "خبير") {
-    // عند عدم الإمكان، يتخلص الخبير من أعلى ورقة غير رابحة مع الحفاظ على الطرنيب ما استطاع.
-    const discardPool = trumpSuit ? playable.filter((card) => card.suit !== trumpSuit) : playable;
-    const preserveFutureControls = posture === "urgent-attack" || posture === "make-contract";
-    const discardCards = discardPool.length > 0 ? discardPool : playable;
-    const preferLow = preserveFutureControls || style === "حذر" || persona.tendency === "استدراج" || persona.tendency === "مباغتة";
+    // عند التطفيش نحافظ على الطرنيب والأوراق الآمرة/العالية وحراس الشايب والبنت.
+    const knowledge = buildAiVisibleKnowledge(state, playerId);
+    const nonControlLow = pool.filter(
+      (card) => card.rank <= 11 && !isBossCard(card, knowledge) && !isKnownSuitControl(card, knowledge),
+    );
+    const nonControl = pool.filter(
+      (card) => !isBossCard(card, knowledge) && !isKnownSuitControl(card, knowledge),
+    );
+    const discardCards = nonControlLow.length > 0
+      ? nonControlLow
+      : nonControl.length > 0
+        ? nonControl
+        : pool;
+    const unguardsHonor = (card: Card) => {
+      if (card.rank >= 12) return 0;
+      const suitCards = hand.filter((c) => c.suit === card.suit);
+      return suitCards.length === 2 && suitCards.some((c) => c.id !== card.id && (c.rank === 12 || c.rank === 13)) ? 1 : 0;
+    };
     return [...discardCards].sort((left, right) => {
-      const rankDelta = preferLow ? left.rank - right.rank : right.rank - left.rank;
+      const guardDelta = unguardsHonor(left) - unguardsHonor(right);
+      if (guardDelta !== 0) return guardDelta;
+      const rankDelta = left.rank - right.rank;
       if (rankDelta !== 0) return rankDelta;
-      return scorePartnerCardInterest(state, playerId, right, learningSummary).score - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
+      const interestDelta = scorePartnerCardInterest(state, playerId, right, learningSummary).score
+        - scorePartnerCardInterest(state, playerId, left, learningSummary).score;
+      if (interestDelta !== 0) return interestDelta;
+      return left.suit.localeCompare(right.suit);
     })[0];
   }
   const nonTrumpFallback = persona.preserveTrump && trumpSuit ? playable.filter((c) => c.suit !== trumpSuit) : [];
