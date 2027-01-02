@@ -40,10 +40,10 @@ interface ParticleSpec {
 const BURST_DURATION_MS = 1800;
 
 const TACTILE_PARTICLE_COLORS = {
-  terracotta: "#C84B31",
-  amber: "#E9A432",
-  sageMint: "#2B6B5A",
-  cobalt: "#1D5B9B",
+  emerald: "#176B57",
+  royalGold: "#D6A33A",
+  deepEmerald: "#124B3F",
+  terracotta: "#B94A35",
 } as const;
 
 const PARTICLE_SPECS: readonly ParticleSpec[] = [
@@ -87,22 +87,22 @@ function resolveParticleColor(
   if (isTactile) {
     if (glyph === "✦") {
       if (variant === "contract13") {
-        return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.terracotta;
+        return alt ? TACTILE_PARTICLE_COLORS.royalGold : TACTILE_PARTICLE_COLORS.emerald;
       }
-      return alt ? TACTILE_PARTICLE_COLORS.terracotta : TACTILE_PARTICLE_COLORS.amber;
+      return alt ? TACTILE_PARTICLE_COLORS.royalGold : TACTILE_PARTICLE_COLORS.emerald;
     }
     if (glyph === "dot") {
       if (variant === "levelUp") {
-        return alt ? TACTILE_PARTICLE_COLORS.sageMint : TACTILE_PARTICLE_COLORS.amber;
+        return alt ? TACTILE_PARTICLE_COLORS.emerald : TACTILE_PARTICLE_COLORS.royalGold;
       }
-      return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.terracotta;
+      return alt ? TACTILE_PARTICLE_COLORS.royalGold : TACTILE_PARTICLE_COLORS.emerald;
     }
     if (glyph === "♥" || glyph === "♦") {
       return TACTILE_PARTICLE_COLORS.terracotta;
     }
-    if (variant === "levelUp") return TACTILE_PARTICLE_COLORS.sageMint;
-    if (variant === "contract13") return alt ? TACTILE_PARTICLE_COLORS.amber : TACTILE_PARTICLE_COLORS.sageMint;
-    return alt ? TACTILE_PARTICLE_COLORS.sageMint : TACTILE_PARTICLE_COLORS.cobalt;
+    if (variant === "levelUp") return TACTILE_PARTICLE_COLORS.emerald;
+    if (variant === "contract13") return alt ? TACTILE_PARTICLE_COLORS.royalGold : TACTILE_PARTICLE_COLORS.deepEmerald;
+    return alt ? TACTILE_PARTICLE_COLORS.emerald : TACTILE_PARTICLE_COLORS.deepEmerald;
   }
   if (glyph === "✦") {
     if (variant === "contract13") return alt ? APP_COLORS.goldBright : APP_COLORS.goldDeep;

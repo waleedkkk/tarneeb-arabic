@@ -484,8 +484,8 @@ export function BiddingTableStage({
                     style={[
                       styles.strengthSuggestion,
                       isTactile && {
-                        color: appTheme.colors.info,
-                        backgroundColor: "rgba(29, 91, 155, 0.12)",
+                        color: appTheme.tokens.accentInk,
+                        backgroundColor: appTheme.tokens.accentSoft,
                       },
                     ]}
                   >
@@ -575,15 +575,16 @@ export function BiddingTableStage({
                           styles.numberButton,
                           { width: bidLayout.buttonWidth, height: bidLayout.buttonHeight },
                           isTactile && {
-                            backgroundColor: appTheme.surfaces.cardSurface,
+                            backgroundColor: appTheme.tokens.surface,
                             borderColor: appTheme.style.cardBorderColor,
                             borderWidth: appTheme.style.cardBorderWidth,
-                            borderBottomWidth: 3,
+                            borderBottomWidth: 2.5,
+                            borderBottomColor: appTheme.style.cardLedgeColor,
                           },
                           !isHumanTurn && [
                             styles.numberButtonDisabled,
                             isTactile && {
-                              backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
+                              backgroundColor: appTheme.tokens.disabled,
                               borderColor: appTheme.surfaces.divider,
                               borderBottomWidth: 1,
                             },
@@ -595,8 +596,8 @@ export function BiddingTableStage({
                           maxFontSizeMultiplier={1.35}
                           style={[
                             styles.numberText,
-                            { color: isTactile ? appTheme.colors.cream : appTheme.colors.ink },
-                            !isHumanTurn && [styles.numberTextDisabled, isTactile && { color: appTheme.colors.mint }],
+                            { color: isTactile ? appTheme.tokens.textPrimary : appTheme.colors.ink },
+                            !isHumanTurn && [styles.numberTextDisabled, isTactile && { color: appTheme.tokens.disabledText }],
                           ]}
                         >
                           {bid}
@@ -618,15 +619,15 @@ export function BiddingTableStage({
                 style={[
                   styles.passButton,
                   isTactile && {
-                    backgroundColor: appTheme.surfaces.cardSurfaceSubtle,
-                    borderColor: appTheme.style.cardBorderColor,
+                    backgroundColor: appTheme.tokens.surfaceSubtle,
+                    borderColor: appTheme.tokens.dangerBorder,
                     borderWidth: appTheme.style.cardBorderWidth,
-                    borderBottomWidth: 3,
+                    borderBottomWidth: 2.5,
                   },
                   !isHumanTurn && styles.buttonDisabled,
                 ]}
               >
-                <Text style={[styles.passButtonText, { color: isTactile ? appTheme.colors.goldDeep : appTheme.colors.goldPale }]}>
+                <Text style={[styles.passButtonText, { color: isTactile ? appTheme.tokens.dangerHover : appTheme.colors.goldPale }]}>
                   {isLastActivePass ? "مرّر (إعادة توزيع)" : "مرّر (تمرير الدور)"}
                 </Text>
               </TouchableOpacity>
@@ -641,18 +642,18 @@ export function BiddingTableStage({
                   style={[
                     styles.strengthChipBtn,
                     isTactile && {
-                      backgroundColor: "rgba(29, 91, 155, 0.10)",
-                      borderColor: appTheme.colors.info,
+                      backgroundColor: appTheme.tokens.accentSoft,
+                      borderColor: appTheme.tokens.accentBorder,
                       borderWidth: appTheme.style.cardBorderWidth,
-                      borderBottomWidth: 3,
+                      borderBottomWidth: 2,
                     },
                     strengthOpen && [
                       styles.strengthChipBtnOpen,
-                      isTactile && { backgroundColor: "rgba(29, 91, 155, 0.20)" },
+                      isTactile && { backgroundColor: "rgba(214, 163, 58, 0.24)" },
                     ],
                   ]}
                 >
-                  <Text style={[styles.strengthChipText, isTactile && { color: appTheme.colors.info }]}>
+                  <Text style={[styles.strengthChipText, isTactile && { color: appTheme.tokens.accentInk }]}>
                     قوة الأنواع {strengthOpen ? "▴" : "▾"}
                   </Text>
                 </TouchableOpacity>
@@ -667,7 +668,8 @@ export function BiddingTableStage({
               isTactile && {
                 borderColor: appTheme.style.cardBorderColor,
                 borderWidth: appTheme.style.cardBorderWidth,
-                borderBottomWidth: 4,
+                borderBottomWidth: 2.5,
+                borderBottomColor: appTheme.style.cardLedgeColor,
               },
               reverseBackdropStyle,
             ]}
@@ -688,18 +690,18 @@ export function BiddingTableStage({
                     styles.strengthChipBtn,
                     styles.strengthChipBtnCompact,
                     isTactile && {
-                      backgroundColor: "rgba(29, 91, 155, 0.10)",
-                      borderColor: appTheme.colors.info,
+                      backgroundColor: appTheme.tokens.accentSoft,
+                      borderColor: appTheme.tokens.accentBorder,
                       borderWidth: appTheme.style.cardBorderWidth,
-                      borderBottomWidth: 3,
+                      borderBottomWidth: 2,
                     },
                     strengthOpen && [
                       styles.strengthChipBtnOpen,
-                      isTactile && { backgroundColor: "rgba(29, 91, 155, 0.20)" },
+                      isTactile && { backgroundColor: "rgba(214, 163, 58, 0.24)" },
                     ],
                   ]}
                 >
-                  <Text style={[styles.strengthChipText, isTactile && { color: appTheme.colors.info }]}>
+                  <Text style={[styles.strengthChipText, isTactile && { color: appTheme.tokens.accentInk }]}>
                     قوة الأنواع {strengthOpen ? "▴" : "▾"}
                   </Text>
                 </TouchableOpacity>
@@ -725,23 +727,24 @@ export function BiddingTableStage({
                         height: suitDock.buttonHeight,
                       },
                       isTactile && {
-                        backgroundColor: appTheme.surfaces.cardSurface,
+                        backgroundColor: appTheme.tokens.surface,
                         borderColor: appTheme.style.cardBorderColor,
                         borderWidth: appTheme.style.cardBorderWidth,
-                        borderBottomWidth: 3,
+                        borderBottomWidth: 2.5,
+                        borderBottomColor: appTheme.style.cardLedgeColor,
                       },
                       !humanIsBidder && revealedSuit !== suit && styles.buttonDisabled,
                       revealedSuit === suit && styles.suitButtonSelected,
                       revealedSuit === suit && isTactile && {
-                        backgroundColor: appTheme.style.dailyPuzzleBg,
-                        borderColor: appTheme.colors.gold,
+                        backgroundColor: appTheme.tokens.warningSoft,
+                        borderColor: appTheme.tokens.secondary,
                       },
                     ]}
                   >
                     <Text
                       style={[
                         styles.suitSymbol,
-                        isTactile && { color: appTheme.colors.cream },
+                        isTactile && { color: appTheme.tokens.textPrimary },
                         isRed && styles.suitRed,
                         fourColorDeck && suit === "clubs" && { color: FOUR_COLOR_SUIT_TOKENS.clubs },
                         fourColorDeck && suit === "diamonds" && { color: FOUR_COLOR_SUIT_TOKENS.diamonds },
@@ -749,7 +752,7 @@ export function BiddingTableStage({
                     >
                       {suitSymbol(suit)}
                     </Text>
-                    <Text maxFontSizeMultiplier={1.35} style={[styles.suitName, { color: appTheme.colors.slate }]} numberOfLines={1} adjustsFontSizeToFit>
+                    <Text maxFontSizeMultiplier={1.35} style={[styles.suitName, { color: isTactile ? appTheme.tokens.textSecondary : appTheme.colors.slate }]} numberOfLines={1} adjustsFontSizeToFit>
                       {suitName(suit)}
                     </Text>
                   </TouchableOpacity>
@@ -770,9 +773,11 @@ export function BiddingTableStage({
                     borderColor: appTheme.colors.gold,
                   },
                   isTactile && {
+                    backgroundColor: revealedIsSun ? appTheme.tokens.secondary : appTheme.tokens.accentSoft,
+                    borderColor: appTheme.tokens.secondary,
                     borderWidth: appTheme.style.cardBorderWidth,
-                    borderBottomWidth: 3,
-                    borderBottomColor: appTheme.colors.goldDeep,
+                    borderBottomWidth: 2.5,
+                    borderBottomColor: appTheme.tokens.secondaryHover,
                   },
                   !humanIsBidder && !revealedIsSun && styles.buttonDisabled,
                 ]}
@@ -781,7 +786,7 @@ export function BiddingTableStage({
                   maxFontSizeMultiplier={1.25}
                   style={[
                     styles.sunButtonText,
-                    { color: revealedIsSun || isTactile ? appTheme.colors.night : appTheme.colors.goldPale },
+                    { color: isTactile ? (revealedIsSun ? appTheme.tokens.secondaryText : appTheme.tokens.accentInk) : (revealedIsSun ? appTheme.colors.night : appTheme.colors.goldPale) },
                   ]}
                   numberOfLines={1}
                 >
@@ -890,11 +895,11 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
             isTactile && styles.tactileOuterAvatarRing,
             {
               borderColor: badge.isActive
-                ? (isTactile ? "#E07A35" : APP_COLORS.goldBright)
-                : (isTactile ? "#332922" : accent),
-              shadowColor: isTactile ? "transparent" : (badge.isActive ? APP_COLORS.goldBright : accent),
+                ? (isTactile ? appTheme.tokens.secondary : APP_COLORS.goldBright)
+                : (isTactile ? appTheme.tokens.border : accent),
+              shadowColor: isTactile ? (badge.isActive ? appTheme.tokens.secondary : "transparent") : (badge.isActive ? APP_COLORS.goldBright : accent),
             },
-            badge.isActive && isTactile && { backgroundColor: "#E07A35" },
+            badge.isActive && isTactile && { backgroundColor: appTheme.tokens.secondary, shadowOpacity: 0.45, shadowRadius: 8 },
           ]}
         />
         <View
@@ -902,7 +907,7 @@ const BiddingSeatNode = memo(function BiddingSeatNode({
             styles.avatar,
             { backgroundColor: appTheme.colors.pine },
             isTactile && styles.tactileAvatarRim,
-            badge.isActive && [styles.avatarActive, isTactile && { borderColor: "#FFFDF9" }],
+            badge.isActive && [styles.avatarActive, isTactile && { borderColor: appTheme.tokens.surface }],
           ]}
         >
           {persona ? (
@@ -1130,7 +1135,7 @@ const SuitStrengthCard = memo(function SuitStrengthCard({
             style={[
               styles.strengthBar,
               isTactile && { backgroundColor: appTheme.chrome.barTrackBg },
-              index < bars && [styles.strengthBarActive, isTactile && { backgroundColor: appTheme.colors.info }],
+              index < bars && [styles.strengthBarActive, isTactile && { backgroundColor: appTheme.tokens.primary }],
             ]}
           />
         ))}
@@ -1150,13 +1155,13 @@ function tactileBadgeStyleForKind(
   if (!isTactile) return null;
   switch (kind) {
     case "highest":
-      return { backgroundColor: appTheme.colors.gold, borderColor: appTheme.style.cardBorderColor };
+      return { backgroundColor: appTheme.tokens.primary, borderColor: appTheme.tokens.secondary };
     case "thinking":
-      return { backgroundColor: "rgba(29, 91, 155, 0.14)", borderColor: appTheme.colors.info };
+      return { backgroundColor: appTheme.tokens.accentSoft, borderColor: appTheme.tokens.secondary };
     case "bid":
-      return { backgroundColor: appTheme.surfaces.cardSurface, borderColor: appTheme.colors.gold };
+      return { backgroundColor: appTheme.tokens.surface, borderColor: appTheme.tokens.primary };
     case "passed":
-      return { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.divider };
+      return { backgroundColor: appTheme.tokens.surfaceSubtle, borderColor: appTheme.surfaces.divider };
     default:
       return { backgroundColor: appTheme.chrome.hudPillBg, borderColor: appTheme.style.cardBorderColor };
   }
@@ -1170,13 +1175,13 @@ function tactileBadgeTextStyleForKind(
   if (!isTactile) return null;
   switch (kind) {
     case "highest":
-      return { color: appTheme.colors.night };
+      return { color: appTheme.tokens.primaryText };
     case "thinking":
-      return { color: appTheme.colors.info };
+      return { color: appTheme.tokens.accentInk };
     case "bid":
-      return { color: appTheme.colors.goldDeep };
+      return { color: appTheme.tokens.primaryHover };
     case "passed":
-      return { color: appTheme.colors.mint };
+      return { color: appTheme.tokens.textSecondary };
     default:
       return { color: appTheme.colors.mintPale };
   }
@@ -1281,13 +1286,13 @@ const styles = StyleSheet.create({
   },
   tableWoodFrameLight: {
     borderRadius: 56,
-    backgroundColor: "#B9804A",
-    borderWidth: 2,
-    borderColor: "#332922",
-    padding: 7,
-    shadowColor: "#332922",
+    backgroundColor: "#5C422E",
+    borderWidth: 1.5,
+    borderColor: "#3B3028",
+    padding: 6,
+    shadowColor: "#3B3028",
     shadowOpacity: 0.16,
-    shadowRadius: 8,
+    shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
@@ -1302,10 +1307,10 @@ const styles = StyleSheet.create({
   },
   tableWoodSheenLight: {
     borderRadius: 50,
-    borderTopColor: "rgba(255,244,218,0.52)",
-    borderLeftColor: "rgba(255,236,196,0.30)",
-    borderRightColor: "rgba(122,76,36,0.22)",
-    borderBottomColor: "rgba(88,52,22,0.35)",
+    borderTopColor: "rgba(255,252,245,0.28)",
+    borderLeftColor: "rgba(214,163,58,0.22)",
+    borderRightColor: "rgba(59,48,40,0.24)",
+    borderBottomColor: "rgba(59,48,40,0.38)",
   },
   tableGoldTrim: {
     flex: 1,
@@ -1317,9 +1322,9 @@ const styles = StyleSheet.create({
   },
   tableGoldTrimLight: {
     borderRadius: 48,
-    borderWidth: 2,
-    borderColor: "#7A4C24",
-    backgroundColor: "#8C582B",
+    borderWidth: 1.5,
+    borderColor: "#D6A33A",
+    backgroundColor: "#B88A2E",
     padding: 1.5,
   },
   tableFelt: {
@@ -1345,7 +1350,7 @@ const styles = StyleSheet.create({
   },
   feltOvalInlayLight: {
     borderRadius: 40,
-    borderColor: "rgba(255, 250, 236, 0.24)",
+    borderColor: "rgba(214, 163, 58, 0.30)",
   },
 
   // المقاعد الثلاثة على حواف البساط (بلا elevation على الحلقات لضمان الترتيب على Android)
@@ -1394,8 +1399,8 @@ const styles = StyleSheet.create({
     height: 54,
     borderRadius: 27,
     borderWidth: 2,
-    borderColor: "#332922",
-    backgroundColor: "#B83E25",
+    borderColor: "rgba(59, 48, 40, 0.34)",
+    backgroundColor: "#E8DCC5",
     shadowOpacity: 0,
     shadowRadius: 0,
   },
@@ -1425,7 +1430,7 @@ const styles = StyleSheet.create({
   },
   tactileAvatarRim: {
     borderWidth: 2,
-    borderColor: "#FFFDF9",
+    borderColor: "#FFFCF5",
   },
   avatarActive: {
     borderColor: APP_COLORS.goldPale,

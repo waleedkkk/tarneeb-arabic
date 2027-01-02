@@ -35,9 +35,9 @@ interface SunlitSparkleSpec {
 }
 
 const SUNLIT_AMBIENT_SPARKLES: readonly SunlitSparkleSpec[] = [
-  { id: "sun-1", leftPct: 16, topPct: 18, size: 7, color: "#E9A432", driftY: -12, durationMs: 5400, delayMs: 0, peakOpacity: 0.32 },
-  { id: "sun-2", leftPct: 78, topPct: 16, size: 6, color: "#D6684E", driftY: -14, durationMs: 6000, delayMs: 900, peakOpacity: 0.28 },
-  { id: "sun-3", leftPct: 84, topPct: 36, size: 6, color: "#2B6B5A", driftY: -11, durationMs: 6400, delayMs: 450, peakOpacity: 0.26 },
+  { id: "sun-1", leftPct: 16, topPct: 18, size: 7, color: "#D6A33A", driftY: -12, durationMs: 5400, delayMs: 0, peakOpacity: 0.32 },
+  { id: "sun-2", leftPct: 78, topPct: 16, size: 6, color: "#C49A45", driftY: -14, durationMs: 6000, delayMs: 900, peakOpacity: 0.28 },
+  { id: "sun-3", leftPct: 84, topPct: 36, size: 6, color: "#176B57", driftY: -11, durationMs: 6400, delayMs: 450, peakOpacity: 0.26 },
 ] as const;
 
 interface CornerSparkleSpec {
@@ -51,9 +51,9 @@ interface CornerSparkleSpec {
 }
 
 const LOGO_CORNER_SPARKLES: readonly CornerSparkleSpec[] = [
-  { id: "corner-1", top: 10, right: 24, size: 13, color: "#E9A432" },
-  { id: "corner-2", top: 24, left: 26, size: 10, color: "#D6684E" },
-  { id: "corner-3", bottom: 16, right: 34, size: 11, color: "#2B6B5A" },
+  { id: "corner-1", top: 10, right: 24, size: 13, color: "#D6A33A" },
+  { id: "corner-2", top: 24, left: 26, size: 10, color: "#C49A45" },
+  { id: "corner-3", bottom: 16, right: 34, size: 11, color: "#176B57" },
 ] as const;
 
 function SparkleStar({ size, color, opacity = 1 }: { size: number; color: string; opacity?: number }) {
@@ -653,7 +653,7 @@ export function HomeRoyalCtaButton({
                 styles.ctaTactileLedge,
                 {
                   backgroundColor: appTheme.colors.goldDeep,
-                  borderColor: appTheme.style.cardBorderColor,
+                  borderColor: appTheme.colors.goldDeep,
                   borderBottomColor: appTheme.colors.goldDeep,
                 },
               ]}
@@ -662,8 +662,8 @@ export function HomeRoyalCtaButton({
               style={[
                 styles.ctaTactileFace,
                 {
-                  backgroundColor: appTheme.colors.gold,
-                  borderColor: appTheme.style.cardBorderColor,
+                  backgroundColor: pressed ? appTheme.colors.goldDeep : appTheme.colors.gold,
+                  borderColor: appTheme.colors.goldDeep,
                 },
                 pressed && !reduceMotion && styles.ctaTactileFacePressed,
               ]}
@@ -787,7 +787,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   warmGlowStatic: {
-    backgroundColor: "rgba(252, 226, 184, 0.38)",
+    backgroundColor: "rgba(214, 163, 58, 0.16)",
   },
   logoWrap: {
     alignItems: "center",
@@ -865,7 +865,7 @@ const styles = StyleSheet.create({
     right: 16,
     height: 3,
     borderRadius: 999,
-    backgroundColor: "rgba(255, 253, 249, 0.2)",
+    backgroundColor: "rgba(255, 252, 245, 0.22)",
   },
   ctaInnerRim: {
     position: "absolute",

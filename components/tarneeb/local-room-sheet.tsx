@@ -472,18 +472,18 @@ function HostLobby({ onStart, onLeave }: { onStart: () => void; onLeave: () => v
         <Text style={[styles.hostStatusText, { color: appTheme.colors.mintPale }]}>{canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل"}</Text>
       </View>
       {room.roomQrData ? (
-        <View style={[styles.qrCard, { backgroundColor: "#FFFDF9" }, isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor }]}>
-          <QRCode value={room.roomQrData} size={190} color="#1F2421" backgroundColor="#FFFDF9" />
-          <Text style={[styles.roomCodeLabel, { color: "#4B463F" }]}>{room.roomJoinCode ? "رمز الغرفة (أرقام فقط)" : room.secureRoom ? "رمز دعوة WSS" : "رمز الغرفة (أرقام فقط)"}</Text>
-          <Text style={[styles.roomCode, { color: "#1F2421" }]}>{room.roomJoinCode ?? room.roomDetails?.roomId ?? "—"}</Text>
-          {room.roomJoinCode ? <Text style={[styles.qrHint, { color: "#4B463F" }]}>شاركه فقط مع لاعبيك</Text> : null}
-          <Text style={[styles.qrHint, { color: "#4B463F" }]}>{room.secureRoom ? "يمسح كل لاعب وصف الدعوة كاملًا أو يصقه يدويًا" : "يمسح كل لاعب الرمز من شاشة الانضمام أو يكتب الأرقام"}</Text>
+        <View style={[styles.qrCard, { backgroundColor: "#FFFCF5" }, isTactile && { borderWidth: 1, borderBottomWidth: 2.5, borderColor: appTheme.style.cardBorderColor }]}>
+          <QRCode value={room.roomQrData} size={190} color="#3B3028" backgroundColor="#FFFCF5" />
+          <Text style={[styles.roomCodeLabel, { color: "#6B5E52" }]}>{room.roomJoinCode ? "رمز الغرفة (أرقام فقط)" : room.secureRoom ? "رمز دعوة WSS" : "رمز الغرفة (أرقام فقط)"}</Text>
+          <Text style={[styles.roomCode, { color: "#3B3028" }]}>{room.roomJoinCode ?? room.roomDetails?.roomId ?? "—"}</Text>
+          {room.roomJoinCode ? <Text style={[styles.qrHint, { color: "#6B5E52" }]}>شاركه فقط مع لاعبيك</Text> : null}
+          <Text style={[styles.qrHint, { color: "#6B5E52" }]}>{room.secureRoom ? "يمسح كل لاعب وصف الدعوة كاملًا أو يصقه يدويًا" : "يمسح كل لاعب الرمز من شاشة الانضمام أو يكتب الأرقام"}</Text>
           {!room.secureRoom && room.roomDetails ? (
             <View style={styles.manualDetails}>
-              <Text style={[styles.manualDetailsTitle, { color: "#1F2421" }]}>تفاصيل يدوية (لمن تعذر عليه المسح)</Text>
-              <Text style={[styles.manualDetailsText, { color: "#1F2421" }]}>المضيف: {room.roomDetails.host}:{room.roomDetails.port}</Text>
-              <Text style={[styles.manualDetailsText, { color: "#1F2421" }]}>الرمز: {room.roomDetails.roomId}</Text>
-              <Text style={[styles.manualDetailsText, { color: "#1F2421" }]}>المفتاح: {room.roomDetails.key}</Text>
+              <Text style={[styles.manualDetailsTitle, { color: "#3B3028" }]}>تفاصيل يدوية (لمن تعذر عليه المسح)</Text>
+              <Text style={[styles.manualDetailsText, { color: "#3B3028" }]}>المضيف: {room.roomDetails.host}:{room.roomDetails.port}</Text>
+              <Text style={[styles.manualDetailsText, { color: "#3B3028" }]}>الرمز: {room.roomDetails.roomId}</Text>
+              <Text style={[styles.manualDetailsText, { color: "#3B3028" }]}>المفتاح: {room.roomDetails.key}</Text>
             </View>
           ) : null}
         </View>
@@ -683,7 +683,7 @@ function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onSc
               accessibilityLabel={`انضمام سريع إلى غرفة ${discovered.name} رمز ${discovered.roomId}`}
               style={[
                 styles.discoveredItem,
-                isTactile && { backgroundColor: appTheme.surfaces.cardSurface, borderColor: "rgba(29,91,155,0.38)" },
+                isTactile && { backgroundColor: appTheme.surfaces.cardSurface, borderColor: appTheme.tokens.accentBorder },
               ]}
               onPress={() => { onRoomCodeChange(discovered.roomId); void onJoin(); }}
             >
@@ -691,7 +691,7 @@ function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onSc
                 <Text style={[styles.discoveredItemName, isTactile && { color: appTheme.colors.info }]}>{discovered.name}</Text>
                 <Text style={[styles.discoveredItemCode, { color: accentText }]}>رمز: {discovered.roomId}</Text>
               </View>
-              <Text style={[styles.discoveredItemBtn, { backgroundColor: isTactile ? appTheme.colors.info : appTheme.colors.ink, color: "#FFFDF9" }]}>انضمام سريع ‹</Text>
+              <Text style={[styles.discoveredItemBtn, { backgroundColor: isTactile ? appTheme.colors.info : appTheme.colors.ink, color: isTactile ? appTheme.tokens.primaryText : "#FFFCF5" }]}>انضمام سريع ‹</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -716,10 +716,10 @@ function JoinForm({ name, roomCode, onNameChange, onRoomCodeChange, onBack, onSc
         </View>
       ) : null}
       {usingRtc && rtc.manualAnswerPayload ? (
-        <View style={[styles.qrCard, { backgroundColor: "#FFFDF9" }, isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor }]}>
-          <QRCode value={rtc.manualAnswerPayload} size={190} color="#1F2421" backgroundColor="#FFFDF9" />
-          <Text style={[styles.roomCodeLabel, { color: "#4B463F" }]}>رمز الجواب</Text>
-          <Text style={[styles.qrHint, { color: "#4B463F" }]}>اعرضه على المضيف ليمسحه — القناة تفتح تلقائيًا</Text>
+        <View style={[styles.qrCard, { backgroundColor: "#FFFCF5" }, isTactile && { borderWidth: 1, borderBottomWidth: 2.5, borderColor: appTheme.style.cardBorderColor }]}>
+          <QRCode value={rtc.manualAnswerPayload} size={190} color="#3B3028" backgroundColor="#FFFCF5" />
+          <Text style={[styles.roomCodeLabel, { color: "#6B5E52" }]}>رمز الجواب</Text>
+          <Text style={[styles.qrHint, { color: "#6B5E52" }]}>اعرضه على المضيف ليمسحه — القناة تفتح تلقائيًا</Text>
         </View>
       ) : null}
       <Back onPress={onBack} />
@@ -816,9 +816,9 @@ function ErrorCard({ message, actionLabel, onAction }: { message: string; action
           accessibilityRole="button"
           accessibilityLabel={actionLabel}
           onPress={onAction}
-          style={[styles.errorAction, isTactile && { backgroundColor: appTheme.colors.danger }]}
+          style={[styles.errorAction, isTactile && { backgroundColor: appTheme.tokens.danger }]}
         >
-          <Text style={[styles.errorActionText, isTactile && { color: "#FFFDF9" }]}>{actionLabel}</Text>
+          <Text style={[styles.errorActionText, isTactile && { color: appTheme.tokens.primaryText }]}>{actionLabel}</Text>
         </TouchableOpacity>
       ) : null}
     </View>
@@ -951,8 +951,8 @@ function JoinSuccessToast({ visible }: { visible: boolean }) {
         animatedStyle,
       ]}
     >
-      <View style={styles.joinSuccessIcon}>
-        <Text style={[styles.joinSuccessCheck, { color: "#FFFDF9" }]}>✓</Text>
+      <View style={[styles.joinSuccessIcon, isTactile && { backgroundColor: appTheme.tokens.success }]}>
+        <Text style={[styles.joinSuccessCheck, { color: isTactile ? appTheme.tokens.primaryText : "#FFFCF5" }]}>✓</Text>
       </View>
       <View style={styles.joinSuccessCopy}>
         <Text style={[styles.joinSuccessTitle, { color: appTheme.colors.cream }]}>تم الانضمام بنجاح</Text>
@@ -985,12 +985,12 @@ function RtcHostLobby({ onStart, onLeave }: { onStart: () => void; onLeave: () =
         <Text style={[styles.hostStatusText, { color: appTheme.colors.mintPale }]}>{rtc.statusMessage || (canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل")}</Text>
       </View>
       {rtc.roomQrData ? (
-        <View style={[styles.qrCard, { backgroundColor: "#FFFDF9" }, isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor }]}>
-          <QRCode value={rtc.roomQrData} size={190} color="#1F2421" backgroundColor="#FFFDF9" />
-          <Text style={[styles.roomCodeLabel, { color: "#4B463F" }]}>{rtc.rtcJoinCode ? "رمز الغرفة (أرقام فقط)" : "رمز دعوة WebRTC"}</Text>
-          <Text style={[styles.roomCode, { color: "#1F2421" }]}>{roomId}</Text>
-          {rtc.rtcJoinCode ? <Text style={[styles.qrHint, { color: "#4B463F" }]}>شاركه فقط مع لاعبيك</Text> : null}
-          <Text style={[styles.qrHint, { color: "#4B463F" }]}>يمسح اللاعب الرمز كاملًا من شاشة الانضمام أو يصف الوصف يدويًا</Text>
+        <View style={[styles.qrCard, { backgroundColor: "#FFFCF5" }, isTactile && { borderWidth: 1, borderBottomWidth: 2.5, borderColor: appTheme.style.cardBorderColor }]}>
+          <QRCode value={rtc.roomQrData} size={190} color="#3B3028" backgroundColor="#FFFCF5" />
+          <Text style={[styles.roomCodeLabel, { color: "#6B5E52" }]}>{rtc.rtcJoinCode ? "رمز الغرفة (أرقام فقط)" : "رمز دعوة WebRTC"}</Text>
+          <Text style={[styles.roomCode, { color: "#3B3028" }]}>{roomId}</Text>
+          {rtc.rtcJoinCode ? <Text style={[styles.qrHint, { color: "#6B5E52" }]}>شاركه فقط مع لاعبيك</Text> : null}
+          <Text style={[styles.qrHint, { color: "#6B5E52" }]}>{ "يمسح اللاعب الرمز كاملًا من شاشة الانضمام أو يصف الوصف يدويًا" }</Text>
         </View>
       ) : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}
       <SeatPlan members={rtc.members} localSeat={rtc.localSeat} customPartnerName={rtc.rtcCustomPartnerName} partnerChoice={rtc.rtcPartnerChoice} onPartnerChoice={rtc.setRtcPartnerChoice} canKick={rtc.role === "host"} onKickPlayer={rtc.kickPlayer} />
@@ -1023,10 +1023,10 @@ function ManualHostLobby({ onStart, onLeave, onScanAnswer, onRefreshOffer }: { o
         <Text style={[styles.hostStatusText, { color: appTheme.colors.mintPale }]}>{rtc.statusMessage || (canStart ? "التشكيل جاهز لموافقتك" : "بانتظار انضمام لاعب بشري واحد على الأقل")}</Text>
       </View>
       {rtc.manualOfferPayload ? (
-        <View style={[styles.qrCard, { backgroundColor: "#FFFDF9" }, isTactile && { borderWidth: 1.5, borderBottomWidth: 4, borderColor: appTheme.style.cardBorderColor }]}>
-          <QRCode value={rtc.manualOfferPayload} size={190} color="#1F2421" backgroundColor="#FFFDF9" />
-          <Text style={[styles.roomCodeLabel, { color: "#4B463F" }]}>رمز العرض (لضيف واحد)</Text>
-          <Text style={[styles.qrHint, { color: "#4B463F" }]}>يمسح الضيف هذا الرمز، ثم تمسح أنت جوابه بالزر أدناه</Text>
+        <View style={[styles.qrCard, { backgroundColor: "#FFFCF5" }, isTactile && { borderWidth: 1, borderBottomWidth: 2.5, borderColor: appTheme.style.cardBorderColor }]}>
+          <QRCode value={rtc.manualOfferPayload} size={190} color="#3B3028" backgroundColor="#FFFCF5" />
+          <Text style={[styles.roomCodeLabel, { color: "#6B5E52" }]}>رمز العرض (لضيف واحد)</Text>
+          <Text style={[styles.qrHint, { color: "#6B5E52" }]}>يمسح الضيف هذا الرمز، ثم تمسح أنت جوابه بالزر أدناه</Text>
         </View>
       ) : <LoadingCard title="يُحضّر رمز الدعوة" text="لحظة من فضلك…" />}
       <Action label="مسح جواب الضيف" hint="افتح الكاميرا واقرأ رمز الجواب" onPress={onScanAnswer} />

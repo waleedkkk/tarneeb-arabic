@@ -123,10 +123,10 @@ export function ChatDrawer({
                   style={[
                     styles.muteChip,
                     isTactile && {
-                      backgroundColor: chatMuted ? "rgba(185, 28, 28, 0.12)" : appTheme.surfaces.cardSurface,
-                      borderColor: chatMuted ? appTheme.colors.danger : appTheme.style.cardBorderColor,
+                      backgroundColor: chatMuted ? appTheme.tokens.dangerSoft : appTheme.surfaces.cardSurface,
+                      borderColor: chatMuted ? appTheme.tokens.danger : appTheme.style.cardBorderColor,
                       borderWidth: appTheme.style.cardBorderWidth,
-                      borderBottomWidth: 3,
+                      borderBottomWidth: 2,
                     },
                     !isTactile && chatMuted && styles.muteChipActive,
                   ]}
@@ -227,11 +227,11 @@ export function ChatDrawer({
                                 : isPartner
                                   ? [
                                       styles.rolePartner,
-                                      isTactile && { backgroundColor: "rgba(43, 107, 90, 0.14)" },
+                                      isTactile && { backgroundColor: appTheme.tokens.successSoft },
                                     ]
                                   : [
                                       styles.roleOpponent,
-                                      isTactile && { backgroundColor: "rgba(185, 28, 28, 0.12)" },
+                                      isTactile && { backgroundColor: appTheme.tokens.dangerSoft },
                                     ],
                             ]}
                           >

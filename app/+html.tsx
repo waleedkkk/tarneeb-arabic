@@ -36,7 +36,7 @@ export default function Root({ children }: PropsWithChildren) {
         <script src="/api/boot-theme.js" async />
         <script
           dangerouslySetInnerHTML={{
-            __html: '(function(){function applyBootTheme(srvOverride){try{var m={emerald:"' + APP_COLORS.ink + '",sapphire:"#0B1B34",ishraqa:"#FAF4E8"};var srv=srvOverride||(typeof window!=="undefined"?window.__TAR_NEEB_SERVER_THEME__:null);var raw=typeof localStorage!=="undefined"?localStorage.getItem("tarneeb.boot_splash.v1"):null;var cfg=raw?JSON.parse(raw):null;var savedTheme=typeof localStorage!=="undefined"?localStorage.getItem("tarneeb.app_theme.v1"):null;var isCustomized=typeof localStorage!=="undefined"&&localStorage.getItem("tarneeb.app_theme_customized.v1")==="1";var rawEnabled=srv&&Array.isArray(srv.enabledThemes)?srv.enabledThemes:(cfg&&Array.isArray(cfg.enabledThemes)?cfg.enabledThemes:null);var enabled=[];if(rawEnabled){for(var i=0;i<rawEnabled.length;i++){var k=rawEnabled[i];if(m[k]&&enabled.indexOf(k)===-1){enabled.push(k)}}}if(enabled.length===0){enabled=["emerald","sapphire","ishraqa"]}var defTheme=srv&&typeof srv.defaultAppTheme==="string"&&m[srv.defaultAppTheme]?srv.defaultAppTheme:(cfg&&typeof cfg.defaultAppTheme==="string"&&m[cfg.defaultAppTheme]?cfg.defaultAppTheme:"emerald");if(enabled.indexOf(defTheme)===-1){defTheme=enabled[0]}var allowSwitch=srv&&typeof srv.allowPlayerSwitch==="boolean"?srv.allowPlayerSwitch:!(cfg&&cfg.allowPlayerSwitch===false);var resolved=defTheme;if(allowSwitch&&isCustomized&&savedTheme&&m[savedTheme]&&enabled.indexOf(savedTheme)!==-1){resolved=savedTheme}else if(!srv&&!cfg&&savedTheme&&m[savedTheme]&&enabled.indexOf(savedTheme)!==-1){resolved=savedTheme}if(document.documentElement&&document.documentElement.setAttribute){document.documentElement.setAttribute("data-app-theme",resolved)}if(typeof document.querySelector==="function"){var meta=document.querySelector(\'meta[name="theme-color"]\');if(meta&&meta.setAttribute){meta.setAttribute("content",m[resolved])}}if(srv&&typeof localStorage!=="undefined"){var merged=cfg&&typeof cfg==="object"?cfg:{};merged.defaultAppTheme=defTheme;merged.allowPlayerSwitch=allowSwitch;merged.enabledThemes=enabled;localStorage.setItem("tarneeb.boot_splash.v1",JSON.stringify(merged))}}catch(e){}}if(typeof window!=="undefined"){window.__TAR_NEEB_APPLY_BOOT_THEME__=applyBootTheme}applyBootTheme(null)})();',
+            __html: '(function(){function applyBootTheme(srvOverride){try{var m={emerald:"' + APP_COLORS.ink + '",sapphire:"#0B1B34",ishraqa:"#F7F1E4"};var srv=srvOverride||(typeof window!=="undefined"?window.__TAR_NEEB_SERVER_THEME__:null);var raw=typeof localStorage!=="undefined"?localStorage.getItem("tarneeb.boot_splash.v1"):null;var cfg=raw?JSON.parse(raw):null;var savedTheme=typeof localStorage!=="undefined"?localStorage.getItem("tarneeb.app_theme.v1"):null;var isCustomized=typeof localStorage!=="undefined"&&localStorage.getItem("tarneeb.app_theme_customized.v1")==="1";var rawEnabled=srv&&Array.isArray(srv.enabledThemes)?srv.enabledThemes:(cfg&&Array.isArray(cfg.enabledThemes)?cfg.enabledThemes:null);var enabled=[];if(rawEnabled){for(var i=0;i<rawEnabled.length;i++){var k=rawEnabled[i];if(m[k]&&enabled.indexOf(k)===-1){enabled.push(k)}}}if(enabled.length===0){enabled=["emerald","sapphire","ishraqa"]}var defTheme=srv&&typeof srv.defaultAppTheme==="string"&&m[srv.defaultAppTheme]?srv.defaultAppTheme:(cfg&&typeof cfg.defaultAppTheme==="string"&&m[cfg.defaultAppTheme]?cfg.defaultAppTheme:"emerald");if(enabled.indexOf(defTheme)===-1){defTheme=enabled[0]}var allowSwitch=srv&&typeof srv.allowPlayerSwitch==="boolean"?srv.allowPlayerSwitch:!(cfg&&cfg.allowPlayerSwitch===false);var resolved=defTheme;if(allowSwitch&&isCustomized&&savedTheme&&m[savedTheme]&&enabled.indexOf(savedTheme)!==-1){resolved=savedTheme}else if(!srv&&!cfg&&savedTheme&&m[savedTheme]&&enabled.indexOf(savedTheme)!==-1){resolved=savedTheme}if(document.documentElement&&document.documentElement.setAttribute){document.documentElement.setAttribute("data-app-theme",resolved)}if(typeof document.querySelector==="function"){var meta=document.querySelector(\'meta[name="theme-color"]\');if(meta&&meta.setAttribute){meta.setAttribute("content",m[resolved])}}if(srv&&typeof localStorage!=="undefined"){var merged=cfg&&typeof cfg==="object"?cfg:{};merged.defaultAppTheme=defTheme;merged.allowPlayerSwitch=allowSwitch;merged.enabledThemes=enabled;localStorage.setItem("tarneeb.boot_splash.v1",JSON.stringify(merged))}}catch(e){}}if(typeof window!=="undefined"){window.__TAR_NEEB_APPLY_BOOT_THEME__=applyBootTheme}applyBootTheme(null)})();',
           }}
         />
 
@@ -99,21 +99,21 @@ html[data-app-theme="sapphire"] #boot-loader .boot-emblem-inner{background:radia
 html[data-app-theme="sapphire"] #boot-loader .boot-tagline{color:rgba(220,232,247,.88)}
 html[data-app-theme="sapphire"] #boot-loader .boot-status-box{background:rgba(6,16,32,.76)}
 html[data-app-theme="sapphire"] #boot-loader .s{color:rgba(182,204,228,.86)}
-html[data-app-theme="ishraqa"],html[data-app-theme="ishraqa"] body{background:#FAF4E8;color:#1F2421}
-html[data-app-theme="ishraqa"] #boot-loader{background:radial-gradient(ellipse 84% 60% at 50% 38%,#FFFDF9 0%,#FAF4E8 54%,#F2E7D3 100%);color:#1F2421}
-html[data-app-theme="ishraqa"] #boot-loader::before{border-color:rgba(51,41,34,.14);box-shadow:none}
-html[data-app-theme="ishraqa"] #boot-loader .boot-glow{background:radial-gradient(circle,rgba(233,164,50,.28) 0%,rgba(184,62,37,.08) 52%,transparent 72%)}
-html[data-app-theme="ishraqa"] #boot-loader .boot-emblem{background:#FFFDF9;border:2px solid #332922;box-shadow:0 4px 0 #332922}
-html[data-app-theme="ishraqa"] #boot-loader .boot-emblem-inner{background:#FFF8E6}
-html[data-app-theme="ishraqa"] #boot-loader .boot-brand{background:none;-webkit-text-fill-color:#1F2421;color:#1F2421}
-html[data-app-theme="ishraqa"] #boot-loader .boot-tagline{color:#4B463F}
-html[data-app-theme="ishraqa"] #boot-loader .boot-tagline::before,html[data-app-theme="ishraqa"] #boot-loader .boot-tagline::after{background:linear-gradient(90deg,transparent,rgba(184,62,37,.45),transparent)}
-html[data-app-theme="ishraqa"] #boot-loader .boot-status-box{background:#FFFDF9;border:1.5px solid #332922;box-shadow:0 3px 0 #332922}
-html[data-app-theme="ishraqa"] #boot-loader .t{color:#1F2421}
-html[data-app-theme="ishraqa"] #boot-loader .s{color:#4B463F}
-html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(odd) *{fill:#1F2421}
-html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(even) *{fill:#B83E25}
-html[data-app-theme="ishraqa"] #boot-loader progress.boot-spinner:indeterminate{--spinner-color:#B83E25;--track-color:rgba(184,62,37,.18)}
+html[data-app-theme="ishraqa"],html[data-app-theme="ishraqa"] body{background:#F7F1E4;color:#3B3028}
+html[data-app-theme="ishraqa"] #boot-loader{background:radial-gradient(ellipse 84% 60% at 50% 38%,#FFFCF5 0%,#F7F1E4 54%,#E8DCC5 100%);color:#3B3028}
+html[data-app-theme="ishraqa"] #boot-loader::before{border-color:rgba(214,163,58,.24);box-shadow:none}
+html[data-app-theme="ishraqa"] #boot-loader .boot-glow{background:radial-gradient(circle,rgba(214,163,58,.24) 0%,rgba(23,107,87,.08) 52%,transparent 72%)}
+html[data-app-theme="ishraqa"] #boot-loader .boot-emblem{background:#FFFCF5;border:2px solid #D6A33A;box-shadow:0 8px 20px rgba(59,48,40,.14)}
+html[data-app-theme="ishraqa"] #boot-loader .boot-emblem-inner{background:#F5ECD8}
+html[data-app-theme="ishraqa"] #boot-loader .boot-brand{background:none;-webkit-text-fill-color:#3B3028;color:#3B3028}
+html[data-app-theme="ishraqa"] #boot-loader .boot-tagline{color:#6B5E52}
+html[data-app-theme="ishraqa"] #boot-loader .boot-tagline::before,html[data-app-theme="ishraqa"] #boot-loader .boot-tagline::after{background:linear-gradient(90deg,transparent,rgba(214,163,58,.58),transparent)}
+html[data-app-theme="ishraqa"] #boot-loader .boot-status-box{background:#FFFCF5;border:1px solid rgba(59,48,40,.2);box-shadow:0 4px 14px rgba(59,48,40,.08)}
+html[data-app-theme="ishraqa"] #boot-loader .t{color:#3B3028}
+html[data-app-theme="ishraqa"] #boot-loader .s{color:#6B5E52}
+html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(odd) *{fill:#3B3028}
+html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(even) *{fill:#B94A35}
+html[data-app-theme="ishraqa"] #boot-loader progress.boot-spinner:indeterminate{--spinner-color:#176B57;--track-color:rgba(23,107,87,.18)}
 @media (forced-colors:active){html[data-app-theme="ishraqa"] #boot-loader progress.boot-spinner:indeterminate{forced-color-adjust:none;--spinner-color:CanvasText;--track-color:Canvas}}
         `}</style>
       </head>

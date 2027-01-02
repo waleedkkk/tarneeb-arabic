@@ -135,12 +135,12 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
   ishraqa: {
     id: "ishraqa",
     label: "إشراقة المشمسة",
-    screen: "#FAF4E8",
+    screen: "#F7F1E4",
     screenScheme: "light",
-    table: "#2F6E5D",
-    border: "#9E6636",
-    accent: "#B83E25",
-    cardFace: { bg: "#F2E4C8", black: "#000000", red: "#C81E1E", rim: "#332922" },
+    table: "#176B57",
+    border: "#D6A33A",
+    accent: "#176B57",
+    cardFace: { bg: "#F2E4C8", black: "#000000", red: "#C81E1E", rim: "#C9B89C" },
     cardBack: { key: "ishraqa" },
   },
 };
@@ -215,7 +215,7 @@ export function resolveSuitInkColor(
   if (suit === "diamonds" && cardFace.diamonds) return cardFace.diamonds;
   const isRed = suit === "hearts" || suit === "diamonds";
   return illustrated
-    ? (isRed ? "#C82820" : "#1F2421")
+    ? (isRed ? "#C82820" : "#1C1917")
     : (isRed ? cardFace.red : cardFace.black);
 }
 

@@ -1213,9 +1213,9 @@ function AppThemeCard({
           styles.appThemeCard,
           {
             backgroundColor: theme.swatchPrimary,
-            borderColor: active ? theme.colors.gold : isCardLight ? "rgba(51,41,34,0.28)" : "rgba(255,248,231,0.2)",
-            borderWidth: active ? 2.5 : isCardLight ? 1.5 : 2,
-            borderBottomWidth: isCardLight ? 4 : active ? 2.5 : 2,
+            borderColor: active ? theme.colors.gold : isCardLight ? "rgba(59,48,40,0.24)" : "rgba(255,248,231,0.2)",
+            borderWidth: active ? 2 : isCardLight ? 1 : 2,
+            borderBottomWidth: isCardLight ? 2.5 : active ? 2.5 : 2,
             borderBottomColor: active ? theme.colors.gold : isCardLight ? theme.style.cardLedgeColor : "rgba(255,248,231,0.2)",
           },
           active && [
@@ -1230,7 +1230,7 @@ function AppThemeCard({
             styles.appThemeSwatch,
             {
               backgroundColor: theme.swatchSecondary,
-              borderColor: isCardLight ? "rgba(51,41,34,0.22)" : "rgba(245,216,137,0.45)",
+              borderColor: isCardLight ? "rgba(59,48,40,0.2)" : "rgba(245,216,137,0.45)",
             },
           ]}
         >
@@ -1294,10 +1294,10 @@ function Choice({ label, active, onPress, swatchColor }: { label: string; active
                   backgroundColor: swatchColor,
                   borderColor: active
                     ? isLight
-                      ? "rgba(255,253,249,0.75)"
+                      ? "rgba(255,252,245,0.85)"
                       : "rgba(23,33,29,0.45)"
                     : isLight
-                      ? "rgba(51,41,34,0.35)"
+                      ? "rgba(59,48,40,0.3)"
                       : "rgba(255,248,231,0.55)",
                 },
               ]}
@@ -1328,10 +1328,10 @@ function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack
   const press = useTactilePress(isTactile && lockedLevel === null);
   const locked = lockedLevel !== null;
   const isLightPack = pack.screenScheme === "light";
-  const labelColor = isLightPack ? "#1F2421" : APP_COLORS.mintPale;
-  const activeLabelColor = isLightPack ? "#1F2421" : APP_COLORS.cream;
-  const lockTextColor = isLightPack ? "#4B463F" : APP_COLORS.mint;
-  const inactiveBorderColor = isLightPack ? "rgba(51,41,34,0.28)" : "transparent";
+  const labelColor = isLightPack ? "#3B3028" : APP_COLORS.mintPale;
+  const activeLabelColor = isLightPack ? "#3B3028" : APP_COLORS.cream;
+  const lockTextColor = isLightPack ? "#6B5E52" : APP_COLORS.mint;
+  const inactiveBorderColor = isLightPack ? "rgba(59,48,40,0.24)" : "transparent";
 
   return (
     <Pressable
@@ -1350,8 +1350,8 @@ function ThemePackCard({ pack, active, lockedLevel, onPress }: { pack: ThemePack
           {
             backgroundColor: pack.screen,
             borderColor: active ? pack.accent : inactiveBorderColor,
-            borderBottomWidth: isLightPack ? 4 : 2,
-            borderBottomColor: active ? pack.accent : isLightPack ? "#332922" : "transparent",
+            borderBottomWidth: isLightPack ? 2.5 : 2,
+            borderBottomColor: active ? pack.accent : isLightPack ? "#C9B89C" : "transparent",
           },
           locked && styles.lockedOption,
           press.animatedStyle,
@@ -1632,9 +1632,9 @@ function DiagnosticAction({
           destructive && [
             diagnosticStyles.destructiveAction,
             {
-              backgroundColor: isLight ? "rgba(185,28,28,0.08)" : appTheme.surfaces.pillSurface,
-              borderColor: isLight ? "rgba(185,28,28,0.48)" : "rgba(245,152,146,0.62)",
-              borderBottomColor: isLight ? appTheme.colors.danger : "rgba(245,152,146,0.62)",
+              backgroundColor: isLight ? appTheme.tokens.dangerSoft : appTheme.surfaces.pillSurface,
+              borderColor: isLight ? appTheme.tokens.dangerBorder : "rgba(245,152,146,0.62)",
+              borderBottomColor: isLight ? appTheme.tokens.danger : "rgba(245,152,146,0.62)",
             },
           ],
           disabled && diagnosticStyles.disabledAction,

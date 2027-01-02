@@ -544,7 +544,7 @@ function GuestAccountShowcase({
             <View
               style={[
                 styles.guestPauseNotice,
-                isLight && { backgroundColor: "rgba(185,28,28,0.08)", borderColor: "rgba(185,28,28,0.36)" },
+                isLight && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.dangerBorder },
               ]}
             >
               <Text style={[styles.guestPauseNoticeText, { color: appTheme.colors.dangerSoft }]}>
@@ -684,7 +684,7 @@ function SyncStatus({
           borderColor: isLight ? appTheme.surfaces.accentBorder : appTheme.surfaces.cardBorder,
         },
         isIssue && (isLight
-          ? { backgroundColor: "rgba(185,28,28,0.08)", borderColor: "rgba(185,28,28,0.36)" }
+          ? { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.dangerBorder }
           : styles.syncStatusError),
       ]}
     >
@@ -828,7 +828,7 @@ function MembershipCard({
           onPress={onLogout}
           style={[
             styles.memberLogoutBtn,
-            isLight && { backgroundColor: "rgba(185,28,28,0.08)", borderColor: "rgba(185,28,28,0.38)" },
+            isLight && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.dangerBorder },
           ]}
         >
           <Text style={[styles.memberLogoutBtnText, { color: appTheme.colors.dangerSoft }]}>
@@ -1191,17 +1191,17 @@ function CareerTile({ value, label, accent }: { value: string; label: string; ac
   const isMint = accent === "mint";
   const tileBg = isMint
     ? isLight
-      ? "#EDF7F1"
+      ? appTheme.tokens.successSoft
       : appTheme.surfaces.cardSurfaceSubtle
     : appTheme.surfaces.accentSoft;
   const tileBorder = isMint
     ? isLight
-      ? "rgba(43,107,90,0.26)"
+      ? appTheme.tokens.successBorder
       : appTheme.surfaces.pillBorder
     : isTactile
       ? appTheme.surfaces.accentBorder
       : appTheme.surfaces.cardBorder;
-  const valueColor = isMint && isLight ? appTheme.colors.slate : isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
+  const valueColor = isMint && isLight ? appTheme.tokens.success : isTactile ? appTheme.colors.gold : appTheme.colors.goldPale;
 
   return (
     <View style={[styles.careerTile, isMint && styles.careerTileMint, { backgroundColor: tileBg, borderColor: tileBorder }]}>

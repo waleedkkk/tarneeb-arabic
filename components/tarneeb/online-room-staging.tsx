@@ -613,9 +613,9 @@ export function OnlineRoomStaging({ onLeave, onOpenAvailablePlayers }: OnlineRoo
         <View style={styles.inviteSplitRow}>
           <View style={styles.qrFrame}>
             {joinCode ? (
-              <QRCode value={inviteUrl} size={136} color="#1F2421" backgroundColor="#FFFDF9" />
+              <QRCode value={inviteUrl} size={136} color="#3B3028" backgroundColor="#FFFCF5" />
             ) : (
-              <ActivityIndicator color="#1F2421" />
+              <ActivityIndicator color="#3B3028" />
             )}
           </View>
 
@@ -1036,7 +1036,7 @@ const styles = StyleSheet.create({
     width: 152,
     height: 152,
     borderRadius: 14,
-    backgroundColor: "#FFFDF9",
+    backgroundColor: "#FFFCF5",
     alignItems: "center",
     justifyContent: "center",
     padding: 8,

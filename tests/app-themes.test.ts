@@ -498,11 +498,11 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
 
     const adminBuildSrc = read("scripts/build-admin-web.mjs");
     expect(adminBuildSrc).toContain("tarneeb.admin_ui_theme_resolved.v1");
-    expect(adminBuildSrc).toContain('ishraqa:"#FAF4E8"');
+    expect(adminBuildSrc).toContain('ishraqa:"#F7F1E4"');
     expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"]');
     expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"] .adm-boot-ring');
     expect(adminBuildSrc).toContain(".adm-boot-label{font-size:14px;font-weight:700;color:#F5D889}");
-    expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"] .adm-boot-label{color:#1F2421}');
+    expect(adminBuildSrc).toContain('html[data-admin-theme="ishraqa"] .adm-boot-label{color:#3B3028}');
     expect(adminBuildSrc).toContain('<div class="adm-boot-label">');
     expect(adminBuildSrc).not.toContain('style="font-size:14px;font-weight:700;color:#F5D889"');
 
@@ -529,11 +529,11 @@ describe("نظام هوية التطبيق (الزمرّد الملكي / الك
 
   it("يهيّئ شاشة التحميل الباردة ومحمّلات الصور لهوية إشراقة بلا وميض وبلا backticks في سكربت الإقلاع", () => {
     const htmlSrc = read("app/+html.tsx");
-    expect(htmlSrc).toContain('ishraqa:"#FAF4E8"');
+    expect(htmlSrc).toContain('ishraqa:"#F7F1E4"');
     expect(htmlSrc).toContain('enabled=["emerald","sapphire","ishraqa"]');
     expect(htmlSrc).toContain('html[data-app-theme="ishraqa"]');
-    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(odd) *{fill:#1F2421}');
-    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(even) *{fill:#B83E25}');
+    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(odd) *{fill:#3B3028}');
+    expect(htmlSrc).toContain('html[data-app-theme="ishraqa"] #boot-loader .boot-suit:nth-child(even) *{fill:#B94A35}');
     expect(htmlSrc).toMatch(
       /@media \(forced-colors:active\)\{[\s\S]*html\[data-app-theme="ishraqa"\] #boot-loader progress\.boot-spinner:indeterminate\{[^}]*--spinner-color:CanvasText;--track-color:Canvas/,
     );

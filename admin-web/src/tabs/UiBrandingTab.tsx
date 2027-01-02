@@ -32,7 +32,7 @@ const UI_SUB_TABS: readonly { id: UiSubTab; label: string }[] = [
 const APP_THEME_META: Record<AppThemeId, { label: string; shortLabel: string; swatch: string }> = {
   emerald: { label: "الزمرّد الملكي", shortLabel: "زمردي", swatch: "#16624a" },
   sapphire: { label: "الكحلي الملكي", shortLabel: "كحلي ملكي", swatch: "#163563" },
-  ishraqa: { label: "إشراقة", shortLabel: "إشراقة", swatch: "#FAF4E8" },
+  ishraqa: { label: "إشراقة", shortLabel: "إشراقة", swatch: "#F7F1E4" },
 };
 
 const RECOMMENDED_TABLE_PACK_BY_THEME: Record<
@@ -63,7 +63,7 @@ const CARD_BACK_OVERRIDES: { value: GameAdminConfig["defaults"]["cardBackOverrid
 ];
 
 const CARD_BACK_PREVIEW_STYLES: Record<string, { bg: string; border: string; accent: string }> = {
-  ishraqa: { bg: "#1E5B6B", border: "#FAF4E8", accent: "#E9A432" },
+  ishraqa: { bg: "#B94A35", border: "#F7F1E4", accent: "#D6A33A" },
   emerald: { bg: "#14533E", border: "#F1E3C4", accent: "#E3B341" },
   navy: { bg: "#102A54", border: "#DCE8F7", accent: "#7FB4E3" },
   walnut: { bg: "#4E2E1A", border: "#EEDCB8", accent: "#D9B28C" },
@@ -849,7 +849,7 @@ export function UiBrandingTab({
                   className={`adm-mini-card adm-mini-card-face${effectiveFaceStyle === "illustrated" ? " adm-mini-card-illustrated" : ""}`}
                   style={{
                     background: effectiveFaceColor,
-                    color: "#1F2421",
+                    color: "#000000",
                     transform: "translateY(-4px)",
                   }}
                 >
@@ -864,7 +864,7 @@ export function UiBrandingTab({
                   className={`adm-mini-card adm-mini-card-face${effectiveFaceStyle === "illustrated" ? " adm-mini-card-illustrated" : ""}`}
                   style={{
                     background: effectiveFaceColor,
-                    color: "#B83E25",
+                    color: "#C81E1E",
                     transform: `rotate(${fanAngle * 0.9}deg)`,
                   }}
                 >

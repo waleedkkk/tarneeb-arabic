@@ -997,7 +997,7 @@ const Home = memo(function Home({
         borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
         borderColor: appTheme.style.cardBorderColor,
         borderBottomColor: appTheme.style.cardLedgeColor,
-        shadowOpacity: 0.12,
+        shadowOpacity: 0.08,
         shadowRadius: 6,
         shadowOffset: { width: 0, height: 3 },
         elevation: 2,
@@ -1006,11 +1006,11 @@ const Home = memo(function Home({
   const tactilePillFrame = isTactile
     ? {
         borderRadius: 14,
-        borderWidth: 1.5,
-        borderBottomWidth: 3,
+        borderWidth: appTheme.style.cardBorderWidth,
+        borderBottomWidth: 2,
         borderColor: appTheme.style.cardBorderColor,
         borderBottomColor: appTheme.style.cardLedgeColor,
-        shadowOpacity: 0.08,
+        shadowOpacity: 0.06,
         shadowRadius: 4,
         shadowOffset: { width: 0, height: 2 },
         elevation: 1,
@@ -1020,10 +1020,10 @@ const Home = memo(function Home({
   const promoTonePresets = {
     ishraqa: {
       container: styles.promoCardIshraqa,
-      titleColor: "#1F2421",
-      bodyColor: "#3A352F",
-      ctaBg: "#B83E25",
-      ctaTextColor: "#FFFDF9",
+      titleColor: "#3B3028",
+      bodyColor: "#52453B",
+      ctaBg: "#176B57",
+      ctaTextColor: "#FFFCF5",
     },
     warning: {
       container: [
@@ -1276,14 +1276,14 @@ const Home = memo(function Home({
                           styles.dailyPuzzleBadgeSolved,
                           isTactile && { borderColor: appTheme.colors.slate },
                         ]
-                      : [
-                          styles.dailyPuzzleBadgeXp,
-                          isTactile && {
-                            backgroundColor: appTheme.colors.goldBright,
-                            borderColor: appTheme.style.cardBorderColor,
-                            color: appTheme.colors.cream,
-                          },
-                        ],
+                        : [
+                            styles.dailyPuzzleBadgeXp,
+                            isTactile && {
+                              backgroundColor: appTheme.tokens.secondary,
+                              borderColor: appTheme.tokens.secondaryHover,
+                              color: appTheme.tokens.secondaryText,
+                            },
+                          ],
                   ]}
                 >
                   {!features.dailyPuzzlesEnabled ? "موقوف مؤقتاً" : puzzleSummary.dailySolved ? "تم الحل ✓" : "+40 XP"}
@@ -1425,11 +1425,11 @@ function QuickMusicButton() {
           backgroundColor: appTheme.chrome.hudPillBg,
           borderColor: appTheme.style.cardBorderColor,
           borderWidth: appTheme.style.cardBorderWidth,
-          borderBottomWidth: 3,
+          borderBottomWidth: 2,
         },
         !musicEnabled && [
           styles.quickMusicButtonMuted,
-          isTactile && { backgroundColor: "#FCECE9", borderColor: appTheme.colors.danger },
+          isTactile && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.danger },
         ],
       ]}
     >
@@ -1609,7 +1609,7 @@ function MatchActions() {
                       styles.confirmationDestructiveText,
                       isRestartConfirmation
                         ? [styles.confirmationRestartText, { color: appTheme.colors.night }]
-                        : isTactile && { color: "#FFFDF9" },
+                        : isTactile && { color: appTheme.tokens.primaryText },
                     ]}
                   >
                     {isRestartConfirmation ? "مباراة جديدة" : "إنهاء المباراة"}
@@ -1817,14 +1817,14 @@ function MatchActions() {
                     styles.matchAction,
                     styles.matchActionExit,
                     isTactile && {
-                      backgroundColor: "#FFF4F2",
-                      borderColor: appTheme.colors.danger,
+                      backgroundColor: appTheme.tokens.dangerSoft,
+                      borderColor: appTheme.tokens.danger,
                       borderWidth: appTheme.style.cardBorderWidth,
-                      borderBottomWidth: 3,
+                      borderBottomWidth: 2.5,
                     },
                   ]}
                 >
-                  <View style={[styles.matchActionIcon, styles.matchActionIconExit, isTactile && { backgroundColor: "rgba(185, 28, 28, 0.12)" }]}>
+                  <View style={[styles.matchActionIcon, styles.matchActionIconExit, isTactile && { backgroundColor: appTheme.tokens.dangerSoft }]}>
                     <Text style={[styles.matchActionIconText, styles.matchActionIconTextExit, isTactile && { color: appTheme.colors.danger }]}>⌂</Text>
                   </View>
                   <View style={styles.matchActionContent}>
@@ -2504,14 +2504,14 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                     styles.resultHeroAuraWin,
                     isTactile && {
                       backgroundColor: appTheme.style.dailyPuzzleBg,
-                      borderColor: appTheme.colors.gold,
+                      borderColor: appTheme.tokens.secondary,
                     },
                   ]
                 : [
                     styles.resultHeroAuraLose,
                     isTactile && {
-                      backgroundColor: "#FCECE9",
-                      borderColor: appTheme.colors.danger,
+                      backgroundColor: appTheme.tokens.dangerSoft,
+                      borderColor: appTheme.tokens.danger,
                     },
                   ],
             ]}
@@ -2552,12 +2552,12 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               outcome.isWin
                 ? [
                     styles.resultBadgeWin,
-                    { borderColor: appTheme.colors.gold },
+                    { borderColor: isTactile ? appTheme.tokens.secondary : appTheme.colors.gold },
                     isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg },
                   ]
                 : [
                     styles.resultBadgeLose,
-                    isTactile && { backgroundColor: "#FCECE9", borderColor: appTheme.colors.danger },
+                    isTactile && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.danger },
                   ],
               badgeAnimStyle,
             ]}
@@ -2609,10 +2609,10 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               campaignOutcome.won && styles.campaignOutcomeCardWin,
               appTheme.style.styleFamily === "tactile" && {
                 backgroundColor: campaignOutcome.won ? appTheme.style.dailyPuzzleBg : appTheme.surfaces.cardSurface,
-                borderColor: campaignOutcome.won ? appTheme.colors.gold : appTheme.style.cardBorderColor,
+                borderColor: campaignOutcome.won ? appTheme.tokens.secondary : appTheme.style.cardBorderColor,
                 borderWidth: appTheme.style.cardBorderWidth,
                 borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
-                borderBottomColor: campaignOutcome.won ? appTheme.colors.goldDeep : appTheme.style.cardLedgeColor,
+                borderBottomColor: campaignOutcome.won ? appTheme.tokens.secondaryHover : appTheme.style.cardLedgeColor,
               },
             ]}
           >
@@ -2626,7 +2626,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                   key={starIndex}
                   name={starIndex < campaignOutcome.starsEarned ? "star-filled" : "star-outline"}
                   size={24}
-                  color={appTheme.colors.gold}
+                  color={isTactile ? appTheme.tokens.secondary : appTheme.colors.gold}
                 />
               ))}
             </View>
@@ -2647,7 +2647,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               </Text>
             )}
             {campaignOutcome.xpAwarded > 0 && (
-              <Text style={[styles.campaignXpBadge, { backgroundColor: appTheme.colors.gold, color: appTheme.colors.night }]}>+{campaignOutcome.xpAwarded} XP مكافأة المرحلة</Text>
+              <Text style={[styles.campaignXpBadge, { backgroundColor: isTactile ? appTheme.tokens.secondary : appTheme.colors.gold, color: isTactile ? appTheme.tokens.secondaryText : appTheme.colors.night }]}>+{campaignOutcome.xpAwarded} XP مكافأة المرحلة</Text>
             )}
           </View>
         )}
@@ -2658,10 +2658,10 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
             outcome.isWin ? styles.finalScoreWin : styles.finalScoreLose,
             isTactile && {
               backgroundColor: appTheme.surfaces.cardSurface,
-              borderColor: outcome.isWin ? appTheme.colors.gold : appTheme.colors.danger,
+              borderColor: outcome.isWin ? appTheme.tokens.secondary : appTheme.tokens.danger,
               borderWidth: appTheme.style.cardBorderWidth,
               borderBottomWidth: appTheme.style.cardBottomLedgeWidth,
-              borderBottomColor: outcome.isWin ? appTheme.colors.goldDeep : appTheme.style.cardLedgeColor,
+              borderBottomColor: outcome.isWin ? appTheme.tokens.secondaryHover : appTheme.style.cardLedgeColor,
             },
             cardAnimStyle,
           ]}
@@ -2699,8 +2699,8 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
               </Text>
             </Text>
             {summary.kaboot && summary.kabootBonus ? (
-              <View style={[styles.kabootPill, { backgroundColor: appTheme.colors.gold }]}>
-                <Text style={[styles.kabootPillText, { color: appTheme.colors.night }]}>
+              <View style={[styles.kabootPill, { backgroundColor: isTactile ? appTheme.tokens.secondary : appTheme.colors.gold }]}>
+                <Text style={[styles.kabootPillText, { color: isTactile ? appTheme.tokens.secondaryText : appTheme.colors.night }]}>
                   كبوت 13/13 (+{summary.kabootBonus})
                 </Text>
               </View>
@@ -2751,13 +2751,13 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                 backgroundColor: isTactile ? appTheme.surfaces.cardSurface : appTheme.chrome.hudPodBg,
                 borderColor: isTactile ? appTheme.style.cardBorderColor : "rgba(227,179,65,0.42)",
                 borderWidth: isTactile ? appTheme.style.cardBorderWidth : 1,
-                borderBottomWidth: isTactile ? 3 : 1,
+                borderBottomWidth: isTactile ? 2.5 : 1,
               },
             ]}
           >
             <View style={styles.roundXpBadgeRow}>
-              <View style={[styles.roundXpPill, { backgroundColor: appTheme.colors.gold }]}>
-                <Text style={[styles.roundXpPillText, { color: appTheme.colors.night }]}>+{lastGrant.totalXp} XP</Text>
+              <View style={[styles.roundXpPill, { backgroundColor: isTactile ? appTheme.tokens.secondary : appTheme.colors.gold }]}>
+                <Text style={[styles.roundXpPillText, { color: isTactile ? appTheme.tokens.secondaryText : appTheme.colors.night }]}>+{lastGrant.totalXp} XP</Text>
               </View>
               {xpEvent.active && xpEvent.multiplier > 1 ? (
                 <View style={styles.roundXpEventPill}>
@@ -2773,7 +2773,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                       <RoyalSvgIcon
                         name="check"
                         size={12}
-                        color={isTactile ? appTheme.colors.slate : appTheme.colors.goldBright}
+                        color={isTactile ? appTheme.tokens.success : appTheme.colors.goldBright}
                       />
                     ) : null}
                     <Text style={[styles.roundChallengeTitle, { color: appTheme.colors.cream }]} numberOfLines={1}>
@@ -2789,7 +2789,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                     style={[
                       styles.roundChallengeFill,
                       {
-                        backgroundColor: isTactile ? appTheme.colors.slate : appTheme.colors.gold,
+                        backgroundColor: isTactile ? appTheme.tokens.success : appTheme.colors.gold,
                         width: `${Math.min(100, Math.max(0, Math.round((closestChallenge.progress / Math.max(1, closestChallenge.def.target)) * 100)))}%`,
                       },
                     ]}
@@ -3026,7 +3026,7 @@ function RoundResult({ onOpenCampaign, onAppendChatEntry }: { onOpenCampaign: ()
                 <Text style={[styles.confirmationCancelText, { color: appTheme.colors.cream }]}>تراجع</Text>
               </TouchableOpacity>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel="تأكيد إنهاء المباراة" activeOpacity={0.82} onPress={exit} style={[styles.confirmationDestructive, appTheme.style.styleFamily === "tactile" && { borderColor: appTheme.style.cardBorderColor, borderWidth: appTheme.style.cardBorderWidth, borderBottomWidth: 3 }]}>
-                <Text style={[styles.confirmationDestructiveText, appTheme.style.styleFamily === "tactile" && { color: "#FFFDF9" }]}>إنهاء المباراة</Text>
+                <Text style={[styles.confirmationDestructiveText, appTheme.style.styleFamily === "tactile" && { color: appTheme.tokens.primaryText }]}>إنهاء المباراة</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -3158,19 +3158,19 @@ function ScoreBlock({
             change < 0
               ? [
                   styles.scoreDeltaPillNeg,
-                  isTactile && { backgroundColor: "#FCECE9", borderColor: appTheme.colors.danger },
+                  isTactile && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.danger },
                 ]
               : [
                   styles.scoreDeltaPillPos,
-                  isTactile && { backgroundColor: "#E6F7EF", borderColor: appTheme.colors.slate },
+                  isTactile && { backgroundColor: appTheme.tokens.successSoft, borderColor: appTheme.tokens.success },
                 ],
           ]}
         >
           <Text
             style={[
               styles.scoreChange,
-              isTactile && { color: appTheme.colors.slate },
-              change < 0 && { color: isTactile ? appTheme.colors.danger : appTheme.colors.dangerSoft },
+              isTactile && { color: appTheme.tokens.success },
+              change < 0 && { color: isTactile ? appTheme.tokens.danger : appTheme.colors.dangerSoft },
             ]}
           >
             {formattedChange}
@@ -3192,8 +3192,8 @@ function ScoreBlock({
           style={[
             styles.roundProgressFill,
             accent === "self"
-              ? { backgroundColor: appTheme.colors.gold }
-              : { backgroundColor: isTactile ? appTheme.colors.slate : appTheme.colors.mint },
+              ? { backgroundColor: isTactile ? appTheme.tokens.success : appTheme.colors.gold }
+              : { backgroundColor: isTactile ? "rgba(185, 74, 53, 0.72)" : appTheme.colors.mint },
             fillAnimatedStyle,
           ]}
         />
@@ -3218,10 +3218,10 @@ function PrimaryButton({ label, onPress, large = false }: { label: string; onPre
         styles.primaryButton,
         { backgroundColor: appTheme.colors.gold },
         isTactile && {
-          borderWidth: 1.5,
-          borderBottomWidth: 4,
-          borderColor: appTheme.style.cardBorderColor,
-          borderBottomColor: appTheme.colors.goldDeep,
+          borderWidth: 1,
+          borderBottomWidth: 3,
+          borderColor: appTheme.tokens.primaryHover,
+          borderBottomColor: appTheme.tokens.primaryHover,
         },
         large && styles.primaryButtonLarge,
       ]}
@@ -3239,10 +3239,10 @@ function StrengthInfoButton() {
   const rankPointStyle = [
     styles.rankPoint,
     {
-      color: isTactile ? appTheme.colors.info : appTheme.colors.cream,
-      backgroundColor: isTactile ? "rgba(29, 91, 155, 0.12)" : "rgba(56, 189, 248, 0.16)",
+      color: isTactile ? appTheme.tokens.accentInk : appTheme.colors.cream,
+      backgroundColor: isTactile ? appTheme.tokens.accentSoft : "rgba(56, 189, 248, 0.16)",
       borderWidth: 1,
-      borderColor: isTactile ? appTheme.colors.info : "rgba(56, 189, 248, 0.36)",
+      borderColor: isTactile ? appTheme.tokens.accentBorder : "rgba(56, 189, 248, 0.36)",
     },
   ];
   const infoLevelStyle = [
@@ -3264,10 +3264,10 @@ function StrengthInfoButton() {
         onPress={() => setVisible(true)}
         style={[
           styles.infoButton,
-          isTactile && { borderColor: appTheme.colors.info, backgroundColor: "rgba(29, 91, 155, 0.12)" },
+          isTactile && { borderColor: appTheme.tokens.accentBorder, backgroundColor: appTheme.tokens.accentSoft },
         ]}
       >
-        <Text style={[styles.infoButtonText, isTactile && { color: appTheme.colors.info }]}>i</Text>
+        <Text style={[styles.infoButtonText, isTactile && { color: appTheme.tokens.accentInk }]}>i</Text>
       </TouchableOpacity>
       <Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
         <View style={styles.infoModal}>
@@ -3591,7 +3591,7 @@ const styles = StyleSheet.create({
   promoCardGold: { backgroundColor: "rgba(227,179,65,0.14)", borderColor: "rgba(227,179,65,0.55)" },
   promoCardEmerald: { backgroundColor: "rgba(22,98,74,0.34)", borderColor: "rgba(180,214,199,0.42)" },
   promoCardSapphire: { backgroundColor: "rgba(22,53,99,0.44)", borderColor: "rgba(182,204,228,0.46)" },
-  promoCardIshraqa: { backgroundColor: "#FFF8E6", borderColor: "#B83E25", borderWidth: 1.5, borderBottomWidth: 3.5 },
+  promoCardIshraqa: { backgroundColor: "#F5ECD8", borderColor: "#D6A33A", borderWidth: 1, borderBottomWidth: 2.5 },
   promoCardWarning: { backgroundColor: "rgba(211,47,47,0.18)", borderColor: "rgba(245,152,146,0.5)" },
   promoCopy: { flex: 1, gap: 2, alignItems: "flex-end" },
   promoTitle: { color: APP_COLORS.goldPale, fontSize: 13.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, textAlign: rtlTextAlign(), writingDirection: "rtl" },
