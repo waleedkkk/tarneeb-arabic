@@ -140,7 +140,7 @@ export const THEME_PACKS: Record<ThemePackId, ThemePack> = {
     table: "#176B57",
     border: "#D6A33A",
     accent: "#176B57",
-    cardFace: { bg: "#F2E4C8", black: "#000000", red: "#C81E1E", rim: "#C9B89C" },
+    cardFace: { bg: "#F2E4C8", black: "#000000", red: "#C81E1E", rim: "#8C765C" },
     cardBack: { key: "ishraqa" },
   },
 };
@@ -215,7 +215,7 @@ export function resolveSuitInkColor(
   if (suit === "diamonds" && cardFace.diamonds) return cardFace.diamonds;
   const isRed = suit === "hearts" || suit === "diamonds";
   return illustrated
-    ? (isRed ? "#C82820" : "#1C1917")
+    ? (isRed ? "#C81E1E" : "#0F0E0D")
     : (isRed ? cardFace.red : cardFace.black);
 }
 
