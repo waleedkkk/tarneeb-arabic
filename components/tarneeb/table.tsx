@@ -943,14 +943,14 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
                   ? [
                       styles.milestoneGood,
                       { backgroundColor: appTheme.chrome.hudStrongBg },
-                      isTactile && { borderColor: appTheme.colors.gold, borderBottomWidth: 4 },
+                      isTactile && { borderColor: appTheme.tokens.secondary, borderBottomWidth: 3 },
                     ]
                   : [
                       styles.milestoneBad,
                       isTactile && {
-                        backgroundColor: "#FFF4F2",
-                        borderColor: appTheme.colors.danger,
-                        borderBottomWidth: 4,
+                        backgroundColor: appTheme.tokens.dangerSoft,
+                        borderColor: appTheme.tokens.danger,
+                        borderBottomWidth: 3,
                       },
                     ],
                 milestonePopStyle,
@@ -1100,7 +1100,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
             exiting={reduceMotion ? undefined : FadeOut.duration(120)}
             pointerEvents="none"
             accessibilityLiveRegion="polite"
-            style={[styles.playHintPill, { backgroundColor: appTheme.chrome.hudStrongBg }, isTactile && { borderColor: "#E07A35", borderWidth: 1.5, borderBottomWidth: 3 }]}
+            style={[styles.playHintPill, { backgroundColor: appTheme.chrome.hudStrongBg }, isTactile && { borderColor: appTheme.tokens.secondary, borderWidth: 1.2, borderBottomWidth: 2.5 }]}
           >
             <Text style={[styles.playHintText, { color: appTheme.colors.goldPale }]}>{`اضغط مجددًا لرمي ${cardLabel(selectedHandCard)}`}</Text>
           </Animated.View>
@@ -1292,7 +1292,7 @@ export const GameTable = memo(function GameTable({ state, onCardPress, action, h
                 reverseBackdropStyle,
                 isChatMuted && [
                   styles.muteButtonActive,
-                  isTactile && { backgroundColor: "#FCECE9", borderColor: appTheme.colors.danger },
+                  isTactile && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.danger },
                 ],
               ]}
             >
@@ -1513,10 +1513,11 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
       style={[
         styles.turnHintFarPill,
         {
-          backgroundColor: appTheme.colors.gold,
-          borderColor: appTheme.style.cardBorderColor,
+          backgroundColor: appTheme.tokens.primary,
+          borderColor: appTheme.tokens.primaryHover,
           borderWidth: appTheme.style.cardBorderWidth,
-          borderBottomWidth: 3,
+          borderBottomWidth: 2.5,
+          borderBottomColor: appTheme.tokens.primaryHover,
         },
       ]}
     >
@@ -1524,7 +1525,7 @@ const ActiveTurnPill = memo(function ActiveTurnPill({
         accessibilityLiveRegion="polite"
         style={[
           {
-            color: appTheme.colors.night,
+            color: appTheme.tokens.primaryText,
             fontSize: 14,
             fontWeight: "900",
             fontFamily: APP_FONTS.extraBold,
@@ -1587,7 +1588,7 @@ function TrumpSuitCrestEmblem({ suit, isSun = false, bid, fourColorDeck = false 
   const suitFill =
     fourColorFill ??
     (isTactile && suit !== null
-      ? "#FFFDF9"
+      ? appTheme.tokens.surface
       : isRed
         ? "#DC2626"
         : isTactile
@@ -1597,7 +1598,7 @@ function TrumpSuitCrestEmblem({ suit, isSun = false, bid, fourColorDeck = false 
     fourColorFill
       ? "rgba(255,248,231,0.48)"
       : isTactile && suit !== null
-        ? "rgba(51,41,34,0.22)"
+        ? "rgba(59,48,40,0.20)"
         : isRed
           ? "rgba(255,248,231,0.48)"
           : "rgba(16,45,35,0.45)";
@@ -1709,14 +1710,16 @@ function TrumpCrestShield({ trump, isSun = false, bid, bidderName, largeText, fo
           hasChoice && [
             styles.crestBodyActive,
             isTactile && {
-              backgroundColor: appTheme.colors.gold,
-              borderColor: appTheme.style.cardBorderColor,
+              backgroundColor: appTheme.tokens.primary,
+              borderColor: appTheme.tokens.secondary,
+              borderBottomColor: appTheme.tokens.primaryHover,
             },
           ],
           isTactile && {
-            borderColor: appTheme.style.cardBorderColor,
+            borderColor: hasChoice ? appTheme.tokens.secondary : appTheme.style.cardBorderColor,
             borderWidth: appTheme.style.cardBorderWidth,
-            borderBottomWidth: 3,
+            borderBottomWidth: 2.5,
+            borderBottomColor: hasChoice ? appTheme.tokens.primaryHover : appTheme.style.cardLedgeColor,
           },
           crestScaleStyle,
         ]}
@@ -1726,7 +1729,7 @@ function TrumpCrestShield({ trump, isSun = false, bid, bidderName, largeText, fo
           maxFontSizeMultiplier={1.35}
           style={[
             styles.crestBidText,
-            { color: hasChoice && isTactile ? appTheme.colors.night : isTactile ? appTheme.colors.cream : appTheme.colors.goldPale },
+            { color: hasChoice && isTactile ? appTheme.tokens.primaryText : isTactile ? appTheme.tokens.textPrimary : appTheme.colors.goldPale },
             largeText && styles.crestBidTextLarge,
           ]}
           numberOfLines={1}
@@ -1751,7 +1754,8 @@ function TeamScorePod({ label, score, largeText, isReverseCrossPairing = false }
         isTactile && {
           borderColor: appTheme.style.cardBorderColor,
           borderWidth: appTheme.style.cardBorderWidth,
-          borderBottomWidth: 3,
+          borderBottomWidth: 2,
+          borderBottomColor: appTheme.style.cardLedgeColor,
         },
         isReverseCrossPairing && {
           backgroundColor: "rgba(12, 24, 20, 0.86)",
@@ -1761,7 +1765,7 @@ function TeamScorePod({ label, score, largeText, isReverseCrossPairing = false }
       accessible
       accessibilityLabel={`${label}: ${score}`}
     >
-      <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodLabel, { color: appTheme.colors.goldDeep }, largeText && styles.scorePodLabelLarge]}>{label}</Text>
+      <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodLabel, { color: isTactile ? appTheme.tokens.accentInk : appTheme.colors.goldDeep }, largeText && styles.scorePodLabelLarge]}>{label}</Text>
       <View style={[styles.scorePodBox, { backgroundColor: appTheme.chrome.barTrackBg }, isTactile && { borderColor: appTheme.surfaces.divider }]}>
         <Text maxFontSizeMultiplier={1.35} style={[styles.scorePodScore, { color: appTheme.colors.cream }, largeText && styles.scorePodScoreLarge]}>{score}</Text>
       </View>
@@ -1820,12 +1824,12 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
 
   const fillColor = isTactile
     ? meter.status === "secured"
-      ? "#1F6E43"
+      ? appTheme.tokens.success
       : meter.status === "broken"
-        ? "#B91C1C"
+        ? appTheme.tokens.danger
         : meter.status === "one-away"
-          ? appTheme.colors.gold
-          : appTheme.colors.gold
+          ? appTheme.tokens.warning
+          : appTheme.tokens.primary
     : meter.status === "secured"
       ? "#4ADE80"
       : meter.status === "broken"
@@ -1842,16 +1846,17 @@ const ContractProgressMeter = memo(function ContractProgressMeter({
         isTactile && {
           borderColor: appTheme.style.cardBorderColor,
           borderWidth: appTheme.style.cardBorderWidth,
-          borderBottomWidth: 3,
+          borderBottomWidth: 2,
+          borderBottomColor: appTheme.style.cardLedgeColor,
         },
         isReverseCrossPairing && meter.status === "active" && {
           backgroundColor: "rgba(12, 24, 20, 0.86)",
           borderColor: "rgba(227, 179, 65, 0.55)",
         },
         largeText && styles.contractMeterPillLarge,
-        meter.status === "one-away" && [styles.contractMeterOneAway, isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: appTheme.colors.gold }],
-        meter.status === "secured" && [styles.contractMeterSecured, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: "#1F6E43" }],
-        meter.status === "broken" && [styles.contractMeterBroken, isTactile && { backgroundColor: "#FFF4F2", borderColor: "#B91C1C" }],
+        meter.status === "one-away" && [styles.contractMeterOneAway, isTactile && { backgroundColor: appTheme.tokens.warningSoft, borderColor: appTheme.tokens.warning }],
+        meter.status === "secured" && [styles.contractMeterSecured, isTactile && { backgroundColor: appTheme.tokens.successSoft, borderColor: appTheme.tokens.success }],
+        meter.status === "broken" && [styles.contractMeterBroken, isTactile && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.danger }],
         pulseStyle,
       ]}
       accessibilityLabel={`${meter.label} ${meter.current} من ${meter.target}`}
@@ -1888,7 +1893,8 @@ function TurnTimerBadge({ isReverseCrossPairing = false }: { isReverseCrossPairi
           backgroundColor: appTheme.chrome.hudPillBg,
           borderColor: appTheme.style.cardBorderColor,
           borderWidth: appTheme.style.cardBorderWidth,
-          borderBottomWidth: 3,
+          borderBottomWidth: 2,
+          borderBottomColor: appTheme.style.cardLedgeColor,
         },
         isReverseCrossPairing && {
           backgroundColor: "rgba(12, 24, 20, 0.86)",
@@ -1896,12 +1902,12 @@ function TurnTimerBadge({ isReverseCrossPairing = false }: { isReverseCrossPairi
         },
         isWarning && [
           styles.timerBadgeWarning,
-          isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: appTheme.colors.goldBright },
+          isTactile && { backgroundColor: appTheme.tokens.warningSoft, borderColor: appTheme.tokens.warning },
           isReverseCrossPairing && { backgroundColor: "rgba(48, 34, 8, 0.90)" },
         ],
         isUrgent && [
           styles.timerBadgeUrgent,
-          isTactile && { backgroundColor: "#FFF4F2", borderColor: appTheme.colors.danger },
+          isTactile && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.danger },
           isReverseCrossPairing && { backgroundColor: "rgba(66, 18, 18, 0.90)" },
         ],
       ]}
@@ -2042,7 +2048,7 @@ const TrumpRevealBurst = memo(function TrumpRevealBurst({
       accessibilityElementsHidden
       style={styles.trumpRevealHost}
     >
-      <Animated.View pointerEvents="none" style={[styles.trumpRevealBloom, isTactile && { borderColor: "#E07A35", backgroundColor: "rgba(224, 122, 53, 0.22)" }, bloomStyle]} />
+      <Animated.View pointerEvents="none" style={[styles.trumpRevealBloom, isTactile && { borderColor: appTheme.tokens.secondary, backgroundColor: "rgba(214, 163, 58, 0.22)" }, bloomStyle]} />
       {TRUMP_REVEAL_SPARKS.map((spark) => (
         <TrumpRevealSpark key={spark.id} dx={spark.dx} dy={spark.dy} progress={progress} />
       ))}
@@ -2273,12 +2279,14 @@ const FloatingTrickGain = memo(function FloatingTrickGain({
         pillStyle,
       ]}
     >
-      <Text style={[styles.floatingGainText, !isOwnTeam && [styles.floatingGainTextOpp, { color: "#FFFDF9" }]]}>+1</Text>
+      <Text style={[styles.floatingGainText, !isOwnTeam && [styles.floatingGainTextOpp, { color: "#FFFCF5" }]]}>+1</Text>
     </Animated.View>
   );
 });
 
 const TrickCard = memo(function TrickCard({ card, seat, cardFace, cardFaceStyle = "auto", pipSize, emblemSize, accent, animationSpeed, reduceMotion = false, isTrumpCut = false, collectingWinner, contractDecisive = false, contractDecisiveTone = "good" }: { card: MatchState["trick"]["plays"][number]["card"]; seat: 0 | 1 | 2 | 3; cardFace: CardFacePalette; cardFaceStyle?: CardFaceStyle; pipSize: CardSymbolSize; emblemSize: CardSymbolSize; accent: string; animationSpeed: AnimationSpeed; /** تقليل الحركة: بلا سحب وبلا تلاشٍ عند الحسم. */ reduceMotion?: boolean; isTrumpCut?: boolean; collectingWinner: 0 | 1 | 2 | 3 | null; contractDecisive?: boolean; contractDecisiveTone?: "good" | "broken" }) {
+  const appTheme = useAppTheme();
+  const isTactile = appTheme.style.styleFamily === "tactile";
   const progress = useSharedValue(0);
   const gather = useSharedValue(0);
   const sweep = useSharedValue(0);
@@ -2435,8 +2443,15 @@ const TrickCard = memo(function TrickCard({ card, seat, cardFace, cardFaceStyle 
             <Animated.View pointerEvents="none" style={[styles.trumpFlash, flashStyle]} />
             <Animated.View pointerEvents="none" style={[styles.trumpCutRing, cutRingStyle]} />
             <TrumpCutImpact cardId={card.id} animationSpeed={animationSpeed} />
-            <Animated.View pointerEvents="none" style={[styles.trumpCutTag, cutTagStyle]}>
-              <Text style={[styles.trumpCutTagText, { color: "#FFFDF9" }]}>قطع!</Text>
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.trumpCutTag,
+                isTactile && { backgroundColor: appTheme.tokens.danger, borderColor: appTheme.tokens.secondary },
+                cutTagStyle,
+              ]}
+            >
+              <Text style={[styles.trumpCutTagText, { color: isTactile ? appTheme.tokens.primaryText : "#FFFCF5" }]}>قطع!</Text>
             </Animated.View>
           </>
         )}
@@ -2577,11 +2592,11 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
             isTactile && styles.tactileOuterAvatarRing,
             {
               borderColor: isTactile
-                ? (active ? "#E07A35" : "#332922")
+                ? (active ? appTheme.tokens.secondary : appTheme.tokens.border)
                 : accent,
-              shadowColor: isTactile ? "transparent" : accent,
+              shadowColor: isTactile ? (active ? appTheme.tokens.secondary : "transparent") : accent,
             },
-            isTactile && active && { backgroundColor: "#E07A35" },
+            isTactile && active && { backgroundColor: appTheme.tokens.secondary, shadowOpacity: 0.45, shadowRadius: 8 },
           ]}
         />
         <Animated.View pointerEvents="none" style={[styles.trickWinnerRing, trickWinnerRingStyle]} />
@@ -2600,7 +2615,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
               styles.avatar,
               { backgroundColor: appTheme.colors.pine },
               isTactile && styles.tactileAvatarRim,
-              active && [styles.avatarActive, isTactile && { borderColor: "#FFFDF9" }],
+              active && [styles.avatarActive, isTactile && { borderColor: appTheme.tokens.surface }],
             ]}
           >
             {persona ? (
@@ -2617,12 +2632,12 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
             pointerEvents="none"
             style={[
               styles.leaderChip,
-              { backgroundColor: isTactile ? appTheme.colors.gold : appTheme.colors.deepGreen },
-              isTactile && { borderColor: appTheme.style.cardBorderColor },
+              { backgroundColor: isTactile ? appTheme.tokens.secondary : appTheme.colors.deepGreen },
+              isTactile && { borderColor: appTheme.tokens.secondaryHover },
               position === "left" || isTopSeat || isBottomSeat ? styles.leaderChipLeft : styles.leaderChipRight,
             ]}
           >
-            <Text maxFontSizeMultiplier={1.25} style={[styles.leaderChipText, isTactile && { color: appTheme.colors.night }]}>◈</Text>
+            <Text maxFontSizeMultiplier={1.25} style={[styles.leaderChipText, isTactile && { color: appTheme.tokens.secondaryText }]}>◈</Text>
           </View>
         )}
         <View
@@ -2630,12 +2645,12 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
           style={[
             styles.cardCountPill,
             isTopSeat ? styles.topAvatarBadge : styles.sideAvatarBadge,
-            { borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.ink },
-            isTactile && { backgroundColor: appTheme.colors.gold, borderWidth: 1.5 },
+            { borderColor: isTactile ? appTheme.tokens.surface : appTheme.colors.ink },
+            isTactile && { backgroundColor: appTheme.tokens.primary, borderWidth: 1.5 },
             !isTopSeat && (position === "left" ? styles.sideAvatarBadgeLeft : styles.sideAvatarBadgeRight),
             isBottomSeat && isTrickWinner && [
               styles.humanTricksPillWin,
-              isTactile && { backgroundColor: appTheme.colors.goldBright, borderColor: appTheme.style.cardBorderColor },
+              isTactile && { backgroundColor: appTheme.tokens.secondary, borderColor: appTheme.tokens.secondaryHover },
             ],
           ]}
         >
@@ -2643,7 +2658,7 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
             maxFontSizeMultiplier={1.35}
             style={[
               styles.cardCountText,
-              { color: isTactile ? (isBottomSeat && isTrickWinner ? "#1F2421" : appTheme.colors.night) : appTheme.colors.moss },
+              { color: isTactile ? (isBottomSeat && isTrickWinner ? appTheme.tokens.secondaryText : appTheme.tokens.primaryText) : appTheme.colors.moss },
               largeText && styles.cardCountTextLarge,
             ]}
           >
@@ -2660,7 +2675,8 @@ const PlayerSeat = memo(function PlayerSeat({ name, persona, avatarSource, avata
             isTactile && {
               borderColor: appTheme.style.cardBorderColor,
               borderWidth: appTheme.style.cardBorderWidth,
-              borderBottomWidth: 3,
+              borderBottomWidth: 2,
+              borderBottomColor: appTheme.style.cardLedgeColor,
             },
             isSideSeat && styles.nameRowSide,
             isSideSeat && largeText && styles.nameRowSideLarge,
@@ -2968,19 +2984,19 @@ function PersonaInfoCard({
   const closeA11yLabel = role === "partner" ? "إغلاق بطاقة الشريك" : "إغلاق بطاقة تعريف الخصم";
   const statusBadgeStyle =
     effectiveEvolutionView?.statusTone === "training"
-      ? [styles.evolutionStatusTraining, isTactile && { backgroundColor: appTheme.style.dailyPuzzleBg, borderColor: appTheme.colors.gold }]
+      ? [styles.evolutionStatusTraining, isTactile && { backgroundColor: appTheme.tokens.warningSoft, borderColor: appTheme.tokens.secondary }]
       : effectiveEvolutionView?.statusTone === "evolving"
-        ? [styles.evolutionStatusEvolving, isTactile && { backgroundColor: appTheme.chrome.homeCardSolvedBg, borderColor: appTheme.colors.slate }]
+        ? [styles.evolutionStatusEvolving, isTactile && { backgroundColor: appTheme.tokens.successSoft, borderColor: appTheme.tokens.success }]
         : effectiveEvolutionView?.statusTone === "stabilized"
-          ? [styles.evolutionStatusStabilized, isTactile && { backgroundColor: "rgba(29, 91, 155, 0.12)", borderColor: appTheme.colors.info }]
+          ? [styles.evolutionStatusStabilized, isTactile && { backgroundColor: appTheme.tokens.accentSoft, borderColor: appTheme.tokens.accentBorder }]
           : [styles.evolutionStatusIdle, isTactile && { backgroundColor: appTheme.surfaces.cardSurfaceSubtle, borderColor: appTheme.surfaces.divider }];
   const statusTextStyle =
     effectiveEvolutionView?.statusTone === "training"
       ? [styles.evolutionStatusTextTraining, { color: appTheme.colors.goldPale }]
       : effectiveEvolutionView?.statusTone === "evolving"
-        ? [styles.evolutionStatusTextEvolving, isTactile && { color: appTheme.colors.slate }]
+        ? [styles.evolutionStatusTextEvolving, isTactile && { color: appTheme.tokens.success }]
         : effectiveEvolutionView?.statusTone === "stabilized"
-          ? [styles.evolutionStatusTextStabilized, isTactile && { color: appTheme.colors.info }]
+          ? [styles.evolutionStatusTextStabilized, isTactile && { color: appTheme.tokens.accentInk }]
           : [styles.evolutionStatusTextIdle, { color: appTheme.colors.mintPale }];
   const barPercent = effectiveEvolutionView?.trainingProgress
     ? effectiveEvolutionView.trainingProgress.percent
@@ -3257,15 +3273,15 @@ const styles = StyleSheet.create({
   contractMeterCount: { fontSize: 10.5, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "ltr" },
   contractMeterCountLarge: { fontSize: 12.5 },
   tableWoodFrame: { flex: 1, borderRadius: 180, backgroundColor: "#1D130C", borderWidth: 8, borderColor: "#2E1D13", padding: 3, shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12, marginTop: 4, marginBottom: 2 },
-  tableWoodFrameLight: { borderRadius: 56, backgroundColor: "#B9804A", borderWidth: 2, borderColor: "#332922", padding: 7, shadowColor: "#332922", shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  tableWoodFrameLight: { borderRadius: 56, backgroundColor: "#5C422E", borderWidth: 2, borderColor: "#3B3028", padding: 7, shadowColor: "#3B3028", shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   tableWoodSheen: { ...StyleSheet.absoluteFillObject, borderRadius: 172, borderWidth: 1.5, borderTopColor: "rgba(255,232,190,0.20)", borderLeftColor: "rgba(255,222,168,0.10)", borderRightColor: "rgba(255,222,168,0.10)", borderBottomColor: "rgba(0,0,0,0.32)" },
-  tableWoodSheenLight: { borderRadius: 50, borderTopColor: "rgba(255,244,218,0.52)", borderLeftColor: "rgba(255,236,196,0.30)", borderRightColor: "rgba(122,76,36,0.22)", borderBottomColor: "rgba(88,52,22,0.35)" },
+  tableWoodSheenLight: { borderRadius: 50, borderTopColor: "rgba(255,252,245,0.34)", borderLeftColor: "rgba(214,163,58,0.24)", borderRightColor: "rgba(59,48,40,0.24)", borderBottomColor: "rgba(59,48,40,0.38)" },
   tableGoldTrim: { flex: 1, borderRadius: 172, borderWidth: 3, borderColor: APP_COLORS.gold, padding: 2.5, backgroundColor: "#A6802E" },
-  tableGoldTrimLight: { borderRadius: 48, borderWidth: 2, borderColor: "#7A4C24", backgroundColor: "#8C582B", padding: 1.5 },
+  tableGoldTrimLight: { borderRadius: 48, borderWidth: 2, borderColor: "#D6A33A", backgroundColor: "#B88A2E", padding: 1.5 },
   tableFelt: { flex: 1, borderRadius: 166, overflow: "visible", position: "relative" },
   tableFeltLight: { borderRadius: 46 },
   feltOvalInlay: { position: "absolute", top: 8, bottom: 8, left: 8, right: 8, borderRadius: 158, borderWidth: 1, borderColor: "rgba(227, 179, 65, 0.22)" },
-  feltOvalInlayLight: { borderRadius: 40, borderColor: "rgba(255, 250, 236, 0.24)" },
+  feltOvalInlayLight: { borderRadius: 40, borderColor: "rgba(214, 163, 58, 0.34)" },
   playerSeat: { position: "absolute", alignItems: "center", zIndex: 20 },
   bubbleOverlayLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 900, elevation: 60 },
   top: { top: 0, alignSelf: "center", flexDirection: "column" },
@@ -3276,12 +3292,12 @@ const styles = StyleSheet.create({
   topRadialFanWrap: { position: "absolute", top: 0, alignSelf: "center", width: 66, height: 66, alignItems: "center", justifyContent: "center", zIndex: 5 },
   hotStreakRing: { position: "absolute", width: 74, height: 74, borderRadius: 37, borderWidth: 2, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(249, 115, 22, 0.22)", shadowColor: "#F97316", shadowOpacity: 0.78, shadowRadius: 12 },
   haloRing: { position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: APP_COLORS.gold, shadowColor: APP_COLORS.gold, shadowOpacity: 0.7, shadowRadius: 8 },
-  tactileOuterAvatarRing: { width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: "#332922", backgroundColor: "#B83E25", shadowOpacity: 0, shadowRadius: 0 },
+  tactileOuterAvatarRing: { width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: "rgba(59, 48, 40, 0.34)", backgroundColor: "#E8DCC5", shadowOpacity: 0, shadowRadius: 0 },
   turnAuraRing: { position: "absolute", width: 69, height: 69, borderRadius: 34.5, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.25)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.9, shadowRadius: 12 },
   trickWinnerRing: { position: "absolute", width: 72, height: 72, borderRadius: 36, borderWidth: 3, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)", shadowColor: APP_COLORS.goldBright, shadowOpacity: 0.95, shadowRadius: 14 },
   seatAvatarFrameWrap: { width: 57, height: 57, borderRadius: 28.5, alignItems: "center", justifyContent: "center", zIndex: 10 },
   avatar: { width: 57, height: 57, borderRadius: 28.5, overflow: "hidden", backgroundColor: APP_COLORS.pine, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: APP_COLORS.cream, zIndex: 10 },
-  tactileAvatarRim: { borderWidth: 2, borderColor: "#FFFDF9" },
+  tactileAvatarRim: { borderWidth: 2, borderColor: "#FFFCF5" },
   avatarActive: { borderColor: APP_COLORS.cream, borderWidth: 2.5 },
   avatarPressed: { opacity: 0.76, transform: [{ scale: 0.92 }] },
   avatarImage: { width: "100%", height: "100%" },
@@ -3324,7 +3340,7 @@ const styles = StyleSheet.create({
   trumpCutShockRingInner: { position: "absolute", top: -3, left: -3, right: -3, bottom: -3, borderRadius: 12, borderWidth: 1.6, borderColor: APP_COLORS.goldPale },
   trumpCutSpark: { position: "absolute", width: 7, height: 7, backgroundColor: APP_COLORS.goldBright, borderRadius: 1.5 },
   trumpCutTag: { position: "absolute", top: -10, alignSelf: "center", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(185, 28, 28, 0.94)", borderWidth: 1, borderColor: APP_COLORS.goldBright, shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 4, elevation: 12 },
-  trumpCutTagText: { color: "#FFFDF9", fontSize: 10, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
+  trumpCutTagText: { color: "#FFFCF5", fontSize: 10, fontWeight: "900", fontFamily: APP_FONTS.extraBold, writingDirection: "rtl" },
   trumpRevealHost: { position: "absolute", top: "20%", left: "50%", width: 120, height: 120, marginLeft: -60, alignItems: "center", justifyContent: "center", zIndex: 60 },
   trumpRevealBloom: { position: "absolute", width: 112, height: 112, borderRadius: 56, borderWidth: 2.5, borderColor: APP_COLORS.goldBright, backgroundColor: "rgba(251, 191, 36, 0.22)" },
   trumpRevealSpark: { position: "absolute", color: APP_COLORS.goldBright, fontSize: 16, fontWeight: "900" },

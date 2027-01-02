@@ -27,7 +27,7 @@ function resolveToneStyle(
     case "sapphire":
       return { background: APP_THEMES.sapphire.colors.pine, text: APP_COLORS.cream };
     case "ishraqa":
-      return { background: "#FFF8E6", text: "#1F2421", border: "#B83E25" };
+      return { background: "#F5ECD8", text: "#3B3028", border: "#D6A33A" };
     case "warning":
       return { background: APP_COLORS.danger, text: APP_COLORS.cream };
     case "gold":
@@ -113,7 +113,7 @@ export function AnnouncementBanner() {
         styles.banner,
         { backgroundColor: tone.background },
         tone.border
-          ? { borderWidth: 1.5, borderBottomWidth: 3, borderColor: tone.border }
+          ? { borderWidth: 1, borderBottomWidth: 2.5, borderColor: tone.border }
           : null,
       ]}
     >

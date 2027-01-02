@@ -339,8 +339,8 @@ function ChallengeItem({
         completed && [
           styles.challengeDone,
           {
-            backgroundColor: isLight ? "#EDF7F1" : appTheme.surfaces.cardSurfaceSubtle,
-            borderColor: isLight ? "rgba(43,107,90,0.42)" : "rgba(180,214,199,0.5)",
+            backgroundColor: isLight ? appTheme.tokens.successSoft : appTheme.surfaces.cardSurfaceSubtle,
+            borderColor: isLight ? appTheme.tokens.successBorder : "rgba(180,214,199,0.5)",
           },
         ],
       ]}

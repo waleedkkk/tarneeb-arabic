@@ -5,7 +5,7 @@ export const ADMIN_RESOLVED_THEME_STORAGE_KEY = "tarneeb.admin_ui_theme_resolved
 const ADMIN_THEME_COLOR_META: Record<ResolvedAdminTheme, string> = {
   emerald: "#0E3B2E",
   sapphire: "#0B1B34",
-  ishraqa: "#FAF4E8",
+  ishraqa: "#F7F1E4",
 };
 
 export function resolveAdminTheme(gameDefaultTheme?: string | null): ResolvedAdminTheme {

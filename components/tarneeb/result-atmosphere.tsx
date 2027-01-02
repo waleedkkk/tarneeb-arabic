@@ -142,7 +142,7 @@ export function ResultAtmosphere({
   const ringBaseSize = isMatchEnd ? 116 : 92;
   const moteColor = isWin
     ? isTactile
-      ? appTheme.colors.goldDeep
+      ? appTheme.tokens.secondary
       : appTheme.colors.goldBright
     : isTactile
       ? appTheme.colors.danger
@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(5, 16, 14, 0.34)",
   },
   tactileVeil: {
-    backgroundColor: "rgba(255, 250, 238, 0.72)",
+    backgroundColor: "rgba(247, 241, 228, 0.76)",
   },
   upperFocalHost: {
     position: "absolute",

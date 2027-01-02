@@ -47,10 +47,10 @@ export function OnboardingHintPill({
           {
             backgroundColor: appTheme.chrome.hudStrongBg,
             borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.gold,
-            borderWidth: isTactile ? 1.5 : 1,
-            borderBottomWidth: isTactile ? 3.5 : 1,
+            borderWidth: 1,
+            borderBottomWidth: isTactile ? 2.5 : 1,
             shadowColor: appTheme.surfaces.cardShadow,
-            shadowOpacity: isTactile ? 0.14 : 0.4,
+            shadowOpacity: isTactile ? 0.1 : 0.4,
           },
         ]}
       >
@@ -70,7 +70,7 @@ export function OnboardingHintPill({
           style={[
             styles.dismissBtn,
             { backgroundColor: appTheme.colors.gold },
-            isTactile && { borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: appTheme.style.cardBorderColor },
+            isTactile && { borderWidth: 1, borderBottomWidth: 2, borderColor: appTheme.tokens.primaryHover },
           ]}
         >
           <Text style={[styles.dismissText, { color: appTheme.colors.night }]}>فهمت</Text>

@@ -93,9 +93,9 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
   const facePalette = cardFace ?? THEME_PACKS.classic.cardFace;
   const resolvedFaceBg =
     isIllustrated && facePalette.bg === THEME_PACKS.ishraqa.cardFace.bg
-      ? "#FAF6EC"
+      ? "#FFFCF5"
       : facePalette.bg;
-  const resolvedFaceBorder = isIllustrated ? "#332922" : (facePalette.rim ?? styles.card.borderColor);
+  const resolvedFaceBorder = isIllustrated ? (facePalette.rim ?? "#C9B89C") : (facePalette.rim ?? styles.card.borderColor);
   const resolvedInkColor = resolveSuitInkColor(card.suit, facePalette, isIllustrated);
   const faceInk = { color: resolvedInkColor };
   const pipTextStyle = getCardPipStyle(pipSize, compact);
@@ -199,8 +199,8 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
         )}
         {edgeFeedback && !disabled && <Animated.View pointerEvents="none" style={[styles.edgeGlow, isTactile && styles.edgeGlowTactile, edgeGlowStyle]} />}
         {isTrump && (isTactile ? (
-          <View pointerEvents="none" style={[styles.trumpBadge, styles.tactileTrumpBadge, { backgroundColor: appTheme.colors.gold, borderColor: "#332922", borderWidth: 1 }]}>
-            <Text style={[styles.trumpBadgeText, styles.tactileTrumpBadgeText, { color: appTheme.colors.night }]}>★</Text>
+          <View pointerEvents="none" style={[styles.trumpBadge, styles.tactileTrumpBadge, { backgroundColor: appTheme.tokens.secondary, borderColor: appTheme.tokens.secondaryHover, borderWidth: 1 }]}>
+            <Text style={[styles.trumpBadgeText, styles.tactileTrumpBadgeText, { color: appTheme.tokens.secondaryText }]}>★</Text>
           </View>
         ) : isIllustrated ? (
           <View pointerEvents="none" style={[styles.trumpBadge, styles.tactileTrumpBadge]}>
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   courtArtClip: { ...StyleSheet.absoluteFillObject, borderRadius: 9, overflow: "hidden" },
   compactCourtArtClip: { borderRadius: 7 },
   courtArtLayer: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
-  ishraqaCourtFrame: { position: "absolute", top: 9, bottom: 9, left: 18, right: 18, borderRadius: 4, borderWidth: 1, borderColor: "#332922", overflow: "hidden", backgroundColor: "#FFFDF9" },
+  ishraqaCourtFrame: { position: "absolute", top: 9, bottom: 9, left: 18, right: 18, borderRadius: 4, borderWidth: 1, borderColor: "rgba(59, 48, 40, 0.28)", overflow: "hidden", backgroundColor: "#FFFCF5" },
   compactIshraqaCourtFrame: { top: 7, bottom: 7, left: 14, right: 14, borderRadius: 3 },
   classicPipField: { position: "absolute", top: 8, bottom: 8, left: 17, right: 17 },
   compactClassicPipField: { top: 6, bottom: 6, left: 14, right: 14 },
@@ -493,18 +493,18 @@ const styles = StyleSheet.create({
   tactileAceCenter: { transform: [{ translateX: 0 }, { translateY: 0 }] },
   cardFace: { position: "absolute", backfaceVisibility: "hidden" },
   cardFaceRim: { borderWidth: 1.5 },
-  cardFaceTactile: { borderWidth: 1.4, shadowOpacity: 0.14, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  cardFaceTactile: { borderWidth: 1.2, shadowColor: "#3B3028", shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
   edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: APP_COLORS.gold, borderWidth: 2 },
-  edgeGlowTactile: { backgroundColor: "rgba(224, 122, 53, 0.20)", borderColor: "#E07A35" },
-  tactileSelectedAura: { position: "absolute", top: -4, left: -4, right: -4, bottom: -4, borderRadius: 13, borderWidth: 2, borderColor: "#E07A35", backgroundColor: "rgba(224, 122, 53, 0.16)", shadowColor: "#E07A35", shadowOpacity: 0.55, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+  edgeGlowTactile: { backgroundColor: "rgba(214, 163, 58, 0.22)", borderColor: "#D6A33A" },
+  tactileSelectedAura: { position: "absolute", top: -4, left: -4, right: -4, bottom: -4, borderRadius: 13, borderWidth: 2, borderColor: "#D6A33A", backgroundColor: "rgba(214, 163, 58, 0.18)", shadowColor: "#D6A33A", shadowOpacity: 0.45, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   compactTactileSelectedAura: { top: -3, left: -3, right: -3, bottom: -3, borderRadius: 10 },
   trumpBadge: { position: "absolute", left: 4, bottom: 5, width: 13, height: 13, borderRadius: 6.5, backgroundColor: APP_COLORS.gold, alignItems: "center", justifyContent: "center" },
   trumpBadgeText: { color: APP_COLORS.deepGreen, fontSize: 8, fontWeight: "900", lineHeight: 10 },
   tactileTrumpBadge: { left: 2.5, bottom: 3, width: 11.5, height: 11.5, borderRadius: 5.75 },
   tactileTrumpBadgeText: { fontSize: 7, lineHeight: 9 },
   selectedCard: { borderWidth: 2.5, borderColor: APP_COLORS.info },
-  selectedCardTactile: { borderWidth: 2.5, borderColor: "#E07A35", shadowColor: "#E07A35", shadowOpacity: 0.42, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+  selectedCardTactile: { borderWidth: 2.5, borderColor: "#D6A33A", shadowColor: "#D6A33A", shadowOpacity: 0.36, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
   disabledOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10, backgroundColor: "rgba(11, 44, 34, 0.42)", zIndex: 10 },
   rank: { fontSize: 20, fontWeight: "900", lineHeight: 22 },
   compactRank: { fontSize: 16, fontWeight: "900", lineHeight: 18 },
@@ -520,7 +520,7 @@ const styles = StyleSheet.create({
   tactileAceSuit: { fontSize: 38, fontWeight: "400", lineHeight: 42 },
   compactTactileAceSuit: { fontSize: 31, fontWeight: "400", lineHeight: 35 },
   back: { width: 35, height: 50, padding: 2, borderRadius: 7, backgroundColor: APP_COLORS.cream, borderWidth: 1, borderColor: "#D8CDAF", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, elevation: 2 },
-  ishraqaBackOuter: { backgroundColor: "#FFFDF9", borderColor: "#332922", borderWidth: 1.2, shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
+  ishraqaBackOuter: { backgroundColor: "#FFFCF5", borderColor: "rgba(59, 48, 40, 0.34)", borderWidth: 1.2, shadowColor: "#3B3028", shadowOpacity: 0.1, shadowRadius: 2, elevation: 1 },
   compactBack: { width: 27, height: 38, borderRadius: 6 },
   fullCardBack: { width: 68, height: 102, borderRadius: 11, padding: 4 },
   compactFullCardBack: { width: 54, height: 78, borderRadius: 9, padding: 3 },
@@ -571,9 +571,9 @@ const styles = StyleSheet.create({
   deckCountBadge: { position: "absolute", bottom: -5, backgroundColor: "rgba(10, 38, 29, 0.92)", borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: APP_COLORS.gold, zIndex: 10 },
   deckCountText: { color: APP_COLORS.cream, fontSize: 9, fontWeight: "900", lineHeight: 11 },
   sideFanHost: { position: "absolute", top: 0, alignSelf: "center", width: 66, height: 66, alignItems: "center", justifyContent: "center", zIndex: 5 },
-  sideFanCard: { position: "absolute", shadowColor: "#332922", shadowOpacity: 0.16, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  sideFanCard: { position: "absolute", shadowColor: "#3B3028", shadowOpacity: 0.14, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
   topRadialFanHost: { width: 66, height: 66, alignItems: "center", justifyContent: "center" },
-  topRadialFanCard: { position: "absolute", shadowColor: "#332922", shadowOpacity: 0.16, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+  topRadialFanCard: { position: "absolute", shadowColor: "#3B3028", shadowOpacity: 0.14, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
   topFanContainer: { alignItems: "center", justifyContent: "center", marginTop: 4 },
   topFanRow: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   topFanCard: { shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 3, elevation: 2 },
@@ -614,12 +614,12 @@ const styles = StyleSheet.create({
   palaceMedallion: { backgroundColor: "#2E1440", borderColor: "#F6E3A1" },
   palaceMedallionInner: { backgroundColor: "#5E2F7D", borderColor: "#E9C46A" },
   palaceMark: { color: "#FFF1C7" },
-  ishraqaFrame: { backgroundColor: "#FAF4E8", borderWidth: 0, padding: 0, borderRadius: 4 },
-  ishraqaInner: { backgroundColor: "#B83E25", borderWidth: 0, borderRadius: 4 },
-  ishraqaPattern: { backgroundColor: "#FAF4E8" },
-  ishraqaMedallion: { backgroundColor: "#842916", borderColor: "#FAF4E8" },
-  ishraqaMedallionInner: { backgroundColor: "#B83E25", borderColor: "#E9A432" },
-  ishraqaMark: { color: "#FFFDF9" },
+  ishraqaFrame: { backgroundColor: "#F7F1E4", borderWidth: 0, padding: 0, borderRadius: 4 },
+  ishraqaInner: { backgroundColor: "#B94A35", borderWidth: 0, borderRadius: 4 },
+  ishraqaPattern: { backgroundColor: "#F7F1E4" },
+  ishraqaMedallion: { backgroundColor: "#176B57", borderColor: "#F7F1E4" },
+  ishraqaMedallionInner: { backgroundColor: "#124B3F", borderColor: "#D6A33A" },
+  ishraqaMark: { color: "#FFFCF5" },
 });
 
 const CARD_BACK_THEMES = {

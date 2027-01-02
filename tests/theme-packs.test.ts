@@ -129,13 +129,13 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
   });
 
   it("CARD_BACK_THEMES.ishraqa يملك مظهر طين محروق وكريم واضح عند غياب الصورة دون إطار داخلي داكن", () => {
-    expect(cardSource).toMatch(/ishraqaFrame:\s*\{[^}]*#FAF4E8/);
+    expect(cardSource).toMatch(/ishraqaFrame:\s*\{[^}]*#F7F1E4/);
     expect(cardSource).toMatch(/ishraqaFrame:\s*\{[^}]*borderWidth:\s*0/);
     expect(cardSource).toMatch(/ishraqaFrame:\s*\{[^}]*padding:\s*0/);
     expect(cardSource).not.toMatch(/ishraqaFrame:\s*\{[^}]*borderColor:\s*"#332922"/);
-    expect(cardSource).toMatch(/ishraqaInner:\s*\{[^}]*#B83E25/);
+    expect(cardSource).toMatch(/ishraqaInner:\s*\{[^}]*#B94A35/);
     expect(cardSource).toMatch(/ishraqaInner:\s*\{[^}]*borderWidth:\s*0/);
-    expect(cardSource).toMatch(/ishraqaPattern:\s*\{[^}]*#FAF4E8/);
+    expect(cardSource).toMatch(/ishraqaPattern:\s*\{[^}]*#F7F1E4/);
     expect(cardSource).toContain('ishraqa: { frame: styles.ishraqaFrame');
   });
 
@@ -169,14 +169,14 @@ describe("Task 5: طاولة إشراقة والربط المتقاطع (4-way c
     expect(src).toContain("reduceMotion");
   });
 
-  it("CelebrationParticles يوائم ألوان الجسيمات في الوضع اللمسي مع لوحة إشراقة الشمسية", () => {
+  it("CelebrationParticles يوائم ألوان الجسيمات في الوضع اللمسي مع لوحة إشراقة الملكية", () => {
     const src = read("components/tarneeb/celebration-particles.tsx");
     expect(src).toContain("useAppTheme");
     expect(src).toContain('appTheme.style.styleFamily === "tactile"');
-    expect(src).toContain("#C84B31");
-    expect(src).toContain("#E9A432");
-    expect(src).toContain("#2B6B5A");
-    expect(src).toContain("#1D5B9B");
+    expect(src).toContain("#176B57");
+    expect(src).toContain("#D6A33A");
+    expect(src).toContain("#124B3F");
+    expect(src).toContain("#B94A35");
     expect(src).not.toContain("#FFFDF9");
   });
 

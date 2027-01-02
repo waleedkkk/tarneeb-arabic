@@ -180,8 +180,8 @@ function TrumpCutDiagram() {
 function ScoringDiagram() {
   const appTheme = useAppTheme();
   const isLight = appTheme.style.scheme === "light";
-  const successAccent = isLight ? appTheme.colors.slate : "#9EE0C6";
-  const failAccent = appTheme.colors.dangerSoft;
+  const successAccent = isLight ? appTheme.tokens.success : "#9EE0C6";
+  const failAccent = isLight ? appTheme.tokens.dangerHover : appTheme.colors.dangerSoft;
   return (
     <View
       accessible
@@ -193,8 +193,8 @@ function ScoringDiagram() {
           styles.scoreOutcome,
           styles.scoreOutcomeSuccess,
           {
-            backgroundColor: isLight ? "#EDF7F1" : appTheme.chrome.hudPodBg,
-            borderColor: isLight ? "rgba(43,107,90,0.38)" : "rgba(158,224,198,0.38)",
+            backgroundColor: isLight ? appTheme.tokens.successSoft : appTheme.chrome.hudPodBg,
+            borderColor: isLight ? appTheme.tokens.successBorder : "rgba(158,224,198,0.38)",
           },
         ]}
       >
@@ -205,8 +205,8 @@ function ScoringDiagram() {
               styles.scoreDeltaPill,
               styles.scoreDeltaPillSuccess,
               {
-                backgroundColor: isLight ? "#FFFDF9" : appTheme.chrome.hudPillBg,
-                borderColor: isLight ? "rgba(43,107,90,0.42)" : "rgba(158,224,198,0.48)",
+                backgroundColor: isLight ? appTheme.tokens.surface : appTheme.chrome.hudPillBg,
+                borderColor: isLight ? appTheme.tokens.successBorder : "rgba(158,224,198,0.48)",
               },
             ]}
           >
@@ -222,8 +222,8 @@ function ScoringDiagram() {
           styles.scoreOutcome,
           styles.scoreOutcomeFail,
           {
-            backgroundColor: isLight ? "#FEF2F2" : appTheme.chrome.hudPodBg,
-            borderColor: isLight ? "rgba(185,28,28,0.36)" : "rgba(245,152,146,0.38)",
+            backgroundColor: isLight ? appTheme.tokens.dangerSoft : appTheme.chrome.hudPodBg,
+            borderColor: isLight ? appTheme.tokens.dangerBorder : "rgba(245,152,146,0.38)",
           },
         ]}
       >
@@ -234,8 +234,8 @@ function ScoringDiagram() {
               styles.scoreDeltaPill,
               styles.scoreDeltaPillFail,
               {
-                backgroundColor: isLight ? "#FFFDF9" : appTheme.chrome.hudPillBg,
-                borderColor: isLight ? "rgba(185,28,28,0.42)" : "rgba(245,152,146,0.48)",
+                backgroundColor: isLight ? appTheme.tokens.surface : appTheme.chrome.hudPillBg,
+                borderColor: isLight ? appTheme.tokens.dangerBorder : "rgba(245,152,146,0.48)",
               },
             ]}
           >

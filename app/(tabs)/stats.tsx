@@ -428,22 +428,22 @@ function Metric({
   const tileBg = !isTactile
     ? appTheme.surfaces.cardSurface
     : tone === "olive"
-      ? "#EDF7F1"
+      ? appTheme.tokens.successSoft
       : tone === "warm"
-        ? appTheme.style.dailyPuzzleBg
+        ? appTheme.tokens.warningSoft
         : tone === "negative"
-          ? "#FEF2F2"
+          ? appTheme.tokens.dangerSoft
           : appTheme.surfaces.cardSurface;
-  const positiveColor = isLight ? appTheme.colors.slate : "#9EE0C6";
+  const positiveColor = isLight ? appTheme.tokens.success : "#9EE0C6";
   const valueColor =
     positive === false
       ? appTheme.colors.dangerSoft
       : positive === true
         ? positiveColor
         : isTactile && tone === "olive"
-          ? appTheme.colors.slate
+          ? appTheme.tokens.success
           : appTheme.colors.cream;
-  const labelColor = isTactile && tone === "olive" ? appTheme.colors.slate : appTheme.colors.goldPale;
+  const labelColor = isTactile && tone === "olive" ? appTheme.tokens.success : appTheme.colors.goldPale;
 
   return (
     <View
@@ -500,18 +500,18 @@ function RoundHistoryCard({ record, index }: { record: RoundRecord; index: numbe
   const team1Raw = Number.isFinite(record.tricksTeam1) ? Math.round((record.tricksTeam1 / total) * 100) : 0;
   const team0Pct = Math.min(100, Math.max(0, team0Raw));
   const team1Pct = Math.min(100 - team0Pct, Math.max(0, team1Raw));
-  const positiveColor = isLight ? appTheme.colors.slate : "#9EE0C6";
+  const positiveColor = isLight ? appTheme.tokens.success : "#9EE0C6";
   const badgeStyle = record.madeContract
     ? isLight
-      ? { backgroundColor: "rgba(43,107,90,0.12)", borderColor: "rgba(43,107,90,0.36)" }
+      ? { backgroundColor: appTheme.tokens.successSoft, borderColor: appTheme.tokens.successBorder }
       : styles.resultSuccess
     : isLight
-      ? { backgroundColor: "rgba(185,28,28,0.10)", borderColor: "rgba(185,28,28,0.36)" }
+      ? { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.dangerBorder }
       : styles.resultFailed;
   const badgeTextColor = isLight
     ? record.madeContract
-      ? appTheme.colors.slate
-      : appTheme.colors.dangerSoft
+      ? appTheme.tokens.success
+      : appTheme.tokens.dangerHover
     : appTheme.colors.cream;
 
   return <SectionCard index={index}>
@@ -540,7 +540,7 @@ function RoundHistoryCard({ record, index }: { record: RoundRecord; index: numbe
         <View
           style={[
             styles.tricksRatioTeam0,
-            { width: `${team0Pct}%`, backgroundColor: isTactile ? appTheme.colors.slate : "#4ADE80" },
+            { width: `${team0Pct}%`, backgroundColor: isTactile ? appTheme.tokens.success : "#4ADE80" },
           ]}
         />
       )}
@@ -548,7 +548,7 @@ function RoundHistoryCard({ record, index }: { record: RoundRecord; index: numbe
         <View
           style={[
             styles.tricksRatioTeam1,
-            { width: `${team1Pct}%`, backgroundColor: isTactile ? appTheme.colors.gold : "rgba(245,152,146,0.58)" },
+            { width: `${team1Pct}%`, backgroundColor: isTactile ? "rgba(185, 74, 53, 0.72)" : "rgba(245,152,146,0.58)" },
           ]}
         />
       )}

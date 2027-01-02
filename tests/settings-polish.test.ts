@@ -139,7 +139,7 @@ describe("ترقية الشاشات الداخلية لهوية «إشراقة»
     expect(cardEnd).toBeGreaterThan(cardStart);
     const cardSrc = source.slice(cardStart, cardEnd);
     expect(cardSrc).toContain('pack.screenScheme === "light"');
-    expect(cardSrc).toContain("#1F2421");
+    expect(cardSrc).toContain("#3B3028");
   });
 
   it("الشاشات الداخلية الأربع والمكوّنات التابعة خالية من تفرع ishraqa المباشر وتستخدم ألوان appTheme الديناميكية وتباين goldDeep على الشارات الشفافة", () => {

@@ -344,6 +344,7 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
     const baseSurfaceKeys = Object.keys(base.surfaces).sort();
     const baseChromeKeys = Object.keys(base.chrome).sort();
     const baseStyleKeys = Object.keys(base.style).sort();
+    const baseTokenKeys = Object.keys(base.tokens).sort();
     const isSixDigitHex = (value: string) => /^#[0-9a-fA-F]{6}$/.test(value);
 
     for (const id of APP_THEME_IDS) {
@@ -352,6 +353,7 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
       expect(Object.keys(theme.surfaces).sort(), `${id}.surfaces`).toEqual(baseSurfaceKeys);
       expect(Object.keys(theme.chrome).sort(), `${id}.chrome`).toEqual(baseChromeKeys);
       expect(Object.keys(theme.style).sort(), `${id}.style`).toEqual(baseStyleKeys);
+      expect(Object.keys(theme.tokens).sort(), `${id}.tokens`).toEqual(baseTokenKeys);
 
       if (id !== "emerald") {
         expect(theme.colors.ink, `${id}.colors.ink`).not.toBe(base.colors.ink);
@@ -366,6 +368,7 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
       }
 
       const c = theme.colors;
+      const t = theme.tokens;
       const pairs: [string, string, string][] = [
         ["cream on ink", c.cream, c.ink],
         ["goldPale on ink", c.goldPale, c.ink],
@@ -376,6 +379,20 @@ describe("حارس منع تسرب ألوان الثيم الزمردي وضما
         ["cream on deepGreen", c.cream, c.deepGreen],
         ["cream on moss", c.cream, c.moss],
       ];
+      const tokenPairs: [string, string, string][] = [
+        ["tokens.textPrimary on tokens.background", t.textPrimary, t.background],
+        ["tokens.textSecondary on tokens.background", t.textSecondary, t.background],
+        ["tokens.textPrimary on tokens.surface", t.textPrimary, t.surface],
+        ["tokens.textSecondary on tokens.surface", t.textSecondary, t.surface],
+        ["tokens.primaryText on tokens.primary", t.primaryText, t.primary],
+        ["tokens.secondaryText on tokens.secondary", t.secondaryText, t.secondary],
+        ["tokens.danger on tokens.surface", t.danger, t.surface],
+      ];
+      for (const [label, fg, bg] of tokenPairs) {
+        if (isSixDigitHex(fg) && isSixDigitHex(bg)) {
+          pairs.push([label, fg, bg]);
+        }
+      }
       if (isSixDigitHex(theme.style.tabInactiveTint) && isSixDigitHex(theme.chrome.tabBarTop)) {
         pairs.push(["tabInactiveTint on tabBarTop", theme.style.tabInactiveTint, theme.chrome.tabBarTop]);
       }

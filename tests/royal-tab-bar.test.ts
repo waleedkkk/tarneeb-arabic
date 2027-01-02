@@ -77,7 +77,7 @@ describe("شريط المجلس الملكي المدمج", () => {
     expect(component).toContain("appTheme.colors.goldPale");
     expect(component).toContain("appTheme.colors.cream");
     expect(component).toContain("useSafeAreaInsets");
-    expect(component).toContain("borderBottomWidth: 3.5");
+    expect(component).toContain("borderBottomWidth: 2.5");
     expect(component).not.toContain("APP_COLORS.gold");
     expect(component).not.toContain("APP_COLORS.cream");
     expect(component).not.toMatch(/appTheme\.id\s*[!=]==\s*["']ishraqa["']/);
@@ -137,9 +137,9 @@ describe("مسرح الرئيسية الملموس والمؤثرات الحرك
   it("يضيف نبرة إشراقة المستقلة للبانرات ويلون بانر التثبيت والبطاقة اليومية ديناميكيًا", () => {
     const banner = read("components/tarneeb/announcement-banner.tsx");
     expect(banner).toContain('case "ishraqa":');
-    expect(banner).toContain("#FFF8E6");
-    expect(banner).toContain("#B83E25");
-    expect(banner).toContain("#1F2421");
+    expect(banner).toContain("#F5ECD8");
+    expect(banner).toContain("#D6A33A");
+    expect(banner).toContain("#3B3028");
 
     const pwa = read("components/pwa-install-banner.tsx");
     expect(pwa).toContain("appTheme.colors.cream");

@@ -239,7 +239,7 @@ function StageCard({
               <Text
                 style={[
                   styles.starsText,
-                  { color: isTactile ? "rgba(51,41,34,0.28)" : "rgba(255,248,231,0.45)" },
+                  { color: isTactile ? "rgba(59,48,40,0.28)" : "rgba(255,248,231,0.45)" },
                   cleared && [styles.starsTextEarned, { color: isTactile ? appTheme.colors.goldBright : appTheme.colors.gold }],
                 ]}
               >

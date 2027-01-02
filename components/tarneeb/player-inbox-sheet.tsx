@@ -74,8 +74,8 @@ export function PlayerInboxSheet({
     },
     warning: {
       label: KIND_META.warning.label,
-      bg: isTactile ? "rgba(185, 28, 28, 0.12)" : KIND_META.warning.bg,
-      border: isTactile ? "rgba(185, 28, 28, 0.45)" : KIND_META.warning.border,
+      bg: isTactile ? appTheme.tokens.dangerSoft : KIND_META.warning.bg,
+      border: isTactile ? appTheme.tokens.dangerBorder : KIND_META.warning.border,
       text: appTheme.colors.dangerSoft,
     },
     gift: {
@@ -167,7 +167,7 @@ export function PlayerInboxSheet({
                     ]
                   : [
                       styles.feedbackErr,
-                      isTactile && { backgroundColor: "rgba(185, 28, 28, 0.10)", borderColor: "rgba(185, 28, 28, 0.45)" },
+                      isTactile && { backgroundColor: appTheme.tokens.dangerSoft, borderColor: appTheme.tokens.dangerBorder },
                     ],
               ]}
             >

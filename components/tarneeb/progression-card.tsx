@@ -91,11 +91,11 @@ export function ProgressionCard({
                   isTactile
                     ? {
                         backgroundColor: appTheme.colors.goldBright,
-                        borderColor: appTheme.style.cardBorderColor,
+                        borderColor: appTheme.tokens.secondaryHover,
                         borderWidth: 1.5,
-                        shadowColor: appTheme.style.cardBorderColor,
-                        shadowOpacity: 0.14,
-                        shadowRadius: 4,
+                        shadowColor: appTheme.tokens.secondary,
+                        shadowOpacity: 0.24,
+                        shadowRadius: 5,
                       }
                     : { shadowColor: appTheme.colors.gold },
                 ]}
@@ -104,7 +104,7 @@ export function ProgressionCard({
                   maxFontSizeMultiplier={1.35}
                   style={[
                     styles.levelBadgeText,
-                    { color: isTactile ? appTheme.colors.cream : appTheme.colors.night },
+                    { color: isTactile ? appTheme.tokens.secondaryText : appTheme.colors.night },
                   ]}
                 >
                   {level.level}
@@ -117,7 +117,7 @@ export function ProgressionCard({
                   المستوى {level.level}
                 </Text>
                 {prestige.unlocked ? (
-                  <Text maxFontSizeMultiplier={1.2} style={[styles.prestigeStar, { color: appTheme.colors.gold }]}>
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.prestigeStar, { color: isTactile ? appTheme.tokens.accentInk : appTheme.colors.gold }]}>
                     {`★ ${prestige.numeral}`}
                   </Text>
                 ) : null}
@@ -133,8 +133,8 @@ export function ProgressionCard({
               style={[
                 styles.streakPill,
                 isTactile && {
-                  backgroundColor: "rgba(233, 164, 50, 0.2)",
-                  borderColor: "rgba(184, 62, 37, 0.36)",
+                  backgroundColor: appTheme.tokens.accentSoft,
+                  borderColor: appTheme.tokens.accentBorder,
                 },
               ]}
             >
@@ -148,7 +148,7 @@ export function ProgressionCard({
                 <View
                   style={[
                     styles.attendanceDot,
-                    { backgroundColor: appTheme.colors.goldBright, borderColor: appTheme.colors.goldDeep },
+                    { backgroundColor: appTheme.colors.goldBright, borderColor: isTactile ? appTheme.tokens.secondaryHover : appTheme.colors.goldDeep },
                   ]}
                 />
               ) : null}
@@ -159,13 +159,13 @@ export function ProgressionCard({
                     styles.dot,
                     isTactile && {
                       backgroundColor: appTheme.chrome.barTrackBg,
-                      borderColor: "rgba(51, 41, 34, 0.28)",
+                      borderColor: appTheme.tokens.border,
                     },
                     item.completed && [
                       styles.dotDone,
                       {
                         backgroundColor: isTactile ? appTheme.colors.slate : appTheme.colors.gold,
-                        borderColor: isTactile ? appTheme.style.cardBorderColor : "#F6D986",
+                        borderColor: isTactile ? appTheme.colors.goldDeep : "#F6D986",
                       },
                     ],
                   ]}
@@ -180,7 +180,7 @@ export function ProgressionCard({
             style={[
               styles.barTrack,
               { backgroundColor: appTheme.chrome.barTrackBg },
-              isTactile && { borderColor: "rgba(51, 41, 34, 0.22)" },
+              isTactile && { borderColor: appTheme.surfaces.divider },
             ]}
           >
             <Animated.View style={[styles.barFill, { backgroundColor: barFillColor }, fillStyle]}>
@@ -194,8 +194,8 @@ export function ProgressionCard({
               style={[
                 styles.eventPill,
                 {
-                  backgroundColor: appTheme.colors.gold,
-                  borderColor: isTactile ? appTheme.style.cardBorderColor : appTheme.colors.goldPale,
+                  backgroundColor: isTactile ? appTheme.tokens.secondary : appTheme.colors.gold,
+                  borderColor: isTactile ? appTheme.tokens.secondaryHover : appTheme.colors.goldPale,
                 },
               ]}
               accessible
@@ -203,7 +203,7 @@ export function ProgressionCard({
             >
               <Text
                 maxFontSizeMultiplier={1.35}
-                style={[styles.eventPillText, { color: appTheme.colors.night }]}
+                style={[styles.eventPillText, { color: isTactile ? appTheme.tokens.secondaryText : appTheme.colors.night }]}
                 numberOfLines={1}
               >
                 مضاعف خبرة ×{xpEvent.multiplier}{xpEvent.label ? ` — ${xpEvent.label}` : ""}
@@ -241,9 +241,10 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   tactileShadow: {
-    shadowOpacity: 0,
-    shadowRadius: 0,
-    elevation: 0,
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   cardPressedTactile: {
     transform: [{ translateY: 1.5 }, { scale: 0.985 }],
