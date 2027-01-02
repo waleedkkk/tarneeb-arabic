@@ -11,7 +11,7 @@ vi.mock("../lib/tarneeb/remote-config", () => ({
 }));
 
 import { APP_THEMES } from "../lib/tarneeb/app-themes";
-import { THEME_PACKS } from "../lib/tarneeb/themes";
+import { resolveSuitInkColor, THEME_PACKS } from "../lib/tarneeb/themes";
 
 const ROOT = process.cwd();
 
@@ -71,9 +71,24 @@ describe("Ishraqa royal luxury palette and design token system", () => {
     expect(pack.border.toUpperCase()).toBe("#D6A33A");
     expect(pack.accent.toUpperCase()).toBe("#176B57");
     expect(pack.cardFace.bg.toUpperCase()).toBe("#F2E4C8");
-    expect(pack.cardFace.rim?.toUpperCase()).toBe("#C9B89C");
+    expect(pack.cardFace.rim?.toUpperCase()).toBe("#8C765C");
     expect(pack.cardFace.black.toUpperCase()).toBe("#000000");
     expect(pack.cardFace.red.toUpperCase()).toBe("#C81E1E");
+  });
+
+  it("gives Ishraqa hand cards sharper suit ink, drop shadow, and light-theme backdrop shadow", () => {
+    expect(resolveSuitInkColor("spades", THEME_PACKS.ishraqa.cardFace, true).toUpperCase()).toBe("#0F0E0D");
+    expect(resolveSuitInkColor("hearts", THEME_PACKS.ishraqa.cardFace, true).toUpperCase()).toBe("#C81E1E");
+
+    const cardSrc = readFileSync(join(ROOT, "components/tarneeb/card.tsx"), "utf8");
+    expect(cardSrc).toContain("WEB_CARD_TACTILE_SHADOW");
+    expect(cardSrc).toMatch(/cardFaceTactile:[^\n]*shadowOpacity:\s*0\.3[^\n]*elevation:\s*6/);
+    expect(cardSrc).toContain('"#8C765C"');
+
+    const cardFanSrc = readFileSync(join(ROOT, "components/tarneeb/card-fan.tsx"), "utf8");
+    expect(cardFanSrc).toContain("handBackdropShadow");
+    expect(cardFanSrc).toContain('appTheme.style.scheme === "light"');
+    expect(cardFanSrc).not.toMatch(/appTheme\.id\s*[!=]==\s*["']ishraqa["']/);
   });
 
   it("does not alter emerald or sapphire app themes or non-ishraqa table packs", () => {

@@ -1,4 +1,4 @@
-import { Image, Pressable, StyleSheet, Text, type Insets, View } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, Text, type Insets, type ViewStyle, View } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
 import { getCardBackArtAsset, getCourtEmblemAsset, getIshraqaCourtArtAsset } from "@/lib/tarneeb/card-art";
 import { CLASSIC_PIP_LAYOUTS } from "@/lib/tarneeb/classic-card-pips";
@@ -12,6 +12,14 @@ import { getOpponentDeckMetrics, getOpponentTopFanMetrics } from "@/lib/tarneeb/
 import type { AnimationSpeed, Card as CardType, CardBackPattern, OpponentCardDensity, Suit } from "@/lib/tarneeb/types";
 import { memo, useEffect, useRef } from "react";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
+
+const WEB_CARD_TACTILE_SHADOW: ViewStyle | undefined =
+  Platform.OS === "web"
+    ? ({
+        boxShadow:
+          "-2px 4px 10px rgba(36, 25, 17, 0.24), 0 2px 4px rgba(36, 25, 17, 0.16)",
+      } as unknown as ViewStyle)
+    : undefined;
 
 interface CardProps {
   card: CardType;
@@ -95,7 +103,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
     isIllustrated && facePalette.bg === THEME_PACKS.ishraqa.cardFace.bg
       ? "#FFFCF5"
       : facePalette.bg;
-  const resolvedFaceBorder = isIllustrated ? (facePalette.rim ?? "#C9B89C") : (facePalette.rim ?? styles.card.borderColor);
+  const resolvedFaceBorder = isIllustrated ? (facePalette.rim ?? "#8C765C") : (facePalette.rim ?? styles.card.borderColor);
   const resolvedInkColor = resolveSuitInkColor(card.suit, facePalette, isIllustrated);
   const faceInk = { color: resolvedInkColor };
   const pipTextStyle = getCardPipStyle(pipSize, compact);
@@ -176,7 +184,7 @@ export const PlayingCard = memo(function PlayingCard({ card, onPress, pressSigna
       {isTactile && selected && !disabled && (
         <View pointerEvents="none" style={[styles.tactileSelectedAura, compact && styles.compactTactileSelectedAura]} />
       )}
-      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: resolvedFaceBg, borderColor: resolvedFaceBorder }, facePalette.rim && !isIllustrated ? styles.cardFaceRim : null, isIllustrated && styles.cardFaceTactile, compact && styles.compactCard, selected && (isTactile ? styles.selectedCardTactile : styles.selectedCard), faceFlipStyle]}>
+      <Animated.View style={[styles.card, styles.cardFace, { backgroundColor: resolvedFaceBg, borderColor: resolvedFaceBorder }, facePalette.rim && !isIllustrated ? styles.cardFaceRim : null, (isIllustrated || isTactile) && styles.cardFaceTactile, (isIllustrated || isTactile) && WEB_CARD_TACTILE_SHADOW, compact && styles.compactCard, selected && (isTactile ? styles.selectedCardTactile : styles.selectedCard), faceFlipStyle]}>
         {!isIllustrated && courtArt && (
           <View pointerEvents="none" style={[styles.courtArtClip, compact && styles.compactCourtArtClip]}>
             <View style={[styles.courtArtLayer, { transform: [{ translateX: emblemShift.x }, { translateY: emblemShift.y }] }]}>
@@ -484,7 +492,7 @@ const styles = StyleSheet.create({
   courtArtClip: { ...StyleSheet.absoluteFillObject, borderRadius: 9, overflow: "hidden" },
   compactCourtArtClip: { borderRadius: 7 },
   courtArtLayer: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
-  ishraqaCourtFrame: { position: "absolute", top: 9, bottom: 9, left: 18, right: 18, borderRadius: 4, borderWidth: 1, borderColor: "rgba(59, 48, 40, 0.28)", overflow: "hidden", backgroundColor: "#FFFCF5" },
+  ishraqaCourtFrame: { position: "absolute", top: 9, bottom: 9, left: 18, right: 18, borderRadius: 4, borderWidth: 1, borderColor: "rgba(59, 48, 40, 0.4)", overflow: "hidden", backgroundColor: "#FFFCF5" },
   compactIshraqaCourtFrame: { top: 7, bottom: 7, left: 14, right: 14, borderRadius: 3 },
   classicPipField: { position: "absolute", top: 8, bottom: 8, left: 17, right: 17 },
   compactClassicPipField: { top: 6, bottom: 6, left: 14, right: 14 },
@@ -493,7 +501,7 @@ const styles = StyleSheet.create({
   tactileAceCenter: { transform: [{ translateX: 0 }, { translateY: 0 }] },
   cardFace: { position: "absolute", backfaceVisibility: "hidden" },
   cardFaceRim: { borderWidth: 1.5 },
-  cardFaceTactile: { borderWidth: 1.2, shadowColor: "#3B3028", shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  cardFaceTactile: { borderWidth: 1.35, shadowColor: "#241911", shadowOpacity: 0.3, shadowRadius: 7, shadowOffset: { width: -2, height: 4 }, elevation: 6 },
   cardBackFace: { position: "absolute", top: 0, left: 0, backfaceVisibility: "hidden" },
   edgeGlow: { ...StyleSheet.absoluteFillObject, borderRadius: 10, backgroundColor: "rgba(227, 179, 65, 0.22)", borderColor: APP_COLORS.gold, borderWidth: 2 },
   edgeGlowTactile: { backgroundColor: "rgba(214, 163, 58, 0.22)", borderColor: "#D6A33A" },

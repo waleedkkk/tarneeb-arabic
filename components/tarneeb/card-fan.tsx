@@ -1,9 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, runOnJS, type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
 import { PlayingCard } from "./card";
+import { useAppTheme } from "@/lib/tarneeb/app-themes";
 import { cardLabel } from "@/lib/tarneeb/engine";
 import { resolveTapAction } from "@/lib/tarneeb/tap-select";
 import { getBalancedFanCardPosition, getCardDragDropThreshold, getFanEdgeHitSlop, getResponsiveFanMetrics } from "@/lib/tarneeb/card-fan-layout";
@@ -88,6 +90,10 @@ export const CurvedCardHand = memo(function CurvedCardHand({
   singleTapForcedCard = false,
 }: CurvedCardHandProps) {
   const { width } = useEffectiveViewportWidth();
+  const appTheme = useAppTheme();
+  const showLightBackdrop = appTheme.style.scheme === "light" && cards.length > 0;
+  const rawBackdropId = useId();
+  const backdropGradId = `handShadow${rawBackdropId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const metrics = getResponsiveFanMetrics(width, compactLayout);
   const motionFactor = animationSpeed === "هادئة" ? 1.25 : animationSpeed === "سريعة" ? 0.72 : 1;
   // المواضع محسوبة مرة واحدة لكل عدد أوراق/عرض: مراجع مستقرة تحافظ على memo.
@@ -128,12 +134,45 @@ export const CurvedCardHand = memo(function CurvedCardHand({
     else setSelectedCardId(cardId);
   }, [singleTapForcedCard, handleConfirmedPlay]);
 
+  const backdropShadowNode = showLightBackdrop ? (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.handBackdropShadow,
+        {
+          width: metrics.fanWidth + 24,
+          height: Math.round(metrics.fanHeight * 0.96),
+        },
+      ]}
+    >
+      <Svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 100 40"
+        preserveAspectRatio="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
+        <Defs>
+          <RadialGradient id={backdropGradId} cx="50%" cy="56%" rx="50%" ry="46%">
+            <Stop offset="0%" stopColor="#241911" stopOpacity={0.38} />
+            <Stop offset="48%" stopColor="#241911" stopOpacity={0.22} />
+            <Stop offset="78%" stopColor="#241911" stopOpacity={0.07} />
+            <Stop offset="100%" stopColor="#241911" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx="50" cy="22" rx="49" ry="18" fill={`url(#${backdropGradId})`} />
+      </Svg>
+    </View>
+  ) : null;
+
   if (!interactive) {
     return (
       <View
         accessibilityLabel={accessibilityLabel}
         style={[styles.fan, { width: metrics.fanWidth, height: metrics.fanHeight }]}
       >
+        {backdropShadowNode}
         {cards.map((card, index) => (
           <View
             key={card.id}
@@ -175,6 +214,7 @@ export const CurvedCardHand = memo(function CurvedCardHand({
       accessibilityLabel={accessibilityLabel}
       style={[styles.fan, { width: metrics.fanWidth, height: metrics.fanHeight }]}
     >
+      {backdropShadowNode}
       {cards.map((card, index) => {
         const disabled = disabledCardSet.has(card.id);
         return <FanCardSlot key={card.id} card={card} compact={metrics.compact} disabled={disabled} isTrump={Boolean(trumpSuit && card.suit === trumpSuit)} dragEnabled={dragEnabled} dragProgress={dragProgress} entranceDelay={index * entranceStep * motionFactor} cardBackPattern={cardBackPattern} cardFace={cardFace} cardFaceStyle={cardFaceStyle} pipSize={pipSize} emblemSize={emblemSize} animationSpeed={animationSpeed} dealFlip={dealFlip} edgeFeedback={metrics.compact && (index === 0 || index === cards.length - 1)} hitSlop={layout[index].hitSlop} position={layout[index].position} onDragStateChange={onCardDragStateChange} selected={card.id === selectedCardId} onTapCard={onCardPress ? handleTapCard : undefined} onPlay={onCardPress ? handleConfirmedPlay : undefined} onDisabledTap={onIllegalCardPress} />;
@@ -428,5 +468,6 @@ const FanCardSlot = memo(function FanCardSlot({ card, compact, disabled, selecte
 
 const styles = StyleSheet.create({
   fan: { position: "relative", alignSelf: "center", overflow: "visible" },
+  handBackdropShadow: { position: "absolute", left: -12, bottom: -6, zIndex: 0 },
   cardSlot: { position: "absolute", overflow: "visible" },
 });
